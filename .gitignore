@@ -1,0 +1,14 @@
+build/
+*.keystore
+.keystore-pass
+ArcadeTV.apk
+*.idsig
+libs/
+tests/device/shots/
+*.apk
+*.apk.sha256
+*.bundle
+design/*.zip
+# private notes (server addresses, home network): kept locally, never published
+CLAUDE.md
+design/

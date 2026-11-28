@@ -1,0 +1,427 @@
+package com.yosemite.arcade;
+
+import android.os.Build;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.view.Choreographer;
+import android.view.InputDevice;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * Reads physical game controllers, gives each a player slot (1-4), and keeps
+ * their state in the W3C "standard gamepad" layout so web pages see normal
+ * controllers.
+ *
+ * Players: a controller keeps its slot across sessions (Slots, keyed by the
+ * device's stable descriptor). A controller that drops out leaves its slot
+ * open; when it comes back it gets the same slot again.
+ *
+ * Standard mapping:
+ *   buttons 0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 6 LT, 7 RT, 8 Select, 9 Start,
+ *           10 L3, 11 R3, 12 Up, 13 Down, 14 Left, 15 Right, 16 Home
+ *   axes    0 left X, 1 left Y, 2 right X, 3 right Y
+ */
+final class PadBridge {
+
+    /** App shortcuts recognised on the controller. */
+    enum Chord {
+        SETTINGS,   // Select + LB + RB
+        BOTH_STICKS,// L3 + R3 pressed together
+        LEFT_STICK, // L3 tapped on its own
+        RIGHT_STICK,// R3 tapped on its own
+        SELECT_HOLD // Select held for a moment: every controller has one (L3 is missing on many)
+    }
+
+    interface Listener {
+        /** Pad state changed; json is the full snapshot for all slots. */
+        void onPadState(String json);
+        /** A shortcut was pressed. */
+        void onChord(Chord chord);
+        /** A controller took a slot (rejoined = it had this slot before). */
+        default void onPlayerJoined(int slot, String name, boolean rejoined) { }
+        /** A controller left; its slot stays reserved for it. */
+        default void onPlayerLeft(int slot, String name) { }
+    }
+
+    /** Where a controller's slot comes from (persistent assignments). */
+    interface Slots {
+        /** Remembered slot for this controller, or -1. */
+        int remembered(String descriptor);
+        /** True if some other controller is remembered in this slot. */
+        boolean reservedForOther(int slot, String descriptor);
+        void remember(String descriptor, int slot, String name);
+    }
+
+    static final int SLOTS = 4;
+    private static final int BUTTONS = 17;
+    private static final float DEADZONE = 0.12f;
+    private static final long TAP_MS = 400;
+    private static final long SELECT_HOLD_MS = 800;
+    private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    private static final class Pad {
+        int deviceId;
+        String descriptor;
+        String name;
+        final float[] b = new float[BUTTONS];
+        final float[] a = new float[4];
+        final boolean[] dpadKeys = new boolean[4];
+        final boolean[] dpadHat = new boolean[4];
+        long l3DownAt, r3DownAt;
+        boolean l3Spoiled, r3Spoiled; // another button joined in: not a tap
+        // Select is held back until we know it's a tap (sent to the page) or a hold (the menu)
+        boolean selectPending, selectHoldFired;
+        Runnable selectHold;
+    }
+
+    private final Pad[] pads = new Pad[SLOTS];
+    private final Listener listener;
+    private final Slots slots;
+    private boolean settingsChordFired, sticksChordFired;
+    private String lastSent = "";
+    private boolean frameQueued;
+    private boolean suspended; // an app menu is open: the pages get nothing
+    private final Choreographer.FrameCallback frameSend = t -> { frameQueued = false; publishNow(); };
+
+    PadBridge(Listener listener, Slots slots) {
+        this.listener = listener;
+        this.slots = slots;
+    }
+
+    /** True when the event comes from a game controller (not the TV remote). */
+    static boolean isFromController(InputDevice dev, int source) {
+        return ((source & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+                || (source & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK)
+                && isController(dev);
+    }
+
+    /**
+     * A real game controller. Declaring the "gamepad" source isn't enough: TVs have
+     * built-in devices that do (e.g. "virtual-search"), and so do some remotes. A pad
+     * has sticks or a hat (joystick source), or is an external device with face buttons.
+     */
+    static boolean isController(InputDevice dev) {
+        if (dev == null || dev.isVirtual()) return false;
+        int s = dev.getSources();
+        if ((s & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) return true;
+        if ((s & InputDevice.SOURCE_GAMEPAD) != InputDevice.SOURCE_GAMEPAD) return false;
+        if (android.os.Build.VERSION.SDK_INT >= 29 && !dev.isExternal()) return false;
+        boolean[] k = dev.hasKeys(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B,
+                KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y);
+        return k[0] && k[1] && k[2] && k[3];
+    }
+
+    /**
+     * While suspended (an app menu is open) nothing reaches the pages, and the
+     * pages see every button released, so nothing stays held in the game.
+     */
+    void setSuspended(boolean on) {
+        if (suspended == on) return;
+        if (on) { releaseAll(); suspended = true; }
+        else { suspended = false; publishNow(); }
+    }
+
+    boolean isSuspended() { return suspended; }
+
+    /** Handles a controller key. Returns true when consumed (always, unless suspended). */
+    boolean onKey(KeyEvent e) {
+        int idx = buttonIndex(e.getKeyCode());
+        if (idx < 0) return false;
+        Pad p = padFor(e.getDevice());
+        if (p == null) return false;
+        int act = e.getAction();
+        if (act != KeyEvent.ACTION_DOWN && act != KeyEvent.ACTION_UP) return !suspended;
+        boolean down = act == KeyEvent.ACTION_DOWN;
+        if (down && e.getRepeatCount() > 0) return !suspended;
+        if (idx == 8) {
+            if (handleSelect(p, down)) return !suspended;
+        } else if (down && p.selectPending) {
+            flushSelect(p); // Select + another button (Select+Start, Select+LB+RB): an ordinary press
+        }
+        if (idx >= 12 && idx <= 15) {
+            p.dpadKeys[idx - 12] = down;
+            mergeDpad(p);
+        } else {
+            p.b[idx] = down ? 1f : 0f;
+        }
+        trackChords(p, idx, down);
+        if (suspended) return false; // let the app's menu handle it natively
+        publishNow(); // buttons and D-pad: send immediately
+        return true;
+    }
+
+    /** Handles stick/trigger/hat motion. Returns true when consumed. */
+    boolean onMotion(MotionEvent e) {
+        if (e.getAction() != MotionEvent.ACTION_MOVE) return false;
+        Pad p = padFor(e.getDevice());
+        if (p == null) return false;
+        InputDevice dev = e.getDevice();
+        p.a[0] = axis(e, dev, MotionEvent.AXIS_X);
+        p.a[1] = axis(e, dev, MotionEvent.AXIS_Y);
+        p.a[2] = axis(e, dev, MotionEvent.AXIS_Z);
+        p.a[3] = axis(e, dev, MotionEvent.AXIS_RZ);
+        float lt = Math.max(axis(e, dev, MotionEvent.AXIS_LTRIGGER), axis(e, dev, MotionEvent.AXIS_BRAKE));
+        float rt = Math.max(axis(e, dev, MotionEvent.AXIS_RTRIGGER), axis(e, dev, MotionEvent.AXIS_GAS));
+        if (lt > 0 || hasAxis(dev, MotionEvent.AXIS_LTRIGGER) || hasAxis(dev, MotionEvent.AXIS_BRAKE)) p.b[6] = lt;
+        if (rt > 0 || hasAxis(dev, MotionEvent.AXIS_RTRIGGER) || hasAxis(dev, MotionEvent.AXIS_GAS)) p.b[7] = rt;
+        float hx = e.getAxisValue(MotionEvent.AXIS_HAT_X);
+        float hy = e.getAxisValue(MotionEvent.AXIS_HAT_Y);
+        p.dpadHat[0] = hy < -0.5f;
+        p.dpadHat[1] = hy > 0.5f;
+        p.dpadHat[2] = hx < -0.5f;
+        p.dpadHat[3] = hx > 0.5f;
+        mergeDpad(p);
+        if (suspended) return false; // the app's menu: Android turns sticks into focus moves
+        publishOnNextFrame();
+        return true;
+    }
+
+    /** A controller went away: free its slot (it stays remembered for when it returns). */
+    void onDeviceRemoved(int deviceId) {
+        for (int i = 0; i < SLOTS; i++) {
+            if (pads[i] != null && pads[i].deviceId == deviceId) {
+                String name = pads[i].name;
+                pads[i] = null;
+                listener.onPlayerLeft(i, name);
+            }
+        }
+        publishNow();
+    }
+
+    /** Forget who is where (e.g. after the Players screen changed assignments). */
+    void resetSlots() {
+        for (int i = 0; i < SLOTS; i++) pads[i] = null;
+        publishNow();
+    }
+
+    void releaseAll() {
+        for (Pad p : pads) {
+            if (p == null) continue;
+            java.util.Arrays.fill(p.b, 0f);
+            java.util.Arrays.fill(p.a, 0f);
+            java.util.Arrays.fill(p.dpadKeys, false);
+            java.util.Arrays.fill(p.dpadHat, false);
+        }
+        publishNow();
+    }
+
+    /** Rumble from a page (Gamepad API vibrationActuator). */
+    void rumble(int slot, int durationMs, float strong, float weak, float intensity) {
+        if (slot < 0 || slot >= SLOTS || pads[slot] == null || intensity <= 0) return;
+        InputDevice dev = InputDevice.getDevice(pads[slot].deviceId);
+        if (dev == null) return;
+        @SuppressWarnings("deprecation")
+        Vibrator v = dev.getVibrator();
+        if (v == null || !v.hasVibrator()) return;
+        int ms = Math.max(10, Math.min(durationMs, 5000));
+        float level = Math.max(strong, weak) * intensity;
+        if (level <= 0.01f) { v.cancel(); return; }
+        if (Build.VERSION.SDK_INT >= 26) {
+            int amp = Math.max(1, Math.min(255, Math.round(level * 255)));
+            v.vibrate(VibrationEffect.createOneShot(ms, v.hasAmplitudeControl() ? amp : VibrationEffect.DEFAULT_AMPLITUDE));
+        } else {
+            v.vibrate(ms);
+        }
+    }
+
+    /** Connected players: slot -> name, for status displays. */
+    String[] playerNames() {
+        String[] out = new String[SLOTS];
+        for (int i = 0; i < SLOTS; i++) out[i] = pads[i] == null ? null : pads[i].name;
+        return out;
+    }
+
+    /** Battery 0-100 for a slot, or -1 when unknown (Android 12+ reports it). */
+    int battery(int slot) {
+        if (pads[slot] == null || Build.VERSION.SDK_INT < 31) return -1;
+        InputDevice dev = InputDevice.getDevice(pads[slot].deviceId);
+        if (dev == null) return -1;
+        android.hardware.BatteryState bs = dev.getBatteryState();
+        if (!bs.isPresent()) return -1;
+        float c = bs.getCapacity();
+        return Float.isNaN(c) ? -1 : Math.round(c * 100);
+    }
+
+    String snapshotJson() {
+        try {
+            JSONArray arr = new JSONArray();
+            for (Pad p : pads) {
+                if (p == null) { arr.put(JSONObject.NULL); continue; }
+                JSONObject o = new JSONObject();
+                o.put("id", p.name);
+                JSONArray b = new JSONArray();
+                for (float v : p.b) b.put((double) v);
+                JSONArray a = new JSONArray();
+                for (float v : p.a) a.put((double) v);
+                o.put("b", b);
+                o.put("a", a);
+                arr.put(o);
+            }
+            return new JSONObject().put("pads", arr).toString();
+        } catch (Exception ex) {
+            return "{\"pads\":[]}";
+        }
+    }
+
+    int connectedCount() {
+        int n = 0;
+        for (Pad p : pads) if (p != null) n++;
+        return n;
+    }
+
+    // ---- internals --------------------------------------------------------
+
+    private void publishNow() {
+        if (frameQueued) {
+            Choreographer.getInstance().removeFrameCallback(frameSend);
+            frameQueued = false;
+        }
+        if (suspended) return;
+        String json = snapshotJson();
+        if (json.equals(lastSent)) return;
+        lastSent = json;
+        listener.onPadState(json);
+    }
+
+    private void publishOnNextFrame() {
+        if (frameQueued) return;
+        frameQueued = true;
+        Choreographer.getInstance().postFrameCallback(frameSend);
+    }
+
+    private Pad padFor(InputDevice dev) {
+        if (dev == null) return null;
+        int id = dev.getId();
+        for (Pad p : pads) if (p != null && p.deviceId == id) return p;
+        String desc = dev.getDescriptor();
+        String name = dev.getName() == null ? "Controller" : dev.getName();
+        // 1. its remembered slot, if free
+        int slot = slots == null ? -1 : slots.remembered(desc);
+        boolean rejoined = slot >= 0 && slot < SLOTS && pads[slot] == null;
+        if (!rejoined) {
+            slot = -1;
+            // 2. a free slot nobody else is remembered in, 3. any free slot
+            for (int pass = 0; pass < 2 && slot < 0; pass++) {
+                for (int i = 0; i < SLOTS; i++) {
+                    if (pads[i] != null) continue;
+                    if (pass == 0 && slots != null && slots.reservedForOther(i, desc)) continue;
+                    slot = i;
+                    break;
+                }
+            }
+        }
+        if (slot < 0) return null; // more than four controllers: ignore the extras
+        Pad p = new Pad();
+        p.deviceId = id;
+        p.descriptor = desc;
+        p.name = name;
+        pads[slot] = p;
+        if (slots != null) slots.remember(desc, slot, name);
+        listener.onPlayerJoined(slot, name, rejoined);
+        return p;
+    }
+
+    /**
+     * Select: a tap reaches the page as a normal press (RomM's Back, a game's Select);
+     * held for SELECT_HOLD_MS on its own it opens the menu instead and the page never sees it.
+     * Returns true when the event was taken care of here.
+     */
+    private boolean handleSelect(final Pad p, boolean down) {
+        if (down) {
+            p.selectPending = true;
+            p.selectHoldFired = false;
+            p.selectHold = () -> {
+                if (!p.selectPending) return;
+                p.selectPending = false;
+                p.selectHoldFired = true;
+                listener.onChord(Chord.SELECT_HOLD);
+            };
+            main.postDelayed(p.selectHold, SELECT_HOLD_MS);
+            return true;
+        }
+        main.removeCallbacks(p.selectHold);
+        if (p.selectHoldFired) { p.selectHoldFired = false; return true; } // the hold was the menu
+        if (p.selectPending) { // a tap: press now, release a moment later so the page sees both
+            p.selectPending = false;
+            p.b[8] = 1f;
+            publishNow();
+            main.postDelayed(() -> { p.b[8] = 0f; publishNow(); }, 90);
+            return true;
+        }
+        return false; // already passed through (combined with another button): release normally
+    }
+
+    private void flushSelect(Pad p) {
+        main.removeCallbacks(p.selectHold);
+        p.selectPending = false;
+        p.b[8] = 1f;
+    }
+
+    private static void mergeDpad(Pad p) {
+        for (int i = 0; i < 4; i++) p.b[12 + i] = (p.dpadKeys[i] || p.dpadHat[i]) ? 1f : 0f;
+    }
+
+    private void trackChords(Pad p, int idx, boolean down) {
+        long now = System.currentTimeMillis();
+        // Select + LB + RB
+        boolean settings = p.b[8] > 0.5f && p.b[4] > 0.5f && p.b[5] > 0.5f;
+        if (settings && !settingsChordFired) { settingsChordFired = true; listener.onChord(Chord.SETTINGS); }
+        else if (!settings) settingsChordFired = false;
+        // L3 + R3 together
+        boolean sticks = p.b[10] > 0.5f && p.b[11] > 0.5f;
+        if (sticks && !sticksChordFired) {
+            sticksChordFired = true;
+            p.l3Spoiled = p.r3Spoiled = true;
+            listener.onChord(Chord.BOTH_STICKS);
+        } else if (!sticks && p.b[10] < 0.5f && p.b[11] < 0.5f) sticksChordFired = false;
+        // L3 / R3 tapped alone
+        if (idx == 10) {
+            if (down) { p.l3DownAt = now; p.l3Spoiled = false; }
+            else if (!p.l3Spoiled && now - p.l3DownAt < TAP_MS) listener.onChord(Chord.LEFT_STICK);
+        } else if (idx == 11) {
+            if (down) { p.r3DownAt = now; p.r3Spoiled = false; }
+            else if (!p.r3Spoiled && now - p.r3DownAt < TAP_MS) listener.onChord(Chord.RIGHT_STICK);
+        } else if (down) {
+            p.l3Spoiled = p.r3Spoiled = true;
+        }
+    }
+
+    private static boolean hasAxis(InputDevice dev, int axis) {
+        return dev != null && dev.getMotionRange(axis) != null;
+    }
+
+    private static float axis(MotionEvent e, InputDevice dev, int axis) {
+        if (!hasAxis(dev, axis)) return 0f;
+        float v = e.getAxisValue(axis);
+        InputDevice.MotionRange r = dev.getMotionRange(axis, e.getSource());
+        float flat = r != null ? Math.max(r.getFlat(), DEADZONE) : DEADZONE;
+        return Math.abs(v) < flat ? 0f : v;
+    }
+
+    static int buttonIndex(int keyCode) {
+        switch (keyCode) {
+            case KeyEvent.KEYCODE_BUTTON_A: return 0;
+            case KeyEvent.KEYCODE_BUTTON_B: return 1;
+            case KeyEvent.KEYCODE_BUTTON_X: return 2;
+            case KeyEvent.KEYCODE_BUTTON_Y: return 3;
+            case KeyEvent.KEYCODE_BUTTON_L1: return 4;
+            case KeyEvent.KEYCODE_BUTTON_R1: return 5;
+            case KeyEvent.KEYCODE_BUTTON_L2: return 6;
+            case KeyEvent.KEYCODE_BUTTON_R2: return 7;
+            case KeyEvent.KEYCODE_BUTTON_SELECT: return 8;
+            case KeyEvent.KEYCODE_BUTTON_START: return 9;
+            case KeyEvent.KEYCODE_BUTTON_THUMBL: return 10;
+            case KeyEvent.KEYCODE_BUTTON_THUMBR: return 11;
+            case KeyEvent.KEYCODE_DPAD_UP: return 12;
+            case KeyEvent.KEYCODE_DPAD_DOWN: return 13;
+            case KeyEvent.KEYCODE_DPAD_LEFT: return 14;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: return 15;
+            case KeyEvent.KEYCODE_BUTTON_MODE: return 16;
+            default: return -1;
+        }
+    }
+}

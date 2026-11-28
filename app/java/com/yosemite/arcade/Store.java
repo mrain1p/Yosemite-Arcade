@@ -1,0 +1,247 @@
+package com.yosemite.arcade;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Everything the app remembers: saved servers (each with an optional home and
+ * away address) and the user's settings. One place, so every screen reads and
+ * writes the same values. "revision" bumps on any change the player must
+ * react to, so it can rebuild only when needed.
+ */
+final class Store {
+
+    static final class Server {
+        String id;
+        String name;
+        String local;       // home-network address, preferred when reachable
+        String remote;      // internet address, used away from home
+        String fingerprint; // recognises this server at a newly found address
+        long lastUsed;
+
+        String anyAddress() { return local != null ? local : remote; }
+
+        String summary() {
+            if (local != null && remote != null) return "Home + away";
+            return Romm.shortForm(anyAddress());
+        }
+    }
+
+    /** Layout widths offered in settings (CSS px; 0 = the TV's own, ~960). */
+    static final int[] LAYOUTS = {0, 1280, 1600, 1920};
+    static final String[] LAYOUT_NAMES = {"Extra large (TV's own)", "Large", "Standard", "Small (desktop)"};
+    /** Background grace for a stream, minutes; 0 = never end it automatically. */
+    static final int[] GRACE = {1, 3, 10, 30, 0};
+    static final String[] GRACE_NAMES = {"1 minute", "3 minutes", "10 minutes", "30 minutes", "Never"};
+
+    private static final String PREFS = "arcade";
+    private final SharedPreferences p;
+
+    Store(Context c) {
+        p = c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    // ---- servers ----------------------------------------------------------------
+
+    List<Server> servers() {
+        List<Server> out = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(p.getString("servers", "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                Server s = new Server();
+                s.id = o.getString("id");
+                s.name = o.optString("name", "RomM");
+                s.local = o.isNull("local") ? null : o.optString("local", null);
+                s.remote = o.isNull("remote") ? null : o.optString("remote", null);
+                s.fingerprint = o.optString("fp", "");
+                s.lastUsed = o.optLong("used", 0);
+                if (s.anyAddress() != null) out.add(s);
+            }
+        } catch (Exception ignored) { }
+        return out;
+    }
+
+    Server server(String id) {
+        for (Server s : servers()) if (s.id.equals(id)) return s;
+        return null;
+    }
+
+    Server active() {
+        String id = p.getString("active", null);
+        return id == null ? null : server(id);
+    }
+
+    void setActive(String id) {
+        Server s = server(id);
+        if (s != null) { s.lastUsed = System.currentTimeMillis(); save(s); }
+        p.edit().putString("active", id).apply();
+        bump();
+    }
+
+    Server newServer(String name) {
+        Server s = new Server();
+        s.id = UUID.randomUUID().toString();
+        s.name = name;
+        return s;
+    }
+
+    void save(Server s) {
+        List<Server> all = servers();
+        boolean found = false;
+        for (int i = 0; i < all.size(); i++) {
+            if (all.get(i).id.equals(s.id)) { all.set(i, s); found = true; }
+        }
+        if (!found) all.add(s);
+        write(all);
+        bump();
+    }
+
+    void remove(String id) {
+        List<Server> all = servers();
+        List<Server> keep = new ArrayList<>();
+        for (Server s : all) if (!s.id.equals(id)) keep.add(s);
+        write(keep);
+        if (id.equals(p.getString("active", null))) p.edit().remove("active").apply();
+        bump();
+    }
+
+    /** The saved server a newly found address belongs to, if any. */
+    Server byFingerprint(String fp) {
+        if (fp == null || fp.isEmpty()) return null;
+        for (Server s : servers()) if (fp.equals(s.fingerprint)) return s;
+        return null;
+    }
+
+    Server byAddress(String base) {
+        for (Server s : servers()) {
+            if (base.equalsIgnoreCase(s.local) || base.equalsIgnoreCase(s.remote)) return s;
+        }
+        return null;
+    }
+
+    private void write(List<Server> all) {
+        JSONArray a = new JSONArray();
+        try {
+            for (Server s : all) {
+                JSONObject o = new JSONObject();
+                o.put("id", s.id).put("name", s.name)
+                        .put("local", s.local == null ? JSONObject.NULL : s.local)
+                        .put("remote", s.remote == null ? JSONObject.NULL : s.remote)
+                        .put("fp", s.fingerprint == null ? "" : s.fingerprint)
+                        .put("used", s.lastUsed);
+                a.put(o);
+            }
+        } catch (Exception ignored) { }
+        p.edit().putString("servers", a.toString()).apply();
+    }
+
+    // ---- settings ---------------------------------------------------------------
+
+    int layoutWidth() { return p.getInt("layoutWidth", 1600); }
+    void setLayoutWidth(int w) { p.edit().putInt("layoutWidth", w).apply(); bump(); }
+
+    boolean perf() { return p.getBoolean("perf", true); }
+    void setPerf(boolean on) { p.edit().putBoolean("perf", on).apply(); bump(); }
+
+    boolean bridge() { return p.getBoolean("bridge", true); }
+    void setBridge(boolean on) { p.edit().putBoolean("bridge", on).apply(); bump(); }
+
+    int graceMinutes() { return p.getInt("graceMin", 3); }
+    void setGraceMinutes(int m) { p.edit().putInt("graceMin", m).apply(); }
+
+    boolean rumble() { return p.getBoolean("rumble", true); }
+    void setRumble(boolean on) { p.edit().putBoolean("rumble", on).apply(); }
+
+    boolean stats() { return p.getBoolean("stats", false); }
+    void setStats(boolean on) { p.edit().putBoolean("stats", on).apply(); }
+
+    boolean sounds() { return p.getBoolean("sounds", false); }
+    void setSounds(boolean on) { p.edit().putBoolean("sounds", on).apply(); bump(); }
+
+    /** Background music while browsing (e.g. an internet radio stream); empty = off. */
+    String musicUrl() { return p.getString("musicUrl", ""); }
+    void setMusicUrl(String url) { p.edit().putString("musicUrl", url == null ? "" : url.trim()).apply(); }
+
+    // ---- players: controller (descriptor) -> slot, remembered across sessions ----------
+
+    /** Implementation of PadBridge.Slots backed by this store. */
+    PadBridge.Slots slots() {
+        return new PadBridge.Slots() {
+            @Override public int remembered(String d) { return players().optJSONObject(d) == null ? -1 : players().optJSONObject(d).optInt("slot", -1); }
+            @Override public boolean reservedForOther(int slot, String d) {
+                JSONObject all = players();
+                java.util.Iterator<String> it = all.keys();
+                while (it.hasNext()) {
+                    String k = it.next();
+                    if (!k.equals(d) && all.optJSONObject(k) != null && all.optJSONObject(k).optInt("slot", -1) == slot) return true;
+                }
+                return false;
+            }
+            @Override public void remember(String d, int slot, String name) { assignPlayer(d, slot, name); }
+        };
+    }
+
+    JSONObject players() {
+        try { return new JSONObject(p.getString("players", "{}")); } catch (Exception e) { return new JSONObject(); }
+    }
+
+    /** Put a controller in a slot; whoever held that slot moves to the controller's old slot. */
+    void assignPlayer(String descriptor, int slot, String name) {
+        JSONObject all = players();
+        try {
+            JSONObject mine = all.optJSONObject(descriptor);
+            int old = mine == null ? -1 : mine.optInt("slot", -1);
+            java.util.Iterator<String> it = all.keys();
+            java.util.List<String> keys = new java.util.ArrayList<>();
+            while (it.hasNext()) keys.add(it.next());
+            for (String k : keys) {
+                JSONObject o = all.optJSONObject(k);
+                if (!k.equals(descriptor) && o != null && o.optInt("slot", -1) == slot) {
+                    if (old >= 0) o.put("slot", old); else all.remove(k);
+                }
+            }
+            all.put(descriptor, new JSONObject().put("slot", slot).put("name", name));
+        } catch (Exception ignored) { }
+        p.edit().putString("players", all.toString()).apply();
+    }
+
+    void forgetPlayers() { p.edit().remove("players").apply(); }
+
+    /** Picture cache size in MB; 0 = off. */
+    static final int[] PICTURE_CACHE = {0, 250, 500, 1000, 2000};
+    static final String[] PICTURE_CACHE_NAMES = {"Off", "250 MB", "500 MB", "1 GB", "2 GB"};
+    int pictureCacheMb() { return p.getInt("picCacheMb", 1000); }
+    void setPictureCacheMb(int mb) { p.edit().putInt("picCacheMb", mb).apply(); }
+
+    /** Skip the Arcade TV home screen and open RomM straight away on launch. */
+    boolean startInRomm() { return p.getBoolean("startInRomm", true); }
+    void setStartInRomm(boolean on) { p.edit().putBoolean("startInRomm", on).apply(); }
+
+    /** Debug mode: computer inspection of the TV's WebView + presses/page changes in the log. */
+    boolean debug() { return p.getBoolean("debug", false); }
+    void setDebug(boolean on) { p.edit().putBoolean("debug", on).apply(); bump(); }
+
+    long lastUpdateCheck() { return p.getLong("updCheck", 0); }
+    void setLastUpdateCheck(long t) { p.edit().putLong("updCheck", t).apply(); }
+
+    /** Bumped on any change the player must rebuild for. */
+    int revision() { return p.getInt("rev", 0); }
+    /** Ask the player to reload (e.g. after signing out). */
+    void touch() { bump(); }
+    private void bump() { p.edit().putInt("rev", revision() + 1).apply(); }
+
+    void resetAll() { p.edit().clear().apply(); }
+
+    static int indexOf(int[] arr, int v, int fallback) {
+        for (int i = 0; i < arr.length; i++) if (arr[i] == v) return i;
+        return fallback;
+    }
+}

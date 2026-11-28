@@ -1,0 +1,1634 @@
+package com.yosemite.arcade;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.drawable.GradientDrawable;
+import android.hardware.input.InputManager;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.webkit.CookieManager;
+import android.webkit.PermissionRequest;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.webkit.JavaScriptReplyProxy;
+import androidx.webkit.WebMessageCompat;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+import androidx.webkit.WebViewRenderProcess;
+
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Pattern;
+
+/**
+ * Arcade TV: a TV window onto a RomM server.
+ *
+ * Everything runs inside RomM. The app adds what a TV needs:
+ *  - setup and saved servers (ServersActivity); each server may have a home and
+ *    an away address, and the home one is used whenever it answers,
+ *  - a fullscreen WebView on RomM's web UI, with RomM's page layer (tv.js):
+ *    TV layout, performance mode, focus highlight, game-card actions,
+ *  - a controller bridge (PadBridge + padshim.js) into every frame,
+ *  - remote handling: Back goes through RomM's own Escape/back (on a stream that
+ *    is RomM's save-and-exit prompt), long-press OK opens a game's actions,
+ *    Menu opens settings,
+ *  - stream hygiene: a stream left in the background is saved and released by
+ *    RomM's own pagehide handler after the configured grace period,
+ *  - phone sign-in on RomM's login screen (PhoneLogin),
+ *  - a connection banner when the server can't be reached, and update checks.
+ */
+public class MainActivity extends Activity implements PadBridge.Listener {
+
+    private static final long LONG_PRESS_MS = 450;
+    private static final long UPDATE_CHECK_EVERY_MS = 24L * 60 * 60 * 1000;
+    private static final Pattern STREAM_PATH = Pattern.compile("^/(rom/\\d+/stream|stream/).*");
+    private static final Pattern PLAYER_PATH = Pattern.compile("^/rom/(\\d+)/(ejs|jsdos)/?$");
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final List<JavaScriptReplyProxy> frames = new ArrayList<>();
+
+    private Store store;
+    private FrameLayout root;
+    private WebView web;
+    private View customView;
+    private WebChromeClient.CustomViewCallback customViewCallback;
+    private PadBridge pads;
+    private boolean bridgeActive;
+
+    // current server + the address in use
+    private Store.Server server;
+    private String base;
+    private Romm.Probe probe;
+    private int builtRevision = -1;
+    private boolean connecting;
+
+    // RomM page layer
+    private String tvJsTemplate;
+    private String tvJs;
+    private boolean tvJsAtStart;
+
+    private String currentUrl = "";
+    private boolean mainFrameFailed;
+    private View banner;
+    private View status;
+
+    private PhoneLogin phoneLogin;
+    private View loginPanel;
+    private final Runnable endBackgroundStream = this::endStream;
+
+    // TV menus, players, stats, extras
+    private Overlays.Panel panel;
+    private boolean pendingRebuild;     // a setting changed in Quick Settings: rebuild when safe
+    private boolean recycleDue;         // an in-browser game ended: restart the page process when safe
+    private Bundle recycleState;        // set while the page process is being restarted on purpose
+    private final Runnable recycle = this::recyclePageProcess;
+    private TextView badge;
+    private TextView statsView;
+    private boolean backLongPressed;
+    /** RomM's focused element is a text field (tv.js tells us): a controller's A opens the keyboard. */
+    private volatile boolean pageEditing;
+    /** A stream at home was moved to the https away address; return home when it ends. */
+    private boolean streamOnAway;
+    private String lastPlayers = "";
+    private android.net.wifi.WifiManager.WifiLock wifiLock;
+    private Sounds sounds;
+    private ImageCache pictures;
+    private android.media.MediaPlayer music;
+    private String musicPlaying;
+    private final Runnable hideBadge = () -> { if (badge != null && panel == null) badge.setVisibility(View.GONE); };
+    private TextView menuHint;
+    private boolean hintDue = true;
+    private final Runnable hideMenuHint = () -> { if (menuHint != null) menuHint.setVisibility(View.GONE); };
+
+    private KeyEvent heldOk;
+    private boolean okLongFired;
+    private boolean okSentToPage;
+    private final Runnable okLongPress = this::onOkLongPress;
+
+    private final InputManager.InputDeviceListener deviceListener = new InputManager.InputDeviceListener() {
+        @Override public void onInputDeviceAdded(int deviceId) { }
+        @Override public void onInputDeviceChanged(int deviceId) { }
+        @Override public void onInputDeviceRemoved(int deviceId) { pads.onDeviceRemoved(deviceId); }
+    };
+
+    // ---- lifecycle --------------------------------------------------------------
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        store = new Store(this);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        root = new FrameLayout(this);
+        root.setBackgroundColor(Ui.BG);
+        setContentView(root);
+        pads = new PadBridge(this, store.slots());
+        sounds = new Sounds(this);
+        pictures = ImageCache.shared(this);
+        tvJsTemplate = readAsset("tv.js");
+        ((InputManager) getSystemService(Context.INPUT_SERVICE)).registerInputDeviceListener(deviceListener, main);
+        if (store.active() == null) { goHome(); finish(); return; } // setup lives on the Arcade TV home screen
+        connect();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        hideSystemUi();
+        if (web != null) web.onResume();
+        hintDue = true;
+        if (web != null && !currentUrl.isEmpty()) main.postDelayed(() -> { if (hintDue) showMenuHint(); }, 600);
+        pictures = ImageCache.shared(this); // picks up a changed size limit
+        if (isStreamUrl(currentUrl)) updateWifiLock(true); else if (base != null && !isGameUrl(currentUrl)) startMusic(false);
+        String players = store.players().toString();
+        if (!players.equals(lastPlayers)) { lastPlayers = players; pads.resetSlots(); } // Players screen changed who's who
+        // Settings or servers changed while we were away: rebuild with them.
+        if (store.active() != null && !connecting && builtRevision != store.revision()) {
+            Store.Server s = store.active();
+            boolean sameServer = server != null && s.id.equals(server.id)
+                    && eq(s.local, server.local) && eq(s.remote, server.remote);
+            if (sameServer && isGameUrl(currentUrl)) pendingRebuild = true; // never cut a game short
+            else if (sameServer && web != null) rebuildKeepingPage();
+            else connect();
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        CookieManager.getInstance().flush(); // keep the RomM sign-in even if Android closes the app
+        if (base != null) shareSignIn(base, otherAddress(base));
+        updateWifiLock(false);
+        pauseMusic();
+        pads.releaseAll(); // never leave a button "held" in the game
+        if (web != null) web.onPause();
+        super.onPause();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        main.removeCallbacks(endBackgroundStream); // back within the grace period: keep playing
+    }
+
+    @Override
+    protected void onStop() {
+        int grace = store.graceMinutes();
+        if (grace > 0 && isStreamUrl(currentUrl) && !isFinishing()) {
+            main.postDelayed(endBackgroundStream, grace * 60_000L);
+        }
+        super.onStop();
+    }
+
+    @Override
+    protected void onDestroy() {
+        main.removeCallbacks(endBackgroundStream);
+        if (isStreamUrl(currentUrl) && web != null) {
+            web.evaluateJavascript("window.__arcadeEndStream&&__arcadeEndStream()", null);
+        }
+        stopPhoneLogin();
+        stopMusic();
+        updateWifiLock(false);
+        sounds.release();
+        ((InputManager) getSystemService(Context.INPUT_SERVICE)).unregisterInputDeviceListener(deviceListener);
+        destroyWebView();
+        super.onDestroy();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) hideSystemUi();
+    }
+
+    /** Settings live on the Arcade TV home screen. */
+    private void openSettings() {
+        goHome();
+    }
+
+    /** Back to the Arcade TV home screen; RomM stays alive here so coming back is instant. */
+    private void goHome() {
+        startActivity(new Intent(this, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+    }
+
+    // ---- connecting: home address when it answers, else away ----------------------
+
+    private void connect() {
+        connect(null);
+    }
+
+    /** @param forced use this address instead of choosing (banner "use the other address"). */
+    private void connect(final String forced) {
+        server = store.active();
+        if (server == null) { goHome(); return; }
+        connecting = true;
+        hideBanner();
+        showStatus("Connecting to " + server.name + "…");
+        final Store.Server s = server;
+        new Thread(() -> {
+            String pick = forced;
+            Romm.Probe p = null;
+            if (pick == null && s.local != null) {
+                p = Romm.probe(s.local, 1500); // quick: are we at home?
+                // a TV just woken up may not have its Wi-Fi back yet: ask once more before going away
+                if (!p.isRomm) p = Romm.probe(s.local, 3000);
+                if (p.isRomm) pick = s.local;
+            }
+            if (pick == null) pick = s.remote != null ? s.remote : s.local;
+            if (p == null || !pick.equals(p.base)) p = Romm.probe(pick, 6000);
+            final String chosen = pick;
+            final Romm.Probe result = p;
+            runOnUiThread(() -> {
+                connecting = false;
+                if (isFinishing()) return;
+                base = chosen;
+                probe = result;
+                builtRevision = store.revision();
+                // signed in only on the other address (say, last time was away): bring that sign-in along
+                shareSignIn(otherAddress(base), base);
+                destroyWebView();
+                buildWebView();
+                hideStatus();
+                web.loadUrl(base);
+                maybeCheckForUpdates();
+            });
+        }, "arcade-connect").start();
+    }
+
+    /**
+     * Which pages the app's browser may open: this server's addresses (home and away), and
+     * during a single sign-on (OIDC) sign-in, the sign-in provider's pages until it sends you back.
+     */
+    private boolean allowedPage(Uri u) {
+        String scheme = u.getScheme();
+        if (!"http".equals(scheme) && !"https".equals(scheme)) return false; // intent:, market:, mailto:...
+        if (u.getHost() == null || server == null) return false;
+        if (sameHost(u, server.local) || sameHost(u, server.remote)) return true;
+        if (probe == null || !probe.oidc) return false;
+        Uri cur = Uri.parse(currentUrl == null ? "" : currentUrl);
+        boolean onServer = cur.getHost() != null && (sameHost(cur, server.local) || sameHost(cur, server.remote));
+        String path = cur.getPath() == null ? "" : cur.getPath();
+        // leaving RomM's sign-in for the provider, or already on the provider's pages
+        return !onServer || isSignedOutPage(path) || path.startsWith("/api/");
+    }
+
+    // ---- one sign-in for home and away -----------------------------------------------
+
+    private static final String[] ROMM_COOKIES = {"romm_session", "romm_csrftoken"};
+    private static final int SIGN_IN_DAYS = 30;
+
+    /**
+     * RomM keeps its sign-in in cookies, and a browser keeps cookies per address: signed in at
+     * home (192.168…) the away address (https://…) looked signed out, and the other way round.
+     * Copy RomM's sign-in to the server's other address so either one opens signed in
+     * (RomM's session is held on the server, not tied to the address).
+     */
+    private void shareSignIn(String from, String to) {
+        if (from == null || to == null) return;
+        String fo = Romm.origin(from), too = Romm.origin(to);
+        if (fo == null || too == null || fo.equals(too)) return;
+        CookieManager cm = CookieManager.getInstance();
+        String have = cm.getCookie(fo);
+        if (have == null || cookie(have, "romm_session") == null) return; // not signed in there
+        boolean https = too.startsWith("https://");
+        String there = cm.getCookie(too);
+        boolean changed = false;
+        for (String name : ROMM_COOKIES) {
+            String v = cookie(have, name);
+            if (v == null || (there != null && v.equals(cookie(there, name)))) continue;
+            cm.setCookie(too, name + "=" + v + "; Path=/; Max-Age=" + (SIGN_IN_DAYS * 86400)
+                    + (https ? "; Secure" : "") + ("romm_session".equals(name) ? "; HttpOnly" : "") + "; SameSite=Lax");
+            changed = true;
+        }
+        if (changed) {
+            cm.flush();
+            if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Sign-in shared with " + Romm.shortForm(too));
+        }
+    }
+
+    private static String cookie(String header, String name) {
+        for (String part : header.split(";")) {
+            String p = part.trim();
+            if (p.startsWith(name + "=")) return p.substring(name.length() + 1);
+        }
+        return null;
+    }
+
+    /** The server's other address (home ↔ away), or null. */
+    private String otherAddress(String addr) {
+        if (server == null || addr == null) return null;
+        String o = Romm.origin(addr);
+        if (server.local != null && o != null && o.equals(Romm.origin(server.local))) return server.remote;
+        if (server.remote != null && o != null && o.equals(Romm.origin(server.remote))) return server.local;
+        return null;
+    }
+
+    // ---- WebView ----------------------------------------------------------------
+
+    private void buildWebView() {
+        // Debug mode: lets desktop Chrome inspect this TV's pages (chrome://inspect over adb).
+        WebView.setWebContentsDebuggingEnabled(store.debug());
+        web = new WebView(this);
+        web.setBackgroundColor(Ui.BG);
+        web.setFocusable(true);
+        web.setFocusableInTouchMode(true);
+
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
+        // pages are web content: no route to the TV's files or other apps' data (as in Wave TV)
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setAllowFileAccessFromFileURLs(false);
+        s.setAllowUniversalAccessFromFileURLs(false);
+        s.setMediaPlaybackRequiresUserGesture(false); // stream video must autoplay
+        s.setLoadWithOverviewMode(true);
+        s.setUseWideViewPort(true);
+        s.setSupportZoom(false);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+        s.setUserAgentString(s.getUserAgentString() + " ArcadeTV/" + BuildInfo.VERSION);
+
+        CookieManager cookies = CookieManager.getInstance();
+        cookies.setAcceptCookie(true);
+        cookies.setAcceptThirdPartyCookies(web, true); // stream iframe is another origin
+
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                synchronized (frames) { frames.clear(); } // frames re-register on load
+                mainFrameFailed = false;
+                pageEditing = false;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                if (!tvJsAtStart) view.evaluateJavascript(tvJs, null);
+                if (!mainFrameFailed) hideBanner();
+                onUrlChanged(url);
+                if (hintDue && !mainFrameFailed) showMenuHint();
+            }
+
+            @Override
+            public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
+                // Fires for RomM's in-app (pushState) navigation too.
+                if (!tvJsAtStart) view.evaluateJavascript(tvJs, null);
+                onUrlChanged(url);
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError err) {
+                if (!req.isForMainFrame()) return;
+                mainFrameFailed = true;
+                DebugLog.add(MainActivity.this, DebugLog.NETWORK, "Can't load " + req.getUrl() + ": " + err.getDescription());
+                showBanner("Can't reach " + server.name, String.valueOf(err.getDescription()));
+            }
+
+            @Override
+            public void onReceivedHttpError(WebView view, WebResourceRequest req, WebResourceResponse res) {
+                if (!req.isForMainFrame() || res.getStatusCode() < 500) return;
+                mainFrameFailed = true;
+                DebugLog.add(MainActivity.this, DebugLog.NETWORK, "Server error " + res.getStatusCode() + " for " + req.getUrl());
+                showBanner(server.name + " isn't responding",
+                        "The server answered with an error (" + res.getStatusCode() + "). RomM may be restarting.");
+            }
+
+            /** RomM library pictures come from Arcade TV's picture cache (shared by home and away). */
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
+                Uri u = req.getUrl();
+                if (!ImageCache.handles(req.getMethod(), u.getPath())) return null;
+                Store.Server s = server;
+                if (s == null || !(sameHost(u, s.local) || sameHost(u, s.remote))) return null;
+                ImageCache.Hit hit = pictures.get(u.toString(), u.getPath(), u.getEncodedQuery());
+                if (hit == null) return null;
+                return new WebResourceResponse(hit.mime, null, 200, "OK", ImageCache.headers(hit), hit.body);
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
+                Uri u = req.getUrl();
+                if ("arcadetv".equals(u.getScheme())) { // the ⌂ Arcade TV button in RomM
+                    if ("menu".equals(u.getHost())) openQuickMenu(); else goHome();
+                    return true;
+                }
+                if (allowedPage(u)) return false;
+                // a link out of RomM (IGDB, a game's website...): on a TV there's no way back from a
+                // random site, and it's not the app's business to browse there
+                DebugLog.add(MainActivity.this, DebugLog.EVENT, "Blocked a link out of RomM: " + u.getHost());
+                Overlays.notice(MainActivity.this, root, "Arcade TV only opens your RomM server (" + u.getHost() + " is elsewhere).");
+                return true;
+            }
+
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                if (view != web) return true; // a view we already replaced
+                if (recycleState != null) { // we ended it ourselves (after a game): carry on where we were
+                    Bundle st = recycleState;
+                    recycleState = null;
+                    DebugLog.add(MainActivity.this, DebugLog.EVENT, "Page process restarted after a game");
+                    rebuildWith(st.isEmpty() ? null : st, currentUrl.isEmpty() ? base : currentUrl);
+                    return true;
+                }
+                // The page's renderer crashed (often memory on small TVs): rebuild and reload.
+                DebugLog.add(MainActivity.this, DebugLog.CRASH, "The page crashed" + (detail.didCrash() ? "" : " (closed for memory)")
+                        + " on " + currentUrl + "; reloaded");
+                destroyWebView();
+                buildWebView();
+                web.loadUrl(base);
+                return true;
+            }
+        });
+
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onShowCustomView(View view, CustomViewCallback callback) {
+                if (customView != null) { callback.onCustomViewHidden(); return; }
+                customView = view;
+                customViewCallback = callback;
+                root.addView(view, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                web.setVisibility(View.GONE);
+                hideSystemUi();
+            }
+
+            @Override
+            public void onHideCustomView() {
+                leaveFullscreen();
+            }
+
+            /** Page errors (and, in debug mode, Arcade TV's own event lines) go to the on-TV log. */
+            @Override
+            public boolean onConsoleMessage(android.webkit.ConsoleMessage m) {
+                String msg = m.message();
+                // RomM logs a 401 on every signed-out page load: expected, not a problem
+                boolean expected = msg != null && msg.contains("status code 401");
+                if (m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR && !expected) {
+                    String src = m.sourceId() == null ? "" : m.sourceId().replaceFirst("^https?://[^/]+", "");
+                    DebugLog.add(MainActivity.this, DebugLog.ERROR, msg + (src.isEmpty() ? "" : "   [" + src + ":" + m.lineNumber() + "]"));
+                } else if (msg != null && msg.startsWith("[arcade] ")) {
+                    DebugLog.add(MainActivity.this, DebugLog.EVENT, msg.substring(9));
+                }
+                return false;
+            }
+
+            @Override
+            public void onPermissionRequest(PermissionRequest request) {
+                List<String> ok = new ArrayList<>();
+                for (String r : request.getResources()) {
+                    if (PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID.equals(r)) ok.add(r);
+                }
+                if (ok.isEmpty()) request.deny();
+                else request.grant(ok.toArray(new String[0]));
+            }
+        });
+
+        installBridge();
+        installTvLayer();
+        installIsolation();
+        root.addView(web, 0, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        web.requestFocus();
+    }
+
+    /** Controller shim in every frame + the message channel it listens on. */
+    private void installBridge() {
+        bridgeActive = false;
+        if (!store.bridge()) return;
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+                || !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            Toast.makeText(this, "This TV's WebView is too old for the controller bridge;"
+                    + " using its built-in controller support.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        Set<String> anyOrigin = Collections.singleton("*");
+        WebViewCompat.addWebMessageListener(web, "ArcadeTV", anyOrigin,
+                new WebViewCompat.WebMessageListener() {
+                    @Override
+                    public void onPostMessage(WebView view, WebMessageCompat message, Uri sourceOrigin,
+                                              boolean isMainFrame, JavaScriptReplyProxy reply) {
+                        String m = message.getData();
+                        if (m == null) return;
+                        if (m.equals("hello")) {
+                            synchronized (frames) {
+                                if (!frames.contains(reply)) frames.add(reply);
+                            }
+                            reply.postMessage(pads.snapshotJson());
+                            if (store.stats() && isStreamUrl(currentUrl)) reply.postMessage("{\"stats\":true}");
+                        } else if (m.startsWith("rumble:")) {
+                            if (!store.rumble()) return;
+                            String[] f = m.split(":");
+                            try {
+                                pads.rumble(Integer.parseInt(f[1]), Integer.parseInt(f[2]),
+                                        Float.parseFloat(f[3]), Float.parseFloat(f[4]), 1f);
+                            } catch (Exception ignored) { }
+                        } else if (m.startsWith("stats:")) {
+                            showStats(m.substring(6));
+                        } else if (m.startsWith("streamui:")) {
+                            onStreamUi(m.substring(9));
+                        } else if (m.startsWith("streamlink:")) {
+                            String rest = m.substring(11);
+                            int c = rest.indexOf(':');
+                            if (c > 0) showInvite(rest.substring(0, c), rest.substring(c + 1));
+                        } else if (m.startsWith("edit:")) {
+                            if (isMainFrame) pageEditing = m.endsWith("1");
+                        } else if (m.startsWith("sound:")) {
+                            if (store.sounds()) sounds.play(m.endsWith("select"));
+                        }
+                    }
+                });
+        WebViewCompat.addDocumentStartJavaScript(web, readAsset("padshim.js"), anyOrigin);
+        bridgeActive = true;
+    }
+
+    /**
+     * RomM's page layer (assets/tv.js), at document start on this server's
+     * origins only (home and away), so it applies before RomM's first paint and
+     * never touches the stream player or any other site.
+     */
+    private void installTvLayer() {
+        tvJs = "window.__arcadeCfg={width:" + store.layoutWidth() + ",perf:" + store.perf()
+                + ",sounds:" + store.sounds() + ",debug:" + store.debug() + "};\n" + tvJsTemplate;
+        tvJsAtStart = false;
+        Set<String> origins = new HashSet<>();
+        for (String a : new String[]{server.local, server.remote, base}) {
+            String o = a == null ? null : Romm.origin(a);
+            if (o != null) origins.add(o);
+        }
+        if (!origins.isEmpty() && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(web, tvJs, origins);
+            tvJsAtStart = true;
+        }
+    }
+
+    /**
+     * Let this server's HTTPS addresses use multi-threading (SharedArrayBuffer),
+     * which RomM's EmulatorJS needs for its threaded cores (DOSBox Pure, PPSSPP,
+     * Azahar). Android WebView can't do full cross-origin isolation; since
+     * WebView 156 an app may allowlist trusted origins instead, and the page
+     * must still opt in with a Document-Isolation-Policy header (set on the
+     * server for RomM's player pages only). Plain-http addresses can't get it:
+     * browsers only allow it in secure contexts.
+     */
+    private void installIsolation() {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+                || !WebViewFeature.isFeatureSupported(WebViewFeature.CROSS_ORIGIN_ISOLATED_ALLOWLIST)) return;
+        Set<String> origins = new HashSet<>();
+        for (String a : new String[]{server.local, server.remote}) {
+            String o = a == null ? null : Romm.origin(a);
+            if (o != null && o.startsWith("https://")) origins.add(o);
+        }
+        try {
+            androidx.webkit.Profile profile = WebViewCompat.getProfile(web);
+            profile.setCrossOriginIsolatedAllowlist(origins);
+        } catch (Exception ignored) { /* older WebView: threaded cores stay unavailable */ }
+    }
+
+    private void destroyWebView() {
+        if (web == null) return;
+        synchronized (frames) { frames.clear(); }
+        stopPhoneLogin();
+        root.removeView(web);
+        web.stopLoading();
+        web.destroy();
+        web = null;
+    }
+
+    private void leaveFullscreen() {
+        if (customView == null) return;
+        root.removeView(customView);
+        customView = null;
+        if (customViewCallback != null) customViewCallback.onCustomViewHidden();
+        customViewCallback = null;
+        web.setVisibility(View.VISIBLE);
+        web.requestFocus();
+        hideSystemUi();
+    }
+
+    // ---- status + connection banner ------------------------------------------------
+
+    private void showStatus(String text) {
+        hideStatus();
+        TextView t = Ui.text(this, text, 20, Ui.MUTED);
+        t.setGravity(Gravity.CENTER);
+        status = t;
+        root.addView(t, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+    }
+
+    private void hideStatus() {
+        if (status != null) root.removeView(status);
+        status = null;
+    }
+
+    private void showBanner(String title, String detail) {
+        hideBanner();
+        LinearLayout card = card();
+        card.addView(Ui.title(this, title));
+        String where = base == null ? "" : Romm.shortForm(base);
+        card.addView(Ui.text(this, where + (detail == null || detail.isEmpty() ? "" : "\n" + detail), 15, Ui.MUTED));
+        View spacer = new View(this);
+        card.addView(spacer, new LinearLayout.LayoutParams(1, Ui.dp(this, 16)));
+        TextView retry = Ui.button(this, "Try again", v -> connect());
+        card.addView(retry);
+        final String other = base != null && base.equals(server.local) ? server.remote
+                : (base != null && base.equals(server.remote) ? server.local : null);
+        if (other != null) {
+            String label = other.equals(server.local) ? "Use the home address" : "Use the away address";
+            card.addView(Ui.button(this, label + "  (" + Romm.shortForm(other) + ")", v -> connect(other)));
+        }
+        card.addView(Ui.button(this, "Servers", v -> startActivity(new Intent(this, ServersActivity.class))));
+        card.addView(Ui.button(this, "Arcade TV home", v -> goHome()));
+        banner = card;
+        root.addView(card, new FrameLayout.LayoutParams(Ui.dp(this, 560), ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER));
+        retry.requestFocus();
+    }
+
+    private void hideBanner() {
+        if (banner != null) root.removeView(banner);
+        banner = null;
+        if (web != null && customView == null) web.requestFocus();
+    }
+
+    private LinearLayout card() {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(Ui.dp(this, 28), Ui.dp(this, 24), Ui.dp(this, 28), Ui.dp(this, 20));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xF21F0838);
+        bg.setCornerRadius(Ui.dp(this, 18));
+        c.setBackground(bg);
+        return c;
+    }
+
+    // ---- updates ------------------------------------------------------------------
+
+    private void maybeCheckForUpdates() {
+        if (System.currentTimeMillis() - store.lastUpdateCheck() < UPDATE_CHECK_EVERY_MS) return;
+        new Thread(() -> {
+            Updates.Result r = Updates.check();
+            store.setLastUpdateCheck(System.currentTimeMillis());
+            if (r.newer) runOnUiThread(() -> Toast.makeText(this, "Arcade TV " + r.latest
+                    + " is available: Settings › About.", Toast.LENGTH_LONG).show());
+        }, "arcade-updates").start();
+    }
+
+    // ---- controller bridge -----------------------------------------------------------
+
+    @Override
+    public void onPadState(String json) {
+        synchronized (frames) {
+            for (JavaScriptReplyProxy f : frames) {
+                try { f.postMessage(json); } catch (Exception ignored) { /* frame went away */ }
+            }
+        }
+    }
+
+    @Override
+    public void onChord(PadBridge.Chord chord) {
+        main.post(() -> {
+            boolean inGame = isGameUrl(currentUrl);
+            switch (chord) {
+                case SETTINGS:
+                    if (panel != null) closePanel();
+                    else if (inGame) openGameMenu();
+                    else openSettings();
+                    break;
+                case SELECT_HOLD:
+                case BOTH_STICKS:
+                    if (panel != null) closePanel();
+                    else if (inGame) openGameMenu();
+                    else openQuickMenu();
+                    break;
+                case LEFT_STICK:
+                    if (inGame) break; // L3 belongs to the game
+                    if (panel != null) closePanel(); else openQuickMenu();
+                    break;
+                case RIGHT_STICK:
+                    if (inGame) break;
+                    if (panel != null) closePanel(); else openQuickSettings();
+                    break;
+            }
+        });
+    }
+
+    @Override
+    public void onPlayerJoined(int slot, String name, boolean rejoined) {
+        main.post(() -> {
+            Overlays.notice(this, root, "Player " + (slot + 1) + (rejoined ? " is back" : " joined") + "  ·  " + name);
+            showBadge(4000);
+        });
+    }
+
+    @Override
+    public void onPlayerLeft(int slot, String name) {
+        main.post(() -> {
+            Overlays.notice(this, root, "Player " + (slot + 1) + " disconnected  ·  their spot is kept");
+            showBadge(4000);
+        });
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        // An in-browser game in full screen: the full-screen view would take Back to leave full
+        // screen. On a TV the game stays full screen and Back opens its game menu.
+        if (e.getKeyCode() == KeyEvent.KEYCODE_BACK && customView != null && panel == null
+                && isPlayerUrl(currentUrl)) {
+            if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) openGameMenu();
+            return true;
+        }
+        boolean fromPad = PadBridge.isFromController(e.getDevice(), e.getSource());
+        if (fromPad && pageEditing && e.getKeyCode() == KeyEvent.KEYCODE_BUTTON_A && panel == null && banner == null
+                && web != null && customView == null) {
+            // A on a text field in RomM (sign-in...): press it like the remote's OK, which
+            // opens the TV keyboard (RomM's own A is a click(), which doesn't)
+            if (e.getRepeatCount() == 0) {
+                web.requestFocus();
+                web.dispatchKeyEvent(new KeyEvent(e.getDownTime(), e.getEventTime(), e.getAction(),
+                        KeyEvent.KEYCODE_DPAD_CENTER, 0));
+                if (e.getAction() == KeyEvent.ACTION_UP) {
+                    android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager)
+                            getSystemService(Context.INPUT_METHOD_SERVICE);
+                    if (imm != null) imm.showSoftInput(web, 0);
+                }
+            }
+            return true;
+        }
+        if (fromPad && bridgeActive && banner == null) {
+            pads.setSuspended(panel != null);
+            if (pads.onKey(e)) return true; // controller input goes to the pages through the bridge only
+        }
+        if (fromPad && (panel != null || banner != null || !bridgeActive) && padDrivesMenu(e)) return true;
+        if (panel == null && banner == null && isRemoteOk(e) && handleRemoteOk(e)) return true;
+        return super.dispatchKeyEvent(e);
+    }
+
+    /** In the app's own menus, A presses and B goes back; the D-pad and sticks move focus natively. */
+    private boolean padDrivesMenu(KeyEvent e) {
+        int k = e.getKeyCode();
+        if (k != KeyEvent.KEYCODE_BUTTON_A && k != KeyEvent.KEYCODE_BUTTON_B) return false;
+        if (panel == null && banner == null) return false;
+        if (e.getAction() == KeyEvent.ACTION_UP) {
+            if (k == KeyEvent.KEYCODE_BUTTON_A) {
+                Ui.press(getCurrentFocus());
+            } else if (panel != null) {
+                closePanel();
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent e) {
+        if (bridgeActive && banner == null && PadBridge.isFromController(e.getDevice(), e.getSource())) {
+            pads.setSuspended(panel != null);
+            if (pads.onMotion(e)) return true;
+        }
+        return super.dispatchGenericMotionEvent(e);
+    }
+
+    // ---- TV menus ---------------------------------------------------------------------
+
+    private Overlays.Panel newPanel(String title, String subtitle, int gravity) {
+        if (panel != null) closePanel();
+        Overlays.Panel p = new Overlays.Panel(this, root, title, subtitle, gravity);
+        p.onClose = () -> {
+            panel = null;
+            if (web != null) { web.setFocusable(true); web.setFocusableInTouchMode(true); }
+            pads.setSuspended(false);
+            main.removeCallbacks(hideBadge);
+            main.postDelayed(hideBadge, 300);
+            if (isPlayerUrl(currentUrl) && web != null) web.evaluateJavascript("window.__arcadeGamePause&&__arcadeGamePause(false)", null);
+            if (recycleDue && !isGameUrl(currentUrl)) main.post(recycle);
+            else if (pendingRebuild && !isGameUrl(currentUrl)) rebuildKeepingPage();
+            else if (web != null && customView == null) web.requestFocus();
+            if (isStreamUrl(currentUrl) && web != null) {
+                web.evaluateJavascript("(function(){var f=document.querySelector('.r-v2-stage__frame');if(f)f.focus();})()", null);
+            }
+        };
+        panel = p;
+        // A page can hold on to focus (the stream viewer keeps its own keyboard field focused), and
+        // then the remote never reached the menu. While a menu is open the page can't have focus.
+        if (web != null) { web.clearFocus(); web.setFocusable(false); }
+        if (menuHint != null) menuHint.setVisibility(View.GONE);
+        pads.setSuspended(true);
+        showBadge(0);
+        return p;
+    }
+
+    private void closePanel() {
+        if (panel != null) panel.close();
+    }
+
+    /**
+     * L3 or hold Back: only what RomM itself can't do. Searching, random picks and
+     * lists are RomM's own (Search tab, home page), so they aren't repeated here.
+     */
+    private void openQuickMenu() {
+        if (web == null) return;
+        Overlays.Panel p = newPanel("Arcade TV", "B or Back closes", Gravity.START);
+        p.button("⌂  Arcade TV home  (settings)", () -> { closePanel(); goHome(); });
+        p.button("Quick settings  ›", this::openQuickSettings);
+        p.button("Players", () -> { closePanel(); startActivity(new Intent(this, PlayersActivity.class)); });
+        p.show();
+    }
+
+    /** R3: the few settings you change while browsing. Everything else is on the Arcade TV home screen. */
+    private void openQuickSettings() {
+        Overlays.Panel p = newPanel("Quick settings", "B or Back closes", Gravity.END);
+        p.choice("Layout", Store.LAYOUT_NAMES, Store.indexOf(Store.LAYOUTS, store.layoutWidth(), 2), i -> {
+            store.setLayoutWidth(Store.LAYOUTS[i]);
+            pendingRebuild = true;
+        });
+        p.toggle("Performance mode", store.perf(), on -> { store.setPerf(on); pendingRebuild = true; });
+        p.toggle("Stream stats", store.stats(), on -> { store.setStats(on); applyStats(); });
+        p.note("Layout and performance apply when this closes" + (isGameUrl(currentUrl) ? " and the game ends." : "."));
+        p.button("All settings  (Arcade TV home)", () -> { closePanel(); goHome(); });
+        p.show();
+    }
+
+    /**
+     * L3 + R3 or hold Back during a game (and plain Back in an in-browser game): the game's
+     * own controls, TV-sized. Streams: RomM's stream toolbar. In-browser: EmulatorJS's menu,
+     * with the game paused while this is open.
+     */
+    private void openGameMenu() {
+        if (web == null) return;
+        if (isPlayerUrl(currentUrl)) web.evaluateJavascript("window.__arcadeGamePause&&__arcadeGamePause(true)", null);
+        web.evaluateJavascript("window.__arcadeStreamControls?__arcadeStreamControls():'{}'", raw -> {
+            JSONObject c;
+            try { c = new JSONObject(new org.json.JSONTokener(raw).nextValue().toString()); }
+            catch (Exception ex) { c = new JSONObject(); }
+            buildGameMenu(c);
+        });
+    }
+
+    private void buildGameMenu(JSONObject c) {
+        Overlays.Panel p = newPanel("Game menu", isPlayerUrl(currentUrl) ? "Paused · B or Back resumes"
+                : "Hold Back or hold Select · B resumes", Gravity.CENTER);
+        p.button("Resume", this::closePanel);
+        if (c.optBoolean("save")) p.button("Save state", () -> streamDo("save", "Saving…"));
+        if (c.optBoolean("load")) p.button("Load state", () -> streamDo("load", "Loading your state…"));
+        if (c.optBoolean("disc")) p.button("Swap disc", () -> streamDo("disc", null));
+        if (c.has("volume")) {
+            p.button("Volume up", () -> streamVolume("volUp"));
+            p.button("Volume down", () -> streamVolume("volDown"));
+        }
+        if (c.optBoolean("mute")) p.button("Mute", () -> streamDo("mute", "Muted"));
+        if (c.optBoolean("unmute")) p.button("Unmute", () -> streamDo("unmute", "Sound on"));
+        if (isStreamUrl(currentUrl)) {
+            p.button("Stream settings  ›", this::openStreamSettings);
+            p.toggle("Stream stats", store.stats(), on -> { store.setStats(on); applyStats(); });
+        }
+        p.button("Players", () -> { closePanel(); startActivity(new Intent(this, PlayersActivity.class)); });
+        if (c.optBoolean("saveExit")) p.button("Save and quit", () -> streamDo("saveExit", "Saving and quitting…"));
+        if (c.optBoolean("stop")) p.button("Quit without saving", () -> streamDo("stop", null));
+        if (c.optBoolean("leave")) p.button("Leave this game", () -> streamDo("leave", null));
+        if (c.length() == 0) p.note("The game's controls aren't ready yet. Try again in a moment.");
+        p.show();
+    }
+
+    // ---- the stream player's own settings (volume, mute, Gaming Mode, invites...) --------------
+    // Its settings bar is made for a mouse; padshim.js in the player's frame reads and presses it.
+
+    private Overlays.Panel streamPanel;
+    private TextView streamStatus, streamMute;
+    private boolean streamUiWaiting;
+
+    private void openStreamSettings() {
+        streamUiWaiting = true;
+        broadcast("{\"streamUi\":\"get\"}");
+        main.postDelayed(() -> {
+            if (!streamUiWaiting) return;
+            streamUiWaiting = false;
+            Overlays.Panel p = newPanel("Stream settings", "B or Back resumes", Gravity.CENTER);
+            p.note("The stream player isn't showing its settings yet. Try again in a moment.");
+            p.button("Back to the game menu", this::openGameMenu);
+            p.show();
+        }, 1500);
+    }
+
+    private void onStreamUi(String json) {
+        JSONObject s;
+        try { s = new JSONObject(json); } catch (Exception e) { return; }
+        String status = "Volume " + s.optInt("volume") + "%" + (s.optBoolean("muted") ? "   ·   muted" : "");
+        if (streamUiWaiting) {
+            streamUiWaiting = false;
+            buildStreamSettings(s, status);
+        } else if (panel != null && panel == streamPanel) {
+            if (streamStatus != null) streamStatus.setText(status);
+            if (streamMute != null) streamMute.setText(s.optBoolean("muted") ? "Unmute" : "Mute");
+        }
+    }
+
+    private void buildStreamSettings(JSONObject s, String status) {
+        Overlays.Panel p = newPanel("Stream settings", "The stream player's own settings · B resumes", Gravity.CENTER);
+        p.note(status);
+        streamStatus = (TextView) p.list.getChildAt(p.list.getChildCount() - 1);
+        streamStatus.setTextSize(17);
+        streamStatus.setTextColor(Ui.TEXT);
+        p.button("Volume up", () -> broadcast("{\"streamUi\":\"volUp\"}"));
+        p.button("Volume down", () -> broadcast("{\"streamUi\":\"volDown\"}"));
+        p.button(s.optBoolean("muted") ? "Unmute" : "Mute", () -> broadcast("{\"streamUi\":\"mute\"}"));
+        streamMute = (TextView) p.list.getChildAt(p.list.getChildCount() - 1);
+        if (s.optBoolean("gaming")) p.button("Gaming Mode on / off", () -> broadcast("{\"streamUi\":\"gaming\"}"));
+        if (s.optBoolean("emulator")) p.button("Emulator menu  (closes this)", () -> {
+            closePanel();
+            broadcast("{\"streamUi\":\"emulator\"}");
+        });
+        if (s.optBoolean("reload")) p.button("Reload the stream", () -> {
+            closePanel();
+            broadcast("{\"streamUi\":\"reload\"}");
+        });
+        if (s.optBoolean("invite")) {
+            p.button("Invite a player  (QR code)", () -> broadcast("{\"streamUi\":\"invitePlayer\"}"));
+            p.button("Invite someone to watch  (QR code)", () -> broadcast("{\"streamUi\":\"inviteViewer\"}"));
+        }
+        p.button("Back to the game menu", this::openGameMenu);
+        streamPanel = p;
+        p.show();
+    }
+
+    /** An invite link from the stream player, as a QR code to scan with a phone. */
+    private void showInvite(String permission, String link) {
+        boolean player = "participant".equals(permission);
+        Overlays.Panel p = newPanel(player ? "Invite a player" : "Invite someone to watch",
+                "Scan with a phone · B resumes", Gravity.CENTER);
+        android.widget.ImageView qr = new android.widget.ImageView(this);
+        qr.setImageBitmap(Ui.qr(link, 600));
+        LinearLayout.LayoutParams ql = new LinearLayout.LayoutParams(Ui.dp(this, 220), Ui.dp(this, 220));
+        ql.gravity = Gravity.CENTER_HORIZONTAL;
+        ql.bottomMargin = Ui.dp(this, 10);
+        p.list.addView(qr, ql);
+        p.note((player ? "They join this game with their own controls (on a phone or computer)."
+                : "They can watch this game live but can't play.") + "\n" + link.replaceFirst("^https?://", ""));
+        p.button("Back to stream settings", this::openStreamSettings);
+        p.button("Resume the game", this::closePanel);
+        p.show();
+    }
+
+    private void streamDo(String action, String message) {
+        closePanel();
+        if (web == null) return;
+        web.evaluateJavascript("window.__arcadeStreamDo?__arcadeStreamDo('" + action + "'):'none'", r -> {
+            if (r != null && r.contains("none")) Overlays.notice(this, root, "That isn't available in this game right now.");
+            else if (message != null) Overlays.notice(this, root, message);
+        });
+    }
+
+    private void streamVolume(String dir) {
+        if (web == null) return;
+        web.evaluateJavascript("window.__arcadeStreamDo?__arcadeStreamDo('" + dir + "'):'none'", r -> {
+            String v = r == null ? "" : r.replace("\"", "");
+            Overlays.notice(this, root, v.equals("none") ? "Volume isn't available." : "Volume " + v + "%");
+        });
+    }
+
+    /**
+     * In-browser games (EmulatorJS) run in the page's process, and on 32-bit TVs its WebAssembly
+     * memory runs out after a dozen or so games ("Out of memory"; a fresh start plays fine). So
+     * after each game, restart that process: the history is kept (Back works as before), RomM
+     * reloads on the game's page, and the next game starts with all the memory there is.
+     */
+    private void recyclePageProcess() {
+        main.removeCallbacks(recycle);
+        if (!recycleDue || web == null || panel != null || isGameUrl(currentUrl)) return; // retried when it's safe
+        recycleDue = false;
+        // only after a game really ran (not after a look at RomM's launch screen)
+        web.evaluateJavascript("window.__arcadeTakeGameRan?__arcadeTakeGameRan():true", r -> {
+            if ("true".equals(r) && web != null && panel == null && !isGameUrl(currentUrl)) restartPageProcess();
+            else if (pendingRebuild && web != null && panel == null && !isGameUrl(currentUrl)) rebuildKeepingPage();
+        });
+    }
+
+    private void restartPageProcess() {
+        Bundle st = new Bundle();
+        if (web.saveState(st) == null) st.clear();
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.GET_WEB_VIEW_RENDERER)
+                && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_VIEW_RENDERER_TERMINATE)) {
+            WebViewRenderProcess rp = WebViewCompat.getWebViewRenderProcess(web);
+            recycleState = st;
+            if (rp != null && rp.terminate()) return; // onRenderProcessGone builds the new view
+            recycleState = null;
+        }
+        // Older WebView: a new view still lets the old page's memory go
+        rebuildWith(st.isEmpty() ? null : st, currentUrl);
+    }
+
+    /** A fresh WebView with the current settings, restoring a saved history (or loading url). */
+    private void rebuildWith(Bundle state, String url) {
+        pendingRebuild = false;
+        destroyWebView();
+        buildWebView();
+        builtRevision = store.revision();
+        if (state == null || web.restoreState(state) == null) web.loadUrl(url);
+    }
+
+    /** Apply settings that need a fresh WebView, keeping the current page. */
+    private void rebuildKeepingPage() {
+        pendingRebuild = false;
+        String url = currentUrl.isEmpty() ? base : currentUrl;
+        // RomM's player page can't be reloaded on its own (it loses the chosen core): use the game's page
+        java.util.regex.Matcher m = PLAYER_PATH.matcher(Uri.parse(url).getPath() == null ? "" : Uri.parse(url).getPath());
+        if (m.matches()) url = Romm.origin(url) + "/rom/" + m.group(1);
+        destroyWebView();
+        buildWebView();
+        builtRevision = store.revision();
+        web.loadUrl(url);
+        Overlays.notice(this, root, "Settings applied");
+    }
+
+    // ---- in-browser games need WebGL ------------------------------------------------------
+
+    private boolean webglChecked;
+
+    /**
+     * RomM only shows Play for in-browser games when the browser has WebGL. Some TVs' WebView
+     * has it switched off (GPU blocklist); then the button is simply missing. Say why, once.
+     */
+    private void checkWebGL() {
+        webglChecked = true;
+        if (web == null) return;
+        web.evaluateJavascript("window.__arcadeWebGL?__arcadeWebGL():true", r -> {
+            if (!"false".equals(r)) return;
+            DebugLog.add(this, DebugLog.ERROR, "This TV's web view has no WebGL: RomM hides Play for in-browser games");
+            Ui.dialog(this, "In-browser games aren't available on this TV")
+                    .setMessage("RomM's Play button needs 3D graphics (WebGL) in the TV's web view, and this TV's "
+                            + "Android System WebView doesn't offer it. Updating \"Android System WebView\" (Play Store) "
+                            + "can fix it. Streaming isn't affected.")
+                    .setPositiveButton("OK", null).show();
+        });
+    }
+
+    // ---- "hold Back" hint ----------------------------------------------------------------
+
+    /** Top-right reminder of how to reach the Arcade TV menu: when RomM opens and when you come back. */
+    private void showMenuHint() {
+        hintDue = false;
+        if (isGameUrl(currentUrl) || panel != null || banner != null) return;
+        if (menuHint == null) {
+            menuHint = Ui.text(this, "", 15, Ui.TEXT);
+            menuHint.setPadding(Ui.dp(this, 16), Ui.dp(this, 10), Ui.dp(this, 16), Ui.dp(this, 10));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(0xE61F0838);
+            bg.setCornerRadius(Ui.dp(this, 14));
+            menuHint.setBackground(bg);
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+            lp.setMargins(0, Ui.dp(this, 56), Ui.dp(this, 24), 0); // under RomM's account button
+            root.addView(menuHint, lp);
+        }
+        menuHint.setText("Hold Back: Arcade TV menu" + (hasController() ? "   ·   hold Select on a controller" : ""));
+        menuHint.setVisibility(View.VISIBLE);
+        menuHint.bringToFront();
+        main.removeCallbacks(hideMenuHint);
+        main.postDelayed(hideMenuHint, 7000);
+    }
+
+    private boolean hasController() {
+        for (String n : pads.playerNames()) if (n != null) return true;
+        return false;
+    }
+
+    // ---- controller status badge ----------------------------------------------------
+
+    /** Show who's connected; durationMs 0 = until the menu closes. */
+    private void showBadge(long durationMs) {
+        String[] names = pads.playerNames();
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < names.length; i++) {
+            if (names[i] == null) continue;
+            if (sb.length() > 0) sb.append("     ");
+            sb.append("P").append(i + 1).append("  ").append(shortName(names[i]));
+            int bat = pads.battery(i);
+            if (bat >= 0) sb.append("  ").append(bat).append("%");
+        }
+        if (sb.length() == 0) sb.append("No controllers connected");
+        badge = Overlays.badge(this, root, badge, sb.toString());
+        main.removeCallbacks(hideBadge);
+        if (durationMs > 0) main.postDelayed(hideBadge, durationMs);
+    }
+
+    private static boolean eq(String a, String b) {
+        return a == null ? b == null : a.equals(b);
+    }
+
+    private static String shortName(String n) {
+        String s = n.replace("Wireless Controller", "").replace("Controller", "").trim();
+        if (s.isEmpty()) s = n;
+        return s.length() > 18 ? s.substring(0, 18) + "…" : s;
+    }
+
+    // ---- stream stats, Wi-Fi lock, background music --------------------------------------
+
+    /** Tell every frame whether to collect stats (only matters on a stream page). */
+    private void applyStats() {
+        boolean on = store.stats() && isStreamUrl(currentUrl);
+        broadcast("{\"stats\":" + on + "}");
+        if (!on && statsView != null) { root.removeView(statsView); statsView = null; }
+    }
+
+    private void broadcast(String json) {
+        synchronized (frames) {
+            for (JavaScriptReplyProxy f : frames) {
+                try { f.postMessage(json); } catch (Exception ignored) { }
+            }
+        }
+    }
+
+    private void showStats(String json) {
+        if (!store.stats() || !isStreamUrl(currentUrl)) return;
+        try {
+            JSONObject o = new JSONObject(json);
+            StringBuilder sb = new StringBuilder();
+            sb.append(o.optInt("fps", 0)).append(" fps");
+            if (o.has("rttMs")) sb.append("   ·   ").append(o.optInt("rttMs")).append(" ms delay");
+            if (o.has("mbps")) sb.append("   ·   ").append(o.optDouble("mbps")).append(" Mbps");
+            if (o.has("jitterMs")) sb.append("   ·   jitter ").append(o.optInt("jitterMs")).append(" ms");
+            if (o.has("dropped")) sb.append("   ·   ").append(o.optInt("dropped")).append(" dropped");
+            String res = o.optString("res", "");
+            String codec = o.optString("codec", "");
+            if (!codec.isEmpty() || !res.isEmpty()) sb.append("\n").append(codec.toUpperCase()).append(codec.isEmpty() ? "" : "  ").append(res);
+            if (statsView == null) {
+                statsView = Ui.text(this, "", 13, 0xFFE8FFE8);
+                statsView.setTypeface(android.graphics.Typeface.MONOSPACE);
+                statsView.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
+                statsView.setBackgroundColor(0x99000000);
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
+                lp.setMargins(Ui.dp(this, 16), Ui.dp(this, 16), 0, 0);
+                root.addView(statsView, lp);
+            }
+            statsView.setText(sb);
+            statsView.bringToFront();
+        } catch (Exception ignored) { }
+    }
+
+    /** Keep Wi-Fi in its low-latency mode while a game streams (as Steam Link does). */
+    @SuppressWarnings("deprecation")
+    private void updateWifiLock(boolean want) {
+        try {
+            if (want && wifiLock == null) {
+                android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) getApplicationContext()
+                        .getSystemService(Context.WIFI_SERVICE);
+                if (wm == null) return;
+                int mode = android.os.Build.VERSION.SDK_INT >= 29
+                        ? android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                        : android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF;
+                wifiLock = wm.createWifiLock(mode, "arcade-tv-stream");
+                wifiLock.setReferenceCounted(false);
+                wifiLock.acquire();
+            } else if (!want && wifiLock != null) {
+                wifiLock.release();
+                wifiLock = null;
+            }
+        } catch (Exception ignored) { }
+    }
+
+    /** Background music while browsing; never during a game or when the app is hidden. */
+    private void startMusic(boolean userAsked) {
+        String url = store.musicUrl();
+        if (url.isEmpty() || isGameUrl(currentUrl)) return;
+        if (music != null && url.equals(musicPlaying)) { if (!music.isPlaying()) music.start(); return; }
+        stopMusic();
+        try {
+            final android.media.MediaPlayer mp = new android.media.MediaPlayer();
+            mp.setAudioAttributes(new android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build());
+            mp.setDataSource(url);
+            mp.setLooping(true);
+            mp.setVolume(0.35f, 0.35f);
+            mp.setOnPreparedListener(m -> { if (music == m && !isGameUrl(currentUrl)) m.start(); });
+            mp.setOnErrorListener((m, w, x) -> {
+                stopMusic();
+                if (userAsked) Overlays.notice(this, root, "Background music couldn't play that address.");
+                return true;
+            });
+            music = mp;
+            musicPlaying = url;
+            mp.prepareAsync();
+        } catch (Exception e) {
+            stopMusic();
+        }
+    }
+
+    private void pauseMusic() {
+        try { if (music != null && music.isPlaying()) music.pause(); } catch (Exception ignored) { }
+    }
+
+    private void stopMusic() {
+        if (music != null) { try { music.release(); } catch (Exception ignored) { } }
+        music = null;
+        musicPlaying = null;
+    }
+
+    // ---- remote OK: short press = RomM's normal Enter, long press = card actions -----
+
+    private boolean isRemoteOk(KeyEvent e) {
+        int k = e.getKeyCode();
+        return (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER)
+                && web != null && customView == null && web.hasFocus()
+                && !PadBridge.isFromController(e.getDevice(), e.getSource());
+    }
+
+    private boolean handleRemoteOk(KeyEvent e) {
+        if (e.getAction() == KeyEvent.ACTION_DOWN) {
+            if (e.getRepeatCount() == 0) {
+                heldOk = KeyEvent.changeTimeRepeat(e, e.getEventTime(), 0);
+                okLongFired = false;
+                okSentToPage = false;
+                main.postDelayed(okLongPress, LONG_PRESS_MS);
+            }
+            return true;
+        }
+        if (e.getAction() == KeyEvent.ACTION_UP && heldOk != null) {
+            main.removeCallbacks(okLongPress);
+            KeyEvent down = heldOk;
+            heldOk = null;
+            if (!okLongFired) {
+                web.dispatchKeyEvent(down);
+                web.dispatchKeyEvent(e);
+            } else if (okSentToPage) {
+                web.dispatchKeyEvent(e);
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private void onOkLongPress() {
+        if (heldOk == null || web == null) return;
+        okLongFired = true;
+        final KeyEvent down = heldOk;
+        web.evaluateJavascript("window.__arcadeCardActions?__arcadeCardActions():'none'", r -> {
+            if (r != null && r.contains("opened")) return;
+            okSentToPage = true;
+            if (web == null) return;
+            web.dispatchKeyEvent(down);
+            if (heldOk == null) web.dispatchKeyEvent(KeyEvent.changeAction(down, KeyEvent.ACTION_UP));
+        });
+    }
+
+    // ---- remote --------------------------------------------------------------------
+
+    /**
+     * Remote: Menu, or holding Back (Google TV remotes have no Menu button),
+     * opens the in-game menu during a game and the Arcade TV menu elsewhere.
+     */
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent e) {
+        if (keyCode == KeyEvent.KEYCODE_MENU) {
+            if (panel != null) closePanel(); else openContextMenu();
+            return true;
+        }
+        if (keyCode == KeyEvent.KEYCODE_SETTINGS) { openSettings(); return true; }
+        if (keyCode == KeyEvent.KEYCODE_BACK && !PadBridge.isFromController(e.getDevice(), e.getSource())) {
+            if (e.getRepeatCount() == 0) { backLongPressed = false; e.startTracking(); }
+            return true;
+        }
+        return super.onKeyDown(keyCode, e);
+    }
+
+    @Override
+    public boolean onKeyLongPress(int keyCode, KeyEvent e) {
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            backLongPressed = true;
+            if (panel != null) closePanel(); else openContextMenu();
+            return true;
+        }
+        return super.onKeyLongPress(keyCode, e);
+    }
+
+    @Override
+    public boolean onKeyUp(int keyCode, KeyEvent e) {
+        if (keyCode == KeyEvent.KEYCODE_BACK && e.isTracking() && !e.isCanceled()
+                && !PadBridge.isFromController(e.getDevice(), e.getSource())) {
+            if (!backLongPressed) onBackPressed();
+            backLongPressed = false;
+            return true;
+        }
+        return super.onKeyUp(keyCode, e);
+    }
+
+    private void openContextMenu() {
+        if (isGameUrl(currentUrl)) openGameMenu(); else openQuickMenu();
+    }
+
+    /**
+     * Back goes through RomM, exactly like a controller's B button: Escape first
+     * (closes menus and dialogs), then back. Leaving a stream page this way
+     * brings up RomM's own "save and exit" prompt. Only on the home screen does
+     * Back (twice) leave the app.
+     */
+    @Override
+    public void onBackPressed() {
+        if (panel != null) { closePanel(); return; }
+        if (customView != null) {
+            // an in-browser game stays full screen: Back is its game menu (Quit leaves both)
+            if (isPlayerUrl(currentUrl)) openGameMenu(); else leaveFullscreen();
+            return;
+        }
+        if (banner != null) { goHome(); return; }
+        if (loginPanel != null && loginPanel.getVisibility() == View.VISIBLE) {
+            loginPanel.setVisibility(View.GONE);
+            return;
+        }
+        if (web == null) { goHome(); return; }
+        // 1. Let RomM close whatever is open (menus, dialogs) with Escape, like a controller's B.
+        //    In an in-browser game the emulator keeps every Escape, so Back opens the game menu
+        //    (save, quit...) instead of doing nothing.
+        web.evaluateJavascript("window.__arcadeEscape?__arcadeEscape():'open'", result -> {
+            if (result != null && result.contains("closed")) return;
+            if (result != null && result.contains("game")) { openGameMenu(); return; }
+            stepBack();
+        });
+    }
+
+    /**
+     * 2. Step back through RomM's pages, but never into a sign-in page (going
+     *    back there looked like being signed out). 3. At RomM's home, offer to
+     *    go to the Arcade TV home screen.
+     */
+    private void stepBack() {
+        if (web == null) return;
+        String path = Uri.parse(currentUrl).getPath();
+        if (path == null) path = "/";
+        if (isSignedOutPage(path)) { confirmLeaveRomm(); return; }
+        android.webkit.WebBackForwardList list = web.copyBackForwardList();
+        int i = list.getCurrentIndex();
+        // never back into a sign-in page or a game (that would start the game again)
+        int steps = 1;
+        while (i - steps >= 0 && isGameUrl(list.getItemAtIndex(i - steps).getUrl())) steps++;
+        String prev = i - steps >= 0 ? Uri.parse(list.getItemAtIndex(i - steps).getUrl()).getPath() : null;
+        if (prev != null && !isSignedOutPage(prev) && !path.equals("/")) { web.goBackOrForward(-steps); return; }
+        if (!path.equals("/")) {
+            // nothing safe to go back to: RomM's home
+            web.evaluateJavascript("window.__arcadeGo?__arcadeGo('home'):'none'", null);
+            return;
+        }
+        confirmLeaveRomm();
+    }
+
+    private static boolean isSignedOutPage(String path) {
+        return path.startsWith("/login") || path.startsWith("/setup") || path.startsWith("/register")
+                || path.startsWith("/reset-password");
+    }
+
+    private void confirmLeaveRomm() {
+        Ui.dialog(this, "Go to the Arcade TV home screen?")
+                .setMessage("RomM stays open and signed in; Play takes you straight back.")
+                .setPositiveButton("Arcade TV home", (d, w) -> goHome())
+                .setNegativeButton("Stay in RomM", null)
+                .show();
+    }
+
+    // ---- stream sessions ---------------------------------------------------------------
+
+    private static boolean isStreamUrl(String url) {
+        if (url == null || url.isEmpty()) return false;
+        String path = Uri.parse(url).getPath();
+        return path != null && STREAM_PATH.matcher(path).matches();
+    }
+
+    /** RomM's in-browser player (EmulatorJS / js-dos): the game runs on the TV. */
+    private static boolean isPlayerUrl(String url) {
+        if (url == null || url.isEmpty()) return false;
+        String path = Uri.parse(url).getPath();
+        return path != null && PLAYER_PATH.matcher(path).matches();
+    }
+
+    /** Any game: streamed from the server or played in the browser. */
+    private static boolean isGameUrl(String url) {
+        return isStreamUrl(url) || isPlayerUrl(url);
+    }
+
+    /** Ask RomM's stream page to save and release the session, then go home. */
+    private void endStream() {
+        if (web == null || !isStreamUrl(currentUrl)) return;
+        web.onResume();
+        web.evaluateJavascript("window.__arcadeEndStream?__arcadeEndStream():'none'", r -> {
+            if (web == null) return;
+            web.loadUrl(base);
+            web.onPause();
+        });
+    }
+
+    // ---- URL tracking + phone sign-in ------------------------------------------------------
+
+    private void onUrlChanged(String reported) {
+        // The WebView's own current address, not the one the callback carries: onPageFinished
+        // can arrive late with the address the page *started* on (e.g. the sign-in page after
+        // you already signed in), which brought the phone sign-in panel back on later pages.
+        String url = web != null && web.getUrl() != null ? web.getUrl() : reported;
+        String previous = currentUrl;
+        boolean wasStream = isStreamUrl(currentUrl), wasGame = isGameUrl(currentUrl);
+        if (store.debug() && url != null && !url.equals(currentUrl)) {
+            DebugLog.add(this, DebugLog.PAGE, url.replaceFirst("^https?://[^/]+", ""));
+        }
+        currentUrl = url == null ? "" : url;
+        boolean inStream = isStreamUrl(currentUrl), inGame = isGameUrl(currentUrl);
+        if (inStream != wasStream) {
+            applyStats();
+            updateWifiLock(inStream);
+        }
+        if (isPlayerUrl(previous) && !inGame) { // an in-browser game ended
+            recycleDue = true;
+            main.removeCallbacks(recycle);
+            main.postDelayed(recycle, 1500); // let RomM finish its own calls on the way out
+        }
+        if (inGame != wasGame) {
+            if (inGame) pauseMusic(); else startMusic(false);
+            if (!inGame && recycleDue) return; // the restart applies pending settings too
+            if (!inGame && pendingRebuild && panel == null) { main.post(this::rebuildKeepingPage); return; }
+        }
+        Uri u = Uri.parse(currentUrl);
+        boolean ours = u.getHost() != null && (sameHost(u, server.local) || sameHost(u, server.remote));
+        String path = u.getPath() == null ? "/" : u.getPath();
+        String prevPath = previous.isEmpty() ? null : Uri.parse(previous).getPath();
+        if (ours && prevPath != null && isSignedOutPage(prevPath) && !isSignedOutPage(path)) {
+            // just signed in: the sign-in page must not stay in the history (Back, or a controller's
+            // B, stepped back into it and looked like being signed out); share the sign-in with the
+            // other address
+            main.postDelayed(() -> { if (web != null) web.clearHistory(); }, 800);
+            shareSignIn(currentUrl, otherAddress(currentUrl));
+        }
+        if (ours && !isSignedOutPage(path)) shareSignIn(currentUrl, otherAddress(currentUrl));
+        if (ours && !webglChecked && path.matches("^/rom/\\d+/?$")) checkWebGL();
+        // Streams at home: RomM's stream viewer (/streaming/…) is only served on the away address,
+        // and it only runs on an https page. On a plain-http home address it showed "page not
+        // found". So a stream opens RomM's stream page on the away address (signed in: shared
+        // above), before the stream starts; when it ends, back to the home address.
+        String awayOrigin = server.remote == null ? null : Romm.origin(server.remote);
+        String homeOrigin = server.local == null ? null : Romm.origin(server.local);
+        boolean httpHome = homeOrigin != null && homeOrigin.startsWith("http://")
+                && awayOrigin != null && awayOrigin.startsWith("https://");
+        if (httpHome && ours && sameHost(u, server.local) && STREAM_PATH.matcher(path).matches()) {
+            String q = u.getEncodedQuery();
+            streamOnAway = true;
+            DebugLog.add(this, DebugLog.EVENT, "Stream opened on the away address (it needs https)");
+            web.loadUrl(awayOrigin + u.getEncodedPath() + (q == null ? "" : "?" + q));
+            return;
+        }
+        if (streamOnAway && !inGame && ours && sameHost(u, server.remote) && homeOrigin != null && base != null
+                && Romm.origin(base).equals(homeOrigin)) {
+            streamOnAway = false;
+            String q = u.getEncodedQuery();
+            web.loadUrl(homeOrigin + u.getEncodedPath() + (q == null ? "" : "?" + q));
+            // the away pages (and the stream) mustn't be reachable with Back: it would start the stream again
+            main.postDelayed(() -> { if (web != null) web.clearHistory(); }, 1500);
+            return;
+        }
+        boolean onLogin = ours && u.getPath() != null && u.getPath().startsWith("/login")
+                && (probe == null || probe.passwordLogin);
+        if (onLogin) showPhoneLogin();
+        else stopPhoneLogin();
+    }
+
+    private static boolean sameHost(Uri u, String addr) {
+        return addr != null && u.getHost().equalsIgnoreCase(Uri.parse(addr).getHost());
+    }
+
+    private void showPhoneLogin() {
+        if (phoneLogin != null && phoneLogin.isRunning()) {
+            if (loginPanel != null) loginPanel.setVisibility(View.VISIBLE);
+            return;
+        }
+        stopPhoneLogin();
+        final PhoneLogin[] self = new PhoneLogin[1];
+        phoneLogin = self[0] = new PhoneLogin(this, new PhoneLogin.Handler() {
+            @Override public String signIn(String user, String pass) { return signInInPage(user, pass); }
+            @Override public void onSignedIn() {
+                main.post(() -> { if (phoneLogin == self[0]) stopPhoneLogin(); });
+            }
+            @Override public void onExpired(boolean timedOut) {
+                main.post(() -> {
+                    if (phoneLogin != self[0]) return; // an older link; a newer one is showing
+                    stopPhoneLogin(); // never leave a dead QR code on screen
+                    if (timedOut) onUrlChanged(currentUrl); // still on the sign-in page: a fresh code
+                });
+            }
+        });
+        String link = phoneLogin.start();
+        if (link == null) { phoneLogin = null; return; }
+        loginPanel = buildLoginPanel(link);
+        root.addView(loginPanel);
+    }
+
+    private void stopPhoneLogin() {
+        if (phoneLogin != null) phoneLogin.stop();
+        phoneLogin = null;
+        if (loginPanel != null) root.removeView(loginPanel);
+        loginPanel = null;
+    }
+
+    /** Runs on PhoneLogin's thread: sign in inside the WebView and wait for RomM's answer. */
+    private String signInInPage(String user, String pass) {
+        final AtomicReference<String> result = new AtomicReference<>("error:timeout");
+        final CountDownLatch done = new CountDownLatch(1);
+        final String call = "window.__arcadeLogin?__arcadeLogin(" + JSONObject.quote(user) + ","
+                + JSONObject.quote(pass) + "):'missing'";
+        main.post(() -> {
+            if (web == null) { done.countDown(); return; }
+            web.evaluateJavascript(call, started -> {
+                if (started == null || started.contains("missing")) { result.set("error:page"); done.countDown(); return; }
+                pollLogin(result, done, 0);
+            });
+        });
+        try { done.await(20, TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
+        return result.get();
+    }
+
+    private void pollLogin(AtomicReference<String> result, CountDownLatch done, int tries) {
+        if (web == null || tries > 60) { done.countDown(); return; }
+        web.evaluateJavascript("window.__arcadeLoginResult||''", v -> {
+            String r = v == null ? "" : v.replace("\"", "");
+            if (r.isEmpty() || r.equals("pending") || r.equals("null")) {
+                main.postDelayed(() -> pollLogin(result, done, tries + 1), 250);
+            } else {
+                result.set(r);
+                done.countDown();
+            }
+        });
+    }
+
+    private View buildLoginPanel(String link) {
+        LinearLayout c = card();
+        c.setGravity(Gravity.CENTER_HORIZONTAL);
+        c.setPadding(Ui.dp(this, 20), Ui.dp(this, 18), Ui.dp(this, 20), Ui.dp(this, 18));
+        TextView title = Ui.text(this, "Sign in from your phone", 20, Ui.TEXT);
+        title.setGravity(Gravity.CENTER);
+        c.addView(title);
+        ImageView qr = new ImageView(this);
+        qr.setImageBitmap(Ui.qr(link, Ui.dp(this, 200)));
+        LinearLayout.LayoutParams qrLp = new LinearLayout.LayoutParams(Ui.dp(this, 200), Ui.dp(this, 200));
+        qrLp.topMargin = Ui.dp(this, 12);
+        qrLp.bottomMargin = Ui.dp(this, 10);
+        c.addView(qr, qrLp);
+        TextView hint = Ui.text(this, "Scan with your phone's camera and enter your RomM login there.\n"
+                + "Or sign in on screen with the remote. Back hides this.", 13, Ui.MUTED);
+        hint.setGravity(Gravity.CENTER);
+        c.addView(hint);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Ui.dp(this, 300), ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.END | Gravity.CENTER_VERTICAL);
+        lp.rightMargin = Ui.dp(this, 32);
+        c.setLayoutParams(lp);
+        c.setFocusable(false);
+        return c;
+    }
+
+    // ---- helpers ------------------------------------------------------------------------
+
+    @SuppressWarnings("deprecation")
+    private void hideSystemUi() {
+        getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                        | View.SYSTEM_UI_FLAG_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+    }
+
+    private String readAsset(String name) {
+        try (InputStream in = getAssets().open(name)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            return out.toString("UTF-8");
+        } catch (Exception e) {
+            throw new IllegalStateException("missing asset " + name, e);
+        }
+    }
+}

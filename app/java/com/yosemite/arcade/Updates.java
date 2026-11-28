@@ -1,0 +1,204 @@
+package com.yosemite.arcade;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.net.HttpURLConnection;
+import java.net.URL;
+
+/**
+ * Checks GitHub releases for a newer Arcade TV. Sideloaded TVs have no store
+ * to update them, so the app tells the user and shows where to get it.
+ * Blocking: run off the main thread.
+ */
+final class Updates {
+
+    static final String REPO = "mrain1p/arcade-tv";
+
+    static final class Result {
+        boolean newer;
+        String latest;      // e.g. "0.5.0"
+        String pageUrl;     // release page
+        String apkUrl;      // direct APK download, if attached
+        String sumUrl;      // its SHA-256 file (ArcadeTV.apk.sha256), if attached
+        String error;       // plain words, when the check couldn't complete
+    }
+
+    private Updates() { }
+
+    static Result check() {
+        Result r = new Result();
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL("https://api.github.com/repos/" + REPO + "/releases/latest").openConnection();
+            c.setConnectTimeout(6000);
+            c.setReadTimeout(6000);
+            c.setRequestProperty("Accept", "application/vnd.github+json");
+            int code = c.getResponseCode();
+            if (code == 404) { r.error = "No releases published yet."; return r; }
+            if (code != 200) { r.error = "GitHub answered " + code + "."; return r; }
+            JSONObject o = new JSONObject(Romm.read(c.getInputStream()));
+            r.latest = o.optString("tag_name").replaceFirst("^[vV]", "");
+            r.pageUrl = o.optString("html_url");
+            JSONArray assets = o.optJSONArray("assets");
+            if (assets != null) {
+                for (int i = 0; i < assets.length(); i++) {
+                    JSONObject a = assets.getJSONObject(i);
+                    String n = a.optString("name").toLowerCase();
+                    if (n.endsWith(".apk") && r.apkUrl == null) r.apkUrl = a.optString("browser_download_url");
+                    else if (n.endsWith(".apk.sha256") && r.sumUrl == null) r.sumUrl = a.optString("browser_download_url");
+                }
+            }
+            r.newer = compare(r.latest, BuildInfo.VERSION) > 0;
+        } catch (Exception e) {
+            r.error = "Couldn't reach GitHub.";
+        } finally {
+            if (c != null) c.disconnect();
+        }
+        return r;
+    }
+
+    interface Progress { void onProgress(int percent); }
+
+    /** Download an APK into dir; returns the file, or null on failure. Blocking. */
+    static java.io.File download(String url, java.io.File dir, Progress progress) {
+        HttpURLConnection c = null;
+        try {
+            dir.mkdirs();
+            java.io.File out = new java.io.File(dir, "ArcadeTV-update.apk");
+            java.io.File part = new java.io.File(dir, "ArcadeTV-update.apk.part");
+            URL u = new URL(url);
+            for (int hop = 0; hop < 5; hop++) { // GitHub redirects to its file host
+                c = (HttpURLConnection) u.openConnection();
+                c.setInstanceFollowRedirects(false);
+                c.setConnectTimeout(10000);
+                c.setReadTimeout(20000);
+                int code = c.getResponseCode();
+                if (code >= 300 && code < 400) { u = new URL(u, c.getHeaderField("Location")); c.disconnect(); continue; }
+                if (code != 200) return null;
+                long total = c.getContentLengthLong(), got = 0;
+                int lastPct = -1;
+                try (java.io.InputStream in = c.getInputStream(); java.io.FileOutputStream fo = new java.io.FileOutputStream(part)) {
+                    byte[] buf = new byte[65536];
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        fo.write(buf, 0, n);
+                        got += n;
+                        int pct = total > 0 ? (int) (got * 100 / total) : -1;
+                        if (pct != lastPct && pct >= 0) { lastPct = pct; progress.onProgress(pct); }
+                    }
+                }
+                if (total > 0 && got != total) return null;
+                out.delete();
+                return part.renameTo(out) ? out : null;
+            }
+            return null;
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    /**
+     * Safety check before anything reaches Android's installer. The download must be Arcade TV
+     * (same package), newer than what's installed, signed with the same key as the installed app
+     * (so only builds from the same signer can ever update it), and match the release's published
+     * SHA-256 checksum when one is attached. Returns null when it's fine, else plain words.
+     */
+    static String verify(android.content.Context c, java.io.File apk, String checksumUrl) {
+        try {
+            android.content.pm.PackageManager pm = c.getPackageManager();
+            int flags = android.os.Build.VERSION.SDK_INT >= 28
+                    ? android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+                    : android.content.pm.PackageManager.GET_SIGNATURES;
+            android.content.pm.PackageInfo got = pm.getPackageArchiveInfo(apk.getPath(), flags);
+            if (got == null) return "The download isn't a valid app.";
+            if (!c.getPackageName().equals(got.packageName)) return "The download isn't Arcade TV.";
+            android.content.pm.PackageInfo mine = pm.getPackageInfo(c.getPackageName(), flags);
+            if (androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(got)
+                    <= androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(mine)) {
+                return "The download isn't newer than this version.";
+            }
+            if (!sameSigner(signers(got), signers(mine))) {
+                return "The download isn't signed by the same developer as this app, so it wasn't installed.";
+            }
+            if (checksumUrl != null) {
+                String want = fetchText(checksumUrl);
+                if (want == null) return "Couldn't fetch the release's checksum to check the download.";
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("[0-9a-fA-F]{64}").matcher(want);
+                if (!m.find()) return "The release's checksum file is unreadable.";
+                if (!m.group().equalsIgnoreCase(sha256(apk))) return "The download is damaged (checksum mismatch). Try again.";
+            }
+            return null;
+        } catch (Exception e) {
+            return "Couldn't check the download (" + e.getClass().getSimpleName() + ").";
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private static android.content.pm.Signature[] signers(android.content.pm.PackageInfo p) {
+        if (android.os.Build.VERSION.SDK_INT >= 28 && p.signingInfo != null) {
+            return p.signingInfo.hasMultipleSigners() ? p.signingInfo.getApkContentsSigners()
+                    : p.signingInfo.getSigningCertificateHistory();
+        }
+        return p.signatures;
+    }
+
+    private static boolean sameSigner(android.content.pm.Signature[] a, android.content.pm.Signature[] b) {
+        if (a == null || b == null || a.length == 0 || b.length == 0) return false;
+        java.util.Set<String> x = new java.util.HashSet<>(), y = new java.util.HashSet<>();
+        for (android.content.pm.Signature s : a) x.add(s.toCharsString());
+        for (android.content.pm.Signature s : b) y.add(s.toCharsString());
+        for (String s : x) if (y.contains(s)) return true; // history may include a rotated key
+        return false;
+    }
+
+    static String sha256(java.io.File f) throws Exception {
+        java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+        try (java.io.InputStream in = new java.io.FileInputStream(f)) {
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+        }
+        StringBuilder sb = new StringBuilder();
+        for (byte b : md.digest()) sb.append(String.format("%02x", b));
+        return sb.toString();
+    }
+
+    private static String fetchText(String url) {
+        HttpURLConnection c = null;
+        try {
+            URL u = new URL(url);
+            for (int hop = 0; hop < 5; hop++) {
+                c = (HttpURLConnection) u.openConnection();
+                c.setInstanceFollowRedirects(false);
+                c.setConnectTimeout(8000);
+                c.setReadTimeout(8000);
+                int code = c.getResponseCode();
+                if (code >= 300 && code < 400) { u = new URL(u, c.getHeaderField("Location")); c.disconnect(); continue; }
+                if (code != 200) return null;
+                return Romm.read(c.getInputStream());
+            }
+            return null;
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    /** Numeric compare of dotted versions: 0.10.0 > 0.9.3. */
+    static int compare(String a, String b) {
+        String[] x = a.split("[.-]"), y = b.split("[.-]");
+        for (int i = 0; i < Math.max(x.length, y.length); i++) {
+            int p = i < x.length ? num(x[i]) : 0, q = i < y.length ? num(y[i]) : 0;
+            if (p != q) return p < q ? -1 : 1;
+        }
+        return 0;
+    }
+
+    private static int num(String s) {
+        try { return Integer.parseInt(s.replaceAll("\\D.*", "")); } catch (Exception e) { return 0; }
+    }
+}

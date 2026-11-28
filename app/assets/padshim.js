@@ -1,0 +1,252 @@
+/* Arcade TV — controller shim (+ rumble, + stream stats).
+ *
+ * Injected by the Android shell at document start into EVERY frame: RomM's
+ * own page and the cross-origin stream player RomM embeds in an iframe.
+ *
+ * Controllers: the shell reads the physical controllers natively and pushes
+ * their state here over the "ArcadeTV" channel. This shim answers the page's
+ * navigator.getGamepads() with that state in the W3C "standard" mapping, and
+ * fires gamepadconnected / gamepaddisconnected. Rumble requests from the page
+ * (vibrationActuator.playEffect) go back to the shell, which vibrates the
+ * right controller.
+ *
+ * Stream stats: when the shell turns stats on, a frame that is showing video
+ * reports frame rate, delay, data rate and dropped frames once a second. The
+ * numbers come from the video element and, when the stream uses WebRTC, from
+ * the peer connection (captured here at document start).
+ */
+(function () {
+  'use strict';
+  if (window.__arcadeTvPad) return;
+  window.__arcadeTvPad = true;
+  if (typeof ArcadeTV === 'undefined') return; // channel not offered to this frame
+
+  /* ---- controllers --------------------------------------------------------- */
+  var SLOTS = 4;
+  var pads = [null, null, null, null];
+  var snapshots = [null, null, null, null];
+
+  function makeButton(v) {
+    return { pressed: v > 0.5, touched: v > 0, value: v };
+  }
+
+  var actuators = [];
+  function actuator(slot) {
+    if (actuators[slot]) return actuators[slot];
+    var send = function (ms, strong, weak) {
+      try { ArcadeTV.postMessage('rumble:' + slot + ':' + Math.round(ms) + ':' + strong + ':' + weak); } catch (e) { }
+    };
+    actuators[slot] = {
+      type: 'dual-rumble',
+      effects: ['dual-rumble'],
+      canPlayEffectType: function (t) { return t === 'dual-rumble'; },
+      playEffect: function (type, p) {
+        p = p || {};
+        send(p.duration || 200, p.strongMagnitude || 0, p.weakMagnitude || 0);
+        return Promise.resolve('complete');
+      },
+      pulse: function (value, duration) { send(duration || 200, value || 0, value || 0); return Promise.resolve(true); },
+      reset: function () { send(10, 0, 0); return Promise.resolve('complete'); }
+    };
+    return actuators[slot];
+  }
+
+  function snapshot(slot) {
+    var p = pads[slot];
+    if (!p) return null;
+    return {
+      id: p.id + ' (STANDARD GAMEPAD Vendor: arcade Product: tv)',
+      index: slot,
+      connected: true,
+      mapping: 'standard',
+      timestamp: p.t,
+      buttons: p.b.map(makeButton),
+      axes: p.a.slice(),
+      hapticActuators: [],
+      vibrationActuator: actuator(slot)
+    };
+  }
+
+  function getGamepads() {
+    var out = [];
+    for (var i = 0; i < SLOTS; i++) out.push(snapshots[i]);
+    return out;
+  }
+
+  try {
+    Object.defineProperty(Navigator.prototype, 'getGamepads', {
+      configurable: true, writable: true, value: getGamepads
+    });
+  } catch (e) {
+    navigator.getGamepads = getGamepads;
+  }
+
+  function fire(type, gp) {
+    var ev = new Event(type);
+    Object.defineProperty(ev, 'gamepad', { value: gp });
+    window.dispatchEvent(ev);
+  }
+
+  function applyPads(list) {
+    var now = performance.now();
+    for (var i = 0; i < SLOTS; i++) {
+      var incoming = list[i] || null;
+      var had = !!pads[i];
+      if (incoming) {
+        pads[i] = { id: incoming.id, b: incoming.b, a: incoming.a, t: now };
+        snapshots[i] = snapshot(i);
+        if (!had) fire('gamepadconnected', snapshots[i]);
+      } else if (had) {
+        var last = snapshots[i];
+        pads[i] = null;
+        snapshots[i] = null;
+        last.connected = false;
+        fire('gamepaddisconnected', last);
+      }
+    }
+  }
+
+  /* ---- stream stats ------------------------------------------------------------ */
+  var peers = [];
+  if (window.RTCPeerConnection) {
+    var Native = window.RTCPeerConnection;
+    var Wrapped = function (cfg, opt) {
+      var pc = new Native(cfg, opt);
+      peers.push(pc);
+      return pc;
+    };
+    Wrapped.prototype = Native.prototype;
+    Object.setPrototypeOf(Wrapped, Native); // keep static members (generateCertificate)
+    try { window.RTCPeerConnection = Wrapped; } catch (e) { }
+  }
+
+  var statsOn = false, statsTimer = null, frameCount = 0, rvfcVideo = null;
+  var last = { bytes: 0, t: 0, dropped: 0, total: 0 };
+
+  function bigVideo() {
+    var vs = document.getElementsByTagName('video'), best = null, area = 0;
+    for (var i = 0; i < vs.length; i++) {
+      var r = vs[i].getBoundingClientRect(), a = r.width * r.height;
+      if (a > area && !vs[i].paused) { best = vs[i]; area = a; }
+    }
+    return best;
+  }
+
+  function countFrames(v) {
+    if (rvfcVideo === v || !v.requestVideoFrameCallback) return;
+    rvfcVideo = v;
+    var tick = function () { frameCount++; if (statsOn && rvfcVideo === v) v.requestVideoFrameCallback(tick); };
+    v.requestVideoFrameCallback(tick);
+  }
+
+  function collect() {
+    var v = bigVideo();
+    if (!v) return; // this frame isn't showing the stream
+    countFrames(v);
+    var out = { fps: frameCount, res: v.videoWidth + 'x' + v.videoHeight };
+    frameCount = 0;
+    if (v.getVideoPlaybackQuality) {
+      var q = v.getVideoPlaybackQuality();
+      out.dropped = Math.max(0, q.droppedVideoFrames - last.dropped);
+      last.dropped = q.droppedVideoFrames;
+    }
+    var live = peers.filter(function (p) { return p.connectionState !== 'closed'; });
+    peers = live;
+    if (!live.length) { post(out); return; }
+    live[0].getStats().then(function (report) {
+      var codecs = {}, pair = null, inbound = null;
+      report.forEach(function (s) {
+        if (s.type === 'codec') codecs[s.id] = s.mimeType;
+        if (s.type === 'inbound-rtp' && (s.kind === 'video' || s.mediaType === 'video')) inbound = s;
+        if (s.type === 'candidate-pair' && s.state === 'succeeded' && (s.nominated || !pair)) pair = s;
+      });
+      if (inbound) {
+        var now = performance.now();
+        if (last.t) out.mbps = Math.round(((inbound.bytesReceived - last.bytes) * 8 / ((now - last.t) / 1000)) / 10000) / 100;
+        last.bytes = inbound.bytesReceived; last.t = now;
+        if (inbound.framesPerSecond) out.fps = Math.round(inbound.framesPerSecond);
+        if (inbound.jitter != null) out.jitterMs = Math.round(inbound.jitter * 1000);
+        if (inbound.codecId && codecs[inbound.codecId]) out.codec = codecs[inbound.codecId].replace('video/', '');
+      }
+      if (pair && pair.currentRoundTripTime != null) out.rttMs = Math.round(pair.currentRoundTripTime * 1000);
+      post(out);
+    }).catch(function () { post(out); });
+  }
+
+  function post(o) {
+    try { ArcadeTV.postMessage('stats:' + JSON.stringify(o)); } catch (e) { }
+  }
+
+  function setStats(on) {
+    statsOn = on;
+    if (statsTimer) { clearInterval(statsTimer); statsTimer = null; }
+    rvfcVideo = null;
+    if (on) statsTimer = setInterval(collect, 1000);
+  }
+
+  /* ---- stream player settings ----------------------------------------------------
+     The stream player (RomM's /streaming/ page) has its own settings bar, made for a mouse:
+     session volume, mute, Gaming Mode, reload, the emulator's menu, invite links. Only the
+     frame that has that bar answers; the shell shows these in its game menu. */
+  function playerBar() { return document.getElementById('stream-volume-slider') ? document : null; }
+  function playerState() {
+    var d = playerBar();
+    if (!d) return null;
+    var v = d.getElementById('stream-volume-slider'), m = d.getElementById('stream-mute-btn');
+    var has = function (id) { return !!d.getElementById(id); };
+    return {
+      volume: Math.round(parseFloat(v.value || '0') * 100),
+      muted: !!(m && /\binactive\b/.test(m.className)),
+      gaming: has('gaming-mode-btn'), reload: has('reload-stream-btn'), emulator: has('emulator-menu-btn'),
+      invite: !!d.querySelector('.invite-copy[data-permission]')
+    };
+  }
+  function playerDo(what) {
+    var d = playerBar();
+    if (!d) return;
+    var click = function (id) { var b = d.getElementById(id); if (b) b.click(); };
+    if (what === 'volUp' || what === 'volDown') {
+      var v = d.getElementById('stream-volume-slider');
+      var x = Math.max(0, Math.min(1, parseFloat(v.value || '0') + (what === 'volUp' ? 0.1 : -0.1)));
+      v.value = String(Math.round(x * 100) / 100);
+      v.dispatchEvent(new Event('input', { bubbles: true }));
+      v.dispatchEvent(new Event('change', { bubbles: true }));
+    } else if (what === 'mute') click('stream-mute-btn');
+    else if (what === 'gaming') click('gaming-mode-btn');
+    else if (what === 'reload') click('reload-stream-btn');
+    else if (what === 'emulator') click('emulator-menu-btn');
+    else if (what === 'invitePlayer' || what === 'inviteViewer') {
+      // the player copies the link to the clipboard: catch it and hand it to the shell (shown as a QR code)
+      var perm = what === 'invitePlayer' ? 'participant' : 'readonly';
+      var b = d.querySelector('.invite-copy[data-permission="' + perm + '"]');
+      if (!b) return;
+      var sent = false;
+      var send = function (t) { if (!sent && t) { sent = true; try { ArcadeTV.postMessage('streamlink:' + perm + ':' + t); } catch (e) { } } };
+      try {
+        var clip = navigator.clipboard;
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+          writeText: function (t) { send(t); return Promise.resolve(); },
+          readText: function () { return Promise.resolve(''); }, write: function () { return Promise.resolve(); } } });
+        setTimeout(function () { try { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: clip }); } catch (e) { } }, 1500);
+      } catch (e) { }
+      b.click();
+    }
+    setTimeout(function () { var s = playerState(); if (s) try { ArcadeTV.postMessage('streamui:' + JSON.stringify(s)); } catch (e) { } }, 250);
+  }
+
+  /* ---- channel ------------------------------------------------------------------- */
+  ArcadeTV.onmessage = function (msg) {
+    var data;
+    try { data = JSON.parse(msg.data); } catch (e) { return; }
+    if (!data) return;
+    if (data.pads) applyPads(data.pads);
+    if (typeof data.stats === 'boolean') setStats(data.stats);
+    if (data.streamUi === 'get') {
+      var s = playerState();
+      if (s) try { ArcadeTV.postMessage('streamui:' + JSON.stringify(s)); } catch (e) { }
+    } else if (typeof data.streamUi === 'string') playerDo(data.streamUi);
+  };
+
+  // Register this frame with the shell so it starts receiving state.
+  ArcadeTV.postMessage('hello');
+})();

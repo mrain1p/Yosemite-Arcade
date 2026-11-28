@@ -1,0 +1,144 @@
+# Builds ArcadeTV.apk on Windows without Gradle (same pipeline as build.sh and Wave TV's build.ps1):
+#   aapt2 compile -> aapt2 link -> javac -> d8 -> zipalign -> apksigner
+#
+# Needs:
+#   - JDK 17+          (JAVA_HOME, or Eclipse Adoptium under C:\Program Files\Eclipse Adoptium)
+#   - Android SDK      (ANDROID_HOME / ANDROID_SDK_ROOT / C:\Android / %LOCALAPPDATA%\Android\Sdk)
+#       build-tools 35+   (34's d8 crashes on androidx.webkit 1.18:  sdkmanager "build-tools;35.0.0")
+#       platforms;android-34
+#   - Internet on first run: the androidx / zxing libraries are downloaded into .\libs (cached).
+#
+# Signing: .\arcadetv-test.keystore with the password from ARCADETV_KEYSTORE_PASS, else .\.keystore-pass.
+# Builds must be signed with this same key to install over the copy already on the TV.
+
+$ErrorActionPreference = 'Stop'
+$root  = Split-Path -Parent $MyInvocation.MyCommand.Path
+$app   = Join-Path $root 'app'
+$build = Join-Path $root 'build'
+$libs  = Join-Path $root 'libs'
+
+# ---- tools ---------------------------------------------------------------------
+$jdk = $env:JAVA_HOME
+if (-not $jdk -or -not (Test-Path "$jdk\bin\javac.exe")) {
+    $jdk = Get-ChildItem 'C:\Program Files\Eclipse Adoptium' -Directory -ErrorAction SilentlyContinue |
+           Where-Object Name -match '^jdk-(1[7-9]|[2-9]\d)' | Sort-Object Name -Descending |
+           Select-Object -First 1 -ExpandProperty FullName
+}
+if (-not $jdk) { throw 'JDK 17+ not found (set JAVA_HOME)' }
+
+function VersionOf($name) { try { [version]($name -replace '-.*$', '') } catch { [version]'0.0' } }
+function BuildToolsIn($s) {
+    if (-not (Test-Path "$s\build-tools")) { return $null }
+    Get-ChildItem "$s\build-tools" -Directory |
+        Where-Object { (VersionOf $_.Name) -ge [version]'35.0.0' -and (Test-Path "$($_.FullName)\d8.bat") } |
+        Sort-Object { VersionOf $_.Name } -Descending | Select-Object -First 1 -ExpandProperty FullName
+}
+# A machine can have more than one SDK (e.g. C:\Android and Android Studio's); use the first one that has
+# BOTH build-tools 35+ and the android-34 platform, rather than the first one that merely exists.
+$candidates = @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT, "$env:LOCALAPPDATA\Android\Sdk", 'C:\Android') |
+              Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique
+$sdk = $candidates | Where-Object { (BuildToolsIn $_) -and (Test-Path "$_\platforms\android-34\android.jar") } |
+       Select-Object -First 1
+if (-not $sdk) {
+    $found = ($candidates | ForEach-Object { "  $_" }) -join "`n"
+    throw "No Android SDK has both build-tools 35+ and platforms;android-34. SDKs found:`n$found`n" +
+          'Install into one of them: sdkmanager "build-tools;35.0.0" "platforms;android-34"'
+}
+$bt = BuildToolsIn $sdk
+$androidJar = "$sdk\platforms\android-34\android.jar"
+
+$env:JAVA_HOME = $jdk
+$env:PATH = "$jdk\bin;$env:PATH"
+$javac = "$jdk\bin\javac.exe"; $jar = "$jdk\bin\jar.exe"; $keytool = "$jdk\bin\keytool.exe"
+$aapt2 = "$bt\aapt2.exe"; $zipalign = "$bt\zipalign.exe"; $apksigner = "$bt\apksigner.bat"; $d8 = "$bt\d8.bat"
+
+Write-Host "JDK:        $jdk"
+Write-Host "SDK:        $sdk"
+Write-Host "BuildTools: $bt"
+
+# ---- libraries (downloaded once into .\libs) -----------------------------------------
+New-Item -ItemType Directory -Force $libs | Out-Null
+$G = 'https://dl.google.com/dl/android/maven2'
+$M = 'https://repo1.maven.org/maven2'
+function Get-Dep($url, $file) {
+    $out = Join-Path $libs $file
+    if (-not (Test-Path $out)) { Write-Host "  downloading $file"; Invoke-WebRequest $url -OutFile $out -UseBasicParsing }
+    return $out
+}
+function Get-AarClasses($url, $name) {
+    $classes = Join-Path $libs "$name.jar"
+    if (Test-Path $classes) { return $classes }
+    $aar = Get-Dep $url "$name.aar"
+    $zip = Join-Path $libs "$name.zip"; $dir = Join-Path $libs "$name-x"
+    Copy-Item $aar $zip -Force
+    Expand-Archive $zip -DestinationPath $dir -Force
+    Copy-Item (Join-Path $dir 'classes.jar') $classes
+    Remove-Item $zip; Remove-Item $dir -Recurse -Force
+    return $classes
+}
+$webkit     = Get-AarClasses "$G/androidx/webkit/webkit/1.18.0/webkit-1.18.0.aar" 'webkit-1.18.0'
+$core       = Get-AarClasses "$G/androidx/core/core/1.1.0/core-1.1.0.aar" 'core-1.1.0'
+$zxing      = Get-Dep "$M/com/google/zxing/core/3.5.3/core-3.5.3.jar" 'zxing-core-3.5.3.jar'
+$annotation = Get-Dep "$G/androidx/annotation/annotation-jvm/1.8.1/annotation-jvm-1.8.1.jar" 'annotation-1.8.1.jar'
+$jspecify   = Get-Dep "$M/org/jspecify/jspecify/1.0.0/jspecify-1.0.0.jar" 'jspecify-1.0.0.jar'
+$runtimeLibs = @($webkit, $core, $zxing)
+
+# ---- signing password ----------------------------------------------------------------
+$ksPath = Join-Path $root 'arcadetv-test.keystore'
+$ksPass = $env:ARCADETV_KEYSTORE_PASS
+$passFile = Join-Path $root '.keystore-pass'
+if (-not $ksPass -and (Test-Path $passFile)) { $ksPass = (Get-Content $passFile -Raw).Trim() }
+if (-not $ksPass) { throw 'No keystore password: set ARCADETV_KEYSTORE_PASS or create .keystore-pass' }
+$env:ARCADETV_KEYSTORE_PASS = $ksPass   # tools read it from the environment, never the command line
+
+# ---- build -----------------------------------------------------------------------------
+# Every step below checks its exit code. Windows PowerShell 5.1 turns a tool's stderr notes (javac's
+# "deprecated API", d8's warnings) into errors when output is redirected, so don't let those stop the build.
+$ErrorActionPreference = 'Continue'
+Remove-Item $build -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force "$build\gen", "$build\obj", "$build\dex" | Out-Null
+
+Write-Host "`n[1/6] aapt2 compile"
+& $aapt2 compile --dir "$app\res" -o "$build\res.zip"
+if ($LASTEXITCODE) { throw 'aapt2 compile failed' }
+
+Write-Host '[2/6] aapt2 link'
+& $aapt2 link -o "$build\unsigned.apk" -I $androidJar --manifest "$app\AndroidManifest.xml" `
+    -R "$build\res.zip" --java "$build\gen" -A "$app\assets" --auto-add-overlay
+if ($LASTEXITCODE) { throw 'aapt2 link failed' }
+
+Write-Host '[3/6] javac'
+# argument file with forward slashes and quotes: the project path may contain spaces
+$sources = Get-ChildItem "$app\java", "$build\gen" -Recurse -Filter *.java |
+           ForEach-Object { '"' + ($_.FullName -replace '\\', '/') + '"' }
+Set-Content -Path "$build\sources.txt" -Value $sources -Encoding ASCII
+$cp = (@($androidJar, $annotation, $jspecify) + $runtimeLibs) -join ';'
+& $javac --release 8 -nowarn -Xlint:-options -encoding UTF-8 -classpath $cp -d "$build\obj" "@$build\sources.txt"
+if ($LASTEXITCODE) { throw 'javac failed' }
+
+Write-Host '[4/6] d8'
+# one jar of app classes keeps the d8 command line short
+& $jar cf "$build\app-classes.jar" -C "$build\obj" .
+& $d8 --release --min-api 23 --lib $androidJar --classpath $annotation --classpath $jspecify `
+    --output "$build\dex" "$build\app-classes.jar" @runtimeLibs
+if ($LASTEXITCODE) { throw 'd8 failed' }
+
+Write-Host '[5/6] package + zipalign'
+Push-Location "$build\dex"
+& $jar uf "$build\unsigned.apk" (Get-ChildItem -Filter 'classes*.dex' | ForEach-Object Name)
+Pop-Location
+if ($LASTEXITCODE) { throw 'adding dex failed' }
+& $zipalign -f -p 4 "$build\unsigned.apk" "$build\aligned.apk"
+if ($LASTEXITCODE) { throw 'zipalign failed' }
+
+Write-Host '[6/6] sign'
+if (-not (Test-Path $ksPath)) {
+    & $keytool -genkeypair -keystore $ksPath -storepass:env ARCADETV_KEYSTORE_PASS -keypass:env ARCADETV_KEYSTORE_PASS `
+        -alias arcadetv -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Arcade TV' | Out-Null
+}
+$out = Join-Path $root 'ArcadeTV.apk'
+& $apksigner sign --ks $ksPath --ks-pass env:ARCADETV_KEYSTORE_PASS --ks-key-alias arcadetv --out $out "$build\aligned.apk"
+if ($LASTEXITCODE) { throw 'apksigner failed' }
+& $apksigner verify $out
+if ($LASTEXITCODE) { throw 'apk verify failed' }
+Write-Host "OK -> $out"

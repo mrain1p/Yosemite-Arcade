@@ -1,0 +1,701 @@
+/* Arcade TV — RomM page layer (RomM's main frame only).
+ *
+ * Loaded at document start, before RomM draws. The shell prepends
+ * window.__arcadeCfg = { width: <css px or 0>, perf: <bool> }.
+ *
+ *   1. TV layout: RomM asks for width=device-width, which on a TV is ~960 CSS
+ *      px and gets RomM's squeezed tablet layout. Request a wider layout
+ *      viewport (1600 by default) instead; the WebView scales it to fit the screen.
+ *   2. Performance mode: RomM's own "reduced motion" setting, and the
+ *      decorative blurs (ambient art, glows, frosted glass) removed. Those are
+ *      what TV GPUs choke on; nothing functional depends on them.
+ *   3. A clear focus highlight, so you can always see what is selected.
+ *   4. Remote/shell helpers. RomM's new UI already does spatial focus
+ *      navigation on arrow keys, turns a controller's B into Escape-then-back,
+ *      and runs its own save-and-exit flow when a stream page is left; these
+ *      only fill the gaps and always go through RomM's own behaviour:
+ *        - first arrow press on a page with nothing focused focuses the content
+ *        - __arcadeEscape():    Escape (closes menus/dialogs); 'game' in a running
+ *                               in-browser game (the shell opens the game menu)
+ *        - __arcadeIsStream():  is a stream session page showing?
+ *        - __arcadeEndStream(): fire RomM's own pagehide save-and-exit
+ *        - __arcadeLogin(u, p): sign in through RomM's /api/login
+ *   5. Game-card actions. Each RomM card has an action bar (play/stream,
+ *      download, collections, favorite, more, status) that only appears on
+ *      mouse hover, and arrow navigation jumps card to card, so a TV can't
+ *      reach it. On a focused card:
+ *        - Y (controller) starts the game: Stream, else Play
+ *        - X (controller) or long-press OK (remote, via __arcadeCardActions)
+ *          opens the bar: arrows move between its buttons, A presses one
+ *          (More opens RomM's full menu), B / Back closes the bar
+ *   6. In-game controls for the shell's game menu, always the game's own buttons:
+ *      streams use RomM's stream toolbar (save/load state, disc, mute, volume,
+ *      save & exit, stop); in-browser games use EmulatorJS's menu bar with RomM's
+ *      "Save and quit" / "Quit", and pause while the menu is open. Also for
+ *      in-browser games on a TV: no touch controls, OK presses START GAME, and
+ *      EmulatorJS's loader waits until RomM has set the game up.
+ *   7. RomM's home through its router (Back's last step)
+ *   8. Optional navigation sound cues, played by the shell
+ *   9. Focus keeper: the TV WebView moves focus by itself when pages change;
+ *      put it back on what you last selected, or the page's main item.
+ *  10. Debug mode: presses and page changes to the on-TV event log.
+ *  Download buttons are hidden: a TV can't download games (streaming-only).
+ */
+(function () {
+  'use strict';
+  if (window.top !== window || window.__arcadeRemote) return;
+  window.__arcadeRemote = true;
+  var cfg = window.__arcadeCfg || { width: 1600, perf: true, sounds: false };
+
+  /* At document start nothing is parsed yet (not even <html>). Run fn now and
+     on every parser step until it succeeds; stop at DOMContentLoaded. */
+  function whenParsed(fn) {
+    if (fn()) return;
+    var mo = new MutationObserver(function () { if (fn()) mo.disconnect(); });
+    mo.observe(document, { childList: true, subtree: true });
+    document.addEventListener('DOMContentLoaded', function () { fn(); mo.disconnect(); });
+  }
+
+  /* ---- 1. TV layout ------------------------------------------------------- */
+  if (cfg.width > 0) {
+    var want = 'width=' + cfg.width;
+    var setViewport = function () {
+      var head = document.head;
+      if (!head) return false;
+      var m = head.querySelector('meta[name="viewport"]');
+      if (!m) { m = document.createElement('meta'); m.name = 'viewport'; head.appendChild(m); }
+      if (m.content !== want) m.content = want;
+      return true;
+    };
+    whenParsed(setViewport);
+  }
+
+  /* ---- 2 + 3. performance mode and focus highlight ------------------------ */
+  try {
+    if (cfg.perf) {
+      // RomM's new-UI "reduced motion" switch: also skips the cover-morph view
+      // transition, which can stall navigation in a TV WebView.
+      localStorage.setItem('settings.v2.reducedMotion', 'true');
+      localStorage.setItem('arcadeTv.setAnimations', '1');
+    } else if (localStorage.getItem('arcadeTv.setAnimations')) {
+      localStorage.setItem('settings.v2.reducedMotion', 'false'); // we turned it on; turn it back off
+      localStorage.removeItem('arcadeTv.setAnimations');
+    }
+  } catch (e) { }
+  var css =
+    /* focus highlight: outline (not box-shadow) so it survives performance mode */
+    ':focus-visible,html.arcade-tv :focus:not(input):not(textarea){outline:3px solid #c08cff!important;' +
+    'outline-offset:3px!important;}' +
+    'input:focus,textarea:focus{outline:2px solid #c08cff!important;outline-offset:1px!important;}';
+  if (cfg.perf) {
+    css +=
+      /* decorative full-screen art and glows: the heaviest blurs */
+      '.r-v2-ambient-art,.r-v2-bg__layer,.background-image,.r-v2-ejs__cover-glow,.r-v2-stream__cover-glow,' +
+      '.r-box3d__shadow,.r-asset-preview__stage-backdrop{display:none!important;}' +
+      /* frosted glass: keep the panel colour, drop the live blur */
+      '*,*::before,*::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}' +
+      /* blur-up image reveals and dimmed grids: show sharp straight away */
+      '.v-img__img--preload,.game-cover__img--reveal,.match-grid__grid--dim{filter:none!important;}' +
+      /* keep motion snappy; spinners (animations) still run */
+      '*,*::before,*::after{transition-duration:.06s!important;transition-delay:0s!important;' +
+      'scroll-behavior:auto!important;}';
+  }
+  var addStyle = function () {
+    var root = document.head || document.documentElement;
+    if (!root) return false;
+    if (document.getElementById('arcade-tv-style')) return true;
+    var st = document.createElement('style');
+    st.id = 'arcade-tv-style';
+    st.textContent = css;
+    root.appendChild(st);
+    document.documentElement.classList.add('arcade-tv');
+    if (cfg.perf) document.documentElement.classList.add('arcade-perf');
+    return true;
+  };
+  /* card action bar, when opened from the TV */
+  css += '.r-gc.arcade-open .r-gc__overlay,.r-gc.arcade-open .r-v2-game-btn--action-status{opacity:1!important;}' +
+    '.r-gc.arcade-open{outline:3px solid #c08cff!important;outline-offset:3px!important;}';
+
+  /* in-browser games: EmulatorJS draws touch controls (the WebView says "Mobile") */
+  css += '.ejs_virtualGamepad_parent,.ejs_virtualGamepad_open{display:none!important;}';
+  /* streaming-only: a TV can't download a game, so RomM's Download buttons would do nothing */
+  css += '.r-v2-game-btn--action-download{display:none!important;}';
+
+  whenParsed(addStyle);
+
+  /* ---- 4. remote / shell helpers ------------------------------------------ */
+
+  var FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),' +
+    'select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+  var ARROWS = { ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1 };
+
+  function visible(el) {
+    var r = el.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4) return false;
+    if (r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) return false;
+    var cs = getComputedStyle(el);
+    return cs.visibility !== 'hidden' && cs.display !== 'none' && cs.opacity !== '0';
+  }
+
+  function firstFocusable() {
+    var scopes = [document.querySelector('[role="dialog"]'), document.querySelector('main'), document.body];
+    for (var s = 0; s < scopes.length; s++) {
+      if (!scopes[s]) continue;
+      var list = scopes[s].querySelectorAll(FOCUSABLE);
+      for (var i = 0; i < list.length; i++) if (visible(list[i])) return list[i];
+    }
+    return null;
+  }
+
+  // Remote arrows with nothing focused: give RomM's spatial nav a starting point.
+  window.addEventListener('keydown', function (e) {
+    if (!ARROWS[e.key]) return;
+    // only real presses with nothing focused (aimed at the page itself, not at an element)
+    if (e.target !== document.body && e.target !== document.documentElement && e.target !== document) return;
+    var a = document.activeElement;
+    if (a && a !== document.body && a !== document.documentElement) return;
+    var el = firstFocusable();
+    if (el) {
+      el.focus({ preventScroll: false });
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  }, true);
+
+  /* ---- 5. game-card actions ----------------------------------------------- */
+  var ORDER = ['stream', 'play', 'favorite', 'collection', 'more', 'status'];
+  var openCard = null;
+
+  function focusedCard() {
+    var a = document.activeElement;
+    return a && a.closest ? a.closest('.r-gc') : null;
+  }
+  function cardButtons(card) {
+    var out = [];
+    ORDER.forEach(function (name) {
+      var b = card.querySelector('button.r-v2-game-btn--action-' + name);
+      if (b && !b.disabled) out.push(b);
+    });
+    return out;
+  }
+  function closeCard(refocus) {
+    if (!openCard) return;
+    var card = openCard;
+    openCard = null;
+    card.classList.remove('arcade-open');
+    if (refocus) card.focus();
+  }
+  function openActions() {
+    var card = openCard || focusedCard();
+    if (!card) return false;
+    var btns = cardButtons(card);
+    if (!btns.length) return false;
+    openCard = card;
+    card.classList.add('arcade-open');
+    btns[0].focus();
+    return true;
+  }
+  function quickPlay() {
+    var card = focusedCard();
+    if (!card) return false;
+    var b = card.querySelector('button.r-v2-game-btn--action-stream') ||
+      card.querySelector('button.r-v2-game-btn--action-play');
+    if (!b) return false;
+    b.click();
+    return true;
+  }
+  window.__arcadeCardActions = function () { return openActions() ? 'opened' : 'none'; };
+
+  // Controller X / Y come from RomM's own gamepad loop as gamepad:buttondown.
+  window.addEventListener('gamepad:buttondown', function (e) {
+    var name = e.detail && e.detail.name;
+    if (name === 'x') { if (openCard) closeCard(true); else openActions(); }
+    else if (name === 'y') { if (!openCard) quickPlay(); }
+  });
+
+  // While the bar is open, arrows/Escape stay inside it (capture: before RomM).
+  window.addEventListener('keydown', function (e) {
+    if (!openCard) return;
+    var btns = cardButtons(openCard);
+    var i = btns.indexOf(document.activeElement);
+    if (i < 0) return; // focus left the bar (e.g. RomM's menu opened): let RomM handle it
+    var step = 0;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') step = 1;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') step = -1;
+    else if (e.key === 'Escape') {
+      closeCard(true);
+      e.preventDefault(); e.stopImmediatePropagation();
+      return;
+    } else return;
+    btns[(i + step + btns.length) % btns.length].focus();
+    e.preventDefault(); e.stopImmediatePropagation();
+  }, true);
+
+  // Close the bar once focus moves somewhere else entirely (RomM menus excepted).
+  document.addEventListener('focusin', function (e) {
+    if (!openCard) return;
+    var t = e.target;
+    if (openCard.contains(t)) return;
+    if (t.closest && t.closest('.v-overlay, [role="menu"], [role="dialog"]')) return;
+    closeCard(false);
+  });
+
+  /* ---- 6. in-game controls: the game's own buttons, for the shell's game menu ---
+     Streams: RomM's stream toolbar. In-browser games (EmulatorJS): its menu bar,
+     whose Save State RomM stores on the server. */
+  var STREAM_BTNS = {
+    mute: 'mdi-volume-high', unmute: 'mdi-volume-off',
+    save: 'mdi-content-save-outline', load: 'mdi-restore', disc: 'mdi-disc',
+    saveExit: 'mdi-content-save-move-outline', stop: 'mdi-stop', leave: 'mdi-exit-to-app'
+  };
+  function streamButton(name) {
+    var bar = document.querySelector('.r-v2-stage__bar') || document;
+    var icon = bar.querySelector('.' + STREAM_BTNS[name]);
+    var btn = icon && icon.closest('button');
+    return btn && !btn.disabled ? btn : null;
+  }
+  function volumeSlider() {
+    return document.querySelector('.r-v2-stream__volume [role="slider"]');
+  }
+
+  function isPlayer() { return /^\/rom\/\d+\/(ejs|jsdos)\/?$/.test(location.pathname); }
+  function emulator() { var e = window.EJS_emulator; return e && e.started ? e : null; }
+  // EmulatorJS's menu bar (RomM relabels some buttons and adds its own "Save and quit" / "Quit").
+  // Labels are matched without case; the settings menus reuse the same classes, so only
+  // buttons that are actually shown count.
+  function ejsButton() {
+    var want = {};
+    for (var a = 0; a < arguments.length; a++) want[arguments[a].toLowerCase()] = true;
+    var list = document.querySelectorAll('.ejs_menu_bar .ejs_menu_button, .ejs_menu_bar button');
+    for (var i = 0; i < list.length; i++) {
+      var b = list[i];
+      var label = (b.getAttribute('aria-label') || b.title || (b.innerText || '').trim()).toLowerCase();
+      if (want[label] && b.style.display !== 'none' && getComputedStyle(b).display !== 'none') return b;
+    }
+    return null;
+  }  // RomM stores EmulatorJS saves/states with requests to /api/states and /api/saves:
+  // count the ones in flight, so "Save and quit" leaves only once the state is stored.
+  var uploads = 0;
+  (function () {
+    var isUpload = function (method, url) {
+      return /^(POST|PUT|PATCH)$/i.test(method || '') && /\/api\/(states|saves)\b/.test(String(url));
+    };
+    var origFetch = window.fetch;
+    if (origFetch) window.fetch = function (input, init) {
+      var url = typeof input === 'string' ? input : input && input.url;
+      var method = (init && init.method) || (input && input.method) || 'GET';
+      if (!isUpload(method, url)) return origFetch.apply(this, arguments);
+      uploads++;
+      return origFetch.apply(this, arguments).finally(function () { uploads--; });
+    };
+    var open = XMLHttpRequest.prototype.open, send = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.open = function (method, url) {
+      this.__arcadeUpload = isUpload(method, url);
+      return open.apply(this, arguments);
+    };
+    XMLHttpRequest.prototype.send = function () {
+      if (this.__arcadeUpload) {
+        uploads++;
+        this.addEventListener('loadend', function () { uploads--; });
+      }
+      return send.apply(this, arguments);
+    };
+  })();
+  function leavePlayer() {
+    // back to the game's page the way RomM itself leaves its player
+    var m = location.pathname.match(/^\/rom\/(\d+)\//);
+    if (history.length > 1) history.back(); else location.replace(m ? '/rom/' + m[1] : '/');
+  }
+  var SAVE = ['Save State', 'Save state'], LOAD = ['Load State', 'Load latest state'];
+  function playerControls() {
+    var out = {};
+    if (!emulator()) return out;
+    out.save = !!ejsButton.apply(null, SAVE);
+    out.load = !!ejsButton.apply(null, LOAD);
+    out.mute = !!ejsButton('Mute');
+    out.unmute = !!ejsButton('Unmute');
+    out.saveExit = !!ejsButton('Save and quit') || out.save;
+    out.stop = true;
+    return out;
+  }
+  function playerDo(name) {
+    var e = emulator();
+    if (!e) return 'none';
+    if (name === 'stop') {
+      var q = ejsButton('Quit'); // RomM's own quit, if it has one
+      if (q) q.click(); else leavePlayer();
+      return 'done';
+    }
+    if (name === 'saveExit') {
+      if (e.paused) e.play(); // the state is taken from the running game
+      var sq = ejsButton('Save and quit'); // RomM's own: saves to the server, then leaves
+      if (sq) { sq.click(); return 'done'; }
+      var s = ejsButton.apply(null, SAVE);
+      if (!s) return 'none';
+      var started = Date.now();
+      s.click();
+      // wait for RomM to store it (at most 15 s), then leave
+      var t = setInterval(function () {
+        var waited = Date.now() - started;
+        if ((waited > 800 && uploads === 0) || waited > 15000) { clearInterval(t); leavePlayer(); }
+      }, 200);
+      return 'done';
+    }
+    var b = name === 'save' ? ejsButton.apply(null, SAVE) : name === 'load' ? ejsButton.apply(null, LOAD)
+      : name === 'mute' ? ejsButton('Mute') : name === 'unmute' ? ejsButton('Unmute') : null;
+    if (!b) return 'none';
+    if ((name === 'save' || name === 'load') && e.paused) e.play();
+    b.click();
+    return 'done';
+  }  /* The shell pauses an in-browser game while its menu is open. */
+  var pausedByMenu = false;
+  window.__arcadeGamePause = function (on) {
+    var e = emulator();
+    if (!e) return 'none';
+    if (on && !e.paused) { e.pause(); pausedByMenu = true; }
+    else if (!on && pausedByMenu) { if (e.paused) e.play(); pausedByMenu = false; }
+    return 'ok';
+  };
+
+  /* What the in-game menu can offer right now, e.g. {"save":true,...,"volume":70}. */
+  window.__arcadeStreamControls = function () {
+    if (isPlayer()) return JSON.stringify(playerControls());
+    var out = {};
+    Object.keys(STREAM_BTNS).forEach(function (k) { out[k] = !!streamButton(k); });
+    var sl = volumeSlider();
+    if (sl) out.volume = Number(sl.getAttribute('aria-valuenow'));
+    return JSON.stringify(out);
+  };
+  window.__arcadeStreamDo = function (name) {
+    if (isPlayer()) return playerDo(name);
+    if (name === 'volUp' || name === 'volDown') {
+      var sl = volumeSlider();
+      if (!sl) return 'none';
+      var key = name === 'volUp' ? 'ArrowRight' : 'ArrowLeft';
+      for (var i = 0; i < 10; i++) {
+        sl.dispatchEvent(new KeyboardEvent('keydown', { key: key, code: key, bubbles: true, cancelable: true }));
+      }
+      return String(sl.getAttribute('aria-valuenow'));
+    }
+    var btn = streamButton(name);
+    if (!btn) return 'none';
+    btn.click();
+    return 'done';
+  };
+
+  /* In-browser games on a TV: EmulatorJS thinks it's on a phone (the WebView says
+     "Mobile") and draws touch controls over the game; and when the browser won't
+     let it start by itself it shows START GAME, which isn't focusable, so the
+     remote's OK went nowhere. OK presses it. */
+  /* RomM adds EmulatorJS's loader script and sets the game's settings (window.EJS_core,
+     EJS_gameUrl...) in separate steps. When the loader is already cached (any second
+     play) it can run first and start an emulator with no game and no core: START GAME
+     then fails with "Error downloading core (undefined...)". Hold the loader back until
+     the settings are there. */
+  (function () {
+    var isLoader = function (n) {
+      return n && n.tagName === 'SCRIPT' && /emulatorjs.*\/loader\.js|\/loader\.js(\?|$)/.test(n.src || '');
+    };
+    var ready = function () { return !!(window.EJS_gameUrl && window.EJS_core && window.EJS_player); };
+    var hold = function (insert, parent, args) {
+      var waited = 0, t = setInterval(function () {
+        waited += 50;
+        if (ready() || waited > 10000) { clearInterval(t); insert.apply(parent, args); }
+      }, 50);
+    };
+    ['appendChild', 'insertBefore'].forEach(function (m) {
+      var orig = Node.prototype[m];
+      Node.prototype[m] = function (node) {
+        if (isLoader(node) && !ready()) { hold(orig, this, arguments); return node; }
+        return orig.apply(this, arguments);
+      };
+    });
+  })();
+
+  window.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' || !isPlayer()) return;
+    var start = document.querySelector('.ejs_start_button');
+    if (!start || !start.offsetParent) return;
+    start.click();
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
+
+  /* ---- 7. RomM's home through its router (no page reload) -------------------- */
+  function router() {
+    var el = document.querySelector('#app') || document.querySelector('[data-v-app]');
+    var app = el && el.__vue_app__;
+    return app && app.config && app.config.globalProperties.$router;
+  }
+  window.__arcadeGo = function (where) {
+    if (where !== 'home') return 'none';
+    var r = router();
+    if (r) r.push('/'); else location.assign('/');
+    return 'ok';
+  };
+
+  /* ---- 8. navigation sounds (optional; played by the shell) ------------------ */
+  if (cfg.sounds && typeof ArcadeTV !== 'undefined') {
+    var lastSound = 0;
+    var cue = function (kind) {
+      var now = Date.now();
+      if (now - lastSound < 40) return;
+      lastSound = now;
+      try { ArcadeTV.postMessage('sound:' + kind); } catch (e) { }
+    };
+    document.addEventListener('focusin', function () { cue('move'); });
+    document.addEventListener('click', function () { cue('select'); }, true);
+  }
+
+  /* ---- 9. page changes ------------------------------------------------------------ */
+  var markStream = function () {
+    if (document.documentElement) document.documentElement.classList.toggle('arcade-stream', isStream());
+  };
+  // Did an in-browser game actually run? The shell restarts the page process after one (memory),
+  // but not when you only looked at RomM's launch screen and went back.
+  // Kept in sessionStorage: RomM's own Quit reloads the page.
+  var RAN = 'arcadeTv.gameRan', gameRan = false;
+  var noteGame = function () {
+    if (gameRan || !emulator()) return;
+    gameRan = true;
+    try { sessionStorage.setItem(RAN, '1'); } catch (e) { }
+  };
+  // RomM's Quit shuts the emulator down before it leaves: note the game while it runs
+  setInterval(function () { if (isPlayer()) noteGame(); }, 2000);
+  window.__arcadeTakeGameRan = function () {
+    noteGame();
+    var r = gameRan;
+    try { r = r || sessionStorage.getItem(RAN) === '1'; sessionStorage.removeItem(RAN); } catch (e) { }
+    gameRan = false;
+    return r;
+  };
+  ['pushState', 'replaceState'].forEach(function (m) {
+    var orig = history[m];
+    history[m] = function () {
+      noteGame();
+      var before = location.href;
+      var r = orig.apply(this, arguments);
+      markStream();
+      if (m === 'pushState' && location.href !== before) keepFocus(false);
+      return r;
+    };
+  });
+  window.addEventListener('popstate', function () { noteGame(); markStream(); keepFocus(true); });
+  whenParsed(function () { markStream(); return true; });
+  // a fresh load (start-up, RomM's own reloads): the browser picks a starting point by itself too
+  document.addEventListener('DOMContentLoaded', function () { keepFocus(true); });
+
+  /* ---- 9b. focus keeper ----------------------------------------------------
+     A TV WebView (no touchscreen) has the browser's own spatial navigation on.
+     When RomM swaps pages, the focused card is removed and the browser picks
+     another element by itself (RomM's top tabs, or e.g. Download, which can't
+     work on a TV). Then OK goes to the wrong place and Back never lands on the
+     card you came from. So after a page change or a fresh load, until the user
+     presses something: Back/Forward returns to the item last selected on that
+     page, and a new page starts on its main content (a game's Stream/Play button).
+     The memory survives RomM's full reloads (it reloads when leaving a game). */
+  var lastUserKey = 0, remembered = {}, keepTimer = null;
+  // Who chose the focus? RomM (and this layer) call focus(); the user presses keys. The
+  // browser's own picks do neither: those are the strays to correct.
+  var scriptFocus = null, browserPick = null;
+  var origFocus = HTMLElement.prototype.focus;
+  HTMLElement.prototype.focus = function () { scriptFocus = this; return origFocus.apply(this, arguments); };
+  document.addEventListener('focusin', function (e) {
+    browserPick = (e.target !== scriptFocus && Date.now() - lastUserKey > 600) ? e.target : null;
+    scriptFocus = null;
+  }, true);
+  try { remembered = JSON.parse(sessionStorage.getItem('arcadeTv.focus') || '{}'); } catch (e) { }
+  function remember(page, k) {
+    remembered[page] = k;
+    try { sessionStorage.setItem('arcadeTv.focus', JSON.stringify(remembered)); } catch (e) { }
+  }
+  window.addEventListener('keydown', function (e) {
+    if (!e.isTrusted) return;
+    lastUserKey = Date.now();
+  }, true);
+  function pageKey() { return location.pathname + location.search; }
+  function itemKey(el) {
+    if (!el.getAttribute) return null;
+    var k = el.getAttribute('data-focus-key');
+    if (k) return { attr: 'data-focus-key', v: k };
+    var h = el.getAttribute('href');
+    if (h && el.closest('main')) return { attr: 'href', v: h };
+    return null;
+  }
+  function findItem(k) {
+    if (!k) return null;
+    var list = document.querySelectorAll((k.attr === 'href' ? 'main ' : '') + '[' + k.attr + ']');
+    for (var i = 0; i < list.length; i++) if (list[i].getAttribute(k.attr) === k.v) return list[i];
+    return null;
+  }
+  function strayFocus() {
+    var a = document.activeElement;
+    return !a || a === document.body || a === document.documentElement || a === browserPick || isRowArrow(a) ||
+      !!(a.closest && a.closest('header, nav, .r-v2-topbar'));
+  }
+  function mainItem() {
+    var main = document.querySelector('main');
+    if (!main) return null;
+    if (/^\/rom\/\d+\/?$/.test(location.pathname)) {
+      // the big Stream / Play action (a link or a button, depending on the platform)
+      var big = '.r-v2-game-btn--large:not([disabled]):not([aria-disabled="true"])';
+      var b = main.querySelector(big + '.r-v2-game-btn--action-stream') ||
+        main.querySelector(big + '.r-v2-game-btn--action-play') || main.querySelector(big);
+      if (b) return b;
+    }
+    if (isPlayer() || isStream()) {
+      // RomM's game launchers (states, settings, then Play / "Stream on ..."): that button
+      var btns = main.querySelectorAll('button');
+      for (var p = 0; p < btns.length; p++) {
+        if (/^(Play|Stream\b)/.test((btns[p].innerText || '').trim()) && visible(btns[p])) return btns[p];
+      }
+    }
+    // pages of games (home, platforms, search): the first game
+    var cards = main.querySelectorAll('.r-gc');
+    for (var c = 0; c < cards.length; c++) if (visible(cards[c])) return cards[c];
+    var list = main.querySelectorAll(FOCUSABLE);
+    for (var i = 0; i < list.length; i++) if (visible(list[i]) && !isRowArrow(list[i])) return list[i];
+    return null;
+  }
+  // a row's scroll arrows: the browser likes to start on them, but they're never what you want
+  function isRowArrow(el) { return /^Scroll (left|right)$/.test(el.getAttribute('aria-label') || ''); }
+  // remember the last item selected on each page
+  document.addEventListener('focusin', function (e) {
+    var t = e.target;
+    // the browser's own picks aren't anyone's choice: don't remember them
+    if (t === browserPick) return;
+    var k = itemKey(t);
+    if (k) remember(pageKey(), k);
+  }, true);
+  function keepFocus(back) {
+    if (keepTimer) clearInterval(keepTimer);
+    var started = Date.now(), ready = 0, want = back ? remembered[pageKey()] : null;
+    keepTimer = setInterval(function () {
+      var now = Date.now(), elapsed = now - started;
+      // watch for 5 s once the page has its content (slow TVs, fresh loads: the browser's
+      // own pick can come seconds later), at most 15 s
+      if (!ready && (findItem(want) || mainItem())) ready = now;
+      var done = ready ? now - ready > 5000 : elapsed > 15000;
+      if (lastUserKey > started || done || emulator() || streaming()) { clearInterval(keepTimer); keepTimer = null; return; }
+      var el = findItem(want);
+      if (el) {
+        if (document.activeElement !== el) el.focus({ preventScroll: false });
+        if (elapsed > 1500) { clearInterval(keepTimer); keepTimer = null; } // held long enough
+        return;
+      }
+      if (want && elapsed < 1500) return; // the page is still loading the item: wait for it
+      // a small link inside a game card (its platform badge...): the card itself is what OK should open
+      var a = document.activeElement, card = a && a.closest && a.closest('.r-gc');
+      if (card && card !== a) { card.focus({ preventScroll: false }); return; }
+      if (strayFocus()) { el = mainItem(); if (el) el.focus({ preventScroll: false }); }
+    }, 100);
+  }
+
+  /* ---- 9c. text fields: tell the shell, so a controller's A opens the TV keyboard --------
+     RomM's A is a plain click(), which never brings up the on-screen keyboard on a TV. */
+  var editable = function (el) {
+    if (!el || !el.tagName) return false;
+    if (el.isContentEditable || el.tagName === 'TEXTAREA') return true;
+    return el.tagName === 'INPUT' &&
+      !/^(button|submit|reset|checkbox|radio|range|color|file|image|hidden)$/i.test(el.type || '');
+  };
+  var lastEdit = null;
+  var tellEdit = function () {
+    var on = editable(document.activeElement);
+    if (on === lastEdit) return;
+    lastEdit = on;
+    try { if (typeof ArcadeTV !== 'undefined') ArcadeTV.postMessage('edit:' + (on ? 1 : 0)); } catch (e) { }
+  };
+  document.addEventListener('focusin', tellEdit, true);
+  document.addEventListener('focusout', function () { setTimeout(tellEdit, 0); }, true);
+
+  /* RomM only offers Play for in-browser games when the browser has WebGL. Some TVs
+     turn it off: say so instead of the button silently missing. */
+  window.__arcadeWebGL = function () {
+    try {
+      var c = document.createElement('canvas');
+      return !!(c.getContext('webgl') || c.getContext('experimental-webgl'));
+    } catch (e) { return false; }
+  };
+
+  /* ---- 10. debug mode: record presses so "nothing happened" can be traced -------- */
+  if (cfg.debug) {
+    var describe = function (el) {
+      if (!el || !el.tagName) return '?';
+      var card = el.closest && el.closest('.r-gc');
+      var label = (el.getAttribute && (el.getAttribute('aria-label') || el.getAttribute('title'))) ||
+        (el.innerText || '').trim().split('\n')[0];
+      return el.tagName.toLowerCase() + (card ? ' (game card)' : '') + (label ? ' "' + label.slice(0, 60) + '"' : '') +
+        (el.getAttribute && el.getAttribute('href') ? ' -> ' + el.getAttribute('href') : '');
+    };
+    // focus nobody asked for (no key, no script): the browser's own pick
+    var loadedAt = Date.now();
+    document.addEventListener('focusin', function (e) {
+      if (e.target === browserPick) console.log('[arcade] browser picked focus: ' + describe(e.target) + ' (' + (Date.now() - loadedAt) + ' ms after load)');
+    }, true);
+    document.addEventListener('click', function (e) {
+      console.log('[arcade] click on ' + describe(e.target) + (e.defaultPrevented ? ' (handled by RomM)' : ''));
+    }, true);
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') console.log('[arcade] ' + (e.key === ' ' ? 'Space' : 'Enter') + ' on ' + describe(document.activeElement));
+    }, true);
+    window.addEventListener('gamepad:buttondown', function (e) {
+      var n = e.detail && e.detail.name;
+      if (n) console.log('[arcade] controller ' + n.toUpperCase() + ' on ' + describe(document.activeElement));
+    });
+    window.addEventListener('unhandledrejection', function (e) {
+      var r = e.reason;
+      console.error('Unhandled promise rejection: ' + (r && (r.stack || r.message) || r));
+    });
+  }
+
+  // a stream actually playing (not RomM's launcher before it)
+  function streaming() { return isStream() && !!document.querySelector('.r-v2-stage__frame'); }
+  function isStream() {
+    return /^\/rom\/\d+\/stream/.test(location.pathname) || /^\/stream\//.test(location.pathname);
+  }
+  window.__arcadeIsStream = function () { return isStream(); };
+
+  /* Escape on whatever has focus, like a controller's B: closes RomM menus and
+     dialogs. The shell does the actual back-navigation (never into sign-in). */
+  window.__arcadeEscape = function () {
+    // an in-browser game keeps every Escape: tell the shell, which opens the game menu
+    if (isPlayer() && emulator()) return 'game';
+    var target = document.activeElement || document.body;
+    var ev = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true });
+    target.dispatchEvent(ev);
+    target.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', code: 'Escape', bubbles: true }));
+    return ev.defaultPrevented ? 'closed' : 'open';
+  };
+
+  // RomM's stream page saves and releases the session on pagehide (keepalive).
+  window.__arcadeEndStream = function () {
+    if (!isStream()) return 'none';
+    window.dispatchEvent(new Event('pagehide'));
+    return 'ended';
+  };
+
+  function cookie(name) {
+    var m = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
+    return m ? decodeURIComponent(m[1]) : '';
+  }
+
+  // Result is left in window.__arcadeLoginResult for the shell to read.
+  window.__arcadeLogin = function (user, pass) {
+    window.__arcadeLoginResult = 'pending';
+    var auth = 'Basic ' + btoa(unescape(encodeURIComponent(user + ':' + pass)));
+    fetch('/api/login', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Authorization': auth, 'x-csrftoken': cookie('romm_csrftoken') }
+    }).then(function (r) {
+      window.__arcadeLoginResult = r.ok ? 'ok' : (r.status === 401 ? 'denied' : 'error:' + r.status);
+      if (r.ok) {
+        var next = new URLSearchParams(location.search).get('next') || '/';
+        // replace: the sign-in page must not stay in the back history
+        location.replace(next.charAt(0) === '/' ? next : '/');
+      }
+    }).catch(function () { window.__arcadeLoginResult = 'error:network'; });
+    return 'started';
+  };
+})();
