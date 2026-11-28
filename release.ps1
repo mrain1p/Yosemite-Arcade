@@ -5,22 +5,25 @@
 #   .\release.ps1                      # notes from the latest commit message
 #   .\release.ps1 -Notes "What's new"  # your own notes
 param([string]$Notes = "")
-$ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 
 [xml]$m = Get-Content app\AndroidManifest.xml
 $version = $m.manifest.versionName
 $tag = "v$version"
-if (gh release view $tag 2>$null) { throw "Release $tag already exists: bump versionCode/versionName in app\AndroidManifest.xml and BuildInfo.VERSION first." }
 
+cmd /c "gh release view $tag >nul 2>nul"
+if ($LASTEXITCODE -eq 0) { Write-Error "Release $tag already exists: bump versionCode/versionName in app\AndroidManifest.xml and BuildInfo.VERSION first."; exit 1 }
+
+Remove-Item ArcadeTV.apk -ErrorAction SilentlyContinue
 & .\build.ps1
-if (-not (Test-Path ArcadeTV.apk)) { throw "Build failed: no ArcadeTV.apk" }
+if (-not (Test-Path ArcadeTV.apk)) { Write-Error "Build failed: no ArcadeTV.apk"; exit 1 }
 
 $hash = (Get-FileHash ArcadeTV.apk -Algorithm SHA256).Hash.ToLower()
-"$hash  ArcadeTV.apk" | Out-File -Encoding ascii -NoNewline ArcadeTV.apk.sha256
+[IO.File]::WriteAllText("$PSScriptRoot\ArcadeTV.apk.sha256", "$hash  ArcadeTV.apk")
 Write-Host "SHA-256 $hash"
 
-if (-not $Notes) { $Notes = (git log -1 --pretty=%B).Trim() }
+if (-not $Notes) { $Notes = (git log -1 --pretty=%B | Out-String).Trim() }
 $Notes += "`n`nSHA-256 of ArcadeTV.apk: ``$hash``"
 gh release create $tag ArcadeTV.apk ArcadeTV.apk.sha256 --title "Arcade TV $version" --notes $Notes
+if ($LASTEXITCODE -ne 0) { Write-Error "gh release create failed"; exit 1 }
 Write-Host "Published $tag. TVs on an older version see it under Updates & about."
