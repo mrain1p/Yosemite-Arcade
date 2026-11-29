@@ -184,6 +184,25 @@
     if (on) statsTimer = setInterval(collect, 1000);
   }
 
+  /* ---- stream player: at most a 1080p picture ------------------------------------
+     The stream player asks the server for its window size times the pixel density: on a TV
+     that came to 2560x1440, which the server has to render and encode and the TV's web view
+     (a 32-bit page process on many TVs) has to decode and hold. On a Google TV Streamer that
+     ran its page process out of memory within a minute. Report a pixel density that makes
+     the request at most 1920x1080. Only in the stream player's frame. */
+  if (/\/streaming\/stream\//.test(location.pathname)) {
+    try {
+      var realDpr = window.devicePixelRatio || 1;
+      Object.defineProperty(window, 'devicePixelRatio', {
+        configurable: true,
+        get: function () {
+          var w = window.innerWidth || 1920, h = window.innerHeight || 1080;
+          return Math.max(0.5, Math.min(realDpr, 1920 / w, 1080 / h));
+        }
+      });
+    } catch (e) { }
+  }
+
   /* ---- stream player settings ----------------------------------------------------
      The stream player (RomM's /streaming/ page) has its own settings bar, made for a mouse:
      session volume, mute, Gaming Mode, reload, the emulator's menu, invite links. Only the

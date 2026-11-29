@@ -72,7 +72,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
 
     private static final long LONG_PRESS_MS = 450;
     private static final long UPDATE_CHECK_EVERY_MS = 24L * 60 * 60 * 1000;
-    private static final Pattern STREAM_PATH = Pattern.compile("^/(rom/\\d+/stream|stream/).*");
+    private static final Pattern STREAM_PATH = Pattern.compile("^/(rom/\\d+/stream|stream/|streaming/).*");
     private static final Pattern PLAYER_PATH = Pattern.compile("^/rom/(\\d+)/(ejs|jsdos)/?$");
 
     private final Handler main = new Handler(Looper.getMainLooper());
