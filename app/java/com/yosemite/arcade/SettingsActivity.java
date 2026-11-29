@@ -150,15 +150,22 @@ public class SettingsActivity extends TvActivity {
         if (show("about")) {
             col.addView(Ui.heading(this, "About"));
             col.addView(Ui.text(this, "Arcade TV " + BuildInfo.VERSION, 16, Ui.TEXT));
+            col.addView(Ui.button(this, "This TV  ·  why it's fast or slow", v -> startActivity(new Intent(this, DeviceCheckActivity.class))));
             col.addView(Ui.button(this, "Recent errors & events  (" + DebugLog.errorCount(this) + " errors)",
                     v -> startActivity(new Intent(this, DebugActivity.class))));
             col.addView(Ui.toggle(this, "Debug mode", store.debug(), store::setDebug));
-            col.addView(Ui.text(this, "Records every press and page change in the list above, and lets Chrome on a computer "
-                    + "inspect RomM running on this TV:\n"
-                    + "1. On the TV: Settings › System › About, press OK on \"Android TV OS build\" 7 times; then "
-                    + "Developer options › turn on USB debugging (or Wireless debugging).\n"
-                    + "2. On the computer: adb connect <TV address>, then open chrome://inspect in Chrome.\n"
-                    + "3. Arcade TV's page appears under the TV: click \"inspect\". Turn debug mode off afterwards.",
+            boolean fire = DeviceCheckActivity.isFireTv(this);
+            col.addView(Ui.text(this, "Records every press and page change in the list above, and lets a computer on your "
+                    + "network inspect RomM running on this TV. Slows things a little: turn it off when you're done.\n"
+                    + (fire
+                    ? "1. On the Fire TV: Settings › My Fire TV › About, press OK on the device name 7 times; then "
+                    + "Settings › My Fire TV › Developer options › ADB debugging: On.\n"
+                    + "2. On the computer: adb connect <Fire TV address>:5555 (Settings › My Fire TV › About › Network "
+                    + "shows the address), and allow it on the TV.\n"
+                    : "1. On the TV: Settings › System › About, press OK on \"Android TV OS build\" 7 times; then "
+                    + "Settings › System › Developer options › Wireless debugging: On (or USB debugging).\n"
+                    + "2. On the computer: adb pair / adb connect with the address shown there, and allow it on the TV.\n")
+                    + "3. Open chrome://inspect in Chrome: Arcade TV's page appears under the TV.",
                     14, Ui.MUTED));
             col.addView(Ui.button(this, "Check for updates", v -> checkUpdates()));
             updateStatus = Ui.text(this, "", 15, Ui.MUTED);

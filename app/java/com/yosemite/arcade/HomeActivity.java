@@ -290,7 +290,7 @@ public class HomeActivity extends TvActivity {
         LinearLayout back = new LinearLayout(this);
         back.setGravity(Gravity.CENTER_VERTICAL);
         back.addView(text("Come back here from RomM:", 21, Ui.MUTED, false));
-        back.addView(key("Hold Back"), keyLp());
+        back.addView(key(DeviceCheckActivity.isFireTv(this) ? "Menu ☰" : "Hold Back"), keyLp());
         back.addView(text("  on the remote, or", 21, Ui.MUTED, false));
         back.addView(key("Hold Select"), keyLp());
         back.addView(text("  on a controller", 21, Ui.MUTED, false));

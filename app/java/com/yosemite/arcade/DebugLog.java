@@ -72,9 +72,35 @@ final class DebugLog {
         } catch (Exception ignored) { }
     }
 
+    /**
+     * Writing the file costs a TV's slow storage tens of milliseconds; doing that on the main thread
+     * for every logged press made the remote feel sluggish in debug mode. Writes go to one background
+     * thread, a burst of entries coalesced into a single write half a second later.
+     */
+    private static final java.util.concurrent.ScheduledExecutorService WRITER =
+            java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread t = new Thread(r, "arcade-debuglog");
+                t.setPriority(Thread.MIN_PRIORITY);
+                return t;
+            });
+    private static boolean writeQueued;
+
     private static void save() {
-        try (FileOutputStream o = new FileOutputStream(file)) {
-            o.write(String.join("\n", lines).getBytes(StandardCharsets.UTF_8));
+        if (writeQueued) return;
+        writeQueued = true;
+        WRITER.schedule(DebugLog::writeNow, 500, java.util.concurrent.TimeUnit.MILLISECONDS);
+    }
+
+    private static void writeNow() {
+        String text;
+        File f;
+        synchronized (DebugLog.class) {
+            writeQueued = false;
+            text = String.join("\n", lines);
+            f = file;
+        }
+        try (FileOutputStream o = new FileOutputStream(f)) {
+            o.write(text.getBytes(StandardCharsets.UTF_8));
         } catch (Exception ignored) { }
     }
 }

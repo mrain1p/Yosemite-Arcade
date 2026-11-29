@@ -301,6 +301,26 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         return !onServer || isSignedOutPage(path) || path.startsWith("/api/");
     }
 
+    /**
+     * The page must fill the screen at the chosen layout width (1600 CSS px = the full width). A
+     * restored history (after the page process restarts following a game) brought back the game
+     * page's zoom, leaving RomM zoomed in and cut off. Put it right after every load.
+     */
+    @SuppressWarnings("deprecation")
+    private void fixZoom() {
+        final int layout = store.layoutWidth();
+        if (web == null || layout <= 0) return;
+        final WebView w = web;
+        w.postDelayed(() -> {
+            if (w != web || w.getWidth() == 0) return;
+            float want = w.getWidth() / (float) layout, now = w.getScale();
+            if (now > 0 && Math.abs(now / want - 1f) > 0.03f) {
+                DebugLog.add(this, DebugLog.EVENT, "Page zoom corrected (" + now + " -> " + want + ")");
+                w.zoomBy(want / now);
+            }
+        }, 400);
+    }
+
     // ---- one sign-in for home and away -----------------------------------------------
 
     private static final String[] ROMM_COOKIES = {"romm_session", "romm_csrftoken"};
@@ -396,6 +416,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
                 if (!mainFrameFailed) hideBanner();
                 onUrlChanged(url);
                 if (hintDue && !mainFrameFailed) showMenuHint();
+                fixZoom();
             }
 
             @Override
@@ -699,7 +720,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
             Updates.Result r = Updates.check();
             store.setLastUpdateCheck(System.currentTimeMillis());
             if (r.newer) runOnUiThread(() -> Toast.makeText(this, "Arcade TV " + r.latest
-                    + " is available: Settings › About.", Toast.LENGTH_LONG).show());
+                    + " is available: Arcade TV home › Updates.", Toast.LENGTH_LONG).show());
         }, "arcade-updates").start();
     }
 
@@ -1084,8 +1105,10 @@ public class MainActivity extends Activity implements PadBridge.Listener {
             DebugLog.add(this, DebugLog.ERROR, "This TV's web view has no WebGL: RomM hides Play for in-browser games");
             Ui.dialog(this, "In-browser games aren't available on this TV")
                     .setMessage("RomM's Play button needs 3D graphics (WebGL) in the TV's web view, and this TV's "
-                            + "Android System WebView doesn't offer it. Updating \"Android System WebView\" (Play Store) "
-                            + "can fix it. Streaming isn't affected.")
+                            + "web view doesn't offer it. " + (DeviceCheckActivity.isFireTv(this)
+                            ? "On Fire TV it updates with the system: Settings › My Fire TV › About › Check for updates. "
+                            : "Updating \"Android System WebView\" in the Play Store can fix it. ")
+                            + "Streaming isn't affected. Arcade TV home › Updates › This TV shows more.")
                     .setPositiveButton("OK", null).show();
         });
     }
@@ -1108,7 +1131,8 @@ public class MainActivity extends Activity implements PadBridge.Listener {
             lp.setMargins(0, Ui.dp(this, 56), Ui.dp(this, 24), 0); // under RomM's account button
             root.addView(menuHint, lp);
         }
-        menuHint.setText("Hold Back: Arcade TV menu" + (hasController() ? "   ·   hold Select on a controller" : ""));
+        menuHint.setText((DeviceCheckActivity.isFireTv(this) ? "Menu ☰ or hold Back" : "Hold Back") + ": Arcade TV menu"
+                + (hasController() ? "   ·   hold Select on a controller" : ""));
         menuHint.setVisibility(View.VISIBLE);
         menuHint.bringToFront();
         main.removeCallbacks(hideMenuHint);
