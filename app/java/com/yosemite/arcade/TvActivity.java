@@ -11,6 +11,12 @@ import android.view.View;
  */
 public class TvActivity extends Activity {
     @Override
+    protected void onResume() {
+        super.onResume();
+        Ui.applyDisplayMode(this); // same picture mode on every Arcade TV screen: no switching between them
+    }
+
+    @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         if (PadBridge.isFromController(e.getDevice(), e.getSource())) {
             int k = e.getKeyCode();

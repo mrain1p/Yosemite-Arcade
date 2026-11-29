@@ -151,6 +151,10 @@ final class Store {
     boolean perf() { return p.getBoolean("perf", true); }
     void setPerf(boolean on) { p.edit().putBoolean("perf", on).apply(); bump(); }
 
+    /** On a 4K TV, ask for a 1080p picture while Arcade TV is on screen (a quarter of the pixels to draw). */
+    boolean hd1080() { return p.getBoolean("hd1080", true); }
+    void setHd1080(boolean on) { p.edit().putBoolean("hd1080", on).apply(); }
+
     boolean bridge() { return p.getBoolean("bridge", true); }
     void setBridge(boolean on) { p.edit().putBoolean("bridge", on).apply(); bump(); }
 

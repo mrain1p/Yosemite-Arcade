@@ -179,6 +179,37 @@ final class Ui {
         return box;
     }
 
+    /**
+     * On a 4K TV, ask for 1080p at the same refresh rate while this window is on screen.
+     * Web pages and in-browser games then draw a quarter of the pixels, which entry-level TV
+     * graphics chips need for smooth menus. Applies to this window only: Android returns to the
+     * TV's own mode when you leave the app. The TV may blank for a moment when it switches.
+     */
+    static void applyDisplayMode(Activity a) {
+        android.view.Window w = a.getWindow();
+        android.view.WindowManager.LayoutParams lp = w.getAttributes();
+        int want = 0;
+        if (new Store(a).hd1080()) {
+            android.view.Display d = a.getWindowManager().getDefaultDisplay();
+            android.view.Display.Mode cur = d.getMode();
+            int widest = 0;
+            for (android.view.Display.Mode m : d.getSupportedModes()) widest = Math.max(widest, m.getPhysicalWidth());
+            if (widest > 1920) { // a 4K TV (also when it's already showing our 1080p mode)
+                android.view.Display.Mode best = null;
+                for (android.view.Display.Mode m : d.getSupportedModes()) {
+                    if (m.getPhysicalWidth() != 1920 || m.getPhysicalHeight() != 1080) continue;
+                    if (best == null || Math.abs(m.getRefreshRate() - cur.getRefreshRate())
+                            < Math.abs(best.getRefreshRate() - cur.getRefreshRate())) best = m;
+                }
+                if (best != null && Math.abs(best.getRefreshRate() - cur.getRefreshRate()) < 1f) want = best.getModeId();
+            }
+        }
+        if (lp.preferredDisplayModeId != want) {
+            lp.preferredDisplayModeId = want;
+            w.setAttributes(lp);
+        }
+    }
+
     /** QR code bitmap for a link (phone sign-in, update downloads). */
     static android.graphics.Bitmap qr(String text, int size) {
         try {

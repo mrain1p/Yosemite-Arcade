@@ -92,13 +92,21 @@
       /* decorative full-screen art and glows: the heaviest blurs */
       '.r-v2-ambient-art,.r-v2-bg__layer,.background-image,.r-v2-ejs__cover-glow,.r-v2-stream__cover-glow,' +
       '.r-box3d__shadow,.r-asset-preview__stage-backdrop{display:none!important;}' +
-      /* frosted glass: keep the panel colour, drop the live blur */
-      '*,*::before,*::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}' +
+      /* frosted glass: keep the panel colour, drop the live blur. Named one by one (RomM 5.4.1's
+         rules that use backdrop-filter): a universal *,*::before,*::after rule made every style
+         recalculation on a 20,000-element page ~7x slower (measured on a Google TV Streamer). */
+      ':root{--r-glass-bar-filter:none!important;}' +
+      '.r-v2-surface,.r-tooltip,.r-slider-btn-group--tab,.r-combobox-field__panel,.r-date-cal,.r-dropzone__overlay,' +
+      '.r-select__panel,.r-select__search,.r-menu__panel,.r-carousel--fullscreen,.r-dialog__panel,.r-drawer__scrim,' +
+      '.r-drawer__panel,.r-table__header,.r-backend-banner,.r-v2-game-btn,.card-flags__chip,.sibling-badge,.r-v2-toast,' +
+      '.r-v2-match__saving,.r-v2-new-version,.r-v2-upload,.r-v2-mp,.card-row__arrow,.r-btn--translucent,.backdrop-blur,' +
+      '.backdrop-blur-sm,.backdrop-blur-md,.backdrop-filter,.mini-player,.r-pinned-toolbar::before,' +
+      '.r-pinned-list-header::before,.r-v2-nav-bar::before,.console-root::after' +
+      '{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}' +
       /* blur-up image reveals and dimmed grids: show sharp straight away */
-      '.v-img__img--preload,.game-cover__img--reveal,.match-grid__grid--dim{filter:none!important;}' +
-      /* keep motion snappy; spinners (animations) still run */
-      '*,*::before,*::after{transition-duration:.06s!important;transition-delay:0s!important;' +
-      'scroll-behavior:auto!important;}';
+      '.v-img__img--preload,.game-cover__img--reveal,.match-grid__grid--dim,.match-grid__scrim{filter:none!important;}' +
+      /* motion: RomM's own reduced-motion setting (set above) already shortens transitions */
+      'html,body{scroll-behavior:auto!important;}';
   }
   var addStyle = function () {
     var root = document.head || document.documentElement;
@@ -397,16 +405,29 @@
       return n && n.tagName === 'SCRIPT' && /emulatorjs.*\/loader\.js|\/loader\.js(\?|$)/.test(n.src || '');
     };
     var ready = function () { return !!(window.EJS_gameUrl && window.EJS_core && window.EJS_player); };
+    /* Cores that can't start in a 32-bit web view: the N64 core asks for more WebAssembly memory
+       than a 32-bit page process can reserve ("Out of memory: Cannot allocate Wasm memory"; on a
+       busy TV it churns for minutes first). On such TVs don't start them: the shell offers the
+       server's stream instead. */
+    var TOO_BIG_32 = { mupen64plus_next: 'N64', parallel_n64: 'N64' };
+    var tooBig = function () { return cfg.wasm32 && TOO_BIG_32[window.EJS_core]; };
+    var refuse = function () {
+      try { ArcadeTV.postMessage('toobig:' + TOO_BIG_32[window.EJS_core] + ':' + location.pathname); } catch (e) { }
+    };
     var hold = function (insert, parent, args) {
       var waited = 0, t = setInterval(function () {
         waited += 50;
-        if (ready() || waited > 10000) { clearInterval(t); insert.apply(parent, args); }
+        if (ready() || waited > 10000) {
+          clearInterval(t);
+          if (tooBig()) refuse(); else insert.apply(parent, args);
+        }
       }, 50);
     };
     ['appendChild', 'insertBefore'].forEach(function (m) {
       var orig = Node.prototype[m];
       Node.prototype[m] = function (node) {
         if (isLoader(node) && !ready()) { hold(orig, this, arguments); return node; }
+        if (isLoader(node) && tooBig()) { refuse(); return node; }
         return orig.apply(this, arguments);
       };
     });

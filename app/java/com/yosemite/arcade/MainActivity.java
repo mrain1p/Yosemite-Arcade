@@ -165,6 +165,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     protected void onResume() {
         super.onResume();
         hideSystemUi();
+        Ui.applyDisplayMode(this);
         if (web != null) web.onResume();
         hintDue = true;
         if (web != null && !currentUrl.isEmpty()) main.postDelayed(() -> { if (hintDue) showMenuHint(); }, 600);
@@ -574,6 +575,9 @@ public class MainActivity extends Activity implements PadBridge.Listener {
                             } catch (Exception ignored) { }
                         } else if (m.startsWith("stats:")) {
                             showStats(m.substring(6));
+                        } else if (m.startsWith("toobig:")) {
+                            String[] f = m.split(":", 3);
+                            if (isMainFrame && f.length == 3) offerStreamInstead(f[1], f[2]);
                         } else if (m.startsWith("streamui:")) {
                             onStreamUi(m.substring(9));
                         } else if (m.startsWith("streamlink:")) {
@@ -597,7 +601,8 @@ public class MainActivity extends Activity implements PadBridge.Listener {
      * never touches the stream player or any other site.
      */
     private void installTvLayer() {
-        tvJs = "window.__arcadeCfg={width:" + store.layoutWidth() + ",perf:" + store.perf()
+        tvJs = "window.__arcadeCfg={wasm32:" + (android.os.Build.SUPPORTED_64_BIT_ABIS.length == 0)
+                + ",width:" + store.layoutWidth() + ",perf:" + store.perf()
                 + ",sounds:" + store.sounds() + ",debug:" + store.debug() + "};\n" + tvJsTemplate;
         tvJsAtStart = false;
         Set<String> origins = new HashSet<>();
@@ -937,6 +942,29 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         if (c.optBoolean("leave")) p.button("Leave this game", () -> streamDo("leave", null));
         if (c.length() == 0) p.note("The game's controls aren't ready yet. Try again in a moment.");
         p.show();
+    }
+
+    /**
+     * An in-browser game this TV can't run (32-bit web view, core too big): say so straight away
+     * instead of a frozen loading screen, and offer the server's stream of the same game.
+     */
+    private void offerStreamInstead(String system, String playerPath) {
+        java.util.regex.Matcher m = PLAYER_PATH.matcher(playerPath);
+        if (!m.matches() || web == null) return;
+        final String game = "/rom/" + m.group(1);
+        DebugLog.add(this, DebugLog.EVENT, system + " can't run in this TV's browser (32-bit): offered streaming");
+        // within RomM (its router): a full page load from the player page brings up "Leave this page?"
+        final java.util.function.Consumer<String> go = path -> { if (web != null) web.evaluateJavascript(
+                "(function(){var r=document.querySelector('#app').__vue_app__.config.globalProperties.$router;"
+                + "r.replace('" + path + "');})()", null); };
+        Ui.dialog(this, system + " games stream on this TV")
+                .setMessage("This TV runs 32-bit apps, and " + system + " needs more memory than its web browser can give a "
+                        + "game, so it can't play in the browser here. Your server can stream it instead: the game runs "
+                        + "on the server and plays smoothly on the TV.")
+                .setPositiveButton("Stream it", (d, w) -> go.accept(game + "/stream"))
+                .setNegativeButton("Back to the game", (d, w) -> go.accept(game))
+                .setOnCancelListener(d -> go.accept(game))
+                .show();
     }
 
     // ---- the stream player's own settings (volume, mute, Gaming Mode, invites...) --------------

@@ -90,6 +90,13 @@ public class SettingsActivity extends TvActivity {
             col.addView(Ui.toggle(this, "TV performance mode", store.perf(), store::setPerf));
             col.addView(Ui.text(this, "Turns off RomM's blur effects and animations, which are slow on TV hardware. "
                     + "Faster menus and pictures; the stream itself is unaffected.", 14, Ui.MUTED));
+            col.addView(Ui.toggle(this, "1080p picture on 4K TVs", store.hd1080(), on -> {
+                store.setHd1080(on);
+                Ui.applyDisplayMode(this);
+            }));
+            col.addView(Ui.text(this, "While Arcade TV is on screen, the TV gets a 1080p picture instead of 4K: a quarter of "
+                    + "the pixels to draw, which keeps menus and in-browser games smooth. The TV may go dark for a moment "
+                    + "when it switches. Leaving the app returns to the TV's own picture.", 14, Ui.MUTED));
             col.addView(Ui.choice(this, "Picture cache", Store.PICTURE_CACHE_NAMES,
                     Store.indexOf(Store.PICTURE_CACHE, store.pictureCacheMb(), 3), i -> {
                         store.setPictureCacheMb(Store.PICTURE_CACHE[i]);
