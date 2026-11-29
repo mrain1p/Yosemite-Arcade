@@ -203,6 +203,43 @@
     } catch (e) { }
   }
 
+  /* ---- stream player: a sound buffer as deep as the TV's audio blocks ----------------
+     The player buffers only ~50 ms of sound (aim 2 packets, drop the oldest past ~70 ms),
+     made for computers that play audio in small blocks. Many TVs pull audio in big blocks
+     (a Google TV Streamer: 8192 samples = 170 ms, AudioContext.baseLatency). Between pulls
+     the buffer overflowed and dropped sound; at each pull it ran dry: the sound phased in
+     and out. Where blocks are large, size the player's buffer to them. Only in the stream
+     player's frame; on TVs with small blocks the player's own sizes stay. */
+  if (/\/streaming\/stream\//.test(location.pathname) && window.AudioWorklet && window.AudioContext) {
+    var blockMs = 0;
+    try {
+      var NativeAC = window.AudioContext;
+      var AC = function (opts) {
+        var ctx = new NativeAC(opts);
+        try { blockMs = Math.max(blockMs, (ctx.baseLatency || 0) * 1000); } catch (e) { }
+        return ctx;
+      };
+      AC.prototype = NativeAC.prototype;
+      Object.setPrototypeOf(AC, NativeAC);
+      window.AudioContext = AC;
+    } catch (e) { }
+    var addModule = AudioWorklet.prototype.addModule;
+    AudioWorklet.prototype.addModule = function (url, opts) {
+      var self = this, args = arguments;
+      if (blockMs <= 40) return addModule.apply(self, args);
+      return fetch(url).then(function (r) { return r.text(); }).then(function (src) {
+        if (src.indexOf('this.TARGET_MAX = 1 + packets(50);') < 0) return addModule.apply(self, args);
+        var b = Math.round(blockMs);
+        src = src.replace('this.TARGET_MIN = 2;', 'this.TARGET_MIN = Math.max(2, packets(' + (b + 10) + '));')
+          .replace('this.TARGET_MAX = 1 + packets(50);', 'this.TARGET_MAX = 1 + packets(' + (2 * b + 30) + ');')
+          .replace('this.MAX_BUFFER_PACKETS = this.TARGET_MAX + packets(20);',
+            'this.MAX_BUFFER_PACKETS = this.TARGET_MAX + packets(' + (b + 50) + ');');
+        var u = URL.createObjectURL(new Blob([src], { type: 'application/javascript' }));
+        return addModule.call(self, u, opts);
+      }).catch(function () { return addModule.apply(self, args); });
+    };
+  }
+
   /* ---- stream player settings ----------------------------------------------------
      The stream player (RomM's /streaming/ page) has its own settings bar, made for a mouse:
      session volume, mute, Gaming Mode, reload, the emulator's menu, invite links. Only the
