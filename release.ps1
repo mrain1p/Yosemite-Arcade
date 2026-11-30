@@ -24,6 +24,12 @@ Write-Host "SHA-256 $hash"
 
 if (-not $Notes) { $Notes = (git log -1 --pretty=%B | Out-String).Trim() }
 $Notes += "`n`nSHA-256 of ArcadeTV.apk: ``$hash``"
-gh release create $tag ArcadeTV.apk ArcadeTV.apk.sha256 --title "Arcade TV $version" --notes $Notes
-if ($LASTEXITCODE -ne 0) { Write-Error "gh release create failed"; exit 1 }
+# Notes go to gh through a file: Windows PowerShell 5.1 strips double quotes from arguments it
+# passes to programs, which broke notes like: pick "Use RomM's stream player".
+$notesFile = Join-Path $env:TEMP "arcadetv-release-notes.md"
+[IO.File]::WriteAllText($notesFile, $Notes, (New-Object Text.UTF8Encoding $false))
+gh release create $tag ArcadeTV.apk ArcadeTV.apk.sha256 --title "Arcade TV $version" --notes-file $notesFile
+$code = $LASTEXITCODE
+Remove-Item $notesFile -ErrorAction SilentlyContinue
+if ($code -ne 0) { Write-Error "gh release create failed"; exit 1 }
 Write-Host "Published $tag. TVs on an older version see it under Updates & about."
