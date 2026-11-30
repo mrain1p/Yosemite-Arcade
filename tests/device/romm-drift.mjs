@@ -2,8 +2,8 @@
 // screens use), the stream config's capability fields and RomM's version against a saved snapshot, and
 // lists what's new, changed or gone. Run after each RomM update.
 //
-//   node tests/device/romm-drift.mjs http://192.168.1.245:7777            compare with tests/device/romm-drift.json
-//   node tests/device/romm-drift.mjs http://192.168.1.245:7777 --update   save the current state as the snapshot
+//   node tests/device/romm-drift.mjs http://<romm-address>            compare with tests/device/romm-drift.json
+//   node tests/device/romm-drift.mjs http://<romm-address> --update   save the current state as the snapshot
 //
 // The stream config needs a RomM sign-in: it's read through the app's signed-in page when the app's
 // DevTools socket is forwarded to localhost:9222 (loop.ps1 connect, debug mode on); otherwise skipped.
