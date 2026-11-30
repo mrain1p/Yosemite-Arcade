@@ -32,6 +32,7 @@ final class StreamSession {
     String platform, container, claimedAt, label, romName;
     int autosaveSlot = 0;    // the emulator's autosave slot (RomM's own save-and-exit uses it)
     boolean liveStates;      // save/load state while playing
+    boolean savePicker;      // the game can boot from a chosen in-game save (claim with save_id)
 
     StreamSession(String apiOrigin, int romId) {
         this.api = apiOrigin;
@@ -41,6 +42,29 @@ final class StreamSession {
     // ---- before the claim -------------------------------------------------------------------
 
     JSONObject rom() { Reply r = call("GET", "/api/roms/" + romId, null); return r.ok() ? r.json() : null; }
+
+    /** The system's stream options before claiming (label, states, save picker), from RomM's stream config. */
+    void loadConfig(String platformSlug) {
+        platform = platformSlug;
+        loadCapabilities();
+    }
+
+    /** The game's save states (with screenshots), any order. */
+    JSONArray statesList() { return list("/api/states?rom_id=" + romId); }
+
+    /** The game's in-game saves (battery saves, memory card), any order. */
+    JSONArray savesList() { return list("/api/saves?rom_id=" + romId); }
+
+    private JSONArray list(String path) {
+        Reply r = call("GET", path, null);
+        if (!r.ok()) return new JSONArray();
+        try {
+            Object v = new org.json.JSONTokener(r.body).nextValue();
+            if (v instanceof JSONArray) return (JSONArray) v;
+            if (v instanceof JSONObject && ((JSONObject) v).optJSONArray("items") != null) return ((JSONObject) v).optJSONArray("items");
+        } catch (Exception ignored) { }
+        return new JSONArray();
+    }
 
     /** States RomM offers to resume a stream from (ids), newest first by id. */
     int[] resumableStates() {
@@ -62,10 +86,11 @@ final class StreamSession {
      * Claims a container. 202 = claimed; 409 = every container busy; 428 = a GameCube memory-card
      * choice is needed (retry with cardImport "adopt" or "discard").
      */
-    Reply claim(Integer stateId, String cardImport) {
+    Reply claim(Integer stateId, Integer saveId, String cardImport) {
         try {
             JSONObject b = new JSONObject().put("rom_id", romId).put("multiplayer", false);
             if (stateId != null) b.put("state_id", stateId);
+            if (saveId != null) b.put("save_id", saveId);
             if (cardImport != null) b.put("card_import", cardImport);
             Reply r = call("POST", "/api/streaming/sessions", b.toString());
             if (r.ok()) {
@@ -93,6 +118,8 @@ final class StreamSession {
             JSONObject cap = c.optJSONObject("capabilities");
             if (cap != null) autosaveSlot = cap.optInt("autosave_slot", 0);
             liveStates = c.optBoolean("supports_live_states", false);
+            savePicker = c.optBoolean("supports_save_picker", false);
+            if (label == null || label.isEmpty()) label = c.optString("label", "");
             return;
         }
     }
