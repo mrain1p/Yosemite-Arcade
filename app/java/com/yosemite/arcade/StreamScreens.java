@@ -323,6 +323,7 @@ final class StreamScreens {
     /** One way to start: a save state, an in-game save, or a fresh start. */
     static final class Choice {
         String title, line, when, picUrl;
+        String joinPlatform, joinContainer; // set on "Join <host>'s game"
         Bitmap picture;
         Integer stateId, saveId;
         long time; // ms, for "newer" checks
@@ -334,9 +335,10 @@ final class StreamScreens {
     static final class ResumePicker extends LinearLayout {
         private final float k;
         private View first;
+        boolean multiplayer; // "Play with others": the session can be joined from RomM
 
         ResumePicker(Activity a, String game, Bitmap coverArt, Choice cont, Choice inGameSave, Choice fresh,
-                     List<Choice> others, int totalStates, String warning, Picked picked) {
+                     List<Choice> others, int totalStates, String warning, Choice join, boolean multiplayerOn, Picked picked) {
             super(a);
             k = scale(a);
             setOrientation(VERTICAL);
@@ -363,6 +365,15 @@ final class StreamScreens {
             t.setEllipsize(android.text.TextUtils.TruncateAt.END);
             names.addView(t);
             head.addView(names, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+            multiplayer = multiplayerOn;
+            final TextView mp = pill(a, k, "", false, () -> { });
+            mp.setTextSize(TypedValue.COMPLEX_UNIT_PX, 20 * k);
+            mp.setPadding(px(26), 0, px(26), 0);
+            mp.setText("Play with others: " + (multiplayer ? "On" : "Off"));
+            mp.setOnClickListener(v -> { multiplayer = !multiplayer; mp.setText("Play with others: " + (multiplayer ? "On" : "Off")); });
+            LayoutParams mpl = new LayoutParams(LayoutParams.WRAP_CONTENT, px(60));
+            mpl.rightMargin = px(28);
+            head.addView(mp, mpl);
             head.addView(text(a, k, "B or Back: back to the game page", 20, MUTED, false));
             addView(head);
 
@@ -390,6 +401,8 @@ final class StreamScreens {
                 wl.bottomMargin = px(24);
                 side.addView(w, wl);
             }
+            if (join != null) side.addView(option(a, join.title, join.line, join, picked,
+                    "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 3.5a4 4 0 0 1 0 7.5M22 21a7 7 0 0 0-5-6.7"), optionLp(true));
             if (inGameSave != null) side.addView(option(a, "Load in-game save", inGameSave.line, inGameSave, picked, "M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"), optionLp(true));
             if (cont != null) side.addView(option(a, "Start fresh", fresh.line, fresh, picked, "M12 5v14M5 12h14"), optionLp(inGameSave == null));
 
@@ -667,6 +680,21 @@ final class StreamScreens {
             return this;
         }
 
+        /** For someone who joined another player's game: one "Leave session" button (the host keeps playing). */
+        GameMenu leaveButton(Runnable leave) {
+            TextView q = text(a, k, "Leave session", 22, 0xFF140A22, true);
+            q.setGravity(Gravity.CENTER);
+            q.setPadding(px(36), 0, px(36), 0);
+            GradientDrawable w = round(TEXT, 38 * k), wf = round(TEXT, 38 * k);
+            wf.setStroke(px(5), Ui.ACCENT);
+            q.setBackground(states(wf, w));
+            q.setFocusable(true);
+            q.setClickable(true);
+            q.setOnClickListener(v -> leave.run());
+            bottom.addView(q, new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT));
+            return this;
+        }
+
         private static StateListDrawable states(Drawable focused, Drawable normal) {
             StateListDrawable s = new StateListDrawable();
             s.addState(new int[]{android.R.attr.state_focused}, focused);
@@ -750,6 +778,100 @@ final class StreamScreens {
                 row.addView(col, lp);
             }
             return row;
+        }
+    }
+
+    /**
+     * Stream stats over the game (board "Stream · Stats overlay"): simple = one pill (quality dot, fps, sound
+     * delay, Mbps, connection word); detailed = a panel with Picture / Game / Sound / Network rows.
+     */
+    static final class StatsOverlay extends LinearLayout {
+        private final float k;
+        private int level = -1;
+        private final View dot;
+        private final TextView line, heading;
+        private final LinearLayout head, rows;
+        private final TextView[] values = new TextView[4], subs = new TextView[4];
+
+        StatsOverlay(Activity a) {
+            super(a);
+            k = scale(a);
+            setOrientation(VERTICAL);
+            head = new LinearLayout(a);
+            head.setGravity(Gravity.CENTER_VERTICAL);
+            dot = new View(a);
+            head.addView(dot, new LayoutParams(px(14), px(14)));
+            line = text(a, k, "", 20, TEXT, false);
+            heading = text(a, k, "", 24, TEXT, true);
+            LayoutParams lp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+            lp.leftMargin = px(14);
+            head.addView(line, lp);
+            head.addView(heading, new LayoutParams(lp));
+            addView(head);
+            rows = new LinearLayout(a);
+            rows.setOrientation(VERTICAL);
+            String[] keys = { "PICTURE", "GAME", "SOUND", "NETWORK" };
+            for (int i = 0; i < 4; i++) {
+                LinearLayout r = new LinearLayout(a);
+                TextView kv = text(a, k, keys[i], 15, EYEBROW, true);
+                kv.setLetterSpacing(0.07f);
+                kv.setPadding(0, px(3), 0, 0);
+                r.addView(kv, new LayoutParams(px(126), LayoutParams.WRAP_CONTENT));
+                LinearLayout col = new LinearLayout(a);
+                col.setOrientation(VERTICAL);
+                values[i] = text(a, k, "", 19, TEXT, false);
+                subs[i] = text(a, k, "", 16, DIM, false);
+                col.addView(values[i]);
+                LayoutParams sl = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+                sl.topMargin = px(4);
+                col.addView(subs[i], sl);
+                r.addView(col);
+                LayoutParams rl = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+                rl.topMargin = px(16);
+                rows.addView(r, rl);
+            }
+            addView(rows);
+            setLevel(0);
+        }
+
+        private int px(float v) { return Math.round(v * k); }
+
+        /** 0 off, 1 simple, 2 detailed. */
+        void setLevel(int l) {
+            if (l == level) return;
+            level = l;
+            setVisibility(l == 0 ? GONE : VISIBLE);
+            boolean detailed = l == 2;
+            line.setVisibility(detailed ? GONE : VISIBLE);
+            heading.setVisibility(detailed ? VISIBLE : GONE);
+            rows.setVisibility(detailed ? VISIBLE : GONE);
+            if (detailed) {
+                setBackground(round(0xD60B0612, 26 * k));
+                setPadding(px(28), px(24), px(28), px(24));
+                setMinimumWidth(px(560));
+                head.setMinimumHeight(0);
+            } else {
+                setBackground(round(0xC70B0612, 26 * k));
+                setPadding(px(22), 0, px(22), 0);
+                setMinimumWidth(0);
+                head.setMinimumHeight(px(52));
+            }
+        }
+
+        int level() { return level; }
+
+        /** quality: 0 good, 1 uneven, 2 poor. detail = {value, sub} for Picture, Game, Sound, Network. */
+        void show(int quality, String simple, String[][] detail) {
+            dot.setBackground(round(quality == 0 ? OK : quality == 1 ? 0xFFFFB86B : 0xFFFF6B81, 7 * k));
+            if (level == 1) {
+                line.setText(simple + "  ·  " + (quality == 0 ? "Connection good" : quality == 1 ? "Connection uneven" : "Connection poor"));
+            } else if (level == 2) {
+                heading.setText("Stream " + (quality == 0 ? "running well" : quality == 1 ? "a little uneven" : "struggling"));
+                for (int i = 0; i < 4 && i < detail.length; i++) {
+                    values[i].setText(detail[i][0]);
+                    subs[i].setText(detail[i][1]);
+                }
+            }
         }
     }
 
