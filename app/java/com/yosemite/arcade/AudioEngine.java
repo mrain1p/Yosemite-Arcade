@@ -18,12 +18,13 @@ import java.util.concurrent.TimeUnit;
  * (MediaCodec) → a short queue → AAudio low-latency output (NativeAudio), or AudioTrack when the
  * native library isn't there.
  *
- * The queue target adapts: it starts at 30 ms; repeated run-dry moments (Wi-Fi delivering packets
- * in clumps) raise it 10 ms at a time up to 80 ms, a quiet minute lowers it again.
+ * The queue target adapts: it starts at 40 ms; each run-dry moment (Wi-Fi delivering packets in a
+ * clump) raises it 10 ms, up to 80 ms; three calm minutes lower it 5 ms. Above target the output leaves
+ * out a sample now and then (arcadeaudio.c), so the delay settles at the target instead of above it.
  */
 final class AudioEngine {
     private static final int RATE = 48000, CH = 2;
-    private static final int MIN_TARGET_MS = 20, START_TARGET_MS = 30, MAX_TARGET_MS = 80;
+    private static final int MIN_TARGET_MS = 20, START_TARGET_MS = 40, MAX_TARGET_MS = 80;
 
     private final ArrayBlockingQueue<byte[]> packets = new ArrayBlockingQueue<>(64);
     private volatile boolean running;
@@ -37,6 +38,9 @@ final class AudioEngine {
     private Long lastTs;           // redundancy: newest timestamp already decoded
     // counters (read by stats)
     volatile long packetsIn, framesDecoded, queueDrops, quietGates, decodeErrors;
+    volatile long gaps25, gapMaxMs, gaps25Total, gapMaxTotal; // network: messages more than 25 ms apart
+    private long lastArrival;
+    private boolean lastWasQuiet;
     private final long[] st = new long[11];
     String output = "starting";
 
@@ -66,8 +70,21 @@ final class AudioEngine {
 
     /** One Selkies audio message (data[0] == 0x01). Called on the network thread: copies what it keeps. */
     void offer(byte[] data, int len) {
+        long now = System.nanoTime();
+        if (lastArrival != 0 && !lastWasQuiet) { // how evenly sound arrives (10 ms packets); silence doesn't count
+            long gap = (now - lastArrival) / 1_000_000;
+            if (gap > 25) gaps25++;
+            if (gap > gapMaxMs) gapMaxMs = gap;
+        }
+        lastArrival = now;
+        lastWasQuiet = false;
         if (len <= 2) {
-            if (len == 2 && (data[1] & 0x80) != 0) quietGates++; // server's silence gate: nothing to play
+            if (len == 2 && (data[1] & 0x80) != 0) { // server's silence gate: nothing to play until sound returns
+                quietGates++;
+                lastWasQuiet = true;
+                long h = out;
+                if (h != 0) NativeAudio.setQuiet(h);
+            }
             return;
         }
         int n = data[1] & 0x7F;
@@ -222,18 +239,23 @@ final class AudioEngine {
 
     /** Queue + output delay in ms, -1 when unknown. Also adapts the queue target. */
     int tick() {
+        gaps25Total += gaps25; gapMaxTotal = Math.max(gapMaxTotal, gapMaxMs);
+        lastGaps25 = gaps25; lastGapMaxMs = gapMaxMs; gaps25 = 0; gapMaxMs = 0;
         long h = out;
         if (h == 0) return -1;
         NativeAudio.stats(h, st);
         long now = System.currentTimeMillis();
         long newRuns = st[1] - lastUnderruns;
         lastUnderruns = st[1];
-        if (newRuns >= 2 && targetMs < MAX_TARGET_MS) { targetMs += 10; calmSince = now; applyTarget(h); }
+        // a dropout is audible, a few ms more delay isn't: up quickly, down slowly
+        if (newRuns > 0 && targetMs < MAX_TARGET_MS) { targetMs += 10; calmSince = now; applyTarget(h); }
         else if (newRuns > 0) calmSince = now;
-        else if (now - calmSince > 60_000 && targetMs > MIN_TARGET_MS) { targetMs -= 5; calmSince = now; applyTarget(h); }
+        else if (now - calmSince > 180_000 && targetMs > MIN_TARGET_MS) { targetMs -= 5; calmSince = now; applyTarget(h); }
         long queueUs = st[0] * 1_000_000L / RATE;
         return st[3] < 0 ? -1 : (int) ((queueUs + st[3]) / 1000);
     }
+
+    long lastGaps25, lastGapMaxMs;
 
     private void applyTarget(long h) { NativeAudio.setLevels(h, RATE * targetMs / 1000, highFor(targetMs)); }
 

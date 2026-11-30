@@ -38,6 +38,8 @@ final class VideoPipe {
     interface Listener {
         /** The picture can't continue without a keyframe (start, decoder error, a missing frame). */
         void needKeyframe(String why);
+        /** A frame we couldn't decode: the server then builds the next frames on one we have. */
+        void lostFrame(int id);
         /** First frame on screen. */
         void onFirstFrame(int width, int height);
     }
@@ -49,6 +51,12 @@ final class VideoPipe {
     private int width, height;
     private boolean haveKey;
     private int lastId = -1;
+    // Frames we couldn't decode (decoder busy, or built on one of these). Like Selkies' web player: a
+    // frame may build on an older frame than the last one (the server picks), so only frames that build on
+    // a lost one are skipped; the server hears LOST_FRAME and recovers; a keyframe only after 1 s of that.
+    private final ArrayDeque<Integer> lost = new ArrayDeque<>();
+    private long lostSince;
+    volatile long framesLost, olderRefs; // olderRefs: frames built on an older frame than the last (normal)
     private Thread outThread;
     private volatile boolean running = true;
     private boolean firstShown;
@@ -117,15 +125,20 @@ final class VideoPipe {
                 haveKey = true;
             } else if (!haveKey || codec == null) {
                 return; // waiting for a keyframe (already asked for)
-            } else if (ref != lastId) { // the frame this one builds on never arrived: the picture would smear
-                haveKey = false;
-                listener.needKeyframe("missing frame " + ref);
-                return;
+            } else {
+                while (!lost.isEmpty() && ((id - lost.peekFirst()) & 0xFFFF) >= 32768) lost.pollFirst();
+                if (ref != id && lost.contains(ref)) { // builds on a frame we couldn't decode
+                    markLost(id);
+                    return;
+                }
+                lostSince = 0;
+                if (ref != lastId) olderRefs++;
             }
             lastId = id;
+            if (key) { lost.clear(); lostSince = 0; }
             try {
                 int in = codec.dequeueInputBuffer(8_000);
-                if (in < 0) { inputFull++; haveKey = false; listener.needKeyframe("decoder busy"); return; }
+                if (in < 0) { inputFull++; markLost(id); return; }
                 ByteBuffer b = codec.getInputBuffer(in);
                 b.clear();
                 b.put(d, 12, len - 12);
@@ -137,6 +150,23 @@ final class VideoPipe {
                 haveKey = false;
                 listener.needKeyframe("decoder error: " + e.getMessage());
             }
+        }
+    }
+
+    /** Remembers a frame we skipped and tells the server; after a second of it, asks for a keyframe. */
+    private void markLost(int id) {
+        framesLost++;
+        lost.addLast(id);
+        if (lost.size() > 64) lost.pollFirst();
+        long now = System.currentTimeMillis();
+        if (lostSince == 0) lostSince = now;
+        if (now - lostSince > 1000) {
+            haveKey = false;
+            lost.clear();
+            lostSince = 0;
+            listener.needKeyframe("frames lost for 1 s");
+        } else {
+            listener.lostFrame(id);
         }
     }
 

@@ -75,6 +75,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     // stats bookkeeping
     private long sFramesIn, sFramesShown, sBytes, sAt, sDecodeSum, sDecodeCount;
     private final StringBuilder summary = new StringBuilder();
+    private final java.util.TreeMap<String, Integer> keyReasons = new java.util.TreeMap<>();
     private int worstSoundMs = -1, soundSum, soundCount;
 
     private final InputManager.InputDeviceListener deviceListener = new InputManager.InputDeviceListener() {
@@ -408,9 +409,17 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     @Override
     public void needKeyframe(String why) {
         long now = System.currentTimeMillis();
+        String reason = why;
+        synchronized (keyReasons) { Integer n = keyReasons.get(reason); keyReasons.put(reason, n == null ? 1 : n + 1); }
         if (now - lastKeyRequest < 500 || socket == null) return;
         lastKeyRequest = now;
         socket.sendText("REQUEST_KEYFRAME");
+        if (store.debug() && playing) DebugLog.add(this, DebugLog.EVENT, "Native stream: asked for a keyframe (" + why + ")");
+    }
+
+    @Override
+    public void lostFrame(int id) {
+        if (socket != null) socket.sendText("LOST_FRAME " + id);
     }
 
     @Override
@@ -598,10 +607,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 statsView.setText(String.format(java.util.Locale.ROOT,
                         "%d fps shown · %d in · %.1f Mbps · decode %.1f ms (max %d) · %s\n"
                                 + "dropped %d · late input bufs %d · keyframes %d\n"
-                                + "sound %s · queue %d ms (target %d) · underruns %d · xruns %d\n%s · %s",
+                                + "sound %s · queue %d ms (target %d) · underruns %d · xruns %d · gaps>25ms %d (max %d)\n%s · %s",
                         fpsShown, fpsIn, mbps, dec, video.decodeUsMax / 1000, video.pacing(), video.framesDropped, video.inputFull, video.keyframes,
                         sound < 0 ? "?" : sound + " ms", audio.queueMs(), audio.targetMs(), audio.underruns(), audio.xruns(),
-                        video.decoderName(), audio.output));
+                        audio.lastGaps25, audio.lastGapMaxMs, video.decoderName(), audio.output));
             }
             main.postDelayed(this, 1000);
         }
@@ -613,10 +622,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         long secs = (System.currentTimeMillis() - startedAt) / 1000;
         summary.append("Native stream ended (").append(how).append(") after ").append(secs).append(" s: ")
                 .append(video.framesShown).append("/").append(video.framesIn).append(" frames shown, ")
-                .append(video.framesDropped).append(" dropped, ").append(video.keyframes).append(" keyframes, decode avg ")
+                .append(video.framesDropped).append(" dropped, ").append(video.framesLost).append(" lost, ").append(video.olderRefs).append(" on older frames, ").append(video.keyframes).append(" keyframes, decode avg ")
                 .append(video.decodeCount == 0 ? 0 : video.decodeUsSum / video.decodeCount / 1000).append(" ms; sound ")
                 .append(soundCount == 0 ? "?" : (soundSum / soundCount) + " ms avg, " + worstSoundMs + " ms worst")
-                .append(", ").append(audio.underruns()).append(" underruns; ").append(audio.output)
+                .append(", ").append(audio.underruns()).append(" underruns, ").append(audio.gaps25Total)
+                .append(" sound gaps >25 ms (max ").append(audio.gapMaxTotal).append(" ms), ").append(audio.quietGates)
+                .append(" quiet gates; keyframe reasons ")
+                .append(keyReasons).append("; ").append(audio.output)
                 .append("; decoder ").append(video.decoderName());
         DebugLog.add(this, DebugLog.EVENT, summary.toString());
     }

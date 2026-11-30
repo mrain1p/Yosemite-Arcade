@@ -6,6 +6,9 @@
 #   ANDROID_BT   build-tools dir   (default /opt/android/android-15, build-tools 35)
 #   ANDROID_JAR  platform jar      (default /opt/android/android-34/android.jar)
 #   LIBS_DIR     androidx libs dir (default /opt/libs: webkit-1.18.0/, core-1.1.0/, jspecify, annotation-1.8.1.jar)
+#   ANDROID_NDK  NDK dir (optional; default: newest under $ANDROID_HOME/ndk). Builds the native sound library
+#                app/jni/arcadeaudio.c (AAudio low-latency output for streams); without an NDK it's skipped
+#                and the app uses Java's AudioTrack instead (more sound delay).
 #   ARCADETV_KEYSTORE / ARCADETV_KEYSTORE_PASS  signing key (a local test key is created if missing)
 set -euo pipefail
 root="$(cd "$(dirname "$0")" && pwd)"
@@ -33,8 +36,22 @@ echo "[4/6] d8"
 find "$build/obj" -name '*.class' > "$build/classes.txt"
 "$BT/d8" --release --min-api 23 --lib "$JAR" --classpath "$LIBS/annotation-1.8.1.jar" --classpath "$LIBS/jspecify-1.0.0.jar" \
   --output "$build/dex" @"$build/classes.txt" "${libjars[@]}"
+echo "[4b] native sound library (NDK)"
+NDK="${ANDROID_NDK:-$(ls -d "${ANDROID_HOME:-/nonexistent}"/ndk/* 2>/dev/null | sort -V | tail -1)}"
+if [ -n "$NDK" ] && [ -d "$NDK/toolchains/llvm/prebuilt" ]; then
+  cc="$(ls -d "$NDK"/toolchains/llvm/prebuilt/*/bin | head -1)"
+  for pair in armeabi-v7a:armv7a-linux-androideabi26 arm64-v8a:aarch64-linux-android26               x86:i686-linux-android26 x86_64:x86_64-linux-android26; do
+    abi="${pair%%:*}"; triple="${pair#*:}"
+    mkdir -p "$build/native/lib/$abi"
+    "$cc/$triple-clang" -shared -fPIC -O2 -Wall -Werror -std=c11 -Wl,-z,max-page-size=16384       -o "$build/native/lib/$abi/libarcadeaudio.so" "$app/jni/arcadeaudio.c" -laaudio -llog
+  done
+  echo "  NDK $(basename "$NDK"): armeabi-v7a, arm64-v8a, x86, x86_64"
+else
+  echo "  WARNING: no Android NDK (set ANDROID_NDK): streams will use Java audio (higher delay)" >&2
+fi
 echo "[5/6] package + zipalign"
 (cd "$build/dex" && zip -qj "$build/unsigned.apk" classes*.dex)
+if [ -d "$build/native/lib" ]; then (cd "$build/native" && zip -qr "$build/unsigned.apk" lib); fi
 "$BT/zipalign" -f -p 4 "$build/unsigned.apk" "$build/aligned.apk"
 echo "[6/6] sign"
 if [ ! -f "$KS" ]; then

@@ -31,5 +31,8 @@ final class NativeAudio {
 
     static native void setGain(long h, int gainQ8);
 
+    /** The server's silence gate closed: the queue running dry now isn't counted as a dropout. */
+    static native void setQuiet(long h);
+
     static native void close(long h);
 }

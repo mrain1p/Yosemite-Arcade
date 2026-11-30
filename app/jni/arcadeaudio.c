@@ -34,6 +34,7 @@ typedef struct {
     atomic_long dropped;    /* frames dropped to bring the level down */
     atomic_long played;
     atomic_int gainQ8;      /* volume 0..256 */
+    atomic_int quiet;       /* the server said the game went silent: running dry isn't a dropout */
 } Out;
 
 static aaudio_data_callback_result_t onData(AAudioStream *s, void *user, void *audio, int32_t n) {
@@ -44,14 +45,19 @@ static aaudio_data_callback_result_t onData(AAudioStream *s, void *user, void *a
     long w = atomic_load_explicit(&o->wr, memory_order_acquire);
     long level = w - r;
     if (!atomic_load(&o->playing)) {
-        if (level >= atomic_load(&o->target)) atomic_store(&o->playing, 1);
+        if (level >= atomic_load(&o->target)) { atomic_store(&o->playing, 1); atomic_store(&o->quiet, 0); } /* sound again */
         else { memset(dst, 0, (size_t) n * ch * 2); atomic_fetch_add(&o->silentFrames, n); return AAUDIO_CALLBACK_RESULT_CONTINUE; }
     }
-    int high = atomic_load(&o->high);
-    if (level > high) { /* too much queued: skip back down to the target */
-        long drop = level - atomic_load(&o->target);
+    int high = atomic_load(&o->high), target = atomic_load(&o->target);
+    if (level > high) { /* far too much queued (a burst after a hiccup): skip straight back to the target */
+        long drop = level - target;
         r += drop; level -= drop;
         atomic_fetch_add(&o->dropped, drop);
+    } else if (level > target + o->rate / 100 && level > n) {
+        /* a bit above target (more than 10 ms): leave out one sample per callback (~0.5%, inaudible)
+           so the delay creeps back to the target instead of staying high */
+        r += 1; level -= 1;
+        atomic_fetch_add(&o->dropped, 1);
     }
     int take = level < n ? (int) level : n;
     int mask = o->capacity - 1, gain = atomic_load(&o->gainQ8);
@@ -62,7 +68,7 @@ static aaudio_data_callback_result_t onData(AAudioStream *s, void *user, void *a
     }
     if (take < n) { /* ran dry: silence, and wait for the queue to refill to the target */
         memset(dst + take * ch, 0, (size_t) (n - take) * ch * 2);
-        atomic_fetch_add(&o->underruns, 1);
+        if (!atomic_load(&o->quiet)) atomic_fetch_add(&o->underruns, 1);
         atomic_fetch_add(&o->silentFrames, n - take);
         atomic_store(&o->playing, 0);
     }
@@ -184,6 +190,12 @@ JNIEXPORT void JNICALL
 Java_com_yosemite_arcade_NativeAudio_setGain(JNIEnv *env, jclass cls, jlong h, jint gainQ8) {
     Out *o = (Out *) (intptr_t) h;
     if (o) atomic_store(&o->gainQ8, gainQ8 < 0 ? 0 : gainQ8 > 256 ? 256 : gainQ8);
+}
+
+JNIEXPORT void JNICALL
+Java_com_yosemite_arcade_NativeAudio_setQuiet(JNIEnv *env, jclass cls, jlong h) {
+    Out *o = (Out *) (intptr_t) h;
+    if (o) atomic_store(&o->quiet, 1);
 }
 
 JNIEXPORT void JNICALL
