@@ -177,6 +177,21 @@ final class HomeData {
         if (!sh.covers.isEmpty()) shelves.add(sh);
     }
 
+    /**
+     * A RomM picture (a cover path from the API, or a screenshot's download path) through the picture
+     * cache, decoded for about w x h. Null when there's none or it can't be fetched. Not on the main thread.
+     */
+    static Bitmap image(Context c, String base, String apiPath, int w, int h) {
+        if (apiPath == null || apiPath.isEmpty() || "null".equals(apiPath)) return null;
+        String path = apiPath.startsWith("/api/") || apiPath.startsWith("/assets/") ? apiPath
+                : ImageCache.RESOURCES + apiPath.replaceFirst("^/?(assets/romm/resources/)?", "");
+        String q = null;
+        int qi = path.indexOf('?');
+        if (qi >= 0) { q = path.substring(qi + 1); path = path.substring(0, qi); }
+        ImageCache.Hit hit = ImageCache.shared(c).get(base + path + (q == null ? "" : "?" + q), path, q);
+        return hit == null ? null : decode(hit, w, h);
+    }
+
     private static Bitmap decode(ImageCache.Hit hit, int w, int h) {
         try (java.io.InputStream in = hit.body) {
             byte[] bytes = readAll(in);
