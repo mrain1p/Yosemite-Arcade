@@ -33,6 +33,8 @@ final class StreamSession {
     int autosaveSlot = 0;    // the emulator's autosave slot (RomM's own save-and-exit uses it)
     boolean liveStates;      // save/load state while playing
     boolean savePicker;      // the game can boot from a chosen in-game save (claim with save_id)
+    boolean discSwap, manualDiscSwap; // swap disc through RomM / only from the emulator's own menu
+    String emulator = "";    // "retroarch", "dolphin", ... (RetroArch has a menu the stream server can open)
 
     StreamSession(String apiOrigin, int romId) {
         this.api = apiOrigin;
@@ -116,7 +118,12 @@ final class StreamSession {
             JSONObject c = cs.optJSONObject(i);
             if (c == null || !platform.equals(c.optString("platform"))) continue;
             JSONObject cap = c.optJSONObject("capabilities");
-            if (cap != null) autosaveSlot = cap.optInt("autosave_slot", 0);
+            if (cap != null) {
+                autosaveSlot = cap.optInt("autosave_slot", 0);
+                discSwap = cap.optBoolean("supports_disc_swap", false);
+                manualDiscSwap = cap.optBoolean("has_manual_disc_swap", false);
+            }
+            emulator = c.optString("emulator", "");
             liveStates = c.optBoolean("supports_live_states", false);
             savePicker = c.optBoolean("supports_save_picker", false);
             if (label == null || label.isEmpty()) label = c.optString("label", "");
@@ -137,6 +144,8 @@ final class StreamSession {
         Reply r = call("POST", "/api/streaming/sessions/" + platform + "/heartbeat?" + q(), null);
         return r.ok() ? r.json() : null;
     }
+
+    Reply swapDisc(int fileId) { return post("/swap-disc", "{\"file_id\":" + fileId + "}"); }
 
     Reply saveState(int slot) { return post("/save-state", "{\"slot\":" + slot + "}"); }
     Reply loadState(int slot) { return post("/load-state", "{\"slot\":" + slot + "}"); }
