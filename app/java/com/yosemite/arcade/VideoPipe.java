@@ -69,6 +69,16 @@ final class VideoPipe {
     private HandlerThread vsyncThread;
     private Handler vsync;
     volatile long framesReleased;
+    // Game frame rate: the server always streams 60; a 30 fps game sends every frame twice, the copy tiny
+    // (nothing changed). Count the frames that carry a picture change; in Auto, a 30 fps game's copies are
+    // left out and each game frame stays on screen exactly 2 refreshes (even pacing, no 1-3 judder).
+    volatile long framesNew, repeatsSkipped;
+    volatile boolean autoRate = true;
+    private volatile boolean game30, copiesTiny30; // detected 30 fps game / and its copies are tiny (can be left out)
+    private final boolean[] repeatAt = new boolean[64]; // by pts slot
+    private double bigAvg = 20_000;
+    private int winFrames, winNew, votes30, votes60, winAlt, altVotes30, altVotes60, prevLen, prevLen2;
+    private int vsyncsSinceRelease = 9;
 
     VideoPipe(Listener listener, boolean paced) {
         this.listener = listener;
@@ -84,16 +94,50 @@ final class VideoPipe {
         @Override public void doFrame(long frameTimeNanos) {
             if (!running) return;
             MediaCodec c = codec;
-            Integer idx;
-            synchronized (ready) { idx = ready.pollFirst(); }
+            vsyncsSinceRelease++;
+            Integer idx = null;
+            boolean hold = autoRate && copiesTiny30 && vsyncsSinceRelease < 2; // each game frame stays 2 refreshes
+            if (!hold) synchronized (ready) { idx = ready.pollFirst(); }
             if (idx != null && c != null) {
-                try { c.releaseOutputBuffer(idx, frameTimeNanos); framesReleased++; firstOut(); } catch (Exception ignored) { }
+                try { c.releaseOutputBuffer(idx, frameTimeNanos); framesReleased++; vsyncsSinceRelease = 0; firstOut(); } catch (Exception ignored) { }
             }
             Choreographer.getInstance().postFrameCallback(this);
         }
     };
 
     String decoderName() { return codecName; }
+
+    /** Game runs at about 30 fps (detected), for the stats. */
+    boolean game30() { return game30; }
+
+    /** Auto frame rate is evening out a 30 fps game (its copies are tiny, so they're left out). */
+    boolean evenCadence() { return autoRate && paced && copiesTiny30; }
+
+    /** Network thread: is this frame a copy of the last one (tiny)? Also votes on the game's frame rate. */
+    private boolean countRate(int len) {
+        boolean repeat = len < 1500 && len < bigAvg / 8;
+        if (!repeat) { framesNew++; winNew++; bigAvg += (len - bigAvg) * 0.02; }
+        // A constant-bitrate encoder still spends bits on a copy (it sharpens the same picture), so copies
+        // aren't tiny there; but a 30 fps game then gives a steady small/big/small/big rhythm a 60 fps game doesn't.
+        if (prevLen2 > 0 && ((prevLen < prevLen2) != (len < prevLen))
+                && Math.min(len, prevLen) < 0.85 * Math.max(len, prevLen)) winAlt++;
+        prevLen2 = prevLen; prevLen = len;
+        if (++winFrames >= 60) { // about a second
+            if (winNew >= 24 && winNew <= 36) { votes30++; votes60 = 0; }
+            else if (winNew > 45) { votes60++; votes30 = 0; }
+            // fewer than 24: a still screen (menu, pause): no vote
+            if (votes30 >= 2) copiesTiny30 = true;
+            if (votes60 >= 2) copiesTiny30 = false;
+            if (winNew >= 24) { // not a still screen
+                if (winAlt >= 48) { altVotes30++; altVotes60 = 0; }
+                else if (winAlt <= 30) { altVotes60++; altVotes30 = 0; }
+            }
+            boolean alt30 = altVotes30 >= 2 ? true : altVotes60 >= 2 ? false : game30 && !copiesTiny30;
+            game30 = copiesTiny30 || alt30;
+            winFrames = 0; winNew = 0; winAlt = 0;
+        }
+        return repeat;
+    }
 
     /** The surface is ready (or gone, with null). Frames before that are skipped; a keyframe follows. */
     synchronized void setSurface(Surface s) {
@@ -106,7 +150,9 @@ final class VideoPipe {
     /** Network thread. */
     void onFrame(byte[] d, int len) {
         if (len <= 12) return;
+        boolean repeat = countRate(len);
         framesIn++;
+        repeatAt[(int) (framesIn & 63)] = repeat; // pts = framesIn after this
         bytesIn += len;
         boolean key = (d[1] & 0x0F) == 1;
         int codecId = (d[1] >> 4) & 0x0F;
@@ -256,6 +302,11 @@ final class VideoPipe {
                     if (us > 0 && us < 1_000_000) {
                         decodeUsSum += us; decodeCount++;
                         if (us > decodeUsMax) decodeUsMax = us;
+                    }
+                    if (paced && autoRate && copiesTiny30 && repeatAt[(int) (info.presentationTimeUs & 63)]) {
+                        c.releaseOutputBuffer(idx, false); // a copy of the frame already queued
+                        repeatsSkipped++;
+                        continue;
                     }
                     if (paced) {
                         synchronized (ready) {

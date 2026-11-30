@@ -34,6 +34,7 @@ final class StreamSession {
     boolean liveStates;      // save/load state while playing
     boolean savePicker;      // the game can boot from a chosen in-game save (claim with save_id)
     boolean discSwap, manualDiscSwap; // swap disc through RomM / only from the emulator's own menu
+    int maxSlots;            // save-state slots besides the autosave slot (capabilities.max_slots)
     String emulator = "";    // "retroarch", "dolphin", ... (RetroArch has a menu the stream server can open)
 
     StreamSession(String apiOrigin, int romId) {
@@ -68,6 +69,19 @@ final class StreamSession {
         return new JSONArray();
     }
 
+    /** Running games of this rom that others host with "play with others" on (RomM's Join). */
+    JSONArray joinable() {
+        Reply r = call("GET", "/api/streaming/sessions/joinable?rom_id=" + romId, null);
+        JSONArray a = r.ok() ? r.json().optJSONArray("sessions") : null;
+        return a == null ? new JSONArray() : a;
+    }
+
+    /** Join someone's session as an extra player: {platform, host, label, rom_id, rom_name}. No claim of our own. */
+    Reply join(String platformSlug, String containerName) {
+        return call("POST", "/api/streaming/sessions/" + platformSlug + "/join"
+                + (containerName == null || containerName.isEmpty() ? "" : "?container=" + enc(containerName)), "{}");
+    }
+
     /** States RomM offers to resume a stream from (ids), newest first by id. */
     int[] resumableStates() {
         Reply r = call("GET", "/api/streaming/states/" + romId, null);
@@ -88,9 +102,9 @@ final class StreamSession {
      * Claims a container. 202 = claimed; 409 = every container busy; 428 = a GameCube memory-card
      * choice is needed (retry with cardImport "adopt" or "discard").
      */
-    Reply claim(Integer stateId, Integer saveId, String cardImport) {
+    Reply claim(Integer stateId, Integer saveId, String cardImport, boolean multiplayer) {
         try {
-            JSONObject b = new JSONObject().put("rom_id", romId).put("multiplayer", false);
+            JSONObject b = new JSONObject().put("rom_id", romId).put("multiplayer", multiplayer);
             if (stateId != null) b.put("state_id", stateId);
             if (saveId != null) b.put("save_id", saveId);
             if (cardImport != null) b.put("card_import", cardImport);
@@ -122,6 +136,7 @@ final class StreamSession {
                 autosaveSlot = cap.optInt("autosave_slot", 0);
                 discSwap = cap.optBoolean("supports_disc_swap", false);
                 manualDiscSwap = cap.optBoolean("has_manual_disc_swap", false);
+                maxSlots = cap.optInt("max_slots", 0);
             }
             emulator = c.optString("emulator", "");
             liveStates = c.optBoolean("supports_live_states", false);

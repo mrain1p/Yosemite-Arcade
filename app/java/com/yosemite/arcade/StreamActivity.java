@@ -59,13 +59,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private SurfaceView surfaceView;
     private StreamScreens.Launch launch;
     private StreamScreens.ResumePicker picker;
-    private TextView statsView;
+    private StreamScreens.StatsOverlay statsView;
     private android.graphics.Bitmap coverArt;
     private String platformName = "", emulator = "";
     private StreamScreens.GameMenu panel;
     private JSONObject romJson;
     private String roomUserToken; // the stream server's token for us (session context), for invites and its menu
-    private boolean emuMenuOpen;  // RetroArch's own menu is showing (we opened it): Back closes it
+    private boolean emuMenuOpen;
+    private boolean joined;       // playing in someone else's session (RomM Join): no claim, no saving, Leave  // RetroArch's own menu is showing (we opened it): Back closes it
 
     private int romId;
     private String apiOrigin, streamOrigin, directHost, gameName = "";
@@ -115,6 +116,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         workThread.start();
         work = new Handler(workThread.getLooper());
         video = new VideoPipe(this, store.smoothPacing());
+        video.autoRate = store.frameRateAuto();
         audio = new AudioEngine();
         session = new StreamSession(apiOrigin, romId);
         startedAt = System.currentTimeMillis();
@@ -188,15 +190,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 "Starting the game");
         root.addView(launch, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        statsView = Ui.text(this, "", 13, Color.WHITE);
-        statsView.setTypeface(Typeface.MONOSPACE);
-        statsView.setBackgroundColor(0x99000000);
-        statsView.setPadding(Ui.dp(this, 10), Ui.dp(this, 6), Ui.dp(this, 10), Ui.dp(this, 6));
+        statsView = new StreamScreens.StatsOverlay(this);
+        float k = StreamScreens.scale(this);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
-        lp.setMargins(Ui.dp(this, 16), Ui.dp(this, 16), 0, 0);
+        lp.setMargins(Math.round(32 * k), Math.round(28 * k), 0, 0);
         root.addView(statsView, lp);
-        statsView.setVisibility(store.stats() ? View.VISIBLE : View.GONE);
+        statsView.setLevel(store.statsLevel());
         root.requestFocus();
         if (Build.VERSION.SDK_INT >= 30) {
             root.requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_JOYSTICK | InputDevice.SOURCE_CLASS_BUTTON);
@@ -272,7 +272,20 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 save.line = "The game's own save from " + lower(save.when) + (saves.length() > 1 ? " (newest of " + saves.length() + ")" : "");
             }
         }
-        if (states.isEmpty() && save == null) { claim(null, null, null); return; }
+        StreamScreens.Choice join = null;
+        org.json.JSONArray js = session.joinable();
+        for (int i = 0; i < js.length() && join == null; i++) {
+            JSONObject j = js.optJSONObject(i);
+            if (j == null) continue;
+            join = new StreamScreens.Choice();
+            String who = str(j, "host_username");
+            long since = StreamScreens.isoTime(str(j, "claimed_at"));
+            join.title = "Join " + (who.isEmpty() ? "the running game" : who + "'s game");
+            join.line = "Playing since " + lower(StreamScreens.when(since)) + " · you join as another player";
+            join.joinPlatform = str(j, "platform");
+            join.joinContainer = str(j, "container");
+        }
+        if (states.isEmpty() && save == null && join == null) { claim(null, null, null); return; }
         final StreamScreens.Choice fresh = new StreamScreens.Choice();
         fresh.title = "Start fresh";
         fresh.line = "From the title screen; your saves stay as they are";
@@ -281,14 +294,22 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         final StreamScreens.Choice inGame = save;
         final java.util.List<StreamScreens.Choice> others = states.size() > 1 ? states.subList(1, states.size()) : null;
         final int total = pickable.size();
+        final StreamScreens.Choice joinChoice = join;
         final String warning = cont != null && inGame != null && inGame.time > cont.time + 120_000 // quitting writes both at once
                 ? "Your in-game save from " + lower(inGame.when) + " is newer than this state. Continuing from the state may roll that progress back."
                 : null;
         main.post(() -> {
             if (isFinishing() || ending) return;
-            picker = new StreamScreens.ResumePicker(this, gameName, coverArt, cont, inGame, fresh, others, total, warning, c -> {
+            picker = new StreamScreens.ResumePicker(this, gameName, coverArt, cont, inGame, fresh, others, total, warning,
+                    joinChoice, store.playWithOthers(), c -> {
+                store.setPlayWithOthers(picker.multiplayer);
                 root.removeView(picker);
                 picker = null;
+                if (c.joinPlatform != null) {
+                    launch.setSub("Joining " + c.title.replaceFirst("^Join ", ""));
+                    work.post(() -> joinGame(c));
+                    return;
+                }
                 launch.setSub(c.stateId != null ? "Continuing from your save state of " + lower(c.when)
                         : c.saveId != null ? "Starting with your in-game save of " + lower(c.when) : "Starting fresh");
                 work.post(() -> claim(c.stateId, c.saveId, null));
@@ -304,7 +325,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     private void claim(final Integer stateId, final Integer saveId, String cardImport) {
         step(0, null);
-        StreamSession.Reply r = session.claim(stateId, saveId, cardImport);
+        StreamSession.Reply r = session.claim(stateId, saveId, cardImport, store.playWithOthers());
         if (r.code == 409) {
             JSONObject b = r.json();
             JSONObject d = b.optJSONObject("detail") != null ? b.optJSONObject("detail") : b;
@@ -358,6 +379,24 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (token == null) { main.post(() -> fail("The game didn't start", "The game didn't start in time.", true)); return; }
         work.postDelayed(heartbeat, 15_000);
         work.post(this::loadRoomContext);
+        step(2, null);
+        main.post(this::connect);
+    }
+
+    /** Someone else's game (RomM Join): RomM gives us the room; we connect as another player. */
+    private void joinGame(StreamScreens.Choice c) {
+        step(0, null);
+        StreamSession.Reply r = session.join(c.joinPlatform, c.joinContainer);
+        String host = r.ok() ? str(r.json(), "host") : "";
+        String t = StreamSession.token(host);
+        if (t == null) {
+            main.post(() -> fail("Couldn't join", r.code == 0 ? "Arcade TV couldn't reach your server."
+                    : "That game is no longer open to other players (" + r.code + ").", false));
+            return;
+        }
+        joined = true;
+        token = t;
+        DebugLog.add(this, DebugLog.EVENT, "Native stream: joined " + c.title);
         step(2, null);
         main.post(this::connect);
     }
@@ -655,7 +694,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         StreamScreens.GameMenu m = new StreamScreens.GameMenu(this, gameName.isEmpty() ? "Game menu" : gameName,
                 "Game menu · the game keeps running", "B or Back resumes");
         m.tile("Resume", "Back to the game", Icons.PLAY, this::closeMenu);
-        if (playing && session.liveStates) {
+        if (playing && session.liveStates && !joined) {
             m.tile("Save state", "Quick save, like RomM's own", "M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8 3v5h7V3M7 14h10v7H7z",
                     () -> stateAction(true));
             m.tile("Load state", "Back to your quick save", "M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 8v4l3 2", () -> stateAction(false));
@@ -684,17 +723,29 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             store.setSmoothPacing(!store.smoothPacing());
             pic.setText("Picture: " + (store.smoothPacing() ? "Smooth" : "Lowest delay") + " (next game)");
         });
-        final TextView st = m.pill("Stream stats: " + (store.stats() ? "On" : "Off"), () -> { });
+        final String[] levels = { "Off", "Simple", "Detailed" };
+        final TextView st = m.pill("Stream stats: " + levels[store.statsLevel()], () -> { });
         st.setOnClickListener(v -> {
-            store.setStats(!store.stats());
-            statsView.setVisibility(store.stats() ? View.VISIBLE : View.GONE);
-            st.setText("Stream stats: " + (store.stats() ? "On" : "Off"));
+            int l = (store.statsLevel() + 1) % 3;
+            store.setStatsLevel(l);
+            statsView.setLevel(l);
+            st.setText("Stream stats: " + levels[l]);
+            main.removeCallbacks(statsTick);
+            main.post(statsTick);
+        });
+        final TextView fr = m.pill("Frame rate: " + (store.frameRateAuto() ? "Auto" : "60"), () -> { });
+        fr.setOnClickListener(v -> {
+            boolean auto = !store.frameRateAuto();
+            store.setFrameRateAuto(auto);
+            video.autoRate = auto;
+            fr.setText("Frame rate: " + (auto ? "Auto" : "60"));
         });
         m.pill("Reconnect", () -> { closeMenu(); reconnectNow(); });
         m.pill("Use RomM's player", () -> { closeMenu(); fallbackToWeb("Picked in the menu"); });
         String p1 = pads.present(0) ? pads.name(0) : "TV remote";
         m.status((session.label == null || session.label.isEmpty() ? "" : session.label + " · ") + "Player 1: " + p1);
-        m.quitButtons(this::quitWithoutSaving, this::saveAndQuit);
+        if (joined) m.leaveButton(() -> { closeMenu(); endSession(false, "Left the session"); finish(); });
+        else m.quitButtons(this::quitWithoutSaving, this::saveAndQuit);
         m.onClose = () -> { panel = null; pads.setSuspended(false); root.requestFocus(); };
         pads.setSuspended(true);
         panel = m;
@@ -707,13 +758,34 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         return "Volume: " + (v == 0 ? "Muted" : v + "%");
     }
 
-    /** RomM's quick save / load: the container's autosave slot, as RomM's own stream page does. */
+    /**
+     * Save / load state. RomM's own page uses the container's autosave slot (the "quick save", kept in your
+     * library); the emulator also has numbered slots (capabilities.max_slots), offered after it.
+     */
     private void stateAction(boolean save) {
+        if (panel != null && session.maxSlots > 0) {
+            int n = session.maxSlots;
+            String[] labels = new String[n + 1];
+            Runnable[] actions = new Runnable[n + 1];
+            labels[0] = "Quick save (the one RomM keeps in your library)";
+            actions[0] = () -> stateSlot(save, session.autosaveSlot);
+            for (int i = 1; i <= n; i++) {
+                final int slot = i;
+                labels[i] = "Slot " + i;
+                actions[i] = () -> stateSlot(save, slot);
+            }
+            panel.showSub(save ? "Save state · pick a slot" : "Load state · pick a slot", panel.choiceRow(labels, actions));
+            return;
+        }
+        stateSlot(save, session.autosaveSlot);
+    }
+
+    private void stateSlot(boolean save, int slot) {
         closeMenu();
         Overlays.notice(this, root, save ? "Saving state…" : "Loading state…");
         work.post(() -> {
-            int slot = session.autosaveSlot;
             StreamSession.Reply r = save ? session.saveState(slot) : session.loadState(slot);
+            DebugLog.add(this, DebugLog.EVENT, "Native stream: " + (save ? "save" : "load") + " state slot " + slot + " -> " + r.code);
             main.post(() -> Overlays.notice(this, root, r.ok() ? (save ? "State saved" : "State loaded")
                     : (save ? "The state couldn't be saved" : "The state couldn't be loaded") + " (" + r.code + ")"));
         });
@@ -960,18 +1032,53 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 launch.setVisibility(View.GONE);
             }
             if (sound >= 0 && playing) { soundSum += sound; soundCount++; worstSoundMs = Math.max(worstSoundMs, sound); }
-            if (statsView.getVisibility() == View.VISIBLE) {
-                statsView.setText(String.format(java.util.Locale.ROOT,
-                        "%d fps shown · %d in · %.1f Mbps · decode %.1f ms (max %d) · %s\n"
-                                + "dropped %d · late input bufs %d · keyframes %d\n"
-                                + "sound %s · queue %d ms (target %d) · underruns %d · xruns %d · gaps>25ms %d (max %d)\n%s · %s",
-                        fpsShown, fpsIn, mbps, dec, video.decodeUsMax / 1000, video.pacing(), video.framesDropped, video.inputFull, video.keyframes,
-                        sound < 0 ? "?" : sound + " ms", audio.queueMs(), audio.targetMs(), audio.underruns(), audio.xruns(),
-                        audio.lastGaps25, audio.lastGapMaxMs, video.decoderName(), audio.output));
-            }
+            long fresh = video.framesNew;
+            int gameFps = (int) Math.round((fresh - sFramesNew) / secs);
+            sFramesNew = fresh;
+            if (statsView.level() > 0) showStats(fpsShown, fpsIn, gameFps, mbps, dec, sound);
             main.postDelayed(this, 1000);
         }
     };
+
+    private long sFramesNew;
+    private Boolean wired;
+
+    /** The overlay's numbers in words (board "Stream · Stats overlay"). */
+    private void showStats(int fpsShown, int fpsIn, int gameFps, double mbps, double dec, int sound) {
+        boolean thirty = video.game30();
+        boolean evenCadence = video.evenCadence();
+        int expected = evenCadence ? 30 : 60;
+        double ratio = fpsShown / (double) expected;
+        long gaps = audio.lastGaps25;
+        int q = ratio >= 0.92 && gaps == 0 && (sound < 0 || sound <= 100) ? 0
+                : ratio < 0.75 || sound > 150 || gaps > 3 ? 2 : 1;
+        String sd = sound < 0 ? "?" : sound + " ms";
+        String shown = evenCadence ? fpsShown + " game frames/s, each shown twice" : fpsShown + " of " + Math.max(fpsIn, 60) + " fps on screen";
+        if (wired == null) {
+            try {
+                android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+                android.net.NetworkCapabilities nc = cm.getNetworkCapabilities(cm.getActiveNetwork());
+                wired = nc != null && nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET);
+            } catch (Exception e) {
+                wired = false;
+            }
+        }
+        String[][] rows = {
+                { shown, String.format(java.util.Locale.ROOT, "Decode %.1f ms \u00b7 %s \u00b7 %d dropped \u00b7 %d keyframes",
+                        dec, store.smoothPacing() ? "smooth pacing" : "lowest delay", video.framesDropped, video.keyframes) },
+                { gameFps < 5 ? "Still picture (menu or pause)" : thirty ? "Game runs at 30 fps" : "Game runs at " + Math.min(gameFps, 60) + " fps",
+                        "Frame rate " + (video.autoRate ? "Auto" : "60") + (evenCadence ? ": each frame shown twice, evenly"
+                                : thirty ? ": stream at 60, each game frame sent twice" : ": stream at 60") },
+                { sd + " behind the picture", audio.underruns() + " dropouts \u00b7 queue " + audio.queueMs() + " ms (target "
+                        + audio.targetMs() + ") \u00b7 " + audio.output },
+                { String.format(java.util.Locale.ROOT, "%.1f Mbps \u00b7 %s", mbps, wired ? "Ethernet" : "Wi-Fi"),
+                        (triedDirect ? "Straight to your server (home route)" : "Through your server's web address")
+                                + (wired ? "" : " \u00b7 Ethernet is steadier") },
+        };
+        String simple = (evenCadence ? "30 fps" : fpsShown + " fps") + "  \u00b7  sound " + sd
+                + String.format(java.util.Locale.ROOT, "  \u00b7  %.1f Mbps", mbps);
+        statsView.show(q, simple, rows);
+    }
 
     /** One line in the app's event log per session: how it went (for checking stability from logs). */
     private void logSummary(String how) {
@@ -980,7 +1087,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         summary.append("Native stream ended (").append(how).append(") after ").append(secs).append(" s: ")
                 .append(video.framesReleased).append("/").append(video.framesIn).append(" frames to the screen (")
                 .append(video.framesShown).append(" reported shown), ")
-                .append(video.framesDropped).append(" dropped, ").append(video.framesLost).append(" lost, ").append(video.olderRefs).append(" on older frames, ").append(video.keyframes).append(" keyframes, decode avg ")
+                .append(video.framesDropped).append(" dropped, ")
+                .append(video.game30() ? "game 30 fps (" + video.repeatsSkipped + " copies left out), " : "").append(video.framesLost).append(" lost, ").append(video.olderRefs).append(" on older frames, ").append(video.keyframes).append(" keyframes, decode avg ")
                 .append(video.decodeCount == 0 ? 0 : video.decodeUsSum / video.decodeCount / 1000).append(" ms; sound ")
                 .append(soundCount == 0 ? "?" : (soundSum / soundCount) + " ms avg, " + worstSoundMs + " ms worst")
                 .append(", ").append(audio.underruns()).append(" underruns, ").append(audio.gaps25Total)

@@ -173,6 +173,18 @@ final class Store {
     String streamServerSettings() { return p.getString("streamServerSettings", ""); }
     void setStreamServerSettings(String names) { p.edit().putString("streamServerSettings", names).apply(); }
 
+    /** Streams: "Play with others" (RomM's multiplayer: others can join from RomM). Remembered from the last game. */
+    boolean playWithOthers() { return p.getBoolean("playWithOthers", false); }
+    void setPlayWithOthers(boolean on) { p.edit().putBoolean("playWithOthers", on).apply(); }
+
+    /** Native stream stats: 0 off, 1 simple (one line), 2 detailed. Follows the older on/off switch at first. */
+    int statsLevel() { return p.getInt("statsLevel", stats() ? 2 : 0); }
+    void setStatsLevel(int l) { p.edit().putInt("statsLevel", l).putBoolean("stats", l > 0).apply(); }
+
+    /** Stream frame rate: Auto (30 fps games shown evenly, each frame two refreshes) or a steady 60. */
+    boolean frameRateAuto() { return p.getBoolean("frameRateAuto", true); }
+    void setFrameRateAuto(boolean on) { p.edit().putBoolean("frameRateAuto", on).apply(); }
+
     boolean smoothPacing() { return p.getBoolean("smoothPacing", true); }
     void setSmoothPacing(boolean on) { p.edit().putBoolean("smoothPacing", on).apply(); }
 
