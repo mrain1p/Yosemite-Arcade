@@ -515,6 +515,244 @@ final class StreamScreens {
         }
     }
 
+    // ---- GameMenu -----------------------------------------------------------------------------------
+
+    /**
+     * The in-game menu over the stream (board "Stream · In-game menu"): big tiles, then pills, then a status
+     * line with Quit without saving / Save and quit. A sub-view (discs, invites) can replace the middle;
+     * Back returns from it. Built by StreamActivity from what the server says this game supports.
+     */
+    static final class GameMenu extends FrameLayout {
+        private final Activity a;
+        private final float k;
+        private final LinearLayout card, middle;
+        private final TextView eyebrowView, backView;
+        private final LinearLayout tiles, pillRow1, pillRow2, bottom;
+        private final TextView statusView;
+        private View firstTile, sub;
+        private String eyebrow, backHint;
+        Runnable onClose;
+
+        GameMenu(Activity a, String title, String eyebrow, String backHint) {
+            super(a);
+            this.a = a;
+            k = scale(a);
+            this.eyebrow = eyebrow;
+            this.backHint = backHint;
+            setBackgroundColor(0xBD08040E);
+            setClickable(true); // nothing behind it gets touched
+            card = new LinearLayout(a);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setBackground(round(0xFF140A22, 36 * k));
+            card.setPadding(px(56), px(48), px(56), px(48));
+            addView(card, new LayoutParams(px(1400), LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+
+            LinearLayout head = new LinearLayout(a);
+            head.setGravity(Gravity.BOTTOM);
+            LinearLayout names = new LinearLayout(a);
+            names.setOrientation(LinearLayout.VERTICAL);
+            eyebrowView = text(a, k, eyebrow.toUpperCase(java.util.Locale.getDefault()), 20, EYEBROW, true);
+            eyebrowView.setLetterSpacing(0.15f);
+            names.addView(eyebrowView);
+            TextView t = text(a, k, title, 56, TEXT, true);
+            t.setPadding(0, px(10), 0, 0);
+            t.setSingleLine(true);
+            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            names.addView(t);
+            head.addView(names, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+            backView = text(a, k, backHint, 20, MUTED, false);
+            head.addView(backView);
+            card.addView(head);
+
+            middle = new LinearLayout(a);
+            middle.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+            ml.topMargin = px(36);
+            card.addView(middle, ml);
+            tiles = new LinearLayout(a);
+            middle.addView(tiles, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, px(180)));
+            pillRow1 = new LinearLayout(a);
+            LinearLayout.LayoutParams p1 = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, px(68));
+            p1.topMargin = px(36);
+            middle.addView(pillRow1, p1);
+            pillRow2 = new LinearLayout(a);
+            LinearLayout.LayoutParams p2 = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, px(68));
+            p2.topMargin = px(14);
+            middle.addView(pillRow2, p2);
+
+            bottom = new LinearLayout(a);
+            bottom.setGravity(Gravity.CENTER_VERTICAL);
+            statusView = text(a, k, "", 18, DIM, false);
+            bottom.addView(statusView, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, px(76));
+            bl.topMargin = px(36);
+            card.addView(bottom, bl);
+        }
+
+        private int px(float v) { return Math.round(v * k); }
+
+        /** A big tile; the first one added gets focus when the menu opens. */
+        GameMenu tile(String label, String note, String icon, Runnable onPress) {
+            LinearLayout t = new LinearLayout(a);
+            t.setOrientation(LinearLayout.VERTICAL);
+            t.setPadding(px(30), px(28), px(30), px(24));
+            GradientDrawable on = round(Ui.ACCENT, 26 * k);
+            on.setStroke(px(5), Color.WHITE);
+            StateListDrawable s = new StateListDrawable();
+            s.addState(new int[]{android.R.attr.state_focused}, on);
+            s.addState(new int[0], round(0xFF1F1033, 26 * k));
+            t.setBackground(s);
+            t.setFocusable(true);
+            t.setClickable(true);
+            t.setOnClickListener(v -> onPress.run());
+            Drawable d = Icons.line(icon, TEXT, 1.8f);
+            d.setBounds(0, 0, px(44), px(44));
+            TextView ic = new TextView(a);
+            ic.setCompoundDrawables(d, null, null, null);
+            t.addView(ic, new LinearLayout.LayoutParams(px(44), 0, 1));
+            t.addView(text(a, k, label, 26, TEXT, true));
+            TextView n = text(a, k, note == null ? "" : note, 17, SOFT, false);
+            n.setPadding(0, px(6), 0, 0);
+            n.setSingleLine(true);
+            n.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            t.addView(n);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1);
+            if (tiles.getChildCount() > 0) lp.leftMargin = px(18);
+            tiles.addView(t, lp);
+            if (firstTile == null) firstTile = t;
+            return this;
+        }
+
+        /** A pill; returns its text view so the caller can update the label (Volume: 75%...). */
+        TextView pill(String label, Runnable onPress) {
+            TextView b = StreamScreens.pill(a, k, label, false, onPress);
+            b.setTextSize(TypedValue.COMPLEX_UNIT_PX, 21 * k);
+            b.setPadding(px(28), 0, px(28), 0);
+            LinearLayout row = pillRow1.getChildCount() < 4 ? pillRow1 : pillRow2;
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT);
+            if (row.getChildCount() > 0) lp.leftMargin = px(14);
+            row.addView(b, lp);
+            return b;
+        }
+
+        GameMenu status(String s) { statusView.setText(s); return this; }
+
+        /** Quit without saving (outline) and Save and quit (white). */
+        GameMenu quitButtons(Runnable quit, Runnable saveQuit) {
+            TextView q = text(a, k, "Quit without saving", 22, SOFT, true);
+            q.setGravity(Gravity.CENTER);
+            q.setPadding(px(32), 0, px(32), 0);
+            GradientDrawable off = round(Color.TRANSPARENT, 38 * k);
+            off.setStroke(px(2), 0xFF3A2A55);
+            GradientDrawable on = round(Color.TRANSPARENT, 38 * k);
+            on.setStroke(px(5), Color.WHITE);
+            q.setBackground(states(on, off));
+            q.setFocusable(true);
+            q.setClickable(true);
+            q.setOnClickListener(v -> quit.run());
+            bottom.addView(q, new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT));
+            TextView sq = text(a, k, "Save and quit", 22, 0xFF140A22, true);
+            sq.setGravity(Gravity.CENTER);
+            sq.setPadding(px(36), 0, px(36), 0);
+            GradientDrawable w = round(TEXT, 38 * k);
+            GradientDrawable wf = round(TEXT, 38 * k);
+            wf.setStroke(px(5), Ui.ACCENT);
+            sq.setBackground(states(wf, w));
+            sq.setFocusable(true);
+            sq.setClickable(true);
+            sq.setOnClickListener(v -> saveQuit.run());
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT);
+            lp.leftMargin = px(16);
+            bottom.addView(sq, lp);
+            return this;
+        }
+
+        private static StateListDrawable states(Drawable focused, Drawable normal) {
+            StateListDrawable s = new StateListDrawable();
+            s.addState(new int[]{android.R.attr.state_focused}, focused);
+            s.addState(new int[0], normal);
+            return s;
+        }
+
+        void focusFirst() { if (firstTile != null) firstTile.requestFocus(); }
+
+        /** Replaces tiles and pills with a sub-view (disc list, invites); Back returns. */
+        void showSub(String subEyebrow, View content) {
+            if (sub != null) middle.removeView(sub);
+            sub = content;
+            for (int i = 0; i < middle.getChildCount(); i++) middle.getChildAt(i).setVisibility(GONE);
+            middle.addView(content);
+            bottom.setVisibility(GONE);
+            eyebrowView.setText(subEyebrow.toUpperCase(java.util.Locale.getDefault()));
+            backView.setText("B or Back: back to the menu");
+            content.requestFocus();
+        }
+
+        /** Back: leaves a sub-view if one is open (true), else false (the caller closes the menu). */
+        boolean back() {
+            if (sub == null) return false;
+            middle.removeView(sub);
+            sub = null;
+            for (int i = 0; i < middle.getChildCount(); i++) middle.getChildAt(i).setVisibility(VISIBLE);
+            bottom.setVisibility(VISIBLE);
+            eyebrowView.setText(eyebrow.toUpperCase(java.util.Locale.getDefault()));
+            backView.setText(backHint);
+            focusFirst();
+            return true;
+        }
+
+        void close() {
+            ViewGroup p = (ViewGroup) getParent();
+            if (p != null) p.removeView(this);
+            if (onClose != null) onClose.run();
+        }
+
+        /** A row of pill buttons for a sub-view (e.g. one per disc). */
+        LinearLayout choiceRow(String[] labels, Runnable[] actions) {
+            LinearLayout col = new LinearLayout(a);
+            col.setOrientation(LinearLayout.VERTICAL);
+            for (int i = 0; i < labels.length; i++) {
+                TextView b = StreamScreens.pill(a, k, labels[i], false, actions[i]);
+                b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, px(76));
+                if (i > 0) lp.topMargin = px(14);
+                col.addView(b, lp);
+            }
+            col.setFocusable(false);
+            return col;
+        }
+
+        /** Invite QR codes side by side (player / viewer) with a line under each. */
+        LinearLayout qrRow(Bitmap[] codes, String[] titles, String[] lines) {
+            LinearLayout row = new LinearLayout(a);
+            row.setGravity(Gravity.CENTER_HORIZONTAL);
+            for (int i = 0; i < codes.length; i++) {
+                LinearLayout col = new LinearLayout(a);
+                col.setOrientation(LinearLayout.VERTICAL);
+                col.setGravity(Gravity.CENTER_HORIZONTAL);
+                col.setPadding(px(30), px(24), px(30), px(24));
+                col.setBackground(round(0xFF1F1033, 26 * k));
+                ImageView q = new ImageView(a);
+                q.setImageBitmap(codes[i]);
+                q.setBackground(round(Color.WHITE, 16 * k));
+                q.setPadding(px(14), px(14), px(14), px(14));
+                col.addView(q, new LinearLayout.LayoutParams(px(300), px(300)));
+                TextView tt = text(a, k, titles[i], 26, TEXT, true);
+                tt.setPadding(0, px(18), 0, px(6));
+                col.addView(tt);
+                TextView l = text(a, k, lines[i], 18, MUTED, false);
+                l.setGravity(Gravity.CENTER_HORIZONTAL);
+                col.addView(l, new LinearLayout.LayoutParams(px(380), LayoutParams.WRAP_CONTENT));
+                col.setFocusable(true);
+                col.setForeground(ring(k, 26 * k));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+                if (i > 0) lp.leftMargin = px(36);
+                row.addView(col, lp);
+            }
+            return row;
+        }
+    }
+
     /** "Today, 4:10 PM", "Last night, 11:46 PM", "Yesterday, 2:32 PM", "Nov 28, 9:15 PM". */
     static String when(long t) {
         if (t <= 0) return "";

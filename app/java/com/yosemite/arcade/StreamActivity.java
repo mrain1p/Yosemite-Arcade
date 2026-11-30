@@ -62,7 +62,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private TextView statsView;
     private android.graphics.Bitmap coverArt;
     private String platformName = "", emulator = "";
-    private Overlays.Panel panel;
+    private StreamScreens.GameMenu panel;
+    private JSONObject romJson;
+    private String roomUserToken; // the stream server's token for us (session context), for invites and its menu
+    private boolean emuMenuOpen;  // RetroArch's own menu is showing (we opened it): Back closes it
 
     private int romId;
     private String apiOrigin, streamOrigin, directHost, gameName = "";
@@ -76,7 +79,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private android.net.wifi.WifiManager.WifiLock wifiLock;
     private String token;
     // stats bookkeeping
-    private long sFramesIn, sFramesShown, sBytes, sAt, sDecodeSum, sDecodeCount;
+    private long sFramesIn, sFramesShown, sFramesReleased, sBytes, sAt, sDecodeSum, sDecodeCount;
     private final StringBuilder summary = new StringBuilder();
     private final java.util.TreeMap<String, Integer> keyReasons = new java.util.TreeMap<>();
     private int worstSoundMs = -1, soundSum, soundCount;
@@ -209,6 +212,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     private void prepare() {
         JSONObject rom = session.rom();
+        romJson = rom;
         if (rom == null) { main.post(() -> fail("Can't reach your server", "Arcade TV couldn't reach your RomM server.", true)); return; }
         gameName = str(rom, "name");
         if (gameName.isEmpty()) gameName = str(rom, "fs_name_no_ext");
@@ -353,6 +357,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (ending) return;
         if (token == null) { main.post(() -> fail("The game didn't start", "The game didn't start in time.", true)); return; }
         work.postDelayed(heartbeat, 15_000);
+        work.post(this::loadRoomContext);
         step(2, null);
         main.post(this::connect);
     }
@@ -594,20 +599,25 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         new Thread(() -> {
             StreamSession.Reply r = save ? s.saveAndExit(true) : s.release();
             if (save && !r.ok()) s.release();
+            if (save && r.ok() && !r.json().optBoolean("saved", true)) {
+                main.post(() -> android.widget.Toast.makeText(getApplicationContext(),
+                        "The emulator didn't confirm the save. Your latest progress may not be stored.", android.widget.Toast.LENGTH_LONG).show());
+                DebugLog.add(this, DebugLog.ERROR, "Native stream: the emulator didn't confirm the save on quit");
+            }
             if (!r.ok()) DebugLog.add(this, DebugLog.ERROR, "Native stream: " + (save ? "save and quit" : "release")
                     + " failed (" + r.code + " " + shortBody(r.body) + ")");
         }, "arcade-stream-end").start();
     }
 
     private void saveAndQuit() {
-        closePanel();
+        closeMenu();
         endSession(true, "Save and quit");
         Overlays.notice(this, root, "Saving and quitting…");
         finish();
     }
 
     private void quitWithoutSaving() {
-        closePanel();
+        closeMenu();
         endSession(false, "Quit without saving");
         finish();
     }
@@ -618,7 +628,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         DebugLog.add(this, DebugLog.ERROR, "Native stream: " + heading + ": " + message);
         if (playing) { endSession(false, "Error: " + message); playing = false; }
         if (picker != null) { root.removeView(picker); picker = null; }
-        closePanel();
+        closeMenu();
         if (offerWeb) launch.showProblem(heading, message, new String[]{"Try again", "Use RomM's player", "Back"},
                 new Runnable[]{this::retry, () -> fallbackToWeb(message), this::leave});
         else launch.showProblem(heading, message, new String[]{"Try again", "Back"}, new Runnable[]{this::retry, this::leave});
@@ -636,44 +646,224 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     // ---- menu -------------------------------------------------------------------------------------
 
+    /**
+     * The in-game menu (board "Stream · In-game menu"). It only offers what this game's emulator supports
+     * (RomM's stream config and the stream server's session context). The game keeps running: RomM has no pause.
+     */
     private void openMenu() {
-        if (panel != null) { closePanel(); return; }
-        Overlays.Panel p = new Overlays.Panel(this, root, gameName.isEmpty() ? "Game menu" : gameName,
-                "B or Back resumes", Gravity.CENTER);
-        p.button("Resume", this::closePanel);
+        if (panel != null) { closeMenu(); return; }
+        StreamScreens.GameMenu m = new StreamScreens.GameMenu(this, gameName.isEmpty() ? "Game menu" : gameName,
+                "Game menu · the game keeps running", "B or Back resumes");
+        m.tile("Resume", "Back to the game", Icons.PLAY, this::closeMenu);
         if (playing && session.liveStates) {
-            p.button("Save state", () -> stateAction(true));
-            p.button("Load state", () -> stateAction(false));
+            m.tile("Save state", "Quick save, like RomM's own", "M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8 3v5h7V3M7 14h10v7H7z",
+                    () -> stateAction(true));
+            m.tile("Load state", "Back to your quick save", "M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 8v4l3 2", () -> stateAction(false));
         }
-        String[] vols = {"100%", "75%", "50%", "25%", "Muted"};
-        int v = audio.volume();
-        p.choice("Volume", vols, v >= 88 ? 0 : v >= 63 ? 1 : v >= 38 ? 2 : v > 0 ? 3 : 4,
-                i -> audio.setVolume(new int[]{100, 75, 50, 25, 0}[i]));
-        p.choice("Picture", new String[]{"Smooth", "Lowest delay"}, store.smoothPacing() ? 0 : 1, i -> {
-            store.setSmoothPacing(i == 0);
-            Overlays.notice(this, root, "Applies from the next game");
+        org.json.JSONArray discs = discFiles();
+        if (session.discSwap && discs.length() > 1) {
+            m.tile("Swap disc", discs.length() + " discs", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4z", () -> showDiscs(discs));
+        } else if (session.manualDiscSwap && discs.length() > 1) {
+            m.tile("Swap disc", "From the emulator's menu", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4z",
+                    () -> Overlays.notice(this, root, "This emulator changes discs from its own menu"));
+        }
+        boolean retroarch = "retroarch".equalsIgnoreCase(session.emulator);
+        if (retroarch && roomUserToken != null) {
+            m.tile(emuMenuOpen ? "Close emulator menu" : "Emulator menu", emuMenuOpen ? "Back to the game" : "RetroArch's own settings",
+                    "M4 6h16M4 12h16M4 18h16", this::emulatorMenu);
+        }
+        m.pill("Players & invites", this::showInvites);
+        final TextView vol = m.pill(volumeLabel(), () -> { });
+        vol.setOnClickListener(v -> {
+            int now = audio.volume();
+            audio.setVolume(now >= 88 ? 75 : now >= 63 ? 50 : now >= 38 ? 25 : now > 0 ? 0 : 100);
+            vol.setText(volumeLabel());
         });
-        p.toggle("Stream stats", store.stats(), on -> { store.setStats(on); statsView.setVisibility(on ? View.VISIBLE : View.GONE); });
-        p.button("Use RomM's stream player", () -> { closePanel(); fallbackToWeb("Picked in the menu"); });
-        p.button("Save and quit", this::saveAndQuit);
-        p.button("Quit without saving", this::quitWithoutSaving);
-        p.onClose = () -> { panel = null; pads.setSuspended(false); root.requestFocus(); };
+        final TextView pic = m.pill("Picture: " + (store.smoothPacing() ? "Smooth" : "Lowest delay"), () -> { });
+        pic.setOnClickListener(v -> {
+            store.setSmoothPacing(!store.smoothPacing());
+            pic.setText("Picture: " + (store.smoothPacing() ? "Smooth" : "Lowest delay") + " (next game)");
+        });
+        final TextView st = m.pill("Stream stats: " + (store.stats() ? "On" : "Off"), () -> { });
+        st.setOnClickListener(v -> {
+            store.setStats(!store.stats());
+            statsView.setVisibility(store.stats() ? View.VISIBLE : View.GONE);
+            st.setText("Stream stats: " + (store.stats() ? "On" : "Off"));
+        });
+        m.pill("Reconnect", () -> { closeMenu(); reconnectNow(); });
+        m.pill("Use RomM's player", () -> { closeMenu(); fallbackToWeb("Picked in the menu"); });
+        String p1 = pads.present(0) ? pads.name(0) : "TV remote";
+        m.status((session.label == null || session.label.isEmpty() ? "" : session.label + " · ") + "Player 1: " + p1);
+        m.quitButtons(this::quitWithoutSaving, this::saveAndQuit);
+        m.onClose = () -> { panel = null; pads.setSuspended(false); root.requestFocus(); };
         pads.setSuspended(true);
-        panel = p;
-        p.show();
+        panel = m;
+        root.addView(m, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        m.focusFirst();
     }
 
+    private String volumeLabel() {
+        int v = audio.volume();
+        return "Volume: " + (v == 0 ? "Muted" : v + "%");
+    }
+
+    /** RomM's quick save / load: the container's autosave slot, as RomM's own stream page does. */
     private void stateAction(boolean save) {
-        closePanel();
+        closeMenu();
         Overlays.notice(this, root, save ? "Saving state…" : "Loading state…");
         work.post(() -> {
-            StreamSession.Reply r = save ? session.saveState(1) : session.loadState(1);
+            int slot = session.autosaveSlot;
+            StreamSession.Reply r = save ? session.saveState(slot) : session.loadState(slot);
             main.post(() -> Overlays.notice(this, root, r.ok() ? (save ? "State saved" : "State loaded")
                     : (save ? "The state couldn't be saved" : "The state couldn't be loaded") + " (" + r.code + ")"));
         });
     }
 
+    /** The game's disc files (multi-disc games), from RomM's game details. */
+    private org.json.JSONArray discFiles() {
+        org.json.JSONArray out = new org.json.JSONArray();
+        org.json.JSONArray files = romJson == null ? null : romJson.optJSONArray("files");
+        if (files == null) return out;
+        for (int i = 0; i < files.length(); i++) {
+            JSONObject f = files.optJSONObject(i);
+            if (f == null) continue;
+            String n = str(f, "file_name").toLowerCase(java.util.Locale.ROOT);
+            if (n.endsWith(".m3u") || n.endsWith(".txt") || n.endsWith(".nfo")) continue;
+            out.put(f);
+        }
+        return out;
+    }
+
+    private void showDiscs(org.json.JSONArray discs) {
+        if (panel == null) return;
+        String[] labels = new String[discs.length()];
+        Runnable[] actions = new Runnable[discs.length()];
+        for (int i = 0; i < discs.length(); i++) {
+            final JSONObject f = discs.optJSONObject(i);
+            labels[i] = str(f, "file_name");
+            actions[i] = () -> {
+                closeMenu();
+                Overlays.notice(this, root, "Swapping disc…");
+                work.post(() -> {
+                    StreamSession.Reply r = session.swapDisc(f.optInt("id"));
+                    main.post(() -> Overlays.notice(this, root, r.ok() ? "Disc swapped"
+                            : "The disc swap failed: the console may still be mid-swap, try again"));
+                });
+            };
+        }
+        panel.showSub("Swap disc · the game keeps running, save in-game first", panel.choiceRow(labels, actions));
+    }
+
+    /** Invite QR codes from the stream server: a player (takes a free controller slot) and a viewer. */
+    private void showInvites() {
+        if (panel == null) return;
+        Overlays.notice(this, root, "Making invite links…");
+        work.post(() -> {
+            String player = inviteLink("participant"), viewer = inviteLink("readonly");
+            main.post(() -> {
+                if (panel == null) return;
+                if (player == null && viewer == null) {
+                    Overlays.notice(this, root, "The stream server didn't make an invite link");
+                    return;
+                }
+                java.util.List<android.graphics.Bitmap> codes = new java.util.ArrayList<>();
+                java.util.List<String> titles = new java.util.ArrayList<>(), lines = new java.util.ArrayList<>();
+                if (player != null) { codes.add(Ui.qr(player, 600)); titles.add("Join as a player"); lines.add("Scan with a phone: it gets a controller on screen, or uses its own"); }
+                if (viewer != null) { codes.add(Ui.qr(viewer, 600)); titles.add("Watch"); lines.add("Scan to watch along, without controls"); }
+                panel.showSub("Players & invites", panel.qrRow(codes.toArray(new android.graphics.Bitmap[0]),
+                        titles.toArray(new String[0]), lines.toArray(new String[0])));
+            });
+        });
+    }
+
+    /** RetroArch's own menu, opened (or closed) by the stream server. */
+    private void emulatorMenu() {
+        closeMenu();
+        final boolean opening = !emuMenuOpen;
+        work.post(() -> {
+            String r = roomCall("POST", "/streaming/api/session/menu", null);
+            DebugLog.add(this, DebugLog.EVENT, "Native stream: emulator menu " + (opening ? "open" : "close")
+                    + (r == null ? " refused" : " ok " + shortBody(r)));
+            main.post(() -> {
+                if (r == null) Overlays.notice(this, root, opening ? "The emulator's menu didn't open" : "The emulator's menu didn't close");
+                else {
+                    emuMenuOpen = opening;
+                    if (opening) Overlays.notice(this, root, "Back closes the emulator's menu");
+                }
+            });
+        });
+    }
+
+    private void reconnectNow() {
+        if (socket == null || ending) return;
+        DebugLog.add(this, DebugLog.EVENT, "Native stream: reconnect picked in the menu");
+        pads.setDirect(null);
+        socket.close();
+        audio.stop();
+        audio = new AudioEngine();
+        reconnects = 0;
+        launch.setVisibility(View.VISIBLE);
+        launch.step(2, "Reconnecting…");
+        main.postDelayed(this::connect, 300);
+    }
+
+    /** The stream server's session context: our token for its own calls (invites, menu), our role, the emulator. */
+    private void loadRoomContext() {
+        String r = roomCall("GET", "/streaming/api/session/context", null);
+        if (r == null) return;
+        try {
+            JSONObject o = new JSONObject(r);
+            String t = str(o, "userToken");
+            roomUserToken = t.isEmpty() ? token : t;
+            if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Native stream: room context role " + str(o, "userRole")
+                    + ", emulator " + str(o, "emulator"));
+        } catch (Exception ignored) { }
+    }
+
+    private String inviteLink(String permission) {
+        String r = roomCall("POST", "/streaming/api/session/invite", "{\"permission\":\"" + permission + "\"}");
+        if (r == null) return null;
+        try {
+            String u = str(new JSONObject(r), "url");
+            if (u.isEmpty()) return null;
+            if (u.startsWith("http")) return u;
+            return streamOrigin + (u.startsWith("/") ? u : "/streaming/" + u);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** A call to the stream server's own session API (on the stream address; our token as auth). Body text or null. */
+    private String roomCall(String method, String path, String json) {
+        java.net.HttpURLConnection c = null;
+        try {
+            String t = roomUserToken != null ? roomUserToken : token;
+            c = (java.net.HttpURLConnection) new java.net.URL(streamOrigin + path + "?token="
+                    + java.net.URLEncoder.encode(t, "UTF-8")).openConnection();
+            c.setConnectTimeout(5000);
+            c.setReadTimeout(8000);
+            c.setRequestMethod(method);
+            if (json != null) {
+                c.setDoOutput(true);
+                c.setRequestProperty("Content-Type", "application/json");
+                try (java.io.OutputStream o = c.getOutputStream()) { o.write(json.getBytes(StandardCharsets.UTF_8)); }
+            }
+            int code = c.getResponseCode();
+            if (code < 200 || code >= 300) return null;
+            return Romm.read(c.getInputStream());
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    /** Back in the menu: leave a sub-view, else close it. */
     private void closePanel() {
+        if (panel != null && !panel.back()) panel.close();
+    }
+
+    private void closeMenu() {
         if (panel != null) panel.close();
     }
 
@@ -711,7 +901,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
         if (fromPad) { pads.setSuspended(false); if (pads.onKey(e)) return true; }
         if (e.getKeyCode() == KeyEvent.KEYCODE_BACK || e.getKeyCode() == KeyEvent.KEYCODE_MENU) {
-            if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) openMenu();
+            if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) {
+                if (emuMenuOpen && e.getKeyCode() == KeyEvent.KEYCODE_BACK) emulatorMenu(); // close RetroArch's menu first
+                else openMenu();
+            }
             return true;
         }
         if (!fromPad && input != null && playing && input.onRemoteKey(e, pads)) return true;
@@ -749,10 +942,15 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         @Override public void run() {
             if (ending) return;
             long now = System.currentTimeMillis();
-            long in = video.framesIn, shown = video.framesShown, bytes = video.bytesIn;
+            long in = video.framesIn, shown = video.framesShown, released = video.framesReleased, bytes = video.bytesIn;
             long dSum = video.decodeUsSum, dCount = video.decodeCount;
             double secs = sAt == 0 ? 1 : (now - sAt) / 1000.0;
             int fpsIn = (int) Math.round((in - sFramesIn) / secs), fpsShown = (int) Math.round((shown - sFramesShown) / secs);
+            // Android's "rendered" reports can stop coming on some TVs while the picture plays fine:
+            // then count the frames handed to the screen instead
+            int fpsReleased = (int) Math.round((released - sFramesReleased) / secs);
+            if (fpsShown == 0 && fpsReleased > 0) fpsShown = fpsReleased;
+            sFramesReleased = released;
             double mbps = (bytes - sBytes) * 8 / secs / 1e6;
             double dec = dCount > sDecodeCount ? (dSum - sDecodeSum) / 1000.0 / (dCount - sDecodeCount) : 0;
             sFramesIn = in; sFramesShown = shown; sBytes = bytes; sDecodeSum = dSum; sDecodeCount = dCount; sAt = now;
@@ -780,7 +978,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (startedAt == 0 || summary.length() > 0) return;
         long secs = (System.currentTimeMillis() - startedAt) / 1000;
         summary.append("Native stream ended (").append(how).append(") after ").append(secs).append(" s: ")
-                .append(video.framesShown).append("/").append(video.framesIn).append(" frames shown, ")
+                .append(video.framesReleased).append("/").append(video.framesIn).append(" frames to the screen (")
+                .append(video.framesShown).append(" reported shown), ")
                 .append(video.framesDropped).append(" dropped, ").append(video.framesLost).append(" lost, ").append(video.olderRefs).append(" on older frames, ").append(video.keyframes).append(" keyframes, decode avg ")
                 .append(video.decodeCount == 0 ? 0 : video.decodeUsSum / video.decodeCount / 1000).append(" ms; sound ")
                 .append(soundCount == 0 ? "?" : (soundSum / soundCount) + " ms avg, " + worstSoundMs + " ms worst")
