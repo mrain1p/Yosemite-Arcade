@@ -365,6 +365,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     @Override
     public void onText(String t) {
         if (t.startsWith("rumble,")) { if (store.rumble()) main.post(() -> StreamInput.rumble(t, pads)); return; }
+        if (t.contains("\"server_settings\"") && t.startsWith("{")) { noteServerSettings(t); return; }
         if (t.startsWith("AUTH_SUCCESS") || t.startsWith("MODE ") || t.startsWith("{\"type\": \"stream_resolution\"")
                 || t.startsWith("{\"type\":\"stream_resolution\"")) {
             if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Native stream: " + (t.length() > 120 ? t.substring(0, 120) : t));
@@ -402,6 +403,30 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 fallbackToWeb("Connection kept dropping");
             }
         });
+    }
+
+    /**
+     * The stream server lists its settings on connect. When that list changes (a container update), say so
+     * in the event log, so new server features get noticed (see design/stream-parity.md).
+     */
+    private void noteServerSettings(String json) {
+        try {
+            JSONObject s = new JSONObject(json).optJSONObject("settings");
+            if (s == null) return;
+            java.util.TreeSet<String> now = new java.util.TreeSet<>();
+            java.util.Iterator<String> it = s.keys();
+            while (it.hasNext()) now.add(it.next());
+            String joined = android.text.TextUtils.join(",", now), before = store.streamServerSettings();
+            if (joined.equals(before)) return;
+            store.setStreamServerSettings(joined);
+            if (before.isEmpty()) return; // first stream: just remember
+            java.util.TreeSet<String> old = new java.util.TreeSet<>(java.util.Arrays.asList(before.split(",")));
+            java.util.TreeSet<String> added = new java.util.TreeSet<>(now), gone = new java.util.TreeSet<>(old);
+            added.removeAll(old);
+            gone.removeAll(now);
+            DebugLog.add(this, DebugLog.EVENT, "Stream server settings changed:"
+                    + (added.isEmpty() ? "" : " new " + added) + (gone.isEmpty() ? "" : " gone " + gone));
+        } catch (Exception ignored) { }
     }
 
     // ---- VideoPipe.Listener ---------------------------------------------------------------------

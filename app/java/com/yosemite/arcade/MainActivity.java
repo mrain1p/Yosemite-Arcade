@@ -169,6 +169,14 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         int rom = intent.getIntExtra(EXTRA_WEB_STREAM, -1);
+        if (rom > 0 && web == null && parkedUrl != null) { // page unloaded for the stream: open the stream page directly
+            webStreamRom = rom;
+            String url = Romm.origin(parkedUrl) + "/rom/" + rom + "/stream";
+            parkedUrl = null;
+            parkedState = null;
+            rebuildWith(null, url);
+            return;
+        }
         if (rom > 0 && web != null) {
             webStreamRom = rom;
             web.evaluateJavascript("(function(){var r=document.querySelector('#app').__vue_app__.config.globalProperties.$router;"
@@ -179,6 +187,8 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     @Override
     protected void onResume() {
         super.onResume();
+        main.removeCallbacks(parkPage);
+        if (web == null && parkedUrl != null) unparkPage();
         hideSystemUi();
         Ui.applyDisplayMode(this);
         if (web != null) web.onResume();
@@ -489,6 +499,12 @@ public class MainActivity extends Activity implements PadBridge.Listener {
             @Override
             public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
                 if (view != web) return true; // a view we already replaced
+                if (parking) { // we ended it ourselves: a native stream is playing (parkPage)
+                    parking = false;
+                    destroyWebView();
+                    DebugLog.add(MainActivity.this, DebugLog.EVENT, "RomM page unloaded while the stream plays");
+                    return true;
+                }
                 if (recycleState != null) { // we ended it ourselves (after a game): carry on where we were
                     Bundle st = recycleState;
                     recycleState = null;
@@ -1529,6 +1545,46 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         }
         DebugLog.add(this, DebugLog.EVENT, "Stream in Arcade TV's player: game " + rom + (direct != null ? " (home route)" : ""));
         startActivity(StreamActivity.intent(this, rom, apiOrigin, streamOrigin, direct));
+        main.removeCallbacks(parkPage);
+        main.postDelayed(parkPage, 1500); // once RomM is back on the game page
+    }
+
+    // ---- the RomM page steps aside while a native stream plays ------------------------------
+    // Its web view runs in a separate process that keeps ~90-160 MB while hidden; on a 4 GB TV that's
+    // memory the stream and the TV's own apps want. Its history is saved, the view destroyed (which
+    // ends the process), and rebuilt from the saved history when you come back.
+
+    private Bundle parkedState;
+    private String parkedUrl;
+    private boolean parking;
+    private final Runnable parkPage = this::parkPage;
+
+    private void parkPage() {
+        if (web == null || hasWindowFocus() || currentUrl.isEmpty()) return;
+        if (isGameUrl(currentUrl)) { main.postDelayed(parkPage, 1000); return; } // RomM still leaving the stream route
+        Bundle st = new Bundle();
+        if (web.saveState(st) == null) st.clear();
+        parkedState = st.isEmpty() ? null : st;
+        parkedUrl = currentUrl;
+        CookieManager.getInstance().flush();
+        // The page process outlives its last web view: end it (onRenderProcessGone then drops the view)
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.GET_WEB_VIEW_RENDERER)
+                && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_VIEW_RENDERER_TERMINATE)) {
+            WebViewRenderProcess rp = WebViewCompat.getWebViewRenderProcess(web);
+            parking = true;
+            if (rp != null && rp.terminate()) return;
+            parking = false;
+        }
+        destroyWebView();
+        DebugLog.add(this, DebugLog.EVENT, "RomM page unloaded while the stream plays (view only)");
+    }
+
+    private void unparkPage() {
+        Bundle st = parkedState;
+        String url = parkedUrl;
+        parkedState = null;
+        parkedUrl = null;
+        rebuildWith(st, url);
     }
 
     /** Ask RomM's stream page to save and release the session, then go home. */

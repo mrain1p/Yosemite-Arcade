@@ -1,0 +1,3500 @@
+{
+ "savedAt": "2026-11-30",
+ "rommVersion": "5.4.1",
+ "endpoints": {
+  "GET /api/heartbeat": {
+   "query": [],
+   "body": [],
+   "response": [
+    "CONVERTO",
+    "DEVICE_INSTALL",
+    "EMULATION",
+    "FILESYSTEM",
+    "FRONTEND",
+    "METADATA_SOURCES",
+    "NOTIFICATIONS",
+    "OIDC",
+    "SYSTEM",
+    "TASKS"
+   ],
+   "codes": [
+    "200"
+   ]
+  },
+  "GET /api/heartbeat/metadata/{source}": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "GET /api/users/me": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200"
+   ]
+  },
+  "POST /api/auth/device/init": {
+   "query": [],
+   "body": [
+    "client",
+    "client_device_identifier",
+    "client_version",
+    "name",
+    "platform",
+    "requested_scopes"
+   ],
+   "response": [
+    "device_code",
+    "expires_in",
+    "interval",
+    "user_code",
+    "verification_path",
+    "verification_path_complete"
+   ],
+   "codes": [
+    "201",
+    "422"
+   ]
+  },
+  "GET /api/auth/device/pending/{user_code}": {
+   "query": [],
+   "body": [],
+   "response": [
+    "allowed_scopes",
+    "client",
+    "client_device_identifier",
+    "client_version",
+    "expires_at",
+    "name",
+    "platform",
+    "requested_scopes"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "POST /api/auth/device/approve": {
+   "query": [],
+   "body": [
+    "approved_scopes",
+    "device_name",
+    "expires_in",
+    "user_code"
+   ],
+   "response": [
+    "device_id",
+    "device_name"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "POST /api/auth/device/deny": {
+   "query": [],
+   "body": [
+    "user_code"
+   ],
+   "response": [],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "POST /api/auth/device/token": {
+   "query": [],
+   "body": [
+    "device_code"
+   ],
+   "response": [
+    "access_token",
+    "device_id",
+    "expires_at",
+    "scopes"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "POST /api/play-sessions": {
+   "query": [],
+   "body": [
+    "device_id",
+    "sessions"
+   ],
+   "response": [
+    "created_count",
+    "results",
+    "skipped_count"
+   ],
+   "codes": [
+    "201",
+    "422"
+   ]
+  },
+  "GET /api/play-sessions": {
+   "query": [
+    "device_id",
+    "end_before",
+    "limit",
+    "offset",
+    "rom_id",
+    "start_after"
+   ],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "DELETE /api/play-sessions/{session_id}": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "204",
+    "422"
+   ]
+  },
+  "POST /api/platforms": {
+   "query": [],
+   "body": [
+    "fs_slug"
+   ],
+   "response": [
+    "abbreviation",
+    "alternative_names",
+    "category",
+    "created_at",
+    "custom_name",
+    "description",
+    "display_name",
+    "family_name",
+    "family_slug",
+    "firmware",
+    "firmware_count",
+    "flashpoint_id",
+    "fs_size_bytes",
+    "fs_slug",
+    "generation",
+    "hasheous_id",
+    "hltb_slug",
+    "id",
+    "igdb_id",
+    "igdb_slug",
+    "is_identified",
+    "is_unidentified",
+    "launchbox_id",
+    "libretro_slug",
+    "missing_from_fs",
+    "moby_id",
+    "moby_slug",
+    "name",
+    "ra_id",
+    "rom_count",
+    "sgdb_id",
+    "slug",
+    "ss_id",
+    "tgdb_id",
+    "updated_at",
+    "url",
+    "url_logo"
+   ],
+   "codes": [
+    "201",
+    "422"
+   ]
+  },
+  "GET /api/platforms": {
+   "query": [
+    "updated_after"
+   ],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "GET /api/platforms/identifiers": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200"
+   ]
+  },
+  "GET /api/platforms/supported": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200"
+   ]
+  },
+  "GET /api/platforms/filesystem": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200"
+   ]
+  },
+  "GET /api/platforms/{id}": {
+   "query": [],
+   "body": [],
+   "response": [
+    "abbreviation",
+    "alternative_names",
+    "category",
+    "created_at",
+    "custom_name",
+    "description",
+    "display_name",
+    "family_name",
+    "family_slug",
+    "firmware",
+    "firmware_count",
+    "flashpoint_id",
+    "fs_size_bytes",
+    "fs_slug",
+    "generation",
+    "hasheous_id",
+    "hltb_slug",
+    "id",
+    "igdb_id",
+    "igdb_slug",
+    "is_identified",
+    "is_unidentified",
+    "launchbox_id",
+    "libretro_slug",
+    "missing_from_fs",
+    "moby_id",
+    "moby_slug",
+    "name",
+    "ra_id",
+    "rom_count",
+    "sgdb_id",
+    "slug",
+    "ss_id",
+    "tgdb_id",
+    "updated_at",
+    "url",
+    "url_logo"
+   ],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "PUT /api/platforms/{id}": {
+   "query": [],
+   "body": [
+    "custom_name",
+    "description"
+   ],
+   "response": [
+    "abbreviation",
+    "alternative_names",
+    "category",
+    "created_at",
+    "custom_name",
+    "description",
+    "display_name",
+    "family_name",
+    "family_slug",
+    "firmware",
+    "firmware_count",
+    "flashpoint_id",
+    "fs_size_bytes",
+    "fs_slug",
+    "generation",
+    "hasheous_id",
+    "hltb_slug",
+    "id",
+    "igdb_id",
+    "igdb_slug",
+    "is_identified",
+    "is_unidentified",
+    "launchbox_id",
+    "libretro_slug",
+    "missing_from_fs",
+    "moby_id",
+    "moby_slug",
+    "name",
+    "ra_id",
+    "rom_count",
+    "sgdb_id",
+    "slug",
+    "ss_id",
+    "tgdb_id",
+    "updated_at",
+    "url",
+    "url_logo"
+   ],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "DELETE /api/platforms/{id}": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "POST /api/roms/upload/start": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "201",
+    "422"
+   ]
+  },
+  "PUT /api/roms/upload/{upload_id}": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "POST /api/roms/upload/{upload_id}/complete": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "201",
+    "422"
+   ]
+  },
+  "POST /api/roms/upload/{upload_id}/cancel": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "204",
+    "422"
+   ]
+  },
+  "GET /api/roms/{id}/files": {
+   "query": [],
+   "body": [],
+   "response": [
+    "archive_members",
+    "category",
+    "chd_sha1_hash",
+    "crc_hash",
+    "created_at",
+    "doc_meta",
+    "file_name",
+    "file_path",
+    "file_size_bytes",
+    "full_path",
+    "id",
+    "is_top_level",
+    "last_modified",
+    "md5_hash",
+    "ra_hash",
+    "rom_id",
+    "sha1_hash",
+    "track_meta",
+    "updated_at"
+   ],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "GET /api/roms/{id}/files/content/{file_name}": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "DELETE /api/roms/{rom_id}/files/{file_id}": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "GET /api/roms/{rom_id}/files/{file_id}/progress": {
+   "query": [],
+   "body": [],
+   "response": [
+    "finished",
+    "last_page",
+    "last_read_at",
+    "progress",
+    "rom_file_id",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "PUT /api/roms/{rom_id}/files/{file_id}/progress": {
+   "query": [],
+   "body": [],
+   "response": [
+    "finished",
+    "last_page",
+    "last_read_at",
+    "progress",
+    "rom_file_id",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "GET /api/roms/{id}/easyrpg/{path}": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "GET /api/roms/{id}/installs": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "POST /api/roms/{id}/manuals": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "201",
+    "404",
+    "422"
+   ]
+  },
+  "DELETE /api/roms/{id}/manuals": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "POST /api/roms/{id}/manuals/redownload": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "400",
+    "404",
+    "422"
+   ]
+  },
+  "POST /api/roms/{id}/manuals/files": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "201",
+    "400",
+    "404",
+    "422"
+   ]
+  },
+  "DELETE /api/roms/{id}/manuals/files/{file_id}": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "POST /api/roms/{id}/walkthroughs/files": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "201",
+    "400",
+    "404",
+    "422"
+   ]
+  },
+  "POST /api/roms/{id}/walkthroughs/gamefaqs": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "201",
+    "400",
+    "404",
+    "422",
+    "502"
+   ]
+  },
+  "DELETE /api/roms/{id}/walkthroughs/files/{file_id}": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "GET /api/roms/{id}/soundtracks/metadata": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "POST /api/roms/{id}/soundtracks": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "201",
+    "404",
+    "422"
+   ]
+  },
+  "DELETE /api/roms/{id}/soundtracks/{file_id}": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "POST /api/roms/{id}/screenshots": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "201",
+    "404",
+    "422"
+   ]
+  },
+  "DELETE /api/roms/{id}/screenshots/{file_id}": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "GET /api/roms/{id}/notes": {
+   "query": [
+    "public_only",
+    "search",
+    "tags"
+   ],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "POST /api/roms/{id}/notes": {
+   "query": [],
+   "body": [],
+   "response": [
+    "content",
+    "created_at",
+    "id",
+    "is_public",
+    "tags",
+    "title",
+    "updated_at",
+    "user_avatar_path",
+    "user_id",
+    "user_updated_at",
+    "username"
+   ],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "GET /api/roms/{id}/notes/identifiers": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "PUT /api/roms/{id}/notes/{note_id}": {
+   "query": [],
+   "body": [],
+   "response": [
+    "content",
+    "created_at",
+    "id",
+    "is_public",
+    "tags",
+    "title",
+    "updated_at",
+    "user_avatar_path",
+    "user_id",
+    "user_updated_at",
+    "username"
+   ],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "DELETE /api/roms/{id}/notes/{note_id}": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "POST /api/roms/{id}/patch": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "400",
+    "404",
+    "422",
+    "500"
+   ]
+  },
+  "GET /api/roms": {
+   "query": [
+    "age_ratings",
+    "age_ratings_logic",
+    "collection_id",
+    "collections",
+    "collections_logic",
+    "companies",
+    "companies_logic",
+    "developers",
+    "developers_logic",
+    "duplicate",
+    "favorite",
+    "franchises",
+    "franchises_logic",
+    "genres",
+    "genres_logic",
+    "group_by_meta_id",
+    "has_ra",
+    "has_saves",
+    "has_soundtrack",
+    "has_states",
+    "hltb_main_story_max",
+    "hltb_main_story_min",
+    "languages",
+    "languages_logic",
+    "last_played",
+    "limit",
+    "matched",
+    "metadata_providers",
+    "metadata_providers_logic",
+    "missing",
+    "offset",
+    "order_by",
+    "order_dir",
+    "physical",
+    "platform_ids",
+    "playable",
+    "player_counts",
+    "player_counts_logic",
+    "publishers",
+    "publishers_logic",
+    "regions",
+    "regions_logic",
+    "released_before_year",
+    "released_days",
+    "search_term",
+    "smart_collection_id",
+    "statuses",
+    "statuses_logic",
+    "tags",
+    "tags_logic",
+    "updated_after",
+    "verified",
+    "virtual_collection_id",
+    "with_char_index",
+    "with_files",
+    "with_filter_values",
+    "with_rom_id_index",
+    "with_total"
+   ],
+   "body": [],
+   "response": [
+    "char_index",
+    "filter_values",
+    "items",
+    "limit",
+    "offset",
+    "rom_id_index",
+    "total"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "GET /api/roms/identifiers": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200"
+   ]
+  },
+  "GET /api/roms/random": {
+   "query": [
+    "collection_id",
+    "platform_ids",
+    "smart_collection_id",
+    "virtual_collection_id"
+   ],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "GET /api/roms/download": {
+   "query": [
+    "collection_id",
+    "filename",
+    "platform_id",
+    "rom_ids",
+    "smart_collection_id",
+    "virtual_collection_id"
+   ],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "GET /api/roms/by-metadata-provider": {
+   "query": [
+    "flashpoint_id",
+    "hasheous_id",
+    "hltb_id",
+    "igdb_id",
+    "launchbox_id",
+    "moby_id",
+    "ra_id",
+    "ss_id",
+    "steam_id",
+    "tgdb_id"
+   ],
+   "body": [],
+   "response": [
+    "all_user_notes",
+    "all_user_saves",
+    "all_user_screenshots",
+    "all_user_states",
+    "alternative_names",
+    "crc_hash",
+    "created_at",
+    "csdb_id",
+    "csdb_metadata",
+    "demozoo_id",
+    "demozoo_metadata",
+    "download_formats",
+    "files",
+    "flashpoint_id",
+    "flashpoint_metadata",
+    "fs_extension",
+    "fs_name",
+    "fs_name_no_ext",
+    "fs_name_no_tags",
+    "fs_path",
+    "fs_size_bytes",
+    "full_path",
+    "gamelist_id",
+    "gamelist_metadata",
+    "has_file_on_disk",
+    "has_manual",
+    "has_multiple_files",
+    "has_nested_single_file",
+    "has_notes",
+    "has_simple_single_file",
+    "has_soundtrack",
+    "hasheous_id",
+    "hasheous_metadata",
+    "hltb_id",
+    "hltb_metadata",
+    "id",
+    "igdb_id",
+    "igdb_metadata",
+    "is_easyrpg_game",
+    "is_identified",
+    "is_identifying",
+    "is_physical",
+    "is_unidentified",
+    "languages",
+    "launchbox_id",
+    "launchbox_metadata",
+    "libretro_id",
+    "manual_metadata",
+    "md5_hash",
+    "merged_ra_metadata",
+    "merged_screenshots",
+    "metadatum",
+    "missing_from_fs",
+    "moby_id",
+    "moby_metadata",
+    "name",
+    "name_sort_key",
+    "path_cover_large",
+    "path_cover_small",
+    "path_manual",
+    "path_video",
+    "platform_custom_name",
+    "platform_display_name",
+    "platform_fs_slug",
+    "platform_id",
+    "platform_slug",
+    "pouet_id",
+    "pouet_metadata",
+    "ra_hash",
+    "ra_id",
+    "regions",
+    "revision",
+    "rom_user",
+    "save_target",
+    "save_target_layout",
+    "sgdb_id",
+    "sha1_hash",
+    "sibling_roms",
+    "slug",
+    "ss_id",
+    "ss_metadata",
+    "steam_id",
+    "steam_metadata",
+    "summary",
+    "tags",
+    "tgdb_id",
+    "title_id",
+    "upc",
+    "updated_at",
+    "url_cover",
+    "url_manual",
+    "user_collections",
+    "user_saves",
+    "user_screenshots",
+    "user_states",
+    "youtube_video_id"
+   ],
+   "codes": [
+    "200",
+    "400",
+    "404",
+    "422"
+   ]
+  },
+  "GET /api/roms/by-hash": {
+   "query": [
+    "crc_hash",
+    "md5_hash",
+    "ra_hash",
+    "sha1_hash"
+   ],
+   "body": [],
+   "response": [
+    "all_user_notes",
+    "all_user_saves",
+    "all_user_screenshots",
+    "all_user_states",
+    "alternative_names",
+    "crc_hash",
+    "created_at",
+    "csdb_id",
+    "csdb_metadata",
+    "demozoo_id",
+    "demozoo_metadata",
+    "download_formats",
+    "files",
+    "flashpoint_id",
+    "flashpoint_metadata",
+    "fs_extension",
+    "fs_name",
+    "fs_name_no_ext",
+    "fs_name_no_tags",
+    "fs_path",
+    "fs_size_bytes",
+    "full_path",
+    "gamelist_id",
+    "gamelist_metadata",
+    "has_file_on_disk",
+    "has_manual",
+    "has_multiple_files",
+    "has_nested_single_file",
+    "has_notes",
+    "has_simple_single_file",
+    "has_soundtrack",
+    "hasheous_id",
+    "hasheous_metadata",
+    "hltb_id",
+    "hltb_metadata",
+    "id",
+    "igdb_id",
+    "igdb_metadata",
+    "is_easyrpg_game",
+    "is_identified",
+    "is_identifying",
+    "is_physical",
+    "is_unidentified",
+    "languages",
+    "launchbox_id",
+    "launchbox_metadata",
+    "libretro_id",
+    "manual_metadata",
+    "md5_hash",
+    "merged_ra_metadata",
+    "merged_screenshots",
+    "metadatum",
+    "missing_from_fs",
+    "moby_id",
+    "moby_metadata",
+    "name",
+    "name_sort_key",
+    "path_cover_large",
+    "path_cover_small",
+    "path_manual",
+    "path_video",
+    "platform_custom_name",
+    "platform_display_name",
+    "platform_fs_slug",
+    "platform_id",
+    "platform_slug",
+    "pouet_id",
+    "pouet_metadata",
+    "ra_hash",
+    "ra_id",
+    "regions",
+    "revision",
+    "rom_user",
+    "save_target",
+    "save_target_layout",
+    "sgdb_id",
+    "sha1_hash",
+    "sibling_roms",
+    "slug",
+    "ss_id",
+    "ss_metadata",
+    "steam_id",
+    "steam_metadata",
+    "summary",
+    "tags",
+    "tgdb_id",
+    "title_id",
+    "upc",
+    "updated_at",
+    "url_cover",
+    "url_manual",
+    "user_collections",
+    "user_saves",
+    "user_screenshots",
+    "user_states",
+    "youtube_video_id"
+   ],
+   "codes": [
+    "200",
+    "400",
+    "404",
+    "422"
+   ]
+  },
+  "GET /api/roms/filters": {
+   "query": [],
+   "body": [],
+   "response": [
+    "age_ratings",
+    "collections",
+    "companies",
+    "developers",
+    "franchises",
+    "game_modes",
+    "genres",
+    "languages",
+    "platforms",
+    "player_counts",
+    "publishers",
+    "regions",
+    "tags"
+   ],
+   "codes": [
+    "200"
+   ]
+  },
+  "GET /api/roms/{id}/simple": {
+   "query": [],
+   "body": [],
+   "response": [
+    "alternative_names",
+    "crc_hash",
+    "created_at",
+    "csdb_id",
+    "csdb_metadata",
+    "demozoo_id",
+    "demozoo_metadata",
+    "files",
+    "flashpoint_id",
+    "flashpoint_metadata",
+    "fs_extension",
+    "fs_name",
+    "fs_name_no_ext",
+    "fs_name_no_tags",
+    "fs_path",
+    "fs_size_bytes",
+    "full_path",
+    "gamelist_id",
+    "gamelist_metadata",
+    "has_file_on_disk",
+    "has_manual",
+    "has_multiple_files",
+    "has_nested_single_file",
+    "has_notes",
+    "has_simple_single_file",
+    "has_soundtrack",
+    "hasheous_id",
+    "hasheous_metadata",
+    "hltb_id",
+    "hltb_metadata",
+    "id",
+    "igdb_id",
+    "igdb_metadata",
+    "is_easyrpg_game",
+    "is_identified",
+    "is_identifying",
+    "is_physical",
+    "is_unidentified",
+    "languages",
+    "launchbox_id",
+    "launchbox_metadata",
+    "libretro_id",
+    "manual_metadata",
+    "md5_hash",
+    "merged_ra_metadata",
+    "merged_screenshots",
+    "metadatum",
+    "missing_from_fs",
+    "moby_id",
+    "moby_metadata",
+    "name",
+    "name_sort_key",
+    "path_cover_large",
+    "path_cover_small",
+    "path_manual",
+    "path_video",
+    "platform_custom_name",
+    "platform_display_name",
+    "platform_fs_slug",
+    "platform_id",
+    "platform_slug",
+    "pouet_id",
+    "pouet_metadata",
+    "ra_hash",
+    "ra_id",
+    "regions",
+    "revision",
+    "rom_user",
+    "save_target",
+    "save_target_layout",
+    "screenshot_path",
+    "sgdb_id",
+    "sha1_hash",
+    "sibling_roms",
+    "slug",
+    "ss_id",
+    "ss_metadata",
+    "steam_id",
+    "steam_metadata",
+    "summary",
+    "tags",
+    "tgdb_id",
+    "title_id",
+    "upc",
+    "updated_at",
+    "url_cover",
+    "url_manual",
+    "youtube_video_id"
+   ],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "GET /api/roms/{id}/similar": {
+   "query": [
+    "limit"
+   ],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "GET /api/roms/{id}": {
+   "query": [],
+   "body": [],
+   "response": [
+    "all_user_notes",
+    "all_user_saves",
+    "all_user_screenshots",
+    "all_user_states",
+    "alternative_names",
+    "crc_hash",
+    "created_at",
+    "csdb_id",
+    "csdb_metadata",
+    "demozoo_id",
+    "demozoo_metadata",
+    "download_formats",
+    "files",
+    "flashpoint_id",
+    "flashpoint_metadata",
+    "fs_extension",
+    "fs_name",
+    "fs_name_no_ext",
+    "fs_name_no_tags",
+    "fs_path",
+    "fs_size_bytes",
+    "full_path",
+    "gamelist_id",
+    "gamelist_metadata",
+    "has_file_on_disk",
+    "has_manual",
+    "has_multiple_files",
+    "has_nested_single_file",
+    "has_notes",
+    "has_simple_single_file",
+    "has_soundtrack",
+    "hasheous_id",
+    "hasheous_metadata",
+    "hltb_id",
+    "hltb_metadata",
+    "id",
+    "igdb_id",
+    "igdb_metadata",
+    "is_easyrpg_game",
+    "is_identified",
+    "is_identifying",
+    "is_physical",
+    "is_unidentified",
+    "languages",
+    "launchbox_id",
+    "launchbox_metadata",
+    "libretro_id",
+    "manual_metadata",
+    "md5_hash",
+    "merged_ra_metadata",
+    "merged_screenshots",
+    "metadatum",
+    "missing_from_fs",
+    "moby_id",
+    "moby_metadata",
+    "name",
+    "name_sort_key",
+    "path_cover_large",
+    "path_cover_small",
+    "path_manual",
+    "path_video",
+    "platform_custom_name",
+    "platform_display_name",
+    "platform_fs_slug",
+    "platform_id",
+    "platform_slug",
+    "pouet_id",
+    "pouet_metadata",
+    "ra_hash",
+    "ra_id",
+    "regions",
+    "revision",
+    "rom_user",
+    "save_target",
+    "save_target_layout",
+    "sgdb_id",
+    "sha1_hash",
+    "sibling_roms",
+    "slug",
+    "ss_id",
+    "ss_metadata",
+    "steam_id",
+    "steam_metadata",
+    "summary",
+    "tags",
+    "tgdb_id",
+    "title_id",
+    "upc",
+    "updated_at",
+    "url_cover",
+    "url_manual",
+    "user_collections",
+    "user_saves",
+    "user_screenshots",
+    "user_states",
+    "youtube_video_id"
+   ],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "PUT /api/roms/{id}": {
+   "query": [
+    "remove_cover",
+    "unmatch_metadata"
+   ],
+   "body": [],
+   "response": [
+    "all_user_notes",
+    "all_user_saves",
+    "all_user_screenshots",
+    "all_user_states",
+    "alternative_names",
+    "crc_hash",
+    "created_at",
+    "csdb_id",
+    "csdb_metadata",
+    "demozoo_id",
+    "demozoo_metadata",
+    "download_formats",
+    "files",
+    "flashpoint_id",
+    "flashpoint_metadata",
+    "fs_extension",
+    "fs_name",
+    "fs_name_no_ext",
+    "fs_name_no_tags",
+    "fs_path",
+    "fs_size_bytes",
+    "full_path",
+    "gamelist_id",
+    "gamelist_metadata",
+    "has_file_on_disk",
+    "has_manual",
+    "has_multiple_files",
+    "has_nested_single_file",
+    "has_notes",
+    "has_simple_single_file",
+    "has_soundtrack",
+    "hasheous_id",
+    "hasheous_metadata",
+    "hltb_id",
+    "hltb_metadata",
+    "id",
+    "igdb_id",
+    "igdb_metadata",
+    "is_easyrpg_game",
+    "is_identified",
+    "is_identifying",
+    "is_physical",
+    "is_unidentified",
+    "languages",
+    "launchbox_id",
+    "launchbox_metadata",
+    "libretro_id",
+    "manual_metadata",
+    "md5_hash",
+    "merged_ra_metadata",
+    "merged_screenshots",
+    "metadatum",
+    "missing_from_fs",
+    "moby_id",
+    "moby_metadata",
+    "name",
+    "name_sort_key",
+    "path_cover_large",
+    "path_cover_small",
+    "path_manual",
+    "path_video",
+    "platform_custom_name",
+    "platform_display_name",
+    "platform_fs_slug",
+    "platform_id",
+    "platform_slug",
+    "pouet_id",
+    "pouet_metadata",
+    "ra_hash",
+    "ra_id",
+    "regions",
+    "revision",
+    "rom_user",
+    "save_target",
+    "save_target_layout",
+    "sgdb_id",
+    "sha1_hash",
+    "sibling_roms",
+    "slug",
+    "ss_id",
+    "ss_metadata",
+    "steam_id",
+    "steam_metadata",
+    "summary",
+    "tags",
+    "tgdb_id",
+    "title_id",
+    "upc",
+    "updated_at",
+    "url_cover",
+    "url_manual",
+    "user_collections",
+    "user_saves",
+    "user_screenshots",
+    "user_states",
+    "youtube_video_id"
+   ],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "HEAD /api/roms/{id}/content/{file_name}": {
+   "query": [
+    "file_ids",
+    "format"
+   ],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "202",
+    "404",
+    "406",
+    "422"
+   ]
+  },
+  "GET /api/roms/{id}/content/{file_name}": {
+   "query": [
+    "file_ids",
+    "format",
+    "purpose"
+   ],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "202",
+    "404",
+    "406",
+    "422"
+   ]
+  },
+  "POST /api/roms/physical": {
+   "query": [],
+   "body": [
+    "metadata_sources",
+    "name",
+    "platform_id",
+    "upc"
+   ],
+   "response": [
+    "all_user_notes",
+    "all_user_saves",
+    "all_user_screenshots",
+    "all_user_states",
+    "alternative_names",
+    "crc_hash",
+    "created_at",
+    "csdb_id",
+    "csdb_metadata",
+    "demozoo_id",
+    "demozoo_metadata",
+    "download_formats",
+    "files",
+    "flashpoint_id",
+    "flashpoint_metadata",
+    "fs_extension",
+    "fs_name",
+    "fs_name_no_ext",
+    "fs_name_no_tags",
+    "fs_path",
+    "fs_size_bytes",
+    "full_path",
+    "gamelist_id",
+    "gamelist_metadata",
+    "has_file_on_disk",
+    "has_manual",
+    "has_multiple_files",
+    "has_nested_single_file",
+    "has_notes",
+    "has_simple_single_file",
+    "has_soundtrack",
+    "hasheous_id",
+    "hasheous_metadata",
+    "hltb_id",
+    "hltb_metadata",
+    "id",
+    "igdb_id",
+    "igdb_metadata",
+    "is_easyrpg_game",
+    "is_identified",
+    "is_identifying",
+    "is_physical",
+    "is_unidentified",
+    "languages",
+    "launchbox_id",
+    "launchbox_metadata",
+    "libretro_id",
+    "manual_metadata",
+    "md5_hash",
+    "merged_ra_metadata",
+    "merged_screenshots",
+    "metadatum",
+    "missing_from_fs",
+    "moby_id",
+    "moby_metadata",
+    "name",
+    "name_sort_key",
+    "path_cover_large",
+    "path_cover_small",
+    "path_manual",
+    "path_video",
+    "platform_custom_name",
+    "platform_display_name",
+    "platform_fs_slug",
+    "platform_id",
+    "platform_slug",
+    "pouet_id",
+    "pouet_metadata",
+    "ra_hash",
+    "ra_id",
+    "regions",
+    "revision",
+    "rom_user",
+    "save_target",
+    "save_target_layout",
+    "sgdb_id",
+    "sha1_hash",
+    "sibling_roms",
+    "slug",
+    "ss_id",
+    "ss_metadata",
+    "steam_id",
+    "steam_metadata",
+    "summary",
+    "tags",
+    "tgdb_id",
+    "title_id",
+    "upc",
+    "updated_at",
+    "url_cover",
+    "url_manual",
+    "user_collections",
+    "user_saves",
+    "user_screenshots",
+    "user_states",
+    "youtube_video_id"
+   ],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "POST /api/roms/{id}/convert-to-folder": {
+   "query": [],
+   "body": [],
+   "response": [
+    "all_user_notes",
+    "all_user_saves",
+    "all_user_screenshots",
+    "all_user_states",
+    "alternative_names",
+    "crc_hash",
+    "created_at",
+    "csdb_id",
+    "csdb_metadata",
+    "demozoo_id",
+    "demozoo_metadata",
+    "download_formats",
+    "files",
+    "flashpoint_id",
+    "flashpoint_metadata",
+    "fs_extension",
+    "fs_name",
+    "fs_name_no_ext",
+    "fs_name_no_tags",
+    "fs_path",
+    "fs_size_bytes",
+    "full_path",
+    "gamelist_id",
+    "gamelist_metadata",
+    "has_file_on_disk",
+    "has_manual",
+    "has_multiple_files",
+    "has_nested_single_file",
+    "has_notes",
+    "has_simple_single_file",
+    "has_soundtrack",
+    "hasheous_id",
+    "hasheous_metadata",
+    "hltb_id",
+    "hltb_metadata",
+    "id",
+    "igdb_id",
+    "igdb_metadata",
+    "is_easyrpg_game",
+    "is_identified",
+    "is_identifying",
+    "is_physical",
+    "is_unidentified",
+    "languages",
+    "launchbox_id",
+    "launchbox_metadata",
+    "libretro_id",
+    "manual_metadata",
+    "md5_hash",
+    "merged_ra_metadata",
+    "merged_screenshots",
+    "metadatum",
+    "missing_from_fs",
+    "moby_id",
+    "moby_metadata",
+    "name",
+    "name_sort_key",
+    "path_cover_large",
+    "path_cover_small",
+    "path_manual",
+    "path_video",
+    "platform_custom_name",
+    "platform_display_name",
+    "platform_fs_slug",
+    "platform_id",
+    "platform_slug",
+    "pouet_id",
+    "pouet_metadata",
+    "ra_hash",
+    "ra_id",
+    "regions",
+    "revision",
+    "rom_user",
+    "save_target",
+    "save_target_layout",
+    "sgdb_id",
+    "sha1_hash",
+    "sibling_roms",
+    "slug",
+    "ss_id",
+    "ss_metadata",
+    "steam_id",
+    "steam_metadata",
+    "summary",
+    "tags",
+    "tgdb_id",
+    "title_id",
+    "upc",
+    "updated_at",
+    "url_cover",
+    "url_manual",
+    "user_collections",
+    "user_saves",
+    "user_screenshots",
+    "user_states",
+    "youtube_video_id"
+   ],
+   "codes": [
+    "200",
+    "404",
+    "409",
+    "422"
+   ]
+  },
+  "POST /api/roms/delete": {
+   "query": [],
+   "body": [
+    "delete_from_fs",
+    "roms"
+   ],
+   "response": [
+    "errors",
+    "failed_ids",
+    "successful_items"
+   ],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "PUT /api/roms/{id}/props": {
+   "query": [
+    "remove_last_played",
+    "update_last_played"
+   ],
+   "body": [
+    "backlogged",
+    "completion",
+    "difficulty",
+    "hidden",
+    "is_main_sibling",
+    "now_playing",
+    "pinned_media",
+    "rating",
+    "status"
+   ],
+   "response": [
+    "backlogged",
+    "completion",
+    "created_at",
+    "difficulty",
+    "hidden",
+    "id",
+    "is_main_sibling",
+    "last_played",
+    "now_playing",
+    "pinned_media",
+    "rating",
+    "rom_id",
+    "status",
+    "updated_at",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "PUT /api/roms/{id}/identity": {
+   "query": [],
+   "body": [
+    "save_target",
+    "save_target_layout",
+    "title_id"
+   ],
+   "response": [
+    "all_user_notes",
+    "all_user_saves",
+    "all_user_screenshots",
+    "all_user_states",
+    "alternative_names",
+    "crc_hash",
+    "created_at",
+    "csdb_id",
+    "csdb_metadata",
+    "demozoo_id",
+    "demozoo_metadata",
+    "download_formats",
+    "files",
+    "flashpoint_id",
+    "flashpoint_metadata",
+    "fs_extension",
+    "fs_name",
+    "fs_name_no_ext",
+    "fs_name_no_tags",
+    "fs_path",
+    "fs_size_bytes",
+    "full_path",
+    "gamelist_id",
+    "gamelist_metadata",
+    "has_file_on_disk",
+    "has_manual",
+    "has_multiple_files",
+    "has_nested_single_file",
+    "has_notes",
+    "has_simple_single_file",
+    "has_soundtrack",
+    "hasheous_id",
+    "hasheous_metadata",
+    "hltb_id",
+    "hltb_metadata",
+    "id",
+    "igdb_id",
+    "igdb_metadata",
+    "is_easyrpg_game",
+    "is_identified",
+    "is_identifying",
+    "is_physical",
+    "is_unidentified",
+    "languages",
+    "launchbox_id",
+    "launchbox_metadata",
+    "libretro_id",
+    "manual_metadata",
+    "md5_hash",
+    "merged_ra_metadata",
+    "merged_screenshots",
+    "metadatum",
+    "missing_from_fs",
+    "moby_id",
+    "moby_metadata",
+    "name",
+    "name_sort_key",
+    "path_cover_large",
+    "path_cover_small",
+    "path_manual",
+    "path_video",
+    "platform_custom_name",
+    "platform_display_name",
+    "platform_fs_slug",
+    "platform_id",
+    "platform_slug",
+    "pouet_id",
+    "pouet_metadata",
+    "ra_hash",
+    "ra_id",
+    "regions",
+    "revision",
+    "rom_user",
+    "save_target",
+    "save_target_layout",
+    "sgdb_id",
+    "sha1_hash",
+    "sibling_roms",
+    "slug",
+    "ss_id",
+    "ss_metadata",
+    "steam_id",
+    "steam_metadata",
+    "summary",
+    "tags",
+    "tgdb_id",
+    "title_id",
+    "upc",
+    "updated_at",
+    "url_cover",
+    "url_manual",
+    "user_collections",
+    "user_saves",
+    "user_screenshots",
+    "user_states",
+    "youtube_video_id"
+   ],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "GET /api/recommendations": {
+   "query": [
+    "limit",
+    "refresh"
+   ],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "GET /api/search/roms": {
+   "query": [
+    "rom_id",
+    "search_by",
+    "search_term"
+   ],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "GET /api/search/cover": {
+   "query": [
+    "search_term"
+   ],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "POST /api/saves": {
+   "query": [
+    "autocleanup",
+    "autocleanup_limit",
+    "content_hash",
+    "device_id",
+    "emulator",
+    "overwrite",
+    "rom_id",
+    "session_id",
+    "slot"
+   ],
+   "body": [],
+   "response": [
+    "content_hash",
+    "created_at",
+    "device_syncs",
+    "download_path",
+    "emulator",
+    "file_extension",
+    "file_name",
+    "file_name_no_ext",
+    "file_name_no_tags",
+    "file_path",
+    "file_size_bytes",
+    "full_path",
+    "id",
+    "is_favorite",
+    "is_public",
+    "labels",
+    "missing_from_fs",
+    "origin_device_id",
+    "rom_id",
+    "screenshot",
+    "slot",
+    "updated_at",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "GET /api/saves": {
+   "query": [
+    "device_id",
+    "platform_id",
+    "rom_id",
+    "rom_ids",
+    "slot"
+   ],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "GET /api/saves/identifiers": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200"
+   ]
+  },
+  "GET /api/saves/summary": {
+   "query": [
+    "rom_id"
+   ],
+   "body": [],
+   "response": [
+    "slots",
+    "total_count"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "GET /api/saves/{id}": {
+   "query": [
+    "device_id"
+   ],
+   "body": [],
+   "response": [
+    "content_hash",
+    "created_at",
+    "device_syncs",
+    "download_path",
+    "emulator",
+    "file_extension",
+    "file_name",
+    "file_name_no_ext",
+    "file_name_no_tags",
+    "file_path",
+    "file_size_bytes",
+    "full_path",
+    "id",
+    "is_favorite",
+    "is_public",
+    "labels",
+    "missing_from_fs",
+    "origin_device_id",
+    "rom_id",
+    "screenshot",
+    "slot",
+    "updated_at",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "PUT /api/saves/{id}": {
+   "query": [
+    "content_hash",
+    "device_id"
+   ],
+   "body": [],
+   "response": [
+    "content_hash",
+    "created_at",
+    "device_syncs",
+    "download_path",
+    "emulator",
+    "file_extension",
+    "file_name",
+    "file_name_no_ext",
+    "file_name_no_tags",
+    "file_path",
+    "file_size_bytes",
+    "full_path",
+    "id",
+    "is_favorite",
+    "is_public",
+    "labels",
+    "missing_from_fs",
+    "origin_device_id",
+    "rom_id",
+    "screenshot",
+    "slot",
+    "updated_at",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "GET /api/saves/{id}/content": {
+   "query": [
+    "device_id",
+    "optimistic",
+    "session_id"
+   ],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "POST /api/saves/{id}/downloaded": {
+   "query": [],
+   "body": [
+    "content_hash",
+    "device_id"
+   ],
+   "response": [
+    "content_hash",
+    "created_at",
+    "device_syncs",
+    "download_path",
+    "emulator",
+    "file_extension",
+    "file_name",
+    "file_name_no_ext",
+    "file_name_no_tags",
+    "file_path",
+    "file_size_bytes",
+    "full_path",
+    "id",
+    "is_favorite",
+    "is_public",
+    "labels",
+    "missing_from_fs",
+    "origin_device_id",
+    "rom_id",
+    "screenshot",
+    "slot",
+    "updated_at",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "PUT /api/saves/{id}/visibility": {
+   "query": [],
+   "body": [
+    "is_public"
+   ],
+   "response": [
+    "content_hash",
+    "created_at",
+    "device_syncs",
+    "download_path",
+    "emulator",
+    "file_extension",
+    "file_name",
+    "file_name_no_ext",
+    "file_name_no_tags",
+    "file_path",
+    "file_size_bytes",
+    "full_path",
+    "id",
+    "is_favorite",
+    "is_public",
+    "labels",
+    "missing_from_fs",
+    "origin_device_id",
+    "rom_id",
+    "screenshot",
+    "slot",
+    "updated_at",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "PUT /api/saves/{id}/favorite": {
+   "query": [],
+   "body": [
+    "is_favorite"
+   ],
+   "response": [
+    "content_hash",
+    "created_at",
+    "device_syncs",
+    "download_path",
+    "emulator",
+    "file_extension",
+    "file_name",
+    "file_name_no_ext",
+    "file_name_no_tags",
+    "file_path",
+    "file_size_bytes",
+    "full_path",
+    "id",
+    "is_favorite",
+    "is_public",
+    "labels",
+    "missing_from_fs",
+    "origin_device_id",
+    "rom_id",
+    "screenshot",
+    "slot",
+    "updated_at",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "PUT /api/saves/{id}/labels": {
+   "query": [],
+   "body": [
+    "labels"
+   ],
+   "response": [
+    "content_hash",
+    "created_at",
+    "device_syncs",
+    "download_path",
+    "emulator",
+    "file_extension",
+    "file_name",
+    "file_name_no_ext",
+    "file_name_no_tags",
+    "file_path",
+    "file_size_bytes",
+    "full_path",
+    "id",
+    "is_favorite",
+    "is_public",
+    "labels",
+    "missing_from_fs",
+    "origin_device_id",
+    "rom_id",
+    "screenshot",
+    "slot",
+    "updated_at",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "PUT /api/saves/{id}/file-name": {
+   "query": [],
+   "body": [
+    "file_name"
+   ],
+   "response": [
+    "content_hash",
+    "created_at",
+    "device_syncs",
+    "download_path",
+    "emulator",
+    "file_extension",
+    "file_name",
+    "file_name_no_ext",
+    "file_name_no_tags",
+    "file_path",
+    "file_size_bytes",
+    "full_path",
+    "id",
+    "is_favorite",
+    "is_public",
+    "labels",
+    "missing_from_fs",
+    "origin_device_id",
+    "rom_id",
+    "screenshot",
+    "slot",
+    "updated_at",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "400",
+    "404",
+    "409",
+    "422"
+   ]
+  },
+  "POST /api/saves/delete": {
+   "query": [],
+   "body": [
+    "saves"
+   ],
+   "response": [],
+   "codes": [
+    "200",
+    "400",
+    "404",
+    "422"
+   ]
+  },
+  "POST /api/saves/{id}/track": {
+   "query": [],
+   "body": [
+    "device_id"
+   ],
+   "response": [
+    "content_hash",
+    "created_at",
+    "device_syncs",
+    "download_path",
+    "emulator",
+    "file_extension",
+    "file_name",
+    "file_name_no_ext",
+    "file_name_no_tags",
+    "file_path",
+    "file_size_bytes",
+    "full_path",
+    "id",
+    "is_favorite",
+    "is_public",
+    "labels",
+    "missing_from_fs",
+    "origin_device_id",
+    "rom_id",
+    "screenshot",
+    "slot",
+    "updated_at",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "POST /api/saves/{id}/untrack": {
+   "query": [],
+   "body": [
+    "device_id"
+   ],
+   "response": [
+    "content_hash",
+    "created_at",
+    "device_syncs",
+    "download_path",
+    "emulator",
+    "file_extension",
+    "file_name",
+    "file_name_no_ext",
+    "file_name_no_tags",
+    "file_path",
+    "file_size_bytes",
+    "full_path",
+    "id",
+    "is_favorite",
+    "is_public",
+    "labels",
+    "missing_from_fs",
+    "origin_device_id",
+    "rom_id",
+    "screenshot",
+    "slot",
+    "updated_at",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "POST /api/states": {
+   "query": [
+    "emulator",
+    "rom_id"
+   ],
+   "body": [],
+   "response": [
+    "core",
+    "created_at",
+    "download_path",
+    "emulator",
+    "file_extension",
+    "file_name",
+    "file_name_no_ext",
+    "file_name_no_tags",
+    "file_path",
+    "file_size_bytes",
+    "full_path",
+    "id",
+    "is_favorite",
+    "is_public",
+    "labels",
+    "missing_from_fs",
+    "rom_id",
+    "screenshot",
+    "updated_at",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "GET /api/states": {
+   "query": [
+    "platform_id",
+    "rom_id",
+    "rom_ids"
+   ],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "GET /api/states/identifiers": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200"
+   ]
+  },
+  "GET /api/states/{id}": {
+   "query": [],
+   "body": [],
+   "response": [
+    "core",
+    "created_at",
+    "download_path",
+    "emulator",
+    "file_extension",
+    "file_name",
+    "file_name_no_ext",
+    "file_name_no_tags",
+    "file_path",
+    "file_size_bytes",
+    "full_path",
+    "id",
+    "is_favorite",
+    "is_public",
+    "labels",
+    "missing_from_fs",
+    "rom_id",
+    "screenshot",
+    "updated_at",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "PUT /api/states/{id}": {
+   "query": [],
+   "body": [],
+   "response": [
+    "core",
+    "created_at",
+    "download_path",
+    "emulator",
+    "file_extension",
+    "file_name",
+    "file_name_no_ext",
+    "file_name_no_tags",
+    "file_path",
+    "file_size_bytes",
+    "full_path",
+    "id",
+    "is_favorite",
+    "is_public",
+    "labels",
+    "missing_from_fs",
+    "rom_id",
+    "screenshot",
+    "updated_at",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "GET /api/states/{id}/content": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "PUT /api/states/{id}/visibility": {
+   "query": [],
+   "body": [
+    "is_public"
+   ],
+   "response": [
+    "core",
+    "created_at",
+    "download_path",
+    "emulator",
+    "file_extension",
+    "file_name",
+    "file_name_no_ext",
+    "file_name_no_tags",
+    "file_path",
+    "file_size_bytes",
+    "full_path",
+    "id",
+    "is_favorite",
+    "is_public",
+    "labels",
+    "missing_from_fs",
+    "rom_id",
+    "screenshot",
+    "updated_at",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "PUT /api/states/{id}/favorite": {
+   "query": [],
+   "body": [
+    "is_favorite"
+   ],
+   "response": [
+    "core",
+    "created_at",
+    "download_path",
+    "emulator",
+    "file_extension",
+    "file_name",
+    "file_name_no_ext",
+    "file_name_no_tags",
+    "file_path",
+    "file_size_bytes",
+    "full_path",
+    "id",
+    "is_favorite",
+    "is_public",
+    "labels",
+    "missing_from_fs",
+    "rom_id",
+    "screenshot",
+    "updated_at",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "PUT /api/states/{id}/labels": {
+   "query": [],
+   "body": [
+    "labels"
+   ],
+   "response": [
+    "core",
+    "created_at",
+    "download_path",
+    "emulator",
+    "file_extension",
+    "file_name",
+    "file_name_no_ext",
+    "file_name_no_tags",
+    "file_path",
+    "file_size_bytes",
+    "full_path",
+    "id",
+    "is_favorite",
+    "is_public",
+    "labels",
+    "missing_from_fs",
+    "rom_id",
+    "screenshot",
+    "updated_at",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "PUT /api/states/{id}/file-name": {
+   "query": [],
+   "body": [
+    "file_name"
+   ],
+   "response": [
+    "core",
+    "created_at",
+    "download_path",
+    "emulator",
+    "file_extension",
+    "file_name",
+    "file_name_no_ext",
+    "file_name_no_tags",
+    "file_path",
+    "file_size_bytes",
+    "full_path",
+    "id",
+    "is_favorite",
+    "is_public",
+    "labels",
+    "missing_from_fs",
+    "rom_id",
+    "screenshot",
+    "updated_at",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "400",
+    "404",
+    "409",
+    "422"
+   ]
+  },
+  "POST /api/states/delete": {
+   "query": [],
+   "body": [
+    "states"
+   ],
+   "response": [],
+   "codes": [
+    "200",
+    "400",
+    "404",
+    "422"
+   ]
+  },
+  "POST /api/collections": {
+   "query": [
+    "is_favorite",
+    "is_public"
+   ],
+   "body": [],
+   "response": [
+    "created_at",
+    "description",
+    "id",
+    "is_favorite",
+    "is_public",
+    "is_smart",
+    "is_virtual",
+    "name",
+    "owner_username",
+    "path_cover_large",
+    "path_cover_small",
+    "path_covers_large",
+    "path_covers_small",
+    "rom_count",
+    "rom_ids",
+    "updated_at",
+    "url_cover",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "GET /api/collections": {
+   "query": [
+    "updated_after"
+   ],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "POST /api/collections/smart": {
+   "query": [
+    "is_public"
+   ],
+   "body": [],
+   "response": [
+    "created_at",
+    "description",
+    "filter_criteria",
+    "filter_summary",
+    "id",
+    "is_favorite",
+    "is_public",
+    "is_smart",
+    "is_virtual",
+    "name",
+    "owner_username",
+    "path_cover_large",
+    "path_cover_small",
+    "path_covers_large",
+    "path_covers_small",
+    "rom_count",
+    "rom_ids",
+    "updated_at",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "GET /api/collections/smart": {
+   "query": [
+    "updated_after"
+   ],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "GET /api/collections/identifiers": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200"
+   ]
+  },
+  "GET /api/collections/virtual": {
+   "query": [
+    "limit",
+    "type"
+   ],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "GET /api/collections/virtual/identifiers": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200"
+   ]
+  },
+  "GET /api/collections/smart/identifiers": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200"
+   ]
+  },
+  "GET /api/collections/{id}": {
+   "query": [],
+   "body": [],
+   "response": [
+    "created_at",
+    "description",
+    "id",
+    "is_favorite",
+    "is_public",
+    "is_smart",
+    "is_virtual",
+    "name",
+    "owner_username",
+    "path_cover_large",
+    "path_cover_small",
+    "path_covers_large",
+    "path_covers_small",
+    "rom_count",
+    "rom_ids",
+    "updated_at",
+    "url_cover",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "PUT /api/collections/{id}": {
+   "query": [
+    "is_public",
+    "remove_cover"
+   ],
+   "body": [],
+   "response": [
+    "created_at",
+    "description",
+    "id",
+    "is_favorite",
+    "is_public",
+    "is_smart",
+    "is_virtual",
+    "name",
+    "owner_username",
+    "path_cover_large",
+    "path_cover_small",
+    "path_covers_large",
+    "path_covers_small",
+    "rom_count",
+    "rom_ids",
+    "updated_at",
+    "url_cover",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "DELETE /api/collections/{id}": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "GET /api/collections/virtual/{id}": {
+   "query": [],
+   "body": [],
+   "response": [
+    "created_at",
+    "description",
+    "id",
+    "is_favorite",
+    "is_public",
+    "is_smart",
+    "is_virtual",
+    "name",
+    "path_cover_large",
+    "path_cover_small",
+    "path_covers_large",
+    "path_covers_small",
+    "rom_count",
+    "rom_ids",
+    "type",
+    "updated_at"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "GET /api/collections/smart/{id}": {
+   "query": [],
+   "body": [],
+   "response": [
+    "created_at",
+    "description",
+    "filter_criteria",
+    "filter_summary",
+    "id",
+    "is_favorite",
+    "is_public",
+    "is_smart",
+    "is_virtual",
+    "name",
+    "owner_username",
+    "path_cover_large",
+    "path_cover_small",
+    "path_covers_large",
+    "path_covers_small",
+    "rom_count",
+    "rom_ids",
+    "updated_at",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "PUT /api/collections/smart/{id}": {
+   "query": [
+    "is_public"
+   ],
+   "body": [],
+   "response": [
+    "created_at",
+    "description",
+    "filter_criteria",
+    "filter_summary",
+    "id",
+    "is_favorite",
+    "is_public",
+    "is_smart",
+    "is_virtual",
+    "name",
+    "owner_username",
+    "path_cover_large",
+    "path_cover_small",
+    "path_covers_large",
+    "path_covers_small",
+    "rom_count",
+    "rom_ids",
+    "updated_at",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "DELETE /api/collections/smart/{id}": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "PUT /api/collections/{id}/visibility": {
+   "query": [],
+   "body": [
+    "is_public"
+   ],
+   "response": [
+    "created_at",
+    "description",
+    "id",
+    "is_favorite",
+    "is_public",
+    "is_smart",
+    "is_virtual",
+    "name",
+    "owner_username",
+    "path_cover_large",
+    "path_cover_small",
+    "path_covers_large",
+    "path_covers_small",
+    "rom_count",
+    "rom_ids",
+    "updated_at",
+    "url_cover",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "403",
+    "404",
+    "422"
+   ]
+  },
+  "POST /api/collections/{id}/roms": {
+   "query": [],
+   "body": [
+    "rom_ids"
+   ],
+   "response": [
+    "created_at",
+    "description",
+    "id",
+    "is_favorite",
+    "is_public",
+    "is_smart",
+    "is_virtual",
+    "name",
+    "owner_username",
+    "path_cover_large",
+    "path_cover_small",
+    "path_covers_large",
+    "path_covers_small",
+    "rom_count",
+    "rom_ids",
+    "updated_at",
+    "url_cover",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "DELETE /api/collections/{id}/roms": {
+   "query": [],
+   "body": [
+    "rom_ids"
+   ],
+   "response": [
+    "created_at",
+    "description",
+    "id",
+    "is_favorite",
+    "is_public",
+    "is_smart",
+    "is_virtual",
+    "name",
+    "owner_username",
+    "path_cover_large",
+    "path_cover_small",
+    "path_covers_large",
+    "path_covers_small",
+    "rom_count",
+    "rom_ids",
+    "updated_at",
+    "url_cover",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "PUT /api/collections/smart/{id}/visibility": {
+   "query": [],
+   "body": [
+    "is_public"
+   ],
+   "response": [
+    "created_at",
+    "description",
+    "filter_criteria",
+    "filter_summary",
+    "id",
+    "is_favorite",
+    "is_public",
+    "is_smart",
+    "is_virtual",
+    "name",
+    "owner_username",
+    "path_cover_large",
+    "path_cover_small",
+    "path_covers_large",
+    "path_covers_small",
+    "rom_count",
+    "rom_ids",
+    "updated_at",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "403",
+    "404",
+    "422"
+   ]
+  },
+  "POST /api/memory-cards": {
+   "query": [],
+   "body": [
+    "emulator",
+    "is_public",
+    "name",
+    "platform_id"
+   ],
+   "response": [
+    "created_at",
+    "emulator",
+    "id",
+    "is_public",
+    "name",
+    "platform_id",
+    "slot",
+    "updated_at",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "GET /api/memory-cards": {
+   "query": [
+    "emulator"
+   ],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "GET /api/memory-cards/shared": {
+   "query": [
+    "emulator"
+   ],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "GET /api/memory-cards/versions/{id}/content": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "GET /api/memory-cards/{id}/content": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "POST /api/memory-cards/{id}/versions": {
+   "query": [],
+   "body": [],
+   "response": [
+    "content_hash",
+    "created_at",
+    "download_path",
+    "file_name",
+    "file_size_bytes",
+    "id",
+    "memory_card_id",
+    "missing_from_fs",
+    "updated_at"
+   ],
+   "codes": [
+    "200",
+    "400",
+    "404",
+    "413",
+    "422"
+   ]
+  },
+  "GET /api/memory-cards/{id}/versions": {
+   "query": [],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "GET /api/memory-cards/{id}": {
+   "query": [],
+   "body": [],
+   "response": [
+    "created_at",
+    "emulator",
+    "id",
+    "is_public",
+    "name",
+    "platform_id",
+    "slot",
+    "updated_at",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "PUT /api/memory-cards/{id}": {
+   "query": [],
+   "body": [
+    "name"
+   ],
+   "response": [
+    "created_at",
+    "emulator",
+    "id",
+    "is_public",
+    "name",
+    "platform_id",
+    "slot",
+    "updated_at",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "PUT /api/memory-cards/{id}/visibility": {
+   "query": [],
+   "body": [
+    "is_public"
+   ],
+   "response": [
+    "created_at",
+    "emulator",
+    "id",
+    "is_public",
+    "name",
+    "platform_id",
+    "slot",
+    "updated_at",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "404",
+    "422"
+   ]
+  },
+  "POST /api/memory-cards/delete": {
+   "query": [],
+   "body": [
+    "cards"
+   ],
+   "response": [],
+   "codes": [
+    "200",
+    "400",
+    "404",
+    "422"
+   ]
+  },
+  "GET /api/streaming/config": {
+   "query": [],
+   "body": [],
+   "response": [
+    "containers",
+    "emulator_labels",
+    "enabled"
+   ],
+   "codes": [
+    "200"
+   ]
+  },
+  "GET /api/streaming/states/{rom_id}": {
+   "query": [],
+   "body": [],
+   "response": [
+    "native",
+    "pickable"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "POST /api/streaming/sessions": {
+   "query": [],
+   "body": [
+    "card_import",
+    "memory_card_id",
+    "multiplayer",
+    "rom_id",
+    "save_id",
+    "state_id"
+   ],
+   "response": [
+    "claimed_at",
+    "container",
+    "label",
+    "platform",
+    "rom_name"
+   ],
+   "codes": [
+    "202",
+    "409",
+    "422",
+    "428"
+   ]
+  },
+  "GET /api/streaming/sessions": {
+   "query": [],
+   "body": [],
+   "response": [
+    "sessions"
+   ],
+   "codes": [
+    "200"
+   ]
+  },
+  "DELETE /api/streaming/sessions": {
+   "query": [
+    "reason"
+   ],
+   "body": [],
+   "response": [
+    "platforms",
+    "status"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "POST /api/streaming/sessions/{platform}/save-and-exit": {
+   "query": [
+    "claimed_at",
+    "container"
+   ],
+   "body": [
+    "slot",
+    "wait"
+   ],
+   "response": [
+    "platform",
+    "released",
+    "saved",
+    "status"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "POST /api/streaming/sessions/{platform}/heartbeat": {
+   "query": [
+    "claimed_at",
+    "container"
+   ],
+   "body": [],
+   "response": [
+    "core",
+    "core_tier",
+    "extraction_phase",
+    "host",
+    "platform",
+    "status",
+    "termination"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "GET /api/streaming/sessions/{platform}/status": {
+   "query": [
+    "claimed_at"
+   ],
+   "body": [],
+   "response": [
+    "core",
+    "core_tier",
+    "extraction_phase",
+    "host",
+    "platform",
+    "status",
+    "termination"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "POST /api/streaming/sessions/{platform}/join": {
+   "query": [
+    "container"
+   ],
+   "body": [],
+   "response": [
+    "host",
+    "label",
+    "platform",
+    "rom_id",
+    "rom_name"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "POST /api/streaming/sessions/{platform}/volume": {
+   "query": [
+    "claimed_at",
+    "container"
+   ],
+   "body": [
+    "level"
+   ],
+   "response": [
+    "level",
+    "platform",
+    "status"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "POST /api/streaming/sessions/{platform}/mute": {
+   "query": [
+    "claimed_at",
+    "container"
+   ],
+   "body": [
+    "mute"
+   ],
+   "response": [
+    "mute",
+    "platform",
+    "status"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "POST /api/streaming/sessions/{platform}/save-state": {
+   "query": [
+    "claimed_at",
+    "container"
+   ],
+   "body": [
+    "slot"
+   ],
+   "response": [
+    "platform",
+    "slot",
+    "status"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "POST /api/streaming/sessions/{platform}/load-state": {
+   "query": [
+    "claimed_at",
+    "container"
+   ],
+   "body": [
+    "slot"
+   ],
+   "response": [
+    "loaded",
+    "platform",
+    "slot",
+    "status"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "POST /api/streaming/sessions/{platform}/swap-disc": {
+   "query": [
+    "claimed_at",
+    "container"
+   ],
+   "body": [
+    "file_id"
+   ],
+   "response": [
+    "file_id",
+    "platform",
+    "status"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "DELETE /api/streaming/sessions/{platform}": {
+   "query": [
+    "claimed_at",
+    "container",
+    "reason",
+    "save"
+   ],
+   "body": [],
+   "response": [
+    "platform",
+    "status"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  },
+  "GET /api/streaming/containers": {
+   "query": [],
+   "body": [],
+   "response": [
+    "containers",
+    "enabled"
+   ],
+   "codes": [
+    "200"
+   ]
+  },
+  "POST /api/streaming/desktop": {
+   "query": [],
+   "body": [
+    "container"
+   ],
+   "response": [
+    "claimed_at",
+    "container",
+    "host",
+    "label",
+    "platform"
+   ],
+   "codes": [
+    "200",
+    "409",
+    "422"
+   ]
+  },
+  "GET /api/streaming/sessions/joinable": {
+   "query": [
+    "rom_id"
+   ],
+   "body": [],
+   "response": [
+    "sessions"
+   ],
+   "codes": [
+    "200",
+    "422"
+   ]
+  }
+ },
+ "streamConfig": {
+  "containerFields": [
+   "capabilities",
+   "emulator",
+   "host",
+   "import_kinds",
+   "label",
+   "platform",
+   "supports_live_states",
+   "supports_memory_cards",
+   "supports_save_picker"
+  ],
+  "capabilities": [
+   "autosave_slot",
+   "has_autosave",
+   "has_manual_disc_swap",
+   "has_memory_card",
+   "max_slots",
+   "supports_disc_swap"
+  ],
+  "platforms": [
+   "3ds",
+   "arcadia-2001",
+   "dc",
+   "n64",
+   "ngc",
+   "pokemon-mini",
+   "ps2",
+   "psp",
+   "psx",
+   "sega-pico",
+   "sg1000",
+   "supergrafx",
+   "supervision",
+   "vectrex",
+   "wii",
+   "wiiu"
+  ],
+  "top": [
+   "containers",
+   "emulator_labels",
+   "enabled"
+  ]
+ }
+}

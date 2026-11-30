@@ -169,6 +169,10 @@ final class Store {
     void setNativeStreams(boolean on) { p.edit().putBoolean("nativeStreams", on).apply(); }
 
     /** Stream picture pacing: smooth (one frame per screen refresh) or lowest latency (newest frame at once). */
+    /** Names of the stream server's settings seen last time (to notice when the server gains features). */
+    String streamServerSettings() { return p.getString("streamServerSettings", ""); }
+    void setStreamServerSettings(String names) { p.edit().putString("streamServerSettings", names).apply(); }
+
     boolean smoothPacing() { return p.getBoolean("smoothPacing", true); }
     void setSmoothPacing(boolean on) { p.edit().putBoolean("smoothPacing", on).apply(); }
 
