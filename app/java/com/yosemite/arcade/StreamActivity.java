@@ -357,7 +357,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         main.post(this::connect);
     }
 
-    /** "An administrator (michael) ended your streaming session. Reason: …" from RomM's termination. */
+    /** "An administrator (admin) ended your streaming session. Reason: …" from RomM's termination. */
     private static String endedText(JSONObject t, String fallback) {
         if (t == null) return fallback;
         String by = str(t, "ended_by"), why = str(t, "reason");
