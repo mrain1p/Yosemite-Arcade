@@ -23,6 +23,9 @@ final class Icons {
     static final String USER = "M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4 21a8 8 0 0 1 16 0";
     static final String UPDATE = "M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6";
     static final String PLAY = "M7 4.5v15l13-7.5z";
+    static final String SEARCH = "M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14zM20 20l-4-4";
+    static final String SETTINGS = "M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4";
+    static final String SHUFFLE = "M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3";
     static final String WARN = "M12 3l10 18H2zM12 10v5M12 18h.01";
 
     static Drawable line(String pathData, int color, float strokeWidth) {

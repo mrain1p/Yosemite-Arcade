@@ -251,6 +251,9 @@ final class Store {
 
     /** Skip the Arcade TV home screen and open RomM straight away on launch. */
     boolean startInRomm() { return p.getBoolean("startInRomm", true); }
+    /** What opens when Arcade TV starts: 0 its own library, 1 RomM, 2 the settings home screen. */
+    int startScreen() { return p.getInt("startScreen", 0); }
+    void setStartScreen(int i) { p.edit().putInt("startScreen", i).apply(); }
     void setStartInRomm(boolean on) { p.edit().putBoolean("startInRomm", on).apply(); }
 
     /** Debug mode: computer inspection of the TV's WebView + presses/page changes in the log. */

@@ -74,10 +74,10 @@ public class SettingsActivity extends TvActivity {
                         Toast.makeText(this, "Signed out", Toast.LENGTH_SHORT).show();
                     })
                     .setNegativeButton("Cancel", null).show()));
-            col.addView(Ui.toggle(this, "Open RomM straight away when Arcade TV starts", store.startInRomm(),
-                    store::setStartInRomm));
-            col.addView(Ui.text(this, "Skips the Arcade TV home screen on launch. You can always come back by holding Back in RomM "
-                    + "(or Select on a controller) and choosing Arcade TV home.", 14, Ui.MUTED));
+            col.addView(Ui.choice(this, "When Arcade TV starts", new String[]{"Arcade TV library", "RomM", "This settings screen"},
+                    store.startScreen(), store::setStartScreen));
+            col.addView(Ui.text(this, "The library is Arcade TV's own home: your consoles, collections and games. From RomM you "
+                    + "always come back by holding Back (or Select on a controller).", 14, Ui.MUTED));
         }
 
         // ---- display

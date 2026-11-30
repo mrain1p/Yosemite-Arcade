@@ -374,7 +374,7 @@ final class StreamScreens {
             LayoutParams mpl = new LayoutParams(LayoutParams.WRAP_CONTENT, px(60));
             mpl.rightMargin = px(28);
             head.addView(mp, mpl);
-            head.addView(text(a, k, "B or Back: back to the game page", 20, MUTED, false));
+            head.addView(text(a, k, "B or Back: go back", 20, MUTED, false));
             addView(head);
 
             LinearLayout main = new LinearLayout(a);

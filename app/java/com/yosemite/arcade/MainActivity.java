@@ -77,6 +77,10 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     private static final Pattern GAME_STREAM_PATH = Pattern.compile("^/rom/(\\d+)/stream/?$");
     /** StreamActivity hands a game back to RomM's web player (it couldn't play it natively). */
     static final String EXTRA_WEB_STREAM = "webStream";
+    /** A RomM page to open (a route such as /rom/12 or /search), asked for by Arcade TV's library. */
+    static final String EXTRA_ROUTE = "route";
+    private String pendingRoute;
+    private String libraryPage; // the RomM page the library opened: Back there returns to the library
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final List<JavaScriptReplyProxy> frames = new ArrayList<>();
@@ -162,12 +166,16 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         tvJsTemplate = readAsset("tv.js");
         ((InputManager) getSystemService(Context.INPUT_SERVICE)).registerInputDeviceListener(deviceListener, main);
         if (store.active() == null) { goHome(); finish(); return; } // setup lives on the Arcade TV home screen
+        pendingRoute = getIntent().getStringExtra(EXTRA_ROUTE);
+        if (pendingRoute != null) libraryPage = pendingRoute.replaceAll("/(ejs|stream)/?$", "").replaceAll("/+$", "");
         connect();
     }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        String route = intent.getStringExtra(EXTRA_ROUTE);
+        if (route != null) { openRoute(route); return; }
         int rom = intent.getIntExtra(EXTRA_WEB_STREAM, -1);
         if (rom > 0 && web == null && parkedUrl != null) { // page unloaded for the stream: open the stream page directly
             webStreamRom = rom;
@@ -262,8 +270,31 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     }
 
     /** Back to the Arcade TV home screen; RomM stays alive here so coming back is instant. */
+    /** Arcade TV's library (its home). */
     private void goHome() {
+        startActivity(new Intent(this, LibraryActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+    }
+
+    /** Arcade TV's settings home screen. */
+    private void goSettings() {
         startActivity(new Intent(this, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+    }
+
+    /** Opens a RomM page asked for by the library (router push when RomM is up, else a load). */
+    private void openRoute(String route) {
+        libraryPage = route.replaceAll("/(ejs|stream)/?$", "").replaceAll("/+$", "");
+        if (web == null && parkedUrl != null) { // unloaded for a native stream: rebuild straight onto the page
+            String url = Romm.origin(parkedUrl) + route;
+            parkedUrl = null;
+            parkedState = null;
+            rebuildWith(null, url);
+            return;
+        }
+        if (web == null || base == null || connecting) { pendingRoute = route; return; }
+        if (currentUrl.isEmpty()) { web.loadUrl(Romm.origin(base) + route); return; }
+        String r = org.json.JSONObject.quote(route);
+        web.evaluateJavascript("(function(){try{document.querySelector('#app').__vue_app__.config.globalProperties.$router.push("
+                + r + ");}catch(e){location.href=" + r + ";}})()", null);
     }
 
     // ---- connecting: home address when it answers, else away ----------------------
@@ -304,7 +335,8 @@ public class MainActivity extends Activity implements PadBridge.Listener {
                 destroyWebView();
                 buildWebView();
                 hideStatus();
-                web.loadUrl(base);
+                web.loadUrl(pendingRoute != null ? Romm.origin(base) + pendingRoute : base);
+                pendingRoute = null;
                 maybeCheckForUpdates();
             });
         }, "arcade-connect").start();
@@ -916,7 +948,8 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     private void openQuickMenu() {
         if (web == null) return;
         Overlays.Panel p = newPanel("Arcade TV", "B or Back closes", Gravity.START);
-        p.button("⌂  Arcade TV home  (settings)", () -> { closePanel(); goHome(); });
+        p.button("⌂  Arcade TV library", () -> { closePanel(); goHome(); });
+        p.button("Arcade TV settings", () -> { closePanel(); goSettings(); });
         p.button("Quick settings  ›", this::openQuickSettings);
         p.button("Players", () -> { closePanel(); startActivity(new Intent(this, PlayersActivity.class)); });
         p.show();
@@ -932,7 +965,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         p.toggle("Performance mode", store.perf(), on -> { store.setPerf(on); pendingRebuild = true; });
         p.toggle("Stream stats", store.stats(), on -> { store.setStats(on); applyStats(); });
         p.note("Layout and performance apply when this closes" + (isGameUrl(currentUrl) ? " and the game ends." : "."));
-        p.button("All settings  (Arcade TV home)", () -> { closePanel(); goHome(); });
+        p.button("All settings", () -> { closePanel(); goSettings(); });
         p.show();
     }
 
@@ -1468,6 +1501,12 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     private void stepBack() {
         if (web == null) return;
         String path = Uri.parse(currentUrl).getPath();
+        // a page the library opened (or its game page after an in-browser game): Back goes back to the library
+        if (libraryPage != null && path != null && path.replaceAll("/+$", "").equals(libraryPage)) {
+            libraryPage = null;
+            goHome();
+            return;
+        }
         if (path == null) path = "/";
         if (isSignedOutPage(path)) { confirmLeaveRomm(); return; }
         android.webkit.WebBackForwardList list = web.copyBackForwardList();

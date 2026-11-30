@@ -78,8 +78,10 @@ public class HomeActivity extends TvActivity {
         store = new Store(this);
         if (store.active() == null) {
             startActivityForResult(new Intent(this, ServersActivity.class), REQ_SETUP);
-        } else if (store.startInRomm() && b == null && Intent.ACTION_MAIN.equals(getIntent().getAction())) {
-            openRomm(); // launched from the TV's home screen: straight into RomM (this screen stays as settings)
+        } else if (b == null && Intent.ACTION_MAIN.equals(getIntent().getAction())) {
+            // launched from the TV's home screen: straight into the library or RomM (this screen stays as settings)
+            if (store.startScreen() == 0) startActivity(new Intent(this, LibraryActivity.class));
+            else if (store.startScreen() == 1) openRomm();
         }
     }
 
@@ -567,6 +569,7 @@ public class HomeActivity extends TvActivity {
 
     @Override
     public void onBackPressed() {
+        if (!isTaskRoot()) { finish(); return; } // opened from the library: back to it
         Ui.dialog(this, "Exit Arcade TV?")
                 .setMessage("You'll stay signed in to RomM.")
                 .setPositiveButton("Exit", (d, w) -> finishAffinity())

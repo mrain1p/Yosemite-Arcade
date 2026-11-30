@@ -60,7 +60,7 @@ final class HomeData {
      * Not served by its API. Left out: PSP and DOS, whose cores need multi-threading (https + a
      * proxy header), which a TV usually doesn't have.
      */
-    private static final Set<String> EJS = new HashSet<>(Arrays.asList(
+    static final Set<String> EJS = new HashSet<>(Arrays.asList(
             "3do", "acpc", "amiga", "amiga-cd32", "arcade", "neogeoaes", "neogeomvs", "atari2600", "atari-2600-plus",
             "atari5200", "atari7800", "c-plus-4", "c64", "cpet", "commodore-64c", "c128", "commmodore-128",
             "colecovision", "doom", "jaguar", "lynx", "atari-lynx-mkii", "neo-geo-pocket", "neo-geo-pocket-color",
