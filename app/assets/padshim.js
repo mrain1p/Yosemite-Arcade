@@ -203,15 +203,50 @@
     } catch (e) { }
   }
 
+  /* ---- stream player: a picture bitrate for a TV --------------------------------------
+     The player's default is 8 Mbps constant bitrate; at 1080p60 fast motion breaks into
+     blocks on a big screen. On a home network 16 Mbps costs the TV nothing more to decode
+     (hardware), and the server's congestion control still lowers it when the link can't
+     carry it. Set only while the bitrate isn't the user's own choice in the player's
+     settings (ours carries a marker; a value without it was picked by hand). */
+  if (/\/streaming\/stream\//.test(location.pathname)) {
+    try {
+      var brLs = window.localStorage, brPre = null;
+      for (var bi = 0; bi < brLs.length; bi++) {
+        var bk = brLs.key(bi);
+        if (/_streaming_stream__encoder$/.test(bk)) { brPre = bk.slice(0, -'_encoder'.length); break; }
+      }
+      if (!brPre) brPre = (location.origin + location.pathname).replace(/[^a-zA-Z0-9.]/g, '_');
+      var brKey = brPre + '_video_bitrate', brMine = brLs.getItem('arcade_video_bitrate');
+      var brCur = brLs.getItem(brKey);
+      if (brCur === null || brCur === brMine) {
+        brLs.setItem(brKey, '16000');
+        brLs.setItem(brKey + '_explicit_choice', 'true');
+        brLs.setItem('arcade_video_bitrate', '16000');
+      }
+    } catch (e) { }
+  }
+
   /* ---- stream player: a sound buffer as deep as the TV's audio blocks ----------------
      The player buffers only ~50 ms of sound (aim 2 packets, drop the oldest past ~70 ms),
      made for computers that play audio in small blocks. Many TVs pull audio in big blocks
      (a Google TV Streamer: 8192 samples = 170 ms, AudioContext.baseLatency). Between pulls
      the buffer overflowed and dropped sound; at each pull it ran dry: the sound phased in
-     and out. Where blocks are large, size the player's buffer to them. Only in the stream
-     player's frame; on TVs with small blocks the player's own sizes stay. */
+     and out. Where blocks are large, size the player's buffer to them: deep enough for one
+     block, no deeper (every extra ms is sound behind the picture). The page also throws
+     packets away while the buffer reads 80 ms or more; it is told the depth above two
+     blocks (what the queue may hold here), so its limit means what it means on a computer. Only in the stream player's
+     frame; on TVs with small blocks the player's own sizes stay. */
   if (/\/streaming\/stream\//.test(location.pathname) && window.AudioWorklet && window.AudioContext) {
-    var blockMs = 0;
+    var blockMs = 0, bufferMs = 0;
+    try {
+      Object.defineProperty(window, 'currentAudioBufferDuration', {
+        configurable: true,
+        // the queue legitimately holds up to two blocks (target + one block of swing)
+        get: function () { return blockMs > 40 ? Math.max(0, bufferMs - 2 * blockMs) : bufferMs; },
+        set: function (v) { bufferMs = v; }
+      });
+    } catch (e) { }
     try {
       var NativeAC = window.AudioContext;
       var AC = function (opts) {
@@ -222,6 +257,20 @@
       AC.prototype = NativeAC.prototype;
       Object.setPrototypeOf(AC, NativeAC);
       window.AudioContext = AC;
+      var NativeAWN = window.AudioWorkletNode;
+      var AWN = function (ctx, name, opts) {
+        var node = new NativeAWN(ctx, name, opts);
+        try {
+          window.__arcadeAudioCtx = ctx;
+          node.port.addEventListener('message', function (e) {
+            if (e.data && e.data.type === 'audioBufferSize') window.__arcadeAudio = e.data;
+          });
+        } catch (e) { }
+        return node;
+      };
+      AWN.prototype = NativeAWN.prototype;
+      Object.setPrototypeOf(AWN, NativeAWN);
+      window.AudioWorkletNode = AWN;
     } catch (e) { }
     var addModule = AudioWorklet.prototype.addModule;
     AudioWorklet.prototype.addModule = function (url, opts) {
@@ -230,10 +279,20 @@
       return fetch(url).then(function (r) { return r.text(); }).then(function (src) {
         if (src.indexOf('this.TARGET_MAX = 1 + packets(50);') < 0) return addModule.apply(self, args);
         var b = Math.round(blockMs);
+        // Output starts once one block plus 10 ms is queued (deepened by late deliveries up
+        // to 40 ms more): that sets the delay. The queue then swings by a whole block at
+        // every pull, plus the network's unevenness, so the drop-oldest ceiling sits a block
+        // above the target; it only catches real pile-ups, it adds no steady delay.
         src = src.replace('this.TARGET_MIN = 2;', 'this.TARGET_MIN = Math.max(2, packets(' + (b + 10) + '));')
-          .replace('this.TARGET_MAX = 1 + packets(50);', 'this.TARGET_MAX = 1 + packets(' + (2 * b + 30) + ');')
+          .replace('this.TARGET_MAX = 1 + packets(50);', 'this.TARGET_MAX = 1 + packets(' + (b + 40) + ');')
           .replace('this.MAX_BUFFER_PACKETS = this.TARGET_MAX + packets(20);',
-            'this.MAX_BUFFER_PACKETS = this.TARGET_MAX + packets(' + (b + 50) + ');');
+            'this.MAX_BUFFER_PACKETS = this.TARGET_MAX + packets(' + b + ');')
+          // counters for the debug tools: samples in, samples out, current target
+          .replace('this.audioBufferQueue.push(pcmData);',
+            'this.audioBufferQueue.push(pcmData); this.arcIn = (this.arcIn || 0) + pcmData.length / this.channels;')
+          .replace('const samplesPerBuffer = output[0].length;',
+            'const samplesPerBuffer = output[0].length; this.arcOut = (this.arcOut || 0) + samplesPerBuffer;')
+          .replace('level: level', 'level: level, arcIn: this.arcIn, arcOut: this.arcOut, arcTarget: this.target, arcRate: sampleRate');
         var u = URL.createObjectURL(new Blob([src], { type: 'application/javascript' }));
         return addModule.call(self, u, opts);
       }).catch(function () { return addModule.apply(self, args); });

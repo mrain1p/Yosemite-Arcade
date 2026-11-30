@@ -123,11 +123,40 @@ Write-Host '[4/6] d8'
     --output "$build\dex" "$build\app-classes.jar" @runtimeLibs
 if ($LASTEXITCODE) { throw 'd8 failed' }
 
+Write-Host '[4b] native sound library (NDK)'
+# app\jni\arcadeaudio.c: AAudio low-latency output for streams. Built for API 26 (AAudio's first
+# release); on older Android the app can't load it and uses Java's AudioTrack instead. No NDK: skipped
+# with a warning, and the app works the same way without it.
+$ndk = Get-ChildItem "$sdk\ndk" -Directory -ErrorAction SilentlyContinue | Sort-Object { VersionOf $_.Name } -Descending |
+       Select-Object -First 1 -ExpandProperty FullName
+$nativeLibs = @()
+if ($ndk) {
+    $cc = "$ndk\toolchains\llvm\prebuilt\windows-x86_64\bin"
+    $abis = [ordered]@{ 'armeabi-v7a' = 'armv7a-linux-androideabi26'; 'arm64-v8a' = 'aarch64-linux-android26';
+                        'x86' = 'i686-linux-android26'; 'x86_64' = 'x86_64-linux-android26' }
+    foreach ($abi in $abis.Keys) {
+        $dir = "$build\native\lib\$abi"; New-Item -ItemType Directory -Force $dir | Out-Null
+        & "$cc\$($abis[$abi])-clang.cmd" -shared -fPIC -O2 -Wall -Werror -std=c11 `
+            '-Wl,-z,max-page-size=16384' -o "$dir\libarcadeaudio.so" "$app\jni\arcadeaudio.c" -laaudio -llog
+        if ($LASTEXITCODE) { throw "native build failed ($abi)" }
+        $nativeLibs += "lib/$abi/libarcadeaudio.so"
+    }
+    Write-Host "  NDK $(Split-Path $ndk -Leaf): $($abis.Keys -join ', ')"
+} else {
+    Write-Warning 'No Android NDK found (sdkmanager "ndk;30.0.16248370"): streams will use Java audio (higher delay).'
+}
+
 Write-Host '[5/6] package + zipalign'
 Push-Location "$build\dex"
 & $jar uf "$build\unsigned.apk" (Get-ChildItem -Filter 'classes*.dex' | ForEach-Object Name)
 Pop-Location
 if ($LASTEXITCODE) { throw 'adding dex failed' }
+if ($nativeLibs) {
+    Push-Location "$build\native"
+    & $jar uf "$build\unsigned.apk" @nativeLibs
+    Pop-Location
+    if ($LASTEXITCODE) { throw 'adding native libraries failed' }
+}
 & $zipalign -f -p 4 "$build\unsigned.apk" "$build\aligned.apk"
 if ($LASTEXITCODE) { throw 'zipalign failed' }
 

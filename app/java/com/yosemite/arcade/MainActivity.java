@@ -74,6 +74,9 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     private static final long UPDATE_CHECK_EVERY_MS = 24L * 60 * 60 * 1000;
     private static final Pattern STREAM_PATH = Pattern.compile("^/(rom/\\d+/stream|stream/|streaming/).*");
     private static final Pattern PLAYER_PATH = Pattern.compile("^/rom/(\\d+)/(ejs|jsdos)/?$");
+    private static final Pattern GAME_STREAM_PATH = Pattern.compile("^/rom/(\\d+)/stream/?$");
+    /** StreamActivity hands a game back to RomM's web player (it couldn't play it natively). */
+    static final String EXTRA_WEB_STREAM = "webStream";
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final List<JavaScriptReplyProxy> frames = new ArrayList<>();
@@ -106,6 +109,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     private PhoneLogin phoneLogin;
     private View loginPanel;
     private final Runnable endBackgroundStream = this::endStream;
+    private int webStreamRom = -1;      // this game streams in RomM's web player this time (native fallback)
 
     // TV menus, players, stats, extras
     private Overlays.Panel panel;
@@ -159,6 +163,17 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         ((InputManager) getSystemService(Context.INPUT_SERVICE)).registerInputDeviceListener(deviceListener, main);
         if (store.active() == null) { goHome(); finish(); return; } // setup lives on the Arcade TV home screen
         connect();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        int rom = intent.getIntExtra(EXTRA_WEB_STREAM, -1);
+        if (rom > 0 && web != null) {
+            webStreamRom = rom;
+            web.evaluateJavascript("(function(){var r=document.querySelector('#app').__vue_app__.config.globalProperties.$router;"
+                    + "r.push('/rom/" + rom + "/stream');})()", null);
+        }
     }
 
     @Override
@@ -513,7 +528,9 @@ public class MainActivity extends Activity implements PadBridge.Listener {
             public boolean onConsoleMessage(android.webkit.ConsoleMessage m) {
                 String msg = m.message();
                 // RomM logs a 401 on every signed-out page load: expected, not a problem
-                boolean expected = msg != null && msg.contains("status code 401");
+                boolean expected = msg != null && (msg.contains("status code 401")
+                        // RomM's page animation, cancelled because the native player is in front: harmless
+                        || msg.contains("Transition was aborted because of invalid state"));
                 if (m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR && !expected) {
                     String src = m.sourceId() == null ? "" : m.sourceId().replaceFirst("^https?://[^/]+", "");
                     DebugLog.add(MainActivity.this, DebugLog.ERROR, msg + (src.isEmpty() ? "" : "   [" + src + ":" + m.lineNumber() + "]"));
@@ -1485,6 +1502,35 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         return isStreamUrl(url) || isPlayerUrl(url);
     }
 
+    /**
+     * A stream in Arcade TV's own player. RomM's stream page hasn't claimed anything yet (it waits
+     * for its "Stream on ..." button), so the page goes back to the game and StreamActivity runs the
+     * session through RomM's API. At home the player reaches the https name straight on the NAS.
+     */
+    private int nativeRom = -1;
+    private long nativeAt;
+
+    private void startNativeStream(int rom) {
+        // the WebView reports one page change more than once (history update + load events): start once
+        long now = android.os.SystemClock.uptimeMillis();
+        boolean again = rom == nativeRom && now - nativeAt < 5000;
+        nativeRom = rom;
+        nativeAt = now;
+        if (web != null) web.evaluateJavascript("(function(){var r=document.querySelector('#app').__vue_app__"
+                + ".config.globalProperties.$router;r.replace('/rom/" + rom + "');})()", null);
+        if (again) return;
+        String apiOrigin = Romm.origin(currentUrl);
+        String away = server.remote == null ? null : Romm.origin(server.remote);
+        String home = server.local == null ? null : Romm.origin(server.local);
+        String streamOrigin = away != null && away.startsWith("https://") ? away : apiOrigin;
+        String direct = null;
+        if (home != null && home.equals(apiOrigin) && streamOrigin.startsWith("https://") && !streamOrigin.equals(home)) {
+            direct = Uri.parse(home).getHost();
+        }
+        DebugLog.add(this, DebugLog.EVENT, "Stream in Arcade TV's player: game " + rom + (direct != null ? " (home route)" : ""));
+        startActivity(StreamActivity.intent(this, rom, apiOrigin, streamOrigin, direct));
+    }
+
     /** Ask RomM's stream page to save and release the session, then go home. */
     private void endStream() {
         if (web == null || !isStreamUrl(currentUrl)) return;
@@ -1513,6 +1559,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         if (inStream != wasStream) {
             applyStats();
             updateWifiLock(inStream);
+            if (!inStream) webStreamRom = -1;
         }
         if (isPlayerUrl(previous) && !inGame) { // an in-browser game ended
             recycleDue = true;
@@ -1528,6 +1575,11 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         boolean ours = u.getHost() != null && (sameHost(u, server.local) || sameHost(u, server.remote));
         String path = u.getPath() == null ? "/" : u.getPath();
         String prevPath = previous.isEmpty() ? null : Uri.parse(previous).getPath();
+        java.util.regex.Matcher gs = GAME_STREAM_PATH.matcher(path);
+        if (ours && store.nativeStreams() && gs.matches() && Integer.parseInt(gs.group(1)) != webStreamRom) {
+            startNativeStream(Integer.parseInt(gs.group(1)));
+            return;
+        }
         if (ours && prevPath != null && isSignedOutPage(prevPath) && !isSignedOutPage(path)) {
             // just signed in: the sign-in page must not stay in the history (Back, or a controller's
             // B, stepped back into it and looked like being signed out); share the sign-in with the

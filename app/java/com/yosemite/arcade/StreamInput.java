@@ -1,0 +1,120 @@
+package com.yosemite.arcade;
+
+import android.util.Base64;
+import android.view.KeyEvent;
+
+import java.nio.charset.StandardCharsets;
+
+/**
+ * Controllers → the stream, without the web page: Selkies gamepad messages sent the moment a button
+ * or stick changes (js,c connect, js,b button, js,a axis, js,h keep-alive, js,d disconnect).
+ * Player slot N (1-4) is the stream's gamepad index N-1, so players keep their places.
+ *
+ * Without a controller in player 1's place, the TV remote's D-pad and OK act as player 1's D-pad and A
+ * (enough for menus and many games).
+ */
+final class StreamInput implements PadBridge.Direct {
+    private static final int BUTTONS = 17, AXES = 4;
+
+    private final SelkiesSocket socket;
+    private final boolean[] announced = new boolean[PadBridge.SLOTS];
+    private final float[][] sentB = new float[PadBridge.SLOTS][BUTTONS];
+    private final float[][] sentA = new float[PadBridge.SLOTS][AXES];
+    private final float[] remote = new float[BUTTONS];
+    private final long[] remoteDownAt = new long[BUTTONS];
+    private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+    private static final long MIN_PRESS_MS = 80; // shorter than a game frame and the game never sees it
+    private boolean remoteAnnounced;
+    volatile long messages, lastSendNanos;
+
+    StreamInput(SelkiesSocket socket) { this.socket = socket; }
+
+    @Override
+    public void onPadsChanged(PadBridge p) {
+        for (int s = 0; s < PadBridge.SLOTS; s++) {
+            boolean here = p.present(s);
+            if (!here) {
+                if (announced[s]) { send("js,d," + s); announced[s] = false; }
+                continue;
+            }
+            if (!announced[s]) {
+                if (s == 0 && remoteAnnounced) { send("js,d,0"); remoteAnnounced = false; }
+                announce(s, p.name(s));
+                java.util.Arrays.fill(sentB[s], 0f);
+                java.util.Arrays.fill(sentA[s], 0f);
+            }
+            for (int i = 0; i < BUTTONS; i++) {
+                float v = p.button(s, i);
+                if (v != sentB[s][i]) { sentB[s][i] = v; send("js,b," + s + "," + i + "," + num(v)); }
+            }
+            for (int i = 0; i < AXES; i++) {
+                float v = p.axis(s, i);
+                if (v != sentA[s][i]) { sentA[s][i] = v; send("js,a," + s + "," + i + "," + num(v)); }
+            }
+        }
+    }
+
+    /** Remote D-pad / OK as player 1, when no controller is player 1. Returns true when used. */
+    boolean onRemoteKey(KeyEvent e, PadBridge pads) {
+        if (pads.present(0)) return false;
+        int i;
+        switch (e.getKeyCode()) {
+            case KeyEvent.KEYCODE_DPAD_UP: i = 12; break;
+            case KeyEvent.KEYCODE_DPAD_DOWN: i = 13; break;
+            case KeyEvent.KEYCODE_DPAD_LEFT: i = 14; break;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: i = 15; break;
+            case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: i = 0; break;
+            default: return false;
+        }
+        if (e.getRepeatCount() > 0) return true;
+        float v = e.getAction() == KeyEvent.ACTION_DOWN ? 1f : 0f;
+        if (!remoteAnnounced) { announce(0, "TV remote"); announced[0] = false; remoteAnnounced = true; }
+        if (remote[i] == v) return true;
+        remote[i] = v;
+        final int b = i;
+        long now = android.os.SystemClock.uptimeMillis();
+        if (v > 0) { remoteDownAt[b] = now; send("js,b,0," + b + ",1"); }
+        else {
+            long wait = MIN_PRESS_MS - (now - remoteDownAt[b]);
+            if (wait <= 0) send("js,b,0," + b + ",0");
+            else main.postDelayed(() -> { if (remote[b] == 0f) send("js,b,0," + b + ",0"); }, wait);
+        }
+        return true;
+    }
+
+    /** Every couple of seconds: tells the server the pads are still there. */
+    void keepAlive() {
+        for (int s = 0; s < PadBridge.SLOTS; s++) if (announced[s]) send("js,h," + s);
+        if (remoteAnnounced) send("js,h,0");
+    }
+
+    /** Server asks for rumble: "rumble,<pad>,<strong>,<weak>,<ms>". */
+    static void rumble(String msg, PadBridge pads) {
+        String[] f = msg.split(",");
+        if (f.length < 5) return;
+        try {
+            pads.rumble(Integer.parseInt(f[1].trim()), Math.round(Float.parseFloat(f[4])),
+                    Float.parseFloat(f[2]), Float.parseFloat(f[3]), 1f);
+        } catch (Exception ignored) { }
+    }
+
+    private void announce(int s, String name) {
+        String id = Base64.encodeToString((name == null ? "Gamepad" : name).replaceAll("[^\\x00-\\xFF]", "?")
+                .getBytes(StandardCharsets.ISO_8859_1), Base64.NO_WRAP);
+        send("js,c," + s + "," + id + "," + AXES + "," + BUTTONS);
+        announced[s] = true;
+    }
+
+    private void send(String m) {
+        socket.sendText(m);
+        messages++;
+        lastSendNanos = System.nanoTime();
+    }
+
+    private static String num(float v) {
+        if (v == 0f) return "0";
+        if (v == 1f) return "1";
+        if (v == -1f) return "-1";
+        return String.format(java.util.Locale.ROOT, "%.4f", v);
+    }
+}

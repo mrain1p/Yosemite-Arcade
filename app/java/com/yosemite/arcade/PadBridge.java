@@ -47,6 +47,14 @@ final class PadBridge {
         default void onPlayerLeft(int slot, String name) { }
     }
 
+    /**
+     * Native streams: told about every change straight away (sticks too, not once per frame), and
+     * reads the state with present/name/button/axis instead of the JSON snapshot.
+     */
+    interface Direct {
+        void onPadsChanged(PadBridge pads);
+    }
+
     /** Where a controller's slot comes from (persistent assignments). */
     interface Slots {
         /** Remembered slot for this controller, or -1. */
@@ -87,10 +95,19 @@ final class PadBridge {
     private boolean suspended; // an app menu is open: the pages get nothing
     private final Choreographer.FrameCallback frameSend = t -> { frameQueued = false; publishNow(); };
 
+    private Direct direct;
+
     PadBridge(Listener listener, Slots slots) {
         this.listener = listener;
         this.slots = slots;
     }
+
+    void setDirect(Direct d) { direct = d; }
+
+    boolean present(int slot) { return pads[slot] != null; }
+    String name(int slot) { return pads[slot] == null ? null : pads[slot].name; }
+    float button(int slot, int i) { return pads[slot] == null ? 0f : pads[slot].b[i]; }
+    float axis(int slot, int i) { return pads[slot] == null ? 0f : pads[slot].a[i]; }
 
     /** True when the event comes from a game controller (not the TV remote). */
     static boolean isFromController(InputDevice dev, int source) {
@@ -176,7 +193,7 @@ final class PadBridge {
         p.dpadHat[3] = hx > 0.5f;
         mergeDpad(p);
         if (suspended) return false; // the app's menu: Android turns sticks into focus moves
-        publishOnNextFrame();
+        if (direct != null) publishNow(); else publishOnNextFrame();
         return true;
     }
 
@@ -281,6 +298,7 @@ final class PadBridge {
             frameQueued = false;
         }
         if (suspended) return;
+        if (direct != null) { direct.onPadsChanged(this); return; }
         String json = snapshotJson();
         if (json.equals(lastSent)) return;
         lastSent = json;

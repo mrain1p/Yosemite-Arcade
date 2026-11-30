@@ -164,6 +164,14 @@ final class Store {
     boolean rumble() { return p.getBoolean("rumble", true); }
     void setRumble(boolean on) { p.edit().putBoolean("rumble", on).apply(); }
 
+    /** Streams play in Arcade TV's own player (StreamActivity); off = RomM's web player. */
+    boolean nativeStreams() { return p.getBoolean("nativeStreams", true); }
+    void setNativeStreams(boolean on) { p.edit().putBoolean("nativeStreams", on).apply(); }
+
+    /** Stream picture pacing: smooth (one frame per screen refresh) or lowest latency (newest frame at once). */
+    boolean smoothPacing() { return p.getBoolean("smoothPacing", true); }
+    void setSmoothPacing(boolean on) { p.edit().putBoolean("smoothPacing", on).apply(); }
+
     boolean stats() { return p.getBoolean("stats", false); }
     void setStats(boolean on) { p.edit().putBoolean("stats", on).apply(); }
 

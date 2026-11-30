@@ -138,6 +138,9 @@ public class SettingsActivity extends TvActivity {
                     Store.indexOf(Store.GRACE, store.graceMinutes(), 1), i -> store.setGraceMinutes(Store.GRACE[i])));
             col.addView(Ui.text(this, "If you leave the app mid-game, RomM saves and frees the server after this long. "
                     + "Come back sooner and you carry on playing.", 14, Ui.MUTED));
+            col.addView(Ui.toggle(this, "Arcade TV's own stream player", store.nativeStreams(), store::setNativeStreams));
+            col.addView(Ui.text(this, "Plays streams natively: less delay, sound in sync, smoother picture. Off: RomM's web "
+                    + "player. If the native player can't start a game, RomM's player takes over by itself.", 14, Ui.MUTED));
             col.addView(Ui.toggle(this, "Stream stats on screen", store.stats(), store::setStats));
             col.addView(Ui.text(this, "Frame rate, delay, data rate and dropped frames in the corner during a game.", 14, Ui.MUTED));
             col.addView(Ui.button(this, "Test connection", v -> startActivity(new Intent(this, ConnectionTestActivity.class))));

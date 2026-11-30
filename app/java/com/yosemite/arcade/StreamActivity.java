@@ -1,0 +1,674 @@
+package com.yosemite.arcade;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.hardware.input.InputManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.Looper;
+import android.util.Base64;
+import android.view.Gravity;
+import android.view.InputDevice;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import org.json.JSONObject;
+
+import java.nio.charset.StandardCharsets;
+
+/**
+ * Arcade TV's own stream player. RomM still runs the session (claim, heartbeat, save-and-exit) and
+ * the server streams with Selkies; everything on the TV is native:
+ *   SelkiesSocket (websocket) → VideoPipe (hardware low-latency decoder → SurfaceView)
+ *                             → AudioEngine (Opus → AAudio low-latency output)
+ *   PadBridge → StreamInput (controller messages sent the moment they change)
+ * If the native player can't start, RomM's web player takes over (fallbackToWeb).
+ */
+public class StreamActivity extends Activity implements PadBridge.Listener, SelkiesSocket.Listener,
+        VideoPipe.Listener {
+
+    static final String EXTRA_ROM = "rom", EXTRA_API = "api", EXTRA_STREAM = "streamOrigin",
+            EXTRA_DIRECT = "directHost", EXTRA_NAME = "name";
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private HandlerThread workThread;
+    private Handler work;             // RomM API calls, heartbeats
+    private Store store;
+    private PadBridge pads;
+    private StreamSession session;
+    private SelkiesSocket socket;
+    private VideoPipe video;
+    private AudioEngine audio;
+    private StreamInput input;
+
+    private FrameLayout root;
+    private SurfaceView surfaceView;
+    private LinearLayout statusBox;
+    private TextView statusTitle, statusText, statsView;
+    private Overlays.Panel panel;
+
+    private int romId;
+    private String apiOrigin, streamOrigin, directHost, gameName = "";
+    private volatile boolean playing, ending;
+    private boolean triedDirect, gotPicture;
+    private int reconnects;
+    private long openedAt, startedAt;
+    private volatile int lastVideoId = -1;
+    private volatile long lastVideoAt;
+    private long lastKeyRequest;
+    private android.net.wifi.WifiManager.WifiLock wifiLock;
+    private String token;
+    // stats bookkeeping
+    private long sFramesIn, sFramesShown, sBytes, sAt, sDecodeSum, sDecodeCount;
+    private final StringBuilder summary = new StringBuilder();
+    private int worstSoundMs = -1, soundSum, soundCount;
+
+    private final InputManager.InputDeviceListener deviceListener = new InputManager.InputDeviceListener() {
+        @Override public void onInputDeviceAdded(int id) { }
+        @Override public void onInputDeviceChanged(int id) { }
+        @Override public void onInputDeviceRemoved(int id) { pads.onDeviceRemoved(id); }
+    };
+
+    /** Starts the native player for a game. directHost: at home, the NAS address to reach the https name directly. */
+    static Intent intent(Context c, int romId, String apiOrigin, String streamOrigin, String directHost) {
+        return new Intent(c, StreamActivity.class).putExtra(EXTRA_ROM, romId).putExtra(EXTRA_API, apiOrigin)
+                .putExtra(EXTRA_STREAM, streamOrigin).putExtra(EXTRA_DIRECT, directHost);
+    }
+
+    // ---- lifecycle ------------------------------------------------------------------------------
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        store = new Store(this);
+        romId = getIntent().getIntExtra(EXTRA_ROM, 0);
+        apiOrigin = getIntent().getStringExtra(EXTRA_API);
+        streamOrigin = getIntent().getStringExtra(EXTRA_STREAM);
+        directHost = getIntent().getStringExtra(EXTRA_DIRECT);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (Build.VERSION.SDK_INT >= 30) getWindow().setPreferMinimalPostProcessing(true); // TV game mode (ALLM)
+        buildUi();
+        pads = new PadBridge(this, store.slots());
+        ((InputManager) getSystemService(Context.INPUT_SERVICE)).registerInputDeviceListener(deviceListener, main);
+        workThread = new HandlerThread("arcade-session");
+        workThread.start();
+        work = new Handler(workThread.getLooper());
+        video = new VideoPipe(this, store.smoothPacing());
+        audio = new AudioEngine();
+        session = new StreamSession(apiOrigin, romId);
+        startedAt = System.currentTimeMillis();
+        work.post(this::prepare);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        hideSystemUi();
+        Ui.applyDisplayMode(this);
+        updateWifiLock(true);
+        main.removeCallbacks(statsTick);
+        main.postDelayed(statsTick, 1000);
+    }
+
+    @Override
+    protected void onPause() {
+        pads.releaseAll();
+        updateWifiLock(false);
+        super.onPause();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        // Leaving the app mid-game (Home button): save and quit right away, like RomM's own page does.
+        if (!isFinishing() && !ending) { endSession(true, "Left the app"); finish(); }
+    }
+
+    @Override
+    protected void onDestroy() {
+        main.removeCallbacksAndMessages(null);
+        if (!ending) endSession(true, "Closed");
+        teardown();
+        ((InputManager) getSystemService(Context.INPUT_SERVICE)).unregisterInputDeviceListener(deviceListener);
+        workThread.quitSafely();
+        super.onDestroy();
+    }
+
+    private void teardown() {
+        pads.setDirect(null);
+        if (socket != null) socket.close();
+        video.stop();
+        audio.stop();
+        updateWifiLock(false);
+    }
+
+    // ---- screen ----------------------------------------------------------------------------------
+
+    private void buildUi() {
+        root = new FrameLayout(this);
+        root.setBackgroundColor(Color.BLACK);
+        root.setFocusable(true);
+        setContentView(root);
+        surfaceView = new SurfaceView(this);
+        root.addView(surfaceView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        surfaceView.getHolder().addCallback(new SurfaceHolder.Callback() {
+            @Override public void surfaceCreated(SurfaceHolder h) {
+                if (Build.VERSION.SDK_INT >= 30) {
+                    try { h.getSurface().setFrameRate(60f, android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE); } catch (Exception ignored) { }
+                }
+                video.setSurface(h.getSurface());
+            }
+            @Override public void surfaceChanged(SurfaceHolder h, int f, int w, int hh) { }
+            @Override public void surfaceDestroyed(SurfaceHolder h) { video.setSurface(null); }
+        });
+
+        statusBox = new LinearLayout(this);
+        statusBox.setOrientation(LinearLayout.VERTICAL);
+        statusBox.setGravity(Gravity.CENTER);
+        statusBox.setBackgroundColor(Ui.BG);
+        statusTitle = Ui.text(this, "", 34, Ui.TEXT);
+        statusTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        statusTitle.setGravity(Gravity.CENTER);
+        statusText = Ui.text(this, "Getting the game ready…", 20, Ui.MUTED);
+        statusText.setGravity(Gravity.CENTER);
+        statusText.setPadding(0, Ui.dp(this, 14), 0, 0);
+        TextView hint = Ui.text(this, "Back, or hold Select on a controller: game menu", 15, Ui.MUTED);
+        hint.setGravity(Gravity.CENTER);
+        hint.setPadding(0, Ui.dp(this, 40), 0, 0);
+        statusBox.addView(statusTitle);
+        statusBox.addView(statusText);
+        statusBox.addView(hint);
+        root.addView(statusBox, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        statsView = Ui.text(this, "", 13, Color.WHITE);
+        statsView.setTypeface(Typeface.MONOSPACE);
+        statsView.setBackgroundColor(0x99000000);
+        statsView.setPadding(Ui.dp(this, 10), Ui.dp(this, 6), Ui.dp(this, 10), Ui.dp(this, 6));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
+        lp.setMargins(Ui.dp(this, 16), Ui.dp(this, 16), 0, 0);
+        root.addView(statsView, lp);
+        statsView.setVisibility(store.stats() ? View.VISIBLE : View.GONE);
+        root.requestFocus();
+        if (Build.VERSION.SDK_INT >= 30) {
+            root.requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_JOYSTICK | InputDevice.SOURCE_CLASS_BUTTON);
+        }
+    }
+
+    private void status(final String text) {
+        main.post(() -> { if (statusText != null) statusText.setText(text); });
+    }
+
+    // ---- 1. session: resume choice, claim, wait for the room ------------------------------------
+
+    private void prepare() {
+        JSONObject rom = session.rom();
+        if (rom == null) { main.post(() -> fail("Couldn't reach your RomM server.", true)); return; }
+        gameName = str(rom, "name");
+        if (gameName.isEmpty()) gameName = str(rom, "fs_name_no_ext");
+        if (gameName.isEmpty()) gameName = "Game";
+        main.post(() -> statusTitle.setText(gameName));
+        int[] states = session.resumableStates();
+        if (states.length == 0) { claim(null, null); return; }
+        JSONObject st = session.state(states[0]);
+        final String when = st == null ? "" : ago(st.optString("updated_at", st.optString("created_at", "")));
+        final int stateId = states[0];
+        main.post(() -> {
+            if (isFinishing()) return;
+            android.app.AlertDialog d = Ui.dialog(this, gameName)
+                    .setMessage(when.isEmpty() ? "Continue from your last save state?" : "Your last save state is from " + when + ".")
+                    .setPositiveButton("Continue", (x, w) -> work.post(() -> claim(stateId, null)))
+                    .setNegativeButton("Start fresh", (x, w) -> work.post(() -> claim(null, null)))
+                    .setOnCancelListener(x -> finish())
+                    .show();
+            d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).requestFocus();
+        });
+    }
+
+    private void claim(final Integer stateId, String cardImport) {
+        status("Asking the server for a game container…");
+        StreamSession.Reply r = session.claim(stateId, cardImport);
+        if (r.code == 409) {
+            main.post(() -> fail("The server is already streaming to someone else. Try again when they're done.", false));
+            return;
+        }
+        if (r.code == 428) { // GameCube: RomM keeps a memory card for you
+            main.post(() -> Ui.dialog(this, "Memory card")
+                    .setMessage("RomM has a memory card with your saves for this system. Use it in this game?")
+                    .setPositiveButton("Use my memory card", (x, w) -> work.post(() -> claim(stateId, "adopt")))
+                    .setNegativeButton("Start with an empty card", (x, w) -> work.post(() -> claim(stateId, "discard")))
+                    .setOnCancelListener(x -> finish())
+                    .show());
+            return;
+        }
+        if (r.code == 401 || r.code == 403) { main.post(() -> fail("Sign in to RomM first (open RomM from the home screen).", true)); return; }
+        if (!r.ok()) { main.post(() -> fail("The server couldn't start the game (" + r.code + " " + shortBody(r.body) + ").", true)); return; }
+        DebugLog.add(this, DebugLog.EVENT, "Native stream: claimed " + session.platform + " (" + session.label + ") for " + gameName);
+        long until = System.currentTimeMillis() + 120_000;
+        while (!ending && System.currentTimeMillis() < until) {
+            JSONObject s = session.status();
+            if (s != null) {
+                String host = str(s, "host"); // JSON null while the room is still starting
+                String t = StreamSession.token(host);
+                if (t != null && "active".equals(str(s, "status"))) { token = t; break; }
+                if (s.has("termination") && !s.isNull("termination")) {
+                    main.post(() -> fail("The server stopped the game before it started.", true));
+                    return;
+                }
+                String phase = str(s, "extraction_phase");
+                status(phase.isEmpty() ? "Starting " + session.label + "…" : "Preparing the game (" + phase + ")…");
+            }
+            try { Thread.sleep(500); } catch (InterruptedException e) { return; }
+        }
+        if (token == null) { main.post(() -> fail("The game didn't start in time.", true)); return; }
+        work.postDelayed(heartbeat, 15_000);
+        status("Connecting…");
+        main.post(this::connect);
+    }
+
+    private final Runnable heartbeat = new Runnable() {
+        @Override public void run() {
+            if (ending) return;
+            JSONObject s = session.heartbeat();
+            if (s != null && !"active".equals(s.optString("status", "active"))) {
+                main.post(() -> fail("The stream session ended on the server.", false));
+                return;
+            }
+            work.postDelayed(this, 15_000);
+        }
+    };
+
+    // ---- 2. connection ---------------------------------------------------------------------------
+
+    private void connect() {
+        if (ending) return;
+        Uri u = Uri.parse(streamOrigin);
+        boolean tls = "https".equals(u.getScheme());
+        int port = u.getPort() > 0 ? u.getPort() : (tls ? 443 : 80);
+        String host = u.getHost();
+        // At home: straight to the NAS for the https name (no router detour), once; then the normal way.
+        String tcpHost = (tls && directHost != null && !triedDirect) ? directHost : host;
+        if (tcpHost.equals(directHost)) triedDirect = true;
+        String b64 = Base64.encodeToString(token.getBytes(StandardCharsets.UTF_8), Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+        socket = new SelkiesSocket(this);
+        input = new StreamInput(socket);
+        openedAt = 0;
+        socket.connect(tcpHost, port, tls ? host : null, host + (u.getPort() > 0 ? ":" + u.getPort() : ""),
+                "/streaming/stream/api/websockets", new String[]{"selkies", "selkies.token." + b64}, streamOrigin);
+        if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Native stream: connecting via " + tcpHost);
+    }
+
+    @Override
+    public void onOpen(String protocol) {
+        openedAt = System.currentTimeMillis();
+        try {
+            JSONObject s = new JSONObject().put("encoder", "h264enc").put("framerate", 60)
+                    .put("video_bitrate", 16000).put("audio_bitrate", 128000).put("rate_control_mode", "cbr")
+                    .put("useCssScaling", false).put("displayScale", 1);
+            socket.sendText("SETTINGS," + s);
+        } catch (Exception ignored) { }
+        socket.sendText("r,1920x1080");
+        audio.start();
+        main.post(() -> {
+            pads.setDirect(input);
+            input.onPadsChanged(pads);
+            main.removeCallbacks(ackTick);
+            main.post(ackTick);
+            main.removeCallbacks(keepAlive);
+            main.postDelayed(keepAlive, 2000);
+            main.removeCallbacks(pictureWatchdog);
+            if (!gotPicture) main.postDelayed(pictureWatchdog, 10_000);
+        });
+    }
+
+    /** Frame acks: the server slows the picture down when they stop (backpressure). On the main thread: never behind a slow API call. */
+    private final Runnable ackTick = new Runnable() {
+        @Override public void run() {
+            if (ending || socket == null) return;
+            int id = lastVideoId;
+            if (id >= 0) socket.sendText("CLIENT_FRAME_ACK " + id + " " + Math.max(0, (System.nanoTime() - lastVideoAt) / 1_000_000));
+            main.postDelayed(this, 50);
+        }
+    };
+
+    private final Runnable keepAlive = new Runnable() {
+        @Override public void run() {
+            if (ending || input == null) return;
+            input.keepAlive();
+            main.postDelayed(this, 2000);
+        }
+    };
+
+    private final Runnable pictureWatchdog = () -> {
+        if (!gotPicture && !ending) {
+            DebugLog.add(this, DebugLog.ERROR, "Native stream: no picture 10 s after connecting (decoder "
+                    + video.decoderName() + ", frames in " + video.framesIn + ")");
+            fallbackToWeb("No picture from the native player");
+        }
+    };
+
+    @Override
+    public void onText(String t) {
+        if (t.startsWith("rumble,")) { if (store.rumble()) main.post(() -> StreamInput.rumble(t, pads)); return; }
+        if (t.startsWith("AUTH_SUCCESS") || t.startsWith("MODE ") || t.startsWith("{\"type\": \"stream_resolution\"")
+                || t.startsWith("{\"type\":\"stream_resolution\"")) {
+            if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Native stream: " + (t.length() > 120 ? t.substring(0, 120) : t));
+        }
+    }
+
+    @Override
+    public void onBinary(byte[] d, int len) {
+        if (len < 1) return;
+        int type = d[0] & 0xFF;
+        if (type == 0x04 && len > 12) {
+            lastVideoId = ((d[2] & 0xFF) << 8) | (d[3] & 0xFF);
+            lastVideoAt = System.nanoTime();
+            video.onFrame(d, len);
+        } else if (type == 0x01) {
+            audio.offer(d, len);
+        }
+    }
+
+    @Override
+    public void onClosed(String why) {
+        main.post(() -> {
+            if (ending) return;
+            pads.setDirect(null);
+            audio.stop();
+            audio = new AudioEngine();
+            DebugLog.add(this, DebugLog.NETWORK, "Native stream: connection lost (" + why + ")");
+            if (openedAt == 0 && triedDirect && reconnects == 0) { reconnects++; connect(); return; } // direct route refused: normal route
+            if (reconnects < 3) {
+                reconnects++;
+                status("Connection lost, reconnecting…");
+                statusBox.setVisibility(View.VISIBLE);
+                main.postDelayed(this::connect, 1000);
+            } else {
+                fallbackToWeb("Connection kept dropping");
+            }
+        });
+    }
+
+    // ---- VideoPipe.Listener ---------------------------------------------------------------------
+
+    @Override
+    public void needKeyframe(String why) {
+        long now = System.currentTimeMillis();
+        if (now - lastKeyRequest < 500 || socket == null) return;
+        lastKeyRequest = now;
+        socket.sendText("REQUEST_KEYFRAME");
+    }
+
+    @Override
+    public void onFirstFrame(int w, int h) {
+        main.post(() -> {
+            gotPicture = true;
+            playing = true;
+            statusBox.setVisibility(View.GONE);
+            reconnects = 0;
+            DebugLog.add(this, DebugLog.EVENT, "Native stream: picture " + w + "x" + h + " after "
+                    + (System.currentTimeMillis() - startedAt) / 1000 + " s · decoder " + video.decoderName() + " · sound " + audio.output);
+        });
+    }
+
+    // ---- 3. ending -------------------------------------------------------------------------------
+
+    /**
+     * save = save-and-exit (autosave slot; RomM waits for the emulator to confirm), else release
+     * without saving. The call finishes in the background, also after this screen is gone.
+     */
+    private void endSession(boolean save, String why) {
+        if (ending) return;
+        ending = true;
+        logSummary(why + (save ? ", saved" : ", not saved"));
+        teardown();
+        final StreamSession s = session;
+        if (s.platform == null) return; // never claimed
+        new Thread(() -> {
+            StreamSession.Reply r = save ? s.saveAndExit(true) : s.release();
+            if (save && !r.ok()) s.release();
+            if (!r.ok()) DebugLog.add(this, DebugLog.ERROR, "Native stream: " + (save ? "save and quit" : "release")
+                    + " failed (" + r.code + " " + shortBody(r.body) + ")");
+        }, "arcade-stream-end").start();
+    }
+
+    private void saveAndQuit() {
+        closePanel();
+        endSession(true, "Save and quit");
+        Overlays.notice(this, root, "Saving and quitting…");
+        finish();
+    }
+
+    private void quitWithoutSaving() {
+        closePanel();
+        endSession(false, "Quit without saving");
+        finish();
+    }
+
+    private void fail(String message, boolean offerWeb) {
+        if (isFinishing()) return;
+        statusText.setText(message);
+        Ui.dialog(this, gameName.isEmpty() ? "Stream" : gameName).setMessage(message)
+                .setPositiveButton("Back", (x, w) -> { endSession(false, "Error: " + message); finish(); })
+                .setNegativeButton(offerWeb ? "Use RomM's player" : null, offerWeb ? (x, w) -> fallbackToWeb(message) : null)
+                .setOnCancelListener(x -> { endSession(false, "Error: " + message); finish(); })
+                .show();
+        DebugLog.add(this, DebugLog.ERROR, "Native stream: " + message);
+    }
+
+    /** RomM's web player instead: free our claim so its page can claim the container. */
+    private void fallbackToWeb(String why) {
+        if (isFinishing()) return;
+        DebugLog.add(this, DebugLog.EVENT, "Native stream: using RomM's player (" + why + ")");
+        endSession(false, "Fallback: " + why);
+        startActivity(new Intent(this, MainActivity.class).putExtra(MainActivity.EXTRA_WEB_STREAM, romId)
+                .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+        finish();
+    }
+
+    // ---- menu -------------------------------------------------------------------------------------
+
+    private void openMenu() {
+        if (panel != null) { closePanel(); return; }
+        Overlays.Panel p = new Overlays.Panel(this, root, gameName.isEmpty() ? "Game menu" : gameName,
+                "B or Back resumes", Gravity.CENTER);
+        p.button("Resume", this::closePanel);
+        if (playing && session.liveStates) {
+            p.button("Save state", () -> stateAction(true));
+            p.button("Load state", () -> stateAction(false));
+        }
+        String[] vols = {"100%", "75%", "50%", "25%", "Muted"};
+        int v = audio.volume();
+        p.choice("Volume", vols, v >= 88 ? 0 : v >= 63 ? 1 : v >= 38 ? 2 : v > 0 ? 3 : 4,
+                i -> audio.setVolume(new int[]{100, 75, 50, 25, 0}[i]));
+        p.choice("Picture", new String[]{"Smooth", "Lowest delay"}, store.smoothPacing() ? 0 : 1, i -> {
+            store.setSmoothPacing(i == 0);
+            Overlays.notice(this, root, "Applies from the next game");
+        });
+        p.toggle("Stream stats", store.stats(), on -> { store.setStats(on); statsView.setVisibility(on ? View.VISIBLE : View.GONE); });
+        p.button("Use RomM's stream player", () -> { closePanel(); fallbackToWeb("Picked in the menu"); });
+        p.button("Save and quit", this::saveAndQuit);
+        p.button("Quit without saving", this::quitWithoutSaving);
+        p.onClose = () -> { panel = null; pads.setSuspended(false); root.requestFocus(); };
+        pads.setSuspended(true);
+        panel = p;
+        p.show();
+    }
+
+    private void stateAction(boolean save) {
+        closePanel();
+        Overlays.notice(this, root, save ? "Saving state…" : "Loading state…");
+        work.post(() -> {
+            StreamSession.Reply r = save ? session.saveState(1) : session.loadState(1);
+            main.post(() -> Overlays.notice(this, root, r.ok() ? (save ? "State saved" : "State loaded")
+                    : (save ? "The state couldn't be saved" : "The state couldn't be loaded") + " (" + r.code + ")"));
+        });
+    }
+
+    private void closePanel() {
+        if (panel != null) panel.close();
+    }
+
+    // ---- input ------------------------------------------------------------------------------------
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        boolean fromPad = PadBridge.isFromController(e.getDevice(), e.getSource());
+        if (panel != null) {
+            if (fromPad) { // A presses, B closes; D-pad and sticks move focus natively
+                int k = e.getKeyCode();
+                if (k == KeyEvent.KEYCODE_BUTTON_A || k == KeyEvent.KEYCODE_BUTTON_B) {
+                    if (e.getAction() == KeyEvent.ACTION_UP) {
+                        if (k == KeyEvent.KEYCODE_BUTTON_A) Ui.press(getCurrentFocus()); else closePanel();
+                    }
+                    return true;
+                }
+                if (pads.onKey(e)) return true; // chords (hold Select) still close the menu
+            }
+            if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+                if (e.getAction() == KeyEvent.ACTION_UP) closePanel();
+                return true;
+            }
+            return super.dispatchKeyEvent(e);
+        }
+        if (fromPad) { pads.setSuspended(false); if (pads.onKey(e)) return true; }
+        if (e.getKeyCode() == KeyEvent.KEYCODE_BACK || e.getKeyCode() == KeyEvent.KEYCODE_MENU) {
+            if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) openMenu();
+            return true;
+        }
+        if (!fromPad && input != null && playing && input.onRemoteKey(e, pads)) return true;
+        return super.dispatchKeyEvent(e);
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent e) {
+        if (panel == null && PadBridge.isFromController(e.getDevice(), e.getSource()) && pads.onMotion(e)) return true;
+        return super.dispatchGenericMotionEvent(e);
+    }
+
+    @Override public void onPadState(String json) { } // not used: StreamInput gets the changes directly
+
+    @Override
+    public void onChord(PadBridge.Chord chord) {
+        if (chord == PadBridge.Chord.SELECT_HOLD || chord == PadBridge.Chord.BOTH_STICKS || chord == PadBridge.Chord.SETTINGS) {
+            main.post(this::openMenu);
+        }
+    }
+
+    @Override
+    public void onPlayerJoined(int slot, String name, boolean rejoined) {
+        main.post(() -> Overlays.notice(this, root, "Player " + (slot + 1) + (rejoined ? " is back" : " joined") + "  ·  " + name));
+    }
+
+    @Override
+    public void onPlayerLeft(int slot, String name) {
+        main.post(() -> Overlays.notice(this, root, "Player " + (slot + 1) + " disconnected  ·  their spot is kept"));
+    }
+
+    // ---- stats ------------------------------------------------------------------------------------
+
+    private final Runnable statsTick = new Runnable() {
+        @Override public void run() {
+            if (ending) return;
+            long now = System.currentTimeMillis();
+            long in = video.framesIn, shown = video.framesShown, bytes = video.bytesIn;
+            long dSum = video.decodeUsSum, dCount = video.decodeCount;
+            double secs = sAt == 0 ? 1 : (now - sAt) / 1000.0;
+            int fpsIn = (int) Math.round((in - sFramesIn) / secs), fpsShown = (int) Math.round((shown - sFramesShown) / secs);
+            double mbps = (bytes - sBytes) * 8 / secs / 1e6;
+            double dec = dCount > sDecodeCount ? (dSum - sDecodeSum) / 1000.0 / (dCount - sDecodeCount) : 0;
+            sFramesIn = in; sFramesShown = shown; sBytes = bytes; sDecodeSum = dSum; sDecodeCount = dCount; sAt = now;
+            int sound = audio.tick();
+            if (sound >= 0 && playing) { soundSum += sound; soundCount++; worstSoundMs = Math.max(worstSoundMs, sound); }
+            if (statsView.getVisibility() == View.VISIBLE) {
+                statsView.setText(String.format(java.util.Locale.ROOT,
+                        "%d fps shown · %d in · %.1f Mbps · decode %.1f ms (max %d) · %s\n"
+                                + "dropped %d · late input bufs %d · keyframes %d\n"
+                                + "sound %s · queue %d ms (target %d) · underruns %d · xruns %d\n%s · %s",
+                        fpsShown, fpsIn, mbps, dec, video.decodeUsMax / 1000, video.pacing(), video.framesDropped, video.inputFull, video.keyframes,
+                        sound < 0 ? "?" : sound + " ms", audio.queueMs(), audio.targetMs(), audio.underruns(), audio.xruns(),
+                        video.decoderName(), audio.output));
+            }
+            main.postDelayed(this, 1000);
+        }
+    };
+
+    /** One line in the app's event log per session: how it went (for checking stability from logs). */
+    private void logSummary(String how) {
+        if (startedAt == 0 || summary.length() > 0) return;
+        long secs = (System.currentTimeMillis() - startedAt) / 1000;
+        summary.append("Native stream ended (").append(how).append(") after ").append(secs).append(" s: ")
+                .append(video.framesShown).append("/").append(video.framesIn).append(" frames shown, ")
+                .append(video.framesDropped).append(" dropped, ").append(video.keyframes).append(" keyframes, decode avg ")
+                .append(video.decodeCount == 0 ? 0 : video.decodeUsSum / video.decodeCount / 1000).append(" ms; sound ")
+                .append(soundCount == 0 ? "?" : (soundSum / soundCount) + " ms avg, " + worstSoundMs + " ms worst")
+                .append(", ").append(audio.underruns()).append(" underruns; ").append(audio.output)
+                .append("; decoder ").append(video.decoderName());
+        DebugLog.add(this, DebugLog.EVENT, summary.toString());
+    }
+
+    // ---- helpers ----------------------------------------------------------------------------------
+
+    @SuppressWarnings("deprecation")
+    private void updateWifiLock(boolean want) {
+        try {
+            if (want && wifiLock == null) {
+                android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+                if (wm == null) return;
+                int mode = Build.VERSION.SDK_INT >= 29 ? android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                        : android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF;
+                wifiLock = wm.createWifiLock(mode, "arcade-tv-native-stream");
+                wifiLock.setReferenceCounted(false);
+                wifiLock.acquire();
+            } else if (!want && wifiLock != null) {
+                wifiLock.release();
+                wifiLock = null;
+            }
+        } catch (Exception ignored) { }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void hideSystemUi() {
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+    }
+
+    /** A JSON string, "" when missing or null (org.json turns null into "null"). */
+    private static String str(JSONObject o, String key) {
+        return o == null || o.isNull(key) ? "" : o.optString(key, "");
+    }
+
+    private static String shortBody(String b) {
+        if (b == null) return "";
+        String s = b.replaceAll("\\s+", " ");
+        return s.length() > 120 ? s.substring(0, 120) + "…" : s;
+    }
+
+    /** "3 hours ago" from an ISO time. */
+    private static String ago(String iso) {
+        try {
+            java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.ROOT);
+            f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+            long t = f.parse(iso.substring(0, 19)).getTime();
+            return android.text.format.DateUtils.getRelativeTimeSpanString(t, System.currentTimeMillis(),
+                    android.text.format.DateUtils.MINUTE_IN_MILLIS).toString().toLowerCase(java.util.Locale.ROOT);
+        } catch (Exception e) {
+            return "";
+        }
+    }
+}

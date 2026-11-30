@@ -1,0 +1,242 @@
+package com.yosemite.arcade;
+
+import android.os.Process;
+import android.util.Base64;
+
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.DataInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.concurrent.LinkedBlockingQueue;
+
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.SSLSocketFactory;
+
+/**
+ * A small websocket client (RFC 6455) for the Selkies stream: one reading thread (high priority),
+ * one writing thread fed by a queue so senders (controller input, frame acks, the menu) never block
+ * on the network. No extra libraries.
+ *
+ * At home the TCP connection can go straight to the NAS (connectHost) while TLS still checks the
+ * certificate for the real name (tlsHost): no detour through the router.
+ */
+final class SelkiesSocket {
+
+    interface Listener {
+        void onOpen(String protocol);
+        void onText(String text);
+        /** Binary message; data is reused for the next message: copy what you keep. */
+        void onBinary(byte[] data, int len);
+        void onClosed(String why);
+    }
+
+    private final Listener listener;
+    private final LinkedBlockingQueue<Object> outbox = new LinkedBlockingQueue<>();
+    private final SecureRandom random = new SecureRandom();
+    private volatile Socket socket;
+    private volatile boolean closed;
+    private Thread reader, writer;
+    volatile long bytesIn;
+
+    SelkiesSocket(Listener listener) { this.listener = listener; }
+
+    /**
+     * Connects on a background thread. connectHost/port: where TCP goes; tlsHost: the name for TLS and
+     * the Host header (null for plain ws).
+     */
+    void connect(final String connectHost, final int port, final String tlsHost, final String hostHeader,
+                 final String path, final String[] protocols, final String origin) {
+        reader = new Thread(() -> {
+            Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY);
+            String why = "closed";
+            try {
+                Socket s = new Socket();
+                s.setTcpNoDelay(true);
+                s.setReceiveBufferSize(1 << 20);
+                s.connect(new InetSocketAddress(connectHost, port), 5000);
+                if (tlsHost != null) {
+                    SSLSocket ssl = (SSLSocket) ((SSLSocketFactory) SSLSocketFactory.getDefault())
+                            .createSocket(s, tlsHost, port, true);
+                    ssl.startHandshake();
+                    if (!HttpsURLConnection.getDefaultHostnameVerifier().verify(tlsHost, ssl.getSession())) {
+                        ssl.close();
+                        throw new IOException("certificate isn't for " + tlsHost);
+                    }
+                    s = ssl;
+                }
+                socket = s;
+                if (closed) { s.close(); return; }
+                InputStream in = new BufferedInputStream(s.getInputStream(), 1 << 16);
+                OutputStream out = new BufferedOutputStream(s.getOutputStream(), 1 << 14);
+                String protocol = handshake(in, out, hostHeader, path, protocols, origin);
+                startWriter(out);
+                listener.onOpen(protocol);
+                readLoop(new DataInputStream(in));
+            } catch (Exception e) {
+                why = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            } finally {
+                closeQuietly();
+                if (!closed) { closed = true; listener.onClosed(why); }
+            }
+        }, "arcade-stream-net");
+        reader.start();
+    }
+
+    void sendText(String text) {
+        if (!closed) outbox.offer(text);
+    }
+
+    void close() {
+        if (closed) return;
+        closed = true;
+        outbox.offer(new byte[]{(byte) 0x88, 0x02, 0x03, (byte) 0xE8}); // close 1000 (unmasked marker, rebuilt by writer)
+        new Thread(() -> {
+            try { Thread.sleep(150); } catch (InterruptedException ignored) { }
+            closeQuietly();
+        }).start();
+    }
+
+    // ---- internals -------------------------------------------------------------------------
+
+    private String handshake(InputStream in, OutputStream out, String host, String path, String[] protocols,
+                             String origin) throws Exception {
+        byte[] nonce = new byte[16];
+        random.nextBytes(nonce);
+        String key = Base64.encodeToString(nonce, Base64.NO_WRAP);
+        StringBuilder req = new StringBuilder();
+        req.append("GET ").append(path).append(" HTTP/1.1\r\n")
+                .append("Host: ").append(host).append("\r\n")
+                .append("Upgrade: websocket\r\nConnection: Upgrade\r\n")
+                .append("Sec-WebSocket-Key: ").append(key).append("\r\n")
+                .append("Sec-WebSocket-Version: 13\r\n")
+                .append("User-Agent: ArcadeTV/").append(BuildInfo.VERSION).append("\r\n");
+        if (origin != null) req.append("Origin: ").append(origin).append("\r\n");
+        if (protocols != null && protocols.length > 0) {
+            req.append("Sec-WebSocket-Protocol: ").append(android.text.TextUtils.join(", ", protocols)).append("\r\n");
+        }
+        req.append("\r\n");
+        out.write(req.toString().getBytes(StandardCharsets.US_ASCII));
+        out.flush();
+        String status = readLine(in);
+        if (status == null || !status.contains(" 101")) throw new IOException("server said: " + status);
+        String accept = null, protocol = "";
+        String line;
+        while ((line = readLine(in)) != null && !line.isEmpty()) {
+            int c = line.indexOf(':');
+            if (c < 0) continue;
+            String name = line.substring(0, c).trim().toLowerCase(java.util.Locale.ROOT), value = line.substring(c + 1).trim();
+            if (name.equals("sec-websocket-accept")) accept = value;
+            else if (name.equals("sec-websocket-protocol")) protocol = value;
+        }
+        byte[] sha = MessageDigest.getInstance("SHA-1")
+                .digest((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").getBytes(StandardCharsets.US_ASCII));
+        if (!Base64.encodeToString(sha, Base64.NO_WRAP).equals(accept)) throw new IOException("bad websocket answer");
+        return protocol;
+    }
+
+    private static String readLine(InputStream in) throws IOException {
+        StringBuilder sb = new StringBuilder();
+        int c;
+        while ((c = in.read()) >= 0) {
+            if (c == '\n') break;
+            if (c != '\r') sb.append((char) c);
+            if (sb.length() > 8192) throw new IOException("header too long");
+        }
+        return c < 0 && sb.length() == 0 ? null : sb.toString();
+    }
+
+    private void readLoop(DataInputStream in) throws IOException {
+        byte[] buf = new byte[1 << 17];
+        int msgLen = 0, msgOp = 0;
+        while (!closed) {
+            int b0 = in.readUnsignedByte(), b1 = in.readUnsignedByte();
+            boolean fin = (b0 & 0x80) != 0;
+            int op = b0 & 0x0F;
+            long len = b1 & 0x7F;
+            if (len == 126) len = in.readUnsignedShort();
+            else if (len == 127) len = in.readLong();
+            byte[] mask = null;
+            if ((b1 & 0x80) != 0) { mask = new byte[4]; in.readFully(mask); }
+            if (len > 16 << 20) throw new IOException("message too big");
+            if (op >= 8) { // control frame
+                byte[] p = new byte[(int) len];
+                in.readFully(p);
+                if (op == 8) throw new IOException("server closed the stream");
+                if (op == 9) { // ping -> pong
+                    byte[] f = new byte[p.length + 2];
+                    f[0] = (byte) 0x8A; f[1] = (byte) p.length;
+                    System.arraycopy(p, 0, f, 2, p.length);
+                    outbox.offer(f);
+                }
+                continue;
+            }
+            if (op != 0) { msgOp = op; msgLen = 0; }
+            int need = msgLen + (int) len;
+            if (need > buf.length) {
+                byte[] nb = new byte[Math.max(need, buf.length * 2)];
+                System.arraycopy(buf, 0, nb, 0, msgLen);
+                buf = nb;
+            }
+            in.readFully(buf, msgLen, (int) len);
+            if (mask != null) for (int i = 0; i < len; i++) buf[msgLen + i] ^= mask[i & 3];
+            msgLen = need;
+            bytesIn += len;
+            if (!fin) continue;
+            if (msgOp == 1) listener.onText(new String(buf, 0, msgLen, StandardCharsets.UTF_8));
+            else if (msgOp == 2) listener.onBinary(buf, msgLen);
+            msgLen = 0;
+        }
+    }
+
+    private void startWriter(final OutputStream out) {
+        writer = new Thread(() -> {
+            Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY);
+            byte[] maskKey = new byte[4];
+            try {
+                while (true) {
+                    Object m = outbox.take();
+                    if (m instanceof String) {
+                        writeFrame(out, 0x81, ((String) m).getBytes(StandardCharsets.UTF_8), maskKey);
+                    } else {
+                        byte[] f = (byte[]) m; // control frame prepared unmasked: opcode + payload
+                        byte[] payload = new byte[f[1] & 0x7F];
+                        System.arraycopy(f, 2, payload, 0, payload.length);
+                        writeFrame(out, f[0] & 0xFF, payload, maskKey);
+                        if ((f[0] & 0x0F) == 8) return;
+                    }
+                    if (outbox.isEmpty()) out.flush();
+                }
+            } catch (Exception ignored) {
+                // the reader notices the closed socket and reports it
+            }
+        }, "arcade-stream-send");
+        writer.start();
+    }
+
+    /** Client frames must be masked (RFC 6455 5.3). */
+    private void writeFrame(OutputStream out, int b0, byte[] payload, byte[] maskKey) throws IOException {
+        int len = payload.length;
+        out.write(b0);
+        if (len < 126) out.write(0x80 | len);
+        else if (len < 65536) { out.write(0x80 | 126); out.write(len >> 8); out.write(len); }
+        else { out.write(0x80 | 127); for (int i = 7; i >= 0; i--) out.write((int) ((long) len >> (8 * i))); }
+        random.nextBytes(maskKey);
+        out.write(maskKey);
+        for (int i = 0; i < len; i++) payload[i] ^= maskKey[i & 3];
+        out.write(payload);
+    }
+
+    private void closeQuietly() {
+        Socket s = socket;
+        if (s != null) try { s.close(); } catch (IOException ignored) { }
+        if (writer != null) writer.interrupt();
+    }
+}
