@@ -44,7 +44,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     static final String EXTRA_ROM = "rom", EXTRA_API = "api", EXTRA_STREAM = "streamOrigin",
             EXTRA_DIRECT = "directHost", EXTRA_NAME = "name",
-            EXTRA_STATE = "state"; // a save state picked on the game page: start from it, no picker
+            EXTRA_STATE = "state", // a save state picked on the game page: start from it, no picker
+            EXTRA_INVITE = "invite"; // a friend's player link (JoinActivity): join their game as a guest
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private HandlerThread workThread;
@@ -68,6 +69,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private JSONObject romJson;
     private String roomUserToken; // the stream server's token for us (session context), for invites and its menu
     private boolean emuMenuOpen;
+    private boolean inviteMode;   // a friend's game from an invite link: no RomM at all
+    private String inviteLink;
     private boolean joined;       // playing in someone else's session (RomM Join): no claim, no saving, Leave  // RetroArch's own menu is showing (we opened it): Back closes it
 
     private int romId;
@@ -123,12 +126,20 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         audio = new AudioEngine();
         session = new StreamSession(apiOrigin, romId);
         startedAt = System.currentTimeMillis();
-        work.post(this::prepare);
+        inviteLink = getIntent().getStringExtra(EXTRA_INVITE);
+        if (inviteLink != null) {
+            inviteMode = true;
+            launch.setSteps("Opening the invite", "Taking a seat in your friend's game", "Connecting picture and sound", "Starting");
+            work.post(this::prepareInvite);
+        } else {
+            work.post(this::prepare);
+        }
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        if (pads != null) pads.reloadOptions();
         hideSystemUi();
         Ui.applyDisplayMode(this);
         updateWifiLock(true);
@@ -390,6 +401,67 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         main.post(this::connect);
     }
 
+    /**
+     * A friend's game from their invite link: the stream server seats us (GET session/context?invite=) and that
+     * seat's token opens the stream. No sign-in to their RomM, nothing claimed or saved here.
+     */
+    private void prepareInvite() {
+        Uri u = Uri.parse(inviteLink);
+        streamOrigin = u.getScheme() + "://" + u.getHost() + (u.getPort() > 0 ? ":" + u.getPort() : "");
+        directHost = null;
+        String inv = u.getQueryParameter("invite");
+        step(0, null);
+        java.net.HttpURLConnection c = null;
+        int code = 0;
+        String body = null;
+        try {
+            c = (java.net.HttpURLConnection) new java.net.URL(streamOrigin + "/streaming/api/session/context?invite="
+                    + java.net.URLEncoder.encode(inv == null ? "" : inv, "UTF-8")).openConnection();
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(15000);
+            code = c.getResponseCode();
+            java.io.InputStream in = code < 400 ? c.getInputStream() : c.getErrorStream();
+            if (in != null) {
+                java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[4096];
+                int n;
+                while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
+                body = o.toString("UTF-8");
+            }
+        } catch (Exception e) {
+            code = 0;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+        JSONObject o = null;
+        try { if (code == 200 && body != null) o = new JSONObject(body); } catch (Exception ignored) { }
+        String t = o == null ? "" : str(o, "userToken");
+        if (t.isEmpty()) {
+            final String why = code == 0 ? "Arcade TV couldn't reach your friend's server. Check the link and this TV's internet."
+                    : code == 409 ? "Your friend's game isn't running any more. Ask them to start it and send a new link."
+                    : code == 401 ? "This invite link doesn't work any more. Ask your friend for a new one."
+                    : code == 429 ? "Your friend's game is full."
+                    : "Your friend's server said no (" + code + ").";
+            DebugLog.add(this, DebugLog.ERROR, "Join a friend's game: " + code + " from " + u.getHost());
+            main.post(() -> fail("Couldn't join", why, false));
+            return;
+        }
+        joined = true;
+        token = t;
+        roomUserToken = t;
+        gameName = str(o, "gameName");
+        session.emulator = str(o, "emulator");
+        final String host = str(o, "controllerName");
+        final boolean watching = "readonly".equals(str(o, "userPermission"));
+        DebugLog.add(this, DebugLog.EVENT, "Join a friend's game: seated in " + gameName + " (" + host + "'s game"
+                + (watching ? ", watching" : "") + ")");
+        main.post(() -> launch.setGame(gameName.isEmpty() ? "Your friend's game" : gameName, host + "'s game",
+                watching ? "Watching" : "Playing as a guest", null));
+        work.post(this::loadRoomContext);
+        step(2, null);
+        main.post(this::connect);
+    }
+
     /** Someone else's game (RomM Join): RomM gives us the room; we connect as another player. */
     private void joinGame(StreamScreens.Choice c) {
         step(0, null);
@@ -406,6 +478,35 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         DebugLog.add(this, DebugLog.EVENT, "Native stream: joined " + c.title);
         step(2, null);
         main.post(this::connect);
+    }
+
+    /** AUTH_SUCCESS / ROLE_UPDATE {role, slot}: which gamepad slots this connection may drive. */
+    private void seats(String json) {
+        try {
+            JSONObject o = new JSONObject(json);
+            int[] allowed;
+            if ("controller".equals(o.optString("role"))) allowed = null;
+            else {
+                Object sl = o.opt("slot");
+                java.util.List<Integer> l = new java.util.ArrayList<>();
+                if (sl instanceof Number) l.add(((Number) sl).intValue() - 1);
+                else if (sl instanceof org.json.JSONArray) for (int i = 0; i < ((org.json.JSONArray) sl).length(); i++) l.add(((org.json.JSONArray) sl).optInt(i) - 1);
+                allowed = new int[l.size()];
+                for (int i = 0; i < allowed.length; i++) allowed[i] = l.get(i);
+            }
+            final int[] a = allowed;
+            main.post(() -> {
+                StreamInput in = input;
+                if (in == null) return;
+                in.setAllowed(a);
+                in.onPadsChanged(pads);
+                if (a != null) {
+                    String which = a.length == 0 ? "watching (no player seat yet)" : "player " + (a[0] + 1);
+                    DebugLog.add(this, DebugLog.EVENT, "Native stream: our seat: " + which);
+                    if (inviteMode) Overlays.notice(this, root, a.length == 0 ? "You're watching. The host can give you a player seat." : "You're player " + (a[0] + 1));
+                }
+            });
+        } catch (Exception ignored) { }
     }
 
     /** "An administrator (admin) ended your streaming session. Reason: …" from RomM's termination. */
@@ -476,7 +577,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                     .put("video_fullcolor", false).put("video_10bit", false);
             socket.sendText("SETTINGS," + s);
         } catch (Exception ignored) { }
-        socket.sendText("r,1920x1080");
+        if (!joined) socket.sendText("r,1920x1080"); // a guest seat may not size the host's display
         audio.start();
         step(3, null);
         main.post(() -> {
@@ -496,7 +597,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         @Override public void run() {
             if (ending || socket == null) return;
             int id = lastVideoId;
-            if (id >= 0) socket.sendText("CLIENT_FRAME_ACK " + id + " " + Math.max(0, (System.nanoTime() - lastVideoAt) / 1_000_000));
+            if (id >= 0 && !joined) socket.sendText("CLIENT_FRAME_ACK " + id + " " + Math.max(0, (System.nanoTime() - lastVideoAt) / 1_000_000));
             main.postDelayed(this, 50);
         }
     };
@@ -520,7 +621,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     @Override
     public void onText(String t) {
         if (t.startsWith("rumble,")) {
-            if (store.rumble()) main.post(() -> StreamInput.rumble(t, pads));
+            String rt = t;
+            StreamInput in0 = input;
+            if (in0 != null) {   // the stream's gamepad index -> our pad (a guest seat may be player 2-4)
+                String[] f = t.split(",");
+                try { int local = in0.localFor(Integer.parseInt(f[1].trim())); if (local < 0) return; f[1] = String.valueOf(local); rt = android.text.TextUtils.join(",", f); } catch (Exception ignored) { }
+            }
+            final String rumbleMsg = rt;
+            if (store.rumble()) main.post(() -> StreamInput.rumble(rumbleMsg, pads));
             if (hub != null) {
                 String[] f = t.split(",");
                 try { hub.rumble(Integer.parseInt(f[1].trim()), Math.round(Float.parseFloat(f[4]))); } catch (Exception ignored) { }
@@ -528,6 +636,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             return;
         }
         if (t.contains("\"server_settings\"") && t.startsWith("{")) { noteServerSettings(t); return; }
+        if (t.startsWith("AUTH_SUCCESS,") || t.startsWith("ROLE_UPDATE,")) seats(t.substring(t.indexOf(',') + 1));
         if (t.startsWith("AUTH_SUCCESS") || t.startsWith("MODE ") || t.startsWith("{\"type\": \"stream_resolution\"")
                 || t.startsWith("{\"type\":\"stream_resolution\"")) {
             if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Native stream: " + (t.length() > 120 ? t.substring(0, 120) : t));
@@ -606,7 +715,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     @Override
     public void lostFrame(int id) {
-        if (socket != null) socket.sendText("LOST_FRAME " + id);
+        if (socket != null && !joined) socket.sendText("LOST_FRAME " + id); // host-only, like frame acks
     }
 
     @Override
@@ -697,6 +806,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     /** RomM's web player instead: free our claim so its page can claim the container. */
     private void fallbackToWeb(String why) {
         if (isFinishing()) return;
+        if (inviteMode) { fail("No picture", "The picture from your friend's game didn't arrive.", false); return; }
         DebugLog.add(this, DebugLog.EVENT, "Native stream: using RomM's player (" + why + ")");
         endSession(false, "Fallback: " + why);
         startActivity(new Intent(this, MainActivity.class).putExtra(MainActivity.EXTRA_WEB_STREAM, romId)
@@ -728,7 +838,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                     () -> Overlays.notice(this, root, "This emulator changes discs from its own menu"));
         }
         boolean retroarch = "retroarch".equalsIgnoreCase(session.emulator);
-        if (retroarch && roomUserToken != null) {
+        if (retroarch && roomUserToken != null && !inviteMode) {
             m.tile(emuMenuOpen ? "Close emulator menu" : "Emulator menu", emuMenuOpen ? "Back to the game" : "RetroArch's own settings",
                     "M4 6h16M4 12h16M4 18h16", this::emulatorMenu);
         }
@@ -762,7 +872,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             fr.setText("Frame rate: " + (auto ? "Auto" : "60"));
         });
         m.pill("Reconnect", () -> { closeMenu(); reconnectNow(); });
-        m.pill("Use RomM's player", () -> { closeMenu(); fallbackToWeb("Picked in the menu"); });
+        if (!inviteMode) m.pill("Use RomM's player", () -> { closeMenu(); fallbackToWeb("Picked in the menu"); });
         String p1 = pads.present(0) ? pads.name(0) : "TV remote";
         m.status((session.label == null || session.label.isEmpty() ? "" : session.label + " · ") + "Player 1: " + p1);
         if (joined) m.leaveButton(() -> { closeMenu(); endSession(false, "Left the session"); finish(); });
@@ -860,7 +970,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     /** Phones on the TV's Wi-Fi: controllers as players 2-4, chat; started once the game runs. */
     private void startPhoneHub() {
-        if (hub != null || joined) return;
+        if (hub != null || (joined && !inviteMode)) return; // phones play on a friend's game too, on our seats
         hub = new PhoneHub(this, new PhoneHub.Host() {
             @Override public String gameName() { return gameName; }
             @Override public String consoleSlug() { return romJson == null ? "" : romJson.optString("platform_slug"); }
@@ -1100,6 +1210,16 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                         Overlays.notice(StreamActivity.this, root, from + ":  " + text);
                         rememberChat(from, text);
                         if (hub != null) hub.broadcastChat(from, text);
+                    }
+                    @Override public boolean isHost() { return !joined; }
+                    @Override public java.util.Set<Integer> localSlots() {
+                        java.util.Set<Integer> out = new java.util.HashSet<>();
+                        for (int s = 0; s < PadBridge.SLOTS; s++) {
+                            StreamInput in = input;
+                            if (pads.present(s) || (in != null && in.isExternal(s))) out.add(s + 1);
+                        }
+                        out.add(1); // player 1 is always the host's (controller or the TV remote)
+                        return out;
                     }
                 });
                 room.start();

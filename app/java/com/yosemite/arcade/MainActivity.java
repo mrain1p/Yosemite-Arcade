@@ -195,6 +195,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     @Override
     protected void onResume() {
         super.onResume();
+        if (pads != null) pads.reloadOptions();
         main.removeCallbacks(parkPage);
         if (web == null && parkedUrl != null) unparkPage();
         hideSystemUi();

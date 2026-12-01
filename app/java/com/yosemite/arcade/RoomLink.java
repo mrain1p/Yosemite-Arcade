@@ -23,6 +23,10 @@ final class RoomLink implements SelkiesSocket.Listener {
         void onPeople(String text);
         /** A chat message. On the main thread. */
         void onChat(String from, String text);
+        /** Host only: the 1-based player slots this TV's own controllers and phones use right now (any thread). */
+        default java.util.Set<Integer> localSlots() { return new java.util.HashSet<>(); }
+        /** Host only: true when this TV hosts the game (it may hand guests a player slot). */
+        default boolean isHost() { return false; }
     }
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -35,6 +39,7 @@ final class RoomLink implements SelkiesSocket.Listener {
     private String myId;
     private final Map<String, String> online = new HashMap<>(); // publicId -> name, people seen online
     private final Map<String, String> roles = new HashMap<>();  // publicId -> "player" / "watching"
+    private final java.util.Set<String> seated = new java.util.HashSet<>(); // guests we already gave a slot
 
     /** People in the room besides this TV: "name · player" / "name · watching". */
     synchronized java.util.List<String> people() {
@@ -109,6 +114,35 @@ final class RoomLink implements SelkiesSocket.Listener {
         }
     }
 
+    /**
+     * The host hands each guest player (an invite's participant seat, online, no slot yet) the next free player
+     * slot, as the stream server's own page does when the host drags a gamepad onto them. Slots this TV's
+     * controllers and phones use, and other guests' slots, are skipped. A guest with no free slot just watches.
+     */
+    private void seatGuests(JSONArray viewers) {
+        java.util.Set<Integer> taken = new java.util.HashSet<>(events.localSlots());
+        for (int i = 0; i < viewers.length(); i++) {
+            JSONObject v = viewers.optJSONObject(i);
+            if (v != null && !"controller".equals(v.optString("permission")) && !v.isNull("slot")) taken.add(v.optInt("slot"));
+        }
+        for (int i = 0; i < viewers.length(); i++) {
+            JSONObject v = viewers.optJSONObject(i);
+            if (v == null || !v.optBoolean("online") || !"participant".equals(v.optString("permission")) || !v.isNull("slot")) continue;
+            String id = v.optString("publicId");
+            if (id.isEmpty() || seated.contains(id)) continue;
+            int slot = 0;
+            for (int s = 1; s <= PadBridge.SLOTS && slot == 0; s++) if (!taken.contains(s)) slot = s;
+            if (slot == 0) continue;
+            taken.add(slot);
+            seated.add(id);
+            try {
+                socket.sendText(new JSONObject().put("action", "assign_slot").put("viewer_public_id", id).put("slot", slot).toString());
+                String line = v.optString("username", "A guest") + " is player " + slot;
+                main.post(() -> events.onPeople(line));
+            } catch (Exception ignored) { }
+        }
+    }
+
     private synchronized void people(JSONArray viewers) {
         if (viewers == null) return;
         Map<String, String> now = new HashMap<>();
@@ -134,6 +168,7 @@ final class RoomLink implements SelkiesSocket.Listener {
                 main.post(() -> events.onPeople(line));
             }
         }
+        if (events.isHost()) seatGuests(viewers);
         online.clear();
         online.putAll(now);
         roles.clear();

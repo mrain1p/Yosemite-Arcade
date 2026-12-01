@@ -62,6 +62,8 @@ final class PadBridge {
         /** True if some other controller is remembered in this slot. */
         boolean reservedForOther(int slot, String descriptor);
         void remember(String descriptor, int slot, String name);
+        /** Store.OPT_* bits for this controller. */
+        int options(String descriptor);
     }
 
     static final int SLOTS = 4;
@@ -75,6 +77,7 @@ final class PadBridge {
         int deviceId;
         String descriptor;
         String name;
+        int opts; // Store.OPT_*: swap A/B and X/Y, invert left / right Y
         final float[] b = new float[BUTTONS];
         final float[] a = new float[4];
         final boolean[] dpadKeys = new boolean[4];
@@ -103,6 +106,12 @@ final class PadBridge {
     }
 
     void setDirect(Direct d) { direct = d; }
+
+    /** Re-reads each controller's options (after the Players screen changed them). */
+    void reloadOptions() {
+        if (slots == null) return;
+        for (Pad p : pads) if (p != null) p.opts = slots.options(p.descriptor);
+    }
 
     boolean present(int slot) { return pads[slot] != null; }
     String name(int slot) { return pads[slot] == null ? null : pads[slot].name; }
@@ -150,6 +159,7 @@ final class PadBridge {
         if (idx < 0) return false;
         Pad p = padFor(e.getDevice());
         if (p == null) return false;
+        if ((p.opts & Store.OPT_SWAP_FACE) != 0 && idx <= 3) idx ^= 1; // Nintendo-style labels: A<->B, X<->Y
         int act = e.getAction();
         if (act != KeyEvent.ACTION_DOWN && act != KeyEvent.ACTION_UP) return !suspended;
         boolean down = act == KeyEvent.ACTION_DOWN;
@@ -181,6 +191,8 @@ final class PadBridge {
         p.a[1] = axis(e, dev, MotionEvent.AXIS_Y);
         p.a[2] = axis(e, dev, MotionEvent.AXIS_Z);
         p.a[3] = axis(e, dev, MotionEvent.AXIS_RZ);
+        if ((p.opts & Store.OPT_INVERT_LEFT_Y) != 0) p.a[1] = -p.a[1];
+        if ((p.opts & Store.OPT_INVERT_RIGHT_Y) != 0) p.a[3] = -p.a[3];
         float lt = Math.max(axis(e, dev, MotionEvent.AXIS_LTRIGGER), axis(e, dev, MotionEvent.AXIS_BRAKE));
         float rt = Math.max(axis(e, dev, MotionEvent.AXIS_RTRIGGER), axis(e, dev, MotionEvent.AXIS_GAS));
         if (lt > 0 || hasAxis(dev, MotionEvent.AXIS_LTRIGGER) || hasAxis(dev, MotionEvent.AXIS_BRAKE)) p.b[6] = lt;
@@ -339,6 +351,7 @@ final class PadBridge {
         p.name = name;
         pads[slot] = p;
         if (slots != null) slots.remember(desc, slot, name);
+        if (slots != null) p.opts = slots.options(desc);
         listener.onPlayerJoined(slot, name, rejoined);
         return p;
     }
