@@ -26,7 +26,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * links (they work from anywhere). Everything sits behind a random secret in the path.
  *
  * Phone -> TV (text): "hello,<name>" (wants a controller) | "b,<index>,<value>" | "a,<index>,<value>" |
- * "chat,<text>" | "ping".  TV -> phone: "slot,<1-4>" | "full" | "chat,<from>,<text>" | "rumble,<ms>" | "bye".
+ * "chat,<text>" | "k,<key>,<0|1>" | "m,<dx>,<dy>" | "mb,<mask>" | "ping".  Pad faces are served from assets/pads.  TV -> phone: "slot,<1-4>" | "full" | "chat,<from>,<text>" | "rumble,<ms>" | "bye".
  */
 final class PhoneHub {
 
@@ -41,6 +41,11 @@ final class PhoneHub {
         void releaseSlot(int slot, String name);
         void input(int slot, boolean button, int index, float value);
         void chat(String from, String text);
+        /** A keyboard key from a phone pad's keypad or key row (key:<name> in the pad's touch map). */
+        void key(String name, boolean down);
+        /** Relative pointer movement and the held mouse buttons (X11 mask: 1 left, 2 middle, 4 right). */
+        void mouse(int dx, int dy);
+        void mouseButtons(int mask);
     }
 
     private static final int MAX_CLIENTS = 12;
@@ -173,6 +178,12 @@ final class PhoneHub {
             respond(out, 200, "text/html; charset=utf-8", asset("phone.html"));
             return;
         }
+        if (rest.startsWith("pads/") && rest.substring(5).matches("[A-Za-z0-9]+\\.(html|json)")) {
+            byte[] body;
+            try { body = asset("pad_" + rest.substring(5)); /* pads/N64.html -> assets/pad_N64.html */ } catch (Exception missing) { respond(out, 404, "text/plain", "Not found".getBytes(StandardCharsets.UTF_8)); return; }
+            respond(out, 200, rest.endsWith(".html") ? "text/html; charset=utf-8" : "application/json", body);
+            return;
+        }
         if (rest.equals("info")) {
             JSONObject o = new JSONObject();
             o.put("game", host.gameName());
@@ -280,6 +291,17 @@ final class PhoneHub {
                 if (name.length() > 24) name = name.substring(0, 24);
                 if (slot < 0) slot = host.claimSlot(name);
                 send(slot < 0 ? "full" : "slot," + (slot + 1));
+            } else if (m.startsWith("k,")) {
+                if (slot < 0) return;
+                int c = m.lastIndexOf(',');
+                if (c > 2) host.key(m.substring(2, c), m.endsWith(",1"));
+            } else if (m.startsWith("m,")) {
+                if (slot < 0) return;
+                String[] f = m.split(",");
+                try { host.mouse(Integer.parseInt(f[1]), Integer.parseInt(f[2])); } catch (Exception ignored) { }
+            } else if (m.startsWith("mb,")) {
+                if (slot < 0) return;
+                try { host.mouseButtons(Integer.parseInt(m.substring(3))); } catch (Exception ignored) { }
             } else if (m.startsWith("chat,")) {
                 String text = m.substring(5).trim();
                 if (text.length() > 300) text = text.substring(0, 300);

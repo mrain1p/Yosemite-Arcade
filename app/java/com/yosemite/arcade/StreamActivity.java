@@ -895,6 +895,18 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 StreamInput in = input;
                 if (in != null) in.externalInput(slot, button, index, value);
             }
+            @Override public void key(String name, boolean down) {
+                StreamInput in = input;
+                if (in != null) in.key(name, down);
+            }
+            @Override public void mouse(int dx, int dy) {
+                StreamInput in = input;
+                if (in != null) in.mouse(dx, dy);
+            }
+            @Override public void mouseButtons(int mask) {
+                StreamInput in = input;
+                if (in != null) in.mouseButtons(mask);
+            }
             @Override public void chat(String from, String text) {
                 main.post(() -> {
                     Overlays.notice(StreamActivity.this, root, from + ":  " + text);

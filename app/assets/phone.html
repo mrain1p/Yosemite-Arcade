@@ -35,19 +35,20 @@
   .pill { height: 40px; padding: 0 16px; border-radius: 20px; background: var(--key); font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; text-decoration: none; color: var(--text); }
   .back { margin-top: 22px; }
   /* ---- pad ---- */
-  #pad { position: fixed; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; overflow: hidden; }
-  #bar { position: absolute; left: 0; right: 0; top: 0; height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 14px; background: #140A22; font-size: 14px; z-index: 5; }
-  #bar .slot { width: 28px; height: 28px; border-radius: 14px; background: var(--eyebrow); color: #140A22; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; }
+  #pad { position: fixed; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; overflow: hidden; background: #1E1A27; }
+  #stage { position: absolute; left: 0; top: 0; width: 844px; height: 390px; transform-origin: 0 0; overflow: hidden; pointer-events: none; font-family: "Space Grotesk", Inter, system-ui, sans-serif; }
+  #stage button { pointer-events: none; transition: transform .05s, filter .05s; }
+  #stage [data-c].on { transform: translateY(3px) !important; filter: brightness(.82); }
+  #stage svg[data-kid].on { filter: brightness(.82) drop-shadow(0 2px 3px rgba(0,0,0,.35)) !important; }
+  #stage [data-cap], #stage svg[data-dpad] { transition: transform .03s; }
+  #bar { position: absolute; left: 0; right: 0; top: 0; height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 14px; background: rgba(20,10,34,.94); font-size: 14px; z-index: 5; box-shadow: 0 1px 0 rgba(255,255,255,.06), 0 4px 12px rgba(0,0,0,.35); }
+  #bar .slot { width: 28px; height: 28px; border-radius: 14px; background: var(--eyebrow); color: #140A22; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; flex: none; }
+  #bar #who { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
   #bar .sp { margin-left: auto; }
-  #bar button { height: 30px; padding: 0 12px; border-radius: 15px; background: var(--chip); font-size: 13px; }
-  .ctl { position: absolute; display: flex; align-items: center; justify-content: center; font-weight: 800; color: #F4EEFF; background: var(--chip); border-radius: 50%; touch-action: none; }
-  .ctl.down { filter: brightness(1.6); transform: scale(.94); }
-  .rect { border-radius: 12px; }
-  .stick { border-radius: 50%; background: #1E1032; border: 2px solid #4A3868; }
-  .stick .knob { position: absolute; width: 44%; height: 44%; border-radius: 50%; background: #4A3868; left: 28%; top: 28%; pointer-events: none; }
-  .dpad { background: transparent; }
-  .dpad i { position: absolute; background: var(--chip); border-radius: 10px; pointer-events: none; }
-  .dpad i.on { background: #5B4480; }
+  #bar button { height: 30px; padding: 0 12px; border-radius: 15px; background: #2A1846; font-size: 13px; font-weight: 600; flex: none; }
+  #menu { position: absolute; right: 12px; top: 54px; width: min(340px, 70vw); background: rgba(20,10,34,.97); border-radius: 16px; padding: 10px; display: none; flex-direction: column; gap: 8px; z-index: 7; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+  #menu.on { display: flex; }
+  #menu button { min-height: 46px; border-radius: 12px; background: #2A1846; text-align: left; padding: 0 14px; font-size: 14px; font-weight: 600; }
   #portrait { display: none; position: absolute; inset: 44px 0 0 0; align-items: center; justify-content: center; text-align: center; padding: 30px; color: var(--muted); font-size: 16px; background: var(--bg); z-index: 4; }
   @media (orientation: portrait) { #pad.on #portrait { display: flex; } }
   #chatbox { position: absolute; right: 10px; top: 52px; width: min(360px, 60vw); max-height: 70vh; background: rgba(20,10,34,.96); border-radius: 16px; padding: 12px; display: none; flex-direction: column; gap: 8px; z-index: 6; }
@@ -86,10 +87,12 @@
     <span class="slot" id="slotLabel">P?</span>
     <span id="who"></span>
     <span class="sp"></span>
+    <button id="gear">⚙ <span id="padName"></span></button>
     <button id="chatBtn">💬 <span id="unread"></span></button>
     <button id="leave">Leave</button>
   </div>
-  <div id="controls"></div>
+  <div id="stage"></div>
+  <div id="menu"><button id="mLook"></button><button id="mVib"></button><button id="mClose">Close</button></div>
   <div id="portrait">Turn your phone sideways to use the controller.</div>
   <div id="chatbox">
     <div id="msgs"></div>
@@ -184,82 +187,215 @@
   $('chatBtn').onclick = function () { $('chatbox').classList.toggle('on'); unread = 0; $('unread').textContent = ''; };
   $('chatForm').onsubmit = function (e) { e.preventDefault(); var t = $('chatIn').value.trim(); if (!t) return; send('chat,' + t); addMsg('You', t); $('chatIn').value = ''; };
 
-  // ---- controller layouts (standard gamepad indices: 0 south, 1 east, 2 west, 3 north, 4 LB, 5 RB,
-  //      6 LT, 7 RT, 8 select, 9 start, 12-15 d-pad; axes 0/1 left stick, 2/3 right stick) ----
-  var C = { a: '#3D7BFF', b: '#3DDC97', y: '#FFD34E', r: '#FF6B81', g: '#4A3868' };
-  function L(name) {
-    var top = [['L', 4, 3, 12, 14, 9], ['R', 5, 83, 12, 14, 9]];
-    var face = {
-      n64: { dpad: [3, 62, 15], stick: [30, 48, 20, 0], btns: [['A', 0, 84, 62, 11, C.a], ['B', 2, 72, 74, 9, C.b], ['C▲', 'a3-', 78, 26, 7, C.y], ['C▼', 'a3+', 78, 46, 7, C.y], ['C◀', 'a2-', 71, 36, 7, C.y], ['C▶', 'a2+', 85, 36, 7, C.y], ['START', 9, 46, 58, 10, C.g, 1]], rects: top.concat([['Z', 6, 46, 12, 9, 9]]) },
-      ngc: { dpad: [3, 63, 14], stick: [27, 40, 18, 0], cstick: [66, 70, 14], btns: [['A', 0, 84, 50, 12, C.b], ['B', 1, 74, 64, 8, C.r], ['X', 2, 92, 34, 8, C.g], ['Y', 3, 80, 30, 8, C.g], ['START', 9, 46, 58, 10, C.g, 1]], rects: [['L', 6, 3, 12, 14, 9], ['R', 7, 83, 12, 14, 9], ['Z', 5, 66, 12, 12, 9]] },
-      psx: { dpad: [6, 46, 26], stick: [26, 74, 16, 0], btns: [['△', 3, 82, 30, 9, '#3DDC97'], ['○', 1, 90, 48, 9, '#FF6B81'], ['✕', 0, 82, 66, 9, '#7FB2FF'], ['□', 2, 74, 48, 9, '#E28CFF'], ['SELECT', 8, 40, 58, 9, C.g, 1], ['START', 9, 52, 58, 9, C.g, 1]], rects: [['L1', 4, 3, 12, 12, 8], ['L2', 6, 17, 12, 10, 8], ['R1', 5, 85, 12, 12, 8], ['R2', 7, 73, 12, 10, 8]] },
-      snes: { dpad: [8, 44, 28], btns: [['X', 3, 82, 30, 9, '#7FB2FF'], ['A', 1, 90, 48, 9, '#FF6B81'], ['B', 0, 82, 66, 9, '#FFD34E'], ['Y', 2, 74, 48, 9, C.b], ['SELECT', 8, 40, 60, 9, C.g, 1], ['START', 9, 52, 60, 9, C.g, 1]], rects: top },
-      gb: { dpad: [8, 42, 30], btns: [['A', 1, 86, 42, 12, '#B0306A'], ['B', 0, 72, 56, 12, '#B0306A'], ['SELECT', 8, 40, 66, 9, C.g, 1], ['START', 9, 52, 66, 9, C.g, 1]], rects: [] },
-      gba: { dpad: [8, 44, 28], btns: [['A', 1, 86, 42, 12, C.g], ['B', 0, 72, 56, 12, C.g], ['SELECT', 8, 40, 66, 9, C.g, 1], ['START', 9, 52, 66, 9, C.g, 1]], rects: top },
-      genesis: { dpad: [8, 44, 28], btns: [['A', 2, 68, 54, 10, C.g], ['B', 0, 79, 50, 10, C.g], ['C', 1, 90, 46, 10, C.g], ['START', 9, 46, 62, 10, C.g, 1]], rects: [] },
-      std: { dpad: [3, 63, 14], stick: [27, 40, 18, 0], cstick: [64, 72, 14], btns: [['Y', 3, 84, 28, 9, '#FFD34E'], ['B', 1, 92, 46, 9, '#FF6B81'], ['A', 0, 84, 64, 9, C.b], ['X', 2, 76, 46, 9, '#7FB2FF'], ['BACK', 8, 40, 60, 9, C.g, 1], ['START', 9, 52, 60, 9, C.g, 1]], rects: [['LB', 4, 3, 12, 12, 8], ['LT', 6, 17, 12, 10, 8], ['RB', 5, 85, 12, 12, 8], ['RT', 7, 73, 12, 10, 8]] }
-    };
-    var alias = { nes: 'gb', gbc: 'gb', gamegear: 'gb', sms: 'gb', psp: 'psx', psx: 'psx', ps2: 'psx', snes: 'snes', sfam: 'snes', gba: 'gba', nds: 'gba', '3ds': 'gba', genesis: 'genesis', segacd: 'genesis', sega32: 'genesis', n64: 'n64', ngc: 'ngc', wii: 'ngc', wiiu: 'std', dc: 'std' };
-    return face[alias[name] || 'std'];
-  }
-
+  // ---- controller pads: assets/pads/<Family>.html (the face) + <Family>.json (touch map), chosen by console ----
+  // Touch rules: every control's touch area is larger than its drawing; a thumb that slides from one button onto
+  // another moves the press there; sticks centre where the thumb lands; the D-pad takes diagonals and sliding;
+  // a short vibration on every press. Gamepad indices: 0 south, 1 east, 2 west, 3 north, 4/5 LB/RB, 6/7 LT/RT,
+  // 8 select, 9 start, 10/11 stick clicks, 12-15 d-pad, 16 home, 17 extra; axes 0/1 left, 2/3 right.
+  var padIndex = null, pad = null, scale = 1, offX = 0, offY = 0, pointers = {}, held = {}, digi = {}, mouseMask = 0, mouseRest = [0, 0];
+  var prefs = { look: localStorage.getItem('arcade.padLook') || 'console', vib: localStorage.getItem('arcade.vibrate') !== 'off' };
   var buttons = {}, axes = [0, 0, 0, 0];
-  function btn(i, v) { if (buttons[i] === v) return; buttons[i] = v; send('b,' + i + ',' + v); if (v) try { navigator.vibrate(12); } catch (e) { } }
-  function axis(i, v) { v = Math.round(v * 100) / 100; if (Math.abs(axes[i] - v) < 0.02 && v !== 0) return; if (axes[i] === v) return; axes[i] = v; send('a,' + i + ',' + v); }
+
+  function getJSON(u) { return fetch(base + u).then(function (r) { if (!r.ok) throw 0; return r.json(); }); }
+  function buzz(ms) { if (prefs.vib) try { navigator.vibrate(ms); } catch (e) { } }
+  function btn(i, v) { if (buttons[i] === v) return; buttons[i] = v; send('b,' + i + ',' + v); }
+  function axis(i, v) { v = Math.round(v * 100) / 100; if (axes[i] === v) return; axes[i] = v; send('a,' + i + ',' + v); }
 
   function build(slug) {
-    var lay = L(slug), box = $('controls'); box.innerHTML = '';
-    var W = function () { return window.innerWidth; }, H = function () { return window.innerHeight; };
-    function el(cls, x, y, w, h) { var e = document.createElement('div'); e.className = 'ctl ' + cls; e.style.left = x + 'vw'; e.style.top = y + 'vh'; e.style.width = w + 'vw'; e.style.height = h; box.appendChild(e); return e; }
-    // face buttons (or C-buttons that are right-stick directions)
-    lay.btns.forEach(function (b) {
-      var e = el(b[6] ? 'rect' : '', b[2] - b[4] / 2, b[3] - b[4] / 2, b[4], b[6] ? '6vh' : b[4] + 'vw');
-      if (b[6]) { e.style.width = (b[4] + 2) + 'vw'; e.style.fontSize = '11px'; }
-      e.style.background = b[5]; e.textContent = b[0]; if (b[5] === C.y || b[5] === C.b) e.style.color = '#140A22';
-      press(e, function (v) {
-        if (typeof b[1] === 'string') { var ax = +b[1][1], sg = b[1][2] === '-' ? -1 : 1; axis(ax, v ? sg : 0); } else btn(b[1], v);
-      });
-    });
-    lay.rects.forEach(function (r) {
-      var e = el('rect', r[2], r[3], r[4], r[5] + 'vh'); e.textContent = r[0]; press(e, function (v) { btn(r[1], v); });
-    });
-    if (lay.dpad) dpad(lay.dpad);
-    if (lay.stick) stick(lay.stick, 0);
-    if (lay.cstick) stick([lay.cstick[0], lay.cstick[1], lay.cstick[2]], 2);
-    function press(e, cb) {
-      e.addEventListener('pointerdown', function (ev) { ev.preventDefault(); e.setPointerCapture(ev.pointerId); e.classList.add('down'); cb(1); });
-      var up = function () { e.classList.remove('down'); cb(0); };
-      e.addEventListener('pointerup', up); e.addEventListener('pointercancel', up); e.addEventListener('lostpointercapture', up);
+    var idx = padIndex ? Promise.resolve(padIndex) : getJSON('pads/index.json').catch(function () { return {}; }).then(function (j) { return (padIndex = j); });
+    idx.then(function (map) {
+      var fam = prefs.look === 'default' ? 'Default' : (map[slug] || 'Default');
+      return Promise.all([fetch(base + 'pads/' + fam + '.html').then(function (r) { if (!r.ok) throw 0; return r.text(); }), getJSON('pads/' + fam + '.json'), fam, map[slug] || 'Default']);
+    }).then(function (r) {
+      releaseAll();
+      var st = $('stage'); st.innerHTML = r[0];
+      pad = r[1]; pad.el = st; pad.fam = r[2]; pad.native = r[3];
+      $('pad').style.background = pad.shell;
+      $('padName').textContent = pad.name;
+      layout();
+    }).catch(function () { toast("Couldn't load the controller"); });
+  }
+
+  function layout() {
+    var W = window.innerWidth, H = window.innerHeight;
+    scale = Math.min(W / 844, H / 390);
+    offX = (W - 844 * scale) / 2; offY = Math.max(0, (H - 390 * scale) / 2);
+    $('stage').style.transform = 'translate(' + offX + 'px,' + offY + 'px) scale(' + scale + ')';
+    var bar = $('bar'); bar.style.left = offX + 'px'; bar.style.top = offY + 'px'; bar.style.width = (844 * scale) + 'px'; bar.style.height = Math.max(36, 44 * scale) + 'px';
+  }
+  window.addEventListener('resize', layout);
+
+  // ---- hit testing in design pixels (844 x 390) ----
+  function rect(c, w, h, x, y, grow) {
+    var ax = Math.abs(x - c.x) / (w / 2 + grow), ay = Math.abs(y - c.y) / (h / 2 + grow), m = Math.max(ax, ay);
+    return m <= 1 ? m : null;
+  }
+  function score(c, x, y) {
+    var d;
+    switch (c.t) {
+      case 'btn':
+        if (c.shape === 'pad') return rect(c, c.d, c.h, x, y, 8);
+        d = Math.hypot(x - c.x, y - c.y) / (Math.max(c.d, c.h) / 2 + 10); return d <= 1 ? d : null;
+      case 'pill': case 'key': case 'shoulder': return rect(c, c.w, c.h, x, y, 8);
+      case 'trackpad': return rect(c, c.w, c.h, x, y, 0);
+      case 'dpad': d = Math.hypot(x - c.x, y - c.y) / (c.s / 2 + 14); return d <= 1 ? d : null;
+      case 'kidney':
+        var r = Math.hypot(x - c.cx, y - c.cy), a = Math.atan2(y - c.cy, x - c.cx) * 180 / Math.PI, da = Math.abs(((a - c.mid) % 360 + 540) % 360 - 180);
+        if (Math.abs(r - c.r) <= c.w / 2 + 8 && da <= c.span / 2 + 12) return Math.abs(r - c.r) / (c.w / 2 + 8);
+        return null;
+      case 'stick': d = Math.hypot(x - c.x, y - c.y) / (c.B / 2 + 44); return d <= 1 ? d : null;
     }
-    function dpad(d) {
-      var size = d[2], e = el('dpad', d[0], d[1] - size / 2 * W() / H(), size, size + 'vw');
-      e.style.borderRadius = '0';
-      var arms = { 12: [33, 0, 34, 38], 13: [33, 62, 34, 38], 14: [0, 33, 38, 34], 15: [62, 33, 38, 34] }, nodes = {};
-      Object.keys(arms).forEach(function (k) { var a = arms[k], i = document.createElement('i'); i.style.left = a[0] + '%'; i.style.top = a[1] + '%'; i.style.width = a[2] + '%'; i.style.height = a[3] + '%'; e.appendChild(i); nodes[k] = i; });
-      var set = function (on) { [12, 13, 14, 15].forEach(function (k) { var v = on.indexOf(k) >= 0 ? 1 : 0; nodes[k].classList.toggle('on', !!v); btn(k, v); }); };
-      var at = function (ev) {
-        var r = e.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width - 0.5, y = (ev.clientY - r.top) / r.height - 0.5, on = [];
-        if (Math.hypot(x, y) < 0.12) return set([]);
-        if (y < -0.18) on.push(12); if (y > 0.18) on.push(13); if (x < -0.18) on.push(14); if (x > 0.18) on.push(15); set(on);
-      };
-      e.addEventListener('pointerdown', function (ev) { ev.preventDefault(); e.setPointerCapture(ev.pointerId); at(ev); });
-      e.addEventListener('pointermove', function (ev) { if (e.hasPointerCapture(ev.pointerId)) at(ev); });
-      var end = function () { set([]); }; e.addEventListener('pointerup', end); e.addEventListener('pointercancel', end);
-    }
-    function stick(s, first) {
-      var size = s[2], e = el('stick', s[0] - size / 2, s[1] - size / 2 * W() / H(), size, size + 'vw');
-      var k = document.createElement('div'); k.className = 'knob'; e.appendChild(k);
-      var move = function (ev) {
-        var r = e.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width * 2 - 1, y = (ev.clientY - r.top) / r.height * 2 - 1, m = Math.hypot(x, y);
-        if (m > 1) { x /= m; y /= m; }
-        k.style.left = (28 + x * 28) + '%'; k.style.top = (28 + y * 28) + '%'; axis(first, x); axis(first + 1, y);
-      };
-      e.addEventListener('pointerdown', function (ev) { ev.preventDefault(); e.setPointerCapture(ev.pointerId); move(ev); });
-      e.addEventListener('pointermove', function (ev) { if (e.hasPointerCapture(ev.pointerId)) move(ev); });
-      var end = function () { k.style.left = '28%'; k.style.top = '28%'; axis(first, 0); axis(first + 1, 0); };
-      e.addEventListener('pointerup', end); e.addEventListener('pointercancel', end);
+    return null;
+  }
+  function hit(x, y, noSticks) {
+    var best = null, bs = 9;
+    pad.controls.forEach(function (c) {
+      if (c.t === 'stick') return;
+      var s = score(c, x, y); if (s !== null && s < bs) { bs = s; best = c; }
+    });
+    if (best || noSticks) return best;
+    pad.controls.forEach(function (c) {
+      if (c.t !== 'stick') return;
+      var s = score(c, x, y); if (s !== null && s < bs) { bs = s; best = c; }
+    });
+    return best;
+  }
+
+  // ---- what a control sends ----
+  function act(idx, v) {
+    if (typeof idx === 'number') return btn(idx, v);
+    if (idx.indexOf('key:') === 0) return send('k,' + idx.slice(4) + ',' + v);
+    if (idx.indexOf('mouse:') === 0) return mouseBtn(+idx.slice(6), v);
+    if (idx[0] === 'a') {                       // a stick direction as a button: 'a3-', 'a2+'
+      var ax = +idx[1], sg = idx[2] === '-' ? 'n' : 'p';
+      digi[ax] = digi[ax] || { n: 0, p: 0 }; digi[ax][sg] = v ? 1 : 0;
+      axis(ax, digi[ax].p - digi[ax].n);
     }
   }
+  function visual(c, on) {
+    var el = pad.el.querySelector('[data-c="' + c.n + '"]');
+    if (c.t === 'kidney') el = pad.el.querySelector('[data-kid="' + c.n + '"]');
+    if (el) el.classList.toggle('on', !!on);
+  }
+  function press(c, v) {
+    var n = (held[c.n] || 0) + (v ? 1 : -1);
+    if (n < 0) n = 0;
+    held[c.n] = n;
+    if (v && n === 1) { act(c.idx, 1); visual(c, 1); buzz(12); }
+    if (!v && n === 0) { act(c.idx, 0); visual(c, 0); }
+  }
+  function tap(idx) { act(idx, 1); buzz(12); setTimeout(function () { act(idx, 0); }, 90); }
+
+  var DIRS = [[15], [15, 13], [13], [13, 14], [14], [14, 12], [12], [12, 15]];   // right, down-right, ... (8 sectors)
+  function dirsOf(dx, dy, dead) {
+    if (Math.hypot(dx, dy) < dead) return [];
+    var a = Math.atan2(dy, dx), k = Math.round(a / (Math.PI / 4));
+    return DIRS[(k + 8) % 8];
+  }
+  function dpadSet(st, c, dirs) {
+    var old = st.dirs || [], map = { 12: 0, 13: 1, 14: 2, 15: 3 }, idx = c.idx || [12, 13, 14, 15];
+    [12, 13, 14, 15].forEach(function (d) {
+      var was = old.indexOf(d) >= 0, now = dirs.indexOf(d) >= 0;
+      if (was !== now) act(idx[map[d]], now ? 1 : 0);
+    });
+    if (dirs.length && dirs.join() !== old.join()) buzz(10);
+    st.dirs = dirs;
+    var el = pad.el.querySelector('[data-dpad="' + c.n + '"]') || pad.el.querySelector('[data-cap="' + c.n + '"]');
+    if (el && c.t === 'dpad') {
+      var tx = (dirs.indexOf(15) >= 0) - (dirs.indexOf(14) >= 0), ty = (dirs.indexOf(13) >= 0) - (dirs.indexOf(12) >= 0);
+      el.style.transform = dirs.length ? 'translate(' + tx * 2 + 'px,' + ty * 2 + 'px)' : '';
+      el.style.filter = dirs.length ? 'brightness(.9) drop-shadow(0 3px 4px rgba(0,0,0,.35))' : '';
+    }
+  }
+  function stickMove(st, p) {
+    var c = st.c, R = c.B * 0.30, dx = p.x - st.ox, dy = p.y - st.oy, m = Math.hypot(dx, dy) / R, nx = dx / R, ny = dy / R;
+    if (m > 1) { nx /= m; ny /= m; m = 1; }
+    var caps = pad.el.querySelectorAll('[data-cap="' + c.n + '"]'), tr = c.B * 0.12;
+    Array.prototype.forEach.call(caps, function (e) { e.style.transform = 'translate(' + (nx * tr) + 'px,' + (ny * tr) + 'px)'; });
+    if (c.digital) return dpadSet(st, c, dirsOf(nx, ny, 0.35));
+    var k = m < 0.12 ? 0 : (m - 0.12) / 0.88 / (m || 1);    // dead zone in the middle
+    axis(c.axes[0], nx * k); axis(c.axes[1], ny * k);
+  }
+  function stickRelease(st) {
+    var c = st.c, caps = pad.el.querySelectorAll('[data-cap="' + c.n + '"]');
+    Array.prototype.forEach.call(caps, function (e) { e.style.transform = ''; });
+    if (c.digital) dpadSet(st, c, []); else { axis(c.axes[0], 0); axis(c.axes[1], 0); }
+  }
+  function mouseMove(dx, dy) {
+    mouseRest[0] += dx; mouseRest[1] += dy;
+    var ix = Math.trunc(mouseRest[0]), iy = Math.trunc(mouseRest[1]);
+    if (!ix && !iy) return;
+    mouseRest[0] -= ix; mouseRest[1] -= iy;
+    send('m,' + ix + ',' + iy);
+  }
+  function mouseBtn(n, v) {
+    var bit = n === 1 ? 1 : n === 2 ? 2 : 4;
+    mouseMask = v ? (mouseMask | bit) : (mouseMask & ~bit);
+    send('mb,' + mouseMask);
+  }
+
+  // ---- pointers ----
+  function design(e) { return { x: (e.clientX - offX) / scale, y: (e.clientY - offY) / scale }; }
+  function onDown(e) {
+    if (!pad || e.target.closest('#bar,#chatbox,#menu')) return;
+    e.preventDefault();
+    var p = design(e), c = hit(p.x, p.y);
+    if (!c) return;
+    try { $('pad').setPointerCapture(e.pointerId); } catch (x) { }
+    var st = { c: c, ox: p.x, oy: p.y, lx: p.x, ly: p.y, t: Date.now(), moved: 0 };
+    pointers[e.pointerId] = st;
+    if (c.t === 'stick') { if (c.digital) { st.ox = c.x; st.oy = c.y; } stickMove(st, p); buzz(8); }
+    else if (c.t === 'dpad') dpadSet(st, c, dirsOf(p.x - c.x, p.y - c.y, c.s * 0.11));
+    else if (c.t !== 'trackpad') press(c, 1);
+  }
+  function onMove(e) {
+    var st = pointers[e.pointerId]; if (!st) return;
+    e.preventDefault();
+    var p = design(e), c = st.c;
+    st.moved = Math.max(st.moved, Math.hypot(p.x - st.ox, p.y - st.oy));
+    if (c.t === 'stick') stickMove(st, p);
+    else if (c.t === 'dpad') dpadSet(st, c, dirsOf(p.x - c.x, p.y - c.y, c.s * 0.11));
+    else if (c.t === 'trackpad') { mouseMove((p.x - st.lx) * 2.2, (p.y - st.ly) * 2.2); st.lx = p.x; st.ly = p.y; }
+    else {
+      var h = hit(p.x, p.y, true);
+      if (h && h !== c && h.t !== 'dpad' && h.t !== 'trackpad') { press(c, 0); st.c = h; press(h, 1); }   // slide onto a neighbour
+    }
+  }
+  function onUp(e) {
+    var st = pointers[e.pointerId]; if (!st) return;
+    delete pointers[e.pointerId];
+    var c = st.c, quick = Date.now() - st.t < 220;
+    if (c.t === 'stick') { stickRelease(st); if (c.click != null && quick && st.moved < 8) tap(c.click); }
+    else if (c.t === 'dpad') dpadSet(st, c, []);
+    else if (c.t === 'trackpad') { if (quick && st.moved < 6) { mouseBtn(1, 1); setTimeout(function () { mouseBtn(1, 0); }, 60); } }
+    else press(c, 0);
+  }
+  function releaseAll() {
+    Object.keys(pointers).forEach(function (id) { onUp({ pointerId: id }); });
+    pointers = {};
+    if (pad) pad.controls.forEach(function (c) { if (held[c.n]) { held[c.n] = 1; press(c, 0); } });
+    held = {};
+  }
+  var padEl = $('pad');
+  padEl.addEventListener('pointerdown', onDown);
+  padEl.addEventListener('pointermove', onMove);
+  padEl.addEventListener('pointerup', onUp);
+  padEl.addEventListener('pointercancel', onUp);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) releaseAll(); });
+
+  // ---- gear menu: console look or the default pad, vibration ----
+  function menuText() {
+    var cn = pad && pad.native !== 'Default' ? pad.native : null;
+    $('mLook').textContent = prefs.look === 'default' || !cn ? 'Controller: Default pad' + (cn ? ' (tap for ' + cn + ')' : '') : 'Controller: ' + (pad ? pad.name : '') + ' (tap for Default pad)';
+    $('mVib').textContent = 'Vibration: ' + (prefs.vib ? 'On' : 'Off');
+  }
+  $('gear').onclick = function () { menuText(); $('menu').classList.toggle('on'); };
+  $('mLook').onclick = function () {
+    prefs.look = prefs.look === 'default' ? 'console' : 'default'; localStorage.setItem('arcade.padLook', prefs.look);
+    build(info.slug || ''); setTimeout(menuText, 300);
+  };
+  $('mVib').onclick = function () { prefs.vib = !prefs.vib; localStorage.setItem('arcade.vibrate', prefs.vib ? 'on' : 'off'); menuText(); buzz(20); };
+  $('mClose').onclick = function () { $('menu').classList.remove('on'); };
 })();
 </script>
 </body>
