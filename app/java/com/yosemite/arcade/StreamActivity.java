@@ -150,6 +150,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     @Override
     protected void onPause() {
         pads.releaseAll();
+        StreamInput in = input;
+        if (in != null) in.releaseRemote();
         updateWifiLock(false);
         super.onPause();
     }
@@ -173,10 +175,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     private void teardown() {
         pads.setDirect(null);
+        // runs twice (ending the session, then onDestroy): everything here must be safe to repeat
         if (socket != null) socket.close();
         if (room != null) room.stop();
         if (roomMedia != null) roomMedia.stop();
-        if (hub != null) hub.stop();
+        if (hub != null) { hub.stop(); hub = null; }
         video.stop();
         audio.stop();
         updateWifiLock(false);
@@ -374,6 +377,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             main.post(() -> fail("The game didn't start", "RomM couldn't start the game (" + r.code + " " + shortBody(r.body) + ").", true));
             return;
         }
+        if (ending) { session.release(); return; } // Back while the claim was on its way: free the console
         DebugLog.add(this, DebugLog.EVENT, "Native stream: claimed " + session.platform + " (" + session.label + ") for " + gameName);
         step(1, "Usually about 20 seconds");
         long until = System.currentTimeMillis() + 120_000;
@@ -521,8 +525,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     /** Start over: same game, a new claim. */
     private void retry() {
         endSession(false, "Try again");
-        startActivity(getIntent());
-        finish();
+        Intent again = getIntent();
+        finish(); // first: a singleTop screen that isn't finishing would just get the intent itself
+        startActivity(again);
     }
 
     /** Back to the game page (frees anything claimed, without saving). */
@@ -545,8 +550,20 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     // ---- 2. connection ---------------------------------------------------------------------------
 
+    /** The one pending (re)connect: scheduling it again replaces the earlier one, so two sockets never run. */
+    private final Runnable connectTask = this::connect;
+    private int volumePct = 100;
+
+    /** A fresh sound engine (each connection gets one), keeping the volume picked in the menu. */
+    private void newAudio() {
+        audio.stop();
+        audio = new AudioEngine();
+        audio.setVolume(volumePct);
+    }
+
     private void connect() {
         if (ending) return;
+        if (socket != null) socket.close(); // an older connection must not keep feeding the decoder
         Uri u = Uri.parse(streamOrigin);
         boolean tls = "https".equals(u.getScheme());
         int port = u.getPort() > 0 ? u.getPort() : (tls ? 443 : 80);
@@ -665,15 +682,22 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         main.post(() -> {
             if (ending) return;
             pads.setDirect(null);
-            audio.stop();
-            audio = new AudioEngine();
+            newAudio();
             DebugLog.add(this, DebugLog.NETWORK, "Native stream: connection lost (" + why + ")");
             if (openedAt == 0 && triedDirect && reconnects == 0) { reconnects++; connect(); return; } // direct route refused: normal route
             if (reconnects < 3) {
                 reconnects++;
                 launch.setVisibility(View.VISIBLE);
                 launch.step(2, "Connection lost, reconnecting…");
-                main.postDelayed(this::connect, 1000);
+                main.removeCallbacks(connectTask);
+                main.postDelayed(connectTask, 1000);
+            } else if (playing) {
+                // mid-game: RomM's web player would fight the same network, and switching to it drops the
+                // game unsaved. Stay, and let the player decide.
+                launch.setVisibility(View.VISIBLE);
+                launch.showProblem("Connection lost", "The connection to your server keeps dropping. Check the TV's network, then reconnect. "
+                                + "Save and quit stores your game if the server can still be reached.",
+                        new String[]{"Reconnect", "Save and quit"}, new Runnable[]{this::reconnectNow, this::saveAndQuit});
             } else {
                 fallbackToWeb("Connection kept dropping");
             }
@@ -771,7 +795,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (s.claimedAt == null) return; // never claimed
         new Thread(() -> {
             StreamSession.Reply r = save ? s.saveAndExit(true) : s.release();
-            if (save && !r.ok()) s.release();
+            if (save && r.code == 0) {
+                // no answer (slow save, Wi-Fi blink): the server may still be saving. Ask once more; never
+                // follow an unanswered save with a release, which would throw the save away.
+                try { Thread.sleep(3000); } catch (InterruptedException ignored) { }
+                r = s.saveAndExit(true);
+            }
+            if (save && r.code >= 400) s.release(); // RomM refused the save: at least free the console
             if (save && r.ok() && !r.json().optBoolean("saved", true)) {
                 main.post(() -> android.widget.Toast.makeText(getApplicationContext(),
                         "The emulator didn't confirm the save. Your latest progress may not be stored.", android.widget.Toast.LENGTH_LONG).show());
@@ -826,6 +856,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      */
     private void openMenu() {
         if (panel != null) { closeMenu(); return; }
+        StreamInput held = input;
+        if (held != null) held.releaseRemote(); // the menu takes the remote's key-ups from here
         StreamScreens.GameMenu m = new StreamScreens.GameMenu(this, gameName.isEmpty() ? "Game menu" : gameName,
                 "Game menu · the game keeps running", "B or Back resumes");
         m.tile("Resume", "Back to the game", Icons.PLAY, this::closeMenu);
@@ -850,7 +882,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         final TextView vol = m.pill(volumeLabel(), () -> { });
         vol.setOnClickListener(v -> {
             int now = audio.volume();
-            audio.setVolume(now >= 88 ? 75 : now >= 63 ? 50 : now >= 38 ? 25 : now > 0 ? 0 : 100);
+            volumePct = now >= 88 ? 75 : now >= 63 ? 50 : now >= 38 ? 25 : now > 0 ? 0 : 100;
+            audio.setVolume(volumePct);
             vol.setText(volumeLabel());
         });
         final TextView pic = m.pill("Picture: " + (store.smoothPacing() ? "Smooth" : "Lowest delay"), () -> { });
@@ -1239,12 +1272,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         DebugLog.add(this, DebugLog.EVENT, "Native stream: reconnect picked in the menu");
         pads.setDirect(null);
         socket.close();
-        audio.stop();
-        audio = new AudioEngine();
+        newAudio();
         reconnects = 0;
         launch.setVisibility(View.VISIBLE);
         launch.step(2, "Reconnecting…");
-        main.postDelayed(this::connect, 300);
+        main.removeCallbacks(connectTask);
+        main.postDelayed(connectTask, 300);
     }
 
     /** The stream server's session context: our token for its own calls (invites, menu), our role, the emulator. */
@@ -1439,6 +1472,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (playing && launch.getVisibility() == View.VISIBLE && !launch.showingProblem() && fpsShown > 0) {
                 launch.setVisibility(View.GONE);
             }
+            // a connection that plays again is a good one: only drops in a row count toward giving up
+            if (playing && fpsShown > 0) reconnects = 0;
             if (sound >= 0 && playing) { soundSum += sound; soundCount++; worstSoundMs = Math.max(worstSoundMs, sound); }
             long fresh = video.framesNew;
             int gameFps = (int) Math.round((fresh - sFramesNew) / secs);

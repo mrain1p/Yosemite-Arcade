@@ -29,7 +29,8 @@ final class StreamSession {
 
     final String api;        // RomM origin for API calls (home or away)
     final int romId;
-    String platform, container, claimedAt, label, romName;
+    String platform, container, label, romName;
+    volatile String claimedAt; // set on the work thread, read when the screen ends
     int autosaveSlot = 0;    // the emulator's autosave slot (RomM's own save-and-exit uses it)
     boolean liveStates;      // save/load state while playing
     boolean savePicker;      // the game can boot from a chosen in-game save (claim with save_id)

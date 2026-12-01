@@ -35,7 +35,8 @@ final class DebugLog {
         String line = time + "  " + kind.toUpperCase(Locale.US) + "  " + message.replace('\n', ' ');
         if (line.length() > 400) line = line.substring(0, 400) + "…";
         // the same error repeating in a burst: keep one
-        if (!lines.isEmpty() && lines.get(lines.size() - 1).substring(10).equals(line.substring(10))) return;
+        String last = lines.isEmpty() ? "" : lines.get(lines.size() - 1);
+        if (last.length() > 10 && last.substring(10).equals(line.substring(10))) return;
         lines.add(line);
         if (lines.size() > MAX) {
             // over the limit: drop the oldest noise first (debug-mode presses, focus notes, page changes) so
@@ -81,7 +82,7 @@ final class DebugLog {
         try {
             if (file.isFile()) {
                 for (String l : new String(java.nio.file.Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8).split("\n")) {
-                    if (!l.isEmpty()) lines.add(l);
+                    if (l.length() > 10) lines.add(l); // a line cut short by a kill mid-write is dropped
                 }
             }
         } catch (Exception ignored) { }
@@ -117,9 +118,13 @@ final class DebugLog {
             s = shared;
         }
         byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
-        try (FileOutputStream o = new FileOutputStream(f)) {
+        // write beside it, then swap: a kill mid-write leaves the old file whole
+        File tmp = new File(f.getPath() + ".tmp");
+        try (FileOutputStream o = new FileOutputStream(tmp)) {
             o.write(bytes);
-        } catch (Exception ignored) { }
+            o.getFD().sync();
+        } catch (Exception e) { tmp = null; }
+        if (tmp != null && !tmp.renameTo(f)) tmp.delete();
         if (s != null) {
             try (FileOutputStream o = new FileOutputStream(s)) {
                 o.write(bytes);
