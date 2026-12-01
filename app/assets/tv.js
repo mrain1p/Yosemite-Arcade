@@ -391,6 +391,51 @@
     return 'done';
   };
 
+  /* Play time: RomM sends it with a keepalive POST /api/play-sessions as you leave an in-browser game,
+     during its own page reload, and this TV's WebView fails that request ("Failed to fetch"). Keep a
+     failed one and send it again, normally, once the page is back (only when it really failed). */
+  try {
+    var KEY = 'arcade.playSessions', realFetch = window.fetch;
+    window.fetch = function (input, init) {
+      var url = typeof input === 'string' ? input : (input && input.url) || '';
+      var p = realFetch.apply(this, arguments);
+      if (/\/api\/play-sessions$/.test(url.split('?')[0]) && init && init.keepalive && init.body) {
+        return p.catch(function (err) {
+          try { localStorage.setItem(KEY, JSON.stringify({ body: String(init.body), at: Date.now() })); } catch (e) { }
+          throw err;
+        });
+      }
+      return p;
+    };
+    var resend = function () {
+      var raw = localStorage.getItem(KEY);
+      if (!raw) return;
+      var saved = JSON.parse(raw);
+      if (!saved || Date.now() - saved.at > 6 * 3600e3) { localStorage.removeItem(KEY); return; }
+      var csrf = (document.cookie.match(/(?:^|; )romm_csrftoken=([^;]+)/) || [])[1];
+      var headers = { 'Content-Type': 'application/json' };
+      if (csrf) headers['x-csrftoken'] = decodeURIComponent(csrf);
+      realFetch('/api/play-sessions', { method: 'POST', credentials: 'same-origin', headers: headers, body: saved.body })
+        .then(function (r) {
+          if (r.ok || (r.status >= 400 && r.status < 500)) localStorage.removeItem(KEY); // sent, or never will be
+          console.log('[arcade] play time sent again after a failed keepalive: ' + r.status);
+        }).catch(function () { });
+    };
+    setTimeout(resend, 4000);
+  } catch (e) { }
+
+  /* In-browser games ran at ~30% speed on the TV (Link's Awakening DX: 17 of 59.7 frames a second, page
+     65% idle, 180 fps on fast-forward). RetroArch's audio sync paced the game by how fast its 64 ms audio
+     buffer drains, and a TV's audio output takes sound in ~170 ms blocks, so the buffer looked full and the
+     emulator waited. With audio sync off the screen's refresh paces it (measured: 59.6 fps). EmulatorJS adds
+     window.EJS_retroarchOpts to RetroArch's config at start. */
+  try {
+    var ra = window.EJS_retroarchOpts && typeof window.EJS_retroarchOpts === 'object' && !Array.isArray(window.EJS_retroarchOpts)
+      ? window.EJS_retroarchOpts : {};
+    ra.audio_sync = false;
+    window.EJS_retroarchOpts = ra;
+  } catch (e) { }
+
   /* In-browser games on a TV: EmulatorJS thinks it's on a phone (the WebView says
      "Mobile") and draws touch controls over the game; and when the browser won't
      let it start by itself it shows START GAME, which isn't focusable, so the
