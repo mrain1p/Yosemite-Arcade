@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0B0612">
+<title>Arcade TV</title>
+<style>
+  :root { --bg:#0B0612; --card:#160B26; --chip:#24123D; --key:#2A1846; --text:#F4EEFF; --muted:#B7A8D1; --dim:#8F7EAD; --accent:#9205F2; --eyebrow:#C08CFF; --green:#3DDC97; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, Roboto, sans-serif; }
+  body { overscroll-behavior: none; }
+  .view { display: none; min-height: 100%; }
+  .view.on { display: block; }
+  button { font: inherit; color: inherit; border: 0; cursor: pointer; }
+  /* ---- join ---- */
+  #join { padding: 40px 22px 28px; max-width: 520px; margin: 0 auto; }
+  .eyebrow { font-size: 12px; letter-spacing: 2.4px; font-weight: 700; color: var(--eyebrow); }
+  h1 { font-size: 28px; margin: 10px 0 4px; line-height: 1.1; }
+  .sub { color: var(--muted); font-size: 14px; }
+  label { display: block; margin: 26px 0 8px; font-size: 12px; letter-spacing: 1px; font-weight: 700; color: var(--dim); }
+  input[type=text] { width: 100%; height: 52px; border-radius: 14px; border: 0; background: var(--card); color: var(--text); padding: 0 16px; font-size: 18px; outline: none; }
+  .opt { width: 100%; min-height: 72px; border-radius: 18px; background: var(--card); display: flex; align-items: center; gap: 14px; padding: 12px 18px; margin-top: 12px; text-align: left; }
+  .opt.primary { background: var(--accent); color: #fff; }
+  .opt .ic { font-size: 26px; width: 34px; text-align: center; }
+  .opt b { display: block; font-size: 18px; }
+  .opt span span { font-size: 13px; opacity: .8; }
+  .note { margin-top: 18px; font-size: 13px; color: var(--dim); line-height: 1.45; }
+  /* ---- share ---- */
+  #share { padding: 34px 22px; max-width: 520px; margin: 0 auto; }
+  .link { background: var(--card); border-radius: 16px; padding: 14px 16px; margin-top: 14px; }
+  .link b { display: block; margin-bottom: 6px; }
+  .link code { display: block; font-size: 12px; color: var(--muted); word-break: break-all; margin-bottom: 10px; user-select: all; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .pill { height: 40px; padding: 0 16px; border-radius: 20px; background: var(--key); font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; text-decoration: none; color: var(--text); }
+  .back { margin-top: 22px; }
+  /* ---- pad ---- */
+  #pad { position: fixed; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; overflow: hidden; }
+  #bar { position: absolute; left: 0; right: 0; top: 0; height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 14px; background: #140A22; font-size: 14px; z-index: 5; }
+  #bar .slot { width: 28px; height: 28px; border-radius: 14px; background: var(--eyebrow); color: #140A22; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; }
+  #bar .sp { margin-left: auto; }
+  #bar button { height: 30px; padding: 0 12px; border-radius: 15px; background: var(--chip); font-size: 13px; }
+  .ctl { position: absolute; display: flex; align-items: center; justify-content: center; font-weight: 800; color: #F4EEFF; background: var(--chip); border-radius: 50%; touch-action: none; }
+  .ctl.down { filter: brightness(1.6); transform: scale(.94); }
+  .rect { border-radius: 12px; }
+  .stick { border-radius: 50%; background: #1E1032; border: 2px solid #4A3868; }
+  .stick .knob { position: absolute; width: 44%; height: 44%; border-radius: 50%; background: #4A3868; left: 28%; top: 28%; pointer-events: none; }
+  .dpad { background: transparent; }
+  .dpad i { position: absolute; background: var(--chip); border-radius: 10px; pointer-events: none; }
+  .dpad i.on { background: #5B4480; }
+  #portrait { display: none; position: absolute; inset: 44px 0 0 0; align-items: center; justify-content: center; text-align: center; padding: 30px; color: var(--muted); font-size: 16px; background: var(--bg); z-index: 4; }
+  @media (orientation: portrait) { #pad.on #portrait { display: flex; } }
+  #chatbox { position: absolute; right: 10px; top: 52px; width: min(360px, 60vw); max-height: 70vh; background: rgba(20,10,34,.96); border-radius: 16px; padding: 12px; display: none; flex-direction: column; gap: 8px; z-index: 6; }
+  #chatbox.on { display: flex; }
+  #msgs { overflow-y: auto; max-height: 40vh; font-size: 14px; display: flex; flex-direction: column; gap: 6px; }
+  #msgs b { color: var(--eyebrow); }
+  #chatbox form { display: flex; gap: 8px; }
+  #chatbox input { flex: 1; height: 40px; border-radius: 20px; border: 0; background: var(--card); color: var(--text); padding: 0 14px; font-size: 15px; outline: none; }
+  #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: rgba(20,10,34,.95); padding: 10px 16px; border-radius: 14px; font-size: 14px; display: none; z-index: 9; max-width: 90vw; }
+</style>
+</head>
+<body>
+
+<section id="join" class="view on">
+  <div class="eyebrow">ARCADE TV · PLAYING NOW</div>
+  <h1 id="game">…</h1>
+  <div class="sub" id="console"></div>
+  <label for="name">YOUR NAME</label>
+  <input id="name" type="text" maxlength="24" autocomplete="nickname" placeholder="Your name">
+  <button class="opt primary" id="play"><span class="ic">🎮</span><span><b>Play</b><span>This phone becomes a controller (a free player slot)</span></span></button>
+  <button class="opt" id="watch"><span class="ic">📺</span><span><b>Watch &amp; talk</b><span>See the game on this phone, chat, microphone and camera</span></span></button>
+  <button class="opt" id="shareBtn"><span class="ic">🔗</span><span><b>Share an invite</b><span>Send a player or viewer link to friends anywhere</span></span></button>
+  <div class="note">You're on the TV's Wi-Fi, so the controller goes straight to the TV. Friends somewhere else use a shared link.</div>
+</section>
+
+<section id="share" class="view">
+  <div class="eyebrow">SHARE AN INVITE</div>
+  <h1>Invite friends</h1>
+  <div class="sub">Links work from anywhere while this game is running. Anyone with a player link can control a player.</div>
+  <div id="links"></div>
+  <button class="pill back" id="shareBack">‹ Back</button>
+</section>
+
+<section id="pad" class="view">
+  <div id="bar">
+    <span class="slot" id="slotLabel">P?</span>
+    <span id="who"></span>
+    <span class="sp"></span>
+    <button id="chatBtn">💬 <span id="unread"></span></button>
+    <button id="leave">Leave</button>
+  </div>
+  <div id="controls"></div>
+  <div id="portrait">Turn your phone sideways to use the controller.</div>
+  <div id="chatbox">
+    <div id="msgs"></div>
+    <form id="chatForm"><input id="chatIn" placeholder="Message everyone…" maxlength="300"><button class="pill" type="submit">Send</button></form>
+  </div>
+</section>
+
+<div id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+  var base = location.pathname.replace(/[^/]*$/, '');
+  var info = {}, ws = null, slot = 0, unread = 0;
+  var $ = function (id) { return document.getElementById(id); };
+  function show(v) { ['join', 'share', 'pad'].forEach(function (x) { $(x).classList.toggle('on', x === v); }); }
+  function toast(t) { var e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(function () { e.style.display = 'none'; }, 3500); }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  $('name').value = localStorage.getItem('arcade.name') || '';
+  fetch(base + 'info').then(function (r) { return r.json(); }).then(function (j) {
+    info = j; $('game').textContent = j.game || 'Game'; $('console').textContent = (j.console || '') + (j.players ? ' · ' + j.players + ' phone player' + (j.players > 1 ? 's' : '') : '');
+    document.title = (j.game || 'Arcade TV') + ' · Arcade TV';
+  }).catch(function () { $('game').textContent = 'No game running on the TV'; });
+
+  function name() { var n = $('name').value.trim() || 'Player'; localStorage.setItem('arcade.name', n); return n; }
+  function invite(type) {
+    return fetch(base + 'invite?type=' + type).then(function (r) { return r.json(); }).then(function (j) { if (!j.url) throw 0; return j.url; });
+  }
+
+  // ---- watch & talk: the stream server's own page (picture, chat, microphone, camera) ----
+  $('watch').onclick = function () {
+    toast('Getting a link…');
+    invite('readonly').then(function (u) { location.href = u; }).catch(function () { toast("The stream server didn't give a link"); });
+  };
+
+  // ---- share ----
+  $('shareBtn').onclick = function () {
+    show('share'); $('links').innerHTML = '<div class="sub" style="margin-top:16px">Making links…</div>';
+    Promise.all([invite('participant').catch(function () { return null; }), invite('readonly').catch(function () { return null; })]).then(function (l) {
+      var html = '', game = info.game || 'a game';
+      [[l[0], 'Player link', 'Join me in ' + game + ' as a player: '], [l[1], 'Viewer link', 'Watch me play ' + game + ': ']].forEach(function (x) {
+        if (!x[0]) return;
+        var text = x[2] + x[0];
+        html += '<div class="link"><b>' + x[1] + '</b><code>' + esc(x[0]) + '</code><div class="row">'
+          + '<a class="pill" href="sms:?&body=' + encodeURIComponent(text) + '">Text it</a>'
+          + '<a class="pill" href="https://wa.me/?text=' + encodeURIComponent(text) + '">WhatsApp</a>'
+          + '<button class="pill copy" data-t="' + esc(x[0]) + '">Copy</button></div></div>';
+      });
+      $('links').innerHTML = html || '<div class="sub" style="margin-top:16px">The stream server didn\'t give a link.</div>';
+      Array.prototype.forEach.call(document.querySelectorAll('.copy'), function (b) {
+        b.onclick = function () {
+          var t = document.createElement('textarea'); t.value = b.getAttribute('data-t'); document.body.appendChild(t); t.select();
+          var ok = false; try { ok = document.execCommand('copy'); } catch (e) { }
+          t.remove(); toast(ok ? 'Link copied' : 'Press and hold the link to copy it');
+        };
+      });
+    });
+  };
+  $('shareBack').onclick = function () { show('join'); };
+
+  // ---- play: controller ----
+  function send(m) { if (ws && ws.readyState === 1) ws.send(m); }
+  $('play').onclick = function () {
+    var n = name();
+    ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + base + 'ws');
+    ws.onopen = function () { send('hello,' + n); };
+    ws.onmessage = function (ev) {
+      var m = String(ev.data);
+      if (m.indexOf('slot,') === 0) {
+        slot = parseInt(m.slice(5), 10); $('slotLabel').textContent = 'P' + slot; $('who').textContent = n + ' · ' + (info.game || '');
+        build(info.slug || ''); show('pad');
+        try { document.documentElement.requestFullscreen().then(function () { return screen.orientation && screen.orientation.lock('landscape'); }).catch(function () { }); } catch (e) { }
+      } else if (m === 'full') { toast('All player slots are taken'); ws.close(); }
+      else if (m.indexOf('chat,') === 0) {
+        var r = m.slice(5), i = r.indexOf(','); addMsg(r.slice(0, i), r.slice(i + 1));
+      } else if (m.indexOf('rumble,') === 0) { try { navigator.vibrate(Math.min(400, parseInt(m.slice(7), 10) || 60)); } catch (e) { } }
+      else if (m === 'bye') { toast('The game ended on the TV'); leave(); }
+    };
+    ws.onclose = function () { if ($('pad').classList.contains('on')) { toast('Lost the TV'); leave(); } };
+  };
+  function leave() { try { ws && ws.close(); } catch (e) { } ws = null; try { document.exitFullscreen(); } catch (e) { } show('join'); }
+  $('leave').onclick = leave;
+  setInterval(function () { send('ping'); }, 10000);
+
+  // ---- chat ----
+  function addMsg(from, text) {
+    var d = document.createElement('div'); d.innerHTML = '<b>' + esc(from) + '</b> ' + esc(text); $('msgs').appendChild(d);
+    $('msgs').scrollTop = 1e9;
+    if (!$('chatbox').classList.contains('on')) { unread++; $('unread').textContent = unread; }
+  }
+  $('chatBtn').onclick = function () { $('chatbox').classList.toggle('on'); unread = 0; $('unread').textContent = ''; };
+  $('chatForm').onsubmit = function (e) { e.preventDefault(); var t = $('chatIn').value.trim(); if (!t) return; send('chat,' + t); addMsg('You', t); $('chatIn').value = ''; };
+
+  // ---- controller layouts (standard gamepad indices: 0 south, 1 east, 2 west, 3 north, 4 LB, 5 RB,
+  //      6 LT, 7 RT, 8 select, 9 start, 12-15 d-pad; axes 0/1 left stick, 2/3 right stick) ----
+  var C = { a: '#3D7BFF', b: '#3DDC97', y: '#FFD34E', r: '#FF6B81', g: '#4A3868' };
+  function L(name) {
+    var top = [['L', 4, 3, 12, 14, 9], ['R', 5, 83, 12, 14, 9]];
+    var face = {
+      n64: { dpad: [3, 62, 15], stick: [30, 48, 20, 0], btns: [['A', 0, 84, 62, 11, C.a], ['B', 2, 72, 74, 9, C.b], ['C▲', 'a3-', 78, 26, 7, C.y], ['C▼', 'a3+', 78, 46, 7, C.y], ['C◀', 'a2-', 71, 36, 7, C.y], ['C▶', 'a2+', 85, 36, 7, C.y], ['START', 9, 46, 58, 10, C.g, 1]], rects: top.concat([['Z', 6, 46, 12, 9, 9]]) },
+      ngc: { dpad: [3, 63, 14], stick: [27, 40, 18, 0], cstick: [66, 70, 14], btns: [['A', 0, 84, 50, 12, C.b], ['B', 1, 74, 64, 8, C.r], ['X', 2, 92, 34, 8, C.g], ['Y', 3, 80, 30, 8, C.g], ['START', 9, 46, 58, 10, C.g, 1]], rects: [['L', 6, 3, 12, 14, 9], ['R', 7, 83, 12, 14, 9], ['Z', 5, 66, 12, 12, 9]] },
+      psx: { dpad: [6, 46, 26], stick: [26, 74, 16, 0], btns: [['△', 3, 82, 30, 9, '#3DDC97'], ['○', 1, 90, 48, 9, '#FF6B81'], ['✕', 0, 82, 66, 9, '#7FB2FF'], ['□', 2, 74, 48, 9, '#E28CFF'], ['SELECT', 8, 40, 58, 9, C.g, 1], ['START', 9, 52, 58, 9, C.g, 1]], rects: [['L1', 4, 3, 12, 12, 8], ['L2', 6, 17, 12, 10, 8], ['R1', 5, 85, 12, 12, 8], ['R2', 7, 73, 12, 10, 8]] },
+      snes: { dpad: [8, 44, 28], btns: [['X', 3, 82, 30, 9, '#7FB2FF'], ['A', 1, 90, 48, 9, '#FF6B81'], ['B', 0, 82, 66, 9, '#FFD34E'], ['Y', 2, 74, 48, 9, C.b], ['SELECT', 8, 40, 60, 9, C.g, 1], ['START', 9, 52, 60, 9, C.g, 1]], rects: top },
+      gb: { dpad: [8, 42, 30], btns: [['A', 1, 86, 42, 12, '#B0306A'], ['B', 0, 72, 56, 12, '#B0306A'], ['SELECT', 8, 40, 66, 9, C.g, 1], ['START', 9, 52, 66, 9, C.g, 1]], rects: [] },
+      gba: { dpad: [8, 44, 28], btns: [['A', 1, 86, 42, 12, C.g], ['B', 0, 72, 56, 12, C.g], ['SELECT', 8, 40, 66, 9, C.g, 1], ['START', 9, 52, 66, 9, C.g, 1]], rects: top },
+      genesis: { dpad: [8, 44, 28], btns: [['A', 2, 68, 54, 10, C.g], ['B', 0, 79, 50, 10, C.g], ['C', 1, 90, 46, 10, C.g], ['START', 9, 46, 62, 10, C.g, 1]], rects: [] },
+      std: { dpad: [3, 63, 14], stick: [27, 40, 18, 0], cstick: [64, 72, 14], btns: [['Y', 3, 84, 28, 9, '#FFD34E'], ['B', 1, 92, 46, 9, '#FF6B81'], ['A', 0, 84, 64, 9, C.b], ['X', 2, 76, 46, 9, '#7FB2FF'], ['BACK', 8, 40, 60, 9, C.g, 1], ['START', 9, 52, 60, 9, C.g, 1]], rects: [['LB', 4, 3, 12, 12, 8], ['LT', 6, 17, 12, 10, 8], ['RB', 5, 85, 12, 12, 8], ['RT', 7, 73, 12, 10, 8]] }
+    };
+    var alias = { nes: 'gb', gbc: 'gb', gamegear: 'gb', sms: 'gb', psp: 'psx', psx: 'psx', ps2: 'psx', snes: 'snes', sfam: 'snes', gba: 'gba', nds: 'gba', '3ds': 'gba', genesis: 'genesis', segacd: 'genesis', sega32: 'genesis', n64: 'n64', ngc: 'ngc', wii: 'ngc', wiiu: 'std', dc: 'std' };
+    return face[alias[name] || 'std'];
+  }
+
+  var buttons = {}, axes = [0, 0, 0, 0];
+  function btn(i, v) { if (buttons[i] === v) return; buttons[i] = v; send('b,' + i + ',' + v); if (v) try { navigator.vibrate(12); } catch (e) { } }
+  function axis(i, v) { v = Math.round(v * 100) / 100; if (Math.abs(axes[i] - v) < 0.02 && v !== 0) return; if (axes[i] === v) return; axes[i] = v; send('a,' + i + ',' + v); }
+
+  function build(slug) {
+    var lay = L(slug), box = $('controls'); box.innerHTML = '';
+    var W = function () { return window.innerWidth; }, H = function () { return window.innerHeight; };
+    function el(cls, x, y, w, h) { var e = document.createElement('div'); e.className = 'ctl ' + cls; e.style.left = x + 'vw'; e.style.top = y + 'vh'; e.style.width = w + 'vw'; e.style.height = h; box.appendChild(e); return e; }
+    // face buttons (or C-buttons that are right-stick directions)
+    lay.btns.forEach(function (b) {
+      var e = el(b[6] ? 'rect' : '', b[2] - b[4] / 2, b[3] - b[4] / 2, b[4], b[6] ? '6vh' : b[4] + 'vw');
+      if (b[6]) { e.style.width = (b[4] + 2) + 'vw'; e.style.fontSize = '11px'; }
+      e.style.background = b[5]; e.textContent = b[0]; if (b[5] === C.y || b[5] === C.b) e.style.color = '#140A22';
+      press(e, function (v) {
+        if (typeof b[1] === 'string') { var ax = +b[1][1], sg = b[1][2] === '-' ? -1 : 1; axis(ax, v ? sg : 0); } else btn(b[1], v);
+      });
+    });
+    lay.rects.forEach(function (r) {
+      var e = el('rect', r[2], r[3], r[4], r[5] + 'vh'); e.textContent = r[0]; press(e, function (v) { btn(r[1], v); });
+    });
+    if (lay.dpad) dpad(lay.dpad);
+    if (lay.stick) stick(lay.stick, 0);
+    if (lay.cstick) stick([lay.cstick[0], lay.cstick[1], lay.cstick[2]], 2);
+    function press(e, cb) {
+      e.addEventListener('pointerdown', function (ev) { ev.preventDefault(); e.setPointerCapture(ev.pointerId); e.classList.add('down'); cb(1); });
+      var up = function () { e.classList.remove('down'); cb(0); };
+      e.addEventListener('pointerup', up); e.addEventListener('pointercancel', up); e.addEventListener('lostpointercapture', up);
+    }
+    function dpad(d) {
+      var size = d[2], e = el('dpad', d[0], d[1] - size / 2 * W() / H(), size, size + 'vw');
+      e.style.borderRadius = '0';
+      var arms = { 12: [33, 0, 34, 38], 13: [33, 62, 34, 38], 14: [0, 33, 38, 34], 15: [62, 33, 38, 34] }, nodes = {};
+      Object.keys(arms).forEach(function (k) { var a = arms[k], i = document.createElement('i'); i.style.left = a[0] + '%'; i.style.top = a[1] + '%'; i.style.width = a[2] + '%'; i.style.height = a[3] + '%'; e.appendChild(i); nodes[k] = i; });
+      var set = function (on) { [12, 13, 14, 15].forEach(function (k) { var v = on.indexOf(k) >= 0 ? 1 : 0; nodes[k].classList.toggle('on', !!v); btn(k, v); }); };
+      var at = function (ev) {
+        var r = e.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width - 0.5, y = (ev.clientY - r.top) / r.height - 0.5, on = [];
+        if (Math.hypot(x, y) < 0.12) return set([]);
+        if (y < -0.18) on.push(12); if (y > 0.18) on.push(13); if (x < -0.18) on.push(14); if (x > 0.18) on.push(15); set(on);
+      };
+      e.addEventListener('pointerdown', function (ev) { ev.preventDefault(); e.setPointerCapture(ev.pointerId); at(ev); });
+      e.addEventListener('pointermove', function (ev) { if (e.hasPointerCapture(ev.pointerId)) at(ev); });
+      var end = function () { set([]); }; e.addEventListener('pointerup', end); e.addEventListener('pointercancel', end);
+    }
+    function stick(s, first) {
+      var size = s[2], e = el('stick', s[0] - size / 2, s[1] - size / 2 * W() / H(), size, size + 'vw');
+      var k = document.createElement('div'); k.className = 'knob'; e.appendChild(k);
+      var move = function (ev) {
+        var r = e.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width * 2 - 1, y = (ev.clientY - r.top) / r.height * 2 - 1, m = Math.hypot(x, y);
+        if (m > 1) { x /= m; y /= m; }
+        k.style.left = (28 + x * 28) + '%'; k.style.top = (28 + y * 28) + '%'; axis(first, x); axis(first + 1, y);
+      };
+      e.addEventListener('pointerdown', function (ev) { ev.preventDefault(); e.setPointerCapture(ev.pointerId); move(ev); });
+      e.addEventListener('pointermove', function (ev) { if (e.hasPointerCapture(ev.pointerId)) move(ev); });
+      var end = function () { k.style.left = '28%'; k.style.top = '28%'; axis(first, 0); axis(first + 1, 0); };
+      e.addEventListener('pointerup', end); e.addEventListener('pointercancel', end);
+    }
+  }
+})();
+</script>
+</body>
+</html>

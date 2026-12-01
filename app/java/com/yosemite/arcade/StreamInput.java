@@ -25,6 +25,8 @@ final class StreamInput implements PadBridge.Direct {
     private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
     private static final long MIN_PRESS_MS = 80; // shorter than a game frame and the game never sees it
     private boolean remoteAnnounced;
+    private final boolean[] external = new boolean[PadBridge.SLOTS]; // slots held by phones (PhoneHub)
+    private final long[][] extDownAt = new long[PadBridge.SLOTS][BUTTONS];
     volatile long messages, lastSendNanos;
 
     StreamInput(SelkiesSocket socket) { this.socket = socket; }
@@ -32,6 +34,7 @@ final class StreamInput implements PadBridge.Direct {
     @Override
     public void onPadsChanged(PadBridge p) {
         for (int s = 0; s < PadBridge.SLOTS; s++) {
+            if (external[s]) continue; // a phone plays this slot
             boolean here = p.present(s);
             if (!here) {
                 if (announced[s]) { send("js,d," + s); announced[s] = false; }
@@ -56,7 +59,7 @@ final class StreamInput implements PadBridge.Direct {
 
     /** Remote D-pad / OK as player 1, when no controller is player 1. Returns true when used. */
     boolean onRemoteKey(KeyEvent e, PadBridge pads) {
-        if (pads.present(0)) return false;
+        if (pads.present(0) || external[0]) return false;
         int i;
         switch (e.getKeyCode()) {
             case KeyEvent.KEYCODE_DPAD_UP: i = 12; break;
@@ -80,6 +83,44 @@ final class StreamInput implements PadBridge.Direct {
             else main.postDelayed(() -> { if (remote[b] == 0f) send("js,b,0," + b + ",0"); }, wait);
         }
         return true;
+    }
+
+    // ---- phones as controllers (PhoneHub) --------------------------------------------------------
+
+    boolean isExternal(int s) { return s >= 0 && s < external.length && external[s]; }
+
+    synchronized void externalConnect(int s, String name) {
+        external[s] = true;
+        if (s == 0 && remoteAnnounced) { send("js,d,0"); remoteAnnounced = false; } // a phone takes player 1 over from the TV remote
+        java.util.Arrays.fill(sentB[s], 0f);
+        java.util.Arrays.fill(sentA[s], 0f);
+        announce(s, "Phone: " + name);
+    }
+
+    synchronized void externalInput(int s, boolean button, int i, float v) {
+        if (!external[s]) return;
+        if (button) {
+            if (i < 0 || i >= BUTTONS || sentB[s][i] == v) return;
+            sentB[s][i] = v;
+            long now = android.os.SystemClock.uptimeMillis();
+            if (v > 0) { extDownAt[s][i] = now; send("js,b," + s + "," + i + "," + num(v)); return; }
+            // a quick tap is held long enough for the game to see it (like the remote)
+            long wait = MIN_PRESS_MS - (now - extDownAt[s][i]);
+            final int slot = s, b = i;
+            if (wait <= 0) send("js,b," + s + "," + i + ",0");
+            else main.postDelayed(() -> { synchronized (this) { if (external[slot] && sentB[slot][b] == 0f) send("js,b," + slot + "," + b + ",0"); } }, wait);
+        } else {
+            if (i < 0 || i >= AXES || sentA[s][i] == v) return;
+            sentA[s][i] = v;
+            send("js,a," + s + "," + i + "," + num(v));
+        }
+    }
+
+    synchronized void externalGone(int s) {
+        if (!external[s]) return;
+        send("js,d," + s);
+        external[s] = false;
+        announced[s] = false;
     }
 
     /** Every couple of seconds: tells the server the pads are still there. */

@@ -23,6 +23,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -163,6 +164,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         pads.setDirect(null);
         if (socket != null) socket.close();
         if (room != null) room.stop();
+        if (hub != null) hub.stop();
         video.stop();
         audio.stop();
         updateWifiLock(false);
@@ -453,6 +455,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         String b64 = Base64.encodeToString(token.getBytes(StandardCharsets.UTF_8), Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
         socket = new SelkiesSocket(this);
         input = new StreamInput(socket);
+        if (hub != null) for (java.util.Map.Entry<Integer, String> e : hub.players().entrySet()) {
+            input.externalConnect(e.getKey(), e.getValue()); // phone players keep their places after a reconnect
+        }
         openedAt = 0;
         socket.connect(tcpHost, port, tls ? host : null, host + (u.getPort() > 0 ? ":" + u.getPort() : ""),
                 "/streaming/stream/api/websockets", new String[]{"selkies", "selkies.token." + b64}, streamOrigin);
@@ -465,7 +470,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         try {
             JSONObject s = new JSONObject().put("encoder", "h264enc").put("framerate", 60)
                     .put("video_bitrate", 16000).put("audio_bitrate", 128000).put("rate_control_mode", "cbr")
-                    .put("useCssScaling", false).put("displayScale", 1);
+                    .put("useCssScaling", false).put("displayScale", 1)
+                    // TV hardware decoders take only 4:2:0 8-bit H.264; a browser that picked full colour / 10-bit
+                    // leaves those on, and H.264 10-bit then falls to software x264 4:4:4 the TV can't decode
+                    .put("video_fullcolor", false).put("video_10bit", false);
             socket.sendText("SETTINGS," + s);
         } catch (Exception ignored) { }
         socket.sendText("r,1920x1080");
@@ -511,7 +519,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     @Override
     public void onText(String t) {
-        if (t.startsWith("rumble,")) { if (store.rumble()) main.post(() -> StreamInput.rumble(t, pads)); return; }
+        if (t.startsWith("rumble,")) {
+            if (store.rumble()) main.post(() -> StreamInput.rumble(t, pads));
+            if (hub != null) {
+                String[] f = t.split(",");
+                try { hub.rumble(Integer.parseInt(f[1].trim()), Math.round(Float.parseFloat(f[4]))); } catch (Exception ignored) { }
+            }
+            return;
+        }
         if (t.contains("\"server_settings\"") && t.startsWith("{")) { noteServerSettings(t); return; }
         if (t.startsWith("AUTH_SUCCESS") || t.startsWith("MODE ") || t.startsWith("{\"type\": \"stream_resolution\"")
                 || t.startsWith("{\"type\":\"stream_resolution\"")) {
@@ -617,6 +632,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (ending || launch.showingProblem()) return;
             if (audio.packetsIn > 0 || System.currentTimeMillis() - firstFrameAt > 15_000) {
                 playing = true;
+                startPhoneHub();
                 launch.setVisibility(View.GONE);
                 root.requestFocus();
                 DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: game running after "
@@ -831,8 +847,173 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         panel.showSub("Swap disc · the game keeps running, save in-game first", panel.choiceRow(labels, actions));
     }
 
-    /** Invite QR codes from the stream server: a player (takes a free controller slot) and a viewer. */
+    // ---- phones (PhoneHub) -------------------------------------------------------------------------
+
+    private PhoneHub hub;
+    private String hubUrl;
+    private final java.util.LinkedList<String> chatLines = new java.util.LinkedList<>();
+
+    private void rememberChat(String from, String text) {
+        chatLines.addLast(from + ":  " + text);
+        while (chatLines.size() > 4) chatLines.removeFirst();
+    }
+
+    /** Phones on the TV's Wi-Fi: controllers as players 2-4, chat; started once the game runs. */
+    private void startPhoneHub() {
+        if (hub != null || joined) return;
+        hub = new PhoneHub(this, new PhoneHub.Host() {
+            @Override public String gameName() { return gameName; }
+            @Override public String consoleSlug() { return romJson == null ? "" : romJson.optString("platform_slug"); }
+            @Override public String consoleName() { return platformName; }
+            @Override public String invite(String permission) { return inviteLink(permission); }
+            @Override public int claimSlot(String name) {
+                final int[] got = {-1};
+                final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+                main.post(() -> {
+                    // player 1 too when no controller holds it (the TV remote steps aside)
+                    for (int s = 0; s < PadBridge.SLOTS && got[0] < 0; s++) {
+                        if (!pads.present(s) && input != null && !input.isExternal(s)) got[0] = s;
+                    }
+                    if (got[0] >= 0) {
+                        input.externalConnect(got[0], name);
+                        Overlays.notice(StreamActivity.this, root, name + " joined with a phone as player " + (got[0] + 1));
+                        DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Phone player " + (got[0] + 1) + ": " + name);
+                    }
+                    done.countDown();
+                });
+                try { done.await(2, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
+                return got[0];
+            }
+            @Override public void releaseSlot(int slot, String name) {
+                main.post(() -> {
+                    if (input != null) input.externalGone(slot);
+                    DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Phone player " + (slot + 1) + " left: " + name);
+                    if (!ending) Overlays.notice(StreamActivity.this, root, name + " left (player " + (slot + 1) + ")");
+                });
+            }
+            @Override public void input(int slot, boolean button, int index, float value) {
+                StreamInput in = input;
+                if (in != null) in.externalInput(slot, button, index, value);
+            }
+            @Override public void chat(String from, String text) {
+                main.post(() -> {
+                    Overlays.notice(StreamActivity.this, root, from + ":  " + text);
+                    rememberChat(from, text);
+                    if (room != null) room.chat(from + ": " + text);
+                });
+            }
+        });
+        hubUrl = hub.start();
+        if (hubUrl == null) hub = null;
+    }
+
+    /**
+     * Players & invites (board "TV · Players & invites"): one QR for phones here (the TV's own page: play as
+     * a controller, watch & talk, share links), who's here, recent chat; links for friends elsewhere; remove a
+     * phone player.
+     */
     private void showInvites() {
+        if (panel == null) return;
+        if (hubUrl == null) { showInviteLinks(); return; }
+        float k = StreamScreens.scale(this);
+        LinearLayout row = new LinearLayout(this);
+        LinearLayout left = new LinearLayout(this);
+        left.setOrientation(LinearLayout.VERTICAL);
+        left.setGravity(Gravity.CENTER_HORIZONTAL);
+        ImageView qr = new ImageView(this);
+        qr.setImageBitmap(Ui.qr(hubUrl, 600));
+        qr.setBackgroundColor(Color.WHITE);
+        int pad = Math.round(16 * k);
+        qr.setPadding(pad, pad, pad, pad);
+        left.addView(qr, new LinearLayout.LayoutParams(Math.round(340 * k), Math.round(340 * k)));
+        TextView t1 = StreamScreens.text(this, k, "Scan to join on a phone", 26, StreamScreens.TEXT, true);
+        LinearLayout.LayoutParams l1 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        l1.topMargin = Math.round(18 * k);
+        left.addView(t1, l1);
+        TextView t2 = StreamScreens.text(this, k, "On this Wi-Fi: play as a controller,\nwatch & talk, or share a link", 18, StreamScreens.MUTED, false);
+        t2.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams l2 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        l2.topMargin = Math.round(8 * k);
+        left.addView(t2, l2);
+        row.addView(left, new LinearLayout.LayoutParams(Math.round(440 * k), ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout right = new LinearLayout(this);
+        right.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        rl.leftMargin = Math.round(48 * k);
+        row.addView(right, rl);
+        right.addView(StreamScreens.text(this, k, "WHO'S HERE", 15, StreamScreens.DIM, true));
+        java.util.List<String> who = new java.util.ArrayList<>();
+        for (int s = 0; s < PadBridge.SLOTS; s++) if (pads.present(s)) who.add("P" + (s + 1) + "  " + pads.name(s) + " · this TV");
+        if (!pads.present(0) && (input == null || !input.isExternal(0))) who.add(0, "P1  TV remote · this TV");
+        java.util.Map<Integer, String> phones = hub == null ? new java.util.TreeMap<>() : hub.players();
+        for (java.util.Map.Entry<Integer, String> e : phones.entrySet()) who.add("P" + (e.getKey() + 1) + "  " + e.getValue() + " · phone");
+        if (room != null) for (String p : room.people()) who.add(p);
+        for (String w : who) {
+            TextView v = StreamScreens.text(this, k, w, 21, StreamScreens.TEXT, false);
+            LinearLayout.LayoutParams vl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            vl.topMargin = Math.round(10 * k);
+            right.addView(v, vl);
+        }
+        if (!chatLines.isEmpty()) {
+            TextView ch = StreamScreens.text(this, k, "CHAT", 15, StreamScreens.DIM, true);
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            cl.topMargin = Math.round(22 * k);
+            right.addView(ch, cl);
+            for (String c : chatLines) {
+                TextView v = StreamScreens.text(this, k, c, 18, StreamScreens.SOFT, false);
+                LinearLayout.LayoutParams vl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                vl.topMargin = Math.round(6 * k);
+                right.addView(v, vl);
+            }
+        }
+        LinearLayout buttons = new LinearLayout(this);
+        TextView links = StreamScreens.pill(this, k, "Links for friends elsewhere", false, this::showInviteLinks);
+        buttons.addView(links, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Math.round(64 * k)));
+        if (!phones.isEmpty()) {
+            TextView remove = StreamScreens.pill(this, k, "Remove a phone player", false, this::removePhonePlayer);
+            LinearLayout.LayoutParams rml = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Math.round(64 * k));
+            rml.leftMargin = Math.round(14 * k);
+            buttons.addView(remove, rml);
+        }
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bl.topMargin = Math.round(26 * k);
+        right.addView(buttons, bl);
+        panel.showSub("Players & invites", row);
+        links.requestFocus();
+    }
+
+    /** Removes a phone player: their controller goes, and the phone page is closed (the QR changes too). */
+    private void removePhonePlayer() {
+        if (hub == null) return;
+        java.util.Map<Integer, String> phones = hub.players();
+        if (phones.isEmpty()) return;
+        String[] labels = new String[phones.size()];
+        Runnable[] actions = new Runnable[phones.size()];
+        int i = 0;
+        for (java.util.Map.Entry<Integer, String> e : phones.entrySet()) {
+            final int slot = e.getKey();
+            final String name = e.getValue();
+            labels[i] = "Remove " + name + " (player " + (slot + 1) + ")";
+            actions[i] = () -> {
+                // a new hub with a new secret: the removed phone can't come back without seeing the new QR
+                java.util.Map<Integer, String> keep = hub.players();
+                hub.stop();
+                for (Integer s : keep.keySet()) if (input != null) input.externalGone(s);
+                hub = null;
+                hubUrl = null;
+                startPhoneHub();
+                Overlays.notice(this, root, name + " was removed · other phones scan the new code to come back");
+                DebugLog.add(this, DebugLog.EVENT, "Phone player removed: " + name);
+                if (panel != null) { panel.back(); showInvites(); }
+            };
+            i++;
+        }
+        panel.showSub("Remove a phone player", panel.choiceRow(labels, actions));
+    }
+
+    /** Invite QR codes from the stream server: a player (takes a free controller slot) and a viewer. */
+    private void showInviteLinks() {
         if (panel == null) return;
         Overlays.notice(this, root, "Making invite links…");
         work.post(() -> {
@@ -905,6 +1086,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                     }
                     @Override public void onChat(String from, String text) {
                         Overlays.notice(StreamActivity.this, root, from + ":  " + text);
+                        rememberChat(from, text);
+                        if (hub != null) hub.broadcastChat(from, text);
                     }
                 });
                 room.start();

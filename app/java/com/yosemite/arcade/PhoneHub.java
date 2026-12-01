@@ -1,0 +1,320 @@
+package com.yosemite.arcade;
+
+import android.content.Context;
+
+import org.json.JSONObject;
+
+import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+/**
+ * Phones in the room during a stream (milestone 8; boards "Phones: play, watch, chat"): a small web server on
+ * the TV's home network (like the phone sign-in page) that serves the phone page (assets/phone.html) and a
+ * websocket. A phone that picks "Play" gets a free player slot and its touch controller goes straight into
+ * the stream as that player (no internet round trip). Chat typed on a phone goes to the stream room and the TV;
+ * room chat comes back to the phones. "Watch & talk" and "Share an invite" use the stream server's own invite
+ * links (they work from anywhere). Everything sits behind a random secret in the path.
+ *
+ * Phone -> TV (text): "hello,<name>" (wants a controller) | "b,<index>,<value>" | "a,<index>,<value>" |
+ * "chat,<text>" | "ping".  TV -> phone: "slot,<1-4>" | "full" | "chat,<from>,<text>" | "rumble,<ms>" | "bye".
+ */
+final class PhoneHub {
+
+    interface Host {
+        String gameName();
+        String consoleSlug();
+        String consoleName();
+        /** The stream server's invite link (participant / readonly), or null. Called off the main thread. */
+        String invite(String permission);
+        /** A free player slot (pad index 1-3) for a phone, or -1. */
+        int claimSlot(String name);
+        void releaseSlot(int slot, String name);
+        void input(int slot, boolean button, int index, float value);
+        void chat(String from, String text);
+    }
+
+    private static final int MAX_CLIENTS = 12;
+    private static final String WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+
+    private final Context context;
+    private final Host host;
+    private final String secret;
+    private ServerSocket server;
+    private volatile boolean running;
+    private final List<Client> clients = new CopyOnWriteArrayList<>();
+    private final java.util.concurrent.atomic.AtomicInteger connections = new java.util.concurrent.atomic.AtomicInteger();
+    private final java.util.concurrent.ExecutorService sender = java.util.concurrent.Executors.newSingleThreadExecutor();
+
+    PhoneHub(Context c, Host host) {
+        this.context = c.getApplicationContext();
+        this.host = host;
+        byte[] b = new byte[12];
+        new SecureRandom().nextBytes(b);
+        StringBuilder sb = new StringBuilder();
+        for (byte x : b) sb.append(String.format("%02x", x));
+        secret = sb.toString();
+    }
+
+    /** Starts; returns the phone address (http://<tv>:<port>/<secret>/), or null without a home network. */
+    String start() {
+        String ip = Lan.address(context);
+        if (ip == null) return null;
+        try {
+            server = new ServerSocket(0);
+        } catch (Exception e) {
+            return null;
+        }
+        running = true;
+        Thread t = new Thread(this::loop, "arcade-phone-hub");
+        t.setDaemon(true);
+        t.start();
+        return "http://" + ip + ":" + server.getLocalPort() + "/" + secret + "/";
+    }
+
+    void stop() {
+        running = false;
+        final List<Client> all = new java.util.ArrayList<>(clients);
+        clients.clear();
+        for (Client c : all) c.send("bye");
+        sender.execute(() -> { for (Client c : all) c.close(); });
+        sender.shutdown();
+        try { if (server != null) server.close(); } catch (Exception ignored) { }
+    }
+
+    /** Room chat (or a TV notice) to every phone. */
+    void broadcastChat(String from, String text) { broadcastChat(from, text, null); }
+
+    private void broadcastChat(String from, String text, Client except) {
+        String line = "chat," + clean(from) + "," + text.replace('\n', ' ');
+        for (Client c : clients) if (c != except) c.send(line);
+    }
+
+    /** Rumble for the phone playing this slot (pad index). */
+    void rumble(int slot, int ms) {
+        for (Client c : clients) if (c.slot == slot) c.send("rumble," + ms);
+    }
+
+    /** Names of phones holding a controller, by slot (pad index). */
+    java.util.Map<Integer, String> players() {
+        java.util.Map<Integer, String> m = new java.util.TreeMap<>();
+        for (Client c : clients) if (c.slot >= 0) m.put(c.slot, c.name);
+        return m;
+    }
+
+    int phonesConnected() { return clients.size(); }
+
+    // ---- HTTP ------------------------------------------------------------------------------------
+
+    private void loop() {
+        while (running) {
+            final Socket s;
+            try { s = server.accept(); } catch (Exception closed) { break; }
+            if (connections.incrementAndGet() > MAX_CLIENTS) {
+                connections.decrementAndGet();
+                try { s.close(); } catch (Exception ignored) { }
+                continue;
+            }
+            Thread t = new Thread(() -> {
+                try {
+                    handle(s);
+                } catch (Exception ignored) {
+                } finally {
+                    connections.decrementAndGet();
+                    try { s.close(); } catch (Exception ignored) { }
+                }
+            }, "arcade-phone-hub-client");
+            t.setDaemon(true);
+            t.start();
+        }
+    }
+
+    private void handle(Socket s) throws Exception {
+        s.setSoTimeout(15000);
+        InputStream in = new BufferedInputStream(s.getInputStream());
+        OutputStream out = s.getOutputStream();
+        String head = readHead(in);
+        if (head == null) return;
+        String first = head.split("\r\n", 2)[0];
+        String[] parts = first.split(" ");
+        if (parts.length < 2) return;
+        String path = parts[1];
+        String prefix = "/" + secret + "/";
+        if (!path.startsWith(prefix)) { respond(out, 404, "text/plain", "Not found".getBytes(StandardCharsets.UTF_8)); return; }
+        String rest = path.substring(prefix.length());
+        String query = "";
+        int q = rest.indexOf('?');
+        if (q >= 0) { query = rest.substring(q + 1); rest = rest.substring(0, q); }
+
+        if (rest.equals("ws") && header(head, "upgrade").equalsIgnoreCase("websocket")) {
+            String key = header(head, "sec-websocket-key");
+            String accept = android.util.Base64.encodeToString(MessageDigest.getInstance("SHA-1")
+                    .digest((key + WS_GUID).getBytes(StandardCharsets.US_ASCII)), android.util.Base64.NO_WRAP);
+            out.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                    + "Sec-WebSocket-Accept: " + accept + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+            out.flush();
+            s.setSoTimeout(0);
+            s.setTcpNoDelay(true);
+            Client c = new Client(s, out);
+            clients.add(c);
+            try { c.read(new DataInputStream(in)); } finally { clients.remove(c); c.gone(); }
+            return;
+        }
+        if (rest.isEmpty()) {
+            respond(out, 200, "text/html; charset=utf-8", asset("phone.html"));
+            return;
+        }
+        if (rest.equals("info")) {
+            JSONObject o = new JSONObject();
+            o.put("game", host.gameName());
+            o.put("console", host.consoleName());
+            o.put("slug", host.consoleSlug());
+            o.put("players", players().size());
+            respond(out, 200, "application/json", o.toString().getBytes(StandardCharsets.UTF_8));
+            return;
+        }
+        if (rest.equals("invite")) {
+            String type = query.contains("type=readonly") ? "readonly" : "participant";
+            String url = host.invite(type);
+            JSONObject o = new JSONObject();
+            o.put("url", url == null ? JSONObject.NULL : url);
+            respond(out, url == null ? 503 : 200, "application/json", o.toString().getBytes(StandardCharsets.UTF_8));
+            return;
+        }
+        respond(out, 404, "text/plain", "Not found".getBytes(StandardCharsets.UTF_8));
+    }
+
+    private byte[] asset(String name) throws Exception {
+        try (InputStream in = context.getAssets().open(name)) {
+            ByteArrayOutputStream o = new ByteArrayOutputStream();
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
+            return o.toByteArray();
+        }
+    }
+
+    private static void respond(OutputStream out, int code, String type, byte[] body) throws Exception {
+        String status = code == 200 ? "OK" : code == 404 ? "Not Found" : "Unavailable";
+        out.write(("HTTP/1.1 " + code + " " + status + "\r\nContent-Type: " + type + "\r\nContent-Length: " + body.length
+                + "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+        out.write(body);
+        out.flush();
+    }
+
+    private static String readHead(InputStream in) throws Exception {
+        StringBuilder sb = new StringBuilder();
+        int c, last4 = 0;
+        while ((c = in.read()) >= 0) {
+            sb.append((char) c);
+            last4 = (last4 << 8 | c) & 0xFFFFFFFF;
+            if (last4 == 0x0D0A0D0A) return sb.toString();
+            if (sb.length() > 16384) return null;
+        }
+        return null;
+    }
+
+    private static String header(String head, String name) {
+        for (String line : head.split("\r\n")) {
+            int c = line.indexOf(':');
+            if (c > 0 && line.substring(0, c).trim().equalsIgnoreCase(name)) return line.substring(c + 1).trim();
+        }
+        return "";
+    }
+
+    private static String clean(String s) {
+        return s == null ? "" : s.replace(",", " ").replace('\n', ' ').trim();
+    }
+
+    // ---- one phone on the websocket ----------------------------------------------------------------
+
+    private final class Client {
+        final Socket socket;
+        final OutputStream out;
+        volatile int slot = -1;
+        volatile String name = "Phone";
+
+        Client(Socket s, OutputStream out) { this.socket = s; this.out = out; }
+
+        void read(DataInputStream in) throws Exception {
+            while (running) {
+                int b0 = in.readUnsignedByte(), b1 = in.readUnsignedByte();
+                int op = b0 & 0x0F;
+                boolean masked = (b1 & 0x80) != 0;
+                long len = b1 & 0x7F;
+                if (len == 126) len = in.readUnsignedShort();
+                else if (len == 127) len = in.readLong();
+                if (len > 65536) return;
+                byte[] mask = new byte[4];
+                if (masked) in.readFully(mask);
+                byte[] data = new byte[(int) len];
+                in.readFully(data);
+                if (masked) for (int i = 0; i < data.length; i++) data[i] ^= mask[i & 3];
+                if (op == 8) return;                       // close
+                if (op == 9) { frame(10, data); continue; } // ping -> pong
+                if (op != 1) continue;
+                message(new String(data, StandardCharsets.UTF_8));
+            }
+        }
+
+        private void message(String m) {
+            if (m.startsWith("b,") || m.startsWith("a,")) {
+                if (slot < 0) return;
+                String[] f = m.split(",");
+                if (f.length < 3) return;
+                try {
+                    host.input(slot, m.charAt(0) == 'b', Integer.parseInt(f[1]), Float.parseFloat(f[2]));
+                } catch (Exception ignored) { }
+            } else if (m.startsWith("hello,")) {
+                name = clean(m.substring(6));
+                if (name.isEmpty()) name = "Phone";
+                if (name.length() > 24) name = name.substring(0, 24);
+                if (slot < 0) slot = host.claimSlot(name);
+                send(slot < 0 ? "full" : "slot," + (slot + 1));
+            } else if (m.startsWith("chat,")) {
+                String text = m.substring(5).trim();
+                if (text.length() > 300) text = text.substring(0, 300);
+                if (text.isEmpty()) return;
+                host.chat(name, text);
+                broadcastChat(name, text, this); // the sender already shows its own message
+            }
+        }
+
+        void gone() {
+            if (slot >= 0) host.releaseSlot(slot, name);
+            slot = -1;
+        }
+
+        /** Queued on the hub's sender thread: callers include the main thread, where Android forbids socket writes. */
+        void send(String text) {
+            try {
+                sender.execute(() -> {
+                    try { frame(1, text.getBytes(StandardCharsets.UTF_8)); } catch (Exception e) { close(); }
+                });
+            } catch (Exception stopped) { close(); }
+        }
+
+        private synchronized void frame(int op, byte[] data) throws Exception {
+            ByteArrayOutputStream f = new ByteArrayOutputStream(data.length + 4);
+            f.write(0x80 | op);
+            if (data.length < 126) f.write(data.length);
+            else { f.write(126); f.write(data.length >> 8); f.write(data.length & 0xFF); }
+            f.write(data);
+            out.write(f.toByteArray());
+            out.flush();
+        }
+
+        void close() {
+            try { socket.close(); } catch (Exception ignored) { }
+        }
+    }
+}
