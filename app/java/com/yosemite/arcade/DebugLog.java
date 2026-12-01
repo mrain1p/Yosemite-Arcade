@@ -23,6 +23,8 @@ final class DebugLog {
     private static final int MAX = 150;
     private static List<String> lines;
     private static File file;
+    /** A copy in the app's shared folder (Android/data/&lt;package&gt;/files): readable over adb on release builds. */
+    private static File shared;
 
     private DebugLog() { }
 
@@ -62,6 +64,10 @@ final class DebugLog {
     private static void load(Context c) {
         if (lines != null) return;
         file = new File(c.getApplicationContext().getFilesDir(), "debug-log.txt");
+        try {
+            File ext = c.getApplicationContext().getExternalFilesDir(null);
+            if (ext != null) shared = new File(ext, "debug-log.txt");
+        } catch (Exception ignored) { }
         lines = new ArrayList<>();
         try {
             if (file.isFile()) {
@@ -70,6 +76,7 @@ final class DebugLog {
                 }
             }
         } catch (Exception ignored) { }
+        if (shared != null && !lines.isEmpty()) save(); // the adb-readable copy starts with the history
     }
 
     /**
@@ -93,14 +100,21 @@ final class DebugLog {
 
     private static void writeNow() {
         String text;
-        File f;
+        File f, s;
         synchronized (DebugLog.class) {
             writeQueued = false;
             text = String.join("\n", lines);
             f = file;
+            s = shared;
         }
+        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
         try (FileOutputStream o = new FileOutputStream(f)) {
-            o.write(text.getBytes(StandardCharsets.UTF_8));
+            o.write(bytes);
         } catch (Exception ignored) { }
+        if (s != null) {
+            try (FileOutputStream o = new FileOutputStream(s)) {
+                o.write(bytes);
+            } catch (Exception ignored) { }
+        }
     }
 }
