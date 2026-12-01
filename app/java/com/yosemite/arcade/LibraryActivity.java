@@ -122,6 +122,10 @@ public class LibraryActivity extends TvActivity {
     }
 
     private boolean rendering; // rebuilding: focus jumping to a tab mustn't switch tabs
+    private ScrollView scroll;       // the current tab's page
+    private LinearLayout column;     // its sections, top to bottom
+    private View firstItem;          // where Down from the tabs lands
+    private final java.util.WeakHashMap<View, View> lastIn = new java.util.WeakHashMap<>(); // row -> item last used in it
 
     private void showTab(int i) {
         if (rendering) return;
@@ -140,7 +144,17 @@ public class LibraryActivity extends TvActivity {
     private void renderNow(boolean keepFocus) {
         View focused = getCurrentFocus();
         boolean inBar = focused != null && isTab(focused) && !firstData;
+        // a refresh (coming back after a game, new data): remember the place, to put the selection back
+        int keepSection = -1, keepItem = -1, keepY = scroll != null ? scroll.getScrollY() : 0;
+        if (keepFocus && focused != null && column != null) {
+            View sec = sectionOf(focused);
+            if (sec != null) {
+                keepSection = column.indexOfChild(sec);
+                keepItem = focusables(sec).indexOf(focused);
+            }
+        }
         body.removeAllViews();
+        scroll = null; column = null; firstItem = null;
         if (data == null) {
             TextView t = ui.text(loading ? "Loading your library…" : "Can't reach your server right now · trying again", 26, LibraryUi.MUTED, false);
             if (!loading) { body.removeCallbacks(retryLoad); body.postDelayed(retryLoad, 8000); } // a Wi-Fi blip: retry by itself
@@ -164,12 +178,85 @@ public class LibraryActivity extends TvActivity {
         if (tab == 0) first = homeTab(col);
         else if (tab == 1) first = consolesTab(col);
         else first = collectionsTab(col);
+        scroll = sc; column = col; firstItem = first;
+        if (!inBar && keepSection >= 0 && keepSection < col.getChildCount()) {
+            java.util.List<View> items = focusables(col.getChildAt(keepSection));
+            if (!items.isEmpty()) {
+                items.get(Math.max(0, Math.min(keepItem, items.size() - 1))).requestFocus();
+                final int y = keepY;
+                sc.post(() -> sc.scrollTo(0, y));
+                return;
+            }
+        }
         if (!inBar && !keepFocus && first != null) first.requestFocus();
         else if (!inBar && keepFocus && (focused == null || !focused.isAttachedToWindow()) && first != null) first.requestFocus();
     }
 
     private boolean isTab(View v) {
         for (TextView t : tabViews) if (t == v) return true;
+        return false;
+    }
+
+    /** The page section (a direct child of the column) a view sits in, or null. */
+    private View sectionOf(View v) {
+        if (column == null) return null;
+        while (v != null && v.getParent() != column) v = v.getParent() instanceof View ? (View) v.getParent() : null;
+        return v;
+    }
+
+    private static java.util.List<View> focusables(View section) {
+        java.util.ArrayList<View> out = new java.util.ArrayList<>();
+        section.addFocusables(out, View.FOCUS_DOWN);
+        return out;
+    }
+
+    /** A sideways-scrolling row of covers or tiles (as opposed to a grid or a line of buttons). */
+    private static boolean isRow(View section) {
+        if (section instanceof android.widget.HorizontalScrollView) return true;
+        if (!(section instanceof ViewGroup)) return false;
+        ViewGroup g = (ViewGroup) section;
+        for (int i = 0; i < g.getChildCount(); i++) if (g.getChildAt(i) instanceof android.widget.HorizontalScrollView) return true;
+        return false;
+    }
+
+    /**
+     * Up and Down between the page's sections. Into a row: the item last used there, else its first (Android's
+     * own search picks whatever is nearest, which drifts sideways row after row). Up from the top: the open tab
+     * (not whichever tab happens to be above). Down from a tab: that tab's first item.
+     */
+    private boolean moveVertically(boolean down) {
+        View f = getCurrentFocus();
+        if (f == null) return false;
+        if (isTab(f)) {
+            if (!down) return true;
+            for (int i = 0; i < tabViews.length; i++) if (tabViews[i] == f && i != tab) showTab(i);
+            if (firstItem != null) { firstItem.requestFocus(); return true; }
+            return false;
+        }
+        View sec = sectionOf(f);
+        if (sec == null) return false;
+        if (isRow(sec)) lastIn.put(sec, f);
+        int i = column.indexOfChild(sec);
+        for (int j = i + (down ? 1 : -1); j >= 0 && j < column.getChildCount(); j += down ? 1 : -1) {
+            View s = column.getChildAt(j);
+            if (!s.hasFocusable()) continue;
+            if (!isRow(s)) return false; // a grid or buttons: the nearest one is right
+            View t = lastIn.get(s);
+            if (t == null || !t.isAttachedToWindow() || sectionOf(t) != s) {
+                java.util.List<View> items = focusables(s);
+                t = items.isEmpty() ? null : items.get(0);
+            }
+            if (t == null) return false;
+            t.requestFocus();
+            // the whole row on screen, with the names under its covers
+            s.requestRectangleOnScreen(new android.graphics.Rect(0, -ui.px(8), s.getWidth(), s.getHeight() + ui.px(28)), false);
+            return true;
+        }
+        if (!down) { // nothing above: the tabs
+            if (scroll != null) scroll.smoothScrollTo(0, 0);
+            tabViews[tab].requestFocus();
+            return true;
+        }
         return false;
     }
 
@@ -602,6 +689,15 @@ public class LibraryActivity extends TvActivity {
                 showTab((tab + (k == KeyEvent.KEYCODE_BUTTON_R1 ? 1 : TABS.length - 1)) % TABS.length);
             }
             return true;
+        }
+        if ((k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN) && e.getAction() == KeyEvent.ACTION_DOWN) {
+            boolean wasTab = getCurrentFocus() != null && isTab(getCurrentFocus());
+            if (moveVertically(k == KeyEvent.KEYCODE_DPAD_DOWN)) return true;
+            boolean handled = super.dispatchKeyEvent(e);
+            // Android's own search going up can land on any tab: make it the open one
+            View now = getCurrentFocus();
+            if (k == KeyEvent.KEYCODE_DPAD_UP && !wasTab && now != null && isTab(now) && now != tabViews[tab]) tabViews[tab].requestFocus();
+            return handled;
         }
         if (k == KeyEvent.KEYCODE_BUTTON_Y) {
             if (e.getAction() == KeyEvent.ACTION_UP) {

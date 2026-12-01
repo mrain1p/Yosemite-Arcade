@@ -418,7 +418,7 @@ final class LibraryUi {
             t.setGravity(Gravity.CENTER);
             t.setPadding(px(28), 0, px(28), 0);
             clickable(t, () -> pick.pick(idx));
-            t.setOnFocusChangeListener((v, has) -> { if (has) pick.pick(idx); });
+            // A tab opens with OK or Down (and LB / RB), not by passing over it on the way to Search or Settings.
             LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(52));
             tl.leftMargin = px(6);
             tabs.addView(t, tl);
