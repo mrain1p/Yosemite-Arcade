@@ -61,7 +61,7 @@ final class StreamInput implements PadBridge.Direct {
 
     /** Remote D-pad / OK as player 1, when no controller is player 1. Returns true when used. */
     boolean onRemoteKey(KeyEvent e, PadBridge pads) {
-        if (pads.present(0) || external[0]) return false;
+        if (pads.present(0) || external[0] || guestP1) return false;
         int i;
         switch (e.getKeyCode()) {
             case KeyEvent.KEYCODE_DPAD_UP: i = 12; break;
@@ -85,6 +85,15 @@ final class StreamInput implements PadBridge.Direct {
             else main.postDelayed(() -> { if (remote[b] == 0f) send("js,b,0," + b + ",0"); }, wait);
         }
         return true;
+    }
+
+    private volatile boolean guestP1;
+
+    /** A guest in the stream server's room (a phone on Arcade TV's https page) holds player 1: the remote steps aside. */
+    synchronized void setGuestP1(boolean held) {
+        if (held == guestP1) return;
+        guestP1 = held;
+        if (held && remoteAnnounced) { send("js,d,0"); remoteAnnounced = false; }
     }
 
     // ---- phones as controllers (PhoneHub) --------------------------------------------------------

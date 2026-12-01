@@ -178,9 +178,9 @@ final class PhoneHub {
             respond(out, 200, "text/html; charset=utf-8", asset("phone.html"));
             return;
         }
-        if (rest.startsWith("pads/") && rest.substring(5).matches("[A-Za-z0-9]+\\.(html|json)")) {
+        if (rest.matches("pad_[A-Za-z0-9]+\\.(html|json)")) {
             byte[] body;
-            try { body = asset("pad_" + rest.substring(5)); /* pads/N64.html -> assets/pad_N64.html */ } catch (Exception missing) { respond(out, 404, "text/plain", "Not found".getBytes(StandardCharsets.UTF_8)); return; }
+            try { body = asset(rest); /* the same flat names the server copy of the page uses */ } catch (Exception missing) { respond(out, 404, "text/plain", "Not found".getBytes(StandardCharsets.UTF_8)); return; }
             respond(out, 200, rest.endsWith(".html") ? "text/html; charset=utf-8" : "application/json", body);
             return;
         }

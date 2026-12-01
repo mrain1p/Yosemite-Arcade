@@ -556,6 +556,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         String b64 = Base64.encodeToString(token.getBytes(StandardCharsets.UTF_8), Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
         socket = new SelkiesSocket(this);
         input = new StreamInput(socket);
+        input.setGuestP1(guestHeld.contains(1));
         if (hub != null) for (java.util.Map.Entry<Integer, String> e : hub.players().entrySet()) {
             input.externalConnect(e.getKey(), e.getValue()); // phone players keep their places after a reconnect
         }
@@ -963,6 +964,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     private PhoneHub hub;
     private String hubUrl;
+    /** Player slots (1-based) guests in the stream server's room hold now. */
+    private volatile java.util.Set<Integer> guestHeld = new java.util.HashSet<>();
+    /** Arcade TV's phone page on the stream server's https address (mic and camera work there), or null. */
+    private volatile String phonePage;
+    private static final String PHONE_PAGE_PATH = "/assets/romm/resources/arcade-tv/phone.html";
     private final java.util.LinkedList<String> chatLines = new java.util.LinkedList<>();
 
     private void rememberChat(String from, String text) {
@@ -984,7 +990,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 main.post(() -> {
                     // player 1 too when no controller holds it (the TV remote steps aside)
                     for (int s = 0; s < PadBridge.SLOTS && got[0] < 0; s++) {
-                        if (!pads.present(s) && input != null && !input.isExternal(s)) got[0] = s;
+                        if (!pads.present(s) && input != null && !input.isExternal(s) && !guestHeld.contains(s + 1)) got[0] = s;
                     }
                     if (got[0] >= 0) {
                         input.externalConnect(got[0], name);
@@ -1029,6 +1035,47 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         });
         hubUrl = hub.start();
         if (hubUrl == null) hub = null;
+        work.post(this::findPhonePage);
+    }
+
+    private volatile boolean phoneProbed;
+
+    /**
+     * Phones get Arcade TV's page from the stream server's own https address when the server has a copy
+     * (RomM's resources folder: arcade-tv/phone.html): there the microphone and camera work, and the phone joins
+     * the stream directly, at home or away. The link carries the invites after '#', so they never reach a log.
+     */
+    private void findPhonePage() {
+        if (phoneProbed) return;
+        phoneProbed = true;
+        if (streamOrigin == null || !streamOrigin.startsWith("https://")) return;
+        java.net.HttpURLConnection c = null;
+        try {
+            c = (java.net.HttpURLConnection) new java.net.URL(streamOrigin + PHONE_PAGE_PATH).openConnection();
+            c.setRequestMethod("HEAD");
+            c.setConnectTimeout(5000);
+            c.setReadTimeout(5000);
+            if (c.getResponseCode() != 200) {
+                DebugLog.add(this, DebugLog.EVENT, "Phone page: none on the stream server (" + c.getResponseCode() + "), phones use the TV's own page");
+                return;
+            }
+        } catch (Exception e) {
+            return;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+        String play = inviteParam(inviteLink("participant")), watch = inviteParam(inviteLink("readonly"));
+        if (play == null) return;
+        String slug = romJson == null ? "" : romJson.optString("platform_slug");
+        phonePage = streamOrigin + PHONE_PAGE_PATH + "?v=" + Uri.encode(BuildInfo.VERSION) + "#i=" + Uri.encode(play)
+                + (watch != null ? "&w=" + Uri.encode(watch) : "") + "&g=" + Uri.encode(slug)
+                + "&n=" + Uri.encode(gameName == null ? "" : gameName) + "&c=" + Uri.encode(platformName == null ? "" : platformName);
+        DebugLog.add(this, DebugLog.EVENT, "Phone page: on the stream server (mic and camera work there)");
+    }
+
+    private static String inviteParam(String link) {
+        if (link == null) return null;
+        try { String v = Uri.parse(link).getQueryParameter("invite"); return v == null || v.isEmpty() ? null : v; } catch (Exception e) { return null; }
     }
 
     /**
@@ -1038,14 +1085,16 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      */
     private void showInvites() {
         if (panel == null) return;
-        if (hubUrl == null) { showInviteLinks(); return; }
+        if (!phoneProbed) { work.post(() -> { findPhonePage(); main.post(this::showInvites); }); return; }
+        final String link = phonePage != null ? phonePage + "&tv=1" : hubUrl;
+        if (link == null) { showInviteLinks(); return; }
         float k = StreamScreens.scale(this);
         LinearLayout row = new LinearLayout(this);
         LinearLayout left = new LinearLayout(this);
         left.setOrientation(LinearLayout.VERTICAL);
         left.setGravity(Gravity.CENTER_HORIZONTAL);
         ImageView qr = new ImageView(this);
-        qr.setImageBitmap(Ui.qr(hubUrl, 600));
+        qr.setImageBitmap(Ui.qr(link, 600));
         qr.setBackgroundColor(Color.WHITE);
         int pad = Math.round(16 * k);
         qr.setPadding(pad, pad, pad, pad);
@@ -1141,7 +1190,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (panel == null) return;
         Overlays.notice(this, root, "Making invite links…");
         work.post(() -> {
-            String player = inviteLink("participant"), viewer = inviteLink("readonly");
+            String player = phonePage != null ? phonePage : inviteLink("participant"), viewer = inviteLink("readonly");
             main.post(() -> {
                 if (panel == null) return;
                 if (player == null && viewer == null) {
@@ -1220,8 +1269,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                             StreamInput in = input;
                             if (pads.present(s) || (in != null && in.isExternal(s))) out.add(s + 1);
                         }
-                        out.add(1); // player 1 is always the host's (controller or the TV remote)
+                        // player 1 stays the host's while a controller is there; otherwise a phone may take it
+                        // (the TV remote steps aside, as it does for a phone on the TV's own page)
                         return out;
+                    }
+                    @Override public void guestSlots(java.util.Set<Integer> slots) {
+                        guestHeld = slots;
+                        StreamInput in = input;
+                        if (in != null) in.setGuestP1(slots.contains(1));
                     }
                 });
                 room.start();
