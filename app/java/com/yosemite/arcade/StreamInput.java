@@ -145,9 +145,23 @@ final class StreamInput implements PadBridge.Direct {
             case "return": return 0xff0d;
             case "esc": case "runstop": return 0xff1b;   // VICE maps RUN/STOP to Esc
             case "f1": return 0xffbe;
+            case "f2": return 0xffbf;
+            case "f3": return 0xffc0;
+            case "f4": return 0xffc1;
             case "f5": return 0xffc2;
+            case "f9": return 0xffc6;
+            case "f10": return 0xffc7;
+            case "left": return 0xff51;
+            case "up": return 0xff52;
+            case "right": return 0xff53;
+            case "down": return 0xff54;
+            case "backspace": return 0xff08;
+            case "end": return 0xff57;
+            case "rctrl": return 0xffe4;
             case "*": return 0x2a;
             case "#": return 0x23;
+            case "-": return 0x2d;
+            case "=": return 0x3d;
         }
         if (name.length() == 1) {
             char c = name.charAt(0);
@@ -166,8 +180,8 @@ final class StreamInput implements PadBridge.Direct {
     }
 
     synchronized void mouseButtons(int mask) {
-        mouseMask = mask & 7;
-        send("m2,0,0," + mouseMask + ",0");
+        mouseMask = mask & 31;   // 1 left, 2 middle, 4 right, 8 wheel up, 16 wheel down
+        send("m2,0,0," + mouseMask + "," + ((mouseMask & 24) != 0 ? 1 : 0));
     }
 
     synchronized void externalGone(int s) {

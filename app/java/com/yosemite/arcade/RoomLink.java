@@ -120,11 +120,18 @@ final class RoomLink implements SelkiesSocket.Listener {
         try { m = new JSONObject(text); } catch (Exception e) { return; }
         String type = m.optString("type");
         if ("state_update".equals(type)) people(m.optJSONArray("viewers"));
-        else if ("resolution_update".equals(type) && m.optInt("height") >= 1 && m.optInt("height") <= 2 && m.optInt("width") <= 2) {
+        else if ("resolution_update".equals(type) && m.optInt("height") >= 1 && m.optInt("height") <= 2 && m.optInt("width") <= 3) {
             String id = m.optString("public_id");
             if (id.isEmpty()) return;
             synchronized (this) {
-                wants.put(id, m.optInt("width"));
+                int w = m.optInt("width");
+                // 3 = a controller whose touch pad has keyboard keys or a mouse: that phone gets the stream's
+                // keyboard and mouse (one holder; the server takes it back when the phone leaves)
+                if (w == 3 && events.isHost()) {
+                    try { socket.sendText(new JSONObject().put("action", "assign_mk").put("public_id", id).toString()); } catch (Exception ignored) { }
+                    w = 2;
+                }
+                wants.put(id, w);
                 if (m.optInt("height") == 2) local.add(id); else local.remove(id);
                 if (lastViewers != null) mediaPeople(lastViewers);
                 if (events.isHost() && lastViewers != null) seatGuests(lastViewers);
