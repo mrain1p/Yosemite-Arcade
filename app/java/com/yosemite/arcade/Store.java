@@ -214,6 +214,7 @@ final class Store {
                 return false;
             }
             @Override public void remember(String d, int slot, String name) { assignPlayer(d, slot, name); }
+            @Override public int options(String d) { return padOptions(d); }
         };
     }
 
@@ -236,12 +237,32 @@ final class Store {
                     if (old >= 0) o.put("slot", old); else all.remove(k);
                 }
             }
-            all.put(descriptor, new JSONObject().put("slot", slot).put("name", name));
+            JSONObject entry = mine == null ? new JSONObject() : mine; // keeps the controller's options
+            all.put(descriptor, entry.put("slot", slot).put("name", name));
         } catch (Exception ignored) { }
         p.edit().putString("players", all.toString()).apply();
     }
 
     void forgetPlayers() { p.edit().remove("players").apply(); }
+
+    // ---- per-controller options (milestone 7): bit 1 swap A/B and X/Y, 2 invert left Y, 4 invert right Y ----
+    static final int OPT_SWAP_FACE = 1, OPT_INVERT_LEFT_Y = 2, OPT_INVERT_RIGHT_Y = 4;
+
+    int padOptions(String descriptor) {
+        JSONObject o = players().optJSONObject(descriptor);
+        return o == null ? 0 : o.optInt("options", 0);
+    }
+
+    void setPadOption(String descriptor, int bit, boolean on) {
+        JSONObject all = players();
+        try {
+            JSONObject o = all.optJSONObject(descriptor);
+            if (o == null) return;
+            int v = o.optInt("options", 0);
+            o.put("options", on ? (v | bit) : (v & ~bit));
+            p.edit().putString("players", all.toString()).apply();
+        } catch (Exception ignored) { }
+    }
 
     /** Picture cache size in MB; 0 = off. */
     static final int[] PICTURE_CACHE = {0, 250, 500, 1000, 2000};

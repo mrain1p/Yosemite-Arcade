@@ -43,18 +43,26 @@ public class PlayersActivity extends Activity {
         JSONObject all = store.players();
         for (int i = 0; i < PadBridge.SLOTS; i++) {
             final int slot = i;
-            String who = "empty";
+            String who = "empty", desc = null;
             Iterator<String> it = all.keys();
             while (it.hasNext()) {
                 String d = it.next();
                 JSONObject o = all.optJSONObject(d);
                 if (o != null && o.optInt("slot", -1) == slot) {
                     who = o.optString("name", "Controller") + (connected.contains(d) ? "   ·   connected" : "   ·   not connected");
+                    desc = d;
                 }
             }
             TextView row = Ui.button(this, "Player " + (slot + 1) + ":   " + who, v -> waitFor(slot));
             rows[i] = row;
             col.addView(row);
+            if (desc != null) {
+                final String d = desc;
+                int opts = store.padOptions(d);
+                option(col, "Swap A/B and X/Y (Nintendo-style controller)", d, Store.OPT_SWAP_FACE, opts);
+                option(col, "Invert left stick up/down", d, Store.OPT_INVERT_LEFT_Y, opts);
+                option(col, "Invert right stick up/down (camera)", d, Store.OPT_INVERT_RIGHT_Y, opts);
+            }
         }
         status = Ui.text(this, "", 16, Ui.OK);
         status.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 10));
@@ -64,6 +72,24 @@ public class PlayersActivity extends Activity {
         col.addView(Ui.text(this, "Back (remote) or B (controller) to leave. In a game, a controller that joins late "
                 + "takes the first free player.", 14, Ui.MUTED));
         rows[0].requestFocus();
+    }
+
+    /** One toggle under a player: works in streams and in-browser games (applied in PadBridge). */
+    private void option(LinearLayout col, String label, String descriptor, int bit, int opts) {
+        boolean on = (opts & bit) != 0;
+        TextView t = Ui.button(this, "      " + label + ":   " + (on ? "On" : "Off"), v -> {
+            store.setPadOption(descriptor, bit, (store.padOptions(descriptor) & bit) == 0);
+            View f = getCurrentFocus();
+            int at = f == null ? -1 : ((LinearLayout) f.getParent()).indexOfChild(f);
+            render();
+            if (at >= 0) {
+                LinearLayout page = (LinearLayout) rows[0].getParent();
+                View again = page.getChildAt(at);
+                if (again != null) again.requestFocus();
+            }
+        });
+        t.setTextSize(15);
+        col.addView(t);
     }
 
     private void waitFor(int slot) {

@@ -96,7 +96,10 @@ public class LibraryActivity extends TvActivity {
     protected void onResume() {
         super.onResume();
         if (data != null && System.currentTimeMillis() - loadedAt > 30_000) load(); // played something: refresh rows
+        else if (data == null && !loading) load(); // couldn't reach the server last time: try again
     }
+
+    private final Runnable retryLoad = () -> { if (data == null && !loading && !isFinishing()) load(); };
 
     // ---- frame --------------------------------------------------------------------------------
 
@@ -139,7 +142,8 @@ public class LibraryActivity extends TvActivity {
         boolean inBar = focused != null && isTab(focused) && !firstData;
         body.removeAllViews();
         if (data == null) {
-            TextView t = ui.text(loading ? "Loading your library…" : "Can't reach your server right now", 26, LibraryUi.MUTED, false);
+            TextView t = ui.text(loading ? "Loading your library…" : "Can't reach your server right now · trying again", 26, LibraryUi.MUTED, false);
+            if (!loading) { body.removeCallbacks(retryLoad); body.postDelayed(retryLoad, 8000); } // a Wi-Fi blip: retry by itself
             body.addView(t, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
             if (!inBar) tabViews[tab].requestFocus();
             return;
@@ -200,6 +204,7 @@ public class LibraryActivity extends TvActivity {
         LibraryUi.Row more = ui.row("Settings & more", null, 16);
         ui.add(more, ui.chip(Icons.SETTINGS, "Arcade TV settings", () -> startActivity(new Intent(this, HomeActivity.class))));
         ui.add(more, ui.chip(Icons.GAMEPAD, "Players", () -> startActivity(new Intent(this, PlayersActivity.class))));
+        ui.add(more, ui.chip(Icons.PLAY, "Join a friend's game", () -> startActivity(new Intent(this, JoinActivity.class))));
         ui.add(more, ui.chip(Icons.SEARCH, "Search", () -> startActivity(new Intent(this, SearchActivity.class))));
         ui.add(more, ui.chip(Icons.SERVER, "Open full RomM", this::openRomm));
         col.addView(more.section);

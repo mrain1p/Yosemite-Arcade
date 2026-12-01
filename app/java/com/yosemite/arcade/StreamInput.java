@@ -28,6 +28,8 @@ final class StreamInput implements PadBridge.Direct {
     private final boolean[] external = new boolean[PadBridge.SLOTS]; // slots held by phones (PhoneHub)
     private final long[][] extDownAt = new long[PadBridge.SLOTS][BUTTONS];
     volatile long messages, lastSendNanos;
+    /** Guest in someone else's session: the stream's gamepad indexes we may drive (local pad i -> allowed[i]); null = all. */
+    private int[] allowed;
 
     StreamInput(SelkiesSocket socket) { this.socket = socket; }
 
@@ -182,7 +184,37 @@ final class StreamInput implements PadBridge.Direct {
         announced[s] = true;
     }
 
+    /**
+     * The stream server's seat for us changed (AUTH_SUCCESS / ROLE_UPDATE): null = we're the controller (every
+     * index), else the 0-based indexes of the slots we hold (none = watching). Re-announce afterwards.
+     */
+    synchronized void setAllowed(int[] slots) {
+        if (java.util.Arrays.equals(allowed, slots)) return;
+        for (int s = 0; s < PadBridge.SLOTS; s++) if (announced[s] || (s == 0 && remoteAnnounced)) send("js,d," + s);
+        allowed = slots;
+        java.util.Arrays.fill(announced, false);
+        remoteAnnounced = false;
+        for (float[] r : sentB) java.util.Arrays.fill(r, 0f);
+        for (float[] r : sentA) java.util.Arrays.fill(r, 0f);
+        for (int s = 0; s < PadBridge.SLOTS; s++) if (external[s]) announce(s, "Phone");
+    }
+
+    /** Our local pad for a stream gamepad index (rumble), or -1. */
+    synchronized int localFor(int streamIndex) {
+        if (allowed == null) return streamIndex;
+        for (int i = 0; i < allowed.length; i++) if (allowed[i] == streamIndex) return i;
+        return -1;
+    }
+
     private void send(String m) {
+        int[] map = allowed;
+        if (map != null && m.startsWith("js,")) {
+            String[] f = m.split(",", 4);
+            int local;
+            try { local = Integer.parseInt(f[2]); } catch (Exception e) { return; }
+            if (local < 0 || local >= map.length) return; // no seat for this pad: the server would refuse it anyway
+            m = "js," + f[1] + "," + map[local] + (f.length > 3 ? "," + f[3] : "");
+        }
         socket.sendText(m);
         messages++;
         lastSendNanos = System.nanoTime();
