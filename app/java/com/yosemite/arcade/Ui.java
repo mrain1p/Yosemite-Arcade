@@ -224,6 +224,36 @@ final class Ui {
         }
     }
 
+    /** Full screen, no system bars (the game screens). */
+    @SuppressWarnings("deprecation")
+    static void immersive(Activity a) {
+        a.getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+    }
+
+    /**
+     * Wi-Fi low-latency mode while a game streams (the radio stops napping between packets). Pass the lock
+     * you hold (or null) and whether you want it; returns the lock to keep (null when released).
+     */
+    @SuppressWarnings("deprecation")
+    static android.net.wifi.WifiManager.WifiLock wifiLowLatency(Context c, android.net.wifi.WifiManager.WifiLock held, boolean want) {
+        try {
+            if (want && held == null) {
+                android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) c.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+                if (wm == null) return null;
+                int mode = android.os.Build.VERSION.SDK_INT >= 29 ? android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                        : android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF;
+                android.net.wifi.WifiManager.WifiLock l = wm.createWifiLock(mode, "arcade-tv-stream");
+                l.setReferenceCounted(false);
+                l.acquire();
+                return l;
+            }
+            if (!want && held != null) { held.release(); return null; }
+        } catch (Exception ignored) { }
+        return held;
+    }
+
     /** QR code bitmap for a link (phone sign-in, update downloads). */
     static android.graphics.Bitmap qr(String text, int size) {
         try {

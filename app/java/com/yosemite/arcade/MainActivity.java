@@ -1278,24 +1278,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
 
     /** Keep Wi-Fi in its low-latency mode while a game streams (as Steam Link does). */
     @SuppressWarnings("deprecation")
-    private void updateWifiLock(boolean want) {
-        try {
-            if (want && wifiLock == null) {
-                android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) getApplicationContext()
-                        .getSystemService(Context.WIFI_SERVICE);
-                if (wm == null) return;
-                int mode = android.os.Build.VERSION.SDK_INT >= 29
-                        ? android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY
-                        : android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF;
-                wifiLock = wm.createWifiLock(mode, "arcade-tv-stream");
-                wifiLock.setReferenceCounted(false);
-                wifiLock.acquire();
-            } else if (!want && wifiLock != null) {
-                wifiLock.release();
-                wifiLock = null;
-            }
-        } catch (Exception ignored) { }
-    }
+    private void updateWifiLock(boolean want) { wifiLock = Ui.wifiLowLatency(this, wifiLock, want); }
 
     /** Background music while browsing; never during a game or when the app is hidden. */
     private void startMusic(boolean userAsked) {
@@ -1777,15 +1760,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     // ---- helpers ------------------------------------------------------------------------
 
     @SuppressWarnings("deprecation")
-    private void hideSystemUi() {
-        getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                        | View.SYSTEM_UI_FLAG_FULLSCREEN
-                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                        | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
-    }
+    private void hideSystemUi() { Ui.immersive(this); }
 
     private String readAsset(String name) {
         try (InputStream in = getAssets().open(name)) {
