@@ -170,6 +170,10 @@ final class Store {
     void setRumble(boolean on) { p.edit().putBoolean("rumble", on).apply(); }
 
     /** Streams play in Arcade TV's own player (StreamActivity); off = RomM's web player. */
+    /** In-browser games' sound through Arcade TV's own low-delay output (instead of the web view's). */
+    boolean nativeGameSound() { return p.getBoolean("nativeGameSound", true); }
+    void setNativeGameSound(boolean on) { p.edit().putBoolean("nativeGameSound", on).apply(); touch(); }
+
     boolean nativeStreams() { return p.getBoolean("nativeStreams", true); }
     void setNativeStreams(boolean on) { p.edit().putBoolean("nativeStreams", on).apply(); }
 

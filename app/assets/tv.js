@@ -47,6 +47,77 @@
   window.__arcadeRemote = true;
   var cfg = window.__arcadeCfg || { width: 1600, perf: true, sounds: false };
 
+  /* ---- 0. in-browser games: sound through Arcade TV's own output ----------------------
+   * A TV's web view plays sound late and unevenly (0.7 s behind on the Google TV Streamer). The
+   * emulator (RetroArch's rwebaudio) queues its sound as 10 ms AudioBuffers: each one is copied to
+   * Arcade TV as it's queued (PageAudio plays it through the low-delay output), and the page itself
+   * is silenced. Only on the player page (/rom/ID/ejs); the page's own timing isn't touched. */
+  (function () {
+    var Base = window.BaseAudioContext || window.AudioContext;
+    if (!cfg.nativeAudio || typeof ArcadeTV === 'undefined' || !Base || !window.AudioBufferSourceNode) return;
+    var on = true, taps = [];
+    var onPlayer = function () { return /\/rom\/\d+\/ejs/.test(location.pathname); };
+    var dest = Object.getOwnPropertyDescriptor(Base.prototype, 'destination');
+    if (!dest || !dest.get) return;
+    var connect = AudioNode.prototype.connect; // the browser's own: RomM wraps connect later and reads destination in it
+    // The page's speakers become a silent tap point: everything it plays goes through a gain of 0.
+    Object.defineProperty(Base.prototype, 'destination', {
+      configurable: true, enumerable: true,
+      get: function () {
+        var real = dest.get.call(this);
+        if (!on || !onPlayer()) return real;
+        if (!this.__arcadeMute) {
+          var g = this.createGain();
+          g.gain.value = 0;
+          this.__arcadeMute = g; // before connecting: anything that asks for the destination meanwhile gets the tap
+          connect.call(g, real);
+          taps.push(g);
+        }
+        return this.__arcadeMute;
+      }
+    });
+    // The emulator keeps its sound queue by the audio clock (which chunks have finished playing). On a TV
+    // that clock moves in big steps (171 ms on the Google TV Streamer: the output's block size), so the
+    // emulator's bookkeeping can end up that far off and it stalls its own sound in bursts. The page is
+    // silent and Arcade TV plays the chunks, so the tapped page gets a smooth clock instead.
+    var clock = Object.getOwnPropertyDescriptor(Base.prototype, 'currentTime');
+    if (clock && clock.get) Object.defineProperty(Base.prototype, 'currentTime', {
+      configurable: true, enumerable: true,
+      get: function () {
+        var real = clock.get.call(this);
+        if (!on || !this.__arcadeMute || real === 0) return real;
+        var now = performance.now() / 1000;
+        if (this.__arcadeT0 === undefined) this.__arcadeT0 = now - real;
+        return now - this.__arcadeT0;
+      }
+    });
+    var start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (when, offset) {
+      try {
+        var b = this.buffer;
+        if (on && b && this.context.__arcadeMute) {
+          var n = b.length, skip = offset > 0 ? Math.min(n, Math.round(offset * b.sampleRate)) : 0;
+          var L = b.getChannelData(0), R = b.numberOfChannels > 1 ? b.getChannelData(1) : L;
+          var em = window.EJS_emulator, quiet = em && em.muted; // the emulator's own Mute still works
+          var buf = new ArrayBuffer(8 + (n - skip) * 4), head = new DataView(buf), pcm = new Int16Array(buf, 8);
+          head.setUint8(0, 65); head.setUint8(1, 85); head.setUint8(2, 2); head.setUint32(4, b.sampleRate, true);
+          if (!quiet) for (var i = skip, o = 0; i < n; i++) {
+            var l = L[i], r = R[i];
+            pcm[o++] = l >= 1 ? 32767 : l <= -1 ? -32768 : (l * 32767) | 0;
+            pcm[o++] = r >= 1 ? 32767 : r <= -1 ? -32768 : (r * 32767) | 0;
+          }
+          ArcadeTV.postMessage(buf);
+        }
+      } catch (e) { }
+      return start.apply(this, arguments);
+    };
+    // Arcade TV couldn't open its output on this TV: the page plays its own sound again.
+    window.__arcadeNativeAudio = function (want) {
+      on = !!want;
+      for (var i = 0; i < taps.length; i++) try { taps[i].gain.value = on ? 0 : 1; } catch (e) { }
+    };
+  })();
+
   /* At document start nothing is parsed yet (not even <html>). Run fn now and
      on every parser step until it succeeds; stop at DOMContentLoaded. */
   function whenParsed(fn) {
