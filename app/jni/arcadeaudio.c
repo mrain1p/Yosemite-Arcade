@@ -26,7 +26,7 @@ typedef struct {
     int channels, rate;
     int16_t *ring;          /* capacity frames * channels */
     int capacity;           /* frames, power of two */
-    atomic_long wr, rd;     /* frame counters (monotonic) */
+    atomic_ulong wr, rd;    /* frame counters (monotonic; unsigned, so wrapping after hours is harmless) */
     atomic_int target, high;
     atomic_int playing;     /* 0 = filling up to target, 1 = playing */
     atomic_long underruns;  /* callbacks that ran out */
@@ -35,15 +35,16 @@ typedef struct {
     atomic_long played;
     atomic_int gainQ8;      /* volume 0..256 */
     atomic_int quiet;       /* the server said the game went silent: running dry isn't a dropout */
+    atomic_int disconnected; /* the output device went away (HDMI re-sync, receiver switched): reopen */
 } Out;
 
 static aaudio_data_callback_result_t onData(AAudioStream *s, void *user, void *audio, int32_t n) {
     Out *o = (Out *) user;
     int16_t *dst = (int16_t *) audio;
     int ch = o->channels;
-    long r = atomic_load_explicit(&o->rd, memory_order_relaxed);
-    long w = atomic_load_explicit(&o->wr, memory_order_acquire);
-    long level = w - r;
+    unsigned long r = atomic_load_explicit(&o->rd, memory_order_relaxed);
+    unsigned long w = atomic_load_explicit(&o->wr, memory_order_acquire);
+    long level = (long) (w - r);
     if (!atomic_load(&o->playing)) {
         if (level >= atomic_load(&o->target)) { atomic_store(&o->playing, 1); atomic_store(&o->quiet, 0); } /* sound again */
         else { memset(dst, 0, (size_t) n * ch * 2); atomic_fetch_add(&o->silentFrames, n); return AAUDIO_CALLBACK_RESULT_CONTINUE; }
@@ -77,6 +78,12 @@ static aaudio_data_callback_result_t onData(AAudioStream *s, void *user, void *a
     return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
 
+static void onError(AAudioStream *s, void *user, aaudio_result_t error) {
+    Out *o = (Out *) user;
+    atomic_store(&o->disconnected, 1); /* the Java side closes this output and opens a new one */
+    LOGI("audio: output lost (%s)", AAudio_convertResultToText(error));
+}
+
 static AAudioStream *openStream(Out *o, aaudio_sharing_mode_t share) {
     AAudioStreamBuilder *b;
     if (AAudio_createStreamBuilder(&b) != AAUDIO_OK) return NULL;
@@ -91,6 +98,7 @@ static AAudioStream *openStream(Out *o, aaudio_sharing_mode_t share) {
     AAudioStreamBuilder_setContentType(b, AAUDIO_CONTENT_TYPE_MUSIC);
 #endif
     AAudioStreamBuilder_setDataCallback(b, onData, o);
+    AAudioStreamBuilder_setErrorCallback(b, onError, o);
     AAudioStream *s = NULL;
     aaudio_result_t res = AAudioStreamBuilder_openStream(b, &s);
     AAudioStreamBuilder_delete(b);
@@ -132,8 +140,8 @@ JNIEXPORT jint JNICALL
 Java_com_yosemite_arcade_NativeAudio_write(JNIEnv *env, jclass cls, jlong h, jshortArray pcm, jint frames) {
     Out *o = (Out *) (intptr_t) h;
     if (!o) return 0;
-    long w = atomic_load_explicit(&o->wr, memory_order_relaxed);
-    long r = atomic_load_explicit(&o->rd, memory_order_acquire);
+    unsigned long w = atomic_load_explicit(&o->wr, memory_order_relaxed);
+    unsigned long r = atomic_load_explicit(&o->rd, memory_order_acquire);
     int space = o->capacity - (int) (w - r);
     int n = frames < space ? frames : space;
     if (n <= 0) return 0;
@@ -148,14 +156,14 @@ Java_com_yosemite_arcade_NativeAudio_write(JNIEnv *env, jclass cls, jlong h, jsh
 /**
  * out: [0] queued frames, [1] underruns, [2] dropped frames, [3] output latency (us, from timestamps,
  * -1 unknown), [4] exclusive (1/0), [5] low latency (1/0), [6] burst frames, [7] buffer frames,
- * [8] AAudio xruns, [9] played frames, [10] silent frames.
+ * [8] AAudio xruns, [9] played frames, [10] silent frames, [11] output lost (1/0).
  */
 JNIEXPORT void JNICALL
 Java_com_yosemite_arcade_NativeAudio_stats(JNIEnv *env, jclass cls, jlong h, jlongArray out) {
     Out *o = (Out *) (intptr_t) h;
     if (!o) return;
-    jlong v[11];
-    v[0] = atomic_load(&o->wr) - atomic_load(&o->rd);
+    jlong v[12];
+    v[0] = (jlong) (long) (atomic_load(&o->wr) - atomic_load(&o->rd));
     v[1] = atomic_load(&o->underruns);
     v[2] = atomic_load(&o->dropped);
     v[3] = -1;
@@ -175,7 +183,8 @@ Java_com_yosemite_arcade_NativeAudio_stats(JNIEnv *env, jclass cls, jlong h, jlo
     v[8] = AAudioStream_getXRunCount(o->stream);
     v[9] = atomic_load(&o->played);
     v[10] = atomic_load(&o->silentFrames);
-    (*env)->SetLongArrayRegion(env, out, 0, 11, v);
+    v[11] = atomic_load(&o->disconnected);
+    (*env)->SetLongArrayRegion(env, out, 0, 12, v);
 }
 
 JNIEXPORT void JNICALL

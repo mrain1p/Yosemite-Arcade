@@ -323,6 +323,12 @@ final class PadBridge {
         Choreographer.getInstance().postFrameCallback(frameSend);
     }
 
+    /** Slots held by something other than a controller here (a phone, a guest in the stream room). */
+    interface Taken { boolean taken(int slot); }
+    private volatile Taken taken;
+    void setTaken(Taken t) { taken = t; }
+    private boolean takenElsewhere(int slot) { Taken t = taken; return t != null && t.taken(slot); }
+
     private Pad padFor(InputDevice dev) {
         if (dev == null) return null;
         int id = dev.getId();
@@ -331,13 +337,13 @@ final class PadBridge {
         String name = dev.getName() == null ? "Controller" : dev.getName();
         // 1. its remembered slot, if free
         int slot = slots == null ? -1 : slots.remembered(desc);
-        boolean rejoined = slot >= 0 && slot < SLOTS && pads[slot] == null;
+        boolean rejoined = slot >= 0 && slot < SLOTS && pads[slot] == null && !takenElsewhere(slot);
         if (!rejoined) {
             slot = -1;
             // 2. a free slot nobody else is remembered in, 3. any free slot
             for (int pass = 0; pass < 2 && slot < 0; pass++) {
                 for (int i = 0; i < SLOTS; i++) {
-                    if (pads[i] != null) continue;
+                    if (pads[i] != null || takenElsewhere(i)) continue;
                     if (pass == 0 && slots != null && slots.reservedForOther(i, desc)) continue;
                     slot = i;
                     break;

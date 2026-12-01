@@ -114,7 +114,10 @@ public class ManualActivity extends TvActivity {
         try (PdfRenderer.Page p = pdf.openPage(at)) {
             int h = Math.round(getResources().getDisplayMetrics().heightPixels * RENDER);
             int w = Math.round(h * p.getWidth() / (float) p.getHeight());
-            Bitmap bm = Bitmap.createBitmap(Math.max(1, w), h, Bitmap.Config.ARGB_8888);
+            // a wide fold-out page (or a 4K screen) would need a huge bitmap: stay under ~24 MB
+            double over = Math.sqrt((double) w * h * 4 / (24 << 20));
+            if (over > 1) { w = (int) (w / over); h = (int) (h / over); }
+            Bitmap bm = Bitmap.createBitmap(Math.max(1, w), Math.max(1, h), Bitmap.Config.ARGB_8888);
             bm.eraseColor(Color.WHITE);
             p.render(bm, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
             page.setImageBitmap(bm);

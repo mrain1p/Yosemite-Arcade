@@ -34,20 +34,33 @@ final class Library {
     static final ExecutorService WORK = Executors.newFixedThreadPool(3);
     private static final ExecutorService PICS = Executors.newFixedThreadPool(4);
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
-    private static final LruCache<String, Bitmap> MEM = new LruCache<String, Bitmap>(48 * 1024 * 1024) {
+    // Decoded covers kept in memory. Half the size on 32-bit TVs, which run short of memory first.
+    private static final LruCache<String, Bitmap> MEM = new LruCache<String, Bitmap>(
+            (android.os.Build.SUPPORTED_64_BIT_ABIS.length == 0 ? 24 : 48) * 1024 * 1024) {
         @Override protected int sizeOf(String k, Bitmap b) { return b.getByteCount(); }
     };
 
+    /** Gives the covers' memory back (a stream is starting, or Android asks): they reload from disk when needed. */
+    static void trimMemory() { MEM.evictAll(); }
+
     // ---- which address -------------------------------------------------------------------------
 
-    private static String base, baseServer;
-    private static boolean baseHome;
-    private static long baseAt;
+    // Read from the main thread on every cover: plain snapshots, never a lock held across the network.
+    private static volatile String base, baseServer;
+    private static volatile boolean baseHome;
+    private static volatile long baseAt;
+    private static final Object PROBING = new Object(); // one probe at a time; readers don't wait for it
 
     /** The address that answers (home first), remembered for a minute. Not on the main thread. */
-    static synchronized String base(Store.Server s) {
+    static String base(Store.Server s) {
+        String known = base;
+        if (known != null && s.id.equals(baseServer) && System.currentTimeMillis() - baseAt < 60_000) return known;
+        synchronized (PROBING) { return probe(s); }
+    }
+
+    private static String probe(Store.Server s) {
         long now = System.currentTimeMillis();
-        if (base != null && s.id.equals(baseServer) && now - baseAt < 60_000) return base;
+        if (base != null && s.id.equals(baseServer) && now - baseAt < 60_000) return base; // another thread just asked
         String pick = null;
         boolean home = false;
         if (s.local != null) {
@@ -59,19 +72,24 @@ final class Library {
             Romm.Probe p = Romm.probe(s.remote, 6000);
             if (p.isRomm) pick = p.base;
         }
-        if (pick == null) return base != null && s.id.equals(baseServer) ? base : null;
-        base = Romm.origin(pick);
+        if (pick == null) {
+            // nobody answered: keep the last address, and don't probe again on every call (10 s)
+            if (base != null && s.id.equals(baseServer)) { baseAt = now - 50_000; return base; }
+            return null;
+        }
         baseServer = s.id;
         baseHome = home;
+        base = Romm.origin(pick);
         baseAt = now;
         return base;
     }
 
-    static synchronized boolean atHome() { return baseHome; }
+    static boolean atHome() { return baseHome; }
 
     /** The address found last time for this server, without asking (null: not known yet). */
-    static synchronized String known(Store.Server s) {
-        return base != null && s != null && s.id.equals(baseServer) ? base : null;
+    static String known(Store.Server s) {
+        String b = base;
+        return b != null && s != null && s.id.equals(baseServer) ? b : null;
     }
 
     // ---- JSON ----------------------------------------------------------------------------------
@@ -131,18 +149,25 @@ final class Library {
 
     // ---- what plays where ----------------------------------------------------------------------
 
-    private static Set<String> streamed;
-    private static String streamedBase;
-    private static final java.util.Map<String, String> emulators = new java.util.HashMap<>();
+    private static volatile Set<String> streamed;
+    private static volatile String streamedBase;
+    private static final java.util.Map<String, String> emulators = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Object ASKING_STREAMS = new Object();
 
     /** The emulator that streams this console ("Dolphin", "RA Mupen64Plus-Next"), or "". */
-    static synchronized String emulator(String slug) {
+    static String emulator(String slug) {
         String e = emulators.get(slug);
         return e == null ? "" : e;
     }
 
     /** Console slugs the server streams (its stream containers). Not on the main thread. */
-    static synchronized Set<String> streamed(String base) {
+    static Set<String> streamed(String base) {
+        Set<String> have = streamed;
+        if (have != null && base.equals(streamedBase)) return have;
+        synchronized (ASKING_STREAMS) { return askStreamed(base); }
+    }
+
+    private static Set<String> askStreamed(String base) {
         if (streamed != null && base.equals(streamedBase)) return streamed;
         Set<String> out = new HashSet<>();
         JSONObject sc = json(base + "/api/streaming/config");
@@ -154,7 +179,7 @@ final class Library {
                 if (!o.optString("label").isEmpty()) emulators.put(o.optString("platform"), o.optString("label"));
             }
         }
-        if (sc != null) { streamed = out; streamedBase = base; }
+        if (sc != null) { streamedBase = base; streamed = out; }
         return out;
     }
 
@@ -169,8 +194,9 @@ final class Library {
         return !(wasm32 && "n64".equals(slug));
     }
 
-    static synchronized boolean isStreamed(String slug) {
-        return streamed != null && streamed.contains(slug);
+    static boolean isStreamed(String slug) {
+        Set<String> s = streamed;
+        return s != null && s.contains(slug);
     }
 
     // ---- a game --------------------------------------------------------------------------------
@@ -232,7 +258,7 @@ final class Library {
     static void playStream(Activity a, Store store, int romId, int stateId) {
         Store.Server s = store.active();
         String b;
-        synchronized (Library.class) { b = base; }
+        b = base;
         if (s == null || b == null) { openRoute(a, "/rom/" + romId); return; }
         if (!store.nativeStreams()) { openRoute(a, "/rom/" + romId + "/stream"); return; }
         String away = s.remote == null ? null : Romm.origin(s.remote);
@@ -281,7 +307,7 @@ final class Library {
         v.setImageDrawable(null);
         if (path == null || path.isEmpty()) return;
         final String b;
-        synchronized (Library.class) { b = base; }
+        b = base;
         if (b == null) return;
         final Context app = c.getApplicationContext();
         PICS.execute(() -> {

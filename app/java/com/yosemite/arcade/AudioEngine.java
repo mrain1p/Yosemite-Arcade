@@ -30,7 +30,9 @@ final class AudioEngine {
     private volatile boolean running;
     private Thread thread;
     private MediaCodec decoder;
-    private long out;              // NativeAudio handle, 0 when using AudioTrack
+    private long out;              // NativeAudio handle, 0 when using AudioTrack. Guarded by outLock:
+    private final Object outLock = new Object(); // closing it while another thread uses it is a native crash
+    private volatile boolean reopen;             // the output device went away: the audio thread opens a new one
     private AudioTrack track;
     private volatile int gainQ8 = 256;
     private int targetMs = START_TARGET_MS;
@@ -41,7 +43,7 @@ final class AudioEngine {
     volatile long gaps25, gapMaxMs, gaps25Total, gapMaxTotal; // network: messages more than 25 ms apart
     private long lastArrival;
     private boolean lastWasQuiet;
-    private final long[] st = new long[11];
+    private final long[] st = new long[12];
     String output = "starting";
 
     void start() {
@@ -60,8 +62,7 @@ final class AudioEngine {
     /** 0..100 % (the game's own volume stays as it is on the server). */
     void setVolume(int percent) {
         gainQ8 = Math.max(0, Math.min(256, percent * 256 / 100));
-        long h = out;
-        if (h != 0) NativeAudio.setGain(h, gainQ8);
+        synchronized (outLock) { if (out != 0) NativeAudio.setGain(out, gainQ8); }
         AudioTrack t = track;
         if (t != null) t.setVolume(gainQ8 / 256f);
     }
@@ -82,8 +83,7 @@ final class AudioEngine {
             if (len == 2 && (data[1] & 0x80) != 0) { // server's silence gate: nothing to play until sound returns
                 quietGates++;
                 lastWasQuiet = true;
-                long h = out;
-                if (h != 0) NativeAudio.setQuiet(h);
+                synchronized (outLock) { if (out != 0) NativeAudio.setQuiet(out); }
             }
             return;
         }
@@ -147,6 +147,11 @@ final class AudioEngine {
         while (running) {
             byte[] p;
             try { p = packets.poll(20, TimeUnit.MILLISECONDS); } catch (InterruptedException e) { break; }
+            if (reopen) { // HDMI re-synced, a receiver or headphones switched: the old output is dead
+                reopen = false;
+                closeOutput();
+                try { openOutput(); } catch (Exception e) { output = "failed: " + e.getMessage(); break; }
+            }
             try {
                 if (p != null) {
                     int in = decoder.dequeueInputBuffer(10_000);
@@ -178,9 +183,11 @@ final class AudioEngine {
 
     private void play(short[] pcm, int frames) {
         framesDecoded += frames;
-        long h = out;
-        if (h != 0) NativeAudio.write(h, pcm, frames);
-        else if (track != null) track.write(pcm, 0, frames * CH, AudioTrack.WRITE_NON_BLOCKING);
+        synchronized (outLock) {
+            if (out != 0) { NativeAudio.write(out, pcm, frames); return; }
+        }
+        AudioTrack t = track;
+        if (t != null) t.write(pcm, 0, frames * CH, AudioTrack.WRITE_NON_BLOCKING);
     }
 
     private void openDecoder() throws Exception {
@@ -200,13 +207,16 @@ final class AudioEngine {
     private void openOutput() {
         int target = RATE * targetMs / 1000, high = highFor(targetMs);
         if (NativeAudio.AVAILABLE) {
-            out = NativeAudio.open(RATE, CH, target, high);
-            if (out != 0) {
-                NativeAudio.setGain(out, gainQ8);
-                NativeAudio.stats(out, st);
-                output = "AAudio " + (st[4] == 1 ? "exclusive" : "shared") + (st[5] == 1 ? ", low latency" : "")
-                        + ", burst " + st[6];
-                return;
+            synchronized (outLock) {
+                out = NativeAudio.open(RATE, CH, target, high);
+                if (out != 0) {
+                    NativeAudio.setGain(out, gainQ8);
+                    NativeAudio.stats(out, st);
+                    lastUnderruns = 0;
+                    output = "AAudio " + (st[4] == 1 ? "exclusive" : "shared") + (st[5] == 1 ? ", low latency" : "")
+                            + ", burst " + st[6];
+                    return;
+                }
             }
         }
         AudioTrack.Builder b = new AudioTrack.Builder()
@@ -226,11 +236,18 @@ final class AudioEngine {
 
     private static int highFor(int targetMs) { return RATE * (targetMs + 50) / 1000; }
 
-    private void releaseAll() {
+    /** Runs on the audio thread when it ends and again from stop(): each piece is released once. */
+    private synchronized void releaseAll() {
         MediaCodec d = decoder; decoder = null;
-        if (d != null) { try { d.stop(); } catch (Exception ignored) { } d.release(); }
-        long h = out; out = 0;
-        if (h != 0) NativeAudio.close(h);
+        if (d != null) { try { d.stop(); } catch (Exception ignored) { } try { d.release(); } catch (Exception ignored) { } }
+        closeOutput();
+    }
+
+    private void closeOutput() {
+        synchronized (outLock) {
+            long h = out; out = 0;
+            if (h != 0) NativeAudio.close(h);
+        }
         AudioTrack t = track; track = null;
         if (t != null) { try { t.stop(); } catch (Exception ignored) { } t.release(); }
     }
@@ -241,16 +258,18 @@ final class AudioEngine {
     int tick() {
         gaps25Total += gaps25; gapMaxTotal = Math.max(gapMaxTotal, gapMaxMs);
         lastGaps25 = gaps25; lastGapMaxMs = gapMaxMs; gaps25 = 0; gapMaxMs = 0;
-        long h = out;
-        if (h == 0) return -1;
-        NativeAudio.stats(h, st);
-        long now = System.currentTimeMillis();
-        long newRuns = st[1] - lastUnderruns;
-        lastUnderruns = st[1];
-        // a dropout is audible, a few ms more delay isn't: up quickly, down slowly
-        if (newRuns > 0 && targetMs < MAX_TARGET_MS) { targetMs += 10; calmSince = now; applyTarget(h); }
-        else if (newRuns > 0) calmSince = now;
-        else if (now - calmSince > 180_000 && targetMs > MIN_TARGET_MS) { targetMs -= 5; calmSince = now; applyTarget(h); }
+        synchronized (outLock) {
+            if (out == 0) return -1;
+            NativeAudio.stats(out, st);
+            if (st[11] == 1) { reopen = true; return -1; }
+            long now = System.currentTimeMillis();
+            long newRuns = st[1] - lastUnderruns;
+            lastUnderruns = st[1];
+            // a dropout is audible, a few ms more delay isn't: up quickly, down slowly
+            if (newRuns > 0 && targetMs < MAX_TARGET_MS) { targetMs += 10; calmSince = now; applyTarget(out); }
+            else if (newRuns > 0) calmSince = now;
+            else if (now - calmSince > 180_000 && targetMs > MIN_TARGET_MS) { targetMs -= 5; calmSince = now; applyTarget(out); }
+        }
         long queueUs = st[0] * 1_000_000L / RATE;
         return st[3] < 0 ? -1 : (int) ((queueUs + st[3]) / 1000);
     }

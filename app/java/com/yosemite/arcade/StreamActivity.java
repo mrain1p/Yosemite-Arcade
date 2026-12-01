@@ -116,7 +116,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (Build.VERSION.SDK_INT >= 30) getWindow().setPreferMinimalPostProcessing(true); // TV game mode (ALLM)
         buildUi();
+        Library.trimMemory(); // the library's covers aren't needed during a game: this TV is short on memory
         pads = new PadBridge(this, store.slots());
+        // a controller that wakes up mid-game takes a free player, never one a phone or a guest plays as
+        pads.setTaken(slot -> { StreamInput in = input; return (in != null && in.isExternal(slot)) || guestHeld.contains(slot + 1); });
         ((InputManager) getSystemService(Context.INPUT_SERVICE)).registerInputDeviceListener(deviceListener, main);
         workThread = new HandlerThread("arcade-session");
         workThread.start();
@@ -573,6 +576,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (tcpHost.equals(directHost)) triedDirect = true;
         String b64 = Base64.encodeToString(token.getBytes(StandardCharsets.UTF_8), Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
         socket = new SelkiesSocket(this);
+        socket.silenceTimeoutMs = 15_000; // a stream sends picture or sound all the time: 15 s of nothing = reconnect
         input = new StreamInput(socket);
         input.setGuestP1(guestHeld.contains(1));
         if (hub != null) for (java.util.Map.Entry<Integer, String> e : hub.players().entrySet()) {

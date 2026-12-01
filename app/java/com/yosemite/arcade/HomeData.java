@@ -203,7 +203,8 @@ final class HomeData {
             o.inJustDecodeBounds = false;
             o.inSampleSize = sample;
             return BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o);
-        } catch (Exception e) {
+        } catch (Exception | OutOfMemoryError e) {
+            Library.trimMemory(); // out of memory for one picture: free the others rather than crash
             return null;
         }
     }
