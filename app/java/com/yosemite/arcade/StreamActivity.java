@@ -233,8 +233,38 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     // ---- 1. session: resume choice, claim, wait for the room ------------------------------------
 
+    /**
+     * One tile can stand for several copies of a game (RomM folds them together). Some copies can't be started
+     * as they are: a 3DS ".cia" is an installer, and the 3DS emulator only asks whether to install it. When the
+     * copy we were given is one of those and another copy can run, that one is used.
+     */
+    private JSONObject runnableCopy(JSONObject rom) {
+        if (rom == null || !"3ds".equals(str(rom, "platform_slug")) || !isInstaller(rom)) return rom;
+        org.json.JSONArray others = rom.optJSONArray("sibling_roms");
+        for (int i = 0; others != null && i < others.length(); i++) {
+            JSONObject s = others.optJSONObject(i);
+            if (s == null) continue;
+            StreamSession other = new StreamSession(apiOrigin, s.optInt("id"));
+            JSONObject o = other.rom();
+            if (o != null && !isInstaller(o)) {
+                DebugLog.add(this, DebugLog.EVENT, "Native stream: " + str(rom, "fs_name") + " is an installer; starting the copy "
+                        + str(o, "fs_name") + " instead");
+                romId = other.romId;
+                session = other;
+                return o;
+            }
+        }
+        return rom;
+    }
+
+    private static boolean isInstaller(JSONObject rom) {
+        String ext = str(rom, "fs_extension").toLowerCase(java.util.Locale.ROOT);
+        if (ext.isEmpty()) { String n = str(rom, "fs_name"); int d = n.lastIndexOf('.'); ext = d < 0 ? "" : n.substring(d + 1).toLowerCase(java.util.Locale.ROOT); }
+        return ext.equals("cia") || ext.endsWith(".cia") || str(rom, "fs_name").toLowerCase(java.util.Locale.ROOT).endsWith(".cia");
+    }
+
     private void prepare() {
-        JSONObject rom = session.rom();
+        JSONObject rom = runnableCopy(session.rom());
         romJson = rom;
         if (rom == null) { main.post(() -> fail("Can't reach your server", "Arcade TV couldn't reach your RomM server.", true)); return; }
         gameName = str(rom, "name");
