@@ -24,6 +24,7 @@ public class SettingsActivity extends TvActivity {
     private TextView updateStatus;
     private ImageView updateQr;
     private TextView installButton;
+    private TextView updateNotes;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -292,6 +293,10 @@ public class SettingsActivity extends TvActivity {
             col.addView(Ui.button(this, "Check for updates", v -> checkUpdates()));
             updateStatus = Ui.text(this, "", 15, Ui.MUTED);
             col.addView(updateStatus);
+            updateNotes = Ui.note(this, "");
+            updateNotes.setTextColor(Ui.TEXT);
+            updateNotes.setVisibility(android.view.View.GONE);
+            col.addView(updateNotes);
             installButton = Ui.button(this, "", null);
             installButton.setVisibility(android.view.View.GONE);
             col.addView(installButton);
@@ -311,6 +316,9 @@ public class SettingsActivity extends TvActivity {
             if (c.isFocusable()) firstFocus = c;
         }
         if (firstFocus != null) firstFocus.requestFocus();
+        // came here from the library's "Update" chip: show the new version and what's in it right away
+        if (updateStatus != null && show("about") && !store.updateFound().isEmpty()
+                && !store.updateFound().equals(BuildInfo.VERSION)) checkUpdates();
     }
 
     private void checkUpdates() {
@@ -322,14 +330,19 @@ public class SettingsActivity extends TvActivity {
                 if (r.error != null) { updateStatus.setText(r.error); return; }
                 if (!r.newer) { updateStatus.setText("You're up to date (" + BuildInfo.VERSION + ")."); return; }
                 String url = r.apkUrl != null ? r.apkUrl : r.pageUrl;
-                updateStatus.setText("Version " + r.latest + " is available.");
+                updateStatus.setText("Version " + r.latest + " is available. You have " + BuildInfo.VERSION + ".");
+                store.setUpdateFound(r.latest);
+                if (r.notes != null && !r.notes.isEmpty()) { // what's new, before anything is downloaded
+                    updateNotes.setText("What's new\n\n" + r.notes);
+                    updateNotes.setVisibility(android.view.View.VISIBLE);
+                }
                 if (r.apkUrl != null) {
                     installButton.setText("Download and install " + r.latest);
                     installButton.setOnClickListener(v -> install(r));
                     installButton.setVisibility(android.view.View.VISIBLE);
                     installButton.requestFocus();
                 } else {
-                    updateStatus.setText("Version " + r.latest + " is available. Scan to download it, or open "
+                    updateStatus.setText("Version " + r.latest + " is available. You have " + BuildInfo.VERSION + ". Scan to download it, or open "
                             + url + " in the Downloader app.");
                     updateQr.setImageBitmap(Ui.qr(url, Ui.dp(this, 180)));
                     updateQr.setVisibility(android.view.View.VISIBLE);

@@ -47,35 +47,35 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             EXTRA_STATE = "state", // a save state picked on the game page: start from it, no picker
             EXTRA_INVITE = "invite"; // a friend's player link (JoinActivity): join their game as a guest
 
-    private final Handler main = new Handler(Looper.getMainLooper());
+    final Handler main = new Handler(Looper.getMainLooper());
     private HandlerThread workThread;
-    private Handler work;             // RomM API calls, heartbeats
-    private Store store;
-    private PadBridge pads;
-    private StreamSession session;
-    private SelkiesSocket socket;
-    private VideoPipe video;
-    private AudioEngine audio;
-    private StreamInput input;
+    Handler work;             // RomM API calls, heartbeats
+    Store store;
+    PadBridge pads;
+    StreamSession session;
+    SelkiesSocket socket;
+    VideoPipe video;
+    AudioEngine audio;
+    StreamInput input;
 
-    private FrameLayout root;
+    FrameLayout root;
     private SurfaceView surfaceView;
-    private StreamScreens.Launch launch;
+    StreamScreens.Launch launch;
     private StreamScreens.ResumePicker picker;
-    private StreamScreens.StatsOverlay statsView;
+    StreamScreens.StatsOverlay statsView;
     private android.graphics.Bitmap coverArt;
-    private String platformName = "", emulator = "";
-    private StreamScreens.GameMenu panel;
-    private JSONObject romJson;
-    private String roomUserToken; // the stream server's token for us (session context), for invites and its menu
+    String platformName = "", emulator = "";
+    StreamScreens.GameMenu panel;
+    JSONObject romJson;
+    String roomUserToken; // the stream server's token for us (session context), for invites and its menu
     private boolean emuMenuOpen;
-    private boolean inviteMode;   // a friend's game from an invite link: no RomM at all
+    boolean inviteMode;   // a friend's game from an invite link: no RomM at all
     private String inviteLink;
-    private boolean joined;       // playing in someone else's session (RomM Join): no claim, no saving, Leave  // RetroArch's own menu is showing (we opened it): Back closes it
+    boolean joined;       // playing in someone else's session (RomM Join): no claim, no saving, Leave  // RetroArch's own menu is showing (we opened it): Back closes it
 
-    private int romId;
-    private String apiOrigin, streamOrigin, directHost, gameName = "";
-    private volatile boolean playing, ending;
+    int romId;
+    String apiOrigin, streamOrigin, directHost, gameName = "";
+    volatile boolean playing, ending;
     private boolean triedDirect, gotPicture;
     private int reconnects;
     private long openedAt, startedAt;
@@ -83,7 +83,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private volatile long lastVideoAt;
     private long lastKeyRequest;
     private android.net.wifi.WifiManager.WifiLock wifiLock;
-    private String token;
+    String token;
     // stats bookkeeping
     private long sFramesIn, sFramesShown, sFramesReleased, sBytes, sAt, sDecodeSum, sDecodeCount;
     private final StringBuilder summary = new StringBuilder();
@@ -119,7 +119,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         Library.trimMemory(); // the library's covers aren't needed during a game: this TV is short on memory
         pads = new PadBridge(this, store.slots());
         // a controller that wakes up mid-game takes a free player, never one a phone or a guest plays as
-        pads.setTaken(slot -> { StreamInput in = input; return (in != null && in.isExternal(slot)) || guestHeld.contains(slot + 1); });
+        pads.setTaken(slot -> { StreamInput in = input; return (in != null && in.isExternal(slot)) || party.guestHeld.contains(slot + 1); });
         ((InputManager) getSystemService(Context.INPUT_SERVICE)).registerInputDeviceListener(deviceListener, main);
         workThread = new HandlerThread("arcade-session");
         workThread.start();
@@ -180,9 +180,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         pads.setDirect(null);
         // runs twice (ending the session, then onDestroy): everything here must be safe to repeat
         if (socket != null) socket.close();
-        if (room != null) room.stop();
-        if (roomMedia != null) roomMedia.stop();
-        if (hub != null) { hub.stop(); hub = null; }
+        if (party.room != null) party.room.stop();
+        if (party.roomMedia != null) party.roomMedia.stop();
+        if (party.hub != null) { party.hub.stop(); party.hub = null; }
         video.stop();
         audio.stop();
         updateWifiLock(false);
@@ -434,7 +434,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (ending) return;
         if (token == null) { main.post(() -> fail("The game didn't start", "The game didn't start in time.", true)); return; }
         work.postDelayed(heartbeat, 15_000);
-        work.post(this::loadRoomContext);
+        work.post(party::loadRoomContext);
         step(2, null);
         main.post(this::connect);
     }
@@ -495,7 +495,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 + (watching ? ", watching" : "") + ")");
         main.post(() -> launch.setGame(gameName.isEmpty() ? "Your friend's game" : gameName, host + "'s game",
                 watching ? "Watching" : "Playing as a guest", null));
-        work.post(this::loadRoomContext);
+        work.post(party::loadRoomContext);
         step(2, null);
         main.post(this::connect);
     }
@@ -608,8 +608,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         socket = new SelkiesSocket(this);
         socket.silenceTimeoutMs = 15_000; // a stream sends picture or sound all the time: 15 s of nothing = reconnect
         input = new StreamInput(socket);
-        input.setGuestP1(guestHeld.contains(1));
-        if (hub != null) for (java.util.Map.Entry<Integer, String> e : hub.players().entrySet()) {
+        input.setGuestP1(party.guestHeld.contains(1));
+        if (party.hub != null) for (java.util.Map.Entry<Integer, String> e : party.hub.players().entrySet()) {
             input.externalConnect(e.getKey(), e.getValue()); // phone players keep their places after a reconnect
         }
         openedAt = 0;
@@ -684,9 +684,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             }
             final String rumbleMsg = rt;
             if (store.rumble()) main.post(() -> StreamInput.rumble(rumbleMsg, pads));
-            if (hub != null) {
+            if (party.hub != null) {
                 String[] f = t.split(",");
-                try { hub.rumble(Integer.parseInt(f[1].trim()), Math.round(Float.parseFloat(f[4]))); } catch (Exception ignored) { }
+                try { party.hub.rumble(Integer.parseInt(f[1].trim()), Math.round(Float.parseFloat(f[4]))); } catch (Exception ignored) { }
             }
             return;
         }
@@ -803,7 +803,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (ending || launch.showingProblem()) return;
             if (audio.packetsIn > 0 || System.currentTimeMillis() - firstFrameAt > 15_000) {
                 playing = true;
-                startPhoneHub();
+                party.startPhoneHub();
                 launch.setVisibility(View.GONE);
                 root.requestFocus();
                 DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: game running after "
@@ -888,7 +888,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      * The in-game menu (board "Stream · In-game menu"). It only offers what this game's emulator supports
      * (RomM's stream config and the stream server's session context). The game keeps running: RomM has no pause.
      */
-    private void openMenu() {
+    void openMenu() {
         if (panel != null) { closeMenu(); return; }
         StreamInput held = input;
         if (held != null) held.releaseRemote(); // the menu takes the remote's key-ups from here
@@ -912,7 +912,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             m.tile(emuMenuOpen ? "Close emulator menu" : "Emulator menu", emuMenuOpen ? "Back to the game" : "RetroArch's own settings",
                     "M4 6h16M4 12h16M4 18h16", this::emulatorMenu);
         }
-        m.pill("Players & invites", this::showInvites);
+        m.pill("Players & invites", party::showInvites);
         final TextView vol = m.pill(volumeLabel(), () -> { });
         vol.setOnClickListener(v -> {
             int now = audio.volume();
@@ -947,7 +947,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         fm.setOnClickListener(v -> {
             int now = store.roomMedia(), next = now == 3 ? 1 : now == 1 ? 2 : now == 2 ? 0 : 3;
             store.setRoomMedia(next);
-            if (roomMedia != null) roomMedia.setMode(next);
+            if (party.roomMedia != null) party.roomMedia.setMode(next);
             fm.setText("Friends on the TV: " + friends[next]);
         });
         m.pill("Reconnect", () -> { closeMenu(); reconnectNow(); });
@@ -1036,259 +1036,16 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         panel.showSub("Swap disc · the game keeps running, save in-game first", panel.choiceRow(labels, actions));
     }
 
-    // ---- phones (PhoneHub) -------------------------------------------------------------------------
+    // ---- phones, the stream room, invites: StreamParty ---------------------------------------------
 
-    private PhoneHub hub;
-    private String hubUrl;
-    /** Player slots (1-based) guests in the stream server's room hold now. */
-    private volatile java.util.Set<Integer> guestHeld = new java.util.HashSet<>();
-    /** Arcade TV's phone page on the stream server's https address (mic and camera work there), or null. */
-    private volatile String phonePage;
-    private static final String PHONE_PAGE_PATH = "/assets/romm/resources/arcade-tv/phone.html";
-    private final java.util.LinkedList<String> chatLines = new java.util.LinkedList<>();
-
-    private void rememberChat(String from, String text) {
-        chatLines.addLast(from + ":  " + text);
-        while (chatLines.size() > 4) chatLines.removeFirst();
-    }
-
-    /** Phones on the TV's Wi-Fi: controllers as players 2-4, chat; started once the game runs. */
-    private void startPhoneHub() {
-        if (hub != null || (joined && !inviteMode)) return; // phones play on a friend's game too, on our seats
-        hub = new PhoneHub(this, new PhoneHub.Host() {
-            @Override public String gameName() { return gameName; }
-            @Override public String consoleSlug() { return romJson == null ? "" : romJson.optString("platform_slug"); }
-            @Override public String consoleName() { return platformName; }
-            @Override public String invite(String permission) { return inviteLink(permission); }
-            @Override public int claimSlot(String name) {
-                final int[] got = {-1};
-                final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
-                main.post(() -> {
-                    // player 1 too when no controller holds it (the TV remote steps aside)
-                    for (int s = 0; s < PadBridge.SLOTS && got[0] < 0; s++) {
-                        if (!pads.present(s) && input != null && !input.isExternal(s) && !guestHeld.contains(s + 1)) got[0] = s;
-                    }
-                    if (got[0] >= 0) {
-                        input.externalConnect(got[0], name);
-                        Overlays.notice(StreamActivity.this, root, name + " joined with a phone as player " + (got[0] + 1));
-                        DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Phone player " + (got[0] + 1) + ": " + name);
-                    }
-                    done.countDown();
-                });
-                try { done.await(2, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
-                return got[0];
-            }
-            @Override public void releaseSlot(int slot, String name) {
-                main.post(() -> {
-                    if (input != null) input.externalGone(slot);
-                    DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Phone player " + (slot + 1) + " left: " + name);
-                    if (!ending) Overlays.notice(StreamActivity.this, root, name + " left (player " + (slot + 1) + ")");
-                });
-            }
-            @Override public void input(int slot, boolean button, int index, float value) {
-                StreamInput in = input;
-                if (in != null) in.externalInput(slot, button, index, value);
-            }
-            @Override public void key(String name, boolean down) {
-                StreamInput in = input;
-                if (in != null) in.key(name, down);
-            }
-            @Override public void mouse(int dx, int dy) {
-                StreamInput in = input;
-                if (in != null) in.mouse(dx, dy);
-            }
-            @Override public void mouseButtons(int mask) {
-                StreamInput in = input;
-                if (in != null) in.mouseButtons(mask);
-            }
-            @Override public void chat(String from, String text) {
-                main.post(() -> {
-                    Overlays.notice(StreamActivity.this, root, from + ":  " + text);
-                    rememberChat(from, text);
-                    if (room != null) room.chat(from + ": " + text);
-                });
-            }
-        });
-        hubUrl = hub.start();
-        if (hubUrl == null) hub = null;
-        work.post(this::findPhonePage);
-    }
-
-    private volatile boolean phoneProbed;
-
-    /**
-     * Phones get Arcade TV's page from the stream server's own https address when the server has a copy
-     * (RomM's resources folder: arcade-tv/phone.html): there the microphone and camera work, and the phone joins
-     * the stream directly, at home or away. The link carries the invites after '#', so they never reach a log.
-     */
-    private void findPhonePage() {
-        if (phoneProbed) return;
-        phoneProbed = true;
-        if (streamOrigin == null || !streamOrigin.startsWith("https://")) return;
-        java.net.HttpURLConnection c = null;
-        try {
-            c = (java.net.HttpURLConnection) new java.net.URL(streamOrigin + PHONE_PAGE_PATH).openConnection();
-            c.setRequestMethod("HEAD");
-            c.setConnectTimeout(5000);
-            c.setReadTimeout(5000);
-            if (c.getResponseCode() != 200) {
-                DebugLog.add(this, DebugLog.EVENT, "Phone page: none on the stream server (" + c.getResponseCode() + "), phones use the TV's own page");
-                return;
-            }
-        } catch (Exception e) {
-            return;
-        } finally {
-            if (c != null) c.disconnect();
-        }
-        String play = inviteParam(inviteLink("participant")), watch = inviteParam(inviteLink("readonly"));
-        if (play == null) return;
-        String slug = romJson == null ? "" : romJson.optString("platform_slug");
-        phonePage = streamOrigin + PHONE_PAGE_PATH + "?v=" + Uri.encode(BuildInfo.VERSION) + "#i=" + Uri.encode(play)
-                + (watch != null ? "&w=" + Uri.encode(watch) : "") + "&g=" + Uri.encode(slug)
-                + "&n=" + Uri.encode(gameName == null ? "" : gameName) + "&c=" + Uri.encode(platformName == null ? "" : platformName);
-        DebugLog.add(this, DebugLog.EVENT, "Phone page: on the stream server (mic and camera work there)");
-    }
-
-    private static String inviteParam(String link) {
-        if (link == null) return null;
-        try { String v = Uri.parse(link).getQueryParameter("invite"); return v == null || v.isEmpty() ? null : v; } catch (Exception e) { return null; }
-    }
-
-    /**
-     * Players & invites (board "TV · Players & invites"): one QR for phones here (the TV's own page: play as
-     * a controller, watch & talk, share links), who's here, recent chat; links for friends elsewhere; remove a
-     * phone player.
-     */
-    private void showInvites() {
-        if (panel == null) return;
-        if (!phoneProbed) { work.post(() -> { findPhonePage(); main.post(this::showInvites); }); return; }
-        final String link = phonePage != null ? phonePage + "&tv=1" : hubUrl;
-        if (link == null) { showInviteLinks(); return; }
-        float k = StreamScreens.scale(this);
-        LinearLayout row = new LinearLayout(this);
-        LinearLayout left = new LinearLayout(this);
-        left.setOrientation(LinearLayout.VERTICAL);
-        left.setGravity(Gravity.CENTER_HORIZONTAL);
-        ImageView qr = new ImageView(this);
-        qr.setImageBitmap(Ui.qr(link, 600));
-        qr.setBackgroundColor(Color.WHITE);
-        int pad = Math.round(16 * k);
-        qr.setPadding(pad, pad, pad, pad);
-        left.addView(qr, new LinearLayout.LayoutParams(Math.round(340 * k), Math.round(340 * k)));
-        TextView t1 = StreamScreens.text(this, k, "Scan to join on a phone", 26, StreamScreens.TEXT, true);
-        LinearLayout.LayoutParams l1 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        l1.topMargin = Math.round(18 * k);
-        left.addView(t1, l1);
-        TextView t2 = StreamScreens.text(this, k, "On this Wi-Fi: play as a controller,\nwatch & talk, or share a link", 18, StreamScreens.MUTED, false);
-        t2.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams l2 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        l2.topMargin = Math.round(8 * k);
-        left.addView(t2, l2);
-        row.addView(left, new LinearLayout.LayoutParams(Math.round(440 * k), ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        LinearLayout right = new LinearLayout(this);
-        right.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        rl.leftMargin = Math.round(48 * k);
-        row.addView(right, rl);
-        right.addView(StreamScreens.text(this, k, "WHO'S HERE", 15, StreamScreens.DIM, true));
-        java.util.List<String> who = new java.util.ArrayList<>();
-        for (int s = 0; s < PadBridge.SLOTS; s++) if (pads.present(s)) who.add("P" + (s + 1) + "  " + pads.name(s) + " · this TV");
-        if (!pads.present(0) && (input == null || !input.isExternal(0))) who.add(0, "P1  TV remote · this TV");
-        java.util.Map<Integer, String> phones = hub == null ? new java.util.TreeMap<>() : hub.players();
-        for (java.util.Map.Entry<Integer, String> e : phones.entrySet()) who.add("P" + (e.getKey() + 1) + "  " + e.getValue() + " · phone");
-        if (room != null) for (String p : room.people()) who.add(p);
-        for (String w : who) {
-            TextView v = StreamScreens.text(this, k, w, 21, StreamScreens.TEXT, false);
-            LinearLayout.LayoutParams vl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            vl.topMargin = Math.round(10 * k);
-            right.addView(v, vl);
-        }
-        if (!chatLines.isEmpty()) {
-            TextView ch = StreamScreens.text(this, k, "CHAT", 15, StreamScreens.DIM, true);
-            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            cl.topMargin = Math.round(22 * k);
-            right.addView(ch, cl);
-            for (String c : chatLines) {
-                TextView v = StreamScreens.text(this, k, c, 18, StreamScreens.SOFT, false);
-                LinearLayout.LayoutParams vl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                vl.topMargin = Math.round(6 * k);
-                right.addView(v, vl);
-            }
-        }
-        LinearLayout buttons = new LinearLayout(this);
-        TextView links = StreamScreens.pill(this, k, "Links for friends elsewhere", false, this::showInviteLinks);
-        buttons.addView(links, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Math.round(64 * k)));
-        if (!phones.isEmpty()) {
-            TextView remove = StreamScreens.pill(this, k, "Remove a phone player", false, this::removePhonePlayer);
-            LinearLayout.LayoutParams rml = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Math.round(64 * k));
-            rml.leftMargin = Math.round(14 * k);
-            buttons.addView(remove, rml);
-        }
-        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        bl.topMargin = Math.round(26 * k);
-        right.addView(buttons, bl);
-        panel.showSub("Players & invites", row);
-        links.requestFocus();
-    }
-
-    /** Removes a phone player: their controller goes, and the phone page is closed (the QR changes too). */
-    private void removePhonePlayer() {
-        if (hub == null) return;
-        java.util.Map<Integer, String> phones = hub.players();
-        if (phones.isEmpty()) return;
-        String[] labels = new String[phones.size()];
-        Runnable[] actions = new Runnable[phones.size()];
-        int i = 0;
-        for (java.util.Map.Entry<Integer, String> e : phones.entrySet()) {
-            final int slot = e.getKey();
-            final String name = e.getValue();
-            labels[i] = "Remove " + name + " (player " + (slot + 1) + ")";
-            actions[i] = () -> {
-                // a new hub with a new secret: the removed phone can't come back without seeing the new QR
-                java.util.Map<Integer, String> keep = hub.players();
-                hub.stop();
-                for (Integer s : keep.keySet()) if (input != null) input.externalGone(s);
-                hub = null;
-                hubUrl = null;
-                startPhoneHub();
-                Overlays.notice(this, root, name + " was removed · other phones scan the new code to come back");
-                DebugLog.add(this, DebugLog.EVENT, "Phone player removed: " + name);
-                if (panel != null) { panel.back(); showInvites(); }
-            };
-            i++;
-        }
-        panel.showSub("Remove a phone player", panel.choiceRow(labels, actions));
-    }
-
-    /** Invite QR codes from the stream server: a player (takes a free controller slot) and a viewer. */
-    private void showInviteLinks() {
-        if (panel == null) return;
-        Overlays.notice(this, root, "Making invite links…");
-        work.post(() -> {
-            String player = phonePage != null ? phonePage : inviteLink("participant"), viewer = inviteLink("readonly");
-            main.post(() -> {
-                if (panel == null) return;
-                if (player == null && viewer == null) {
-                    Overlays.notice(this, root, "The stream server didn't make an invite link");
-                    return;
-                }
-                java.util.List<android.graphics.Bitmap> codes = new java.util.ArrayList<>();
-                java.util.List<String> titles = new java.util.ArrayList<>(), lines = new java.util.ArrayList<>();
-                if (player != null) { codes.add(Ui.qr(player, 600)); titles.add("Join as a player"); lines.add("Scan with a phone: it gets a controller on screen, or uses its own"); }
-                if (viewer != null) { codes.add(Ui.qr(viewer, 600)); titles.add("Watch"); lines.add("Scan to watch along, without controls"); }
-                panel.showSub("Players & invites", panel.qrRow(codes.toArray(new android.graphics.Bitmap[0]),
-                        titles.toArray(new String[0]), lines.toArray(new String[0])));
-            });
-        });
-    }
+    final StreamParty party = new StreamParty(this);
 
     /** RetroArch's own menu, opened (or closed) by the stream server. */
     private void emulatorMenu() {
         closeMenu();
         final boolean opening = !emuMenuOpen;
         work.post(() -> {
-            String r = roomCall("POST", "/streaming/api/session/menu", null);
+            String r = party.roomCall("POST", "/streaming/api/session/menu", null);
             DebugLog.add(this, DebugLog.EVENT, "Native stream: emulator menu " + (opening ? "open" : "close")
                     + (r == null ? " refused" : " ok " + shortBody(r)));
             main.post(() -> {
@@ -1314,74 +1071,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         main.postDelayed(connectTask, 300);
     }
 
-    /** The stream server's session context: our token for its own calls (invites, menu), our role, the emulator. */
-    private RoomLink room;
-    private RoomMedia roomMedia; // friends' voices + cameras on the TV
-
-    private void loadRoomContext() {
-        String r = roomCall("GET", "/streaming/api/session/context", null);
-        if (r == null) return;
-        try {
-            JSONObject o = new JSONObject(r);
-            String t = str(o, "userToken");
-            roomUserToken = t.isEmpty() ? token : t;
-            // join the stream server's room: invited phones only get the picture while the controller is in it
-            final String rt = roomUserToken;
-            main.post(() -> {
-                if (ending || room != null) return;
-                roomMedia = new RoomMedia(StreamActivity.this, root, StreamScreens.scale(StreamActivity.this), store.roomMedia());
-                final RoomMedia rm = roomMedia;
-                room = new RoomLink(streamOrigin, directHost, rt, new RoomLink.Events() {
-                    @Override public void onPeople(String text) {
-                        Overlays.notice(StreamActivity.this, root, text);
-                        DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Stream room: " + text);
-                    }
-                    @Override public void onChat(String from, String text) {
-                        Overlays.notice(StreamActivity.this, root, from + ":  " + text);
-                        rememberChat(from, text);
-                        if (hub != null) hub.broadcastChat(from, text);
-                    }
-                    @Override public boolean isHost() { return !joined; }
-                    @Override public java.util.Set<Integer> localSlots() {
-                        java.util.Set<Integer> out = new java.util.HashSet<>();
-                        for (int s = 0; s < PadBridge.SLOTS; s++) {
-                            StreamInput in = input;
-                            if (pads.present(s) || (in != null && in.isExternal(s))) out.add(s + 1);
-                        }
-                        // player 1 stays the host's while a controller is there; otherwise a phone may take it
-                        // (the TV remote steps aside, as it does for a phone on the TV's own page)
-                        return out;
-                    }
-                    @Override public void mediaPeople(java.util.Map<String, RoomMedia.Person> people) { rm.setPeople(people); }
-                    @Override public void mediaFrame(byte[] data, int len) { rm.onFrame(data, len); }
-                    @Override public void guestSlots(java.util.Set<Integer> slots) {
-                        guestHeld = slots;
-                        StreamInput in = input;
-                        if (in != null) in.setGuestP1(slots.contains(1));
-                    }
-                });
-                room.start();
-            });
-            if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Native stream: room context role " + str(o, "userRole")
-                    + ", emulator " + str(o, "emulator"));
-        } catch (Exception ignored) { }
-    }
-
-    private String inviteLink(String permission) {
-        return StationApi.invite(streamOrigin, roomUserToken != null ? roomUserToken : token, permission);
-    }
-
-    /** A call to the stream server's own session API. Body text or null. */
-    private String roomCall(String method, String path, String json) {
-        return StationApi.call(streamOrigin, roomUserToken != null ? roomUserToken : token, method, path, json);
-    }
-
     /** Back in the menu: leave a sub-view, else close it. */
-    private void closePanel() {
+    void closePanel() {
         if (panel != null && !panel.back()) panel.close();
     }
 
-    private void closeMenu() {
+    void closeMenu() {
         if (panel != null) panel.close();
     }
 
@@ -1554,9 +1249,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private void hideSystemUi() { Ui.immersive(this); }
 
     /** A JSON string, "" when missing or null (org.json turns null into "null"). */
-    private static String str(JSONObject o, String key) { return RommApi.str(o, key); }
+    static String str(JSONObject o, String key) { return RommApi.str(o, key); }
 
-    private static String shortBody(String b) {
+    static String shortBody(String b) {
         if (b == null) return "";
         String s = b.replaceAll("\\s+", " ");
         return s.length() > 120 ? s.substring(0, 120) + "…" : s;

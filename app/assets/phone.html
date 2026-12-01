@@ -316,7 +316,18 @@
   // "screen size" (the room relays it to the host and nothing else acts on 1-2 pixel sizes).
   // width: 1 talk only, 2 a controller; height 2 = opened from the TV's own QR (sitting by the TV: the TV
   // doesn't play this phone's voice, which would echo)
-  function wants() { roomSend({ action: 'client_resolution', width: D.mode === 'play' ? 2 : 1, height: hp.tv ? 2 : 1 }); }
+  // width 3 = a controller whose pad also has keyboard keys or a mouse: the host hands this phone the stream's
+  // one keyboard-and-mouse seat (the last phone to ask holds it)
+  function wants() { roomSend({ action: 'client_resolution', width: D.mode === 'play' ? (D.wantKeys ? 3 : 2) : 1, height: hp.tv ? 2 : 1 }); }
+  var KEYSYM = { space: 0x20, 'return': 0xff0d, esc: 0xff1b, runstop: 0xff1b, f1: 0xffbe, f2: 0xffbf, f3: 0xffc0, f4: 0xffc1, f5: 0xffc2,
+    f9: 0xffc6, f10: 0xffc7, left: 0xff51, up: 0xff52, right: 0xff53, down: 0xff54, backspace: 0xff08, end: 0xff57, rctrl: 0xffe4 };
+  function keysym(k) { return KEYSYM[k] || (k.length === 1 && /[0-9a-z*#=\-]/.test(k) ? k.charCodeAt(0) : 0); }
+  // true when this phone may send keys and mouse; asks the host for them the first time one is touched
+  function haveKeys() {
+    if (D.hasMk) return true;
+    if (!D.wantKeys) { D.wantKeys = true; wants(); toast('Asking the TV for the keyboard…'); }
+    return false;
+  }
 
   function openRoom() {
     var r = new WebSocket('wss://' + location.host + '/streaming/ws/room?token=' + encodeURIComponent(D.seat.userToken));
@@ -360,7 +371,11 @@
     D.byMedia = {};
     var names = [], now = {};
     list.forEach(function (v) {
-      if (v.publicId === D.me) { if (v.mediaId) media.myMedia = v.mediaId; return; }
+      if (v.publicId === D.me) {
+        if (v.mediaId) media.myMedia = v.mediaId;
+        if (!!v.has_mk !== !!D.hasMk) { D.hasMk = !!v.has_mk; if (D.wantKeys) toast(D.hasMk ? 'Keys and mouse are yours' : 'Another phone has the keys now'); if (!D.hasMk) D.wantKeys = false; }
+        return;
+      }
       if (!v.online) return;
       var nm = (v.username || 'Someone') + (v.permission === 'controller' ? ' (host)' : '');
       now[v.publicId] = nm;
@@ -429,7 +444,7 @@
     setSlot(idx + 1);
   }
   function directOut() {
-    var downAt = {};
+    var downAt = {}, keysDown = {};
     return {
       button: function (i, v) {
         if (D.idx < 0) return;
@@ -440,9 +455,13 @@
         else setTimeout(function () { if (!buttons[i]) selSend('js,b,' + at + ',' + i + ',0'); }, wait);
       },
       axis: function (i, v) { if (D.idx >= 0) selSend('js,a,' + D.idx + ',' + i + ',' + v); },
-      key: function () { toast('Keyboard keys are the host\'s on this game'); },
-      mouse: function () { },
-      mouseMask: function () { },
+      key: function (k, v) {   // a release only for a press that went out (the first touch asks for the keyboard)
+        var s = keysym(k); if (!s) return;
+        if (v) { if (haveKeys()) { keysDown[s] = 1; selSend('kd,' + s); } }
+        else if (keysDown[s]) { delete keysDown[s]; selSend('ku,' + s); }
+      },
+      mouse: function (dx, dy) { if (haveKeys()) selSend('m2,' + dx + ',' + dy + ',' + (D.mask || 0) + ',0'); },
+      mouseMask: function (m) { D.mask = m; if (haveKeys()) selSend('m2,0,0,' + m + ',' + (m & 24 ? 1 : 0)); },
       chat: function (t) { D.sentChat.push(t); if (D.sentChat.length > 8) D.sentChat.shift(); roomSend({ action: 'send_chat_message', message: t }); addMsg('You', t); },
       close: function () { }
     };
@@ -901,7 +920,7 @@
     if (out) out.mouse(ix, iy);
   }
   function mouseBtn(n, v) {
-    var bit = n === 1 ? 1 : n === 2 ? 2 : 4;
+    var bit = n === 1 ? 1 : n === 2 ? 2 : n === 4 ? 8 : n === 5 ? 16 : 4;   // 4 / 5 = wheel up / down
     mouseMask = v ? (mouseMask | bit) : (mouseMask & ~bit);
     if (out) out.mouseMask(mouseMask);
   }

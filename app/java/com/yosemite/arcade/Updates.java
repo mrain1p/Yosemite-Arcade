@@ -30,6 +30,7 @@ final class Updates {
     static void autoCheck(final android.app.Activity a, final Runnable found) {
         final Store store = new Store(a);
         if (store.updateFound().equals(BuildInfo.VERSION)) store.setUpdateFound(""); // installed since
+        tidy(a);
         if (System.currentTimeMillis() - store.lastUpdateCheck() < CHECK_EVERY_MS) return;
         store.setLastUpdateCheck(System.currentTimeMillis()); // also keeps two screens from both asking
         new Thread(() -> {
@@ -52,7 +53,50 @@ final class Updates {
         String pageUrl;     // release page
         String apkUrl;      // direct APK download, if attached
         String sumUrl;      // its SHA-256 file (ArcadeTV.apk.sha256), if attached
+        String notes;       // what's new since the installed version, plain text ("" when the releases say nothing)
         String error;       // plain words, when the check couldn't complete
+    }
+
+    private static volatile boolean downloading;
+
+    /**
+     * Nothing is kept after an update: the downloaded installer is removed once it has been installed (it's no
+     * longer newer than the app) or after a day of sitting unused. Android replaces the old app itself.
+     */
+    static void tidy(final android.content.Context c) {
+        final java.io.File dir = new java.io.File(c.getCacheDir(), "updates");
+        if (downloading || !dir.exists()) return;
+        new Thread(() -> {
+            java.io.File[] files = dir.listFiles();
+            if (files != null) for (java.io.File f : files) {
+                boolean stale = System.currentTimeMillis() - f.lastModified() > CHECK_EVERY_MS;
+                if (!stale && f.getName().endsWith(".apk")) {
+                    try {
+                        android.content.pm.PackageManager pm = c.getPackageManager();
+                        android.content.pm.PackageInfo got = pm.getPackageArchiveInfo(f.getPath(), 0);
+                        android.content.pm.PackageInfo mine = pm.getPackageInfo(c.getPackageName(), 0);
+                        stale = got == null || androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(got)
+                                <= androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(mine);
+                    } catch (Exception e) { stale = true; }
+                }
+                if (stale && !downloading) f.delete();
+            }
+        }, "arcade-update-tidy").start();
+    }
+
+    /** A release's notes as plain lines: no markdown marks, no checksum line. */
+    private static String plain(String body) {
+        StringBuilder sb = new StringBuilder();
+        boolean blank = true;
+        for (String line : body.replace("\r", "").split("\n")) {
+            String t = line.trim();
+            if (t.toLowerCase().contains("sha-256")) continue;
+            t = t.replaceFirst("^#+\\s*", "").replaceFirst("^[-*]\\s+", "• ").replace("**", "").replace("`", "");
+            if (t.isEmpty() && blank) continue;
+            blank = t.isEmpty();
+            sb.append(t).append('\n');
+        }
+        return sb.toString().trim();
     }
 
     private Updates() { }
@@ -61,14 +105,29 @@ final class Updates {
         Result r = new Result();
         HttpURLConnection c = null;
         try {
-            c = (HttpURLConnection) new URL("https://api.github.com/repos/" + REPO + "/releases/latest").openConnection();
+            c = (HttpURLConnection) new URL("https://api.github.com/repos/" + REPO + "/releases?per_page=8").openConnection();
             c.setConnectTimeout(6000);
             c.setReadTimeout(6000);
             c.setRequestProperty("Accept", "application/vnd.github+json");
             int code = c.getResponseCode();
             if (code == 404) { r.error = "No releases published yet."; return r; }
             if (code != 200) { r.error = "GitHub answered " + code + "."; return r; }
-            JSONObject o = new JSONObject(Romm.read(c.getInputStream()));
+            JSONArray all = new JSONArray(Romm.read(c.getInputStream()));
+            JSONObject o = null;
+            StringBuilder notes = new StringBuilder(); // every version the user skipped, newest first
+            for (int i = 0; i < all.length(); i++) {
+                JSONObject rel = all.getJSONObject(i);
+                if (rel.optBoolean("draft") || rel.optBoolean("prerelease")) continue;
+                if (o == null) o = rel;
+                String v = rel.optString("tag_name").replaceFirst("^[vV]", "");
+                if (compare(v, BuildInfo.VERSION) <= 0) break;
+                String body = plain(rel.optString("body"));
+                if (body.isEmpty() || notes.length() > 6000) continue;
+                if (notes.length() > 0) notes.append("\n\n");
+                notes.append("Version ").append(v).append('\n').append(body);
+            }
+            if (o == null) { r.error = "No releases published yet."; return r; }
+            r.notes = notes.toString();
             r.latest = o.optString("tag_name").replaceFirst("^[vV]", "");
             r.pageUrl = o.optString("html_url");
             JSONArray assets = o.optJSONArray("assets");
@@ -95,6 +154,7 @@ final class Updates {
     static java.io.File download(String url, java.io.File dir, Progress progress) {
         HttpURLConnection c = null;
         try {
+            downloading = true;
             dir.mkdirs();
             java.io.File out = new java.io.File(dir, "ArcadeTV-update.apk");
             java.io.File part = new java.io.File(dir, "ArcadeTV-update.apk.part");
@@ -127,6 +187,7 @@ final class Updates {
         } catch (Exception e) {
             return null;
         } finally {
+            downloading = false;
             if (c != null) c.disconnect();
         }
     }

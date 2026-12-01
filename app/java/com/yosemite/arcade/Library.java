@@ -259,6 +259,22 @@ final class Library {
         return out;
     }
 
+    /**
+     * A list with each game once: a second copy of the same game on the same console (another disc, region or
+     * revision you also played) is left out. For rows like Recently played, where RomM can't fold copies itself.
+     */
+    static List<Game> oneEach(List<Game> all) {
+        List<Game> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        Set<Integer> covered = new HashSet<>();
+        for (Game g : all) {
+            if (covered.contains(g.id) || !seen.add(g.platform + "|" + g.name.toLowerCase(java.util.Locale.ROOT))) continue;
+            out.add(g);
+            for (int id : g.others) covered.add(id);
+        }
+        return out;
+    }
+
     static List<Game> games(String url) {
         List<Game> out = new ArrayList<>();
         JSONArray a = array(url);

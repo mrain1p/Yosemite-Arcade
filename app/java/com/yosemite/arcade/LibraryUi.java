@@ -528,6 +528,8 @@ final class LibraryUi {
 
     TextView chip(String icon, String label, Runnable click) {
         TextView t = text(label, 18, SOFT, false);
+        t.setSingleLine(true); // a chip is one line: a long label is cut with an ellipsis, never wrapped out of its pill
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         if (icon != null) {
             Drawable d = Icons.line(icon, 0xFFE2CCFF, 2f);
             d.setBounds(0, 0, px(22), px(22));

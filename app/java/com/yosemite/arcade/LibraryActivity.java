@@ -581,7 +581,7 @@ public class LibraryActivity extends TvActivity {
         if (me == 401 || me == 403) { d.needsSignIn = true; return d; }
         d.streamed = Library.streamed(base);
         String r = base + "/api/roms?";
-        d.played.addAll(Library.games(r + "order_by=last_played&order_dir=desc&limit=30"));
+        d.played.addAll(Library.oneEach(Library.games(r + "order_by=last_played&order_dir=desc&limit=30")));
         for (int i = d.played.size() - 1; i >= 0; i--) if (d.played.get(i).lastPlayed == 0) d.played.remove(i);
         d.favorites.addAll(Library.games(r + "favorite=true&order_by=name&order_dir=asc&limit=20"));
         d.added.addAll(Library.gamesOnce(r + "order_by=created_at&order_dir=desc&limit=20&" + Library.GROUPED));

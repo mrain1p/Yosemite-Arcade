@@ -157,7 +157,21 @@ final class Ui {
     }
 
     static AlertDialog.Builder dialog(Context c, String title) {
-        return new AlertDialog.Builder(c, android.R.style.Theme_Material_Dialog_Alert).setTitle(title)
+        return new AlertDialog.Builder(c, android.R.style.Theme_Material_Dialog_Alert) {
+            // the app's own card instead of Android's grey box: same colour and corners as the library's cards
+            @Override public AlertDialog create() {
+                AlertDialog d = super.create();
+                if (d.getWindow() != null) {
+                    GradientDrawable bg = new GradientDrawable();
+                    bg.setColor(LibraryUi.CARD);
+                    bg.setCornerRadius(dp(c, 14));
+                    bg.setStroke(dp(c, 1), LibraryUi.KEY);
+                    d.getWindow().setBackgroundDrawable(new android.graphics.drawable.InsetDrawable(bg, dp(c, 16)));
+                    d.getWindow().setDimAmount(0.6f);
+                }
+                return d;
+            }
+        }.setTitle(title)
                 // a controller works in dialogs like the remote: A presses (or types in a field), B cancels
                 .setOnKeyListener((d, k, e) -> {
                     if (!PadBridge.isFromController(e.getDevice(), e.getSource())) return false;

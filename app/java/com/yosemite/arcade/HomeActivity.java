@@ -40,6 +40,10 @@ public class HomeActivity extends TvActivity {
             startActivity(new Intent(this, LibraryActivity.class));
             if (start == 2) startActivity(new Intent(this, SettingsActivity.class));
         }
+        // For testing over adb, in debug mode only: `am start -n com.yosemite.arcade/.HomeActivity --ei rom 123`
+        // opens that game's page (the other screens can't be started from outside the app).
+        int rom = getIntent().getIntExtra("rom", 0);
+        if (rom > 0 && new Store(this).debug()) Library.openPage(this, rom);
         finish();
     }
 }
