@@ -27,12 +27,57 @@ final class Auth {
 
     static boolean hasToken() { return token != null && !token.isEmpty(); }
 
+    private static final String[] ROMM_COOKIES = {"romm_session", "romm_csrftoken"};
+    private static final int SIGN_IN_DAYS = 30;
+
+    /**
+     * RomM keeps its sign-in in cookies, and cookies belong to one address: signed in at home (192.168...)
+     * the away address (https://...) looked signed out, and the other way round. Copies RomM's sign-in from
+     * one of the server's addresses to the other, so either opens signed in (the session lives on the server,
+     * not in the address). Returns true when something was copied.
+     */
+    static boolean share(String from, String to) {
+        if (from == null || to == null) return false;
+        String fo = Romm.origin(from), too = Romm.origin(to);
+        if (fo == null || too == null || fo.equals(too)) return false;
+        android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
+        String have = cm.getCookie(fo);
+        if (have == null || RommApi.cookie(have, "romm_session") == null) return false; // not signed in there
+        boolean https = too.startsWith("https://");
+        String there = cm.getCookie(too);
+        boolean changed = false;
+        for (String name : ROMM_COOKIES) {
+            String v = RommApi.cookie(have, name);
+            if (v == null || (there != null && v.equals(RommApi.cookie(there, name)))) continue;
+            cm.setCookie(too, name + "=" + v + "; Path=/; Max-Age=" + (SIGN_IN_DAYS * 86400)
+                    + (https ? "; Secure" : "") + ("romm_session".equals(name) ? "; HttpOnly" : "") + "; SameSite=Lax");
+            changed = true;
+        }
+        if (changed) cm.flush();
+        return changed;
+    }
+
+    /** Both ways between a server's home and away address: whichever is signed in shares with the other. */
+    static void shareBoth(Store.Server s) {
+        if (s == null || s.local == null || s.remote == null) return;
+        if (!share(s.local, s.remote)) share(s.remote, s.local);
+    }
+
+    /** Signs this TV out of the active server completely: RomM's web sign-in and the code sign-in. */
+    static void signOut(Context c) {
+        Store store = new Store(c);
+        Store.Server s = store.active();
+        if (s != null) store.setToken(s.id, null);
+        android.webkit.CookieManager.getInstance().removeAllCookies(ok -> android.webkit.CookieManager.getInstance().flush());
+        load(c);
+    }
+
     /** Adds cookies, the CSRF header and the token (for this server's addresses only). */
     static void apply(HttpURLConnection c, String url) {
         String ck = android.webkit.CookieManager.getInstance().getCookie(url);
         if (ck != null && !ck.isEmpty()) {
             c.setRequestProperty("Cookie", ck);
-            String csrf = StreamSession.cookie(ck, "romm_csrftoken");
+            String csrf = RommApi.cookie(ck, "romm_csrftoken");
             if (csrf != null) c.setRequestProperty("x-csrftoken", csrf);
         }
         String t = token;

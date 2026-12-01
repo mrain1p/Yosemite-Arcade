@@ -192,7 +192,11 @@ final class Store {
     void setSmoothPacing(boolean on) { p.edit().putBoolean("smoothPacing", on).apply(); }
 
     boolean stats() { return p.getBoolean("stats", false); }
-    void setStats(boolean on) { p.edit().putBoolean("stats", on).apply(); }
+    /** The on/off switch and the in-game level are one setting: on = the level last used (Simple at first). */
+    void setStats(boolean on) {
+        int level = p.getInt("statsLevel", 0);
+        p.edit().putBoolean("stats", on).putInt("statsLevel", on ? Math.max(1, level) : 0).apply();
+    }
 
     boolean sounds() { return p.getBoolean("sounds", false); }
     void setSounds(boolean on) { p.edit().putBoolean("sounds", on).apply(); bump(); }
@@ -274,7 +278,6 @@ final class Store {
     void setPictureCacheMb(int mb) { p.edit().putInt("picCacheMb", mb).apply(); }
 
     /** Skip the Arcade TV home screen and open RomM straight away on launch. */
-    boolean startInRomm() { return p.getBoolean("startInRomm", true); }
     /** This TV's own RomM token for a server (from "sign in with a code"), or null. */
     String token(String serverId) { return p.getString("token_" + serverId, null); }
     void setToken(String serverId, String token) {
@@ -300,7 +303,6 @@ final class Store {
     /** What opens when Arcade TV starts: 0 its own library, 1 RomM, 2 the settings home screen. */
     int startScreen() { return p.getInt("startScreen", 0); }
     void setStartScreen(int i) { p.edit().putInt("startScreen", i).apply(); }
-    void setStartInRomm(boolean on) { p.edit().putBoolean("startInRomm", on).apply(); }
 
     /** Debug mode: computer inspection of the TV's WebView + presses/page changes in the log. */
     boolean debug() { return p.getBoolean("debug", false); }

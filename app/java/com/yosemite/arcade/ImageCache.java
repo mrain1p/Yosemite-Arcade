@@ -120,6 +120,7 @@ final class ImageCache {
             c.setReadTimeout(15000);
             String ck = cookies == null ? null : cookies.forUrl(url);
             if (ck != null && !ck.isEmpty()) c.setRequestProperty("Cookie", ck);
+            Auth.apply(c, url); // a TV signed in only with a code has no cookies: its token opens the pictures
             if (c.getResponseCode() != 200) return null;
             String type = c.getContentType();
             if (type == null || !type.toLowerCase(Locale.US).startsWith("image/")) return null;

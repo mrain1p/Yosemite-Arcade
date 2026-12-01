@@ -217,35 +217,7 @@ final class HomeData {
         return out.toByteArray();
     }
 
-    private static String get(String url) {
-        HttpURLConnection c = null;
-        try {
-            c = (HttpURLConnection) new URL(url).openConnection();
-            c.setConnectTimeout(5000);
-            c.setReadTimeout(10000);
-            c.setRequestProperty("Accept", "application/json");
-            Auth.apply(c, url);
-            if (c.getResponseCode() != 200) return null;
-            return Romm.read(c.getInputStream());
-        } catch (Exception e) {
-            return null;
-        } finally {
-            if (c != null) c.disconnect();
-        }
-    }
+    private static JSONObject json(String url) { return RommApi.json(url); }
 
-    private static JSONObject json(String url) {
-        try { String s = get(url); return s == null ? null : new JSONObject(s); } catch (Exception e) { return null; }
-    }
-
-    private static JSONArray jsonArray(String url) {
-        try {
-            String s = get(url);
-            if (s == null) return null;
-            Object v = new org.json.JSONTokener(s).nextValue();
-            if (v instanceof JSONArray) return (JSONArray) v;
-            if (v instanceof JSONObject) return ((JSONObject) v).optJSONArray("items");
-        } catch (Exception ignored) { }
-        return null;
-    }
+    private static JSONArray jsonArray(String url) { return RommApi.array(url); }
 }

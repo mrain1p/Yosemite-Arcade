@@ -13,6 +13,23 @@ import java.net.URL;
  */
 final class Updates {
 
+    private static final long CHECK_EVERY_MS = 24L * 60 * 60 * 1000;
+
+    /**
+     * Once a day, from whichever screen the app starts on: says when a newer Arcade TV is out.
+     * (It used to run only from the RomM web view, which library-only users never open.)
+     */
+    static void autoCheck(final android.app.Activity a) {
+        final Store store = new Store(a);
+        if (System.currentTimeMillis() - store.lastUpdateCheck() < CHECK_EVERY_MS) return;
+        store.setLastUpdateCheck(System.currentTimeMillis()); // also keeps two screens from both asking
+        new Thread(() -> {
+            Result r = check();
+            if (r.newer && !a.isFinishing()) a.runOnUiThread(() -> android.widget.Toast.makeText(a, "Arcade TV " + r.latest
+                    + " is available: Settings \u203a Updates.", android.widget.Toast.LENGTH_LONG).show());
+        }, "arcade-updates").start();
+    }
+
     static final String REPO = "mrain1p/arcade-tv";
 
     static final class Result {

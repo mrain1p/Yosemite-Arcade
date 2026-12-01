@@ -71,7 +71,6 @@ import java.util.regex.Pattern;
 public class MainActivity extends Activity implements PadBridge.Listener {
 
     private static final long LONG_PRESS_MS = 450;
-    private static final long UPDATE_CHECK_EVERY_MS = 24L * 60 * 60 * 1000;
     private static final Pattern STREAM_PATH = Pattern.compile("^/(rom/\\d+/stream|stream/|streaming/).*");
     private static final Pattern PLAYER_PATH = Pattern.compile("^/rom/(\\d+)/(ejs|jsdos)/?$");
     private static final Pattern GAME_STREAM_PATH = Pattern.compile("^/rom/(\\d+)/stream/?$");
@@ -382,8 +381,6 @@ public class MainActivity extends Activity implements PadBridge.Listener {
 
     // ---- one sign-in for home and away -----------------------------------------------
 
-    private static final String[] ROMM_COOKIES = {"romm_session", "romm_csrftoken"};
-    private static final int SIGN_IN_DAYS = 30;
 
     /**
      * RomM keeps its sign-in in cookies, and a browser keeps cookies per address: signed in at
@@ -392,34 +389,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
      * (RomM's session is held on the server, not tied to the address).
      */
     private void shareSignIn(String from, String to) {
-        if (from == null || to == null) return;
-        String fo = Romm.origin(from), too = Romm.origin(to);
-        if (fo == null || too == null || fo.equals(too)) return;
-        CookieManager cm = CookieManager.getInstance();
-        String have = cm.getCookie(fo);
-        if (have == null || cookie(have, "romm_session") == null) return; // not signed in there
-        boolean https = too.startsWith("https://");
-        String there = cm.getCookie(too);
-        boolean changed = false;
-        for (String name : ROMM_COOKIES) {
-            String v = cookie(have, name);
-            if (v == null || (there != null && v.equals(cookie(there, name)))) continue;
-            cm.setCookie(too, name + "=" + v + "; Path=/; Max-Age=" + (SIGN_IN_DAYS * 86400)
-                    + (https ? "; Secure" : "") + ("romm_session".equals(name) ? "; HttpOnly" : "") + "; SameSite=Lax");
-            changed = true;
-        }
-        if (changed) {
-            cm.flush();
-            if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Sign-in shared with " + Romm.shortForm(too));
-        }
-    }
-
-    private static String cookie(String header, String name) {
-        for (String part : header.split(";")) {
-            String p = part.trim();
-            if (p.startsWith(name + "=")) return p.substring(name.length() + 1);
-        }
-        return null;
+        if (Auth.share(from, to) && store.debug()) DebugLog.add(this, DebugLog.EVENT, "Sign-in shared with " + Romm.shortForm(Romm.origin(to)));
     }
 
     /** The server's other address (home ↔ away), or null. */
@@ -517,10 +487,6 @@ public class MainActivity extends Activity implements PadBridge.Listener {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
                 Uri u = req.getUrl();
-                if ("arcadetv".equals(u.getScheme())) { // the ⌂ Arcade TV button in RomM
-                    if ("menu".equals(u.getHost())) openQuickMenu(); else goHome();
-                    return true;
-                }
                 if (allowedPage(u)) return false;
                 // a link out of RomM (IGDB, a game's website...): on a TV there's no way back from a
                 // random site, and it's not the app's business to browse there
@@ -785,15 +751,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
 
     // ---- updates ------------------------------------------------------------------
 
-    private void maybeCheckForUpdates() {
-        if (System.currentTimeMillis() - store.lastUpdateCheck() < UPDATE_CHECK_EVERY_MS) return;
-        new Thread(() -> {
-            Updates.Result r = Updates.check();
-            store.setLastUpdateCheck(System.currentTimeMillis());
-            if (r.newer) runOnUiThread(() -> Toast.makeText(this, "Arcade TV " + r.latest
-                    + " is available: Arcade TV home › Updates.", Toast.LENGTH_LONG).show());
-        }, "arcade-updates").start();
-    }
+    private void maybeCheckForUpdates() { Updates.autoCheck(this); }
 
     // ---- controller bridge -----------------------------------------------------------
 
@@ -1580,16 +1538,10 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         if (web != null) web.evaluateJavascript("(function(){var r=document.querySelector('#app').__vue_app__"
                 + ".config.globalProperties.$router;r.replace('/rom/" + rom + "');})()", null);
         if (again) return;
-        String apiOrigin = Romm.origin(currentUrl);
-        String away = server.remote == null ? null : Romm.origin(server.remote);
-        String home = server.local == null ? null : Romm.origin(server.local);
-        String streamOrigin = away != null && away.startsWith("https://") ? away : apiOrigin;
-        String direct = null;
-        if (home != null && home.equals(apiOrigin) && streamOrigin.startsWith("https://") && !streamOrigin.equals(home)) {
-            direct = Uri.parse(home).getHost();
-        }
-        DebugLog.add(this, DebugLog.EVENT, "Stream in Arcade TV's player: game " + rom + (direct != null ? " (home route)" : ""));
-        startActivity(StreamActivity.intent(this, rom, apiOrigin, streamOrigin, direct));
+        Intent stream = Library.streamIntent(this, server, rom, Romm.origin(currentUrl));
+        DebugLog.add(this, DebugLog.EVENT, "Stream in Arcade TV's player: game " + rom
+                + (stream.getStringExtra(StreamActivity.EXTRA_DIRECT) != null ? " (home route)" : ""));
+        startActivity(stream);
         main.removeCallbacks(parkPage);
         main.postDelayed(parkPage, 1500); // once RomM is back on the game page
     }

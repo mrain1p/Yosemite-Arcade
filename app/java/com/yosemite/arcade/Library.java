@@ -94,54 +94,15 @@ final class Library {
 
     // ---- JSON ----------------------------------------------------------------------------------
 
-    static String get(String url) {
-        HttpURLConnection c = null;
-        try {
-            c = (HttpURLConnection) new URL(url).openConnection();
-            c.setConnectTimeout(5000);
-            c.setReadTimeout(15000);
-            c.setRequestProperty("Accept", "application/json");
-            Auth.apply(c, url);
-            if (c.getResponseCode() != 200) return null;
-            return Romm.read(c.getInputStream());
-        } catch (Exception e) {
-            return null;
-        } finally {
-            if (c != null) c.disconnect();
-        }
-    }
+    static String get(String url) { return RommApi.text(url); }
 
     /** The HTTP status of a GET (0: no answer): 401 / 403 means not signed in. Not on the main thread. */
-    static int status(String url) {
-        HttpURLConnection c = null;
-        try {
-            c = (HttpURLConnection) new URL(url).openConnection();
-            c.setConnectTimeout(5000);
-            c.setReadTimeout(10000);
-            Auth.apply(c, url);
-            return c.getResponseCode();
-        } catch (Exception e) {
-            return 0;
-        } finally {
-            if (c != null) c.disconnect();
-        }
-    }
+    static int status(String url) { return RommApi.call("GET", url, null).code; }
 
-    static JSONObject json(String url) {
-        try { String s = get(url); return s == null ? null : new JSONObject(s); } catch (Exception e) { return null; }
-    }
+    static JSONObject json(String url) { return RommApi.json(url); }
 
     /** A JSON array, or a paged answer's "items". */
-    static JSONArray array(String url) {
-        try {
-            String s = get(url);
-            if (s == null) return null;
-            Object v = new org.json.JSONTokener(s).nextValue();
-            if (v instanceof JSONArray) return (JSONArray) v;
-            if (v instanceof JSONObject) return ((JSONObject) v).optJSONArray("items");
-        } catch (Exception ignored) { }
-        return null;
-    }
+    static JSONArray array(String url) { return RommApi.array(url); }
 
     static String enc(String s) {
         return Uri.encode(s == null ? "" : s);
@@ -261,18 +222,28 @@ final class Library {
         b = base;
         if (s == null || b == null) { openRoute(a, "/rom/" + romId); return; }
         if (!store.nativeStreams()) { openRoute(a, "/rom/" + romId + "/stream"); return; }
-        String away = s.remote == null ? null : Romm.origin(s.remote);
-        String home = s.local == null ? null : Romm.origin(s.local);
-        String streamOrigin = away != null && away.startsWith("https://") ? away : b;
-        String direct = null;
-        if (home != null && home.equals(b) && streamOrigin.startsWith("https://") && !streamOrigin.equals(home)) {
-            direct = Uri.parse(home).getHost();
-        }
+        Intent i = streamIntent(a, s, romId, b);
         DebugLog.add(a, DebugLog.EVENT, "Library: stream game " + romId + (stateId > 0 ? " from state " + stateId : "")
-                + (direct != null ? " (home route)" : ""));
-        Intent i = StreamActivity.intent(a, romId, b, streamOrigin, direct);
+                + (i.getStringExtra(StreamActivity.EXTRA_DIRECT) != null ? " (home route)" : ""));
         if (stateId > 0) i.putExtra(StreamActivity.EXTRA_STATE, stateId);
         a.startActivity(i);
+    }
+
+    /**
+     * Where a stream of this server goes, given the address RomM answers on (apiOrigin). The stream server's
+     * pages need https, so the away address is used for it when it's https. At home that would loop out
+     * through the router: then the player connects straight to the home machine under the https name
+     * ("home route", directHost). The one place this is worked out.
+     */
+    static Intent streamIntent(Context c, Store.Server s, int romId, String apiOrigin) {
+        String away = s.remote == null ? null : Romm.origin(s.remote);
+        String home = s.local == null ? null : Romm.origin(s.local);
+        String streamOrigin = away != null && away.startsWith("https://") ? away : apiOrigin;
+        String direct = null;
+        if (home != null && home.equals(apiOrigin) && streamOrigin.startsWith("https://") && !streamOrigin.equals(home)) {
+            direct = Uri.parse(home).getHost();
+        }
+        return StreamActivity.intent(c, romId, apiOrigin, streamOrigin, direct);
     }
 
     /** RomM's in-browser player on this TV. */
@@ -282,10 +253,10 @@ final class Library {
     }
 
     /** A change to RomM (PUT / POST / DELETE with its sign-in and CSRF check). Not on the main thread. */
-    static StreamSession.Reply send(Store.Server s, String method, String path, String json) {
+    static RommApi.Reply send(Store.Server s, String method, String path, String json) {
         String b = base(s);
         if (b == null) return null;
-        return new StreamSession(b, 0).call(method, path, json);
+        return RommApi.call(method, b + path, json);
     }
 
     // ---- pictures ------------------------------------------------------------------------------

@@ -91,8 +91,7 @@ public class ManualActivity extends TvActivity {
             c = (HttpURLConnection) new URL(url).openConnection();
             c.setConnectTimeout(8000);
             c.setReadTimeout(30000);
-            String ck = android.webkit.CookieManager.getInstance().getCookie(url);
-            if (ck != null && !ck.isEmpty()) c.setRequestProperty("Cookie", ck);
+            Auth.apply(c, url);
             if (c.getResponseCode() != 200) return null;
             File tmp = new File(getCacheDir(), out.getName() + ".part");
             try (InputStream in = c.getInputStream(); FileOutputStream o = new FileOutputStream(tmp)) {

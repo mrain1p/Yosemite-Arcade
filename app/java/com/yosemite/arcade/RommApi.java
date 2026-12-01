@@ -1,0 +1,107 @@
+package com.yosemite.arcade;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+
+/**
+ * The one way Arcade TV talks to RomM's API (and the stream server's small session API): every request gets
+ * this TV's sign-in ({@link Auth}: cookies, CSRF header, code sign-in token), the same timeouts and the same
+ * handling of answers. Screens and helpers (Library, HomeData, StreamSession, sign-in) all call through here,
+ * so a RomM change is fixed in one place. Never on the main thread.
+ */
+final class RommApi {
+
+    private RommApi() { }
+
+    /** An answer: code 0 means no answer at all (no network, timed out). */
+    static final class Reply {
+        final int code;
+        final String body;
+        Reply(int code, String body) { this.code = code; this.body = body == null ? "" : body; }
+        boolean ok() { return code >= 200 && code < 300; }
+        /** The body as an object ({} when it isn't one). */
+        JSONObject json() { try { return new JSONObject(body); } catch (Exception e) { return new JSONObject(); } }
+        /** The body as a list: a JSON array, or a paged answer's "items" (null when it's neither). */
+        JSONArray array() { return items(body); }
+    }
+
+    static Reply get(String url) { return call("GET", url, null, 15_000); }
+
+    static Reply call(String method, String url, String json) { return call(method, url, json, 10_000); }
+
+    static Reply call(String method, String url, String json, int readTimeoutMs) {
+        HttpURLConnection c = null;
+        try {
+            c = open(url, 5000, readTimeoutMs);
+            c.setRequestMethod(method);
+            c.setRequestProperty("Accept", "application/json");
+            if (json != null) {
+                c.setDoOutput(true);
+                c.setRequestProperty("Content-Type", "application/json");
+                try (OutputStream o = c.getOutputStream()) { o.write(json.getBytes(StandardCharsets.UTF_8)); }
+            }
+            int code = c.getResponseCode();
+            InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+            return new Reply(code, in == null ? "" : Romm.read(in));
+        } catch (Exception e) {
+            return new Reply(0, e.getMessage());
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    /** A connection with this TV's sign-in on it (for downloads: pictures, manuals). */
+    static HttpURLConnection open(String url, int connectMs, int readMs) throws java.io.IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(connectMs);
+        c.setReadTimeout(readMs);
+        Auth.apply(c, url);
+        return c;
+    }
+
+    /** The body of a 200 answer, else null. */
+    static String text(String url) {
+        Reply r = get(url);
+        return r.code == 200 ? r.body : null;
+    }
+
+    static JSONObject json(String url) {
+        try { String s = text(url); return s == null ? null : new JSONObject(s); } catch (Exception e) { return null; }
+    }
+
+    /** A JSON array, or a paged answer's "items"; null when the request failed. */
+    static JSONArray array(String url) {
+        String s = text(url);
+        return s == null ? null : items(s);
+    }
+
+    static JSONArray items(String body) {
+        try {
+            Object v = new org.json.JSONTokener(body).nextValue();
+            if (v instanceof JSONArray) return (JSONArray) v;
+            if (v instanceof JSONObject) return ((JSONObject) v).optJSONArray("items");
+        } catch (Exception ignored) { }
+        return null;
+    }
+
+    /** A text field; "" when missing or JSON null (org.json's optString would say "null"). */
+    static String str(JSONObject o, String key) {
+        return o == null || o.isNull(key) ? "" : o.optString(key, "");
+    }
+
+    /** One cookie's value out of a Cookie header, or null. */
+    static String cookie(String header, String name) {
+        if (header == null) return null;
+        for (String part : header.split(";")) {
+            String p = part.trim();
+            if (p.startsWith(name + "=")) return p.substring(name.length() + 1);
+        }
+        return null;
+    }
+}

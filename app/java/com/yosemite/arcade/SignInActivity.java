@@ -163,7 +163,7 @@ public class SignInActivity extends TvActivity {
         final Store.Server s = store.active();
         Library.WORK.execute(() -> {
             String b = s == null ? null : Library.base(s);
-            StreamSession.Reply r = null;
+            RommApi.Reply r = null;
             if (b != null) {
                 try {
                     JSONObject o = new JSONObject();
@@ -176,10 +176,10 @@ public class SignInActivity extends TvActivity {
                     JSONArray sc = new JSONArray();
                     for (String x : SCOPES) sc.put(x);
                     o.put("requested_scopes", sc);
-                    r = new StreamSession(b, 0).call("POST", "/api/auth/device/init", o.toString());
+                    r = RommApi.call("POST", b + "/api/auth/device/init", o.toString());
                 } catch (Exception ignored) { }
             }
-            final StreamSession.Reply got = r;
+            final RommApi.Reply got = r;
             final String base = b;
             runOnUiThread(() -> {
                 if (isFinishing()) return;
@@ -222,8 +222,8 @@ public class SignInActivity extends TvActivity {
         final Store.Server s = store.active();
         Library.WORK.execute(() -> {
             String b = Library.base(s);
-            StreamSession.Reply r = b == null ? null
-                    : new StreamSession(b, 0).call("POST", "/api/auth/device/token", "{\"device_code\":\"" + dc + "\"}");
+            RommApi.Reply r = b == null ? null
+                    : RommApi.call("POST", b + "/api/auth/device/token", "{\"device_code\":\"" + dc + "\"}");
             runOnUiThread(() -> {
                 if (isFinishing() || done || !dc.equals(deviceCode)) return;
                 if (r != null && r.ok() && !r.json().optString("access_token").isEmpty()) {

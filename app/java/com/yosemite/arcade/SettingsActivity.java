@@ -69,7 +69,7 @@ public class SettingsActivity extends TvActivity {
             col.addView(Ui.button(this, "Sign out", v -> Ui.dialog(this, "Sign out?")
                     .setMessage("Signs this TV out of RomM. You'll sign in again with your phone or the remote.")
                     .setPositiveButton("Sign out", (d, w) -> {
-                        CookieManager.getInstance().removeAllCookies(ok -> CookieManager.getInstance().flush());
+                        Auth.signOut(this); // RomM's web sign-in and this TV's code sign-in
                         store.touch(); // the player reloads on return
                         Toast.makeText(this, "Signed out", Toast.LENGTH_SHORT).show();
                     })
