@@ -761,7 +761,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
 
     // ---- updates ------------------------------------------------------------------
 
-    private void maybeCheckForUpdates() { Updates.autoCheck(this); }
+    private void maybeCheckForUpdates() { Updates.autoCheck(this); } // the library shows what it finds
 
     private final PageAudio pageAudio = new PageAudio();
 

@@ -19,14 +19,28 @@ final class Updates {
      * Once a day, from whichever screen the app starts on: says when a newer Arcade TV is out.
      * (It used to run only from the RomM web view, which library-only users never open.)
      */
-    static void autoCheck(final android.app.Activity a) {
+    static void autoCheck(final android.app.Activity a) { autoCheck(a, null); }
+
+    /**
+     * At most once a day, in the background, and quiet when there's no connection (then it tries again in a
+     * couple of hours, not on every screen). What it finds is remembered (Store.updateFound), so the library
+     * can show an "Update" chip until the new version is installed; found: run on the main thread when a newer
+     * version turns up during this visit.
+     */
+    static void autoCheck(final android.app.Activity a, final Runnable found) {
         final Store store = new Store(a);
+        if (store.updateFound().equals(BuildInfo.VERSION)) store.setUpdateFound(""); // installed since
         if (System.currentTimeMillis() - store.lastUpdateCheck() < CHECK_EVERY_MS) return;
         store.setLastUpdateCheck(System.currentTimeMillis()); // also keeps two screens from both asking
         new Thread(() -> {
             Result r = check();
-            if (r.newer && !a.isFinishing()) a.runOnUiThread(() -> android.widget.Toast.makeText(a, "Arcade TV " + r.latest
-                    + " is available: Settings \u203a Updates.", android.widget.Toast.LENGTH_LONG).show());
+            if (r.error != null) { // offline or GitHub unreachable: no message, ask again in two hours
+                store.setLastUpdateCheck(System.currentTimeMillis() - CHECK_EVERY_MS + 2 * 60 * 60 * 1000L);
+                return;
+            }
+            String was = store.updateFound();
+            store.setUpdateFound(r.newer ? r.latest : "");
+            if (r.newer && !r.latest.equals(was) && found != null) a.runOnUiThread(found);
         }, "arcade-updates").start();
     }
 

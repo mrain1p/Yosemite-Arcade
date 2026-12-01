@@ -155,6 +155,9 @@ final class Library {
         return !(wasm32 && "n64".equals(slug));
     }
 
+    /** True once the server's stream list has been read (before that nothing should be called unplayable). */
+    static boolean streamsKnown() { return streamed != null; }
+
     static boolean isStreamed(String slug) {
         Set<String> s = streamed;
         return s != null && s.contains(slug);

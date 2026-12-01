@@ -174,6 +174,10 @@ final class Store {
     boolean nativeGameSound() { return p.getBoolean("nativeGameSound", true); }
     void setNativeGameSound(boolean on) { p.edit().putBoolean("nativeGameSound", on).apply(); touch(); }
 
+    /** The newest Arcade TV version the daily check found ("" when none): shown as a chip until it's installed. */
+    String updateFound() { return p.getString("updateFound", ""); }
+    void setUpdateFound(String v) { p.edit().putString("updateFound", v == null ? "" : v).apply(); }
+
     boolean nativeStreams() { return p.getBoolean("nativeStreams", true); }
     void setNativeStreams(boolean on) { p.edit().putBoolean("nativeStreams", on).apply(); }
 

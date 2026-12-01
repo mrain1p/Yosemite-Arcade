@@ -151,7 +151,7 @@ public class SearchActivity extends TvActivity {
         adapter = new ResultAdapter();
         grid.setAdapter(adapter);
         grid.setOnItemClickListener((p, v, pos, id) -> open(results.get(pos)));
-        grid.setOnItemLongClickListener((p, v, pos, id) -> { Library.play(this, store, results.get(pos)); return true; });
+        grid.setOnItemLongClickListener((p, v, pos, id) -> { QuickActions.show(this, store, results.get(pos), null); return true; });
         grid.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
             View last;
             @Override public void onItemSelected(android.widget.AdapterView<?> p, View v, int pos, long id) {
@@ -435,7 +435,12 @@ public class SearchActivity extends TvActivity {
                 return true;
             }
             if (k == KeyEvent.KEYCODE_DEL) { backspace(); return true; }
-            if (k == KeyEvent.KEYCODE_BUTTON_X) { backspace(); return true; }
+            if (k == KeyEvent.KEYCODE_BUTTON_X) {
+                // on a result: its quick menu; anywhere else X deletes a letter
+                if (getCurrentFocus() == grid && grid.getSelectedItemPosition() >= 0) QuickActions.show(this, store, results.get(grid.getSelectedItemPosition()), null);
+                else backspace();
+                return true;
+            }
         }
         if (k == KeyEvent.KEYCODE_BUTTON_Y) {
             if (e.getAction() == KeyEvent.ACTION_UP && getCurrentFocus() == grid && grid.getSelectedItemPosition() >= 0) {
