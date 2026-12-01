@@ -55,6 +55,7 @@ public class LibraryActivity extends TvActivity {
         final List<Library.Game> played = new ArrayList<>(), favorites = new ArrayList<>(), added = new ArrayList<>();
         final List<Coll> mine = new ArrayList<>(), modes = new ArrayList<>(), franchises = new ArrayList<>(), genres = new ArrayList<>();
         Set<String> streamed;
+        final Map<String, Integer> totals = new HashMap<>(); // automatic collections of each kind
     }
 
     static final class Console {
@@ -394,10 +395,17 @@ public class LibraryActivity extends TvActivity {
 
     private View collectionsTab(LinearLayout col) {
         View first = null;
-        first = collRow(col, "Your collections", "made in RomM", data.mine, first);
-        first = collRow(col, "Play together", "from the games' info", data.modes, first);
-        first = collRow(col, "Franchises", "biggest first", data.franchises, first);
-        first = collRow(col, "Genres", "biggest first", data.genres, first);
+        first = collRow(col, "Your collections", "made in RomM", data.mine, first, null, null);
+        first = collRow(col, "Play together", "from the games' info", data.modes, first, "mode", "Play together");
+        first = collRow(col, "Franchises", "biggest first", data.franchises, first, "franchise", "Franchises");
+        first = collRow(col, "Genres", "biggest first", data.genres, first, "genre", "Genres");
+        LibraryUi.Row more = ui.row("More ways to browse", "RomM groups your games by these too", 16);
+        String[][] kinds = {{"collection", "Series"}, {"developer", "Developers"}, {"publisher", "Publishers"}, {"company", "Companies"}};
+        for (String[] k : kinds) {
+            ui.add(more, ui.chip(null, k[1], () -> startActivity(CollectionsActivity.of(this, k[0], k[1]))));
+        }
+        col.addView(more.section);
+        gap(col, 30);
         if (data.mine.isEmpty()) {
             TextView t = ui.text("Collections you make in full RomM show up here.", 20, LibraryUi.MUTED, false);
             col.addView(t);
@@ -405,12 +413,18 @@ public class LibraryActivity extends TvActivity {
         return first;
     }
 
-    private View collRow(LinearLayout col, String title, String hint, List<Coll> items, View first) {
+    private View collRow(LinearLayout col, String title, String hint, List<Coll> items, View first, String type, String allTitle) {
         if (items.isEmpty()) return first;
         LibraryUi.Row r = ui.row(title, hint, 24);
         for (Coll c : items) {
             ui.add(r, ui.collection(c.name, c.count, c.covers,
                     () -> startActivity(GamesActivity.all(this, c.name, ui.games(c.count), c.query, "name"))));
+        }
+        Integer total = type == null ? null : data.totals.get(type);
+        if (type != null && total != null && total > items.size()) {
+            String noun = "mode".equals(type) ? "play modes" : allTitle.toLowerCase(java.util.Locale.US);
+            ui.add(r, ui.viewAll("All", total + " " + noun, 160, 250, 24,
+                    () -> startActivity(CollectionsActivity.of(this, type, allTitle))));
         }
         col.addView(r.section);
         gap(col, 30);
@@ -507,24 +521,29 @@ public class LibraryActivity extends TvActivity {
             Coll c = coll(smart.optJSONObject(i), "smart_collection_id=");
             if (c != null) d.mine.add(c);
         }
-        virtual(base, "mode", 6, d.modes);
-        virtual(base, "franchise", 12, d.franchises);
-        virtual(base, "genre", 12, d.genres);
+        d.totals.put("mode", virtual(base, "mode", 6, d.modes));
+        d.totals.put("franchise", virtual(base, "franchise", 12, d.franchises));
+        d.totals.put("genre", virtual(base, "genre", 12, d.genres));
         return d;
     }
 
-    private static void virtual(String base, String type, int max, List<Coll> into) {
-        JSONArray a = Library.array(base + "/api/collections/virtual?type=" + type + "&limit=1000");
-        if (a == null) return;
+    /** The biggest automatic collections of one kind into the list; returns how many there are in all. */
+    private static int virtual(String base, String type, int max, List<Coll> into) {
+        JSONArray a = Library.array(base + "/api/collections/virtual?type=" + type + "&limit=10000");
+        if (a == null) return 0;
+        int total = 0;
         List<JSONObject> list = new ArrayList<>();
         for (int i = 0; i < a.length(); i++) if (a.optJSONObject(i) != null) list.add(a.optJSONObject(i));
         Collections.sort(list, (x, y) -> y.optInt("rom_count") - x.optInt("rom_count"));
         for (JSONObject o : list) {
-            if (into.size() >= max) break;
             if ("mode".equals(type) && o.optString("name").toLowerCase(java.util.Locale.US).startsWith("single")) continue;
+            if (o.optInt("rom_count") <= 0) continue;
+            total++;
+            if (into.size() >= max) continue;
             Coll c = coll(o, "virtual_collection_id=");
             if (c != null) into.add(c);
         }
+        return total;
     }
 
     private static Coll coll(JSONObject o, String key) {
