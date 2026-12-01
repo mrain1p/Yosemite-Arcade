@@ -80,6 +80,20 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     static final String EXTRA_ROUTE = "route";
     private String pendingRoute;
     private String libraryPage; // the RomM page the library opened: Back there returns to the library
+    /**
+     * The in-browser game Arcade TV's own screens started (its rom id, 0: none). When it ends, however RomM
+     * leaves its player, the app goes back to its own game page and this web screen closes: it must never sit
+     * in the back stack, where Back from the game page (or after a stream) would uncover RomM's website.
+     */
+    private int libraryGame;
+    private boolean inFront;
+    private final Runnable leaveStack = this::leaveStackNow;
+    private void leaveStackNow() { if (!inFront && !isFinishing() && !isGameUrl(currentUrl)) finish(); }
+
+    private static int ejsRom(String route) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^/rom/(\\d+)/ejs").matcher(route == null ? "" : route);
+        return m.find() ? Integer.parseInt(m.group(1)) : 0;
+    }
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final List<JavaScriptReplyProxy> frames = new ArrayList<>();
@@ -167,6 +181,12 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         if (store.active() == null) { goHome(); finish(); return; } // setup lives on the Arcade TV home screen
         pendingRoute = getIntent().getStringExtra(EXTRA_ROUTE);
         if (pendingRoute != null) libraryPage = pendingRoute.replaceAll("\\?.*$", "").replaceAll("/(ejs|stream)/?$", "").replaceAll("/+$", "");
+        libraryGame = ejsRom(pendingRoute);
+        int webStream = getIntent().getIntExtra(EXTRA_WEB_STREAM, -1);
+        if (pendingRoute == null && webStream > 0) { // "Use RomM's player" when this screen wasn't running yet
+            webStreamRom = webStream;
+            pendingRoute = "/rom/" + webStream + "/stream";
+        }
         connect();
     }
 
@@ -194,6 +214,8 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     @Override
     protected void onResume() {
         super.onResume();
+        inFront = true;
+        main.removeCallbacks(leaveStack);
         if (pads != null) pads.reloadOptions();
         main.removeCallbacks(parkPage);
         if (web == null && parkedUrl != null) unparkPage();
@@ -224,6 +246,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         updateWifiLock(false);
         pauseMusic();
         pads.releaseAll(); // never leave a button "held" in the game
+        inFront = false;
         pageAudio.close(); // the page pauses; its sound output opens again with the next chunk
         if (web != null) web.onPause();
         super.onPause();
@@ -284,6 +307,8 @@ public class MainActivity extends Activity implements PadBridge.Listener {
 
     /** Opens a RomM page asked for by the library (router push when RomM is up, else a load). */
     private void openRoute(String route) {
+        main.removeCallbacks(leaveStack);
+        libraryGame = ejsRom(route);
         libraryPage = route.replaceAll("\\?.*$", "").replaceAll("/(ejs|stream)/?$", "").replaceAll("/+$", "");
         if (web == null && parkedUrl != null) { // unloaded for a native stream: rebuild straight onto the page
             String url = Romm.origin(parkedUrl) + route;
@@ -1708,24 +1733,30 @@ public class MainActivity extends Activity implements PadBridge.Listener {
             updateWifiLock(inStream);
             if (!inStream) webStreamRom = -1;
         }
-        if (isPlayerUrl(previous) && !inGame && libraryPage != null) {
-            String p = Uri.parse(currentUrl).getPath();
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile("^/rom/(\\d+)/?$").matcher(p == null ? "" : p);
-            if (m.find() && p.replaceAll("/+$", "").equals(libraryPage)) { // the game Arcade TV started ended: its page again
-                libraryPage = null;
-                startActivity(new Intent(this, GameActivity.class).putExtra(GameActivity.EXTRA_ROM, Integer.parseInt(m.group(1)))
-                        .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
-            }
+        boolean backToApp = false;
+        if (isPlayerUrl(previous) && !inGame && libraryGame > 0) {
+            // The game Arcade TV started ended (wherever RomM went next): Arcade TV's own game page again, and
+            // this web screen leaves the back stack a few seconds later (RomM first sends its play time).
+            int rom = libraryGame;
+            libraryGame = 0;
+            libraryPage = null;
+            backToApp = true;
+            startActivity(new Intent(this, GameActivity.class).putExtra(GameActivity.EXTRA_ROM, rom)
+                    .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+            main.removeCallbacks(leaveStack);
+            main.postDelayed(leaveStack, 5000);
         }
         if (isPlayerUrl(previous) && !inGame) { // an in-browser game ended
             stopPhoneHub();
             String sound = pageAudio.summary();
             if (sound != null) DebugLog.add(this, DebugLog.EVENT, "In-browser game: " + sound);
             pageAudio.close();
-            recycleDue = true;
             gameLeftAt = android.os.SystemClock.uptimeMillis();
-            main.removeCallbacks(recycle);
-            main.postDelayed(recycle, 4000); // let RomM finish its own calls on the way out (play time)
+            if (!backToApp) { // staying on RomM's pages: give the page process back its memory (closing does that too)
+                recycleDue = true;
+                main.removeCallbacks(recycle);
+                main.postDelayed(recycle, 4000); // let RomM finish its own calls on the way out (play time)
+            }
         }
         if (inGame != wasGame) {
             if (inGame) pauseMusic(); else startMusic(false);
