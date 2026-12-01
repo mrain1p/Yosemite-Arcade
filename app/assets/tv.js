@@ -91,6 +91,13 @@
         return now - this.__arcadeT0;
       }
     });
+    var pend = null, pendPcm = null, pendAt = 0, pendCap = 0, pendRate = 0;
+    var flush = function () {
+      var head = new DataView(pend);
+      head.setUint8(0, 65); head.setUint8(1, 85); head.setUint8(2, 2); head.setUint32(4, pendRate, true);
+      ArcadeTV.postMessage(pendAt === pendCap ? pend : pend.slice(0, 8 + pendAt * 4));
+      pend = null; pendAt = 0;
+    };
     var start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (when, offset) {
       try {
@@ -99,14 +106,25 @@
           var n = b.length, skip = offset > 0 ? Math.min(n, Math.round(offset * b.sampleRate)) : 0;
           var L = b.getChannelData(0), R = b.numberOfChannels > 1 ? b.getChannelData(1) : L;
           var em = window.EJS_emulator, quiet = em && em.muted; // the emulator's own Mute still works
-          var buf = new ArrayBuffer(8 + (n - skip) * 4), head = new DataView(buf), pcm = new Int16Array(buf, 8);
-          head.setUint8(0, 65); head.setUint8(1, 85); head.setUint8(2, 2); head.setUint32(4, b.sampleRate, true);
-          if (!quiet) for (var i = skip, o = 0; i < n; i++) {
-            var l = L[i], r = R[i];
-            pcm[o++] = l >= 1 ? 32767 : l <= -1 ? -32768 : (l * 32767) | 0;
-            pcm[o++] = r >= 1 ? 32767 : r <= -1 ? -32768 : (r * 32767) | 0;
+          // two chunks (20 ms) per message: half the hand-overs to the app, which matters on a slow TV
+          var frames = n - skip;
+          if (!pend || pendRate !== b.sampleRate || pendAt + frames > pendCap) {
+            if (pend && pendAt) flush();
+            pendCap = Math.max(960, frames * 2);
+            pend = new ArrayBuffer(8 + pendCap * 4);
+            pendPcm = new Int16Array(pend, 8);
+            pendRate = b.sampleRate;
+            pendAt = 0;
           }
-          ArcadeTV.postMessage(buf);
+          var o = pendAt * 2;
+          if (quiet) for (var z = 0; z < frames * 2; z++) pendPcm[o++] = 0;
+          else for (var i = skip; i < n; i++) {
+            var l = L[i], r = R[i];
+            pendPcm[o++] = l >= 1 ? 32767 : l <= -1 ? -32768 : (l * 32767) | 0;
+            pendPcm[o++] = r >= 1 ? 32767 : r <= -1 ? -32768 : (r * 32767) | 0;
+          }
+          pendAt += frames;
+          if (pendAt >= pendCap) flush();
         }
       } catch (e) { }
       return start.apply(this, arguments);

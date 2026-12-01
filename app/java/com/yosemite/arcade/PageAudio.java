@@ -29,6 +29,14 @@ final class PageAudio {
     private final long[] st = new long[12];
     private long lastUnderruns, lastCheck, chunks;
     private long lastAt, gapMax, gaps30; // how evenly the page hands chunks over (for the event log)
+    // A game the TV can't run at full speed makes less sound than real time (53 of 60 fps = 11% short), which
+    // would leave holes. Its sound is stretched to fit instead: a little lower and slower, like the game itself.
+    private double speed = 1.0;      // sound arriving per second of real time (1 = full speed), smoothed
+    private long winStart, winFrames;
+    private double phase;            // resampler position carried between chunks
+    private short lastL, lastR;
+    private short[] stretched = new short[0];
+    private double slowest = 1.0;
 
     /** One chunk from the page. Opens the output on the first one (and again if the format changes). False: can't play here. */
     boolean write(byte[] m) {
@@ -45,13 +53,44 @@ final class PageAudio {
             lastCheck = android.os.SystemClock.uptimeMillis();
         }
         long t = android.os.SystemClock.uptimeMillis();
-        if (lastAt != 0) { long g = t - lastAt; if (g > gapMax) gapMax = g; if (g > 30) gaps30++; }
+        if (lastAt == 0 || t - lastAt > 300) { winStart = t; winFrames = 0; } // just started, or back from a pause: measure afresh
+        else { long g = t - lastAt; if (g > gapMax) gapMax = g; if (g > 45) gaps30++; }
         lastAt = t;
         int samples = (m.length - 8) / 2;
 
         if (pcm.length < samples) pcm = new short[samples];
         ByteBuffer.wrap(m, 8, samples * 2).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(pcm, 0, samples);
-        NativeAudio.write(out, pcm, samples / channels);
+        int frames = samples / channels;
+        winFrames += frames;
+        if (t - winStart >= 1500) {
+            double now1 = winFrames * 1000.0 / (t - winStart) / rate;
+            now1 = now1 > 0.985 ? 1.0 : Math.max(0.75, now1); // within 1.5%: the output's own tiny corrections cover it
+            speed = now1 == 1.0 && speed > 0.97 ? 1.0 : speed * 0.5 + now1 * 0.5;
+            if (speed < slowest) slowest = speed;
+            winStart = t; winFrames = 0;
+        }
+        if (speed >= 0.999 || channels != 2) {
+            NativeAudio.write(out, pcm, frames);
+            if (frames > 0) { lastL = pcm[samples - 2]; lastR = pcm[samples - 1]; }
+            phase = 0;
+        } else {
+            // linear resampling: each output frame steps `speed` input frames, so the chunk lasts 1/speed as long
+            int max = (int) (frames / speed) + 4;
+            if (stretched.length < max * 2) stretched = new short[max * 2];
+            int o = 0;
+            double pos = phase;
+            for (; pos < frames && o < max; pos += speed) {
+                int i = (int) pos;
+                double f = pos - i;
+                int al = i == 0 ? lastL : pcm[(i - 1) * 2], ar = i == 0 ? lastR : pcm[(i - 1) * 2 + 1];
+                stretched[o * 2] = (short) (al + (pcm[i * 2] - al) * f);
+                stretched[o * 2 + 1] = (short) (ar + (pcm[i * 2 + 1] - ar) * f);
+                o++;
+            }
+            phase = pos - frames;
+            if (frames > 0) { lastL = pcm[samples - 2]; lastR = pcm[samples - 1]; }
+            NativeAudio.write(out, stretched, o);
+        }
         chunks++;
         long now = android.os.SystemClock.uptimeMillis();
         if (now - lastCheck > 2000) { // a dropout is heard, a little more delay isn't: more cushion when it ran dry
@@ -75,13 +114,15 @@ final class PageAudio {
         NativeAudio.stats(out, st);
         long queueMs = st[0] * 1000 / Math.max(1, rate), outMs = st[3] < 0 ? 0 : st[3] / 1000;
         return "sound " + (queueMs + outMs) + " ms behind (cushion " + targetMs + " ms), " + st[1] + " dropouts, "
-                + chunks + " chunks, " + gaps30 + " late (worst " + gapMax + " ms), " + rate + " Hz";
+                + chunks + " chunks, " + gaps30 + " late (worst " + gapMax + " ms), " + rate + " Hz"
+                + (slowest < 0.999 ? ", game ran at " + Math.round(slowest * 100) + "% speed at its slowest (sound stretched to fit)" : "");
     }
 
     void close() {
         long h = out;
         out = 0;
         chunks = 0; lastAt = 0; gaps30 = 0; gapMax = 0;
+        speed = 1.0; slowest = 1.0; phase = 0; winFrames = 0;
         if (h != 0) NativeAudio.close(h);
     }
 }
