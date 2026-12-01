@@ -104,6 +104,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         store = new Store(this);
+        Auth.load(this);
         romId = getIntent().getIntExtra(EXTRA_ROM, 0);
         apiOrigin = getIntent().getStringExtra(EXTRA_API);
         streamOrigin = getIntent().getStringExtra(EXTRA_STREAM);

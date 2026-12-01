@@ -223,8 +223,7 @@ final class HomeData {
             c.setConnectTimeout(5000);
             c.setReadTimeout(10000);
             c.setRequestProperty("Accept", "application/json");
-            String ck = android.webkit.CookieManager.getInstance().getCookie(url);
-            if (ck != null && !ck.isEmpty()) c.setRequestProperty("Cookie", ck);
+            Auth.apply(c, url);
             if (c.getResponseCode() != 200) return null;
             return Romm.read(c.getInputStream());
         } catch (Exception e) {

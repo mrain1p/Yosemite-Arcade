@@ -425,7 +425,9 @@ public class GameActivity extends TvActivity {
         b.addView(p, new LinearLayout.LayoutParams(ui.px(26), ui.px(26)));
         LinearLayout t = new LinearLayout(this);
         t.setOrientation(LinearLayout.VERTICAL);
-        t.addView(ui.text(label, 26, 0xFFFFFFFF, true));
+        TextView lt = ui.text(label, 26, 0xFFFFFFFF, true);
+        lt.setSingleLine(true);
+        t.addView(lt);
         TextView s = ui.text(sub, 15, 0xD9FFFFFF, false);
         LinearLayout.LayoutParams sl = LibraryUi.wrap();
         sl.topMargin = ui.px(4);

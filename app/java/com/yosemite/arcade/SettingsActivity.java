@@ -74,6 +74,15 @@ public class SettingsActivity extends TvActivity {
                         Toast.makeText(this, "Signed out", Toast.LENGTH_SHORT).show();
                     })
                     .setNegativeButton("Cancel", null).show()));
+            col.addView(Ui.button(this, "Sign in with a code (approve this TV from your phone)",
+                    v -> startActivity(new Intent(this, SignInActivity.class))));
+            if (s != null && store.token(s.id) != null) {
+                col.addView(Ui.button(this, "Forget this TV's code sign-in", v -> {
+                    store.setToken(s.id, null);
+                    Auth.load(this);
+                    Toast.makeText(this, "This TV's code sign-in was removed", Toast.LENGTH_SHORT).show();
+                }));
+            }
             col.addView(Ui.choice(this, "When Arcade TV starts", new String[]{"Arcade TV library", "RomM", "This settings screen"},
                     store.startScreen(), store::setStartScreen));
             col.addView(Ui.text(this, "The library is Arcade TV's own home: your consoles, collections and games. From RomM you "

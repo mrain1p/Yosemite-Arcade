@@ -83,12 +83,27 @@ final class Library {
             c.setConnectTimeout(5000);
             c.setReadTimeout(15000);
             c.setRequestProperty("Accept", "application/json");
-            String ck = android.webkit.CookieManager.getInstance().getCookie(url);
-            if (ck != null && !ck.isEmpty()) c.setRequestProperty("Cookie", ck);
+            Auth.apply(c, url);
             if (c.getResponseCode() != 200) return null;
             return Romm.read(c.getInputStream());
         } catch (Exception e) {
             return null;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    /** The HTTP status of a GET (0: no answer): 401 / 403 means not signed in. Not on the main thread. */
+    static int status(String url) {
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(url).openConnection();
+            c.setConnectTimeout(5000);
+            c.setReadTimeout(10000);
+            Auth.apply(c, url);
+            return c.getResponseCode();
+        } catch (Exception e) {
+            return 0;
         } finally {
             if (c != null) c.disconnect();
         }

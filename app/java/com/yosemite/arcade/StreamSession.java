@@ -206,12 +206,7 @@ final class StreamSession {
             c.setReadTimeout(method.equals("POST") && path.contains("save-and-exit") ? 30000 : 10000);
             c.setRequestMethod(method);
             c.setRequestProperty("Accept", "application/json");
-            String ck = android.webkit.CookieManager.getInstance().getCookie(url);
-            if (ck != null && !ck.isEmpty()) {
-                c.setRequestProperty("Cookie", ck);
-                String csrf = cookie(ck, "romm_csrftoken");
-                if (csrf != null) c.setRequestProperty("x-csrftoken", csrf);
-            }
+            Auth.apply(c, url);
             if (json != null) {
                 c.setDoOutput(true);
                 c.setRequestProperty("Content-Type", "application/json");
