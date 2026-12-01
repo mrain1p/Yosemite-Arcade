@@ -116,6 +116,42 @@ final class StreamInput implements PadBridge.Direct {
         }
     }
 
+    // ---- keys and pointer from phone pads (keypads, home-computer keys, point-and-click) ----
+
+    private int mouseMask;
+
+    /** X11 keysym for a phone pad key name, or 0. */
+    static int keysym(String name) {
+        switch (name) {
+            case "space": return 0x20;
+            case "return": return 0xff0d;
+            case "esc": case "runstop": return 0xff1b;   // VICE maps RUN/STOP to Esc
+            case "f1": return 0xffbe;
+            case "f5": return 0xffc2;
+            case "*": return 0x2a;
+            case "#": return 0x23;
+        }
+        if (name.length() == 1) {
+            char c = name.charAt(0);
+            if ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z')) return c;
+        }
+        return 0;
+    }
+
+    synchronized void key(String name, boolean down) {
+        int k = keysym(name);
+        if (k != 0) send((down ? "kd," : "ku,") + k);
+    }
+
+    synchronized void mouse(int dx, int dy) {
+        send("m2," + dx + "," + dy + "," + mouseMask + ",0");
+    }
+
+    synchronized void mouseButtons(int mask) {
+        mouseMask = mask & 7;
+        send("m2,0,0," + mouseMask + ",0");
+    }
+
     synchronized void externalGone(int s) {
         if (!external[s]) return;
         send("js,d," + s);
