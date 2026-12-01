@@ -19,6 +19,11 @@ import java.util.UUID;
 final class Store {
 
     static final class Server {
+        /** The name to show: the one you gave it, or "RomM" when that's empty or just an address. */
+        String displayName() {
+            return name == null || name.trim().isEmpty() || name.trim().matches("[0-9.:]+") ? "RomM" : name.trim();
+        }
+
         String id;
         String name;
         String local;       // home-network address, preferred when reachable

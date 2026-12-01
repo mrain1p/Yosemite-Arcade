@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
+import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.webkit.WebStorage;
 import android.widget.ImageView;
@@ -32,17 +33,17 @@ public class SettingsActivity extends TvActivity {
     }
 
     private boolean show(String name) {
-        return section == null || section.equals(name);
+        return name.equals(section);
     }
 
     private static String sectionTitle(String s) {
         if (s == null) return "Settings";
         switch (s) {
             case "server": return "Server & sign-in";
-            case "display": return "Display";
-            case "controller": return "Controllers & players";
+            case "display": return "Picture";
+            case "controller": return "Players & controllers";
             case "streaming": return "Streaming";
-            case "sound": return "Sound";
+            case "web": case "sound": return "RomM website";
             case "about": return "Updates & about";
             default: return "Settings";
         }
@@ -51,7 +52,102 @@ public class SettingsActivity extends TvActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        render(); // reflect changes made on the servers screen
+        if (section == null) home(); else render(); // reflect changes made on other screens
+    }
+
+    @Override
+    public void onBackPressed() {
+        // opened as the start screen (nothing under it): Back goes to the library, the app's home
+        if (section == null && isTaskRoot()) startActivity(new Intent(this, LibraryActivity.class));
+        super.onBackPressed();
+    }
+
+    // ---- settings home: what's connected, and a card per area -------------------------------------
+
+    private int homeFocus;
+
+    private void home() {
+        final LibraryUi ui = new LibraryUi(this);
+        android.widget.ScrollView sc = new android.widget.ScrollView(this);
+        sc.setBackgroundColor(LibraryUi.BG);
+        sc.setVerticalScrollBarEnabled(false);
+        sc.setClipToPadding(false);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setClipChildren(false);
+        col.setClipToPadding(false);
+        col.setPadding(ui.px(96), ui.px(56), ui.px(96), ui.px(72));
+        sc.setFillViewport(true);
+        sc.addView(col, new android.widget.ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        setContentView(sc);
+
+        TextView eye = ui.text("ARCADE TV " + BuildInfo.VERSION, 18, LibraryUi.EYEBROW, true);
+        eye.setLetterSpacing(0.16f);
+        col.addView(eye);
+        TextView title = ui.text("Settings", 64, LibraryUi.TEXT, true);
+        title.setLetterSpacing(-0.02f);
+        col.addView(title);
+
+        Store.Server s = store.active();
+        String name = s == null ? "No server" : s.displayName();
+        String where = s == null ? "" : (Library.known(s) == null ? "" : Library.atHome() ? "  \u00b7  on your home network" : "  \u00b7  away from home");
+        TextView status = ui.text(name + where, 24, LibraryUi.MUTED, false);
+        LinearLayout.LayoutParams sl = LibraryUi.wrap();
+        sl.topMargin = ui.px(6);
+        sl.bottomMargin = ui.px(36);
+        col.addView(status, sl);
+
+        final java.util.List<View> cards = new java.util.ArrayList<>();
+        LinearLayout row = null;
+        Object[][] areas = {
+                {Icons.USER, "Server & sign-in", s == null ? "Add your RomM server" : "Your server, signing in and out, where Arcade TV starts", "server"},
+                {Icons.GAMEPAD, "Players & controllers", "Who is player 1-4, button options, rumble, test a controller", "controller"},
+                {Icons.STREAM, "Streaming", "Arcade TV's stream player, stats, connection test", "streaming"},
+                {Icons.DISPLAY, "Picture", "1080p on 4K TVs, picture cache", "display"},
+                {Icons.SERVER, "RomM website", "Open it, and how it looks and sounds on this TV", "web"},
+                {Icons.UPDATE, "Updates & about", "New versions, this TV, recent errors"
+                        + (DebugLog.errorCount(this) > 0 ? " (" + DebugLog.errorCount(this) + ")" : ""), "about"},
+        };
+        for (int i = 0; i < areas.length; i++) {
+            if (i % 3 == 0) {
+                row = new LinearLayout(this);
+                row.setClipChildren(false);
+                LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                rl.bottomMargin = ui.px(24);
+                col.addView(row, rl);
+            }
+            final String sec = (String) areas[i][3];
+            final int idx = i;
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(ui.px(32), ui.px(30), ui.px(32), ui.px(30));
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[]{0xFF24123D, 0xFF140A22});
+            bg.setCornerRadius(ui.px(24));
+            card.setBackground(bg);
+            card.setForeground(ui.ring(24));
+            ImageView icon = new ImageView(this);
+            icon.setImageDrawable(Icons.line((String) areas[i][0], LibraryUi.EYEBROW, 1.8f));
+            card.addView(icon, new LinearLayout.LayoutParams(ui.px(44), ui.px(44)));
+            TextView t = ui.text((String) areas[i][1], 30, LibraryUi.TEXT, true);
+            LinearLayout.LayoutParams tl = LibraryUi.wrap();
+            tl.topMargin = ui.px(20);
+            card.addView(t, tl);
+            TextView d = ui.text((String) areas[i][2], 19, LibraryUi.MUTED, false);
+            d.setLineSpacing(0, 1.15f);
+            LinearLayout.LayoutParams dl = LibraryUi.wrap();
+            dl.topMargin = ui.px(8);
+            card.addView(d, dl);
+            ui.clickable(card, () -> { homeFocus = idx; startActivity(new Intent(this, SettingsActivity.class).putExtra(EXTRA_SECTION, sec)); });
+            ui.lift(card, 1.03f);
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, ui.px(236), 1);
+            if (i % 3 > 0) cl.leftMargin = ui.px(24);
+            row.addView(card, cl);
+            cards.add(card);
+        }
+        TextView back = ui.text("B or Back: your library", 18, LibraryUi.DIM, false);
+        col.addView(back);
+        cards.get(Math.max(0, Math.min(homeFocus, cards.size() - 1))).requestFocus(); // back where you were
     }
 
     private void render() {
@@ -62,7 +158,7 @@ public class SettingsActivity extends TvActivity {
         if (show("server")) {
             col.addView(Ui.heading(this, "Server"));
             Store.Server s = store.active();
-            String where = s == null ? "None" : s.name + "   ·   " + (s.local != null ? "home " + Romm.shortForm(s.local) : "")
+            String where = s == null ? "None" : s.displayName() + "   ·   " + (s.local != null ? "home " + Romm.shortForm(s.local) : "")
                     + (s.local != null && s.remote != null ? "   /   " : "") + (s.remote != null ? "away " + Romm.shortForm(s.remote) : "");
             TextView servers = Ui.button(this, "Servers:  " + where, v -> startActivity(new Intent(this, ServersActivity.class)));
             col.addView(servers);
@@ -83,29 +179,21 @@ public class SettingsActivity extends TvActivity {
                     Toast.makeText(this, "This TV's code sign-in was removed", Toast.LENGTH_SHORT).show();
                 }));
             }
-            col.addView(Ui.choice(this, "When Arcade TV starts", new String[]{"Arcade TV library", "RomM", "This settings screen"},
+            col.addView(Ui.choice(this, "When Arcade TV starts", new String[]{"Your library", "The RomM website", "Settings"},
                     store.startScreen(), store::setStartScreen));
-            col.addView(Ui.text(this, "The library is Arcade TV's own home: your consoles, collections and games. From RomM you "
-                    + "always come back by holding Back (or Select on a controller).", 14, Ui.MUTED));
+            col.addView(Ui.note(this, "The library is Arcade TV's home: your consoles, collections and games."));
         }
 
         // ---- display
         if (show("display")) {
-            col.addView(Ui.heading(this, "Display"));
-            col.addView(Ui.choice(this, "TV layout", Store.LAYOUT_NAMES,
-                    Store.indexOf(Store.LAYOUTS, store.layoutWidth(), 2), i -> store.setLayoutWidth(Store.LAYOUTS[i])));
-            col.addView(Ui.text(this, "How much of RomM fits on screen. Standard suits most TVs; Large and Extra large have bigger text "
-                    + "and fit less, Small fits the most.", 14, Ui.MUTED));
-            col.addView(Ui.toggle(this, "TV performance mode", store.perf(), store::setPerf));
-            col.addView(Ui.text(this, "Turns off RomM's blur effects and animations, which are slow on TV hardware. "
-                    + "Faster menus and pictures; the stream itself is unaffected.", 14, Ui.MUTED));
+            col.addView(Ui.heading(this, "Picture"));
             col.addView(Ui.toggle(this, "1080p picture on 4K TVs", store.hd1080(), on -> {
                 store.setHd1080(on);
                 Ui.applyDisplayMode(this);
             }));
-            col.addView(Ui.text(this, "While Arcade TV is on screen, the TV gets a 1080p picture instead of 4K: a quarter of "
+            col.addView(Ui.note(this, "While Arcade TV is on screen, the TV gets a 1080p picture instead of 4K: a quarter of "
                     + "the pixels to draw, which keeps menus and in-browser games smooth. The TV may go dark for a moment "
-                    + "when it switches. Leaving the app returns to the TV's own picture.", 14, Ui.MUTED));
+                    + "when it switches. Leaving the app returns to the TV's own picture."));
             col.addView(Ui.choice(this, "Picture cache", Store.PICTURE_CACHE_NAMES,
                     Store.indexOf(Store.PICTURE_CACHE, store.pictureCacheMb(), 3), i -> {
                         store.setPictureCacheMb(Store.PICTURE_CACHE[i]);
@@ -121,8 +209,8 @@ public class SettingsActivity extends TvActivity {
                 long mb = ImageCache.shared(this).usedBytes() / (1024 * 1024);
                 runOnUiThread(() -> clear.setText("Clear picture cache   (using " + mb + " MB)"));
             }).start();
-            col.addView(Ui.text(this, "Keeps game covers and screenshots on this TV so they appear instantly, shared by "
-                    + "your home and away addresses. Covers update automatically when RomM changes them.", 14, Ui.MUTED));
+            col.addView(Ui.note(this, "Keeps game covers and screenshots on this TV so they appear instantly, shared by "
+                    + "your home and away addresses. Covers update automatically when RomM changes them."));
         }
 
         // ---- controller
@@ -131,38 +219,49 @@ public class SettingsActivity extends TvActivity {
             col.addView(Ui.button(this, "Players (who is Player 1-4)", v -> startActivity(new Intent(this, PlayersActivity.class))));
             col.addView(Ui.button(this, "Test a controller", v -> startActivity(new Intent(this, ControllerTestActivity.class))));
             col.addView(Ui.toggle(this, "Controller rumble", store.rumble(), store::setRumble));
-            col.addView(Ui.toggle(this, "Controller bridge", store.bridge(), store::setBridge));
-            col.addView(Ui.text(this, "Passes controllers to RomM and its stream player directly. Leave it on unless "
-                    + "a controller misbehaves and you want to compare.", 14, Ui.MUTED));
-            col.addView(Ui.text(this, "On a game: A opens it, Y starts it, X (or hold OK on the remote) shows its buttons.\n"
-                    + "Hold Select: Arcade TV menu (in a game: the game menu). A quick tap of Select works as usual.\n"
-                    + "Also, on controllers that have them: L3 Arcade TV menu · R3 Quick settings · L3 + R3 game menu.\n"
-                    + "On the remote, hold Back for the Arcade TV menu or game menu.", 14, Ui.MUTED));
+            col.addView(Ui.note(this, "In Arcade TV's own screens a controller works like the remote: A opens, B goes back, "
+                    + "LB / RB switch tabs, Y on a game starts it. In a game, hold Select (or hold Back on the remote) for the game menu."));
         }
 
         // ---- streaming
         if (show("streaming")) {
             col.addView(Ui.heading(this, "Streaming"));
-            col.addView(Ui.choice(this, "Keep a game running in the background for", Store.GRACE_NAMES,
-                    Store.indexOf(Store.GRACE, store.graceMinutes(), 1), i -> store.setGraceMinutes(Store.GRACE[i])));
-            col.addView(Ui.text(this, "If you leave the app mid-game, RomM saves and frees the server after this long. "
-                    + "Come back sooner and you carry on playing.", 14, Ui.MUTED));
             col.addView(Ui.toggle(this, "Arcade TV's own stream player", store.nativeStreams(), store::setNativeStreams));
-            col.addView(Ui.text(this, "Plays streams natively: less delay, sound in sync, smoother picture. Off: RomM's web "
-                    + "player. If the native player can't start a game, RomM's player takes over by itself.", 14, Ui.MUTED));
+            col.addView(Ui.note(this, "Plays streams natively: less delay, sound in sync, smoother picture. Off: RomM's web "
+                    + "player. If the native player can't start a game, RomM's player takes over by itself."));
             col.addView(Ui.toggle(this, "Stream stats on screen", store.stats(), store::setStats));
-            col.addView(Ui.text(this, "Frame rate, delay, data rate and dropped frames in the corner during a game.", 14, Ui.MUTED));
+            col.addView(Ui.note(this, "Frame rate, delay, data rate and dropped frames in the corner during a game."));
             col.addView(Ui.button(this, "Test connection", v -> startActivity(new Intent(this, ConnectionTestActivity.class))));
         }
 
-        // ---- sound
-        if (show("sound")) {
+        // ---- the RomM website (and RomM's own players): everything that only applies there
+        if (show("web") || show("sound")) {
+            Store.Server sv = store.active();
+            col.addView(Ui.note(this, "RomM's own website, for what Arcade TV's screens don't do: uploads, scanning, editing game info, "
+                    + "admin. These settings only apply there and in RomM's own players."));
+            col.addView(Ui.button(this, "Open the " + (sv == null ? "RomM" : sv.displayName()) + " website", v ->
+                    startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))));
+            col.addView(Ui.note(this, "Come back with Hold Back on the remote, or Hold Select on a controller."));
+            col.addView(Ui.heading(this, "How it looks"));
+            col.addView(Ui.choice(this, "Page size", Store.LAYOUT_NAMES,
+                    Store.indexOf(Store.LAYOUTS, store.layoutWidth(), 2), i -> store.setLayoutWidth(Store.LAYOUTS[i])));
+            col.addView(Ui.note(this, "How much of the page fits on screen. Standard suits most TVs; Large and Extra large have bigger "
+                    + "text and fit less, Small fits the most."));
+            col.addView(Ui.toggle(this, "Lighter effects", store.perf(), store::setPerf));
+            col.addView(Ui.note(this, "Turns off the website's blur effects and animations, which are slow on TV hardware."));
             col.addView(Ui.heading(this, "Sound"));
             col.addView(Ui.toggle(this, "Navigation sounds", store.sounds(), store::setSounds));
             String music = store.musicUrl();
             col.addView(Ui.button(this, "Background music:  " + (music.isEmpty() ? "Off" : Romm.shortForm(music)), v -> editMusic()));
-            col.addView(Ui.text(this, "Plays an internet radio or audio address quietly while you browse (never during a game). "
-                    + "Your SUB/WAVE station works here.", 14, Ui.MUTED));
+            col.addView(Ui.note(this, "Plays an internet radio or audio address quietly while you browse the website (never during a game)."));
+            col.addView(Ui.heading(this, "Controllers and games"));
+            col.addView(Ui.toggle(this, "Pass controllers to the website", store.bridge(), store::setBridge));
+            col.addView(Ui.note(this, "Needed for controllers in in-browser games and RomM's own stream player. Leave it on unless a "
+                    + "controller misbehaves and you want to compare."));
+            col.addView(Ui.choice(this, "RomM's stream player: keep a game running in the background for", Store.GRACE_NAMES,
+                    Store.indexOf(Store.GRACE, store.graceMinutes(), 1), i -> store.setGraceMinutes(Store.GRACE[i])));
+            col.addView(Ui.note(this, "Only for RomM's own stream player: leave the app mid-game and RomM saves and frees the server "
+                    + "after this long. Arcade TV's stream player saves and quits right away."));
         }
 
         // ---- about
@@ -174,7 +273,7 @@ public class SettingsActivity extends TvActivity {
                     v -> startActivity(new Intent(this, DebugActivity.class))));
             col.addView(Ui.toggle(this, "Debug mode", store.debug(), store::setDebug));
             boolean fire = DeviceCheckActivity.isFireTv(this);
-            col.addView(Ui.text(this, "Records every press and page change in the list above, and lets a computer on your "
+            col.addView(Ui.note(this, "Records every press and page change in the list above, and lets a computer on your "
                     + "network inspect RomM running on this TV. Slows things a little: turn it off when you're done.\n"
                     + (fire
                     ? "1. On the Fire TV: Settings › My Fire TV › About, press OK on the device name 7 times; then "
@@ -184,8 +283,7 @@ public class SettingsActivity extends TvActivity {
                     : "1. On the TV: Settings › System › About, press OK on \"Android TV OS build\" 7 times; then "
                     + "Settings › System › Developer options › Wireless debugging: On (or USB debugging).\n"
                     + "2. On the computer: adb pair / adb connect with the address shown there, and allow it on the TV.\n")
-                    + "3. Open chrome://inspect in Chrome: Arcade TV's page appears under the TV.",
-                    14, Ui.MUTED));
+                    + "3. Open chrome://inspect in Chrome: Arcade TV's page appears under the TV."));
             col.addView(Ui.button(this, "Check for updates", v -> checkUpdates()));
             updateStatus = Ui.text(this, "", 15, Ui.MUTED);
             col.addView(updateStatus);
@@ -201,6 +299,7 @@ public class SettingsActivity extends TvActivity {
                     .setNegativeButton("Cancel", null).show()));
         }
 
+        col.addView(Ui.note(this, "B or Back: settings"));
         View firstFocus = col.findFocus();
         for (int i = 0; i < col.getChildCount() && firstFocus == null; i++) {
             View c = col.getChildAt(i);
@@ -237,7 +336,7 @@ public class SettingsActivity extends TvActivity {
     private void editMusic() {
         final android.widget.EditText in = Ui.input(this, "https://… (leave empty for off)", store.musicUrl());
         LinearLayout box = Ui.dialogBox(this);
-        box.addView(Ui.text(this, "An internet radio or audio stream address. Leave empty to turn music off.", 14, Ui.MUTED));
+        box.addView(Ui.note(this, "An internet radio or audio stream address. Leave empty to turn music off."));
         box.addView(in);
         Ui.dialog(this, "Background music").setView(box)
                 .setPositiveButton("Save", (d, w) -> { store.setMusicUrl(in.getText().toString()); render(); })

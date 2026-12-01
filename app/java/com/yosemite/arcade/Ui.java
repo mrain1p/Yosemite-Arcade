@@ -21,11 +21,12 @@ import android.widget.TextView;
 /** Shared look for the app's own TV screens: big, D-pad friendly, clear focus. */
 final class Ui {
 
-    static final int BG = 0xFF0B0612;
-    static final int PANEL = 0xFF1F0838;
-    static final int ACCENT = 0xFF9205F2;
-    static final int TEXT = 0xFFF3ECFF;
-    static final int MUTED = 0xFFB9A6D6;
+    // One palette for the whole app: the library's (LibraryUi). These names stay for the settings screens.
+    static final int BG = LibraryUi.BG;
+    static final int PANEL = LibraryUi.CARD;
+    static final int ACCENT = LibraryUi.ACCENT;
+    static final int TEXT = LibraryUi.TEXT;
+    static final int MUTED = LibraryUi.MUTED;
     static final int OK = 0xFF7BE3A8;
     static final int BAD = 0xFFFF8A9A;
 
@@ -40,26 +41,39 @@ final class Ui {
         ScrollView sv = new ScrollView(a);
         sv.setBackgroundColor(BG);
         sv.setFillViewport(true);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.setClipToPadding(false);
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(a, 64), dp(a, 40), dp(a, 64), dp(a, 40));
-        sv.addView(col, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        col.setClipToPadding(false);
+        // the library's margins (96 design px), and rows no wider than is comfortable to read
+        col.setPadding(dp(a, 48), dp(a, 36), dp(a, 48), dp(a, 48));
+        sv.addView(col, new ScrollView.LayoutParams(dp(a, 760), ViewGroup.LayoutParams.WRAP_CONTENT));
         a.setContentView(sv);
         return col;
     }
 
     static TextView title(Context c, String s) {
-        TextView t = text(c, s, 30, TEXT);
+        TextView t = text(c, s, 26, TEXT);
         t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setLetterSpacing(-0.01f);
         return t;
     }
 
     static TextView heading(Context c, String s) {
-        TextView t = text(c, s, 15, MUTED);
+        TextView t = text(c, s, 9.5f, LibraryUi.EYEBROW);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setAllCaps(true);
-        t.setLetterSpacing(0.08f);
-        t.setPadding(0, dp(c, 22), 0, dp(c, 6));
+        t.setLetterSpacing(0.16f);
+        t.setPadding(0, dp(c, 22), 0, dp(c, 8));
+        return t;
+    }
+
+    /** The explanation under a setting: small, quiet, with room before the next row. */
+    static TextView note(Context c, String s) {
+        TextView t = text(c, s, 11.5f, MUTED);
+        t.setLineSpacing(0, 1.2f);
+        t.setPadding(dp(c, 10), dp(c, 2), dp(c, 10), dp(c, 14));
         return t;
     }
 
@@ -73,12 +87,12 @@ final class Ui {
 
     /** A full-width, focusable row that highlights when selected. */
     static TextView button(Context c, String label, View.OnClickListener click) {
-        TextView b = text(c, label, 18, TEXT);
+        TextView b = text(c, label, 14, TEXT);
         b.setFocusable(true);
         b.setFocusableInTouchMode(false);
         b.setClickable(true);
         b.setGravity(Gravity.CENTER_VERTICAL);
-        b.setPadding(dp(c, 20), dp(c, 14), dp(c, 20), dp(c, 14));
+        b.setPadding(dp(c, 18), dp(c, 13), dp(c, 18), dp(c, 13));
         b.setBackground(states(c));
         b.setOnClickListener(click);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -231,8 +245,9 @@ final class Ui {
 
     private static StateListDrawable states(Context c) {
         StateListDrawable s = new StateListDrawable();
-        s.addState(new int[]{android.R.attr.state_focused}, rounded(c, ACCENT, 0xFFE3C6FF));
-        s.addState(new int[]{android.R.attr.state_pressed}, rounded(c, ACCENT, 0));
+        // the library's focus: a white ring on a lifted card (not a block of purple)
+        s.addState(new int[]{android.R.attr.state_focused}, rounded(c, LibraryUi.KEY, 0xFFFFFFFF));
+        s.addState(new int[]{android.R.attr.state_pressed}, rounded(c, LibraryUi.KEY, 0));
         s.addState(new int[]{}, rounded(c, PANEL, 0));
         return s;
     }
@@ -240,7 +255,7 @@ final class Ui {
     private static GradientDrawable rounded(Context c, int fill, int stroke) {
         GradientDrawable g = new GradientDrawable();
         g.setColor(fill);
-        g.setCornerRadius(dp(c, 12));
+        g.setCornerRadius(dp(c, 11));
         if (stroke != 0) g.setStroke(dp(c, 2), stroke);
         return g;
     }

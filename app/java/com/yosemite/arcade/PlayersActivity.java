@@ -69,8 +69,8 @@ public class PlayersActivity extends Activity {
         col.addView(status);
         col.addView(Ui.heading(this, "More"));
         col.addView(Ui.button(this, "Forget all assignments", v -> { store.forgetPlayers(); waitingSlot = -1; render(); }));
-        col.addView(Ui.text(this, "Back (remote) or B (controller) to leave. In a game, a controller that joins late "
-                + "takes the first free player.", 14, Ui.MUTED));
+        col.addView(Ui.note(this, "Back (remote) or B (controller) to leave. In a game, a controller that joins late "
+                + "takes the first free player."));
         rows[0].requestFocus();
     }
 

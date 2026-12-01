@@ -277,7 +277,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
 
     /** Arcade TV's settings home screen. */
     private void goSettings() {
-        startActivity(new Intent(this, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+        startActivity(new Intent(this, SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
     }
 
     /** Opens a RomM page asked for by the library (router push when RomM is up, else a load). */

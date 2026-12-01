@@ -111,7 +111,7 @@ public class LibraryActivity extends TvActivity {
         String name = s.name == null || s.name.trim().isEmpty() || s.name.matches("[0-9.:]+") ? "RomM" : s.name.trim();
         View bar = ui.topBar(name, false, TABS, tabViews, this::showTab,
                 () -> startActivity(new Intent(this, SearchActivity.class)),
-                () -> startActivity(new Intent(this, HomeActivity.class)));
+                () -> startActivity(new Intent(this, SettingsActivity.class)));
         FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(64), Gravity.TOP);
         bl.setMargins(ui.px(96), ui.px(36), ui.px(96), 0);
         root.addView(bar, bl);
@@ -289,7 +289,7 @@ public class LibraryActivity extends TvActivity {
         gameRow(col, "Recently added", "new on your server", data.added, false, "created_at", null);
 
         LibraryUi.Row more = ui.row("Settings & more", null, 16);
-        ui.add(more, ui.chip(Icons.SETTINGS, "Arcade TV settings", () -> startActivity(new Intent(this, HomeActivity.class))));
+        ui.add(more, ui.chip(Icons.SETTINGS, "Settings", () -> startActivity(new Intent(this, SettingsActivity.class))));
         ui.add(more, ui.chip(Icons.GAMEPAD, "Players", () -> startActivity(new Intent(this, PlayersActivity.class))));
         ui.add(more, ui.chip(Icons.PLAY, "Join a friend's game", () -> startActivity(new Intent(this, JoinActivity.class))));
         ui.add(more, ui.chip(Icons.SEARCH, "Search", () -> startActivity(new Intent(this, SearchActivity.class))));
