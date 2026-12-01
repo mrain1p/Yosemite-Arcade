@@ -323,6 +323,45 @@ final class PadBridge {
         Choreographer.getInstance().postFrameCallback(frameSend);
     }
 
+    // ---- phones as controllers (in-browser games) ------------------------------------------------
+    // A phone on the TV's page is a controller like any other to the game: it takes a free player and its
+    // touches fill that player's buttons and sticks. (Streams send phones straight to the stream instead.)
+
+    private static final int PHONE_ID = -1000; // device ids of phones: below anything Android hands out
+
+    /** A phone takes the first free player (0-based), or -1 when all four are in use. Main thread. */
+    int addPhone(String name) {
+        for (int i = 0; i < SLOTS; i++) {
+            if (pads[i] != null || takenElsewhere(i)) continue;
+            Pad p = new Pad();
+            p.deviceId = PHONE_ID - i;
+            p.descriptor = "phone";
+            p.name = "Phone: " + name;
+            pads[i] = p;
+            publishNow();
+            return i;
+        }
+        return -1;
+    }
+
+    boolean isPhone(int slot) { return slot >= 0 && slot < SLOTS && pads[slot] != null && pads[slot].deviceId <= PHONE_ID; }
+
+    /** A phone's button (0-16, W3C standard order) or stick axis (0-3). Main thread. */
+    void phoneInput(int slot, boolean button, int index, float value) {
+        if (!isPhone(slot) || index < 0 || Float.isNaN(value)) return;
+        Pad p = pads[slot];
+        if (button) { if (index < BUTTONS) p.b[index] = Math.max(0f, Math.min(1f, value)); }
+        else if (index < 4) p.a[index] = Math.max(-1f, Math.min(1f, value));
+        if (suspended) return;
+        if (direct != null) publishNow(); else publishOnNextFrame();
+    }
+
+    void removePhone(int slot) {
+        if (!isPhone(slot)) return;
+        pads[slot] = null;
+        publishNow();
+    }
+
     /** Slots held by something other than a controller here (a phone, a guest in the stream room). */
     interface Taken { boolean taken(int slot); }
     private volatile Taken taken;

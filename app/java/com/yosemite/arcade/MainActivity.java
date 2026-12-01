@@ -224,6 +224,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         updateWifiLock(false);
         pauseMusic();
         pads.releaseAll(); // never leave a button "held" in the game
+        pageAudio.close(); // the page pauses; its sound output opens again with the next chunk
         if (web != null) web.onPause();
         super.onPause();
     }
@@ -250,6 +251,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
             web.evaluateJavascript("window.__arcadeEndStream&&__arcadeEndStream()", null);
         }
         stopPhoneLogin();
+        stopPhoneHub();
         stopMusic();
         updateWifiLock(false);
         sounds.release();
@@ -590,6 +592,13 @@ public class MainActivity extends Activity implements PadBridge.Listener {
                     @Override
                     public void onPostMessage(WebView view, WebMessageCompat message, Uri sourceOrigin,
                                               boolean isMainFrame, JavaScriptReplyProxy reply) {
+                        if (message.getType() == WebMessageCompat.TYPE_ARRAY_BUFFER) {
+                            // an in-browser game's sound, for Arcade TV's own output (see PageAudio)
+                            if (isMainFrame && !pageAudio.write(message.getArrayBuffer()) && web != null) {
+                                web.evaluateJavascript("window.__arcadeNativeAudio&&__arcadeNativeAudio(false)", null);
+                            }
+                            return;
+                        }
                         String m = message.getData();
                         if (m == null) return;
                         if (m.equals("hello")) {
@@ -635,7 +644,8 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     private void installTvLayer() {
         tvJs = "window.__arcadeCfg={wasm32:" + (android.os.Build.SUPPORTED_64_BIT_ABIS.length == 0)
                 + ",width:" + store.layoutWidth() + ",perf:" + store.perf()
-                + ",sounds:" + store.sounds() + ",debug:" + store.debug() + "};\n" + tvJsTemplate;
+                + ",sounds:" + store.sounds() + ",debug:" + store.debug()
+                + ",nativeAudio:" + (store.nativeGameSound() && PageAudio.supported()) + "};\n" + tvJsTemplate;
         tvJsAtStart = false;
         Set<String> origins = new HashSet<>();
         for (String a : new String[]{server.local, server.remote, base}) {
@@ -752,6 +762,106 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     // ---- updates ------------------------------------------------------------------
 
     private void maybeCheckForUpdates() { Updates.autoCheck(this); }
+
+    private final PageAudio pageAudio = new PageAudio();
+
+    // ---- phones as controllers for in-browser games -------------------------------------------------
+    // The same phone page and touch pads as for streams (PhoneHub, on the TV's Wi-Fi). Here the game runs
+    // on this TV, so a phone becomes one of its controllers (PadBridge.addPhone) and the game sees a gamepad.
+
+    private PhoneHub phoneHub;
+    private String phoneHubUrl;
+    private volatile String phoneGame = "", phoneSlug = "", phoneConsole = "";
+
+    private static int romIdOf(String url) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("/rom/(\\d+)").matcher(url == null ? "" : url);
+        return m.find() ? Integer.parseInt(m.group(1)) : 0;
+    }
+
+    private void startPhoneHub() {
+        if (phoneHub != null) return;
+        final int rom = romIdOf(currentUrl);
+        final String origin = Romm.origin(currentUrl);
+        phoneGame = "Game"; phoneSlug = ""; phoneConsole = "";
+        new Thread(() -> { // what's playing, for the phone page's title and the console-shaped pad
+            JSONObject o = rom > 0 && origin != null ? RommApi.json(origin + "/api/roms/" + rom) : null;
+            if (o == null) return;
+            if (!RommApi.str(o, "name").isEmpty()) phoneGame = RommApi.str(o, "name");
+            phoneSlug = RommApi.str(o, "platform_slug");
+            phoneConsole = RommApi.str(o, "platform_display_name");
+        }, "arcade-phone-info").start();
+        phoneHub = new PhoneHub(this, new PhoneHub.Host() {
+            @Override public String gameName() { return phoneGame; }
+            @Override public String consoleSlug() { return phoneSlug; }
+            @Override public String consoleName() { return phoneConsole; }
+            @Override public String invite(String permission) { return null; } // the game runs on this TV: nothing to join from afar
+            @Override public int claimSlot(String name) {
+                final int[] got = {-1};
+                final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+                final boolean[] gaveUp = {false};
+                main.post(() -> {
+                    if (!gaveUp[0] && isPlayerUrl(currentUrl)) got[0] = pads.addPhone(name);
+                    if (got[0] >= 0) {
+                        Overlays.notice(MainActivity.this, root, name + " joined with a phone as player " + (got[0] + 1));
+                        DebugLog.add(MainActivity.this, DebugLog.EVENT, "Phone player " + (got[0] + 1) + ": " + name + " (in-browser game)");
+                    }
+                    done.countDown();
+                });
+                try { if (!done.await(2, java.util.concurrent.TimeUnit.SECONDS)) gaveUp[0] = true; } catch (InterruptedException ignored) { }
+                return got[0];
+            }
+            @Override public void releaseSlot(int slot, String name) {
+                main.post(() -> {
+                    pads.removePhone(slot);
+                    Overlays.notice(MainActivity.this, root, name + "'s phone left");
+                });
+            }
+            @Override public void input(int slot, boolean button, int index, float value) {
+                main.post(() -> pads.phoneInput(slot, button, index, value));
+            }
+            @Override public void chat(String from, String text) {
+                main.post(() -> Overlays.notice(MainActivity.this, root, from + ":  " + text));
+            }
+            @Override public void key(String name, boolean down) { }   // keypad / keyboard keys: streams only for now
+            @Override public void mouse(int dx, int dy) { }
+            @Override public void mouseButtons(int mask) { }
+        });
+        phoneHubUrl = phoneHub.start();
+        if (phoneHubUrl == null) phoneHub = null;
+    }
+
+    private void stopPhoneHub() {
+        if (phoneHub == null) return;
+        phoneHub.stop();
+        phoneHub = null;
+        phoneHubUrl = null;
+        for (int s = 0; s < PadBridge.SLOTS; s++) pads.removePhone(s);
+    }
+
+    /** The QR phones scan to become controllers in this game. */
+    private void showPhonePlayers() {
+        startPhoneHub();
+        Overlays.Panel p = newPanel("Phones as controllers", "Scan with a phone on this Wi-Fi · B goes back", Gravity.CENTER);
+        if (phoneHubUrl == null) {
+            p.note("This TV isn't on a network phones can reach right now.");
+        } else {
+            android.widget.ImageView qr = new android.widget.ImageView(this);
+            qr.setImageBitmap(Ui.qr(phoneHubUrl, 600));
+            LinearLayout.LayoutParams ql = new LinearLayout.LayoutParams(Ui.dp(this, 220), Ui.dp(this, 220));
+            ql.gravity = Gravity.CENTER_HORIZONTAL;
+            ql.bottomMargin = Ui.dp(this, 10);
+            p.list.addView(qr, ql);
+            StringBuilder who = new StringBuilder();
+            for (java.util.Map.Entry<Integer, String> e : phoneHub.players().entrySet()) {
+                who.append(who.length() > 0 ? "  \u00b7  " : "").append("Player ").append(e.getKey() + 1).append(": ").append(e.getValue());
+            }
+            p.note("Each phone becomes a touch controller shaped like this console's, and takes the next free player. "
+                    + "Up to four players, controllers included." + (who.length() > 0 ? "\n" + who : ""));
+        }
+        p.button("Back to the game menu", this::openGameMenu);
+        p.button("Resume the game", this::closePanel);
+        p.show();
+    }
 
     // ---- controller bridge -----------------------------------------------------------
 
@@ -961,6 +1071,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
             p.button("Stream settings  ›", this::openStreamSettings);
             p.toggle("Stream stats", store.stats(), on -> { store.setStats(on); applyStats(); });
         }
+        if (isPlayerUrl(currentUrl)) p.button("Phones as controllers  \u203a", this::showPhonePlayers);
         p.button("Players", () -> { closePanel(); startActivity(new Intent(this, PlayersActivity.class)); });
         if (c.optBoolean("saveExit")) p.button("Save and quit", () -> streamDo("saveExit", "Saving and quitting…"));
         if (c.optBoolean("stop")) p.button("Quit without saving", () -> streamDo("stop", null));
@@ -1607,6 +1718,10 @@ public class MainActivity extends Activity implements PadBridge.Listener {
             }
         }
         if (isPlayerUrl(previous) && !inGame) { // an in-browser game ended
+            stopPhoneHub();
+            String sound = pageAudio.summary();
+            if (sound != null) DebugLog.add(this, DebugLog.EVENT, "In-browser game: " + sound);
+            pageAudio.close();
             recycleDue = true;
             gameLeftAt = android.os.SystemClock.uptimeMillis();
             main.removeCallbacks(recycle);

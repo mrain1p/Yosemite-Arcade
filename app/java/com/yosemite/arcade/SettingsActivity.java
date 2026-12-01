@@ -255,6 +255,11 @@ public class SettingsActivity extends TvActivity {
             col.addView(Ui.button(this, "Background music:  " + (music.isEmpty() ? "Off" : Romm.shortForm(music)), v -> editMusic()));
             col.addView(Ui.note(this, "Plays an internet radio or audio address quietly while you browse the website (never during a game)."));
             col.addView(Ui.heading(this, "Controllers and games"));
+            if (PageAudio.supported()) {
+                col.addView(Ui.toggle(this, "In-browser games: sound through Arcade TV", store.nativeGameSound(), store::setNativeGameSound));
+                col.addView(Ui.note(this, "Plays the sound of games that run on this TV through Arcade TV's own output: in step with "
+                        + "the picture, no crackle. Off: the web view's own sound, which runs late on TVs."));
+            }
             col.addView(Ui.toggle(this, "Pass controllers to the website", store.bridge(), store::setBridge));
             col.addView(Ui.note(this, "Needed for controllers in in-browser games and RomM's own stream player. Leave it on unless a "
                     + "controller misbehaves and you want to compare."));
