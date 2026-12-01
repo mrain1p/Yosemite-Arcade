@@ -42,7 +42,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         VideoPipe.Listener {
 
     static final String EXTRA_ROM = "rom", EXTRA_API = "api", EXTRA_STREAM = "streamOrigin",
-            EXTRA_DIRECT = "directHost", EXTRA_NAME = "name";
+            EXTRA_DIRECT = "directHost", EXTRA_NAME = "name",
+            EXTRA_STATE = "state"; // a save state picked on the game page: start from it, no picker
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private HandlerThread workThread;
@@ -235,6 +236,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         // where to start: save states RomM offers for streams, in-game saves when the system can boot from one
         java.util.Set<Integer> pickable = new java.util.HashSet<>();
         for (int id : session.resumableStates()) pickable.add(id);
+        int forced = getIntent().getIntExtra(EXTRA_STATE, 0);
+        if (forced > 0 && pickable.contains(forced)) { claim(forced, null, null); return; }
         java.util.List<StreamScreens.Choice> states = new java.util.ArrayList<>();
         org.json.JSONArray all = pickable.isEmpty() ? new org.json.JSONArray() : session.statesList();
         for (int i = 0; i < all.length(); i++) {
