@@ -300,14 +300,14 @@ public class SearchActivity extends TvActivity {
         final Store.Server s = store.active();
         Library.WORK.execute(() -> {
             String b = Library.base(s);
-            List<Library.Game> got = b == null ? new ArrayList<>() : Library.games(b + "/api/roms?search_term=" + Library.enc(q)
-                    + "&limit=60" + (f.isEmpty() ? "" : "&" + f)); // no order: RomM ranks a search by relevance
+            List<Library.Game> got = b == null ? new ArrayList<>() : Library.gamesOnce(b + "/api/roms?search_term=" + Library.enc(q)
+                    + "&limit=60&" + Library.GROUPED + (f.isEmpty() ? "" : "&" + f)); // no order: RomM ranks a search by relevance
             if (got.isEmpty() && b != null && q.trim().contains(" ")) {
                 // nothing: ask for the longest word and keep names holding every word, punctuation ignored
                 String longest = "";
                 for (String w : q.trim().split("\\s+")) if (w.length() > longest.length()) longest = w;
-                List<Library.Game> wide = Library.games(b + "/api/roms?search_term=" + Library.enc(longest)
-                        + "&limit=120" + (f.isEmpty() ? "" : "&" + f));
+                List<Library.Game> wide = Library.gamesOnce(b + "/api/roms?search_term=" + Library.enc(longest)
+                        + "&limit=120&" + Library.GROUPED + (f.isEmpty() ? "" : "&" + f));
                 String[] words = plain(q).split(" ");
                 for (Library.Game g : wide) {
                     String n = plain(g.name);
@@ -370,6 +370,8 @@ public class SearchActivity extends TvActivity {
                 noArt.setGravity(Gravity.CENTER);
                 noArt.setPadding(ui.px(12), 0, ui.px(12), 0);
                 box.addView(noArt, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                FrameLayout marks = new FrameLayout(SearchActivity.this);
+                box.addView(marks, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                 View ring = new View(SearchActivity.this);
                 android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
                 g.setCornerRadius(ui.px(18));
@@ -387,21 +389,23 @@ public class SearchActivity extends TvActivity {
                 sl.topMargin = ui.px(5);
                 col.addView(sub, sl);
                 col.setLayoutParams(new AbsListView.LayoutParams(ui.px(180), ViewGroup.LayoutParams.WRAP_CONTENT));
-                col.setTag(new Object[]{box, art, noArt, ring, name, sub});
+                col.setTag(new Object[]{box, art, noArt, ring, name, sub, marks});
                 convert = col;
             }
             Object[] c = (Object[]) convert.getTag();
             Library.Game g = results.get(pos);
             ((TextView) c[4]).setText(g.name);
+            ui.badges((FrameLayout) c[6], g);
             boolean streamed = Library.isStreamed(g.platform);
             boolean tv = Library.worksOnThisTv(g.platform);
-            android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(g.platformName);
+            // how it plays first (a long console name used to push it off the end); the cover shows the console too
+            android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
             if (streamed || tv) {
-                sb.append(" · ");
-                int st = sb.length();
                 sb.append(streamed ? "Streamed" : "On this TV");
-                sb.setSpan(new android.text.style.ForegroundColorSpan(streamed ? LibraryUi.EYEBROW : LibraryUi.GREEN), st, sb.length(), 0);
+                sb.setSpan(new android.text.style.ForegroundColorSpan(streamed ? LibraryUi.EYEBROW : LibraryUi.GREEN), 0, sb.length(), 0);
+                sb.append(" · ");
             }
+            sb.append(g.platformName);
             ((TextView) c[5]).setText(sb);
             ((TextView) c[2]).setText(g.cover.isEmpty() ? g.name : "");
             Library.picture(SearchActivity.this, (ImageView) c[1], g.cover, ui.px(180), ui.px(252));

@@ -574,7 +574,7 @@ public class LibraryActivity extends TvActivity {
         d.played.addAll(Library.games(r + "order_by=last_played&order_dir=desc&limit=30"));
         for (int i = d.played.size() - 1; i >= 0; i--) if (d.played.get(i).lastPlayed == 0) d.played.remove(i);
         d.favorites.addAll(Library.games(r + "favorite=true&order_by=name&order_dir=asc&limit=20"));
-        d.added.addAll(Library.games(r + "order_by=created_at&order_dir=desc&limit=20"));
+        d.added.addAll(Library.gamesOnce(r + "order_by=created_at&order_dir=desc&limit=20&" + Library.GROUPED));
 
         // consoles: the ones you played (most recent first), then the rest by game count
         JSONArray pa = Library.array(base + "/api/platforms");

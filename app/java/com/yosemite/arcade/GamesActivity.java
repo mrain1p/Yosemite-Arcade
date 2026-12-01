@@ -72,6 +72,7 @@ public class GamesActivity extends TvActivity {
         sort = i.getStringExtra(X_SORT);
         if (sort == null) sort = "name";
         platformId = i.getIntExtra(X_PLATFORM, 0);
+        ui.showConsole = platformId == 0; // one console's page doesn't repeat its icon on every cover
         count = i.getIntExtra(X_COUNT, 0);
         streamed = i.getBooleanExtra(X_STREAMED, false);
         isConsole = slug != null;
@@ -158,6 +159,7 @@ public class GamesActivity extends TvActivity {
         StringBuilder q = new StringBuilder();
         if (filter != null && !filter.isEmpty()) q.append(filter.replace("favorite=true", "")).append('&');
         if (favoritesOnly) q.append("favorite=true&");
+        q.append(Library.GROUPED); // one tile per game: its discs, regions and revisions are on its page
         return q.toString().replace("&&", "&").replaceFirst("^&", "");
     }
 
@@ -194,7 +196,7 @@ public class GamesActivity extends TvActivity {
                 first = gameRow(col, "Favorites", favs.size() + (favs.size() == 1 ? " game" : " games"), favs, false, "favorites", first);
                 if (favs.isEmpty()) {
                     LibraryUi.Row r0 = ui.row("Favorites", null, 28);
-                    TextView note = ui.text("No favorites here yet. Hold OK on a game in RomM and choose Favorite.", 19, LibraryUi.MUTED, false);
+                    TextView note = ui.text("No favorites here yet. Open a game and pick the heart next to Play.", 19, LibraryUi.MUTED, false);
                     r0.items.addView(note);
                     col.addView(r0.section);
                     gap(col);
@@ -417,6 +419,8 @@ public class GamesActivity extends TvActivity {
                 c.noArt.setGravity(Gravity.CENTER);
                 c.noArt.setPadding(ui.px(12), 0, ui.px(12), 0);
                 c.box.addView(c.noArt, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                c.marks = new FrameLayout(GamesActivity.this);
+                c.box.addView(c.marks, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                 c.ring = new View(GamesActivity.this);
                 android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
                 g.setCornerRadius(ui.px(18));
@@ -442,7 +446,9 @@ public class GamesActivity extends TvActivity {
                 c.noArt.setText("");
                 c.art.setTag(null);
                 c.art.setImageDrawable(null);
+                ui.badges(c.marks, null);
             } else {
+                ui.badges(c.marks, g);
                 c.name.setText(g.name);
                 c.noArt.setText(g.cover.isEmpty() ? g.name : "");
                 Library.picture(GamesActivity.this, c.art, g.cover, ui.px(200), ui.px(280));
@@ -461,7 +467,7 @@ public class GamesActivity extends TvActivity {
     }
 
     private static final class Cell {
-        FrameLayout box;
+        FrameLayout box, marks;
         ImageView art;
         TextView noArt, name;
         View ring;
