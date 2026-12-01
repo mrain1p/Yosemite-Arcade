@@ -112,6 +112,46 @@ final class LibraryUi {
 
     static final float COVER_W = 180, COVER_H = 252;
 
+    /** Lists that mix consoles (search, collections, the home rows) show each game's console on its cover. */
+    boolean showConsole = true;
+
+    /**
+     * RomM-style marks on a cover: how many versions the tile stands for (top left), its console (top right,
+     * in mixed lists), and region flags / languages (bottom left). `over` sits on top of the cover and is
+     * refilled when a grid reuses the cell.
+     */
+    void badges(FrameLayout over, Library.Game g) {
+        over.removeAllViews();
+        if (g == null) return;
+        if (g.versions > 1) over.addView(badge(g.versions + (g.disks ? " disks" : " versions")), badgeAt(Gravity.TOP | Gravity.START));
+        if (!g.marks.isEmpty()) over.addView(badge(g.marks), badgeAt(Gravity.BOTTOM | Gravity.START));
+        if (showConsole && !g.platform.isEmpty()) {
+            ImageView icon = new ImageView(a);
+            icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            icon.setBackground(round(0xD9140A22, 10));
+            icon.setPadding(px(5), px(5), px(5), px(5));
+            Library.picture(a, icon, Library.consoleArt(g.platform), px(64), px(64));
+            FrameLayout.LayoutParams il = new FrameLayout.LayoutParams(px(44), px(44), Gravity.TOP | Gravity.END);
+            il.setMargins(px(8), px(8), px(8), px(8));
+            over.addView(icon, il);
+        }
+    }
+
+    private TextView badge(String s) {
+        TextView t = text(s, 15, TEXT, true);
+        t.setSingleLine(true);
+        t.setMaxWidth(px(COVER_W - 70)); // never across the console icon or off the cover
+        t.setBackground(round(0xD9140A22, 8));
+        t.setPadding(px(8), px(3), px(8), px(4));
+        return t;
+    }
+
+    private FrameLayout.LayoutParams badgeAt(int gravity) {
+        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, gravity);
+        l.setMargins(px(8), px(8), px(8), px(8));
+        return l;
+    }
+
     View cover(Library.Game g, String sub, Runnable open, Runnable quickPlay) {
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -131,6 +171,9 @@ final class LibraryUi {
         } else {
             Library.picture(a, iv, g.cover, px(COVER_W), px(COVER_H));
         }
+        FrameLayout marks = new FrameLayout(a);
+        box.addView(marks, new FrameLayout.LayoutParams(px(COVER_W), px(COVER_H)));
+        badges(marks, g);
         clickable(box, open);
         if (quickPlay != null) box.setOnLongClickListener(x -> { quickPlay.run(); return true; });
         box.setTag(quickPlay); // Y on a controller: quick play (LibraryActivity reads it)

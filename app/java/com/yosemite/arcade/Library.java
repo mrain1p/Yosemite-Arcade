@@ -167,11 +167,29 @@ final class Library {
         String name = "", platform = "", platformName = "", cover = "";
         long lastPlayed;
         boolean favorite;
+        int versions = 1;        // this game and its other versions (discs, regions, revisions) when RomM groups them
+        int[] others = {};       // ids of those other versions
+        boolean disks;           // the "versions" are the game's disks (floppy and CD games come as several files)
+        String marks = "";       // region flags and languages, as on RomM's covers
 
         static Game from(JSONObject o) {
             Game g = new Game();
             g.id = o.optInt("id");
-            g.name = o.optString("name", o.optString("fs_name_no_ext", ""));
+            g.name = RommApi.str(o, "name");
+            if (g.name.isEmpty()) g.name = RommApi.str(o, "fs_name_no_ext");
+            // a file RomM couldn't match and whose name is only an id: say so instead of showing the id
+            if (g.name.matches("(?i)[0-9a-f]{8}-[0-9a-f]{4}-.*") || g.name.matches("(?i)[0-9a-f]{16,}.*")) g.name = "Unmatched file";
+            JSONArray sib = o.optJSONArray("sibling_roms");
+            g.versions = 1 + (sib == null ? 0 : sib.length());
+            if (sib != null) {
+                g.others = new int[sib.length()];
+                for (int i = 0; i < g.others.length; i++) {
+                    JSONObject s = sib.optJSONObject(i);
+                    g.others[i] = s == null ? 0 : s.optInt("id");
+                    if (s != null && s.optString("fs_name_no_ext").matches("(?i).*[(](disk|disc|side|tape) ?[0-9a-z]+.*")) g.disks = true;
+                }
+            }
+            g.marks = marks(o.optJSONArray("regions"), o.optJSONArray("languages"));
             g.platform = o.optString("platform_slug", "");
             g.platformName = o.optString("platform_display_name", o.optString("platform_name", g.platform));
             g.cover = o.isNull("path_cover_large") ? "" : o.optString("path_cover_large", "");
@@ -182,6 +200,60 @@ final class Library {
             g.favorite = ru != null && ru.optBoolean("is_favorite");
             return g;
         }
+    }
+
+    /** One version of a game per tile: RomM folds discs, regions and revisions of the same game together. */
+    static final String GROUPED = "group_by_meta_id=true";
+
+    private static final String[][] FLAGS = {
+            {"usa", "US"}, {"europe", "EU"}, {"japan", "JP"}, {"australia", "AU"}, {"brazil", "BR"}, {"canada", "CA"},
+            {"china", "CN"}, {"france", "FR"}, {"germany", "DE"}, {"italy", "IT"}, {"korea", "KR"}, {"netherlands", "NL"},
+            {"spain", "ES"}, {"sweden", "SE"}, {"uk", "GB"}, {"united kingdom", "GB"}, {"russia", "RU"}, {"taiwan", "TW"},
+            {"hong kong", "HK"}, {"mexico", "MX"}, {"poland", "PL"}, {"portugal", "PT"}, {"denmark", "DK"}, {"norway", "NO"},
+            {"finland", "FI"}, {"greece", "GR"}, {"india", "IN"}, {"belgium", "BE"}, {"austria", "AT"}, {"switzerland", "CH"},
+    };
+
+    /** "🇺🇸 🇪🇺 · En Fr": up to three region flags (a globe for World, the name when there's no flag), then languages. */
+    static String marks(JSONArray regions, JSONArray languages) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; regions != null && i < regions.length() && i < 3; i++) {
+            String r = regions.optString(i, "").trim(), mark = null;
+            if (r.isEmpty()) continue;
+            String low = r.toLowerCase(java.util.Locale.ROOT);
+            if (low.equals("world")) mark = "\uD83C\uDF0D";
+            else if (low.equals("asia")) mark = "\uD83C\uDF0F";
+            else if (low.contains("latin")) mark = "\uD83C\uDF0E";
+            else for (String[] f : FLAGS) if (f[0].equals(low)) {
+                // a flag is its country code written in "regional indicator" letters
+                mark = new String(Character.toChars(0x1F1E6 + f[1].charAt(0) - 'A')) + new String(Character.toChars(0x1F1E6 + f[1].charAt(1) - 'A'));
+            }
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(mark != null ? mark : r.length() > 3 ? r.substring(0, 3) : r);
+        }
+        StringBuilder l = new StringBuilder();
+        for (int i = 0; languages != null && i < languages.length() && i < 3; i++) {
+            String v = languages.optString(i, "").trim();
+            if (v.length() > 2) v = v.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + v.substring(1, 2).toLowerCase(java.util.Locale.ROOT); // English -> En
+            if (!v.isEmpty()) l.append(l.length() > 0 ? " " : "").append(v);
+        }
+        if (languages != null && languages.length() > 3) l.append(" +").append(languages.length() - 3);
+        if (l.length() > 0) sb.append(sb.length() > 0 ? " \u00b7 " : "").append(l);
+        return sb.toString();
+    }
+
+    /**
+     * games(), minus tiles that are just another version of one already listed (RomM's grouping sometimes
+     * returns two versions of a game as two groups). For short lists: rows, search results.
+     */
+    static List<Game> gamesOnce(String url) {
+        List<Game> all = games(url), out = new ArrayList<>();
+        Set<Integer> covered = new HashSet<>();
+        for (Game g : all) {
+            if (covered.contains(g.id)) continue;
+            out.add(g);
+            for (int id : g.others) covered.add(id);
+        }
+        return out;
     }
 
     static List<Game> games(String url) {
