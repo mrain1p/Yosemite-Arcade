@@ -182,6 +182,9 @@ final class Store {
     void setStatsLevel(int l) { p.edit().putInt("statsLevel", l).putBoolean("stats", l > 0).apply(); }
 
     /** Stream frame rate: Auto (30 fps games shown evenly, each frame two refreshes) or a steady 60. */
+    /** Friends' voices (1) and cameras (2) from the stream room, played on the TV (bits; default both). */
+    int roomMedia() { return p.getInt("roomMedia", 3); }
+    void setRoomMedia(int m) { p.edit().putInt("roomMedia", m).apply(); }
     boolean frameRateAuto() { return p.getBoolean("frameRateAuto", true); }
     void setFrameRateAuto(boolean on) { p.edit().putBoolean("frameRateAuto", on).apply(); }
 

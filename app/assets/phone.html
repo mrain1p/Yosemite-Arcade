@@ -314,7 +314,9 @@
   function roomSend(o) { if (D.room && D.room.readyState === 1) D.room.send(JSON.stringify(o)); }
   // Tells the host what this phone wants: 1 = talk only (no player slot), 2 = a controller. Sent as a tiny
   // "screen size" (the room relays it to the host and nothing else acts on 1-2 pixel sizes).
-  function wants() { roomSend({ action: 'client_resolution', width: D.mode === 'play' ? 2 : 1, height: 1 }); }
+  // width: 1 talk only, 2 a controller; height 2 = opened from the TV's own QR (sitting by the TV: the TV
+  // doesn't play this phone's voice, which would echo)
+  function wants() { roomSend({ action: 'client_resolution', width: D.mode === 'play' ? 2 : 1, height: hp.tv ? 2 : 1 }); }
 
   function openRoom() {
     var r = new WebSocket('wss://' + location.host + '/streaming/ws/room?token=' + encodeURIComponent(D.seat.userToken));
@@ -372,6 +374,7 @@
     Object.keys(tiles).forEach(function (id) { if (id !== 'me' && !D.byMedia[id]) dropTile(id); });
     Object.keys(now).forEach(function (id) {
       if (here[id]) return;
+      media.wantKey = true; // someone new: send them a full camera picture right away
       // a moment later: names arrive just after joining (the room first shows "User-123")
       setTimeout(function () { if (here[id] && D.room) sys(here[id] + ' is here'); }, 2000);
     });
@@ -461,7 +464,7 @@
   // [8 bytes sender id (the server stamps it)][type][...]: 1 video (VP8, next byte 1 = keyframe), 2 voice (Opus
   // 48 kHz mono, next byte 0), 3 video config, 4 voice as 16 kHz 16-bit PCM (browsers without an Opus encoder).
   // =====================================================================================================
-  var media = { started: false, stream: null, mic: false, micOn: false, cam: false, enc: null, venc: null, ctx: null, voices: localStorage.getItem('arcade.voices') !== 'off', wantKey: true, frames: 0, myMedia: '' };
+  var media = { started: false, stream: null, mic: false, micOn: false, cam: false, enc: null, venc: null, ctx: null, voices: hp.tv ? localStorage.getItem('arcade.voices.tv') === 'on' : localStorage.getItem('arcade.voices') !== 'off', wantKey: true, frames: 0, myMedia: '' };
   var speakers = {}, tiles = {};
 
   function ensureAudio() {
@@ -579,7 +582,7 @@
         var vw = v.videoWidth, vh = v.videoHeight, k = Math.max(W / vw, H / vh);
         g.drawImage(v, (W - vw * k) / 2, (H - vh * k) / 2, vw * k, vh * k);
         var f = new VideoFrame(cv, { timestamp: Math.round(now * 1000) });
-        var key = media.wantKey || n % 100 === 0; media.wantKey = false; n++;
+        var key = media.wantKey || n % 40 === 0; media.wantKey = false; n++; // a full picture every 2 s: new viewers (the TV) start quickly
         if (media.venc.encodeQueueSize < 3) media.venc.encode(f, { keyFrame: key });
         f.close();
       })(0);
@@ -690,10 +693,10 @@
     $('micBtn').textContent = m ? '🎤' : '🎤✕'; $('micBtn').classList.toggle('off', !m);
     $('camBtn').textContent = c ? '📷' : '📷✕'; $('camBtn').classList.toggle('off', !c);
     $('mVoices').hidden = !direct; $('mTalk').hidden = !direct;
-    $('mVoices').textContent = 'Friends\' voices on this phone: ' + (media.voices ? 'On' : 'Off');
+    $('mVoices').textContent = 'Friends\' voices on this phone: ' + (media.voices ? 'On' : 'Off') + (hp.tv ? ' (the TV plays them)' : '');
   }
   function toggleVoices() {
-    media.voices = !media.voices; localStorage.setItem('arcade.voices', media.voices ? 'on' : 'off');
+    media.voices = !media.voices; localStorage.setItem(hp.tv ? 'arcade.voices.tv' : 'arcade.voices', media.voices ? 'on' : 'off');
     ensureAudio(); micUi();
   }
   $('tMic').onclick = $('micBtn').onclick = function () { ensureAudio(); setMic(!(media.mic && media.micOn)); };

@@ -175,6 +175,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         pads.setDirect(null);
         if (socket != null) socket.close();
         if (room != null) room.stop();
+        if (roomMedia != null) roomMedia.stop();
         if (hub != null) hub.stop();
         video.stop();
         audio.stop();
@@ -874,6 +875,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             video.autoRate = auto;
             fr.setText("Frame rate: " + (auto ? "Auto" : "60"));
         });
+        final String[] friends = { "Off", "Voices", "Cameras", "Voices + cameras" };
+        final TextView fm = m.pill("Friends on the TV: " + friends[store.roomMedia()], () -> { });
+        fm.setOnClickListener(v -> {
+            int now = store.roomMedia(), next = now == 3 ? 1 : now == 1 ? 2 : now == 2 ? 0 : 3;
+            store.setRoomMedia(next);
+            if (roomMedia != null) roomMedia.setMode(next);
+            fm.setText("Friends on the TV: " + friends[next]);
+        });
         m.pill("Reconnect", () -> { closeMenu(); reconnectNow(); });
         if (!inviteMode) m.pill("Use RomM's player", () -> { closeMenu(); fallbackToWeb("Picked in the menu"); });
         String p1 = pads.present(0) ? pads.name(0) : "TV remote";
@@ -1240,6 +1249,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     /** The stream server's session context: our token for its own calls (invites, menu), our role, the emulator. */
     private RoomLink room;
+    private RoomMedia roomMedia; // friends' voices + cameras on the TV
 
     private void loadRoomContext() {
         String r = roomCall("GET", "/streaming/api/session/context", null);
@@ -1252,6 +1262,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             final String rt = roomUserToken;
             main.post(() -> {
                 if (ending || room != null) return;
+                roomMedia = new RoomMedia(StreamActivity.this, root, StreamScreens.scale(StreamActivity.this), store.roomMedia());
+                final RoomMedia rm = roomMedia;
                 room = new RoomLink(streamOrigin, directHost, rt, new RoomLink.Events() {
                     @Override public void onPeople(String text) {
                         Overlays.notice(StreamActivity.this, root, text);
@@ -1273,6 +1285,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                         // (the TV remote steps aside, as it does for a phone on the TV's own page)
                         return out;
                     }
+                    @Override public void mediaPeople(java.util.Map<String, RoomMedia.Person> people) { rm.setPeople(people); }
+                    @Override public void mediaFrame(byte[] data, int len) { rm.onFrame(data, len); }
                     @Override public void guestSlots(java.util.Set<Integer> slots) {
                         guestHeld = slots;
                         StreamInput in = input;

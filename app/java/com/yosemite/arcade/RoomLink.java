@@ -29,6 +29,10 @@ final class RoomLink implements SelkiesSocket.Listener {
         default boolean isHost() { return false; }
         /** Host only: the 1-based player slots guests hold now (any thread). */
         default void guestSlots(java.util.Set<Integer> slots) { }
+        /** Who's in the room by media id (their voice / camera frames carry it). Any thread. */
+        default void mediaPeople(Map<String, RoomMedia.Person> people) { }
+        /** Someone's voice or camera frame (socket reader thread; the buffer is reused afterwards). */
+        default void mediaFrame(byte[] data, int len) { }
     }
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -47,6 +51,9 @@ final class RoomLink implements SelkiesSocket.Listener {
     // server's own page) get a slot after a short wait, as before.
     private final Map<String, Integer> wants = new HashMap<>();
     private final Map<String, Long> firstSeen = new HashMap<>();
+    // Arcade TV's phone page opened from this TV's own QR says so (client_resolution height 2): those people sit
+    // by the TV, so the TV doesn't play their voices (their phone mics would echo the TV's sound back)
+    private final java.util.Set<String> local = new java.util.HashSet<>();
     private JSONArray lastViewers;
 
     /** People in the room besides this TV: "name · player" / "name · watching". */
@@ -97,7 +104,7 @@ final class RoomLink implements SelkiesSocket.Listener {
 
     @Override public void onOpen(String protocol) { retries = 0; }
 
-    @Override public void onBinary(byte[] data, int len) { } // mic / webcam media of others: not played on the TV yet
+    @Override public void onBinary(byte[] data, int len) { events.mediaFrame(data, len); } // others' mic / webcam
 
     @Override
     public void onClosed(String why) {
@@ -113,11 +120,13 @@ final class RoomLink implements SelkiesSocket.Listener {
         try { m = new JSONObject(text); } catch (Exception e) { return; }
         String type = m.optString("type");
         if ("state_update".equals(type)) people(m.optJSONArray("viewers"));
-        else if ("resolution_update".equals(type) && m.optInt("height") == 1 && m.optInt("width") <= 2) {
+        else if ("resolution_update".equals(type) && m.optInt("height") >= 1 && m.optInt("height") <= 2 && m.optInt("width") <= 2) {
             String id = m.optString("public_id");
             if (id.isEmpty()) return;
             synchronized (this) {
                 wants.put(id, m.optInt("width"));
+                if (m.optInt("height") == 2) local.add(id); else local.remove(id);
+                if (lastViewers != null) mediaPeople(lastViewers);
                 if (events.isHost() && lastViewers != null) seatGuests(lastViewers);
             }
         }
@@ -180,6 +189,19 @@ final class RoomLink implements SelkiesSocket.Listener {
         if (later) main.postDelayed(() -> { synchronized (RoomLink.this) { if (lastViewers != null) seatGuests(lastViewers); } }, 1600);
     }
 
+    private void mediaPeople(JSONArray viewers) {
+        Map<String, RoomMedia.Person> out = new HashMap<>();
+        for (int i = 0; i < viewers.length(); i++) {
+            JSONObject v = viewers.optJSONObject(i);
+            // the controller is this TV when it hosts; a guest TV hears the host too
+            if (v == null || !v.optBoolean("online") || (events.isHost() && "controller".equals(v.optString("permission")))) continue;
+            String mid = v.optString("mediaId");
+            if (mid.isEmpty() || v.isNull("mediaId")) continue;
+            out.put(mid, new RoomMedia.Person(v.optString("username", "Someone"), local.contains(v.optString("publicId"))));
+        }
+        events.mediaPeople(out);
+    }
+
     private void send(JSONObject v, String id, int slot) {
         try {
             socket.sendText(new JSONObject().put("action", "assign_slot").put("viewer_public_id", id)
@@ -228,6 +250,7 @@ final class RoomLink implements SelkiesSocket.Listener {
             }
         }
         lastViewers = viewers;
+        mediaPeople(viewers);
         if (events.isHost()) seatGuests(viewers);
         online.clear();
         online.putAll(now);
