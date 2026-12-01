@@ -50,7 +50,7 @@ public class LibraryActivity extends TvActivity {
     /** Everything the three tabs show, kept so coming back is instant. */
     static final class Data {
         String serverId, base;
-        boolean home;
+        boolean home, needsSignIn;
         final List<Console> consoles = new ArrayList<>(); // most played first
         final List<Library.Game> played = new ArrayList<>(), favorites = new ArrayList<>(), added = new ArrayList<>();
         final List<Coll> mine = new ArrayList<>(), modes = new ArrayList<>(), franchises = new ArrayList<>(), genres = new ArrayList<>();
@@ -70,6 +70,8 @@ public class LibraryActivity extends TvActivity {
     }
 
     private static Data last;
+
+    static Data lastData() { return last; }
 
     @Override
     protected void onCreate(Bundle b) {
@@ -104,7 +106,7 @@ public class LibraryActivity extends TvActivity {
         Store.Server s = store.active();
         String name = s.name == null || s.name.trim().isEmpty() || s.name.matches("[0-9.:]+") ? "RomM" : s.name.trim();
         View bar = ui.topBar(name, false, TABS, tabViews, this::showTab,
-                () -> Library.openRoute(this, "/search"),
+                () -> startActivity(new Intent(this, SearchActivity.class)),
                 () -> startActivity(new Intent(this, HomeActivity.class)));
         FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(64), Gravity.TOP);
         bl.setMargins(ui.px(96), ui.px(36), ui.px(96), 0);
@@ -197,7 +199,7 @@ public class LibraryActivity extends TvActivity {
         LibraryUi.Row more = ui.row("Settings & more", null, 16);
         ui.add(more, ui.chip(Icons.SETTINGS, "Arcade TV settings", () -> startActivity(new Intent(this, HomeActivity.class))));
         ui.add(more, ui.chip(Icons.GAMEPAD, "Players", () -> startActivity(new Intent(this, PlayersActivity.class))));
-        ui.add(more, ui.chip(Icons.SEARCH, "Search in RomM", () -> Library.openRoute(this, "/search")));
+        ui.add(more, ui.chip(Icons.SEARCH, "Search", () -> startActivity(new Intent(this, SearchActivity.class))));
         ui.add(more, ui.chip(Icons.SERVER, "Open full RomM", this::openRomm));
         col.addView(more.section);
         return first;
@@ -431,6 +433,7 @@ public class LibraryActivity extends TvActivity {
                 loading = false;
                 if (isFinishing()) return;
                 if (d == null) { if (data == null) render(false); return; }
+                if (d.needsSignIn) { signInNeeded(); return; }
                 loadedAt = System.currentTimeMillis();
                 boolean had = data != null;
                 firstData = !had; // the first answer: start on its main item (Resume), not the tab
@@ -457,6 +460,8 @@ public class LibraryActivity extends TvActivity {
         d.serverId = s.id;
         d.base = base;
         d.home = Library.atHome();
+        int me = Library.status(base + "/api/users/me");
+        if (me == 401 || me == 403) { d.needsSignIn = true; return d; }
         d.streamed = Library.streamed(base);
         String r = base + "/api/roms?";
         d.played.addAll(Library.games(r + "order_by=last_played&order_dir=desc&limit=30"));
@@ -535,6 +540,28 @@ public class LibraryActivity extends TvActivity {
             if (!p.isEmpty()) c.covers.add(p);
         }
         return c;
+    }
+
+    private boolean askedSignIn;
+
+    /** Not signed in to RomM on this TV: offer the code sign-in (once per visit), keep a button for later. */
+    private void signInNeeded() {
+        body.removeAllViews();
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.addView(ui.text("Sign in to see your library", 34, LibraryUi.TEXT, true));
+        TextView t = ui.text("Approve this TV from your phone: no password on the TV.", 21, LibraryUi.MUTED, false);
+        LinearLayout.LayoutParams tl = LibraryUi.wrap();
+        tl.topMargin = ui.px(14);
+        box.addView(t, tl);
+        TextView go = ui.chip(null, "Sign in with a code", () -> startActivity(new Intent(this, SignInActivity.class)));
+        LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(60));
+        gl.topMargin = ui.px(30);
+        box.addView(go, gl);
+        body.addView(box, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        go.requestFocus();
+        if (!askedSignIn) { askedSignIn = true; startActivity(new Intent(this, SignInActivity.class)); }
     }
 
     private String serverName() {

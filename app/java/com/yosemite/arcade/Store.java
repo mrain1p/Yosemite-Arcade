@@ -251,6 +251,28 @@ final class Store {
 
     /** Skip the Arcade TV home screen and open RomM straight away on launch. */
     boolean startInRomm() { return p.getBoolean("startInRomm", true); }
+    /** This TV's own RomM token for a server (from "sign in with a code"), or null. */
+    String token(String serverId) { return p.getString("token_" + serverId, null); }
+    void setToken(String serverId, String token) {
+        if (token == null) p.edit().remove("token_" + serverId).apply(); else p.edit().putString("token_" + serverId, token).apply();
+    }
+    /** Recent library searches, newest first. */
+    java.util.List<String> recentSearches() {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(p.getString("recentSearches", "[]"));
+            for (int i = 0; i < a.length(); i++) out.add(a.getString(i));
+        } catch (Exception ignored) { }
+        return out;
+    }
+    void addRecentSearch(String q) {
+        java.util.List<String> l = recentSearches();
+        l.remove(q);
+        l.add(0, q);
+        org.json.JSONArray a = new org.json.JSONArray();
+        for (int i = 0; i < l.size() && i < 6; i++) a.put(l.get(i));
+        p.edit().putString("recentSearches", a.toString()).apply();
+    }
     /** What opens when Arcade TV starts: 0 its own library, 1 RomM, 2 the settings home screen. */
     int startScreen() { return p.getInt("startScreen", 0); }
     void setStartScreen(int i) { p.edit().putInt("startScreen", i).apply(); }

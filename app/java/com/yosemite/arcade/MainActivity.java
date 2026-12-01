@@ -1135,7 +1135,12 @@ public class MainActivity extends Activity implements PadBridge.Listener {
      * after each game, restart that process: the history is kept (Back works as before), RomM
      * reloads on the game's page, and the next game starts with all the memory there is.
      */
+    private long gameLeftAt; // when the last in-browser game ended
+
     private void recyclePageProcess() {
+        // RomM sends your play time with a keepalive request as you leave the game: never cut it off
+        long wait = gameLeftAt + 4000 - android.os.SystemClock.uptimeMillis();
+        if (wait > 0) { main.removeCallbacks(recycle); main.postDelayed(recycle, wait); return; }
         main.removeCallbacks(recycle);
         if (!recycleDue || web == null || panel != null || isGameUrl(currentUrl)) return; // retried when it's safe
         recycleDue = false;
@@ -1658,8 +1663,9 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         }
         if (isPlayerUrl(previous) && !inGame) { // an in-browser game ended
             recycleDue = true;
+            gameLeftAt = android.os.SystemClock.uptimeMillis();
             main.removeCallbacks(recycle);
-            main.postDelayed(recycle, 1500); // let RomM finish its own calls on the way out
+            main.postDelayed(recycle, 4000); // let RomM finish its own calls on the way out (play time)
         }
         if (inGame != wasGame) {
             if (inGame) pauseMusic(); else startMusic(false);

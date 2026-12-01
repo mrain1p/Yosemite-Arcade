@@ -13,6 +13,7 @@ public class TvActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        Auth.load(this); // this TV's own sign-in token for the active server
         Ui.applyDisplayMode(this); // same picture mode on every Arcade TV screen: no switching between them
     }
 
