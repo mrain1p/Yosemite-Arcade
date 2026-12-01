@@ -269,7 +269,7 @@ public class GamesActivity extends TvActivity {
         adapter = new GameAdapter();
         gridView.setAdapter(adapter);
         gridView.setOnItemClickListener((p, v, pos, id) -> { Library.Game g = adapter.at(pos); if (g != null) Library.openPage(this, g.id); });
-        gridView.setOnItemLongClickListener((p, v, pos, id) -> { Library.Game g = adapter.at(pos); if (g != null) Library.play(this, store, g); return true; });
+        gridView.setOnItemLongClickListener((p, v, pos, id) -> { Library.Game g = adapter.at(pos); if (g != null) QuickActions.show(this, store, g, null); return true; });
         gridView.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             View lastSel;
             @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
@@ -502,6 +502,18 @@ public class GamesActivity extends TvActivity {
                 rowsView = !rowsView;
                 if (!rowsView) { sort = "name"; favoritesOnly = false; }
                 show();
+            }
+            return true;
+        }
+        if (k == KeyEvent.KEYCODE_BUTTON_X) { // the quick menu: favorite, collections, play
+            if (e.getAction() == KeyEvent.ACTION_UP) {
+                View f = getCurrentFocus();
+                if (f == gridView && adapter != null) {
+                    Library.Game g = adapter.at(gridView.getSelectedItemPosition());
+                    if (g != null) QuickActions.show(this, store, g, null);
+                } else if (f != null) {
+                    f.performLongClick();
+                }
             }
             return true;
         }

@@ -109,6 +109,10 @@ public class LibraryActivity extends TvActivity {
         setContentView(root);
         Store.Server s = store.active();
         String name = s.name == null || s.name.trim().isEmpty() || s.name.matches("[0-9.:]+") ? "RomM" : s.name.trim();
+        // a newer Arcade TV was found (the once-a-day check): say so here until it's installed
+        String found = store.updateFound();
+        ui.updateLabel = found.isEmpty() || found.equals(BuildInfo.VERSION) ? null : "Update " + found;
+        ui.updateClick = () -> startActivity(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_SECTION, "about"));
         View bar = ui.topBar(name, false, TABS, tabViews, this::showTab,
                 () -> startActivity(new Intent(this, SearchActivity.class)),
                 () -> startActivity(new Intent(this, SettingsActivity.class)));
@@ -283,7 +287,7 @@ public class LibraryActivity extends TvActivity {
         if (first == null && cr.items.getChildCount() > 0) first = cr.items.getChildAt(0);
         gap(col, 36);
 
-        gameRow(col, "Recently played", "Y on a game: quick play", data.played, true, "last_played", null);
+        gameRow(col, "Recently played", "hold OK on a game: favorite, collections \u00b7 Y: play", data.played, true, "last_played", null);
         gameRow(col, "Favorites", data.favorites.size() + (data.favorites.size() == 1 ? " game" : " games"),
                 data.favorites, false, "name", "favorite=true");
         gameRow(col, "Recently added", "new on your server", data.added, false, "created_at", null);
@@ -432,7 +436,7 @@ public class LibraryActivity extends TvActivity {
             opts.addView(o, l);
             o.setTag("opt" + i);
         }
-        String[] filters = {"All", "Streamed", "On this TV"};
+        String[] filters = {"Playable", "Streamed", "On this TV", "All"}; // "All" also shows what can't be played here yet
         for (int i = 0; i < filters.length; i++) {
             final int idx = i;
             TextView o = ui.option(filters[i], consoleFilter == i, () -> { consoleFilter = idx; render(true); focusOption(3 + idx); });
@@ -443,12 +447,17 @@ public class LibraryActivity extends TvActivity {
         }
         List<Console> list = new ArrayList<>();
         for (Console c : data.consoles) {
+            boolean playable = c.streamed || Library.worksOnThisTv(c.slug);
+            if (consoleFilter == 0 && !playable) continue;
             if (consoleFilter == 1 && !c.streamed) continue;
-            if (consoleFilter == 2 && (c.streamed || !Library.playsOnTv(c.slug))) continue;
+            if (consoleFilter == 2 && !Library.worksOnThisTv(c.slug)) continue;
             list.add(c);
         }
         if (consoleSort == 1) Collections.sort(list, (a, b) -> a.name.compareToIgnoreCase(b.name));
         if (consoleSort == 2) Collections.sort(list, (a, b) -> b.count - a.count);
+        if (consoleFilter == 3) { // everything: what plays here first, then the rest (stable sort keeps the order picked)
+            Collections.sort(list, (a, b) -> Boolean.compare(!(a.streamed || Library.worksOnThisTv(a.slug)), !(b.streamed || Library.worksOnThisTv(b.slug))));
+        }
         View spacer = new View(this);
         opts.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1));
         opts.addView(ui.text(list.size() + " consoles", 18, LibraryUi.DIM, false));
@@ -465,6 +474,7 @@ public class LibraryActivity extends TvActivity {
             }
             Console c = list.get(i);
             View t = ui.console(c.slug, c.name, c.count, c.streamed, 316, () -> openConsole(c));
+            if (!c.streamed && !Library.worksOnThisTv(c.slug)) t.setAlpha(0.45f); // no emulator for it here (yet)
             LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ui.px(316), ui.px(250));
             if (i % 5 > 0) tl.leftMargin = ui.px(37);
             line.addView(t, tl);
@@ -532,7 +542,7 @@ public class LibraryActivity extends TvActivity {
         loading = true;
         if (data == null) render(false);
         final Store.Server s = store.active();
-        Updates.autoCheck(this); // once a day, wherever the app starts
+        Updates.autoCheck(this, () -> { if (!isFinishing()) { int t = Math.max(0, tab); build(); tab = -1; showTab(t); } }); // once a day
         Library.WORK.execute(() -> {
             Auth.shareBoth(s); // signed in on one of the server's addresses = signed in on both
             Data d = fetch(s);
@@ -700,6 +710,10 @@ public class LibraryActivity extends TvActivity {
             View now = getCurrentFocus();
             if (k == KeyEvent.KEYCODE_DPAD_UP && !wasTab && now != null && isTab(now) && now != tabViews[tab]) tabViews[tab].requestFocus();
             return handled;
+        }
+        if (k == KeyEvent.KEYCODE_BUTTON_X) { // the quick menu on a cover: favorite, collections, play
+            if (e.getAction() == KeyEvent.ACTION_UP && getCurrentFocus() != null) getCurrentFocus().performLongClick();
+            return true;
         }
         if (k == KeyEvent.KEYCODE_BUTTON_Y) {
             if (e.getAction() == KeyEvent.ACTION_UP) {

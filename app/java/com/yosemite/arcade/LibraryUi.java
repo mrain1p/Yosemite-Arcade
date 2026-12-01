@@ -122,9 +122,17 @@ final class LibraryUi {
      */
     void badges(FrameLayout over, Library.Game g) {
         over.removeAllViews();
-        if (g == null) return;
+        if (g == null) { over.setBackgroundColor(0); return; }
         if (g.versions > 1) over.addView(badge(g.versions + (g.disks ? " disks" : " versions")), badgeAt(Gravity.TOP | Gravity.START));
         if (!g.marks.isEmpty()) over.addView(badge(g.marks), badgeAt(Gravity.BOTTOM | Gravity.START));
+        if (!Library.isStreamed(g.platform) && !Library.worksOnThisTv(g.platform) && Library.streamsKnown()) {
+            // nothing here can run it (no stream, no in-browser emulator): still listed, but out of the way
+            over.setBackgroundColor(0xB30B0612);
+            FrameLayout.LayoutParams cl = badgeAt(Gravity.CENTER);
+            over.addView(badge("Can't play here yet"), cl);
+        } else {
+            over.setBackgroundColor(0);
+        }
         if (showConsole && !g.platform.isEmpty()) {
             ImageView icon = new ImageView(a);
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -175,7 +183,8 @@ final class LibraryUi {
         box.addView(marks, new FrameLayout.LayoutParams(px(COVER_W), px(COVER_H)));
         badges(marks, g);
         clickable(box, open);
-        if (quickPlay != null) box.setOnLongClickListener(x -> { quickPlay.run(); return true; });
+        // hold OK (or X on a controller): the quick menu. Y still starts the game straight away.
+        box.setOnLongClickListener(x -> { QuickActions.show(a, new Store(a), g, null); return true; });
         box.setTag(quickPlay); // Y on a controller: quick play (LibraryActivity reads it)
         lift(box, 1.06f);
         col.addView(box, new LinearLayout.LayoutParams(px(COVER_W), px(COVER_H)));
@@ -417,6 +426,10 @@ final class LibraryUi {
 
     interface TabPick { void pick(int i); }
 
+    /** Set before topBar(): "Update 0.16.0" shows a chip that opens Settings > Updates (null: none). */
+    String updateLabel;
+    Runnable updateClick;
+
     /** Logo, server, the tabs (LB / RB), Search, clock. Returns the bar; tabs land in into[]. */
     View topBar(String server, boolean connected, String[] names, TextView[] into, TabPick pick, Runnable search, Runnable settings) {
         FrameLayout bar = new FrameLayout(a);
@@ -475,6 +488,13 @@ final class LibraryUi {
 
         LinearLayout right = new LinearLayout(a);
         right.setGravity(Gravity.CENTER_VERTICAL);
+        if (updateLabel != null) {
+            TextView up = chip(Icons.UPDATE, updateLabel, updateClick);
+            up.setTextColor(GREEN);
+            LinearLayout.LayoutParams ul = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(52));
+            ul.rightMargin = px(10);
+            right.addView(up, ul);
+        }
         right.addView(chip(Icons.SEARCH, "Search", search));
         TextView gear = chip(Icons.SETTINGS, "Settings", settings);
         LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(52));

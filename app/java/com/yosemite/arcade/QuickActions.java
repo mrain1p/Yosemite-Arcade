@@ -1,0 +1,100 @@
+package com.yosemite.arcade;
+
+import android.app.Activity;
+import android.widget.Toast;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The quick menu on a game's cover, anywhere covers are listed (hold OK on the remote, or X on a controller):
+ * Play, Favorite, Add to a collection, Game page. So favoriting or filing a game doesn't mean opening its page.
+ * Favorites and collections are RomM's own (the Favorites collection and your collections), so they show up
+ * in RomM and on every device.
+ */
+final class QuickActions {
+
+    private QuickActions() { }
+
+    /** changed (may be null): run on the main thread after a favorite or collection change, to refresh a list. */
+    static void show(final Activity a, final Store store, final Library.Game g, final Runnable changed) {
+        if (g == null || a.isFinishing()) return;
+        final Store.Server s = store.active();
+        // what the game is in right now decides the wording ("Add to" / "Remove from"), so ask first: it's quick
+        Library.WORK.execute(() -> {
+            final String b = s == null ? null : Library.base(s);
+            final JSONArray cols = b == null ? null : Library.array(b + "/api/collections");
+            int favId = -1;
+            boolean fav = g.favorite;
+            final List<JSONObject> mine = new ArrayList<>();
+            for (int i = 0; cols != null && i < cols.length(); i++) {
+                JSONObject c = cols.optJSONObject(i);
+                if (c == null) continue;
+                if (c.optBoolean("is_favorite")) { favId = c.optInt("id"); fav = has(c.optJSONArray("rom_ids"), g.id); }
+                else if (!c.optBoolean("is_virtual") && !c.optBoolean("is_smart")) mine.add(c);
+            }
+            final int fFav = favId;
+            final boolean isFav = fav;
+            a.runOnUiThread(() -> {
+                if (a.isFinishing()) return;
+                final List<String> labels = new ArrayList<>();
+                final List<Runnable> runs = new ArrayList<>();
+                String how = Library.isStreamed(g.platform) ? "Play" : Library.worksOnThisTv(g.platform) ? "Play on this TV" : null;
+                if (how != null) { labels.add(how); runs.add(() -> Library.play(a, store, g)); }
+                if (fFav > 0) {
+                    labels.add(isFav ? "Remove from favorites" : "Add to favorites");
+                    runs.add(() -> send(a, s, isFav ? "DELETE" : "POST", fFav, g.id, isFav ? "Removed from favorites" : "Added to favorites",
+                            () -> { g.favorite = !isFav; if (changed != null) changed.run(); }));
+                }
+                if (!mine.isEmpty()) { labels.add("Add to a collection…"); runs.add(() -> pickCollections(a, s, g, mine, changed)); }
+                labels.add("Game page");
+                runs.add(() -> Library.openPage(a, g.id));
+                if (cols == null) labels.set(labels.size() - 1, "Game page  (can't reach your server for the rest)");
+                Ui.dialog(a, g.name)
+                        .setItems(labels.toArray(new String[0]), (d, w) -> runs.get(w).run())
+                        .show();
+            });
+        });
+    }
+
+    private static void pickCollections(final Activity a, final Store.Server s, final Library.Game g, final List<JSONObject> mine,
+                                        final Runnable changed) {
+        final String[] names = new String[mine.size()];
+        final boolean[] in = new boolean[mine.size()], was = new boolean[mine.size()];
+        for (int i = 0; i < names.length; i++) {
+            names[i] = RommApi.str(mine.get(i), "name");
+            in[i] = was[i] = has(mine.get(i).optJSONArray("rom_ids"), g.id);
+        }
+        Ui.dialog(a, "Collections")
+                .setMultiChoiceItems(names, in, (d, w, on) -> in[w] = on)
+                .setPositiveButton("Done", (d, w) -> {
+                    for (int i = 0; i < names.length; i++) {
+                        if (in[i] == was[i]) continue;
+                        send(a, s, in[i] ? "POST" : "DELETE", mine.get(i).optInt("id"), g.id,
+                                (in[i] ? "Added to " : "Removed from ") + names[i], changed);
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private static void send(final Activity a, final Store.Server s, final String method, final int collection, final int rom,
+                             final String done, final Runnable then) {
+        Library.WORK.execute(() -> {
+            final RommApi.Reply r = Library.send(s, method, "/api/collections/" + collection + "/roms", "{\"rom_ids\":[" + rom + "]}");
+            a.runOnUiThread(() -> {
+                boolean ok = r != null && r.ok();
+                Toast.makeText(a.getApplicationContext(), ok ? done : "RomM didn't save that. Try again.", Toast.LENGTH_SHORT).show();
+                if (ok && then != null && !a.isFinishing()) then.run();
+            });
+        });
+    }
+
+    private static boolean has(JSONArray ids, int id) {
+        for (int i = 0; ids != null && i < ids.length(); i++) if (ids.optInt(i) == id) return true;
+        return false;
+    }
+}
