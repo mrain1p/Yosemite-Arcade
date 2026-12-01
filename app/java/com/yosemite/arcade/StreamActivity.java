@@ -586,7 +586,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             main.removeCallbacks(ackTick);
             main.post(ackTick);
             main.removeCallbacks(keepAlive);
-            main.postDelayed(keepAlive, 2000);
+            main.postDelayed(keepAlive, 500);
             main.removeCallbacks(pictureWatchdog);
             if (!gotPicture) main.postDelayed(pictureWatchdog, 10_000);
         });
@@ -606,7 +606,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         @Override public void run() {
             if (ending || input == null) return;
             input.keepAlive();
-            main.postDelayed(this, 2000);
+            // The stream server releases a pad's held buttons when its last heartbeat is > 2.0 s old
+            // (selkies key_stale_window); every 2 s raced that and cut held sticks/buttons mid-game.
+            main.postDelayed(this, 500);
         }
     };
 

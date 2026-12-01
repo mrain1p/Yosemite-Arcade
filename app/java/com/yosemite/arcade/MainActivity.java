@@ -167,7 +167,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         ((InputManager) getSystemService(Context.INPUT_SERVICE)).registerInputDeviceListener(deviceListener, main);
         if (store.active() == null) { goHome(); finish(); return; } // setup lives on the Arcade TV home screen
         pendingRoute = getIntent().getStringExtra(EXTRA_ROUTE);
-        if (pendingRoute != null) libraryPage = pendingRoute.replaceAll("/(ejs|stream)/?$", "").replaceAll("/+$", "");
+        if (pendingRoute != null) libraryPage = pendingRoute.replaceAll("\\?.*$", "").replaceAll("/(ejs|stream)/?$", "").replaceAll("/+$", "");
         connect();
     }
 
@@ -283,7 +283,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
 
     /** Opens a RomM page asked for by the library (router push when RomM is up, else a load). */
     private void openRoute(String route) {
-        libraryPage = route.replaceAll("/(ejs|stream)/?$", "").replaceAll("/+$", "");
+        libraryPage = route.replaceAll("\\?.*$", "").replaceAll("/(ejs|stream)/?$", "").replaceAll("/+$", "");
         if (web == null && parkedUrl != null) { // unloaded for a native stream: rebuild straight onto the page
             String url = Romm.origin(parkedUrl) + route;
             parkedUrl = null;
@@ -1661,6 +1661,15 @@ public class MainActivity extends Activity implements PadBridge.Listener {
             applyStats();
             updateWifiLock(inStream);
             if (!inStream) webStreamRom = -1;
+        }
+        if (isPlayerUrl(previous) && !inGame && libraryPage != null) {
+            String p = Uri.parse(currentUrl).getPath();
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("^/rom/(\\d+)/?$").matcher(p == null ? "" : p);
+            if (m.find() && p.replaceAll("/+$", "").equals(libraryPage)) { // the game Arcade TV started ended: its page again
+                libraryPage = null;
+                startActivity(new Intent(this, GameActivity.class).putExtra(GameActivity.EXTRA_ROM, Integer.parseInt(m.group(1)))
+                        .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+            }
         }
         if (isPlayerUrl(previous) && !inGame) { // an in-browser game ended
             recycleDue = true;
