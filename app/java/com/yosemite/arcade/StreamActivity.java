@@ -1338,41 +1338,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     }
 
     private String inviteLink(String permission) {
-        String r = roomCall("POST", "/streaming/api/session/invite", "{\"permission\":\"" + permission + "\"}");
-        if (r == null) return null;
-        try {
-            String u = str(new JSONObject(r), "url");
-            if (u.isEmpty()) return null;
-            if (u.startsWith("http")) return u;
-            return streamOrigin + (u.startsWith("/") ? u : "/streaming/" + u);
-        } catch (Exception e) {
-            return null;
-        }
+        return StationApi.invite(streamOrigin, roomUserToken != null ? roomUserToken : token, permission);
     }
 
-    /** A call to the stream server's own session API (on the stream address; our token as auth). Body text or null. */
+    /** A call to the stream server's own session API. Body text or null. */
     private String roomCall(String method, String path, String json) {
-        java.net.HttpURLConnection c = null;
-        try {
-            String t = roomUserToken != null ? roomUserToken : token;
-            c = (java.net.HttpURLConnection) new java.net.URL(streamOrigin + path + "?token="
-                    + java.net.URLEncoder.encode(t, "UTF-8")).openConnection();
-            c.setConnectTimeout(5000);
-            c.setReadTimeout(8000);
-            c.setRequestMethod(method);
-            if (json != null) {
-                c.setDoOutput(true);
-                c.setRequestProperty("Content-Type", "application/json");
-                try (java.io.OutputStream o = c.getOutputStream()) { o.write(json.getBytes(StandardCharsets.UTF_8)); }
-            }
-            int code = c.getResponseCode();
-            if (code < 200 || code >= 300) return null;
-            return Romm.read(c.getInputStream());
-        } catch (Exception e) {
-            return null;
-        } finally {
-            if (c != null) c.disconnect();
-        }
+        return StationApi.call(streamOrigin, roomUserToken != null ? roomUserToken : token, method, path, json);
     }
 
     /** Back in the menu: leave a sub-view, else close it. */
@@ -1548,30 +1519,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     // ---- helpers ----------------------------------------------------------------------------------
 
-    @SuppressWarnings("deprecation")
-    private void updateWifiLock(boolean want) {
-        try {
-            if (want && wifiLock == null) {
-                android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
-                if (wm == null) return;
-                int mode = Build.VERSION.SDK_INT >= 29 ? android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY
-                        : android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF;
-                wifiLock = wm.createWifiLock(mode, "arcade-tv-native-stream");
-                wifiLock.setReferenceCounted(false);
-                wifiLock.acquire();
-            } else if (!want && wifiLock != null) {
-                wifiLock.release();
-                wifiLock = null;
-            }
-        } catch (Exception ignored) { }
-    }
+    private void updateWifiLock(boolean want) { wifiLock = Ui.wifiLowLatency(this, wifiLock, want); }
 
-    @SuppressWarnings("deprecation")
-    private void hideSystemUi() {
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
-    }
+    private void hideSystemUi() { Ui.immersive(this); }
 
     /** A JSON string, "" when missing or null (org.json turns null into "null"). */
     private static String str(JSONObject o, String key) { return RommApi.str(o, key); }
