@@ -19,14 +19,6 @@ import java.nio.charset.StandardCharsets;
 final class StreamSession {
 
     /** Result of an HTTP call. */
-    static final class Reply {
-        final int code;
-        final String body;
-        Reply(int code, String body) { this.code = code; this.body = body == null ? "" : body; }
-        boolean ok() { return code >= 200 && code < 300; }
-        JSONObject json() { try { return new JSONObject(body); } catch (Exception e) { return new JSONObject(); } }
-    }
-
     final String api;        // RomM origin for API calls (home or away)
     final int romId;
     String platform, container, label, romName;
@@ -45,7 +37,7 @@ final class StreamSession {
 
     // ---- before the claim -------------------------------------------------------------------
 
-    JSONObject rom() { Reply r = call("GET", "/api/roms/" + romId, null); return r.ok() ? r.json() : null; }
+    JSONObject rom() { RommApi.Reply r = call("GET", "/api/roms/" + romId, null); return r.ok() ? r.json() : null; }
 
     /** The system's stream options before claiming (label, states, save picker), from RomM's stream config. */
     void loadConfig(String platformSlug) {
@@ -60,32 +52,27 @@ final class StreamSession {
     JSONArray savesList() { return list("/api/saves?rom_id=" + romId); }
 
     private JSONArray list(String path) {
-        Reply r = call("GET", path, null);
-        if (!r.ok()) return new JSONArray();
-        try {
-            Object v = new org.json.JSONTokener(r.body).nextValue();
-            if (v instanceof JSONArray) return (JSONArray) v;
-            if (v instanceof JSONObject && ((JSONObject) v).optJSONArray("items") != null) return ((JSONObject) v).optJSONArray("items");
-        } catch (Exception ignored) { }
-        return new JSONArray();
+        RommApi.Reply r = call("GET", path, null);
+        JSONArray a = r.ok() ? r.array() : null;
+        return a == null ? new JSONArray() : a;
     }
 
     /** Running games of this rom that others host with "play with others" on (RomM's Join). */
     JSONArray joinable() {
-        Reply r = call("GET", "/api/streaming/sessions/joinable?rom_id=" + romId, null);
+        RommApi.Reply r = call("GET", "/api/streaming/sessions/joinable?rom_id=" + romId, null);
         JSONArray a = r.ok() ? r.json().optJSONArray("sessions") : null;
         return a == null ? new JSONArray() : a;
     }
 
     /** Join someone's session as an extra player: {platform, host, label, rom_id, rom_name}. No claim of our own. */
-    Reply join(String platformSlug, String containerName) {
+    RommApi.Reply join(String platformSlug, String containerName) {
         return call("POST", "/api/streaming/sessions/" + platformSlug + "/join"
                 + (containerName == null || containerName.isEmpty() ? "" : "?container=" + enc(containerName)), "{}");
     }
 
     /** States RomM offers to resume a stream from (ids), newest first by id. */
     int[] resumableStates() {
-        Reply r = call("GET", "/api/streaming/states/" + romId, null);
+        RommApi.Reply r = call("GET", "/api/streaming/states/" + romId, null);
         if (!r.ok()) return new int[0];
         JSONObject o = r.json();
         JSONArray a = o.optJSONArray("pickable");
@@ -97,19 +84,19 @@ final class StreamSession {
         return ids;
     }
 
-    JSONObject state(int id) { Reply r = call("GET", "/api/states/" + id, null); return r.ok() ? r.json() : null; }
+    JSONObject state(int id) { RommApi.Reply r = call("GET", "/api/states/" + id, null); return r.ok() ? r.json() : null; }
 
     /**
      * Claims a container. 202 = claimed; 409 = every container busy; 428 = a GameCube memory-card
      * choice is needed (retry with cardImport "adopt" or "discard").
      */
-    Reply claim(Integer stateId, Integer saveId, String cardImport, boolean multiplayer) {
+    RommApi.Reply claim(Integer stateId, Integer saveId, String cardImport, boolean multiplayer) {
         try {
             JSONObject b = new JSONObject().put("rom_id", romId).put("multiplayer", multiplayer);
             if (stateId != null) b.put("state_id", stateId);
             if (saveId != null) b.put("save_id", saveId);
             if (cardImport != null) b.put("card_import", cardImport);
-            Reply r = call("POST", "/api/streaming/sessions", b.toString());
+            RommApi.Reply r = call("POST", "/api/streaming/sessions", b.toString());
             if (r.ok()) {
                 JSONObject o = r.json();
                 platform = o.optString("platform");
@@ -121,12 +108,12 @@ final class StreamSession {
             }
             return r;
         } catch (Exception e) {
-            return new Reply(0, e.getMessage());
+            return new RommApi.Reply(0, e.getMessage());
         }
     }
 
     private void loadCapabilities() {
-        Reply r = call("GET", "/api/streaming/config", null);
+        RommApi.Reply r = call("GET", "/api/streaming/config", null);
         JSONArray cs = r.json().optJSONArray("containers");
         if (cs == null) return;
         for (int i = 0; i < cs.length(); i++) {
@@ -151,32 +138,32 @@ final class StreamSession {
 
     /** status: "active" with host "/streaming/?token=…" when the room is ready; extraction_phase while it starts. */
     JSONObject status() {
-        Reply r = call("GET", "/api/streaming/sessions/" + platform + "/status?claimed_at=" + enc(claimedAt), null);
+        RommApi.Reply r = call("GET", "/api/streaming/sessions/" + platform + "/status?claimed_at=" + enc(claimedAt), null);
         return r.ok() ? r.json() : null;
     }
 
     /** Keeps the claim alive. Returns the status RomM reports (null when the call failed). */
     JSONObject heartbeat() {
-        Reply r = call("POST", "/api/streaming/sessions/" + platform + "/heartbeat?" + q(), null);
+        RommApi.Reply r = call("POST", "/api/streaming/sessions/" + platform + "/heartbeat?" + q(), null);
         return r.ok() ? r.json() : null;
     }
 
-    Reply swapDisc(int fileId) { return post("/swap-disc", "{\"file_id\":" + fileId + "}"); }
+    RommApi.Reply swapDisc(int fileId) { return post("/swap-disc", "{\"file_id\":" + fileId + "}"); }
 
-    Reply saveState(int slot) { return post("/save-state", "{\"slot\":" + slot + "}"); }
-    Reply loadState(int slot) { return post("/load-state", "{\"slot\":" + slot + "}"); }
+    RommApi.Reply saveState(int slot) { return post("/save-state", "{\"slot\":" + slot + "}"); }
+    RommApi.Reply loadState(int slot) { return post("/load-state", "{\"slot\":" + slot + "}"); }
 
     /** Saves (autosave slot) and frees the container. wait = until the emulator confirms the save. */
-    Reply saveAndExit(boolean wait) {
+    RommApi.Reply saveAndExit(boolean wait) {
         return post("/save-and-exit", "{\"slot\":" + autosaveSlot + ",\"wait\":" + wait + "}");
     }
 
     /** Frees the container without saving. */
-    Reply release() {
+    RommApi.Reply release() {
         return call("DELETE", "/api/streaming/sessions/" + platform + "?" + q() + "&save=false", null);
     }
 
-    private Reply post(String what, String body) {
+    private RommApi.Reply post(String what, String body) {
         return call("POST", "/api/streaming/sessions/" + platform + what + "?" + q(), body);
     }
 
@@ -198,36 +185,8 @@ final class StreamSession {
 
     // ---- HTTP ---------------------------------------------------------------------------------
 
-    Reply call(String method, String path, String json) {
-        HttpURLConnection c = null;
-        try {
-            String url = api + path;
-            c = (HttpURLConnection) new URL(url).openConnection();
-            c.setConnectTimeout(5000);
-            c.setReadTimeout(method.equals("POST") && path.contains("save-and-exit") ? 30000 : 10000);
-            c.setRequestMethod(method);
-            c.setRequestProperty("Accept", "application/json");
-            Auth.apply(c, url);
-            if (json != null) {
-                c.setDoOutput(true);
-                c.setRequestProperty("Content-Type", "application/json");
-                try (OutputStream o = c.getOutputStream()) { o.write(json.getBytes(StandardCharsets.UTF_8)); }
-            }
-            int code = c.getResponseCode();
-            InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
-            return new Reply(code, in == null ? "" : Romm.read(in));
-        } catch (Exception e) {
-            return new Reply(0, e.getMessage());
-        } finally {
-            if (c != null) c.disconnect();
-        }
-    }
-
-    static String cookie(String header, String name) {
-        for (String part : header.split(";")) {
-            String p = part.trim();
-            if (p.startsWith(name + "=")) return p.substring(name.length() + 1);
-        }
-        return null;
+    RommApi.Reply call(String method, String path, String json) {
+        // RomM waits for the emulator to confirm a save: give that one longer
+        return RommApi.call(method, api + path, json, method.equals("POST") && path.contains("save-and-exit") ? 30_000 : 10_000);
     }
 }

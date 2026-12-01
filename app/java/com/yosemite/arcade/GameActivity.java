@@ -636,7 +636,7 @@ public class GameActivity extends TvActivity {
     private void sendThenReload(String method, String path, String json, String done) {
         final Store.Server s = store.active();
         Library.WORK.execute(() -> {
-            StreamSession.Reply r = Library.send(s, method, path, json);
+            RommApi.Reply r = Library.send(s, method, path, json);
             boolean ok = r != null && r.ok();
             DebugLog.add(this, ok ? DebugLog.EVENT : DebugLog.ERROR, "Game page: " + method + " " + path + " -> " + (r == null ? "no server" : r.code));
             runOnUiThread(() -> {

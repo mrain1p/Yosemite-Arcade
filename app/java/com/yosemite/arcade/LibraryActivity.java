@@ -532,7 +532,9 @@ public class LibraryActivity extends TvActivity {
         loading = true;
         if (data == null) render(false);
         final Store.Server s = store.active();
+        Updates.autoCheck(this); // once a day, wherever the app starts
         Library.WORK.execute(() -> {
+            Auth.shareBoth(s); // signed in on one of the server's addresses = signed in on both
             Data d = fetch(s);
             runOnUiThread(() -> {
                 loading = false;
@@ -707,10 +709,6 @@ public class LibraryActivity extends TvActivity {
             return true;
         }
         return super.dispatchKeyEvent(e);
-    }
-
-    private void openRomm() {
-        startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
     }
 
     @Override

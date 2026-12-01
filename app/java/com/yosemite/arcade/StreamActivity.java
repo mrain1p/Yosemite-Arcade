@@ -350,7 +350,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     private void claim(final Integer stateId, final Integer saveId, String cardImport) {
         step(0, null);
-        StreamSession.Reply r = session.claim(stateId, saveId, cardImport, store.playWithOthers());
+        RommApi.Reply r = session.claim(stateId, saveId, cardImport, store.playWithOthers());
         if (r.code == 409) {
             JSONObject b = r.json();
             JSONObject d = b.optJSONObject("detail") != null ? b.optJSONObject("detail") : b;
@@ -473,7 +473,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     /** Someone else's game (RomM Join): RomM gives us the room; we connect as another player. */
     private void joinGame(StreamScreens.Choice c) {
         step(0, null);
-        StreamSession.Reply r = session.join(c.joinPlatform, c.joinContainer);
+        RommApi.Reply r = session.join(c.joinPlatform, c.joinContainer);
         String host = r.ok() ? str(r.json(), "host") : "";
         String t = StreamSession.token(host);
         if (t == null) {
@@ -798,7 +798,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         final StreamSession s = session;
         if (s.claimedAt == null) return; // never claimed
         new Thread(() -> {
-            StreamSession.Reply r = save ? s.saveAndExit(true) : s.release();
+            RommApi.Reply r = save ? s.saveAndExit(true) : s.release();
             if (save && r.code == 0) {
                 // no answer (slow save, Wi-Fi blink): the server may still be saving. Ask once more; never
                 // follow an unanswered save with a release, which would throw the save away.
@@ -964,7 +964,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         closeMenu();
         Overlays.notice(this, root, save ? "Saving state…" : "Loading state…");
         work.post(() -> {
-            StreamSession.Reply r = save ? session.saveState(slot) : session.loadState(slot);
+            RommApi.Reply r = save ? session.saveState(slot) : session.loadState(slot);
             DebugLog.add(this, DebugLog.EVENT, "Native stream: " + (save ? "save" : "load") + " state slot " + slot + " -> " + r.code);
             main.post(() -> Overlays.notice(this, root, r.ok() ? (save ? "State saved" : "State loaded")
                     : (save ? "The state couldn't be saved" : "The state couldn't be loaded") + " (" + r.code + ")"));
@@ -997,7 +997,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 closeMenu();
                 Overlays.notice(this, root, "Swapping disc…");
                 work.post(() -> {
-                    StreamSession.Reply r = session.swapDisc(f.optInt("id"));
+                    RommApi.Reply r = session.swapDisc(f.optInt("id"));
                     main.post(() -> Overlays.notice(this, root, r.ok() ? "Disc swapped"
                             : "The disc swap failed: the console may still be mid-swap, try again"));
                 });
@@ -1574,26 +1574,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     }
 
     /** A JSON string, "" when missing or null (org.json turns null into "null"). */
-    private static String str(JSONObject o, String key) {
-        return o == null || o.isNull(key) ? "" : o.optString(key, "");
-    }
+    private static String str(JSONObject o, String key) { return RommApi.str(o, key); }
 
     private static String shortBody(String b) {
         if (b == null) return "";
         String s = b.replaceAll("\\s+", " ");
         return s.length() > 120 ? s.substring(0, 120) + "…" : s;
-    }
-
-    /** "3 hours ago" from an ISO time. */
-    private static String ago(String iso) {
-        try {
-            java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.ROOT);
-            f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
-            long t = f.parse(iso.substring(0, 19)).getTime();
-            return android.text.format.DateUtils.getRelativeTimeSpanString(t, System.currentTimeMillis(),
-                    android.text.format.DateUtils.MINUTE_IN_MILLIS).toString().toLowerCase(java.util.Locale.ROOT);
-        } catch (Exception e) {
-            return "";
-        }
     }
 }
