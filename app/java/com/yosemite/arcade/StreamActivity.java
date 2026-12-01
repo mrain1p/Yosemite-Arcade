@@ -162,6 +162,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private void teardown() {
         pads.setDirect(null);
         if (socket != null) socket.close();
+        if (room != null) room.stop();
         video.stop();
         audio.stop();
         updateWifiLock(false);
@@ -884,6 +885,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     }
 
     /** The stream server's session context: our token for its own calls (invites, menu), our role, the emulator. */
+    private RoomLink room;
+
     private void loadRoomContext() {
         String r = roomCall("GET", "/streaming/api/session/context", null);
         if (r == null) return;
@@ -891,6 +894,21 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             JSONObject o = new JSONObject(r);
             String t = str(o, "userToken");
             roomUserToken = t.isEmpty() ? token : t;
+            // join the stream server's room: invited phones only get the picture while the controller is in it
+            final String rt = roomUserToken;
+            main.post(() -> {
+                if (ending || room != null) return;
+                room = new RoomLink(streamOrigin, directHost, rt, new RoomLink.Events() {
+                    @Override public void onPeople(String text) {
+                        Overlays.notice(StreamActivity.this, root, text);
+                        DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Stream room: " + text);
+                    }
+                    @Override public void onChat(String from, String text) {
+                        Overlays.notice(StreamActivity.this, root, from + ":  " + text);
+                    }
+                });
+                room.start();
+            });
             if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Native stream: room context role " + str(o, "userRole")
                     + ", emulator " + str(o, "emulator"));
         } catch (Exception ignored) { }
