@@ -199,6 +199,42 @@ final class LibraryUi {
         return t;
     }
 
+    /** Home's console row: short, wide shortcuts (picture left, name and count right), so the row reads apart from the game covers. */
+    View consoleCompact(String slug, String name, int count, boolean streamed, Runnable open) {
+        LinearLayout t = new LinearLayout(a);
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF24123D, 0xFF140A22});
+        bg.setCornerRadius(px(20));
+        t.setBackground(bg);
+        t.setForeground(ring(20));
+        t.setPadding(px(14), px(10), px(18), px(10));
+        ImageView art = new ImageView(a);
+        art.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        Library.picture(a, art, Library.consoleArt(slug), px(84), px(72));
+        t.addView(art, new LinearLayout.LayoutParams(px(84), px(72)));
+        LinearLayout lines = new LinearLayout(a);
+        lines.setOrientation(LinearLayout.VERTICAL);
+        TextView n = line(name, 18, TEXT, true);
+        lines.addView(n, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(games(count) + " · ");
+        int st = sb.length();
+        sb.append(streamed ? "Streamed" : "On this TV");
+        sb.setSpan(new android.text.style.ForegroundColorSpan(streamed ? EYEBROW : GREEN), st, sb.length(), 0);
+        TextView c = text("", 14, MUTED, false);
+        c.setText(sb);
+        c.setSingleLine(true);
+        LinearLayout.LayoutParams cl = wrap();
+        cl.topMargin = px(4);
+        lines.addView(c, cl);
+        LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        ll.leftMargin = px(12);
+        t.addView(lines, ll);
+        clickable(t, open);
+        lift(t, 1.04f);
+        t.setLayoutParams(new ViewGroup.MarginLayoutParams(px(300), px(104)));
+        return t;
+    }
+
     static String games(int n) {
         return String.format(java.util.Locale.US, "%,d game%s", n, n == 1 ? "" : "s");
     }

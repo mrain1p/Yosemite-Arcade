@@ -302,6 +302,20 @@ public class SearchActivity extends TvActivity {
             String b = Library.base(s);
             List<Library.Game> got = b == null ? new ArrayList<>() : Library.games(b + "/api/roms?search_term=" + Library.enc(q)
                     + "&limit=60" + (f.isEmpty() ? "" : "&" + f)); // no order: RomM ranks a search by relevance
+            if (got.isEmpty() && b != null && q.trim().contains(" ")) {
+                // nothing: ask for the longest word and keep names holding every word, punctuation ignored
+                String longest = "";
+                for (String w : q.trim().split("\\s+")) if (w.length() > longest.length()) longest = w;
+                List<Library.Game> wide = Library.games(b + "/api/roms?search_term=" + Library.enc(longest)
+                        + "&limit=120" + (f.isEmpty() ? "" : "&" + f));
+                String[] words = plain(q).split(" ");
+                for (Library.Game g : wide) {
+                    String n = plain(g.name);
+                    boolean all = true;
+                    for (String w : words) if (!w.isEmpty() && !n.contains(w)) { all = false; break; }
+                    if (all) got.add(g);
+                }
+            }
             rank(got, q);
             runOnUiThread(() -> {
                 if (my != gen || isFinishing()) return;
@@ -315,6 +329,11 @@ public class SearchActivity extends TvActivity {
     }
 
     /** Unmatched files named only by an ID (such as 3DS title IDs) go after real names. Keeps 60. */
+    /** Lower case, letters and digits only, single spaces: "Link's Awakening" -> "links awakening". */
+    private static String plain(String s) {
+        return s == null ? "" : s.toLowerCase(java.util.Locale.ROOT).replaceAll("['’`]", "").replaceAll("[^a-z0-9]+", " ").trim();
+    }
+
     private static void rank(List<Library.Game> games, String q) {
         final String ql = q.toLowerCase(java.util.Locale.ROOT);
         // RomM's own relevance order stays; only names that are just an ID go to the end (a stable sort)

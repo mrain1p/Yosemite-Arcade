@@ -68,6 +68,10 @@
   }
 
   function getGamepads() {
+    // While an in-browser game runs the controllers are the game's: RomM's own gamepad loop (useGamepad, which
+    // opens its account menu on Start and leaves the page on B) gets none; EmulatorJS still gets them all.
+    var ejs = window.EJS_emulator;
+    if (ejs && ejs.started && (new Error().stack || '').indexOf('useGamepad') >= 0) return [null, null, null, null];
     var out = [];
     for (var i = 0; i < SLOTS; i++) out.push(snapshots[i]);
     return out;

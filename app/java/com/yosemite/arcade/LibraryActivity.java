@@ -187,11 +187,11 @@ public class LibraryActivity extends TvActivity {
         }
         // your consoles: most played first
         LibraryUi.Row cr = ui.row("Your consoles", "most played first · RB for all " + data.consoles.size(), 24);
-        for (int i = 0; i < Math.min(5, data.consoles.size()); i++) {
+        for (int i = 0; i < Math.min(6, data.consoles.size()); i++) {
             Console c = data.consoles.get(i);
-            ui.add(cr, ui.console(c.slug, c.name, c.count, c.streamed, 290, () -> openConsole(c)));
+            ui.add(cr, ui.consoleCompact(c.slug, c.name, c.count, c.streamed, () -> openConsole(c)));
         }
-        ui.add(cr, ui.viewAll("All", data.consoles.size() + " consoles", 140, 250, 24, () -> showTab(1)));
+        ui.add(cr, ui.viewAll("All " + data.consoles.size(), null, 150, 104, 20, () -> showTab(1)));
         col.addView(cr.section);
         if (first == null && cr.items.getChildCount() > 0) first = cr.items.getChildAt(0);
         gap(col, 36);
@@ -206,7 +206,6 @@ public class LibraryActivity extends TvActivity {
         ui.add(more, ui.chip(Icons.GAMEPAD, "Players", () -> startActivity(new Intent(this, PlayersActivity.class))));
         ui.add(more, ui.chip(Icons.PLAY, "Join a friend's game", () -> startActivity(new Intent(this, JoinActivity.class))));
         ui.add(more, ui.chip(Icons.SEARCH, "Search", () -> startActivity(new Intent(this, SearchActivity.class))));
-        ui.add(more, ui.chip(Icons.SERVER, "Open full RomM", this::openRomm));
         col.addView(more.section);
         return first;
     }

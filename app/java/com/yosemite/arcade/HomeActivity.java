@@ -269,7 +269,7 @@ public class HomeActivity extends TvActivity {
 
         String label = s.name == null || s.name.trim().isEmpty() ? "RomM" : s.name.trim();
         open = new TextView(this);
-        open.setText("Open " + label);
+        open.setText("Open your library");
         open.setTextColor(WHITE);
         open.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(32));
         open.setTypeface(Typeface.DEFAULT_BOLD);
@@ -283,11 +283,29 @@ public class HomeActivity extends TvActivity {
         open.setFocusableInTouchMode(true); // a fresh start can be in touch mode: still start on Open
         open.setClickable(true);
         open.setBackground(focusable(Ui.ACCENT, Ui.ACCENT, 40, false));
-        open.setOnClickListener(v -> openRomm());
-        LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(96));
+        open.setOnClickListener(v -> startActivity(new Intent(this, LibraryActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)));
+        LinearLayout openRow = new LinearLayout(this);
+        openRow.setGravity(Gravity.CENTER_VERTICAL);
+        openRow.setClipChildren(false);
+        openRow.addView(open, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(96)));
+        // the RomM website only here (everything else is Arcade TV's own screens)
+        TextView web = new TextView(this);
+        web.setText("Open the " + label + " website");
+        web.setTextColor(WHITE);
+        web.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(24));
+        web.setGravity(Gravity.CENTER_VERTICAL);
+        web.setPadding(px(34), 0, px(34), 0);
+        web.setFocusable(true);
+        web.setClickable(true);
+        web.setBackground(focusable(0xFF2A1846, 0xFF2A1846, 40, false));
+        web.setOnClickListener(v -> openRomm());
+        LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(72));
+        wl.leftMargin = px(20);
+        openRow.addView(web, wl);
+        LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         ol.topMargin = px(40);
         ol.leftMargin = -px(6); // the focus ring sits outside the button: keep the button itself aligned
-        left.addView(open, ol);
+        left.addView(openRow, ol);
 
         LinearLayout back = new LinearLayout(this);
         back.setGravity(Gravity.CENTER_VERTICAL);

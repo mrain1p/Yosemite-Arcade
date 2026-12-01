@@ -41,6 +41,7 @@ public class GameActivity extends TvActivity {
     private LibraryUi ui;
     private int romId;
     private FrameLayout root;
+    private TrailerPlayer trailer; // the trailer pop-up, while it's up
     private JSONObject rom;
     private String base;
 
@@ -366,9 +367,6 @@ public class GameActivity extends TvActivity {
             hl.leftMargin = ui.px(16);
             buttons.addView(heart, hl);
         }
-        TextView open = button("Open in RomM", () -> Library.openRoute(this, "/rom/" + romId));
-        open.setTag("romm");
-        addButton(buttons, open);
         LinearLayout.LayoutParams bl = LibraryUi.wrap();
         bl.topMargin = ui.px(26);
         bl.leftMargin = -ui.px(6);
@@ -427,7 +425,7 @@ public class GameActivity extends TvActivity {
         t.setOrientation(LinearLayout.VERTICAL);
         TextView lt = ui.text(label, 26, 0xFFFFFFFF, true);
         lt.setSingleLine(true);
-        t.addView(lt);
+        t.addView(lt, LibraryUi.wrap()); // its own width (it was stretched to the shorter line under it: "Play on t")
         TextView s = ui.text(sub, 15, 0xD9FFFFFF, false);
         LinearLayout.LayoutParams sl = LibraryUi.wrap();
         sl.topMargin = ui.px(4);
@@ -655,12 +653,9 @@ public class GameActivity extends TvActivity {
         row.setClipChildren(false);
         final String video = rom.isNull("youtube_video_id") ? "" : rom.optString("youtube_video_id", "");
         if (!video.isEmpty()) {
-            TextView t = extra("Trailer", "opens YouTube", () -> {
-                try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=" + video)));
-                } catch (Exception e) {
-                    Toast.makeText(this, "No YouTube app on this TV", Toast.LENGTH_SHORT).show();
-                }
+            TextView t = extra("Trailer", "plays right here", () -> {
+                trailer = new TrailerPlayer(this, root, video);
+                trailer.show();
             });
             t.setTag("trailer");
             addExtra(row, t);
@@ -959,7 +954,14 @@ public class GameActivity extends TvActivity {
     }
 
     @Override
+    protected void onPause() {
+        if (trailer != null) trailer.close(); // no trailer sound behind a game or the TV's home
+        super.onPause();
+    }
+
+    @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
+        if (trailer != null && trailer.showing() && trailer.onKey(e)) return true;
         if (e.getKeyCode() == KeyEvent.KEYCODE_BUTTON_Y) {
             if (e.getAction() == KeyEvent.ACTION_UP) {
                 View f = getCurrentFocus();

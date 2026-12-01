@@ -487,6 +487,48 @@
     e.stopImmediatePropagation();
   }, true);
 
+  /* ---- 6c. Arcade TV's game page starts the game itself ----------------------------
+     Library.playOnTv opens /rom/ID/ejs?arcadeplay=1: RomM's launch screen (states, Play) is skipped by pressing
+     its Play as soon as it shows (newest state, as RomM picks). The marker is removed at once, so RomM's own
+     Quit reload doesn't start the game again. On the launch screen a controller's Start also means Play. */
+  (function () {
+    function playButton() {
+      var bs = document.querySelectorAll('button');
+      for (var i = 0; i < bs.length; i++) {
+        if (bs[i].offsetParent && (bs[i].textContent || '').trim() === 'Play') return bs[i];
+      }
+      return null;
+    }
+    var want = isPlayer() && /[?&]arcadeplay=1/.test(location.search), tries = 0;
+    if (want) {
+      try { history.replaceState(history.state, '', location.pathname); } catch (e) { }
+      var tick = function () {
+        if (emulator() || ++tries > 60) return;
+        var p = playButton();
+        if (p) { p.click(); return; }
+        setTimeout(tick, 250);
+      };
+      setTimeout(tick, 250);
+    }
+    window.addEventListener('gamepad:buttondown', function (e) {
+      var d = e.detail || {};
+      if (!isPlayer() || emulator() || (d.button !== 9 && d.index !== 9 && d.name !== 'start')) return;
+      var p = playButton();
+      if (p) p.click();
+    });
+    // RomM's Start opens its account menu with a click: on the launch screen, Start means Play instead
+    window.addEventListener('click', function (e) {
+      if (e.isTrusted || !isPlayer() || emulator()) return;
+      var t = e.target;
+      if (!t || !t.closest || !t.closest('[aria-label^="Account menu"]')) return;
+      var p = playButton();
+      if (!p) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      p.click();
+    }, true);
+  })();
+
   /* ---- 7. RomM's home through its router (no page reload) -------------------- */
   function router() {
     var el = document.querySelector('#app') || document.querySelector('[data-v-app]');

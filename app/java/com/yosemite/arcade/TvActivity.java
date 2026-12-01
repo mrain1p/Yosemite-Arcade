@@ -21,14 +21,20 @@ public class TvActivity extends Activity {
     public boolean dispatchKeyEvent(KeyEvent e) {
         if (PadBridge.isFromController(e.getDevice(), e.getSource())) {
             int k = e.getKeyCode();
-            if (k == KeyEvent.KEYCODE_BUTTON_A || k == KeyEvent.KEYCODE_BUTTON_B) {
-                if (e.getAction() == KeyEvent.ACTION_UP) {
-                    if (k == KeyEvent.KEYCODE_BUTTON_A) {
-                        Ui.press(getCurrentFocus());
-                    } else {
-                        onBackPressed();
-                    }
+            if (k == KeyEvent.KEYCODE_BUTTON_A) {
+                // A = the remote's OK, delivered as OK: works on buttons, grids (opens the highlighted game,
+                // which a plain click on the grid didn't) and anything else that takes OK
+                View f = getCurrentFocus();
+                if (f instanceof android.widget.EditText) {
+                    if (e.getAction() == KeyEvent.ACTION_UP) Ui.press(f);
+                    return true;
                 }
+                if (e.getRepeatCount() > 0) return true;
+                return super.dispatchKeyEvent(new KeyEvent(e.getDownTime(), e.getEventTime(), e.getAction(),
+                        KeyEvent.KEYCODE_DPAD_CENTER, 0, e.getMetaState()));
+            }
+            if (k == KeyEvent.KEYCODE_BUTTON_B) {
+                if (e.getAction() == KeyEvent.ACTION_UP) onBackPressed();
                 return true;
             }
         }

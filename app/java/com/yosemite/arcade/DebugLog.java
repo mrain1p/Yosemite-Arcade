@@ -20,7 +20,7 @@ import java.util.Locale;
 final class DebugLog {
 
     static final String ERROR = "error", NETWORK = "network", CRASH = "crash", PAGE = "page", EVENT = "event";
-    private static final int MAX = 150;
+    private static final int MAX = 600;
     private static List<String> lines;
     private static File file;
     /** A copy in the app's shared folder (Android/data/&lt;package&gt;/files): readable over adb on release builds. */
@@ -37,7 +37,16 @@ final class DebugLog {
         // the same error repeating in a burst: keep one
         if (!lines.isEmpty() && lines.get(lines.size() - 1).substring(10).equals(line.substring(10))) return;
         lines.add(line);
-        if (lines.size() > MAX) lines = new ArrayList<>(lines.subList(lines.size() - MAX, lines.size()));
+        if (lines.size() > MAX) {
+            // over the limit: drop the oldest noise first (debug-mode presses, focus notes, page changes) so
+            // stream results and errors outlive a long session of button presses; then the oldest anything
+            for (java.util.Iterator<String> it = lines.iterator(); it.hasNext() && lines.size() > MAX; ) {
+                String l = it.next();
+                if (l.contains("  EVENT  controller ") || l.contains("  EVENT  remote ") || l.contains("browser picked focus")
+                        || l.contains("  PAGE  ") || l.contains("  EVENT  click on ")) it.remove();
+            }
+            if (lines.size() > MAX) lines = new ArrayList<>(lines.subList(lines.size() - MAX, lines.size()));
+        }
         save();
     }
 

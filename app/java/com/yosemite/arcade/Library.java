@@ -252,7 +252,7 @@ final class Library {
     /** RomM's in-browser player on this TV. */
     static void playOnTv(Activity a, int romId) {
         DebugLog.add(a, DebugLog.EVENT, "Library: play game " + romId + " on this TV");
-        openRoute(a, "/rom/" + romId + "/ejs");
+        openRoute(a, "/rom/" + romId + "/ejs?arcadeplay=1"); // tv.js presses RomM's Play: no RomM launch screen
     }
 
     /** A change to RomM (PUT / POST / DELETE with its sign-in and CSRF check). Not on the main thread. */

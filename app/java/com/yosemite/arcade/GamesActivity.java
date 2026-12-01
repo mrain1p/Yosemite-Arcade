@@ -143,7 +143,6 @@ public class GamesActivity extends TvActivity {
             actionChip(null, rowsView ? "All games A–Z" : "Rows", () -> { rowsView = !rowsView; if (!rowsView) { sort = "name"; favoritesOnly = false; } show(); });
         }
         actionChip(Icons.SHUFFLE, "Random game", this::randomGame);
-        if (isConsole) actionChip(null, "Open in RomM", () -> Library.openRoute(this, "/platform/" + platformId));
         body.removeAllViews();
         if (rowsView) rows(); else grid();
     }
