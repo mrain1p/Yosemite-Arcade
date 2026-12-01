@@ -4,9 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0B0612">
+<meta name="referrer" content="no-referrer">
 <title>Arcade TV</title>
 <style>
-  :root { --bg:#0B0612; --card:#160B26; --chip:#24123D; --key:#2A1846; --text:#F4EEFF; --muted:#B7A8D1; --dim:#8F7EAD; --accent:#9205F2; --eyebrow:#C08CFF; --green:#3DDC97; }
+  :root { --bg:#0B0612; --card:#160B26; --chip:#24123D; --key:#2A1846; --text:#F4EEFF; --muted:#B7A8D1; --dim:#8F7EAD; --accent:#9205F2; --eyebrow:#C08CFF; --green:#3DDC97; --red:#FF5C7A; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, Roboto, sans-serif; }
   body { overscroll-behavior: none; }
@@ -25,6 +26,7 @@
   .opt .ic { font-size: 26px; width: 34px; text-align: center; }
   .opt b { display: block; font-size: 18px; }
   .opt span span { font-size: 13px; opacity: .8; }
+  .opt[hidden] { display: none; }
   .note { margin-top: 18px; font-size: 13px; color: var(--dim); line-height: 1.45; }
   /* ---- share ---- */
   #share { padding: 34px 22px; max-width: 520px; margin: 0 auto; }
@@ -32,8 +34,28 @@
   .link b { display: block; margin-bottom: 6px; }
   .link code { display: block; font-size: 12px; color: var(--muted); word-break: break-all; margin-bottom: 10px; user-select: all; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; }
-  .pill { height: 40px; padding: 0 16px; border-radius: 20px; background: var(--key); font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; text-decoration: none; color: var(--text); }
+  .pill { height: 40px; padding: 0 16px; border-radius: 20px; background: var(--key); font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; color: var(--text); }
+  .pill.off { background: #3A1B2A; color: #FFB3C1; }
+  .pill.go { background: var(--accent); color: #fff; }
   .back { margin-top: 22px; }
+  /* ---- talk (voice, cameras, chat) ---- */
+  #talk { position: fixed; inset: 0; display: none; flex-direction: column; }
+  #talk.on { display: flex; }
+  #talkHead { padding: 16px 18px 8px; }
+  #talkHead h1 { font-size: 22px; margin: 6px 0 0; }
+  #tiles { flex: none; max-height: 45vh; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; padding: 8px 18px; }
+  .tile { position: relative; aspect-ratio: 4 / 3; border-radius: 16px; background: var(--card); overflow: hidden; display: flex; align-items: center; justify-content: center; }
+  .tile canvas, .tile video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .tile .ini { font-size: 40px; font-weight: 800; color: var(--eyebrow); position: absolute; }
+  .tile .nm { position: absolute; left: 8px; bottom: 8px; right: 8px; font-size: 13px; font-weight: 700; text-shadow: 0 1px 3px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile.speaking { box-shadow: 0 0 0 3px var(--green); }
+  #talkChat { flex: 1; min-height: 120px; display: flex; flex-direction: column; padding: 8px 18px 0; overflow: hidden; }
+  #talkMsgs { flex: 1; min-height: 0; overflow-y: auto; font-size: 15px; display: flex; flex-direction: column; gap: 6px; }
+  #talkMsgs b, #msgs b { color: var(--eyebrow); }
+  #talkMsgs i, #msgs i { color: var(--dim); font-style: normal; }
+  #talkBar { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 18px calc(14px + env(safe-area-inset-bottom)); }
+  #talkForm { display: flex; gap: 8px; padding: 8px 0; }
+  #talkForm input, #chatbox input { flex: 1; height: 42px; border-radius: 21px; border: 0; background: var(--card); color: var(--text); padding: 0 14px; font-size: 15px; outline: none; }
   /* ---- pad ---- */
   #pad { position: fixed; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; overflow: hidden; background: #1E1A27; }
   #stage { position: absolute; left: 0; top: 0; width: 844px; height: 390px; transform-origin: 0 0; overflow: hidden; pointer-events: none; font-family: "Space Grotesk", Inter, system-ui, sans-serif; }
@@ -41,22 +63,25 @@
   #stage [data-c].on { transform: translateY(3px) !important; filter: brightness(.82); }
   #stage svg[data-kid].on { filter: brightness(.82) drop-shadow(0 2px 3px rgba(0,0,0,.35)) !important; }
   #stage [data-cap], #stage svg[data-dpad] { transition: transform .03s; }
-  #bar { position: absolute; left: 0; right: 0; top: 0; height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 14px; background: rgba(20,10,34,.94); font-size: 14px; z-index: 5; box-shadow: 0 1px 0 rgba(255,255,255,.06), 0 4px 12px rgba(0,0,0,.35); }
+  #bar { position: absolute; left: 0; right: 0; top: 0; height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: rgba(20,10,34,.94); font-size: 14px; z-index: 5; box-shadow: 0 1px 0 rgba(255,255,255,.06), 0 4px 12px rgba(0,0,0,.35); }
   #bar .slot { width: 28px; height: 28px; border-radius: 14px; background: var(--eyebrow); color: #140A22; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; flex: none; }
   #bar #who { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
   #bar .sp { margin-left: auto; }
-  #bar button { height: 30px; padding: 0 12px; border-radius: 15px; background: #2A1846; font-size: 13px; font-weight: 600; flex: none; }
+  #bar button { height: 30px; padding: 0 11px; border-radius: 15px; background: #2A1846; font-size: 13px; font-weight: 600; flex: none; }
+  #bar button.off { background: #3A1B2A; color: #FFB3C1; }
+  #bar button[hidden] { display: none; }
   #menu { position: absolute; right: 12px; top: 54px; width: min(340px, 70vw); background: rgba(20,10,34,.97); border-radius: 16px; padding: 10px; display: none; flex-direction: column; gap: 8px; z-index: 7; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
   #menu.on { display: flex; }
   #menu button { min-height: 46px; border-radius: 12px; background: #2A1846; text-align: left; padding: 0 14px; font-size: 14px; font-weight: 600; }
+  #menu button[hidden] { display: none; }
   #portrait { display: none; position: absolute; inset: 44px 0 0 0; align-items: center; justify-content: center; text-align: center; padding: 30px; color: var(--muted); font-size: 16px; background: var(--bg); z-index: 4; }
   @media (orientation: portrait) { #pad.on #portrait { display: flex; } }
+  #waiting { display: none; position: absolute; left: 50%; top: 56px; transform: translateX(-50%); background: rgba(20,10,34,.95); padding: 8px 16px; border-radius: 14px; font-size: 14px; z-index: 4; white-space: nowrap; }
+  #waiting.on { display: block; }
   #chatbox { position: absolute; right: 10px; top: 52px; width: min(360px, 60vw); max-height: 70vh; background: rgba(20,10,34,.96); border-radius: 16px; padding: 12px; display: none; flex-direction: column; gap: 8px; z-index: 6; }
   #chatbox.on { display: flex; }
   #msgs { overflow-y: auto; max-height: 40vh; font-size: 14px; display: flex; flex-direction: column; gap: 6px; }
-  #msgs b { color: var(--eyebrow); }
   #chatbox form { display: flex; gap: 8px; }
-  #chatbox input { flex: 1; height: 40px; border-radius: 20px; border: 0; background: var(--card); color: var(--text); padding: 0 14px; font-size: 15px; outline: none; }
   #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: rgba(20,10,34,.95); padding: 10px 16px; border-radius: 14px; font-size: 14px; display: none; z-index: 9; max-width: 90vw; }
 </style>
 </head>
@@ -68,10 +93,11 @@
   <div class="sub" id="console"></div>
   <label for="name">YOUR NAME</label>
   <input id="name" type="text" maxlength="24" autocomplete="nickname" placeholder="Your name">
-  <button class="opt primary" id="play"><span class="ic">🎮</span><span><b>Play</b><span>This phone becomes a controller (a free player slot)</span></span></button>
-  <button class="opt" id="watch"><span class="ic">📺</span><span><b>Watch &amp; talk</b><span>See the game on this phone, chat, microphone and camera</span></span></button>
+  <button class="opt primary" id="play"><span class="ic">🎮</span><span><b>Play</b><span id="playSub">This phone becomes a controller (a free player slot)</span></span></button>
+  <button class="opt" id="talkBtn" hidden><span class="ic">🎙️</span><span><b>Talk</b><span>Microphone, camera and chat, no controller (use your own controller, or just hang out)</span></span></button>
+  <button class="opt" id="watch"><span class="ic">📺</span><span><b>Watch</b><span>See the game on this phone</span></span></button>
   <button class="opt" id="shareBtn"><span class="ic">🔗</span><span><b>Share an invite</b><span>Send a player or viewer link to friends anywhere</span></span></button>
-  <div class="note">You're on the TV's Wi-Fi, so the controller goes straight to the TV. Friends somewhere else use a shared link.</div>
+  <div class="note" id="joinNote">You're on the TV's Wi-Fi, so the controller goes straight to the TV. Friends somewhere else use a shared link.</div>
 </section>
 
 <section id="share" class="view">
@@ -82,17 +108,36 @@
   <button class="pill back" id="shareBack">‹ Back</button>
 </section>
 
+<section id="talk">
+  <div id="talkHead"><div class="eyebrow" id="talkEyebrow">TALKING</div><h1 id="talkGame"></h1></div>
+  <div id="tiles"></div>
+  <div id="talkChat">
+    <div id="talkMsgs"></div>
+    <form id="talkForm"><input id="talkIn" placeholder="Message everyone…" maxlength="300"><button class="pill" type="submit">Send</button></form>
+  </div>
+  <div id="talkBar">
+    <button class="pill" id="tMic">🎤 Mic on</button>
+    <button class="pill" id="tCam">📷 Camera off</button>
+    <button class="pill" id="tVoices">🔊 Voices on</button>
+    <button class="pill go" id="tPlay">🎮 Play</button>
+    <button class="pill" id="tLeave">Leave</button>
+  </div>
+</section>
+
 <section id="pad" class="view">
   <div id="bar">
     <span class="slot" id="slotLabel">P?</span>
     <span id="who"></span>
     <span class="sp"></span>
+    <button id="micBtn" hidden>🎤</button>
+    <button id="camBtn" hidden>📷</button>
     <button id="gear">⚙ <span id="padName"></span></button>
     <button id="chatBtn">💬 <span id="unread"></span></button>
     <button id="leave">Leave</button>
   </div>
   <div id="stage"></div>
-  <div id="menu"><button id="mLook"></button><button id="mVib"></button><button id="mClose">Close</button></div>
+  <div id="waiting">Waiting for the host to give you a player slot…</div>
+  <div id="menu"><button id="mLook"></button><button id="mVib"></button><button id="mVoices" hidden></button><button id="mTalk" hidden>Cameras and chat</button><button id="mClose">Close</button></div>
   <div id="portrait">Turn your phone sideways to use the controller.</div>
   <div id="chatbox">
     <div id="msgs"></div>
@@ -105,25 +150,51 @@
 <script>
 (function () {
   'use strict';
+  // Two ways in:
+  //  - LAN: served by the TV itself (http, TV's Wi-Fi). Controls go to the TV, which plays them into the stream.
+  //  - Direct: served from the stream server's own https address (the link carries the invite after '#').
+  //    The phone takes a seat in the stream server's room itself: controls go straight to the stream, and,
+  //    because the page is https, the microphone and camera work (voice + camera like the server's own page).
   var base = location.pathname.replace(/[^/]*$/, '');
+  var hp = {};
+  location.hash.replace(/^#/, '').split('&').forEach(function (kv) { var i = kv.indexOf('='); if (i > 0) hp[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); });
+  var direct = !!hp.i && location.protocol === 'https:';
+  var ver = (location.search.match(/[?&]v=([^&]+)/) || [])[1] || '';
   var info = {}, ws = null, slot = 0, unread = 0;
   var $ = function (id) { return document.getElementById(id); };
-  function show(v) { ['join', 'share', 'pad'].forEach(function (x) { $(x).classList.toggle('on', x === v); }); }
+  function show(v) { ['join', 'share', 'pad', 'talk'].forEach(function (x) { $(x).classList.toggle('on', x === v); }); }
   function toast(t) { var e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(function () { e.style.display = 'none'; }, 3500); }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
   $('name').value = localStorage.getItem('arcade.name') || '';
-  fetch(base + 'info').then(function (r) { return r.json(); }).then(function (j) {
-    info = j; $('game').textContent = j.game || 'Game'; $('console').textContent = (j.console || '') + (j.players ? ' · ' + j.players + ' phone player' + (j.players > 1 ? 's' : '') : '');
-    document.title = (j.game || 'Arcade TV') + ' · Arcade TV';
-  }).catch(function () { $('game').textContent = 'No game running on the TV'; });
-
   function name() { var n = $('name').value.trim() || 'Player'; localStorage.setItem('arcade.name', n); return n; }
+  function showInfo(j) {
+    info = j; $('game').textContent = j.game || 'Game';
+    $('console').textContent = (j.console || '') + (j.players ? ' · ' + j.players + ' phone player' + (j.players > 1 ? 's' : '') : '');
+    document.title = (j.game || 'Arcade TV') + ' · Arcade TV';
+  }
+  if (direct) {
+    showInfo({ game: hp.n || 'Game', console: hp.c || '', slug: hp.g || '' });
+    $('talkBtn').hidden = false;
+    $('playSub').textContent = 'This phone becomes a controller, with microphone and camera';
+    $('joinNote').textContent = hp.tv ? 'Scanned from the TV. Your phone talks to the game directly, at home or away.'
+      : 'Your phone joins the game directly, from anywhere.';
+    if (!hp.w) $('watch').hidden = true;
+  } else {
+    fetch(base + 'info').then(function (r) { return r.json(); }).then(showInfo).catch(function () { $('game').textContent = 'No game running on the TV'; });
+  }
   function invite(type) {
+    if (direct) {
+      var t = type === 'readonly' ? hp.w : hp.i;
+      if (!t) return Promise.reject(0);
+      return Promise.resolve(type === 'readonly' ? location.origin + '/streaming/?invite=' + encodeURIComponent(t)
+        : location.origin + location.pathname + location.search + '#i=' + encodeURIComponent(hp.i) + (hp.w ? '&w=' + encodeURIComponent(hp.w) : '')
+          + '&g=' + encodeURIComponent(hp.g || '') + '&n=' + encodeURIComponent(hp.n || '') + '&c=' + encodeURIComponent(hp.c || ''));
+    }
     return fetch(base + 'invite?type=' + type).then(function (r) { return r.json(); }).then(function (j) { if (!j.url) throw 0; return j.url; });
   }
 
-  // ---- watch & talk: the stream server's own page (picture, chat, microphone, camera) ----
+  // ---- watch: the stream server's own page ----
   $('watch').onclick = function () {
     toast('Getting a link…');
     invite('readonly').then(function (u) { location.href = u; }).catch(function () { toast("The stream server didn't give a link"); });
@@ -138,6 +209,7 @@
         if (!x[0]) return;
         var text = x[2] + x[0];
         html += '<div class="link"><b>' + x[1] + '</b><code>' + esc(x[0]) + '</code><div class="row">'
+          + (navigator.share ? '<button class="pill shr" data-t="' + esc(text) + '">Share…</button>' : '')
           + '<a class="pill" href="sms:?&body=' + encodeURIComponent(text) + '">Text it</a>'
           + '<a class="pill" href="https://wa.me/?text=' + encodeURIComponent(text) + '">WhatsApp</a>'
           + '<button class="pill copy" data-t="' + esc(x[0]) + '">Copy</button></div></div>';
@@ -145,67 +217,564 @@
       $('links').innerHTML = html || '<div class="sub" style="margin-top:16px">The stream server didn\'t give a link.</div>';
       Array.prototype.forEach.call(document.querySelectorAll('.copy'), function (b) {
         b.onclick = function () {
-          var t = document.createElement('textarea'); t.value = b.getAttribute('data-t'); document.body.appendChild(t); t.select();
+          var v = b.getAttribute('data-t');
+          var done = function (ok) { toast(ok ? 'Link copied' : 'Press and hold the link to copy it'); };
+          if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(v).then(function () { done(true); }, function () { done(false); }); return; }
+          var t = document.createElement('textarea'); t.value = v; document.body.appendChild(t); t.select();
           var ok = false; try { ok = document.execCommand('copy'); } catch (e) { }
-          t.remove(); toast(ok ? 'Link copied' : 'Press and hold the link to copy it');
+          t.remove(); done(ok);
         };
+      });
+      Array.prototype.forEach.call(document.querySelectorAll('.shr'), function (b) {
+        b.onclick = function () { navigator.share({ text: b.getAttribute('data-t') }).catch(function () { }); };
       });
     });
   };
   $('shareBack').onclick = function () { show('join'); };
 
-  // ---- play: controller ----
-  function send(m) { if (ws && ws.readyState === 1) ws.send(m); }
-  $('play').onclick = function () {
+  // =====================================================================================================
+  // Transport: where controls and chat go. LAN = the TV's page socket; direct = the stream server.
+  // =====================================================================================================
+  var out = null;
+
+  // ---- LAN (the TV) ----
+  function lanOut() {
+    function send(m) { if (ws && ws.readyState === 1) ws.send(m); }
+    return {
+      button: function (i, v) { send('b,' + i + ',' + v); },
+      axis: function (i, v) { send('a,' + i + ',' + v); },
+      key: function (k, v) { send('k,' + k + ',' + v); },
+      mouse: function (dx, dy) { send('m,' + dx + ',' + dy); },
+      mouseMask: function (m) { send('mb,' + m); },
+      chat: function (t) { send('chat,' + t); addMsg('You', t); },
+      ping: function () { send('ping'); },
+      close: function () { try { ws && ws.close(); } catch (e) { } ws = null; }
+    };
+  }
+  function playLan() {
     var n = name();
+    out = lanOut();
     ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + base + 'ws');
-    ws.onopen = function () { send('hello,' + n); };
+    ws.onopen = function () { ws.send('hello,' + n); };
     ws.onmessage = function (ev) {
       var m = String(ev.data);
       if (m.indexOf('slot,') === 0) {
-        slot = parseInt(m.slice(5), 10); $('slotLabel').textContent = 'P' + slot; $('who').textContent = n + ' · ' + (info.game || '');
-        build(info.slug || ''); show('pad');
-        try { document.documentElement.requestFullscreen().then(function () { return screen.orientation && screen.orientation.lock('landscape'); }).catch(function () { }); } catch (e) { }
+        setSlot(parseInt(m.slice(5), 10));
+        openPad();
       } else if (m === 'full') { toast('All player slots are taken'); ws.close(); }
       else if (m.indexOf('chat,') === 0) {
         var r = m.slice(5), i = r.indexOf(','); addMsg(r.slice(0, i), r.slice(i + 1));
-      } else if (m.indexOf('rumble,') === 0) { try { navigator.vibrate(Math.min(400, parseInt(m.slice(7), 10) || 60)); } catch (e) { } }
+      } else if (m.indexOf('rumble,') === 0) { rumble(parseInt(m.slice(7), 10) || 60); }
       else if (m === 'bye') { toast('The game ended on the TV'); leave(); }
     };
     ws.onclose = function () { if ($('pad').classList.contains('on')) { toast('Lost the TV'); leave(); } };
-  };
-  function leave() { try { ws && ws.close(); } catch (e) { } ws = null; try { document.exitFullscreen(); } catch (e) { } show('join'); }
+  }
+  setInterval(function () { if (out && out.ping) out.ping(); }, 10000);
+
+  // ---- direct (the stream server) ----
+  // Seat: GET /streaming/api/session/context?invite= gives this phone a seat token (kept for this game, so a
+  // reload doesn't take another seat). Room socket: names, chat, who's here, voice and camera. Stream socket
+  // (Selkies): this seat's gamepad, no picture asked for.
+  var D = { seat: null, room: null, sel: null, idx: -1, hb: null, mode: '', name: '', sentChat: [], byMedia: {}, me: '', closing: false, retry: 0 };
+
+  function seatKey() { return 'arcade.seat.' + hp.i; }
+  function getSeat(fresh) {
+    // kept per tab (sessionStorage): a reload keeps its seat, another tab or phone gets its own
+    if (!fresh) { try { var s = JSON.parse(sessionStorage.getItem(seatKey()) || 'null'); if (s && s.userToken) return Promise.resolve(s); } catch (e) { } }
+    return fetch(location.origin + '/streaming/api/session/context?invite=' + encodeURIComponent(hp.i), { credentials: 'omit', cache: 'no-store' })
+      .then(function (r) {
+        if (r.status === 409) throw new Error("This game isn't running any more.");
+        if (r.status === 401) throw new Error("This invite doesn't work any more. Ask for a new one.");
+        if (r.status === 429) throw new Error('This game is full.');
+        if (!r.ok) throw new Error("The stream server said no (" + r.status + ").");
+        return r.json();
+      }).then(function (j) {
+        if (!j.userToken) throw new Error("The stream server didn't seat this phone.");
+        var s = { userToken: j.userToken, publicId: j.userPublicId || '', game: j.gameName || '', host: j.controllerName || '', permission: j.userPermission || '' };
+        try { sessionStorage.setItem(seatKey(), JSON.stringify(s)); } catch (e) { }
+        return s;
+      });
+  }
+
+  function startDirect(mode) {
+    D.mode = mode; D.name = name(); D.closing = false;
+    ensureAudio();
+    toast('Joining…');
+    getSeat(false).then(function (s) {
+      D.seat = s; D.me = s.publicId;
+      if (s.game) { info.game = s.game; $('game').textContent = s.game; }
+      openRoom();
+      out = directOut();
+      if (mode === 'play') { openStream(); openPad(); setSlot(0); }
+      else openTalk();
+      if (!media.started) startMic();
+    }).catch(function (e) { toast(e.message || "Couldn't join"); });
+  }
+
+  function roomSend(o) { if (D.room && D.room.readyState === 1) D.room.send(JSON.stringify(o)); }
+  // Tells the host what this phone wants: 1 = talk only (no player slot), 2 = a controller. Sent as a tiny
+  // "screen size" (the room relays it to the host and nothing else acts on 1-2 pixel sizes).
+  function wants() { roomSend({ action: 'client_resolution', width: D.mode === 'play' ? 2 : 1, height: 1 }); }
+
+  function openRoom() {
+    var r = new WebSocket('wss://' + location.host + '/streaming/ws/room?token=' + encodeURIComponent(D.seat.userToken));
+    r.binaryType = 'arraybuffer';
+    D.room = r;
+    r.onopen = function () {
+      D.retry = 0;
+      wants();
+      if (D.name) setTimeout(function () { roomSend({ action: 'set_username', username: D.name.slice(0, 25) }); }, 50);
+      if (media.mic) roomSend({ action: 'audio_state', state: media.micOn ? 1 : 0 });
+      if (media.cam) { roomSend({ action: 'video_state', state: 1 }); media.wantKey = true; }
+    };
+    r.onmessage = function (ev) {
+      if (typeof ev.data !== 'string') return mediaIn(ev.data);
+      var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      switch (m.type) {
+        case 'state_update': people(m.viewers || []); break;
+        case 'chat_message':
+          var i = D.sentChat.indexOf(m.message);
+          if (m.senderPublicId && m.senderPublicId === D.me && i >= 0) { D.sentChat.splice(i, 1); break; }
+          addMsg(m.sender || 'Someone', m.message || ''); break;
+        case 'keyframe_request': media.wantKey = true; break;
+        case 'session_ended': toast('The game ended'); leave(); break;
+      }
+    };
+    r.onclose = function (ev) {
+      if (D.closing || D.room !== r) return;
+      if (ev.code === 1008) { // seat gone (reclaimed or a new game): take a fresh one
+        try { sessionStorage.removeItem(seatKey()); } catch (e) { }
+        getSeat(true).then(function (s) { D.seat = s; D.me = s.publicId; openRoom(); if (D.mode === 'play') { closeStream(); openStream(); } })
+          .catch(function (e) { toast(e.message || 'Lost the game'); leave(); });
+        return;
+      }
+      setTimeout(function () { if (!D.closing && D.room === r) openRoom(); }, Math.min(8000, 800 * Math.pow(2, D.retry++)));
+    };
+  }
+
+  // Who's here: a tile per person (their camera when it's on, else their initial), "X is here" / "X left".
+  var here = {};
+  function people(list) {
+    D.byMedia = {};
+    var names = [], now = {};
+    list.forEach(function (v) {
+      if (v.publicId === D.me) { if (v.mediaId) media.myMedia = v.mediaId; return; }
+      if (!v.online) return;
+      var nm = (v.username || 'Someone') + (v.permission === 'controller' ? ' (host)' : '');
+      now[v.publicId] = nm;
+      if (v.mediaId) D.byMedia[v.mediaId] = nm;
+      names.push(nm + (v.permission !== 'controller' && v.slot ? ' · P' + v.slot : ''));
+      if (v.permission === 'readonly') return; // watchers have no voice or camera
+      var t = tiles[v.mediaId] || (v.mediaId ? tile(v.mediaId, nm) : null);
+      if (t) t.nm.textContent = nm;
+    });
+    $('talkEyebrow').textContent = names.length ? 'WITH ' + names.join(', ').toUpperCase() : 'NOBODY ELSE YET';
+    Object.keys(tiles).forEach(function (id) { if (id !== 'me' && !D.byMedia[id]) dropTile(id); });
+    Object.keys(now).forEach(function (id) {
+      if (here[id]) return;
+      // a moment later: names arrive just after joining (the room first shows "User-123")
+      setTimeout(function () { if (here[id] && D.room) sys(here[id] + ' is here'); }, 2000);
+    });
+    Object.keys(here).forEach(function (id) { if (!now[id]) sys(here[id] + ' left'); });
+    here = now;
+  }
+
+  // Selkies: AUTH_SUCCESS / ROLE_UPDATE carry our seat's slot (1-based). Gamepad index = slot - 1.
+  function openStream() {
+    var tok = btoa(unescape(encodeURIComponent(D.seat.userToken))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    var s = new WebSocket('wss://' + location.host + '/streaming/stream/api/websockets', ['selkies', 'selkies.token.' + tok]);
+    s.binaryType = 'arraybuffer';
+    D.sel = s;
+    s.onmessage = function (ev) {
+      if (typeof ev.data !== 'string') return; // picture / game sound: not asked for, not used
+      var m = ev.data;
+      var c = m.indexOf(',');
+      var head = c > 0 ? m.slice(0, c) : m;
+      if (head === 'AUTH_SUCCESS' || head === 'ROLE_UPDATE') {
+        // the stream server sends every seat the picture; a controller phone doesn't show it: pause ours
+        if (head === 'AUTH_SUCCESS') selSend('STOP_VIDEO');
+        try { var j = JSON.parse(m.slice(c + 1)); seat(j.slot); } catch (e) { }
+      } else if (head === 'rumble') {
+        var f = m.split(',');
+        if (+f[1] === D.idx) rumble(Math.round(+f[4]) || 60);
+      }
+    };
+    s.onclose = function () {
+      if (D.closing || D.sel !== s) return;
+      D.idx = -1; setSlot(0);
+      setTimeout(function () { if (!D.closing && D.sel === s && D.mode === 'play') openStream(); }, 1500);
+    };
+  }
+  function closeStream() {
+    if (D.idx >= 0) selSend('js,d,' + D.idx);
+    D.idx = -1;
+    var s = D.sel; D.sel = null;
+    try { s && s.close(); } catch (e) { }
+  }
+  function selSend(m) { if (D.sel && D.sel.readyState === 1) D.sel.send(m); }
+  function seat(sl) {
+    var idx = typeof sl === 'number' && sl > 0 ? sl - 1 : -1;
+    if (idx === D.idx) return;
+    if (D.idx >= 0) selSend('js,d,' + D.idx);
+    D.idx = idx;
+    buttons = {}; axes = [0, 0, 0, 0];
+    if (idx >= 0) {
+      selSend('js,c,' + idx + ',' + btoa(('Phone: ' + D.name).replace(/[^\x20-\x7e]/g, '?')) + ',4,17');
+      buzz(30);
+      toast("You're player " + (idx + 1));
+    }
+    setSlot(idx + 1);
+  }
+  function directOut() {
+    var downAt = {};
+    return {
+      button: function (i, v) {
+        if (D.idx < 0) return;
+        // a quick tap is held long enough for the game to see it (a game frame or more)
+        if (v) { downAt[i] = Date.now(); selSend('js,b,' + D.idx + ',' + i + ',1'); return; }
+        var wait = 80 - (Date.now() - (downAt[i] || 0)), at = D.idx;
+        if (wait <= 0) selSend('js,b,' + at + ',' + i + ',0');
+        else setTimeout(function () { if (!buttons[i]) selSend('js,b,' + at + ',' + i + ',0'); }, wait);
+      },
+      axis: function (i, v) { if (D.idx >= 0) selSend('js,a,' + D.idx + ',' + i + ',' + v); },
+      key: function () { toast('Keyboard keys are the host\'s on this game'); },
+      mouse: function () { },
+      mouseMask: function () { },
+      chat: function (t) { D.sentChat.push(t); if (D.sentChat.length > 8) D.sentChat.shift(); roomSend({ action: 'send_chat_message', message: t }); addMsg('You', t); },
+      close: function () { }
+    };
+  }
+  // the stream server lets go of a pad whose last word is over 2 s old: keep ours alive
+  setInterval(function () { if (D.idx >= 0) selSend('js,h,' + D.idx); }, 500);
+
+  function closeDirect() {
+    D.closing = true;
+    here = {};
+    closeStream();
+    try { D.room && D.room.close(); } catch (e) { }
+    D.room = null;
+    stopMedia();
+  }
+
+  // =====================================================================================================
+  // Voice and camera (direct only): the stream server room's media frames, as its own page sends them:
+  // [8 bytes sender id (the server stamps it)][type][...]: 1 video (VP8, next byte 1 = keyframe), 2 voice (Opus
+  // 48 kHz mono, next byte 0), 3 video config, 4 voice as 16 kHz 16-bit PCM (browsers without an Opus encoder).
+  // =====================================================================================================
+  var media = { started: false, stream: null, mic: false, micOn: false, cam: false, enc: null, venc: null, ctx: null, voices: localStorage.getItem('arcade.voices') !== 'off', wantKey: true, frames: 0, myMedia: '' };
+  var speakers = {}, tiles = {};
+
+  function ensureAudio() {
+    if (media.ctx) return;
+    try { media.ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000 }); } catch (e) { try { media.ctx = new AudioContext(); } catch (x) { } }
+    if (media.ctx && media.ctx.state === 'suspended') media.ctx.resume().catch(function () { });
+  }
+
+  function frame(type, flag, payload) {
+    var len = payload.byteLength, msg = new Uint8Array((flag === null ? 9 : 10) + len);
+    msg[8] = type;
+    if (flag !== null) msg[9] = flag;
+    if (payload.copyTo) payload.copyTo(msg.subarray(flag === null ? 9 : 10)); else msg.set(new Uint8Array(payload.buffer || payload, payload.byteOffset || 0, len), flag === null ? 9 : 10);
+    if (D.room && D.room.readyState === 1 && D.room.bufferedAmount < 512 * 1024) D.room.send(msg.buffer);
+  }
+
+  function startMic() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('This browser has no microphone access'); return; }
+    media.started = true;
+    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }, video: false })
+      .then(function (st) {
+        if (D.closing) { st.getTracks().forEach(function (t) { t.stop(); }); return; }
+        media.stream = st; media.mic = true; media.micOn = true;
+        captureVoice(st.getAudioTracks()[0]);
+        roomSend({ action: 'audio_state', state: 1 });
+        micUi();
+      }).catch(function () { media.started = false; toast('Microphone blocked: allow it in the browser to talk'); micUi(); });
+  }
+
+  function captureVoice(track) {
+    var ctx = media.ctx;
+    var useOpus = typeof AudioEncoder !== 'undefined' && typeof AudioData !== 'undefined';
+    if (useOpus) {
+      try {
+        media.enc = new AudioEncoder({ output: function (chunk) { if (media.micOn) frame(2, 0, chunk); }, error: function () { media.enc = null; } });
+        media.enc.configure({ codec: 'opus', sampleRate: 48000, numberOfChannels: 1, bitrate: 48000 });
+      } catch (e) { useOpus = false; media.enc = null; }
+    }
+    if (useOpus && typeof MediaStreamTrackProcessor !== 'undefined') {
+      var rd = new MediaStreamTrackProcessor({ track: track }).readable.getReader();
+      (function pump() {
+        rd.read().then(function (r) {
+          if (r.done) return;
+          if (media.enc && media.enc.state === 'configured' && media.micOn) { try { media.enc.encode(r.value); } catch (e) { } }
+          r.value.close(); pump();
+        }).catch(function () { });
+      })();
+      return;
+    }
+    // no track processor (Safari, Firefox): an AudioWorklet hands us the samples
+    if (!ctx || !ctx.audioWorklet) { toast("This browser can't send your voice"); return; }
+    var code = 'class C extends AudioWorkletProcessor{process(i){var c=i[0]&&i[0][0];if(c)this.port.postMessage(c.slice(0));return true}}registerProcessor("arcade-cap",C)';
+    var url = URL.createObjectURL(new Blob([code], { type: 'application/javascript' }));
+    ctx.audioWorklet.addModule(url).then(function () {
+      var src = ctx.createMediaStreamSource(new MediaStream([track]));
+      var node = new AudioWorkletNode(ctx, 'arcade-cap');
+      var mute = ctx.createGain(); mute.gain.value = 0;
+      src.connect(node); node.connect(mute); mute.connect(ctx.destination);
+      media.node = node; media.src = src;
+      var rate = ctx.sampleRate, t = 0, pcm = [], step = rate / 16000, acc = 0;
+      node.port.onmessage = function (ev) {
+        if (!media.micOn) return;
+        var s = ev.data;
+        if (useOpus && media.enc && media.enc.state === 'configured' && rate === 48000) {
+          try { var ad = new AudioData({ format: 'f32', sampleRate: rate, numberOfFrames: s.length, numberOfChannels: 1, timestamp: Math.round(t / rate * 1e6), data: s }); media.enc.encode(ad); ad.close(); } catch (e) { }
+          t += s.length; return;
+        }
+        for (var i = 0; i < s.length; i++) { acc += 1; if (acc >= step) { acc -= step; pcm.push(s[i]); } }
+        while (pcm.length >= 320) { // 20 ms at 16 kHz
+          var b = new Int16Array(320);
+          for (var k = 0; k < 320; k++) { var v = Math.max(-1, Math.min(1, pcm[k])); b[k] = v < 0 ? v * 0x8000 : v * 0x7FFF; }
+          pcm.splice(0, 320);
+          frame(4, null, b);
+        }
+      };
+    }).catch(function () { toast("This browser can't send your voice"); });
+  }
+
+  function setMic(on) {
+    if (!media.mic) { if (on) startMic(); return; }
+    media.micOn = on;
+    roomSend({ action: 'audio_state', state: on ? 1 : 0 });
+    micUi();
+  }
+
+  function setCam(on) {
+    if (!on) {
+      if (media.camTrack) media.camTrack.stop();
+      media.camTrack = null; media.cam = false;
+      try { media.venc && media.venc.close(); } catch (e) { }
+      media.venc = null;
+      roomSend({ action: 'video_state', state: 0 });
+      dropTile('me');
+      micUi(); return;
+    }
+    if (typeof VideoEncoder === 'undefined') { toast("This browser can't send your camera"); return; }
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 24 } } }).then(function (st) {
+      if (D.closing) { st.getTracks().forEach(function (t) { t.stop(); }); return; }
+      var track = st.getVideoTracks()[0];
+      media.camTrack = track; media.cam = true; media.wantKey = true;
+      var tl = tile('me', D.name + ' (you)');
+      var v = document.createElement('video'); v.muted = true; v.playsInline = true; v.autoplay = true; v.srcObject = st; v.style.transform = 'scaleX(-1)';
+      tl.box.insertBefore(v, tl.nm); tl.ini.style.display = 'none'; v.play().catch(function () { });
+      var W = 240, H = 180, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      var g = cv.getContext('2d');
+      media.venc = new VideoEncoder({ output: function (chunk) { frame(1, chunk.type === 'key' ? 1 : 0, chunk); }, error: function () { } });
+      media.venc.configure({ codec: 'vp8', width: W, height: H, bitrate: 400000, framerate: 20, latencyMode: 'realtime' });
+      roomSend({ action: 'video_state', state: 1 });
+      var last = 0, n = 0;
+      (function tick(now) {
+        if (!media.cam || media.camTrack !== track) return;
+        requestAnimationFrame(tick);
+        if (now - last < 48 || v.readyState < 2 || !media.venc || media.venc.state !== 'configured') return;
+        last = now;
+        var vw = v.videoWidth, vh = v.videoHeight, k = Math.max(W / vw, H / vh);
+        g.drawImage(v, (W - vw * k) / 2, (H - vh * k) / 2, vw * k, vh * k);
+        var f = new VideoFrame(cv, { timestamp: Math.round(now * 1000) });
+        var key = media.wantKey || n % 100 === 0; media.wantKey = false; n++;
+        if (media.venc.encodeQueueSize < 3) media.venc.encode(f, { keyFrame: key });
+        f.close();
+      })(0);
+      micUi();
+    }).catch(function () { toast('Camera blocked: allow it in the browser'); });
+  }
+
+  function stopMedia() {
+    try { media.enc && media.enc.close(); } catch (e) { }
+    try { media.venc && media.venc.close(); } catch (e) { }
+    if (media.stream) media.stream.getTracks().forEach(function (t) { t.stop(); });
+    if (media.camTrack) media.camTrack.stop();
+    try { media.node && media.node.disconnect(); media.src && media.src.disconnect(); } catch (e) { }
+    media.enc = media.venc = media.stream = media.camTrack = media.node = media.src = null;
+    media.mic = media.micOn = media.cam = media.started = false;
+    Object.keys(speakers).forEach(function (id) { try { speakers[id].dec.close(); } catch (e) { } });
+    speakers = {};
+    Object.keys(tiles).forEach(dropTile);
+  }
+
+  // ---- others' voices and cameras ----
+  var idText = new TextDecoder();
+  function mediaIn(buf) {
+    if (buf.byteLength < 10) return;
+    var id = idText.decode(new Uint8Array(buf, 0, 8)), type = new Uint8Array(buf, 8, 1)[0];
+    if (id === media.myMedia) return;
+    if (type === 2 || type === 4) {
+      if (!media.voices || !media.ctx) return;
+      var sp = speaker(id);
+      if (sp) sp.talk = Date.now();
+      if (type === 4) {
+        var i16 = new Int16Array(buf.slice(9)), f = new Float32Array(i16.length);
+        for (var i = 0; i < i16.length; i++) f[i] = i16[i] / (i16[i] < 0 ? 0x8000 : 0x7FFF);
+        return playPcm(id, f, 16000);
+      }
+      if (!sp || !sp.dec) return;
+      try { sp.dec.decode(new EncodedAudioChunk({ type: 'key', timestamp: performance.now() * 1000, data: new Uint8Array(buf, 10) })); } catch (e) { }
+      return;
+    }
+    if (type === 1 || type === 3) {
+      var tl = tiles[id] || (D.byMedia[id] ? tile(id, D.byMedia[id]) : null);
+      if (!tl || typeof VideoDecoder === 'undefined') return;
+      if (!tl.dec) {
+        tl.cv = document.createElement('canvas'); tl.cv.width = 240; tl.cv.height = 180; tl.g = tl.cv.getContext('2d');
+        tl.box.insertBefore(tl.cv, tl.nm);
+        tl.dec = new VideoDecoder({ output: function (fr) { tl.g.drawImage(fr, 0, 0, tl.cv.width, tl.cv.height); fr.close(); tl.ini.style.display = 'none'; }, error: function () { tl.key = false; } });
+        tl.dec.configure({ codec: 'vp8' });
+      }
+      if (type === 3) return;
+      var key = new Uint8Array(buf, 9, 1)[0] === 1;
+      if (!tl.key && !key) return;
+      tl.key = true;
+      if (tl.dec.state !== 'configured') { try { tl.dec.configure({ codec: 'vp8' }); } catch (e) { return; } }
+      try { tl.dec.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp: performance.now() * 1000, data: new Uint8Array(buf, 10) })); } catch (e) { tl.key = false; }
+    }
+  }
+  function speaker(id) {
+    if (speakers[id]) return speakers[id];
+    var sp = { next: 0, talk: 0, dec: null };
+    if (typeof AudioDecoder !== 'undefined') {
+      try {
+        sp.dec = new AudioDecoder({
+          output: function (ad) {
+            var n = ad.numberOfFrames, f = new Float32Array(n);
+            try { ad.copyTo(f, { planeIndex: 0, format: 'f32-planar' }); } catch (e) { try { ad.copyTo(f, { planeIndex: 0 }); } catch (x) { } }
+            var r = ad.sampleRate; ad.close(); playPcm(id, f, r);
+          }, error: function () { delete speakers[id]; }
+        });
+        sp.dec.configure({ codec: 'opus', sampleRate: 48000, numberOfChannels: 1 });
+      } catch (e) { sp.dec = null; }
+    }
+    speakers[id] = sp;
+    return sp;
+  }
+  function playPcm(id, f, rate) {
+    var ctx = media.ctx, sp = speakers[id] || speaker(id);
+    if (!ctx || !f.length) return;
+    var b = ctx.createBuffer(1, f.length, rate);
+    b.getChannelData(0).set(f);
+    var s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination);
+    var now = ctx.currentTime;
+    if (sp.next < now + 0.02 || sp.next > now + 0.3) sp.next = now + 0.06; // small cushion; never drift far behind
+    s.start(sp.next); sp.next += b.duration;
+    var tl = tiles[id]; if (tl) { tl.box.classList.add('speaking'); clearTimeout(tl.st); tl.st = setTimeout(function () { tl.box.classList.remove('speaking'); }, 300); }
+  }
+
+  function tile(id, label) {
+    if (tiles[id]) return tiles[id];
+    var box = document.createElement('div'); box.className = 'tile';
+    var ini = document.createElement('div'); ini.className = 'ini'; ini.textContent = (label || '?').trim().charAt(0).toUpperCase();
+    var nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = label;
+    box.appendChild(ini); box.appendChild(nm);
+    if (id === 'me') $('tiles').insertBefore(box, $('tiles').firstChild); else $('tiles').appendChild(box);
+    return (tiles[id] = { box: box, ini: ini, nm: nm });
+  }
+  function dropTile(id) {
+    var t = tiles[id]; if (!t) return;
+    try { t.dec && t.dec.close(); } catch (e) { }
+    t.box.remove(); delete tiles[id];
+  }
+
+  function micUi() {
+    var m = media.mic && media.micOn, c = media.cam;
+    $('tMic').textContent = m ? '🎤 Mic on' : '🎤 Mic off'; $('tMic').classList.toggle('off', !m);
+    $('tCam').textContent = c ? '📷 Camera on' : '📷 Camera off'; $('tCam').classList.toggle('off', !c);
+    $('tVoices').textContent = media.voices ? '🔊 Voices on' : '🔇 Voices off'; $('tVoices').classList.toggle('off', !media.voices);
+    $('micBtn').hidden = !direct; $('camBtn').hidden = !direct;
+    $('micBtn').textContent = m ? '🎤' : '🎤✕'; $('micBtn').classList.toggle('off', !m);
+    $('camBtn').textContent = c ? '📷' : '📷✕'; $('camBtn').classList.toggle('off', !c);
+    $('mVoices').hidden = !direct; $('mTalk').hidden = !direct;
+    $('mVoices').textContent = 'Friends\' voices on this phone: ' + (media.voices ? 'On' : 'Off');
+  }
+  function toggleVoices() {
+    media.voices = !media.voices; localStorage.setItem('arcade.voices', media.voices ? 'on' : 'off');
+    ensureAudio(); micUi();
+  }
+  $('tMic').onclick = $('micBtn').onclick = function () { ensureAudio(); setMic(!(media.mic && media.micOn)); };
+  $('tCam').onclick = $('camBtn').onclick = function () { setCam(!media.cam); };
+  $('tVoices').onclick = $('mVoices').onclick = toggleVoices;
+
+  // =====================================================================================================
+  // Views
+  // =====================================================================================================
+  function setSlot(n) {
+    slot = n;
+    $('slotLabel').textContent = n > 0 ? 'P' + n : '–';
+    $('who').textContent = (direct ? D.name : name()) + ' · ' + (info.game || '');
+    $('waiting').classList.toggle('on', direct && D.mode === 'play' && n <= 0);
+  }
+  function openPad() {
+    build(info.slug || ''); show('pad'); micUi();
+    try { document.documentElement.requestFullscreen().then(function () { return screen.orientation && screen.orientation.lock('landscape'); }).catch(function () { }); } catch (e) { }
+  }
+  function openTalk() {
+    $('talkGame').textContent = info.game || 'Game';
+    show('talk'); micUi();
+    exitFull();
+  }
+  function exitFull() { try { if (document.fullscreenElement) document.exitFullscreen().catch(function () { }); } catch (e) { } }
+
+  $('play').onclick = function () { if (direct) startDirect('play'); else playLan(); };
+  $('talkBtn').onclick = function () { startDirect('talk'); };
+  $('tPlay').onclick = function () { D.mode = 'play'; wants(); openStream(); openPad(); setSlot(0); };
+  $('mTalk').onclick = function () { $('menu').classList.remove('on'); releaseAll(); D.mode = 'talk'; closeStream(); wants(); openTalk(); };
+
+  function leave() {
+    releaseAll();
+    if (direct) closeDirect();
+    if (out) out.close();
+    out = null;
+    exitFull();
+    show('join');
+  }
   $('leave').onclick = leave;
-  setInterval(function () { send('ping'); }, 10000);
+  $('tLeave').onclick = leave;
 
   // ---- chat ----
   function addMsg(from, text) {
-    var d = document.createElement('div'); d.innerHTML = '<b>' + esc(from) + '</b> ' + esc(text); $('msgs').appendChild(d);
-    $('msgs').scrollTop = 1e9;
-    if (!$('chatbox').classList.contains('on')) { unread++; $('unread').textContent = unread; }
+    [['msgs'], ['talkMsgs']].forEach(function (x) {
+      var d = document.createElement('div'); d.innerHTML = '<b>' + esc(from) + '</b> ' + esc(text); $(x[0]).appendChild(d); $(x[0]).scrollTop = 1e9;
+    });
+    if (!$('chatbox').classList.contains('on') && $('pad').classList.contains('on')) { unread++; $('unread').textContent = unread; }
   }
+  function sys(text) {
+    [['msgs'], ['talkMsgs']].forEach(function (x) { var d = document.createElement('div'); d.innerHTML = '<i>' + esc(text) + '</i>'; $(x[0]).appendChild(d); $(x[0]).scrollTop = 1e9; });
+  }
+  function sendChat(input) { var t = input.value.trim(); if (!t || !out) return; out.chat(t); input.value = ''; }
   $('chatBtn').onclick = function () { $('chatbox').classList.toggle('on'); unread = 0; $('unread').textContent = ''; };
-  $('chatForm').onsubmit = function (e) { e.preventDefault(); var t = $('chatIn').value.trim(); if (!t) return; send('chat,' + t); addMsg('You', t); $('chatIn').value = ''; };
+  $('chatForm').onsubmit = function (e) { e.preventDefault(); sendChat($('chatIn')); };
+  $('talkForm').onsubmit = function (e) { e.preventDefault(); sendChat($('talkIn')); };
 
-  // ---- controller pads: assets/pads/<Family>.html (the face) + <Family>.json (touch map), chosen by console ----
+  function rumble(ms) { try { navigator.vibrate(Math.min(400, ms)); } catch (e) { } }
+
+  // =====================================================================================================
+  // Controller pads: pad_<Family>.html (the face) + pad_<Family>.json (touch map), chosen by console.
   // Touch rules: every control's touch area is larger than its drawing; a thumb that slides from one button onto
   // another moves the press there; sticks centre where the thumb lands; the D-pad takes diagonals and sliding;
   // a short vibration on every press. Gamepad indices: 0 south, 1 east, 2 west, 3 north, 4/5 LB/RB, 6/7 LT/RT,
   // 8 select, 9 start, 10/11 stick clicks, 12-15 d-pad, 16 home, 17 extra; axes 0/1 left, 2/3 right.
+  // =====================================================================================================
   var padIndex = null, pad = null, scale = 1, offX = 0, offY = 0, pointers = {}, held = {}, digi = {}, mouseMask = 0, mouseRest = [0, 0];
   var prefs = { look: localStorage.getItem('arcade.padLook') || 'console', vib: localStorage.getItem('arcade.vibrate') !== 'off' };
   var buttons = {}, axes = [0, 0, 0, 0];
 
-  function getJSON(u) { return fetch(base + u).then(function (r) { if (!r.ok) throw 0; return r.json(); }); }
+  function asset(n) { return base + n + (ver ? '?v=' + ver : ''); }
+  function getJSON(u) { return fetch(asset(u)).then(function (r) { if (!r.ok) throw 0; return r.json(); }); }
   function buzz(ms) { if (prefs.vib) try { navigator.vibrate(ms); } catch (e) { } }
-  function btn(i, v) { if (buttons[i] === v) return; buttons[i] = v; send('b,' + i + ',' + v); }
-  function axis(i, v) { v = Math.round(v * 100) / 100; if (axes[i] === v) return; axes[i] = v; send('a,' + i + ',' + v); }
+  function btn(i, v) { if (buttons[i] === v) return; buttons[i] = v; if (out) out.button(i, v); }
+  function axis(i, v) { v = Math.round(v * 100) / 100; if (axes[i] === v) return; axes[i] = v; if (out) out.axis(i, v); }
 
   function build(slug) {
-    var idx = padIndex ? Promise.resolve(padIndex) : getJSON('pads/index.json').catch(function () { return {}; }).then(function (j) { return (padIndex = j); });
+    var idx = padIndex ? Promise.resolve(padIndex) : getJSON('pad_index.json').catch(function () { return {}; }).then(function (j) { return (padIndex = j); });
     idx.then(function (map) {
       var fam = prefs.look === 'default' ? 'Default' : (map[slug] || 'Default');
-      return Promise.all([fetch(base + 'pads/' + fam + '.html').then(function (r) { if (!r.ok) throw 0; return r.text(); }), getJSON('pads/' + fam + '.json'), fam, map[slug] || 'Default']);
+      return Promise.all([fetch(asset('pad_' + fam + '.html')).then(function (r) { if (!r.ok) throw 0; return r.text(); }), getJSON('pad_' + fam + '.json'), fam, map[slug] || 'Default']);
     }).then(function (r) {
       releaseAll();
       var st = $('stage'); st.innerHTML = r[0];
@@ -264,7 +833,7 @@
   // ---- what a control sends ----
   function act(idx, v) {
     if (typeof idx === 'number') return btn(idx, v);
-    if (idx.indexOf('key:') === 0) return send('k,' + idx.slice(4) + ',' + v);
+    if (idx.indexOf('key:') === 0) return out && out.key(idx.slice(4), v);
     if (idx.indexOf('mouse:') === 0) return mouseBtn(+idx.slice(6), v);
     if (idx[0] === 'a') {                       // a stick direction as a button: 'a3-', 'a2+'
       var ax = +idx[1], sg = idx[2] === '-' ? 'n' : 'p';
@@ -326,12 +895,12 @@
     var ix = Math.trunc(mouseRest[0]), iy = Math.trunc(mouseRest[1]);
     if (!ix && !iy) return;
     mouseRest[0] -= ix; mouseRest[1] -= iy;
-    send('m,' + ix + ',' + iy);
+    if (out) out.mouse(ix, iy);
   }
   function mouseBtn(n, v) {
     var bit = n === 1 ? 1 : n === 2 ? 2 : 4;
     mouseMask = v ? (mouseMask | bit) : (mouseMask & ~bit);
-    send('mb,' + mouseMask);
+    if (out) out.mouseMask(mouseMask);
   }
 
   // ---- pointers ----
@@ -383,11 +952,12 @@
   padEl.addEventListener('pointercancel', onUp);
   document.addEventListener('visibilitychange', function () { if (document.hidden) releaseAll(); });
 
-  // ---- gear menu: console look or the default pad, vibration ----
+  // ---- gear menu: console look or the default pad, vibration, voices ----
   function menuText() {
     var cn = pad && pad.native !== 'Default' ? pad.native : null;
     $('mLook').textContent = prefs.look === 'default' || !cn ? 'Controller: Default pad' + (cn ? ' (tap for ' + cn + ')' : '') : 'Controller: ' + (pad ? pad.name : '') + ' (tap for Default pad)';
     $('mVib').textContent = 'Vibration: ' + (prefs.vib ? 'On' : 'Off');
+    micUi();
   }
   $('gear').onclick = function () { menuText(); $('menu').classList.toggle('on'); };
   $('mLook').onclick = function () {
@@ -396,6 +966,7 @@
   };
   $('mVib').onclick = function () { prefs.vib = !prefs.vib; localStorage.setItem('arcade.vibrate', prefs.vib ? 'on' : 'off'); menuText(); buzz(20); };
   $('mClose').onclick = function () { $('menu').classList.remove('on'); };
+  micUi();
 })();
 </script>
 </body>

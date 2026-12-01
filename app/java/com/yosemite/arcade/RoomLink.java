@@ -27,6 +27,8 @@ final class RoomLink implements SelkiesSocket.Listener {
         default java.util.Set<Integer> localSlots() { return new java.util.HashSet<>(); }
         /** Host only: true when this TV hosts the game (it may hand guests a player slot). */
         default boolean isHost() { return false; }
+        /** Host only: the 1-based player slots guests hold now (any thread). */
+        default void guestSlots(java.util.Set<Integer> slots) { }
     }
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -40,6 +42,12 @@ final class RoomLink implements SelkiesSocket.Listener {
     private final Map<String, String> online = new HashMap<>(); // publicId -> name, people seen online
     private final Map<String, String> roles = new HashMap<>();  // publicId -> "player" / "watching"
     private final java.util.Set<String> seated = new java.util.HashSet<>(); // guests we already gave a slot
+    // What Arcade TV's phone page asked for (publicId -> 1 talk only, 2 a controller), sent as a 1-2 px
+    // "screen size" (client_resolution) since the room has no message for it. Other guests (the stream
+    // server's own page) get a slot after a short wait, as before.
+    private final Map<String, Integer> wants = new HashMap<>();
+    private final Map<String, Long> firstSeen = new HashMap<>();
+    private JSONArray lastViewers;
 
     /** People in the room besides this TV: "name · player" / "name · watching". */
     synchronized java.util.List<String> people() {
@@ -105,6 +113,14 @@ final class RoomLink implements SelkiesSocket.Listener {
         try { m = new JSONObject(text); } catch (Exception e) { return; }
         String type = m.optString("type");
         if ("state_update".equals(type)) people(m.optJSONArray("viewers"));
+        else if ("resolution_update".equals(type) && m.optInt("height") == 1 && m.optInt("width") <= 2) {
+            String id = m.optString("public_id");
+            if (id.isEmpty()) return;
+            synchronized (this) {
+                wants.put(id, m.optInt("width"));
+                if (events.isHost() && lastViewers != null) seatGuests(lastViewers);
+            }
+        }
         else if ("chat_message".equals(type)) {
             String from = m.optString("username", m.optString("sender", "Someone"));
             String msg = m.optString("message", m.optString("text", ""));
@@ -121,26 +137,60 @@ final class RoomLink implements SelkiesSocket.Listener {
      */
     private void seatGuests(JSONArray viewers) {
         java.util.Set<Integer> taken = new java.util.HashSet<>(events.localSlots());
+        java.util.Set<Integer> guests = new java.util.HashSet<>();
+        long now = android.os.SystemClock.uptimeMillis();
         for (int i = 0; i < viewers.length(); i++) {
             JSONObject v = viewers.optJSONObject(i);
-            if (v != null && !"controller".equals(v.optString("permission")) && !v.isNull("slot")) taken.add(v.optInt("slot"));
+            if (v == null || "controller".equals(v.optString("permission")) || v.isNull("slot")) continue;
+            int s = v.optInt("slot");
+            String id = v.optString("publicId");
+            Integer w = wants.get(id);
+            if (w != null && w == 1 && !"".equals(id)) { // moved to talking: give the controller back
+                send(new JSONObject(), id, -1);
+                seated.remove(id);
+                continue;
+            }
+            taken.add(s);
+            if (v.optBoolean("online")) guests.add(s);
         }
+        boolean later = false;
         for (int i = 0; i < viewers.length(); i++) {
             JSONObject v = viewers.optJSONObject(i);
             if (v == null || !v.optBoolean("online") || !"participant".equals(v.optString("permission")) || !v.isNull("slot")) continue;
             String id = v.optString("publicId");
-            if (id.isEmpty() || seated.contains(id)) continue;
+            if (id.isEmpty()) continue;
+            if (!firstSeen.containsKey(id)) firstSeen.put(id, now);
+            Integer w = wants.get(id);
+            if (w != null && w == 1) continue; // talk only
+            if (w == null) {
+                // the stream server's own page says nothing; ours says what it wants right after joining
+                long seen = firstSeen.get(id);
+                if (now - seen < 1500) { later = true; continue; }
+                if (seated.contains(id)) continue; // that page's guest was given a slot once; the host's choice since
+            }
             int slot = 0;
             for (int s = 1; s <= PadBridge.SLOTS && slot == 0; s++) if (!taken.contains(s)) slot = s;
             if (slot == 0) continue;
             taken.add(slot);
+            guests.add(slot);
             seated.add(id);
-            try {
-                socket.sendText(new JSONObject().put("action", "assign_slot").put("viewer_public_id", id).put("slot", slot).toString());
-                String line = v.optString("username", "A guest") + " is player " + slot;
-                main.post(() -> events.onPeople(line));
-            } catch (Exception ignored) { }
+            send(v, id, slot);
         }
+        events.guestSlots(guests);
+        if (later) main.postDelayed(() -> { synchronized (RoomLink.this) { if (lastViewers != null) seatGuests(lastViewers); } }, 1600);
+    }
+
+    private void send(JSONObject v, String id, int slot) {
+        try {
+            socket.sendText(new JSONObject().put("action", "assign_slot").put("viewer_public_id", id)
+                    .put("slot", slot > 0 ? (Object) slot : JSONObject.NULL).toString());
+            if (slot <= 0) return;
+            // a guest who was already here (moved from talking to playing) or a late seat: say so
+            Long seen = firstSeen.get(id);
+            if (seen != null && android.os.SystemClock.uptimeMillis() - seen < 4000) return; // the join notice says it
+            String line = v.optString("username", "A guest") + " is player " + slot;
+            main.post(() -> events.onPeople(line));
+        } catch (Exception ignored) { }
     }
 
     private synchronized void people(JSONArray viewers) {
@@ -154,12 +204,21 @@ final class RoomLink implements SelkiesSocket.Listener {
             String perm = v.optString("permission");
             if ("controller".equals(perm)) { myId = id; continue; } // that's this TV
             now.put(id, v.optString("username", "Someone"));
-            what.put(id, "readonly".equals(perm) ? "is watching" : "joined as a player");
+            Integer w = wants.get(id);
+            what.put(id, "readonly".equals(perm) ? "watching" : w != null && w == 1 ? "talking"
+                    : !v.isNull("slot") ? "player " + v.optInt("slot") : "joined");
         }
         for (Map.Entry<String, String> e : now.entrySet()) {
             if (!online.containsKey(e.getKey())) {
-                String line = e.getValue() + " " + what.get(e.getKey());
-                main.post(() -> events.onPeople(line));
+                // a moment later: Arcade TV's phone page sends its name (and talk / play) right after joining
+                final String id = e.getKey();
+                main.postDelayed(() -> {
+                    String name, role;
+                    synchronized (RoomLink.this) { name = online.get(id); role = roles.get(id); }
+                    if (name == null) return;
+                    events.onPeople(name + ("watching".equals(role) ? " is watching" : "talking".equals(role) ? " joined to talk"
+                            : role != null && role.startsWith("player") ? " joined as " + role : " joined"));
+                }, 1800);
             }
         }
         for (Map.Entry<String, String> e : online.entrySet()) {
@@ -168,10 +227,11 @@ final class RoomLink implements SelkiesSocket.Listener {
                 main.post(() -> events.onPeople(line));
             }
         }
+        lastViewers = viewers;
         if (events.isHost()) seatGuests(viewers);
         online.clear();
         online.putAll(now);
         roles.clear();
-        for (Map.Entry<String, String> e : what.entrySet()) roles.put(e.getKey(), e.getValue().contains("watch") ? "watching" : "player (from elsewhere)");
+        roles.putAll(what);
     }
 }
