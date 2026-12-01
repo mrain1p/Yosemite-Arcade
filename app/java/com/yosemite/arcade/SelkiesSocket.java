@@ -45,6 +45,8 @@ final class SelkiesSocket {
     private volatile boolean closed;
     private Thread reader, writer;
     volatile long bytesIn;
+    /** Give up when nothing at all arrives for this long (0 = wait forever). A live stream is never silent. */
+    volatile int silenceTimeoutMs;
 
     SelkiesSocket(Listener listener) { this.listener = listener; }
 
@@ -62,6 +64,7 @@ final class SelkiesSocket {
                 s.setTcpNoDelay(true);
                 s.setReceiveBufferSize(1 << 20);
                 s.connect(new InetSocketAddress(connectHost, port), 5000);
+                s.setSoTimeout(10_000); // the TLS and websocket handshakes can't hang forever
                 if (tlsHost != null) {
                     SSLSocket ssl = (SSLSocket) ((SSLSocketFactory) SSLSocketFactory.getDefault())
                             .createSocket(s, tlsHost, port, true);
@@ -77,11 +80,17 @@ final class SelkiesSocket {
                 InputStream in = new BufferedInputStream(s.getInputStream(), 1 << 16);
                 OutputStream out = new BufferedOutputStream(s.getOutputStream(), 1 << 14);
                 String protocol = handshake(in, out, hostHeader, path, protocols, origin);
+                s.setSoTimeout(silenceTimeoutMs);
+                if (closed) return;
                 startWriter(out);
                 listener.onOpen(protocol);
                 readLoop(new DataInputStream(in));
+            } catch (java.net.SocketTimeoutException e) {
+                why = "the server went silent";
             } catch (Exception e) {
                 why = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            } catch (OutOfMemoryError e) {
+                why = "a message too big to hold";
             } finally {
                 closeQuietly();
                 if (!closed) { closed = true; listener.onClosed(why); }
@@ -180,6 +189,7 @@ final class SelkiesSocket {
             }
             if (op != 0) { msgOp = op; msgLen = 0; }
             int need = msgLen + (int) len;
+            if (need < 0 || need > (24 << 20)) throw new IOException("message too big"); // whole message, all its pieces
             if (need > buf.length) {
                 byte[] nb = new byte[Math.max(need, buf.length * 2)];
                 System.arraycopy(buf, 0, nb, 0, msgLen);

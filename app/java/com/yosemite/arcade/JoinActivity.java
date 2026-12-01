@@ -98,7 +98,7 @@ public class JoinActivity extends TvActivity {
         int sp = s.indexOf(' ');
         if (sp > 0) s = s.substring(0, sp);
         Uri u = Uri.parse(s);
-        String invite = u.getQueryParameter("invite");
+        String invite = u.isHierarchical() ? u.getQueryParameter("invite") : null; // "https:host?..." has no query to read
         if (u.getScheme() == null || !u.getScheme().startsWith("http") || u.getHost() == null || invite == null || invite.isEmpty()) {
             final String msg = "That doesn't look like an invite link (it has ?invite= in it).";
             main.post(() -> status.setText(msg));
@@ -145,9 +145,13 @@ public class JoinActivity extends TvActivity {
 
         private void loop() {
             while (running) {
-                try (Socket s = server.accept()) {
-                    s.setSoTimeout(10000);
-                    handle(s);
+                try {
+                    final Socket s = server.accept();
+                    // a thread each: phone browsers open spare connections that say nothing for a while,
+                    // and one at a time made the real request wait behind them
+                    new Thread(() -> {
+                        try (Socket c = s) { c.setSoTimeout(10000); handle(c); } catch (Exception ignored) { }
+                    }, "arcade-join-page").start();
                 } catch (Exception closed) {
                     if (!running) break;
                 }

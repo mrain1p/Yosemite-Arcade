@@ -54,7 +54,7 @@ final class RoomMedia {
     private volatile Map<String, Person> people = new HashMap<>(); // media id -> person
     private final Map<String, Voice> voices = new HashMap<>();     // guarded by itself
     private final Map<String, Tile> tiles = new HashMap<>();       // guarded by itself
-    private boolean stopped;
+    private volatile boolean stopped;
 
     RoomMedia(Context ctx, FrameLayout root, float k, int mode) {
         this.ctx = ctx;
@@ -111,10 +111,18 @@ final class RoomMedia {
             if ((mode & VOICES) == 0 || who.local) return;
             Voice v;
             synchronized (voices) {
+                if (stopped) return; // a frame racing stop() must not open a decoder nobody closes
                 v = voices.get(id);
-                if (v == null) voices.put(id, v = new Voice());
+                if (v == null) {
+                    if (voices.size() >= 6) return; // six people talking at once is plenty for one TV
+                    voices.put(id, v = new Voice());
+                }
             }
-            if (type == 2) v.opus(b, 10, len - 10); else v.pcm(b, 9, len - 9, 16000);
+            try {
+                if (type == 2) v.opus(b, 10, len - 10); else v.pcm(b, 9, len - 9, 16000);
+            } catch (Exception e) {
+                v.release(); // a sound output that won't open: skip this bit, the room link stays up
+            }
             Tile t; synchronized (tiles) { t = tiles.get(id); }
             if (t != null) t.spoke = SystemClock.uptimeMillis();
         } else if (type == 1) {

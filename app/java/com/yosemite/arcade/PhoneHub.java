@@ -173,7 +173,7 @@ final class PhoneHub {
             out.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                     + "Sec-WebSocket-Accept: " + accept + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
             out.flush();
-            s.setSoTimeout(0);
+            s.setSoTimeout(25_000); // the phone page pings every 10 s: silence this long means it's gone
             s.setTcpNoDelay(true);
             Client c = new Client(s, out);
             clients.add(c);

@@ -161,10 +161,12 @@ final class VideoPipe {
         int ref = ((d[10] & 0xFF) << 8) | (d[11] & 0xFF);
         if (codecId != 1) { listener.needKeyframe("not H.264"); return; }
         synchronized (this) {
-            if (surface == null) return;
+            if (surface == null || !running) return; // a frame still on its way after stop() must not reopen the decoder
             if (key) {
                 keyframes++;
-                if (codec == null || w != width || h != height) {
+                // the output side died (decoder error): start the decoder over with this keyframe
+                boolean outDead = codec != null && outThread != null && !outThread.isAlive();
+                if (codec == null || outDead || w != width || h != height) {
                     releaseCodec();
                     if (!openCodec(w, h)) return;
                 }

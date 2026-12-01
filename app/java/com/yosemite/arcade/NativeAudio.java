@@ -24,7 +24,7 @@ final class NativeAudio {
     /** Queues interleaved 16-bit samples; returns the frames accepted. */
     static native int write(long h, short[] pcm, int frames);
 
-    /** See arcadeaudio.c for the 11 fields. */
+    /** See arcadeaudio.c for the 12 fields. */
     static native void stats(long h, long[] out);
 
     static native void setLevels(long h, int targetFrames, int highFrames);

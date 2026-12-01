@@ -170,7 +170,7 @@ final class Romm {
             int n;
             while ((n = is.read(buf)) > 0) {
                 out.write(buf, 0, n);
-                if (out.size() > 2_000_000) break;
+                if (out.size() > 24_000_000) throw new java.io.IOException("answer too big"); // never half a JSON
             }
             return out.toString("UTF-8");
         }
