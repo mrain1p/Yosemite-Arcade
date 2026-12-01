@@ -86,13 +86,19 @@ final class PhoneHub {
         return "http://" + ip + ":" + server.getLocalPort() + "/" + secret + "/";
     }
 
-    void stop() {
+    /** Safe to call more than once (the stream screen tears down on quit and again when it's destroyed). */
+    synchronized void stop() {
+        if (!running) return;
         running = false;
         final List<Client> all = new java.util.ArrayList<>(clients);
         clients.clear();
         for (Client c : all) c.send("bye");
-        sender.execute(() -> { for (Client c : all) c.close(); });
-        sender.shutdown();
+        try {
+            sender.execute(() -> { for (Client c : all) c.close(); });
+            sender.shutdown();
+        } catch (Exception alreadyStopped) {
+            for (Client c : all) c.close();
+        }
         try { if (server != null) server.close(); } catch (Exception ignored) { }
     }
 

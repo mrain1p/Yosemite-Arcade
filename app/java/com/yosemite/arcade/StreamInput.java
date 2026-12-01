@@ -87,6 +87,13 @@ final class StreamInput implements PadBridge.Direct {
         return true;
     }
 
+    /** Let go of everything the remote holds (menu opened, app paused): its key-ups go elsewhere then. */
+    void releaseRemote() {
+        for (int i = 0; i < remote.length; i++) {
+            if (remote[i] != 0f) { remote[i] = 0f; send("js,b,0," + i + ",0"); }
+        }
+    }
+
     private volatile boolean guestP1;
 
     /** A guest in the stream server's room (a phone on Arcade TV's https page) holds player 1: the remote steps aside. */
