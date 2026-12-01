@@ -26,6 +26,7 @@ final class RoomLink implements SelkiesSocket.Listener {
     }
 
     private final Handler main = new Handler(Looper.getMainLooper());
+    private final java.util.LinkedList<String> sent = new java.util.LinkedList<>();
     private final String origin, directHost, token;
     private final Events events;
     private SelkiesSocket socket;
@@ -33,6 +34,14 @@ final class RoomLink implements SelkiesSocket.Listener {
     private int retries;
     private String myId;
     private final Map<String, String> online = new HashMap<>(); // publicId -> name, people seen online
+    private final Map<String, String> roles = new HashMap<>();  // publicId -> "player" / "watching"
+
+    /** People in the room besides this TV: "name · player" / "name · watching". */
+    synchronized java.util.List<String> people() {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (Map.Entry<String, String> e : online.entrySet()) out.add(e.getValue() + " · " + roles.get(e.getKey()));
+        return out;
+    }
 
     RoomLink(String streamOrigin, String directHost, String userToken, Events events) {
         this.origin = streamOrigin;
@@ -63,6 +72,10 @@ final class RoomLink implements SelkiesSocket.Listener {
     void chat(String text) {
         if (socket == null || text == null || text.trim().isEmpty()) return;
         try {
+            synchronized (sent) {
+                sent.addLast(text.trim());
+                while (sent.size() > 8) sent.removeFirst();
+            }
             socket.sendText(new JSONObject().put("action", "send_chat_message").put("message", text.trim()).toString());
         } catch (Exception ignored) { }
     }
@@ -90,11 +103,13 @@ final class RoomLink implements SelkiesSocket.Listener {
         else if ("chat_message".equals(type)) {
             String from = m.optString("username", m.optString("sender", "Someone"));
             String msg = m.optString("message", m.optString("text", ""));
+            // the room sends our own messages back (phone chat goes out under the TV's name): already shown
+            synchronized (sent) { if (sent.remove(msg)) return; }
             if (!msg.isEmpty()) main.post(() -> events.onChat(from, msg));
         }
     }
 
-    private void people(JSONArray viewers) {
+    private synchronized void people(JSONArray viewers) {
         if (viewers == null) return;
         Map<String, String> now = new HashMap<>();
         Map<String, String> what = new HashMap<>();
@@ -121,5 +136,7 @@ final class RoomLink implements SelkiesSocket.Listener {
         }
         online.clear();
         online.putAll(now);
+        roles.clear();
+        for (Map.Entry<String, String> e : what.entrySet()) roles.put(e.getKey(), e.getValue().contains("watch") ? "watching" : "player (from elsewhere)");
     }
 }
