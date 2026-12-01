@@ -118,6 +118,13 @@ final class Library {
 
     private static Set<String> streamed;
     private static String streamedBase;
+    private static final java.util.Map<String, String> emulators = new java.util.HashMap<>();
+
+    /** The emulator that streams this console ("Dolphin", "RA Mupen64Plus-Next"), or "". */
+    static synchronized String emulator(String slug) {
+        String e = emulators.get(slug);
+        return e == null ? "" : e;
+    }
 
     /** Console slugs the server streams (its stream containers). Not on the main thread. */
     static synchronized Set<String> streamed(String base) {
@@ -127,7 +134,10 @@ final class Library {
         JSONArray cont = sc == null || !sc.optBoolean("enabled") ? null : sc.optJSONArray("containers");
         if (cont != null) for (int i = 0; i < cont.length(); i++) {
             JSONObject o = cont.optJSONObject(i);
-            if (o != null && !o.optString("platform").isEmpty()) out.add(o.optString("platform"));
+            if (o != null && !o.optString("platform").isEmpty()) {
+                out.add(o.optString("platform"));
+                if (!o.optString("label").isEmpty()) emulators.put(o.optString("platform"), o.optString("label"));
+            }
         }
         if (sc != null) { streamed = out; streamedBase = base; }
         return out;
@@ -135,6 +145,17 @@ final class Library {
 
     static boolean playsOnTv(String slug) {
         return HomeData.EJS.contains(slug);
+    }
+
+    /** RomM's in-browser player works on this TV for this console (N64's core is too big for a 32-bit TV). */
+    static boolean worksOnThisTv(String slug) {
+        if (!playsOnTv(slug)) return false;
+        boolean wasm32 = android.os.Build.SUPPORTED_64_BIT_ABIS.length == 0;
+        return !(wasm32 && "n64".equals(slug));
+    }
+
+    static synchronized boolean isStreamed(String slug) {
+        return streamed != null && streamed.contains(slug);
     }
 
     // ---- a game --------------------------------------------------------------------------------
@@ -171,9 +192,9 @@ final class Library {
         return out;
     }
 
-    /** RomM's game page (for now: our own game page is the next milestone). */
+    /** Arcade TV's own game page. */
     static void openPage(Activity a, int romId) {
-        openRoute(a, "/rom/" + romId);
+        a.startActivity(new Intent(a, GameActivity.class).putExtra(GameActivity.EXTRA_ROM, romId));
     }
 
     /** A RomM page in the app's RomM view. */
@@ -187,28 +208,43 @@ final class Library {
      * asks where to start); others open RomM's in-browser player.
      */
     static void play(Activity a, Store store, Game g) {
+        if (isStreamed(g.platform)) playStream(a, store, g.id, 0);
+        else if (worksOnThisTv(g.platform)) playOnTv(a, g.id);
+        else openPage(a, g.id);
+    }
+
+    /** Arcade TV's own stream player (its resume picker asks where to start, unless stateId is given). */
+    static void playStream(Activity a, Store store, int romId, int stateId) {
         Store.Server s = store.active();
         String b;
         synchronized (Library.class) { b = base; }
-        if (s == null || b == null) { openPage(a, g.id); return; }
-        boolean isStreamed;
-        synchronized (Library.class) { isStreamed = streamed != null && streamed.contains(g.platform); }
-        if (isStreamed && store.nativeStreams()) {
-            String away = s.remote == null ? null : Romm.origin(s.remote);
-            String home = s.local == null ? null : Romm.origin(s.local);
-            String streamOrigin = away != null && away.startsWith("https://") ? away : b;
-            String direct = null;
-            if (home != null && home.equals(b) && streamOrigin.startsWith("https://") && !streamOrigin.equals(home)) {
-                direct = Uri.parse(home).getHost();
-            }
-            DebugLog.add(a, DebugLog.EVENT, "Library: play " + g.name + " (stream" + (direct != null ? ", home route" : "") + ")");
-            a.startActivity(StreamActivity.intent(a, g.id, b, streamOrigin, direct));
-        } else if (isStreamed) {
-            openRoute(a, "/rom/" + g.id + "/stream");
-        } else {
-            DebugLog.add(a, DebugLog.EVENT, "Library: play " + g.name + " (in the browser)");
-            openRoute(a, "/rom/" + g.id + "/ejs");
+        if (s == null || b == null) { openRoute(a, "/rom/" + romId); return; }
+        if (!store.nativeStreams()) { openRoute(a, "/rom/" + romId + "/stream"); return; }
+        String away = s.remote == null ? null : Romm.origin(s.remote);
+        String home = s.local == null ? null : Romm.origin(s.local);
+        String streamOrigin = away != null && away.startsWith("https://") ? away : b;
+        String direct = null;
+        if (home != null && home.equals(b) && streamOrigin.startsWith("https://") && !streamOrigin.equals(home)) {
+            direct = Uri.parse(home).getHost();
         }
+        DebugLog.add(a, DebugLog.EVENT, "Library: stream game " + romId + (stateId > 0 ? " from state " + stateId : "")
+                + (direct != null ? " (home route)" : ""));
+        Intent i = StreamActivity.intent(a, romId, b, streamOrigin, direct);
+        if (stateId > 0) i.putExtra(StreamActivity.EXTRA_STATE, stateId);
+        a.startActivity(i);
+    }
+
+    /** RomM's in-browser player on this TV. */
+    static void playOnTv(Activity a, int romId) {
+        DebugLog.add(a, DebugLog.EVENT, "Library: play game " + romId + " on this TV");
+        openRoute(a, "/rom/" + romId + "/ejs");
+    }
+
+    /** A change to RomM (PUT / POST / DELETE with its sign-in and CSRF check). Not on the main thread. */
+    static StreamSession.Reply send(Store.Server s, String method, String path, String json) {
+        String b = base(s);
+        if (b == null) return null;
+        return new StreamSession(b, 0).call(method, path, json);
     }
 
     // ---- pictures ------------------------------------------------------------------------------
