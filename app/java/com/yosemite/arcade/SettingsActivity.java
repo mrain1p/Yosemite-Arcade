@@ -237,8 +237,8 @@ public class SettingsActivity extends TvActivity {
         if (show("streaming")) {
             col.addView(Ui.heading(this, "Streaming"));
             col.addView(Ui.toggle(this, "Arcade TV's own stream player", store.nativeStreams(), store::setNativeStreams));
-            col.addView(Ui.note(this, "Plays streams natively: less delay, sound in sync, smoother picture. Off: RomM's web "
-                    + "player. If the native player can't start a game, RomM's player takes over by itself."));
+            col.addView(Ui.note(this, "Plays streams natively: less delay, sound in sync, smoother picture. Off: games open in RomM's "
+                    + "web player on RomM's own page."));
             col.addView(Ui.button(this, "Play together  \u00b7  who can see and join your games", v -> startActivity(new Intent(this, TogetherActivity.class))));
             col.addView(Ui.note(this, "Who on your server is playing, joining their games, and what others may see and join of yours."));
             col.addView(Ui.toggle(this, "Stream stats on screen", store.stats(), store::setStats));
