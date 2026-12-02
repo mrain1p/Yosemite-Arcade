@@ -435,6 +435,8 @@ public class SearchActivity extends TvActivity {
                 return true;
             }
             if (k == KeyEvent.KEYCODE_DEL) { backspace(); return true; }
+            // Search is the last stop of the library's LB / RB bar: either one goes back to the tabs
+            if (k == KeyEvent.KEYCODE_BUTTON_L1 || k == KeyEvent.KEYCODE_BUTTON_R1) { finish(); return true; }
             if (k == KeyEvent.KEYCODE_BUTTON_X) {
                 // on a result: its quick menu; anywhere else X deletes a letter
                 if (getCurrentFocus() == grid && grid.getSelectedItemPosition() >= 0) QuickActions.show(this, store, results.get(grid.getSelectedItemPosition()), null);

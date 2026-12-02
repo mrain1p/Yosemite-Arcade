@@ -35,8 +35,8 @@ public class ControllerTestActivity extends Activity implements PadBridge.Listen
         pads = new PadBridge(this, new Store(this).slots());
         LinearLayout col = Ui.page(this);
         col.addView(Ui.title(this, "Controller test"));
-        col.addView(Ui.text(this, "Press buttons and move the sticks. Leave with Back on the remote, "
-                + "or hold Select + LB + RB.", 16, Ui.MUTED));
+        col.addView(Ui.text(this, "Press buttons and move the sticks. To leave: hold B for a second "
+                + "(or Back on the remote).", 16, Ui.MUTED));
         who = Ui.text(this, "No controller input yet. Press any button.", 16, Ui.TEXT);
         who.setPadding(0, Ui.dp(this, 16), 0, Ui.dp(this, 10));
         col.addView(who);
@@ -61,8 +61,22 @@ public class ControllerTestActivity extends Activity implements PadBridge.Listen
         render("{\"pads\":[]}");
     }
 
+    // Here a short press of B is a button being tested, not "back": holding it for a second leaves.
+    private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable leave = this::finish;
+
+    @Override
+    protected void onDestroy() {
+        main.removeCallbacks(leave);
+        super.onDestroy();
+    }
+
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
+        if (e.getKeyCode() == KeyEvent.KEYCODE_BUTTON_B && PadBridge.isFromController(e.getDevice(), e.getSource())) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) main.postDelayed(leave, 1000);
+            else if (e.getAction() == KeyEvent.ACTION_UP) main.removeCallbacks(leave);
+        }
         if (PadBridge.isFromController(e.getDevice(), e.getSource()) && pads.onKey(e)) return true;
         return super.dispatchKeyEvent(e);
     }

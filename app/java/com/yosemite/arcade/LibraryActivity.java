@@ -698,7 +698,10 @@ public class LibraryActivity extends TvActivity {
         int k = e.getKeyCode();
         if (k == KeyEvent.KEYCODE_BUTTON_L1 || k == KeyEvent.KEYCODE_BUTTON_R1) {
             if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
-                showTab((tab + (k == KeyEvent.KEYCODE_BUTTON_R1 ? 1 : TABS.length - 1)) % TABS.length);
+                // Home, Consoles, Collections, Search: RB past Collections (or LB before Home) opens Search
+                int next = tab + (k == KeyEvent.KEYCODE_BUTTON_R1 ? 1 : -1);
+                if (next < 0 || next >= TABS.length) startActivity(new Intent(this, SearchActivity.class));
+                else showTab(next);
             }
             return true;
         }
