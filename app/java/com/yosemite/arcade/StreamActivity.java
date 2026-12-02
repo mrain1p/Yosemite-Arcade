@@ -45,7 +45,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     static final String EXTRA_ROM = "rom", EXTRA_API = "api", EXTRA_STREAM = "streamOrigin",
             EXTRA_DIRECT = "directHost", EXTRA_NAME = "name",
             EXTRA_STATE = "state", // a save state picked on the game page: start from it, no picker
-            EXTRA_INVITE = "invite"; // a friend's player link (JoinActivity): join their game as a guest
+            EXTRA_INVITE = "invite", // a friend's player link (JoinActivity): join their game as a guest
+            // a game someone on this server opened to others (the library's "Playing now" row): join it, no picker
+            EXTRA_JOIN_PLATFORM = "joinPlatform", EXTRA_JOIN_CONTAINER = "joinContainer", EXTRA_JOIN_HOST = "joinHost";
 
     final Handler main = new Handler(Looper.getMainLooper());
     private HandlerThread workThread;
@@ -285,6 +287,17 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         coverArt = HomeData.image(this, apiOrigin, str(rom, "path_cover_large"), 400, 600);
         main.post(() -> launch.setCover(coverArt));
 
+        String joinPlatform = getIntent().getStringExtra(EXTRA_JOIN_PLATFORM);
+        if (joinPlatform != null && !joinPlatform.isEmpty()) { // picked in the library's "Playing now" row
+            StreamScreens.Choice c = new StreamScreens.Choice();
+            String who = getIntent().getStringExtra(EXTRA_JOIN_HOST);
+            c.title = "Join " + (who == null || who.isEmpty() ? "the running game" : who + "'s game");
+            c.joinPlatform = joinPlatform;
+            c.joinContainer = getIntent().getStringExtra(EXTRA_JOIN_CONTAINER);
+            main.post(() -> launch.setSub("Joining " + c.title.replaceFirst("^Join ", "")));
+            joinGame(c);
+            return;
+        }
         // where to start: save states RomM offers for streams, in-game saves when the system can boot from one
         java.util.Set<Integer> pickable = new java.util.HashSet<>();
         for (int id : session.resumableStates()) pickable.add(id);
