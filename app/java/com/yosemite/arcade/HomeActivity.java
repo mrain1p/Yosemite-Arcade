@@ -42,6 +42,10 @@ public class HomeActivity extends TvActivity {
         }
         // For testing over adb, in debug mode only: `am start -n com.yosemite.arcade/.HomeActivity --ei rom 123`
         // opens that game's page (the other screens can't be started from outside the app).
+        // test hook (debug mode only): --es playing "Name|Game|romId|platform|container" shows that entry in the
+        // library's "Playing now on your server" row, as if another user had opened a game to others
+        String playing = getIntent().getStringExtra("playing");
+        if (playing != null && new Store(this).debug()) LibraryActivity.debugPlaying = playing;
         int rom = getIntent().getIntExtra("rom", 0);
         if (rom > 0 && new Store(this).debug()) Library.openPage(this, rom);
         finish();

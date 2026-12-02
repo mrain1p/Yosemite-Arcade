@@ -76,9 +76,21 @@ public class LibraryActivity extends TvActivity {
         String key() { return host + '|' + romId + '|' + platform + '|' + container; }
     }
 
+    static volatile String debugPlaying; // test hook, set by HomeActivity in debug mode only
+
     /** RomM's list of joinable games (never our own). Blocking. */
     private static List<Playing> playingNow(String base) {
         List<Playing> out = new ArrayList<>();
+        String fake = debugPlaying;
+        if (fake != null) {
+            String[] f = fake.split("[|]");
+            if (f.length >= 5) {
+                Playing p = new Playing();
+                p.host = f[0]; p.game = f[1]; p.platform = f[3]; p.container = f[4];
+                try { p.romId = Integer.parseInt(f[2]); } catch (Exception ignored) { }
+                if (p.romId > 0) out.add(p);
+            }
+        }
         JSONObject j = Library.json(base + "/api/streaming/sessions/joinable");
         JSONArray a = j == null ? null : j.optJSONArray("sessions");
         for (int i = 0; a != null && i < a.length(); i++) {
