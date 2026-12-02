@@ -46,8 +46,18 @@ final class HomeData {
         String q = null;
         int qi = path.indexOf('?');
         if (qi >= 0) { q = path.substring(qi + 1); path = path.substring(0, qi); }
-        ImageCache.Hit hit = ImageCache.shared(c).get(base + path + (q == null ? "" : "?" + q), path, q);
-        return hit == null ? null : decode(hit, w, h);
+        String url = base + path + (q == null ? "" : "?" + q);
+        ImageCache.Hit hit = ImageCache.shared(c).get(url, path, q);
+        Bitmap bm = hit == null ? null : decode(hit, w, h);
+        if (hit != null && bm == null) {
+            // a stored copy that isn't a picture (cut short by a power loss, say) would stay blank for good,
+            // since versioned pictures are never asked for again: throw it away and fetch it once more
+            ImageCache.shared(c).forget(path, q);
+            hit = ImageCache.shared(c).get(url, path, q);
+            bm = hit == null ? null : decode(hit, w, h);
+            android.util.Log.w("ArcadeTV", "picture: stored copy unreadable, fetched again (" + (bm != null ? "ok" : "still unreadable") + ") " + path);
+        }
+        return bm;
     }
 
     private static Bitmap decode(ImageCache.Hit hit, int w, int h) {
