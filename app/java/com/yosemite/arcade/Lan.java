@@ -14,7 +14,7 @@ import java.net.NetworkInterface;
 import java.util.Collections;
 
 /**
- * The TV's own IPv4 address on the home network: what a phone on the same
+ * The TV on the home network. Its own IPv4 address: what a phone on the same
  * Wi-Fi can reach (phone sign-in) and the subnet to sweep (discovery).
  *
  * Asks Android which network it is actually using (Wi-Fi or Ethernet) rather
@@ -69,5 +69,58 @@ final class Lan {
             }
         } catch (Exception ignored) { }
         return fallback;
+    }
+
+    // ---- the app's little one-page web servers (phone controllers, phone sign-in, join a friend) ----
+
+    /** A random path secret, as hex: only someone who scanned the TV's code knows the address. */
+    static String secret(int bytes) {
+        byte[] b = new byte[bytes];
+        new java.security.SecureRandom().nextBytes(b);
+        StringBuilder sb = new StringBuilder();
+        for (byte x : b) sb.append(String.format("%02x", x));
+        return sb.toString();
+    }
+
+    /** The request line and headers, up to the empty line. Null when they're longer than max bytes. */
+    static String readHead(java.io.InputStream in, int max) throws java.io.IOException {
+        StringBuilder sb = new StringBuilder();
+        int c, last4 = 0;
+        while ((c = in.read()) >= 0) {
+            sb.append((char) c);
+            last4 = last4 << 8 | c;
+            if (last4 == 0x0D0A0D0A) break;
+            if (sb.length() > max) return null;
+        }
+        return sb.toString();
+    }
+
+    /** A header's value ("" when absent). */
+    static String header(String head, String name) {
+        for (String line : head.split("\r\n")) {
+            int c = line.indexOf(':');
+            if (c > 0 && line.substring(0, c).trim().equalsIgnoreCase(name)) return line.substring(c + 1).trim();
+        }
+        return "";
+    }
+
+    /** Content-Length, or -1. */
+    static int contentLength(String head) {
+        try { return Integer.parseInt(header(head, "Content-Length")); } catch (Exception e) { return -1; }
+    }
+
+    /** One complete answer; the connection closes after it. Never cached, never framed, no referrer. */
+    static void respond(java.io.OutputStream out, int code, String type, byte[] body) throws java.io.IOException {
+        String status = code == 200 ? "OK" : code == 404 ? "Not Found" : code == 405 ? "Method Not Allowed"
+                : code == 400 ? "Bad Request" : "Unavailable";
+        out.write(("HTTP/1.1 " + code + " " + status + "\r\nContent-Type: " + type + "\r\nContent-Length: " + body.length
+                + "\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nX-Frame-Options: DENY\r\nConnection: close\r\n\r\n")
+                .getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        out.write(body);
+        out.flush();
+    }
+
+    static void respond(java.io.OutputStream out, int code, String type, String body) throws java.io.IOException {
+        respond(out, code, type, body.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 }

@@ -20,7 +20,6 @@ import java.io.OutputStream;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
-import java.security.SecureRandom;
 
 /**
  * Join a friend's game (milestone 8): the friend streams on their own RomM server and sends an invite link
@@ -125,11 +124,7 @@ public class JoinActivity extends TvActivity {
         String start() {
             String ip = Lan.address(JoinActivity.this);
             if (ip == null) return null;
-            byte[] b = new byte[12];
-            new SecureRandom().nextBytes(b);
-            StringBuilder sb = new StringBuilder();
-            for (byte x : b) sb.append(String.format("%02x", x));
-            secret = sb.toString();
+            secret = Lan.secret(12);
             try { server = new ServerSocket(0); } catch (Exception e) { return null; }
             running = true;
             Thread t = new Thread(this::loop, "arcade-join-inbox");
@@ -166,24 +161,14 @@ public class JoinActivity extends TvActivity {
         private void handle(Socket s) throws Exception {
             InputStream in = new BufferedInputStream(s.getInputStream());
             OutputStream out = s.getOutputStream();
-            StringBuilder head = new StringBuilder();
-            int c, last4 = 0;
-            while ((c = in.read()) >= 0) {
-                head.append((char) c);
-                last4 = (last4 << 8 | c);
-                if (last4 == 0x0D0A0D0A || head.length() > 8192) break;
-            }
+            String head = Lan.readHead(in, 8192);
+            if (head == null) { reply(out, 404, "text/plain", "Not found"); return; }
+            int c;
             String first = head.toString().split("\r\n", 2)[0];
             String[] parts = first.split(" ");
             if (parts.length < 2 || !parts[1].startsWith("/" + secret + "/")) { reply(out, 404, "text/plain", "Not found"); return; }
             if (parts[0].equals("POST")) {
-                int len = 0;
-                for (String line : head.toString().split("\r\n")) {
-                    if (line.toLowerCase(java.util.Locale.ROOT).startsWith("content-length:")) {
-                        try { len = Integer.parseInt(line.substring(15).trim()); } catch (Exception ignored) { }
-                    }
-                }
-                len = Math.min(len, 4096);
+                int len = Math.min(Math.max(0, Lan.contentLength(head)), 4096);
                 ByteArrayOutputStream body = new ByteArrayOutputStream();
                 while (body.size() < len && (c = in.read()) >= 0) body.write(c);
                 String form = body.toString("UTF-8"), link = "";
@@ -208,11 +193,7 @@ public class JoinActivity extends TvActivity {
         }
 
         private void reply(OutputStream out, int code, String type, String body) throws Exception {
-            byte[] b = body.getBytes(StandardCharsets.UTF_8);
-            out.write(("HTTP/1.1 " + code + (code == 200 ? " OK" : " Not Found") + "\r\nContent-Type: " + type + "\r\nContent-Length: " + b.length
-                    + "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
-            out.write(b);
-            out.flush();
+            Lan.respond(out, code, type, body);
         }
     }
 }

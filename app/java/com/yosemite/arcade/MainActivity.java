@@ -342,11 +342,10 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         new Thread(() -> {
             String pick = forced;
             Romm.Probe p = null;
-            if (pick == null && s.local != null) {
-                p = Romm.probe(s.local, 1500); // quick: are we at home?
-                // a TV just woken up may not have its Wi-Fi back yet: ask once more before going away
-                if (!p.isRomm) p = Romm.probe(s.local, 3000);
-                if (p.isRomm) pick = s.local;
+            if (pick == null) { // home or away: decided in one place, shared with the library
+                Library.Pick k = Library.choose(s);
+                pick = k.address;
+                p = k.probe;
             }
             if (pick == null) pick = s.remote != null ? s.remote : s.local;
             if (p == null || !pick.equals(p.base)) p = Romm.probe(pick, 6000);
