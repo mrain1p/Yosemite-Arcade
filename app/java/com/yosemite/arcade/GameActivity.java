@@ -990,6 +990,57 @@ public class GameActivity extends TvActivity {
             }
             return true;
         }
+        int k = e.getKeyCode();
+        if ((k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_DPAD_UP) && scroll != null) {
+            View f = getCurrentFocus();
+            if (f != null && isInside(f, scroll)) {
+                if (e.getAction() != KeyEvent.ACTION_DOWN) return true;
+                if (stepRow(scroll, f, k == KeyEvent.KEYCODE_DPAD_DOWN)) return true;
+                return true; // nothing further that way: stay (Android's own search would jump sideways)
+            }
+        }
         return super.dispatchKeyEvent(e);
+    }
+
+    private static boolean isInside(View v, View group) {
+        for (android.view.ViewParent p = v.getParent(); p != null; p = p.getParent()) if (p == group) return true;
+        return false;
+    }
+
+    /**
+     * Up / Down by rows as they look on screen: the nearest row that way, and in it the item closest sideways.
+     * Android's own search prefers whatever lies straight below, however far away: Down from Play skipped
+     * "You and this game", the trailer and the save states and landed in "More like this".
+     */
+    static boolean stepRow(android.view.ViewGroup content, View from, boolean down) {
+        android.graphics.Rect a = new android.graphics.Rect(), r = new android.graphics.Rect();
+        from.getDrawingRect(a);
+        content.offsetDescendantRectToMyCoords(from, a);
+        java.util.ArrayList<View> all = content.getFocusables(View.FOCUS_DOWN);
+        java.util.ArrayList<View> near = new java.util.ArrayList<>();
+        java.util.ArrayList<android.graphics.Rect> rects = new java.util.ArrayList<>();
+        int min = Integer.MAX_VALUE;
+        for (View v : all) {
+            if (v == from || !v.isShown() || v instanceof android.widget.ScrollView || v instanceof android.widget.HorizontalScrollView) continue;
+            v.getDrawingRect(r);
+            try { content.offsetDescendantRectToMyCoords(v, r); } catch (IllegalArgumentException gone) { continue; }
+            if (down ? r.centerY() <= a.bottom : r.centerY() >= a.top) continue; // the same row, or the other way
+            int dy = Math.max(0, down ? r.top - a.bottom : a.top - r.bottom);
+            near.add(v);
+            rects.add(new android.graphics.Rect(r));
+            if (dy < min) min = dy;
+        }
+        int tol = Math.max(8, content.getWidth() / 40); // tops in one row differ a little (a cover next to chips)
+        View best = null;
+        long bestDx = Long.MAX_VALUE;
+        for (int i = 0; i < near.size(); i++) {
+            android.graphics.Rect q = rects.get(i);
+            int dy = Math.max(0, down ? q.top - a.bottom : a.top - q.bottom);
+            if (dy > min + tol) continue;
+            long gap = q.left > a.right ? q.left - a.right : a.left > q.right ? a.left - q.right : 0;
+            long dx = gap * 10000L + Math.abs(q.centerX() - a.centerX());
+            if (dx < bestDx) { bestDx = dx; best = near.get(i); }
+        }
+        return best != null && best.requestFocus();
     }
 }

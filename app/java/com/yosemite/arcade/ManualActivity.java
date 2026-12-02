@@ -88,7 +88,7 @@ public class ManualActivity extends TvActivity {
         if (out.isFile() && out.length() > 0) return out;
         HttpURLConnection c = null;
         try {
-            c = (HttpURLConnection) new URL(url).openConnection();
+            c = (HttpURLConnection) new URL(url.replace(" ", "%20")).openConnection();
             c.setConnectTimeout(8000);
             c.setReadTimeout(30000);
             Auth.apply(c, url);

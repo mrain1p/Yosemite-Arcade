@@ -92,6 +92,14 @@ final class ImageCache {
         return new Hit(f.mime, new java.io.ByteArrayInputStream(f.bytes), immutable);
     }
 
+    /** Drops the stored copy of one picture (it turned out not to be readable). */
+    void forget(String path, String query) {
+        String key = sha1(path + (query == null ? "" : "?" + query));
+        new File(dir, key).delete();
+        new File(dir, key + ".type").delete();
+        used.set(-1);
+    }
+
     long usedBytes() {
         long u = used.get();
         if (u >= 0) return u;
@@ -115,13 +123,15 @@ final class ImageCache {
     private Fetched fetch(String url) {
         HttpURLConnection c = null;
         try {
-            c = (HttpURLConnection) new URL(url).openConnection();
+            // RomM's cover addresses carry a date with a space (?ts=2026-09-21 23:11:12): some devices send it
+            // as it is and RomM answers 400. Always send it encoded.
+            c = (HttpURLConnection) new URL(url.replace(" ", "%20")).openConnection();
             c.setConnectTimeout(8000);
             c.setReadTimeout(15000);
             String ck = cookies == null ? null : cookies.forUrl(url);
             if (ck != null && !ck.isEmpty()) c.setRequestProperty("Cookie", ck);
             Auth.apply(c, url); // a TV signed in only with a code has no cookies: its token opens the pictures
-            if (c.getResponseCode() != 200) return null;
+            if (c.getResponseCode() != 200) { android.util.Log.w("ArcadeTV", "picture: " + c.getResponseCode() + " for " + url); return null; }
             String type = c.getContentType();
             if (type == null || !type.toLowerCase(Locale.US).startsWith("image/")) return null;
             long len = c.getContentLengthLong();
@@ -140,6 +150,7 @@ final class ImageCache {
             f.bytes = out.toByteArray();
             return f;
         } catch (Exception e) {
+            android.util.Log.w("ArcadeTV", "picture: " + e + " for " + url);
             return null;
         } finally {
             if (c != null) c.disconnect();
