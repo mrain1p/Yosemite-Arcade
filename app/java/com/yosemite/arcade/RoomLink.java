@@ -53,6 +53,8 @@ final class RoomLink implements SelkiesSocket.Listener {
     // server's own page) get a slot after a short wait, as before.
     private final Map<String, Integer> wants = new HashMap<>();
     private final Map<String, Long> firstSeen = new HashMap<>();
+    private final Map<String, Long> offlineSince = new HashMap<>(); // seated guests whose phone dropped
+    private static final long OFFLINE_GRACE_MS = 20_000;
     // Arcade TV's phone page opened from this TV's own QR says so (client_resolution height 2): those people sit
     // by the TV, so the TV doesn't play their voices (their phone mics would echo the TV's sound back)
     private final java.util.Set<String> local = new java.util.HashSet<>();
@@ -159,6 +161,7 @@ final class RoomLink implements SelkiesSocket.Listener {
         java.util.Set<Integer> taken = new java.util.HashSet<>(events.localSlots());
         java.util.Set<Integer> guests = new java.util.HashSet<>();
         long now = android.os.SystemClock.uptimeMillis();
+        boolean recheck = false;
         for (int i = 0; i < viewers.length(); i++) {
             JSONObject v = viewers.optJSONObject(i);
             if (v == null || "controller".equals(v.optString("permission")) || v.isNull("slot")) continue;
@@ -170,9 +173,22 @@ final class RoomLink implements SelkiesSocket.Listener {
                 seated.remove(id);
                 continue;
             }
+            if (!v.optBoolean("online") && !id.isEmpty()) {
+                // a phone that dropped keeps its place for a moment (Wi-Fi blink, screen lock), then the slot is
+                // free again: otherwise a few reconnects, each a new seat, would use up all four players
+                Long since = offlineSince.get(id);
+                if (since == null) { offlineSince.put(id, now); recheck = true; }
+                else if (now - since >= OFFLINE_GRACE_MS) {
+                    send(new JSONObject(), id, -1);
+                    seated.remove(id);
+                    offlineSince.remove(id);
+                    continue;
+                } else recheck = true;
+            } else offlineSince.remove(id);
             taken.add(s);
             if (v.optBoolean("online")) guests.add(s);
         }
+        if (recheck) main.postDelayed(() -> { synchronized (RoomLink.this) { if (lastViewers != null && !stopped) seatGuests(lastViewers); } }, OFFLINE_GRACE_MS + 500);
         boolean later = false;
         for (int i = 0; i < viewers.length(); i++) {
             JSONObject v = viewers.optJSONObject(i);
@@ -258,6 +274,9 @@ final class RoomLink implements SelkiesSocket.Listener {
             if (!now.containsKey(e.getKey())) {
                 String line = e.getValue() + " left";
                 main.post(() -> events.onPeople(line));
+                // gone: what they asked for goes too (a returning guest starts fresh and is seated again)
+                wants.remove(e.getKey()); firstSeen.remove(e.getKey()); local.remove(e.getKey());
+                if (!offlineSince.containsKey(e.getKey())) seated.remove(e.getKey());
             }
         }
         lastViewers = viewers;

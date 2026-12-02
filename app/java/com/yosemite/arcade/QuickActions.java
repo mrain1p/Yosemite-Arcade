@@ -20,13 +20,38 @@ final class QuickActions {
     private QuickActions() { }
 
     /** changed (may be null): run on the main thread after a favorite or collection change, to refresh a list. */
+    // Your collections as RomM last gave them: the menu opens at once from these, and they're asked for again
+    // behind it (and after every change), so "Add to" / "Remove from" is right the next time too.
+    private static volatile JSONArray known;
+    private static volatile String knownFor;
+    private static boolean opening;
+
     static void show(final Activity a, final Store store, final Library.Game g, final Runnable changed) {
-        if (g == null || a.isFinishing()) return;
+        if (g == null || a.isFinishing() || opening) return;
         final Store.Server s = store.active();
-        // what the game is in right now decides the wording ("Add to" / "Remove from"), so ask first: it's quick
+        final String key = s == null ? "" : s.id;
+        final JSONArray have = key.equals(knownFor) ? known : null;
+        if (have != null) open(a, store, s, g, changed, have);
+        else opening = true; // the first time: one quick question to RomM, then the menu
         Library.WORK.execute(() -> {
             final String b = s == null ? null : Library.base(s);
             final JSONArray cols = b == null ? null : Library.array(b + "/api/collections");
+            if (cols != null) { known = cols; knownFor = key; }
+            if (have == null) a.runOnUiThread(() -> { opening = false; if (a.hasWindowFocus()) open(a, store, s, g, changed, cols); });
+        });
+    }
+
+    private static void refresh(final Store.Server s) {
+        Library.WORK.execute(() -> {
+            final String b = s == null ? null : Library.base(s);
+            final JSONArray cols = b == null ? null : Library.array(b + "/api/collections");
+            if (cols != null) { known = cols; knownFor = s.id; }
+        });
+    }
+
+    private static void open(final Activity a, final Store store, final Store.Server s, final Library.Game g, final Runnable changed,
+                             final JSONArray cols) {
+        {
             int favId = -1;
             boolean fav = g.favorite;
             final List<JSONObject> mine = new ArrayList<>();
@@ -38,7 +63,7 @@ final class QuickActions {
             }
             final int fFav = favId;
             final boolean isFav = fav;
-            a.runOnUiThread(() -> {
+            {
                 if (a.isFinishing()) return;
                 final List<String> labels = new ArrayList<>();
                 final List<Runnable> runs = new ArrayList<>();
@@ -56,8 +81,8 @@ final class QuickActions {
                 Ui.dialog(a, g.name)
                         .setItems(labels.toArray(new String[0]), (d, w) -> runs.get(w).run())
                         .show();
-            });
-        });
+            }
+        }
     }
 
     private static void pickCollections(final Activity a, final Store.Server s, final Library.Game g, final List<JSONObject> mine,
@@ -88,6 +113,7 @@ final class QuickActions {
             a.runOnUiThread(() -> {
                 boolean ok = r != null && r.ok();
                 Toast.makeText(a.getApplicationContext(), ok ? done : "RomM didn't save that. Try again.", Toast.LENGTH_SHORT).show();
+                if (ok) refresh(s);
                 if (ok && then != null && !a.isFinishing()) then.run();
             });
         });
