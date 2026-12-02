@@ -239,14 +239,8 @@ public class SettingsActivity extends TvActivity {
             col.addView(Ui.toggle(this, "Arcade TV's own stream player", store.nativeStreams(), store::setNativeStreams));
             col.addView(Ui.note(this, "Plays streams natively: less delay, sound in sync, smoother picture. Off: RomM's web "
                     + "player. If the native player can't start a game, RomM's player takes over by itself."));
-            col.addView(Ui.toggle(this, "Show games played on this TV to others", store.shareActivity(), store::setShareActivity));
-            col.addView(Ui.note(this, "For games that run on this TV itself. Off: nobody on your server sees them. On: they show "
-                    + "as \"now playing\" while you play. Streamed games are always shown to the people on your server: RomM "
-                    + "announces those itself, and has no setting to hide them."));
-            col.addView(Ui.toggle(this, "People on your server can join your games", store.playWithOthers(), store::setPlayWithOthers));
-            col.addView(Ui.note(this, "On: a game you start shows up on their Arcade TV (\"Playing now on your server\") and they can "
-                    + "join as another player. Off: your games are yours alone. You can also switch it on the start screen "
-                    + "of a game, or open a running game to others from its menu."));
+            col.addView(Ui.button(this, "Play together  \u00b7  who can see and join your games", v -> startActivity(new Intent(this, TogetherActivity.class))));
+            col.addView(Ui.note(this, "Who on your server is playing, joining their games, and what others may see and join of yours."));
             col.addView(Ui.toggle(this, "Stream stats on screen", store.stats(), store::setStats));
             col.addView(Ui.note(this, "Frame rate, delay, data rate and dropped frames in the corner during a game."));
             col.addView(Ui.button(this, "Test connection", v -> startActivity(new Intent(this, ConnectionTestActivity.class))));

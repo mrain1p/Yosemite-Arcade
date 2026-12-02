@@ -429,6 +429,9 @@ final class LibraryUi {
     /** Set before topBar(): "Update 0.16.0" shows a chip that opens Settings > Updates (null: none). */
     String updateLabel;
     Runnable updateClick;
+    /** Set before topBar(): how many other people are playing on the server right now (shown on the chip). */
+    int togetherCount;
+    TextView togetherChip;
 
     /** Logo, server, the tabs (LB / RB), Search, clock. Returns the bar; tabs land in into[]. */
     View topBar(String server, boolean connected, String[] names, TextView[] into, TabPick pick, Runnable search, Runnable settings) {
@@ -511,6 +514,13 @@ final class LibraryUi {
             ul.rightMargin = px(10);
             right.addView(up, ul);
         }
+        // everything about playing with other people: who's playing now, joining, what others see of yours
+        togetherChip = chip(Icons.GAMEPAD, togetherLabel(togetherCount),
+                () -> a.startActivity(new android.content.Intent(a, TogetherActivity.class)));
+        if (togetherCount > 0) togetherChip.setTextColor(GREEN);
+        LinearLayout.LayoutParams tgl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(52));
+        tgl.rightMargin = px(10);
+        right.addView(togetherChip, tgl);
         TextView gear = chip(Icons.SETTINGS, "Settings", settings);
         LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(52));
         right.addView(gear, gl);
@@ -525,6 +535,18 @@ final class LibraryUi {
         right.addView(clock, cl);
         bar.addView(right, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(64), Gravity.END | Gravity.CENTER_VERTICAL));
         return bar;
+    }
+
+    static String togetherLabel(int playing) {
+        return "Play together" + (playing > 0 ? "  \u00b7  " + playing + " playing" : "");
+    }
+
+    /** The count on the top bar's Play together chip, when the list changed while the bar is up. */
+    void setTogether(int playing) {
+        togetherCount = playing;
+        if (togetherChip == null) return;
+        togetherChip.setText(togetherLabel(playing));
+        togetherChip.setTextColor(playing > 0 ? GREEN : SOFT);
     }
 
     void styleTab(TextView t, boolean on) {
