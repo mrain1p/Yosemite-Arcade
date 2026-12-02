@@ -79,6 +79,18 @@ public class GameActivity extends TvActivity {
 
     // ---- data ---------------------------------------------------------------------------------------
 
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        int id = intent.getIntExtra(EXTRA_ROM, 0);
+        if (id > 0 && id != romId) { // e.g. back from an in-browser game that was started from another game's page
+            romId = id;
+            rom = null;
+            load(true);
+        }
+    }
+
     private void load(final boolean first) {
         final Store.Server s = store.active();
         Library.WORK.execute(() -> {

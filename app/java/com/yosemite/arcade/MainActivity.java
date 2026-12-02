@@ -1526,9 +1526,9 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     }
 
     private void confirmLeaveRomm() {
-        Ui.dialog(this, "Go to the Arcade TV home screen?")
-                .setMessage("RomM stays open and signed in; Play takes you straight back.")
-                .setPositiveButton("Arcade TV home", (d, w) -> goHome())
+        Ui.dialog(this, "Back to your library?")
+                .setMessage("The RomM website stays open and signed in.")
+                .setPositiveButton("Your library", (d, w) -> goHome())
                 .setNegativeButton("Stay in RomM", null)
                 .show();
     }

@@ -403,7 +403,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             return;
         }
         if (r.code == 401 || r.code == 403) {
-            main.post(() -> fail("Signed out of RomM", "Sign in to RomM again (open RomM from the Arcade TV home screen), then try again.", false));
+            main.post(() -> fail("Signed out of RomM", "Sign in again (Settings › Server & sign-in), then try again.", false));
             return;
         }
         if (!r.ok()) {

@@ -542,6 +542,7 @@ public class LibraryActivity extends TvActivity {
 
     // ---- data -----------------------------------------------------------------------------------
 
+    private volatile String why = ""; // why the last load gave nothing (for the event log)
     private long loadedAt;
     private boolean firstData;
 
@@ -551,9 +552,30 @@ public class LibraryActivity extends TvActivity {
         if (data == null) render(false);
         final Store.Server s = store.active();
         Updates.autoCheck(this, () -> { if (!isFinishing()) { int t = Math.max(0, tab); build(); tab = -1; showTab(t); } }); // once a day
+        // A load that takes over 10 s: note where every worker is waiting (it showed "Loading" for ever once)
+        body.postDelayed(() -> {
+            if (!loading || isFinishing()) return;
+            StringBuilder sb = new StringBuilder("Library: still loading after 10 s.");
+            for (java.util.Map.Entry<Thread, StackTraceElement[]> e : Thread.getAllStackTraces().entrySet()) {
+                String n = e.getKey().getName();
+                if (!n.startsWith("pool-") && !n.startsWith("arcade")) continue;
+                sb.append(" [").append(n).append(' ').append(e.getKey().getState());
+                StackTraceElement[] st = e.getValue();
+                for (int i = 0; i < st.length && i < 7; i++) sb.append(" < ").append(st[i].getClassName().replace("com.yosemite.arcade.", "")).append('.').append(st[i].getMethodName()).append(':').append(st[i].getLineNumber());
+                sb.append(']');
+            }
+            android.util.Log.w("ArcadeTV", sb.toString());
+            DebugLog.add(this, DebugLog.NETWORK, sb.toString());
+        }, 10_000);
         Library.WORK.execute(() -> {
+            long t0 = System.currentTimeMillis();
             Auth.shareBoth(s); // signed in on one of the server's addresses = signed in on both
-            Data d = fetch(s);
+            if (System.currentTimeMillis() - t0 > 3000) DebugLog.add(this, DebugLog.EVENT, "Library: sign-in cookies took " + (System.currentTimeMillis() - t0) + " ms");
+            Data got = null;
+            try { got = fetch(s); }
+            catch (Throwable t) { why = t.toString(); } // never leave "loading" set: the screen would wait for ever
+            final Data d = got;
+            if (d == null) DebugLog.add(this, DebugLog.NETWORK, "Library: couldn't load (" + why + ")");
             runOnUiThread(() -> {
                 loading = false;
                 if (isFinishing()) return;
@@ -579,8 +601,10 @@ public class LibraryActivity extends TvActivity {
     }
 
     private Data fetch(Store.Server s) {
+        why = "no answer from the server's addresses";
         String base = Library.base(s);
         if (base == null) return null;
+        why = "the consoles list didn't arrive from " + base;
         Data d = new Data();
         d.serverId = s.id;
         d.base = base;

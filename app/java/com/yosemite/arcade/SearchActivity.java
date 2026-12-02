@@ -100,12 +100,12 @@ public class SearchActivity extends TvActivity {
         left.addView(field, fl);
         showQuery();
 
-        // keyboard: a-z, 0-9 in rows of 7, then space / delete / clear / voice
+        // keyboard: a-z, 0-9 in six rows of six, then space / delete / clear / voice
         String keys = "abcdefghijklmnopqrstuvwxyz0123456789";
         LinearLayout row = null;
         View firstKey = null;
         for (int i = 0; i < keys.length(); i++) {
-            if (i % 7 == 0) {
+            if (i % 6 == 0) {
                 row = new LinearLayout(this);
                 LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(64));
                 rl.topMargin = ui.px(i == 0 ? 22 : 10);
@@ -114,11 +114,11 @@ public class SearchActivity extends TvActivity {
             final char c = keys.charAt(i);
             TextView k = key(String.valueOf(Character.toUpperCase(c)), () -> type(String.valueOf(c)));
             LinearLayout.LayoutParams kl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
-            if (i % 7 > 0) kl.leftMargin = ui.px(10);
+            if (i % 6 > 0) kl.leftMargin = ui.px(10);
             row.addView(k, kl);
             if (firstKey == null) firstKey = k;
         }
-        while (row != null && row.getChildCount() < 7) {
+        while (row != null && row.getChildCount() < 6) {
             LinearLayout.LayoutParams kl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
             kl.leftMargin = ui.px(10);
             row.addView(new View(this), kl);

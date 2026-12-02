@@ -279,9 +279,6 @@ final class AudioEngine {
     private void applyTarget(long h) { NativeAudio.setLevels(h, RATE * targetMs / 1000, highFor(targetMs)); }
 
     long underruns() { return out != 0 ? st[1] : 0; }
-    long droppedFrames() { return out != 0 ? st[2] : 0; }
     int queueMs() { return out != 0 ? (int) (st[0] * 1000 / RATE) : -1; }
-    int outputMs() { return out != 0 && st[3] >= 0 ? (int) (st[3] / 1000) : -1; }
-    long xruns() { return out != 0 ? st[8] : 0; }
     int targetMs() { return targetMs; }
 }

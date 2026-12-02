@@ -25,7 +25,6 @@ final class Auth {
         remote = s == null || s.remote == null ? null : Romm.origin(s.remote);
     }
 
-    static boolean hasToken() { return token != null && !token.isEmpty(); }
 
     private static final String[] ROMM_COOKIES = {"romm_session", "romm_csrftoken"};
     private static final int SIGN_IN_DAYS = 30;
