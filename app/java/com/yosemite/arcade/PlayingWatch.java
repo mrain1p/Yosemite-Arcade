@@ -33,6 +33,16 @@ final class PlayingWatch {
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final long EVERY_MS = 40_000;
+    private static final long TOGETHER_MS = 10_000; // the Play together screen is where you wait for someone
+    private static final long FRESH_MS = 15_000;
+
+    private static long every() { return front instanceof TogetherActivity ? TOGETHER_MS : EVERY_MS; }
+
+    /** Look now (a press on something about playing together): at most once every 3 s. */
+    static void now() {
+        if (front == null || System.currentTimeMillis() - askedAt < 3000) return;
+        ask();
+    }
     private static final Set<String> told = new HashSet<>(); // people + games already shown on a card: once each
     private static boolean first = true;                     // the first answer after the app starts
     private static Activity front;
@@ -48,7 +58,10 @@ final class PlayingWatch {
         listener = l;
         MAIN.removeCallbacks(tick);
         long since = System.currentTimeMillis() - askedAt;
-        MAIN.postDelayed(tick, since >= EVERY_MS ? 4000 : EVERY_MS - since);
+        // Coming to a screen is a reason to look: Play together at once, any other screen when the last answer is
+        // older than a quarter of a minute (back from a game, from Settings, ...).
+        boolean together = a instanceof TogetherActivity;
+        MAIN.postDelayed(tick, together ? (since >= 3000 ? 300 : 3000 - since) : since >= FRESH_MS ? 1000 : every() - since);
         // RomM's live feed: asks again the moment someone starts or stops playing, instead of at the next check
         MAIN.removeCallbacks(quiet);
         Store.Server s = new Store(a).active();
@@ -74,7 +87,7 @@ final class PlayingWatch {
         final Activity a = front;
         if (a == null || a.isFinishing()) return;
         MAIN.removeCallbacks(tick);
-        MAIN.postDelayed(tick, EVERY_MS);
+        MAIN.postDelayed(tick, every());
         final Store.Server s = new Store(a).active();
         final String base = s == null ? null : Library.known(s); // only an address that already answered: no probing here
         if (base == null) return;
@@ -289,6 +302,7 @@ final class PlayingWatch {
         Store.Server s = new Store(a).active();
         if (s == null || base == null) return;
         DebugLog.add(a, DebugLog.EVENT, "Join " + p.host + "'s game " + p.romId);
+        askedAt = 0; // whatever comes of it (joined, or the game was gone), the list is looked at again on the way back
         a.startActivity(Library.streamIntent(a, s, p.romId, base)
                 .putExtra(StreamActivity.EXTRA_JOIN_PLATFORM, p.platform)
                 .putExtra(StreamActivity.EXTRA_JOIN_CONTAINER, p.container)

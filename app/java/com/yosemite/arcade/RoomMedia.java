@@ -71,6 +71,7 @@ final class RoomMedia {
 
     void setMode(int m) {
         mode = m;
+        if ((m & VOICES) == 0) synchronized (voices) { for (Voice v : voices.values()) v.release(); voices.clear(); }
         if ((m & CAMERAS) == 0) main.post(() -> { synchronized (tiles) { for (String id : tiles.keySet().toArray(new String[0])) dropTile(id); } });
     }
 

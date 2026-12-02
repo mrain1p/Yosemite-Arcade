@@ -34,7 +34,38 @@ final class StreamParty {
     volatile java.util.Set<Integer> guestHeld = new java.util.HashSet<>();
     /** Arcade TV's phone page on the stream server's https address (mic and camera work there), or null. */
     volatile String phonePage;
-    static final String PHONE_PAGE_PATH = "/assets/romm/resources/arcade-tv/phone.html";
+    /** Where the server may hold the phone page: its own folder first, then RomM's resources folder (RomM before 5.5). */
+    static final String[] PHONE_PAGE_PATHS = { "/arcade-tv/phone.html", "/assets/romm/resources/arcade-tv/phone.html" };
+
+    /**
+     * Null when the phone page at this address can be used; else why not. It has to be our page (a web app answers
+     * any address with its own start page: the pad list next to it must be JSON) and it has to be allowed to run:
+     * RomM 5.5 serves its resources folder with scripts switched off ("sandbox"), where the page opens and does nothing.
+     */
+    static String phonePageAt(String url) {
+        java.net.HttpURLConnection c = null;
+        try {
+            c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            c.setRequestMethod("HEAD");
+            c.setConnectTimeout(5000);
+            c.setReadTimeout(5000);
+            if (c.getResponseCode() != 200) return "missing " + c.getResponseCode();
+            String csp = c.getHeaderField("Content-Security-Policy");
+            if (csp != null && (csp.contains("sandbox") || csp.contains("script-src 'none'") || csp.contains("default-src 'none'"))) return "locked";
+            c.disconnect();
+            c = (java.net.HttpURLConnection) new java.net.URL(url.replace("phone.html", "pad_index.json")).openConnection();
+            c.setRequestMethod("HEAD");
+            c.setConnectTimeout(5000);
+            c.setReadTimeout(5000);
+            String type = c.getContentType();
+            if (c.getResponseCode() != 200 || type == null || !type.contains("json")) return "missing pads";
+            return null;
+        } catch (Exception e) {
+            return "unreachable";
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
     final java.util.LinkedList<String> chatLines = new java.util.LinkedList<>();
 
     void rememberChat(String from, String text) {
@@ -115,25 +146,20 @@ final class StreamParty {
         if (phoneProbed) return;
         phoneProbed = true;
         if (a.streamOrigin == null || !a.streamOrigin.startsWith("https://")) return;
-        java.net.HttpURLConnection c = null;
-        try {
-            c = (java.net.HttpURLConnection) new java.net.URL(a.streamOrigin + PHONE_PAGE_PATH).openConnection();
-            c.setRequestMethod("HEAD");
-            c.setConnectTimeout(5000);
-            c.setReadTimeout(5000);
-            if (c.getResponseCode() != 200) {
-                DebugLog.add(a, DebugLog.EVENT, "Phone page: none on the stream server (" + c.getResponseCode() + "), phones use the TV's own page");
-                return;
-            }
-        } catch (Exception e) {
+        String path = null, why = "none on the stream server";
+        for (String p : PHONE_PAGE_PATHS) {
+            String r = phonePageAt(a.streamOrigin + p);
+            if (r == null) { path = p; break; }
+            if (r.startsWith("locked")) why = "the server doesn't let it run in RomM's resources folder (RomM 5.5 switches scripts off there)";
+        }
+        if (path == null) {
+            DebugLog.add(a, DebugLog.EVENT, "Phone page: " + why + ", phones use the TV's own page");
             return;
-        } finally {
-            if (c != null) c.disconnect();
         }
         String play = inviteParam(inviteLink("participant")), watch = inviteParam(inviteLink("readonly"));
         if (play == null) return;
         String slug = a.romJson == null ? "" : a.romJson.optString("platform_slug");
-        phonePage = a.streamOrigin + PHONE_PAGE_PATH + "?v=" + Uri.encode(BuildInfo.VERSION) + "#i=" + Uri.encode(play)
+        phonePage = a.streamOrigin + path + "?v=" + Uri.encode(BuildInfo.VERSION) + "#i=" + Uri.encode(play)
                 + (watch != null ? "&w=" + Uri.encode(watch) : "") + "&g=" + Uri.encode(slug)
                 + "&n=" + Uri.encode(a.gameName == null ? "" : a.gameName) + "&c=" + Uri.encode(a.platformName == null ? "" : a.platformName);
         DebugLog.add(a, DebugLog.EVENT, "Phone page: on the stream server (mic and camera work there)");
@@ -184,7 +210,8 @@ final class StreamParty {
         right.addView(StreamScreens.text(a, k, "WHO'S HERE", 15, StreamScreens.DIM, true));
         java.util.List<String> who = new java.util.ArrayList<>();
         for (int s = 0; s < PadBridge.SLOTS; s++) if (a.pads.present(s)) who.add("P" + (s + 1) + "  " + a.pads.name(s) + " · this TV");
-        if (!a.pads.present(0) && (a.input == null || !a.input.isExternal(0))) who.add(0, "P1  TV remote · this TV");
+        if (!a.pads.present(0) && (a.input == null || !a.input.isExternal(0)))
+            who.add(0, guestHeld.contains(1) ? "TV remote · this TV · watching (connect a controller to play)" : "P1  TV remote · this TV");
         java.util.Map<Integer, String> phones = hub == null ? new java.util.TreeMap<>() : hub.players();
         for (java.util.Map.Entry<Integer, String> e : phones.entrySet()) who.add("P" + (e.getKey() + 1) + "  " + e.getValue() + " · phone");
         if (room != null) for (String p : room.people()) who.add(p);
