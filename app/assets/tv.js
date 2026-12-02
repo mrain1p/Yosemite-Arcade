@@ -46,6 +46,17 @@
   window.__arcadeRemote = true;
   var cfg = window.__arcadeCfg || { width: 1600, perf: true, sounds: false };
 
+  // Privacy: RomM's page tells the server what is being played (its "now playing" for other users) over its live
+  // socket. Unless the user switched "Show what I'm playing to others" on, those notes are dropped here.
+  if (!cfg.shareActivity && window.WebSocket && !WebSocket.prototype.__arcadeQuiet) {
+    var wsSend = WebSocket.prototype.send;
+    WebSocket.prototype.send = function (d) {
+      if (typeof d === 'string' && d.indexOf('42["activity:') === 0) return;
+      return wsSend.apply(this, arguments);
+    };
+    WebSocket.prototype.__arcadeQuiet = true;
+  }
+
   /* ---- 0. in-browser games: sound through Arcade TV's own output ----------------------
    * A TV's web view plays sound late and unevenly (0.7 s behind on the Google TV Streamer). The
    * emulator (RetroArch's rwebaudio) queues its sound as 10 ms AudioBuffers: each one is copied to

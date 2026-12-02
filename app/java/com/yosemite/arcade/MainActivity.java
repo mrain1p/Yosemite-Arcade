@@ -670,7 +670,8 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         tvJs = "window.__arcadeCfg={wasm32:" + (android.os.Build.SUPPORTED_64_BIT_ABIS.length == 0)
                 + ",width:" + store.layoutWidth() + ",perf:" + store.perf()
                 + ",sounds:" + store.sounds() + ",debug:" + store.debug()
-                + ",nativeAudio:" + (store.nativeGameSound() && PageAudio.supported()) + "};\n" + tvJsTemplate;
+                + ",nativeAudio:" + (store.nativeGameSound() && PageAudio.supported())
+                + ",shareActivity:" + store.shareActivity() + "};\n" + tvJsTemplate;
         tvJsAtStart = false;
         Set<String> origins = new HashSet<>();
         for (String a : new String[]{server.local, server.remote, base}) {

@@ -171,6 +171,10 @@ final class Store {
 
     /** Streams play in Arcade TV's own player (StreamActivity); off = RomM's web player. */
     /** In-browser games' sound through Arcade TV's own low-delay output (instead of the web view's). */
+    /** Let RomM's page announce in-browser games played on this TV to the other people on the server. Off unless chosen. */
+    boolean shareActivity() { return p.getBoolean("shareActivity", false); }
+    void setShareActivity(boolean on) { p.edit().putBoolean("shareActivity", on).apply(); touch(); }
+
     boolean nativeGameSound() { return p.getBoolean("nativeGameSound", true); }
     void setNativeGameSound(boolean on) { p.edit().putBoolean("nativeGameSound", on).apply(); touch(); }
 

@@ -73,7 +73,8 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     static final class Playing {
         String host, game, platform, container;
         int romId;
-        String key() { return host + '|' + romId + '|' + platform + '|' + container; }
+        boolean joinable; // opened to others: can be joined. Otherwise it's only "they're playing this".
+        String key() { return host + '|' + romId + '|' + platform + '|' + container + '|' + joinable; }
     }
 
     static volatile String debugPlaying; // test hook, set by HomeActivity in debug mode only
@@ -86,7 +87,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             String[] f = fake.split("[|]");
             if (f.length >= 5) {
                 Playing p = new Playing();
-                p.host = f[0]; p.game = f[1]; p.platform = f[3]; p.container = f[4];
+                p.host = f[0]; p.game = f[1]; p.platform = f[3]; p.container = f[4]; p.joinable = true;
                 try { p.romId = Integer.parseInt(f[2]); } catch (Exception ignored) { }
                 if (p.romId > 0) out.add(p);
             }
@@ -327,10 +328,13 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         }
         // friends on this server who opened their game to others: join without any link
         if (!data.playing.isEmpty()) {
-            LibraryUi.Row pr = ui.row("Playing now on your server", "join their game with your own controller", 16);
+            LibraryUi.Row pr = ui.row("Playing now on your server", "Join: play along with your own controller", 16);
             for (final Playing p : data.playing) {
                 String who = p.host.isEmpty() ? "Someone" : p.host;
-                ui.add(pr, ui.chip(Icons.PLAY, "Join " + who + (p.game.isEmpty() ? "" : "  \u00b7  " + p.game), () -> PlayingWatch.join(this, p, data.base)));
+                String label = (p.joinable ? "Join " : "") + who + (p.game.isEmpty() ? "" : "  \u00b7  " + p.game);
+                // open to others: join it. Otherwise it's what they're playing: OK shows that game's page
+                ui.add(pr, ui.chip(p.joinable ? Icons.PLAY : Icons.GAMEPAD, label,
+                        p.joinable ? () -> PlayingWatch.join(this, p, data.base) : () -> Library.openPage(this, p.romId)));
             }
             col.addView(pr.section);
             if (first == null && pr.items.getChildCount() > 0) first = pr.items.getChildAt(0);
@@ -695,7 +699,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         // answer; late, the library shows without them and they're filled in when they arrive.
         java.util.concurrent.Future<Data> rows = Library.WORK.submit(() -> rows(base));
 
-        d.playing.addAll(playingNow(base));
+        d.playing.addAll(Presence.everyone(base));
         // consoles: the ones you played (most recent first), then the rest by game count
         JSONArray pa = Library.array(base + "/api/platforms");
         if (pa == null) return null;

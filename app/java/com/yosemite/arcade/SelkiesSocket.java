@@ -47,6 +47,8 @@ final class SelkiesSocket {
     volatile long bytesIn;
     /** Give up when nothing at all arrives for this long (0 = wait forever). A live stream is never silent. */
     volatile int silenceTimeoutMs;
+    /** More request header lines for the handshake, each ending in \r\n (a sign-in cookie, say). */
+    volatile String extraHeaders;
 
     SelkiesSocket(Listener listener) { this.listener = listener; }
 
@@ -128,6 +130,8 @@ final class SelkiesSocket {
                 .append("Sec-WebSocket-Version: 13\r\n")
                 .append("User-Agent: ArcadeTV/").append(BuildInfo.VERSION).append("\r\n");
         if (origin != null) req.append("Origin: ").append(origin).append("\r\n");
+        String more = extraHeaders;
+        if (more != null && !more.isEmpty()) req.append(more);
         if (protocols != null && protocols.length > 0) {
             req.append("Sec-WebSocket-Protocol: ").append(android.text.TextUtils.join(", ", protocols)).append("\r\n");
         }
