@@ -1,18 +1,29 @@
 package com.yosemite.arcade;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
 /**
- * Who on this server has a game open to others right now. While any of Arcade TV's own screens is in front it asks
- * RomM every 40 seconds (one small request), and the first time a game shows up it offers it: "Sam is playing
- * Mario Kart. Join?". The library's Home row is kept up to date from the same answers.
+ * What the other people on this server are doing, while any of Arcade TV's own screens is in front: who started
+ * playing, whose game can be joined, invites and messages. RomM is asked every 40 seconds (and at once when its live
+ * feed says something changed). News shows as a card in the bottom right corner, the way game consoles do it: it
+ * doesn't take the remote away, and goes by itself. Holding OK (Select on a controller) while the card is up takes
+ * its offer: join the game, or open the game's page. The library's Home row and the Play together screen list the
+ * same people the whole time.
  * Nothing is asked while a game is on screen, and nothing can reach a TV that isn't showing Arcade TV.
  */
 final class PlayingWatch {
@@ -22,10 +33,10 @@ final class PlayingWatch {
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final long EVERY_MS = 40_000;
-    private static final Set<String> offered = new HashSet<>(); // games already offered: one pop-up per game
+    private static final Set<String> told = new HashSet<>(); // people + games already shown on a card: once each
+    private static boolean first = true;                     // the first answer after the app starts
     private static Activity front;
     private static Listener listener;
-    private static AlertDialog showing;
     private static String lastKeys = "";
     private static long askedAt;
     private static final Runnable tick = PlayingWatch::ask;
@@ -51,11 +62,12 @@ final class PlayingWatch {
 
     static void pause(Activity a) {
         if (front != a) return;
+        hideCard();
         front = null;
         listener = null;
         MAIN.removeCallbacks(tick);
+        MAIN.removeCallbacks(again);
         MAIN.postDelayed(quiet, 5000); // moving to another of our screens keeps the feed; leaving the app closes it
-        if (showing != null) { try { showing.dismiss(); } catch (Exception ignored) { } showing = null; }
     }
 
     private static void ask() {
@@ -72,22 +84,25 @@ final class PlayingWatch {
             final org.json.JSONArray notes = Presence.notifications(base); // messages and invites (RomM 5.5+), else null
             MAIN.post(() -> {
                 if (front != a || a.isFinishing()) return;
-                if (notes != null) incoming(a, notes, base);
                 StringBuilder keys = new StringBuilder();
                 Set<String> here = new HashSet<>();
                 LibraryActivity.Playing fresh = null;
                 for (LibraryActivity.Playing p : now) {
                     keys.append(p.key()).append(';');
                     here.add(p.key());
-                    if (fresh == null && p.joinable && !offered.contains(p.key())) fresh = p; // only games you can join pop up
+                    // news: a game you can join first, else someone who just started playing
+                    if (!told.contains(p.key()) && (fresh == null || (p.joinable && !fresh.joinable))) fresh = p;
                 }
-                offered.retainAll(here); // a game that ended and is opened again later is news again
-                offered.addAll(here);
+                told.retainAll(here); // a game that ended and is started again later is news again
+                told.addAll(here);
                 if (!keys.toString().equals(lastKeys)) {
                     lastKeys = keys.toString();
                     if (listener != null) listener.playing(now);
                 }
-                if (fresh != null && showing == null) offer(a, fresh, base);
+                boolean shown = notes != null && incoming(a, notes, base, now);
+                // someone who was already playing when the app started is news only if their game can be joined
+                if (!shown && fresh != null && (fresh.joinable || !first)) playingCard(a, fresh, base, now);
+                first = false;
             });
         });
     }
@@ -95,11 +110,11 @@ final class PlayingWatch {
     private static final Set<Integer> shownNotes = new HashSet<>();
 
     /**
-     * Unread messages and invites from other people on the server: one prompt at a time, each once (and marked
-     * read in RomM, so it isn't shown again on another screen). RomM's own notices (a scan finished, ...) are left
-     * for RomM's website.
+     * Unread messages and invites from other people on the server: one card at a time, each once (and marked read
+     * in RomM, so it isn't shown again on another screen). RomM's own notices (a scan finished, ...) are left for
+     * RomM's website. True when a card went up.
      */
-    private static void incoming(final Activity a, org.json.JSONArray notes, final String base) {
+    private static boolean incoming(final Activity a, org.json.JSONArray notes, final String base, List<LibraryActivity.Playing> now) {
         for (int i = notes.length() - 1; i >= 0; i--) { // oldest first
             final org.json.JSONObject n = notes.optJSONObject(i);
             if (n == null || !n.isNull("read_at")) continue;
@@ -107,7 +122,7 @@ final class PlayingWatch {
             if (shownNotes.contains(id)) continue;
             org.json.JSONObject actor = n.optJSONObject("actor");
             if (!"custom".equals(n.optString("kind")) || actor == null || actor.optInt("id") == Presence.myId()) { shownNotes.add(id); continue; }
-            if (showing != null) return; // the next one after this prompt is answered
+            if (cardUp() && cardAction != null) return true; // an offer is on screen: this one follows it
             shownNotes.add(id);
             Library.WORK.execute(() -> Presence.read(base, id));
             final String from = RommApi.str(actor, "username");
@@ -122,34 +137,152 @@ final class PlayingWatch {
                 p.platform = inv.optString("platform");
                 p.container = inv.optString("container");
                 p.joinable = true;
-                offered.add(p.key()); // this is the prompt for that game: no second one from the list
-                showing = Ui.dialog(a, from + " invites you to play " + (p.game.isEmpty() ? "a game" : p.game))
-                        .setMessage("Join their game? You play along in it with your own controller.")
-                        .setPositiveButton("Join", (d, w) -> join(a, p, base))
-                        .setNegativeButton("Not now", null)
-                        .setOnDismissListener(d -> { showing = null; MAIN.postDelayed(again, 600); })
-                        .show();
+                told.add(p.key()); // this card is the news about that game
+                card(a, "INVITE", from + " invites you to play " + (p.game.isEmpty() ? "a game" : p.game),
+                        "Hold OK to join  ·  Select on a controller", others(now, p), 25_000, () -> join(a, p, base));
             } else {
                 String title = RommApi.str(n, "title"), body = RommApi.str(n, "body");
-                showing = Ui.dialog(a, from.isEmpty() ? "A message" : "From " + from)
-                        .setMessage(title + (body.isEmpty() ? "" : "\n\n" + body))
-                        .setPositiveButton("OK", null)
-                        .setOnDismissListener(d -> { showing = null; MAIN.postDelayed(again, 600); })
-                        .show();
+                card(a, "MESSAGE", (from.isEmpty() ? "" : from + ":  ") + title, body.isEmpty() ? null : body, others(now, null), 15_000, null);
             }
-            return;
+            return true;
         }
+        return false;
     }
 
-    private static void offer(final Activity a, final LibraryActivity.Playing p, final String base) {
-        String who = p.host.isEmpty() ? "Someone on your server" : p.host;
-        showing = Ui.dialog(a, who + " is playing" + (p.game.isEmpty() ? "" : " " + p.game))
-                .setMessage("Join their game? You play along in it with your own controller.")
-                .setPositiveButton("Join", (d, w) -> join(a, p, base))
-                .setNegativeButton("Not now", null)
-                .setOnDismissListener(d -> showing = null)
-                .show();
+    private static void playingCard(final Activity a, final LibraryActivity.Playing p, final String base, List<LibraryActivity.Playing> now) {
+        String who = p.host.isEmpty() ? "Someone" : p.host;
+        String what = who + " is playing " + (p.game.isEmpty() ? "a game" : p.game);
+        if (p.joinable) card(a, "PLAYING NOW", what, "Hold OK to join  ·  Select on a controller", others(now, p), 15_000, () -> join(a, p, base));
+        else card(a, "PLAYING NOW", what, "Hold OK to see the game", others(now, p), 9000, () -> Library.openPage(a, p.romId));
     }
+
+    /** "Also playing: Sam (Mario Kart), Jo (Zelda)" for the card's last line, or null. */
+    private static String others(List<LibraryActivity.Playing> now, LibraryActivity.Playing not) {
+        List<String> out = new ArrayList<>();
+        for (LibraryActivity.Playing p : now) {
+            if (not != null && p.romId == not.romId && p.host.equalsIgnoreCase(not.host)) continue;
+            out.add((p.host.isEmpty() ? "Someone" : p.host) + (p.game.isEmpty() ? "" : " (" + p.game + ")"));
+            if (out.size() == 3) break;
+        }
+        return out.isEmpty() ? null : "Also playing:  " + android.text.TextUtils.join(",  ", out);
+    }
+
+    // ---- the corner card ---------------------------------------------------------------------------------
+
+    private static View cardView;
+    private static Runnable cardAction;
+    private static final Runnable hide = PlayingWatch::hideCard;
+
+    private static boolean cardUp() { return cardView != null && cardView.getParent() != null; }
+
+    private static void hideCard() {
+        MAIN.removeCallbacks(hide);
+        MAIN.removeCallbacks(holdFired);
+        heldAt = 0;
+        View v = cardView;
+        cardView = null;
+        cardAction = null;
+        if (v != null && v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
+        if (front != null) MAIN.postDelayed(again, 800); // a message that waited behind this card
+    }
+
+    /** eyebrow: small caps line; title: the news; hint: what holding OK does (or more text); more: other activity. */
+    private static void card(Activity a, String eyebrow, String title, String hint, String more, long ms, Runnable action) {
+        if (cardView != null) { View old = cardView; cardView = null; if (old.getParent() instanceof ViewGroup) ((ViewGroup) old.getParent()).removeView(old); }
+        MAIN.removeCallbacks(hide);
+        FrameLayout root = a.findViewById(android.R.id.content);
+        if (root == null) return;
+        float k = a.getResources().getDisplayMetrics().widthPixels / 1920f;
+        LinearLayout c = new LinearLayout(a);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(Math.round(28 * k), Math.round(22 * k), Math.round(28 * k), Math.round(22 * k));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xF21F1035);
+        bg.setCornerRadius(22 * k);
+        bg.setStroke(Math.max(1, Math.round(2 * k)), action != null ? LibraryUi.ACCENT : LibraryUi.KEY);
+        c.setBackground(bg);
+        c.setElevation(24 * k);
+        TextView e = line(a, eyebrow, 15 * k, LibraryUi.EYEBROW, true);
+        e.setLetterSpacing(0.16f);
+        c.addView(e);
+        TextView t = line(a, title, 26 * k, LibraryUi.TEXT, true);
+        t.setMaxLines(2);
+        t.setPadding(0, Math.round(6 * k), 0, 0);
+        c.addView(t);
+        if (hint != null) {
+            TextView h = line(a, hint, 19 * k, action != null ? LibraryUi.GREEN : LibraryUi.SOFT, action != null);
+            h.setMaxLines(3);
+            h.setPadding(0, Math.round(8 * k), 0, 0);
+            c.addView(h);
+        }
+        if (more != null) {
+            TextView m = line(a, more, 16 * k, LibraryUi.MUTED, false);
+            m.setMaxLines(2);
+            m.setPadding(0, Math.round(10 * k), 0, 0);
+            c.addView(m);
+        }
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Math.round(620 * k), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
+        lp.setMargins(0, 0, Math.round(64 * k), Math.round(56 * k));
+        c.setFocusable(false);
+        c.setAlpha(0f);
+        c.setTranslationY(30 * k);
+        root.addView(c, lp);
+        c.animate().alpha(1f).translationY(0).setDuration(220).start();
+        cardView = c;
+        cardAction = action;
+        MAIN.postDelayed(hide, ms);
+    }
+
+    private static TextView line(Activity a, String s, float px, int color, boolean bold) {
+        TextView t = new TextView(a);
+        t.setText(s);
+        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        return t;
+    }
+
+    // ---- holding OK / Select while a card with an offer is up --------------------------------------------
+
+    private static long heldAt; // > 0: OK or Select went down at this time; -1: the offer was taken, swallow until up
+    private static final Runnable holdFired = () -> {
+        Runnable r = cardAction;
+        if (heldAt <= 0 || r == null) return;
+        heldAt = -1;
+        hideCard();
+        heldAt = -1;
+        r.run();
+    };
+
+    /**
+     * Called first for every key of our screens. While an offer card is up, OK and Select are watched: held for 0.6 s
+     * they take the offer; a short OK is a normal OK (pass = send the press on). True: the key was used up here.
+     */
+    static boolean key(Activity a, android.view.KeyEvent e, Pass pass) {
+        int k = e.getKeyCode();
+        boolean ok = k == android.view.KeyEvent.KEYCODE_DPAD_CENTER || k == android.view.KeyEvent.KEYCODE_ENTER;
+        boolean select = k == android.view.KeyEvent.KEYCODE_BUTTON_SELECT;
+        if (!ok && !select) return false;
+        if (heldAt == -1) { // after a hold that was taken: nothing of this press reaches the screen
+            if (e.getAction() == android.view.KeyEvent.ACTION_UP) heldAt = 0;
+            return true;
+        }
+        if (front != a || !cardUp() || cardAction == null) { heldAt = 0; return false; }
+        if (e.getAction() == android.view.KeyEvent.ACTION_DOWN) {
+            if (e.getRepeatCount() == 0) { heldAt = e.getEventTime(); MAIN.removeCallbacks(holdFired); MAIN.postDelayed(holdFired, 600); }
+            // the system's own "this is a long press" (remotes that repeat the key say it this way)
+            else if (heldAt > 0 && (e.getFlags() & android.view.KeyEvent.FLAG_LONG_PRESS) != 0) { MAIN.removeCallbacks(holdFired); holdFired.run(); }
+            return true; // held back: a long OK must not also open what is under the cursor
+        }
+        MAIN.removeCallbacks(holdFired);
+        long h = heldAt;
+        heldAt = 0;
+        if (h > 0 && ok) pass.shortPress(k); // let go early: an ordinary OK
+        return true;
+    }
+
+    interface Pass { void shortPress(int keyCode); }
 
     /** Into that game as another player (RomM's Join; no link needed on the same server). */
     static void join(Activity a, LibraryActivity.Playing p, String base) {

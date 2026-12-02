@@ -1054,13 +1054,15 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             });
         }
         if (!inviteMode && !joined) {
-            if (openToOthers) m.pill("Open to others: On", () -> Overlays.notice(this, root, "People on your server can join from their Arcade TV"));
+            // (with Invite people in the row there's no room for this one too: the status line says it)
+            if (openToOthers && !Presence.canSend(apiOrigin)) m.pill("Open to others: On", () -> Overlays.notice(this, root, "People on your server can join from their Arcade TV"));
             else if (session.liveStates) m.pill("Open to others", this::reopenForOthers);
         }
         m.pill("Reconnect", () -> { closeMenu(); reconnectNow(); });
         if (!inviteMode) m.pill("Use RomM's player", () -> { closeMenu(); fallbackToWeb("Picked in the menu"); });
         String p1 = pads.present(0) ? pads.name(0) : "TV remote";
-        m.status((session.label == null || session.label.isEmpty() ? "" : session.label + " · ") + "Player 1: " + p1);
+        m.status((session.label == null || session.label.isEmpty() ? "" : session.label + " · ") + "Player 1: " + p1
+                + (openToOthers && !joined ? " · open to others" : ""));
         if (joined) m.leaveButton(() -> { closeMenu(); endSession(false, "Left the session"); finish(); });
         else m.quitButtons(this::quitWithoutSaving, this::saveAndQuit);
         m.onClose = () -> { panel = null; pads.setSuspended(false); root.requestFocus(); };

@@ -27,6 +27,17 @@ public class TvActivity extends Activity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
+        // a card in the corner offers something (join a game): holding OK or Select takes it; a short OK stays an OK
+        if (PlayingWatch.key(this, e, k -> {
+            long t = android.os.SystemClock.uptimeMillis();
+            keys(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, k, 0));
+            keys(new KeyEvent(t, t, KeyEvent.ACTION_UP, k, 0));
+        })) return true;
+        return keys(e);
+    }
+
+    /** The screen's own key handling (subclasses' included). */
+    protected boolean keys(KeyEvent e) {
         if (PadBridge.isFromController(e.getDevice(), e.getSource())) {
             int k = e.getKeyCode();
             if (k == KeyEvent.KEYCODE_BUTTON_A) {
