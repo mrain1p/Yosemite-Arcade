@@ -37,7 +37,7 @@ import java.nio.charset.StandardCharsets;
  *   SelkiesSocket (websocket) → VideoPipe (hardware low-latency decoder → SurfaceView)
  *                             → AudioEngine (Opus → AAudio low-latency output)
  *   PadBridge → StreamInput (controller messages sent the moment they change)
- * If the native player can't start, RomM's web player takes over (fallbackToWeb).
+ * If the native player can't start, it says why (Try again / Back); RomM's web player is only used when the setting is off.
  */
 public class StreamActivity extends Activity implements PadBridge.Listener, SelkiesSocket.Listener,
         VideoPipe.Listener {
@@ -726,7 +726,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (!gotPicture && !ending) {
             DebugLog.add(this, DebugLog.ERROR, "Native stream: no picture 10 s after connecting (decoder "
                     + video.decoderName() + ", frames in " + video.framesIn + ")");
-            fallbackToWeb("No picture from the native player");
+            giveUp("No picture", inviteMode || joined ? "The picture from the other player's game didn't arrive."
+                    : "The game started on your server, but its picture didn't reach this TV. Check the TV's network and try again.");
         }
     };
 
@@ -790,7 +791,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                                 + "Save and quit stores your game if the server can still be reached.",
                         new String[]{"Reconnect", "Save and quit"}, new Runnable[]{this::reconnectNow, this::saveAndQuit});
             } else {
-                fallbackToWeb("Connection kept dropping");
+                giveUp("Connection lost", "The connection to your server kept dropping before the game showed. Check the TV's network and try again.");
             }
         });
     }
@@ -934,43 +935,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (playing) { endSession(false, "Error: " + message); playing = false; }
         if (picker != null) { root.removeView(picker); picker = null; }
         closeMenu();
-        if (offerWeb) launch.showProblem(heading, message, new String[]{"Try again", "Use RomM's player", "Back"},
-                new Runnable[]{this::retry, () -> fallbackToWeb(message), this::leave});
-        else launch.showProblem(heading, message, new String[]{"Try again", "Back"}, new Runnable[]{this::retry, this::leave});
+        launch.showProblem(heading, message, new String[]{"Try again", "Back"}, new Runnable[]{this::retry, this::leave});
     }
 
-    /** RomM's web player instead: free our claim so its page can claim the container. */
-    private void fallbackToWeb(String why) {
+    /** The stream can't be shown: free the console (nothing is saved: no game was running) and say so. */
+    private void giveUp(String heading, String message) {
         if (isFinishing()) return;
-        if (inviteMode) { fail("No picture", "The picture from your friend's game didn't arrive.", false); return; }
-        DebugLog.add(this, DebugLog.EVENT, "Native stream: using RomM's player (" + why + ")");
-        if (playing && !ending && session.claimedAt != null) {
-            // picked in the menu while playing: the game is saved first, then RomM's player continues from it
-            ending = true;
-            logSummary("Switch to RomM's player, saved");
-            teardown();
-            android.widget.Toast.makeText(getApplicationContext(), "Saving, then opening RomM's player…", android.widget.Toast.LENGTH_LONG).show();
-            final StreamSession s = session;
-            new Thread(() -> {
-                RommApi.Reply r = s.saveAndExit(true);
-                if (r.code == 0) { // no answer: ask once more, never release over a save that may still be running
-                    try { Thread.sleep(3000); } catch (InterruptedException ignored) { }
-                    r = s.saveAndExit(true);
-                }
-                if (r.code >= 400) s.release();
-                if (!r.ok()) DebugLog.add(this, DebugLog.ERROR, "Native stream: save before RomM's player failed (" + r.code + ")");
-                main.post(() -> {
-                    startActivity(new Intent(this, MainActivity.class).putExtra(MainActivity.EXTRA_WEB_STREAM, romId)
-                            .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP));
-                    finish();
-                });
-            }, "arcade-stream-switch").start();
-            return;
-        }
-        endSession(false, "Fallback: " + why);
-        startActivity(new Intent(this, MainActivity.class).putExtra(MainActivity.EXTRA_WEB_STREAM, romId)
-                .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP));
-        finish();
+        endSession(false, heading);
+        fail(heading, message, false);
     }
 
     // ---- menu -------------------------------------------------------------------------------------
@@ -999,7 +971,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                     () -> Overlays.notice(this, root, "This emulator changes discs from its own menu"));
         }
         boolean retroarch = "retroarch".equalsIgnoreCase(session.emulator);
-        if (retroarch && roomUserToken != null && !inviteMode) {
+        if (retroarch && roomUserToken != null && !inviteMode && !joined) { // the host's emulator: not a guest's to open
             m.tile(emuMenuOpen ? "Close emulator menu" : "Emulator menu", emuMenuOpen ? "Back to the game" : "RetroArch's own settings",
                     "M4 6h16M4 12h16M4 18h16", this::emulatorMenu);
         }
@@ -1056,10 +1028,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (!inviteMode && !joined) {
             // (with Invite people in the row there's no room for this one too: the status line says it)
             if (openToOthers && !Presence.canSend(apiOrigin)) m.pill("Open to others: On", () -> Overlays.notice(this, root, "People on your server can join from their Arcade TV"));
-            else if (session.liveStates) m.pill("Open to others", this::reopenForOthers);
+            else if (!openToOthers && session.liveStates) m.pill("Open to others", this::reopenForOthers);
         }
         m.pill("Reconnect", () -> { closeMenu(); reconnectNow(); });
-        if (!inviteMode) m.pill("Use RomM's player", () -> { closeMenu(); fallbackToWeb("Picked in the menu"); });
         String p1 = pads.present(0) ? pads.name(0) : "TV remote";
         m.status((session.label == null || session.label.isEmpty() ? "" : session.label + " · ") + "Player 1: " + p1
                 + (openToOthers && !joined ? " · open to others" : ""));

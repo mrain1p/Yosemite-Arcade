@@ -75,7 +75,6 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     private static final Pattern PLAYER_PATH = Pattern.compile("^/rom/(\\d+)/(ejs|jsdos)/?$");
     private static final Pattern GAME_STREAM_PATH = Pattern.compile("^/rom/(\\d+)/stream/?$");
     /** StreamActivity hands a game back to RomM's web player (it couldn't play it natively). */
-    static final String EXTRA_WEB_STREAM = "webStream";
     /** A RomM page to open (a route such as /rom/12 or /search), asked for by Arcade TV's library. */
     static final String EXTRA_ROUTE = "route";
     private String pendingRoute;
@@ -126,7 +125,6 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     private PhoneLogin phoneLogin;
     private View loginPanel;
     private final Runnable endBackgroundStream = this::endStream;
-    private int webStreamRom = -1;      // this game streams in RomM's web player this time (native fallback)
 
     // TV menus, players, stats, extras
     private Overlays.Panel panel;
@@ -181,11 +179,6 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         pendingRoute = getIntent().getStringExtra(EXTRA_ROUTE);
         if (pendingRoute != null) libraryPage = pendingRoute.replaceAll("\\?.*$", "").replaceAll("/(ejs|stream)/?$", "").replaceAll("/+$", "");
         libraryGame = ejsRom(pendingRoute);
-        int webStream = getIntent().getIntExtra(EXTRA_WEB_STREAM, -1);
-        if (pendingRoute == null && webStream > 0) { // "Use RomM's player" when this screen wasn't running yet
-            webStreamRom = webStream;
-            pendingRoute = "/rom/" + webStream + "/stream";
-        }
         connect();
     }
 
@@ -194,20 +187,6 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         super.onNewIntent(intent);
         String route = intent.getStringExtra(EXTRA_ROUTE);
         if (route != null) { openRoute(route); return; }
-        int rom = intent.getIntExtra(EXTRA_WEB_STREAM, -1);
-        if (rom > 0 && web == null && parkedUrl != null) { // page unloaded for the stream: open the stream page directly
-            webStreamRom = rom;
-            String url = Romm.origin(parkedUrl) + "/rom/" + rom + "/stream";
-            parkedUrl = null;
-            parkedState = null;
-            rebuildWith(null, url);
-            return;
-        }
-        if (rom > 0 && web != null) {
-            webStreamRom = rom;
-            web.evaluateJavascript("(function(){var r=document.querySelector('#app').__vue_app__.config.globalProperties.$router;"
-                    + "r.push('/rom/" + rom + "/stream');})()", null);
-        }
     }
 
     @Override
@@ -1644,7 +1623,6 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         if (inStream != wasStream) {
             applyStats();
             updateWifiLock(inStream);
-            if (!inStream) webStreamRom = -1;
         }
         boolean backToApp = false;
         if (isPlayerUrl(previous) && !inGame && libraryGame > 0) {
@@ -1681,7 +1659,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         String path = u.getPath() == null ? "/" : u.getPath();
         String prevPath = previous.isEmpty() ? null : Uri.parse(previous).getPath();
         java.util.regex.Matcher gs = GAME_STREAM_PATH.matcher(path);
-        if (ours && store.nativeStreams() && gs.matches() && Integer.parseInt(gs.group(1)) != webStreamRom) {
+        if (ours && store.nativeStreams() && gs.matches()) {
             startNativeStream(Integer.parseInt(gs.group(1)));
             return;
         }
