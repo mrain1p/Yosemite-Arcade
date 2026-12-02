@@ -47,6 +47,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             EXTRA_STATE = "state", // a save state picked on the game page: start from it, no picker
             EXTRA_INVITE = "invite", // a friend's player link (JoinActivity): join their game as a guest
             // a game someone on this server opened to others (the library's "Playing now" row): join it, no picker
+            EXTRA_OPEN = "openToOthers", // this launch can be joined, whatever the setting says
+            EXTRA_NEWEST = "newest", // continue from the newest save state without asking (after "Open to others")
             EXTRA_JOIN_PLATFORM = "joinPlatform", EXTRA_JOIN_CONTAINER = "joinContainer", EXTRA_JOIN_HOST = "joinHost";
 
     final Handler main = new Handler(Looper.getMainLooper());
@@ -303,6 +305,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         for (int id : session.resumableStates()) pickable.add(id);
         int forced = getIntent().getIntExtra(EXTRA_STATE, 0);
         if (forced > 0 && pickable.contains(forced)) { claim(forced, null, null); return; }
+        if (getIntent().getBooleanExtra(EXTRA_NEWEST, false) && !pickable.isEmpty()) {
+            int newest = 0;
+            for (int id : pickable) newest = Math.max(newest, id);
+            claim(newest, null, null);
+            return;
+        }
         java.util.List<StreamScreens.Choice> states = new java.util.ArrayList<>();
         org.json.JSONArray all = pickable.isEmpty() ? new org.json.JSONArray() : session.statesList();
         for (int i = 0; i < all.length(); i++) {
@@ -393,7 +401,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     private void claim(final Integer stateId, final Integer saveId, String cardImport) {
         step(0, null);
-        RommApi.Reply r = session.claim(stateId, saveId, cardImport, store.playWithOthers());
+        openToOthers = store.playWithOthers() || getIntent().getBooleanExtra(EXTRA_OPEN, false);
+        RommApi.Reply r = session.claim(stateId, saveId, cardImport, openToOthers);
         if (r.code == 409) {
             JSONObject b = r.json();
             JSONObject d = b.optJSONObject("detail") != null ? b.optJSONObject("detail") : b;
@@ -569,6 +578,38 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         String by = str(t, "ended_by"), why = str(t, "reason");
         String m = by.isEmpty() ? fallback : "An administrator (" + by + ") ended your streaming session.";
         return why.isEmpty() ? m : m + " Reason: " + why;
+    }
+
+    private volatile boolean openToOthers; // this game was started with joining on
+
+    /**
+     * RomM decides "others can join" when a game starts and can't change it afterwards. So opening a running game
+     * to others is: quick save, end, and the same game again from that save with joining on. A few seconds.
+     */
+    private void reopenForOthers() {
+        if (ending || joined || inviteMode || session.claimedAt == null) return;
+        closeMenu();
+        ending = true;
+        logSummary("Reopening for others, saved");
+        teardown();
+        android.widget.Toast.makeText(getApplicationContext(), "Saving, then opening your game to others…", android.widget.Toast.LENGTH_LONG).show();
+        final StreamSession s = session;
+        new Thread(() -> {
+            RommApi.Reply r = s.saveAndExit(true);
+            if (r.code == 0) { // no answer: ask once more; never release over a save that may still be running
+                try { Thread.sleep(3000); } catch (InterruptedException ignored) { }
+                r = s.saveAndExit(true);
+            }
+            if (r.code >= 400) s.release();
+            final boolean saved = r.ok() && r.json().optBoolean("saved", true);
+            if (!saved) DebugLog.add(this, DebugLog.ERROR, "Native stream: save before opening to others failed (" + r.code + ")");
+            main.post(() -> {
+                // this game only: the setting for future games (Settings > Streaming) stays as it is
+                Intent again = new Intent(getIntent()).putExtra(EXTRA_NEWEST, saved).putExtra(EXTRA_OPEN, true);
+                finish();
+                startActivity(again);
+            });
+        }, "arcade-stream-reopen").start();
     }
 
     /** Start over: same game, a new claim. */
@@ -1000,6 +1041,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (party.roomMedia != null) party.roomMedia.setMode(next);
             fm.setText("Friends on the TV: " + friends[next]);
         });
+        if (!inviteMode && !joined) {
+            if (openToOthers) m.pill("Open to others: On", () -> Overlays.notice(this, root, "People on your server can join from their Arcade TV"));
+            else if (session.liveStates) m.pill("Open to others", this::reopenForOthers);
+        }
         m.pill("Reconnect", () -> { closeMenu(); reconnectNow(); });
         if (!inviteMode) m.pill("Use RomM's player", () -> { closeMenu(); fallbackToWeb("Picked in the menu"); });
         String p1 = pads.present(0) ? pads.name(0) : "TV remote";
