@@ -58,20 +58,39 @@ final class Library {
         synchronized (PROBING) { return probe(s); }
     }
 
+    /** Which of a server's addresses answers right now. address is null when neither does. */
+    static final class Pick {
+        String address;      // the address as it is stored for the server (home or away)
+        Romm.Probe probe;    // what it answered (the last one asked, when nobody answered; may be null)
+        boolean home;
+    }
+
+    /**
+     * The one place that decides "home or away": the home address first (asked twice: a TV that just woke
+     * up may not have its Wi-Fi back), then the away address. Blocking; used by the library and the website view.
+     */
+    static Pick choose(Store.Server s) {
+        Pick k = new Pick();
+        if (s.local != null) {
+            Romm.Probe p = Romm.probe(s.local, 1500);
+            if (!p.isRomm) p = Romm.probe(s.local, 3000);
+            k.probe = p;
+            if (p.isRomm) { k.address = s.local; k.home = true; return k; }
+        }
+        if (s.remote != null) {
+            Romm.Probe p = Romm.probe(s.remote, 6000);
+            k.probe = p;
+            if (p.isRomm) k.address = s.remote;
+        }
+        return k;
+    }
+
     private static String probe(Store.Server s) {
         long now = System.currentTimeMillis();
         if (base != null && s.id.equals(baseServer) && now - baseAt < 60_000) return base; // another thread just asked
-        String pick = null;
-        boolean home = false;
-        if (s.local != null) {
-            Romm.Probe p = Romm.probe(s.local, 1500);
-            if (!p.isRomm) p = Romm.probe(s.local, 3000); // Wi-Fi waking up
-            if (p.isRomm) { pick = p.base; home = true; }
-        }
-        if (pick == null && s.remote != null) {
-            Romm.Probe p = Romm.probe(s.remote, 6000);
-            if (p.isRomm) pick = p.base;
-        }
+        Pick k = choose(s);
+        String pick = k.address == null ? null : k.probe.base;
+        boolean home = k.home;
         if (pick == null) {
             // nobody answered: keep the last address, and don't probe again on every call (10 s)
             if (base != null && s.id.equals(baseServer)) { baseAt = now - 50_000; return base; }

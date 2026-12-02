@@ -8,7 +8,6 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.security.SecureRandom;
 
 /**
  * "Sign in from your phone": a short-lived web page on the home network.
@@ -49,11 +48,7 @@ final class PhoneLogin {
     PhoneLogin(android.content.Context context, Handler handler) {
         this.context = context.getApplicationContext();
         this.handler = handler;
-        byte[] b = new byte[16];
-        new SecureRandom().nextBytes(b);
-        StringBuilder sb = new StringBuilder();
-        for (byte x : b) sb.append(String.format("%02x", x));
-        secret = sb.toString();
+        secret = Lan.secret(16);
     }
 
     /** Starts the server; returns the phone URL, or null when there is no home-network address. */
@@ -127,7 +122,7 @@ final class PhoneLogin {
 
     private void handle(Socket s) throws Exception {
         InputStream in = new BufferedInputStream(s.getInputStream());
-        String head = readHead(in);
+        String head = Lan.readHead(in, 8192);
         if (head == null) return;
         String[] firstLine = head.split("\r\n", 2)[0].split(" ");
         if (firstLine.length < 2) return;
@@ -147,7 +142,7 @@ final class PhoneLogin {
             respond(out, 405, page("Not allowed", ""));
             return;
         }
-        int len = contentLength(head);
+        int len = Lan.contentLength(head);
         if (len <= 0 || len > 4096) { respond(out, 400, form("Something went wrong. Try again.")); return; }
         byte[] body = new byte[len];
         int read = 0;
@@ -188,40 +183,8 @@ final class PhoneLogin {
         }
     }
 
-    private static String readHead(InputStream in) throws Exception {
-        ByteArrayOutputStream buf = new ByteArrayOutputStream();
-        int prev3 = -1, prev2 = -1, prev1 = -1, c;
-        while ((c = in.read()) >= 0) {
-            buf.write(c);
-            if (prev3 == '\r' && prev2 == '\n' && prev1 == '\r' && c == '\n') break;
-            prev3 = prev2; prev2 = prev1; prev1 = c;
-            if (buf.size() > 8192) return null;
-        }
-        return buf.toString("ISO-8859-1");
-    }
-
-    private static int contentLength(String head) {
-        for (String line : head.split("\r\n")) {
-            if (line.toLowerCase().startsWith("content-length:")) {
-                try { return Integer.parseInt(line.substring(15).trim()); } catch (Exception e) { return -1; }
-            }
-        }
-        return -1;
-    }
-
     private static void respond(OutputStream out, int code, String html) throws Exception {
-        byte[] body = html.getBytes(StandardCharsets.UTF_8);
-        String status = code == 200 ? "OK" : code == 404 ? "Not Found" : code == 405 ? "Method Not Allowed" : "Bad Request";
-        String head = "HTTP/1.1 " + code + " " + status + "\r\n"
-                + "Content-Type: text/html; charset=utf-8\r\n"
-                + "Cache-Control: no-store\r\n"
-                + "Referrer-Policy: no-referrer\r\n"
-                + "X-Frame-Options: DENY\r\n"
-                + "Content-Length: " + body.length + "\r\n"
-                + "Connection: close\r\n\r\n";
-        out.write(head.getBytes(StandardCharsets.ISO_8859_1));
-        out.write(body);
-        out.flush();
+        Lan.respond(out, code, "text/html; charset=utf-8", html);
     }
 
     // ---- pages --------------------------------------------------------------

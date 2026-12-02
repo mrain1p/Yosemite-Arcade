@@ -13,7 +13,6 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.SecureRandom;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -63,11 +62,7 @@ final class PhoneHub {
     PhoneHub(Context c, Host host) {
         this.context = c.getApplicationContext();
         this.host = host;
-        byte[] b = new byte[12];
-        new SecureRandom().nextBytes(b);
-        StringBuilder sb = new StringBuilder();
-        for (byte x : b) sb.append(String.format("%02x", x));
-        secret = sb.toString();
+        secret = Lan.secret(12);
     }
 
     /** Starts; returns the phone address (http://<tv>:<port>/<secret>/), or null without a home network. */
@@ -152,21 +147,21 @@ final class PhoneHub {
         s.setSoTimeout(15000);
         InputStream in = new BufferedInputStream(s.getInputStream());
         OutputStream out = s.getOutputStream();
-        String head = readHead(in);
+        String head = Lan.readHead(in, 16384);
         if (head == null) return;
         String first = head.split("\r\n", 2)[0];
         String[] parts = first.split(" ");
         if (parts.length < 2) return;
         String path = parts[1];
         String prefix = "/" + secret + "/";
-        if (!path.startsWith(prefix)) { respond(out, 404, "text/plain", "Not found".getBytes(StandardCharsets.UTF_8)); return; }
+        if (!path.startsWith(prefix)) { Lan.respond(out, 404, "text/plain", "Not found".getBytes(StandardCharsets.UTF_8)); return; }
         String rest = path.substring(prefix.length());
         String query = "";
         int q = rest.indexOf('?');
         if (q >= 0) { query = rest.substring(q + 1); rest = rest.substring(0, q); }
 
-        if (rest.equals("ws") && header(head, "upgrade").equalsIgnoreCase("websocket")) {
-            String key = header(head, "sec-websocket-key");
+        if (rest.equals("ws") && Lan.header(head, "upgrade").equalsIgnoreCase("websocket")) {
+            String key = Lan.header(head, "sec-websocket-key");
             String accept = android.util.Base64.encodeToString(MessageDigest.getInstance("SHA-1")
                     .digest((key + WS_GUID).getBytes(StandardCharsets.US_ASCII)), android.util.Base64.NO_WRAP);
             out.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
@@ -180,13 +175,13 @@ final class PhoneHub {
             return;
         }
         if (rest.isEmpty()) {
-            respond(out, 200, "text/html; charset=utf-8", asset("phone.html"));
+            Lan.respond(out, 200, "text/html; charset=utf-8", asset("phone.html"));
             return;
         }
         if (rest.matches("pad_[A-Za-z0-9]+\\.(html|json)")) {
             byte[] body;
-            try { body = asset(rest); /* the same flat names the server copy of the page uses */ } catch (Exception missing) { respond(out, 404, "text/plain", "Not found".getBytes(StandardCharsets.UTF_8)); return; }
-            respond(out, 200, rest.endsWith(".html") ? "text/html; charset=utf-8" : "application/json", body);
+            try { body = asset(rest); /* the same flat names the server copy of the page uses */ } catch (Exception missing) { Lan.respond(out, 404, "text/plain", "Not found".getBytes(StandardCharsets.UTF_8)); return; }
+            Lan.respond(out, 200, rest.endsWith(".html") ? "text/html; charset=utf-8" : "application/json", body);
             return;
         }
         if (rest.equals("info")) {
@@ -195,7 +190,7 @@ final class PhoneHub {
             o.put("console", host.consoleName());
             o.put("slug", host.consoleSlug());
             o.put("players", players().size());
-            respond(out, 200, "application/json", o.toString().getBytes(StandardCharsets.UTF_8));
+            Lan.respond(out, 200, "application/json", o.toString().getBytes(StandardCharsets.UTF_8));
             return;
         }
         if (rest.equals("invite")) {
@@ -203,10 +198,10 @@ final class PhoneHub {
             String url = host.invite(type);
             JSONObject o = new JSONObject();
             o.put("url", url == null ? JSONObject.NULL : url);
-            respond(out, url == null ? 503 : 200, "application/json", o.toString().getBytes(StandardCharsets.UTF_8));
+            Lan.respond(out, url == null ? 503 : 200, "application/json", o.toString().getBytes(StandardCharsets.UTF_8));
             return;
         }
-        respond(out, 404, "text/plain", "Not found".getBytes(StandardCharsets.UTF_8));
+        Lan.respond(out, 404, "text/plain", "Not found".getBytes(StandardCharsets.UTF_8));
     }
 
     private byte[] asset(String name) throws Exception {
@@ -217,34 +212,6 @@ final class PhoneHub {
             while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
             return o.toByteArray();
         }
-    }
-
-    private static void respond(OutputStream out, int code, String type, byte[] body) throws Exception {
-        String status = code == 200 ? "OK" : code == 404 ? "Not Found" : "Unavailable";
-        out.write(("HTTP/1.1 " + code + " " + status + "\r\nContent-Type: " + type + "\r\nContent-Length: " + body.length
-                + "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
-        out.write(body);
-        out.flush();
-    }
-
-    private static String readHead(InputStream in) throws Exception {
-        StringBuilder sb = new StringBuilder();
-        int c, last4 = 0;
-        while ((c = in.read()) >= 0) {
-            sb.append((char) c);
-            last4 = (last4 << 8 | c) & 0xFFFFFFFF;
-            if (last4 == 0x0D0A0D0A) return sb.toString();
-            if (sb.length() > 16384) return null;
-        }
-        return null;
-    }
-
-    private static String header(String head, String name) {
-        for (String line : head.split("\r\n")) {
-            int c = line.indexOf(':');
-            if (c > 0 && line.substring(0, c).trim().equalsIgnoreCase(name)) return line.substring(c + 1).trim();
-        }
-        return "";
     }
 
     private static String clean(String s) {
