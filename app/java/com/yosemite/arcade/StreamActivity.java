@@ -1031,7 +1031,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             else if (!openToOthers && session.liveStates) m.pill("Open to others", this::reopenForOthers);
         }
         m.pill("Reconnect", () -> { closeMenu(); reconnectNow(); });
-        String p1 = pads.present(0) ? pads.name(0) : "TV remote";
+        String p1 = pads.present(0) ? pads.name(0) : party.guestHeld.contains(1) ? "a guest" : input != null && input.isExternal(0) ? "a phone" : "TV remote";
         m.status((session.label == null || session.label.isEmpty() ? "" : session.label + " · ") + "Player 1: " + p1
                 + (openToOthers && !joined ? " · open to others" : ""));
         if (joined) m.leaveButton(() -> { closeMenu(); endSession(false, "Left the session"); finish(); });

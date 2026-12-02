@@ -368,7 +368,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             sl.rightMargin = ui.px(24);
             box.addView(s, sl);
         }
-        ui.clickable(box, click);
+        ui.clickable(box, () -> { PlayingWatch.now(); click.run(); });
         // the last row: scroll right to the end, so its focus ring isn't cut by the screen edge
         box.setOnFocusChangeListener((x, has) -> {
             x.animate().scaleX(has ? 1.04f : 1f).scaleY(has ? 1.04f : 1f).setDuration(120).start();
