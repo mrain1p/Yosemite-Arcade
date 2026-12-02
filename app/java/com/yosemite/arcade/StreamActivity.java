@@ -797,17 +797,28 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      * The first frames are the server's desktop while the emulator opens its window. The game is running
      * once it makes a sound (the desktop is silent); a game that stays quiet shows after 15 s anyway.
      */
-    private long firstFrameAt;
+    private long firstFrameAt, busyBytes, busyAt;
+    private int busyWindows;
     private final Runnable waitForGame = new Runnable() {
         @Override public void run() {
             if (ending || launch.showingProblem()) return;
-            if (audio.packetsIn > 0 || System.currentTimeMillis() - firstFrameAt > 15_000) {
+            // a silent start (many 8-bit title screens): the picture gives it away. The server's desktop with an
+            // empty emulator window is a still image (a few hundred bytes a frame); a running game keeps sending.
+            long now = System.currentTimeMillis(), bytes = video == null ? 0 : video.bytesIn;
+            if (busyAt == 0) { busyAt = now; busyBytes = bytes; }
+            else if (now - busyAt >= 500) {
+                boolean busy = bytes - busyBytes >= 20_000; // about 320 kbit/s or more
+                busyWindows = busy && now - firstFrameAt > 2000 ? busyWindows + 1 : 0;
+                busyAt = now; busyBytes = bytes;
+            }
+            boolean moving = busyWindows >= 4; // two seconds of steady picture
+            if (audio.packetsIn > 0 || moving || now - firstFrameAt > 15_000) {
                 playing = true;
                 party.startPhoneHub();
                 launch.setVisibility(View.GONE);
                 root.requestFocus();
                 DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: game running after "
-                        + (System.currentTimeMillis() - startedAt) / 1000 + " s" + (audio.packetsIn > 0 ? "" : " (no sound yet)"));
+                        + (System.currentTimeMillis() - startedAt) / 1000 + " s" + (audio.packetsIn > 0 ? "" : moving ? " (picture moving, no sound yet)" : " (no sound yet)"));
                 return;
             }
             main.postDelayed(this, 200);
@@ -876,6 +887,29 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (isFinishing()) return;
         if (inviteMode) { fail("No picture", "The picture from your friend's game didn't arrive.", false); return; }
         DebugLog.add(this, DebugLog.EVENT, "Native stream: using RomM's player (" + why + ")");
+        if (playing && !ending && session.claimedAt != null) {
+            // picked in the menu while playing: the game is saved first, then RomM's player continues from it
+            ending = true;
+            logSummary("Switch to RomM's player, saved");
+            teardown();
+            android.widget.Toast.makeText(getApplicationContext(), "Saving, then opening RomM's player…", android.widget.Toast.LENGTH_LONG).show();
+            final StreamSession s = session;
+            new Thread(() -> {
+                RommApi.Reply r = s.saveAndExit(true);
+                if (r.code == 0) { // no answer: ask once more, never release over a save that may still be running
+                    try { Thread.sleep(3000); } catch (InterruptedException ignored) { }
+                    r = s.saveAndExit(true);
+                }
+                if (r.code >= 400) s.release();
+                if (!r.ok()) DebugLog.add(this, DebugLog.ERROR, "Native stream: save before RomM's player failed (" + r.code + ")");
+                main.post(() -> {
+                    startActivity(new Intent(this, MainActivity.class).putExtra(MainActivity.EXTRA_WEB_STREAM, romId)
+                            .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+                    finish();
+                });
+            }, "arcade-stream-switch").start();
+            return;
+        }
         endSession(false, "Fallback: " + why);
         startActivity(new Intent(this, MainActivity.class).putExtra(MainActivity.EXTRA_WEB_STREAM, romId)
                 .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP));

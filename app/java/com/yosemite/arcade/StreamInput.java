@@ -170,9 +170,20 @@ final class StreamInput implements PadBridge.Direct {
         return 0;
     }
 
+    private final java.util.Set<Integer> keysDown = new java.util.HashSet<>();
+
     synchronized void key(String name, boolean down) {
         int k = keysym(name);
-        if (k != 0) send((down ? "kd," : "ku,") + k);
+        if (k == 0) return;
+        if (down) keysDown.add(k); else keysDown.remove(k);
+        send((down ? "kd," : "ku,") + k);
+    }
+
+    /** Nothing stays pressed after a phone drops (lost Wi-Fi, asleep, removed): keys up, mouse buttons up. */
+    private void releaseKeysAndMouse() {
+        for (int k : keysDown) send("ku," + k);
+        keysDown.clear();
+        if (mouseMask != 0) { mouseMask = 0; send("m2,0,0,0,0"); }
     }
 
     synchronized void mouse(int dx, int dy) {
@@ -186,6 +197,7 @@ final class StreamInput implements PadBridge.Direct {
 
     synchronized void externalGone(int s) {
         if (!external[s]) return;
+        releaseKeysAndMouse();
         send("js,d," + s);
         external[s] = false;
         announced[s] = false;

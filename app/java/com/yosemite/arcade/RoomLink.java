@@ -27,6 +27,8 @@ final class RoomLink implements SelkiesSocket.Listener {
         default java.util.Set<Integer> localSlots() { return new java.util.HashSet<>(); }
         /** Host only: true when this TV hosts the game (it may hand guests a player slot). */
         default boolean isHost() { return false; }
+        /** Host only: true when the running console's touch pad has keyboard keys or a mouse (any thread). */
+        default boolean padHasKeys() { return false; }
         /** Host only: the 1-based player slots guests hold now (any thread). */
         default void guestSlots(java.util.Set<Integer> slots) { }
         /** Who's in the room by media id (their voice / camera frames carry it). Any thread. */
@@ -128,7 +130,9 @@ final class RoomLink implements SelkiesSocket.Listener {
                 // 3 = a controller whose touch pad has keyboard keys or a mouse: that phone gets the stream's
                 // keyboard and mouse (one holder; the server takes it back when the phone leaves)
                 if (w == 3 && events.isHost()) {
-                    try { socket.sendText(new JSONObject().put("action", "assign_mk").put("public_id", id).toString()); } catch (Exception ignored) { }
+                    // only for a phone that scanned this TV's own QR (height 2), and only where the pad needs it:
+                    // the keyboard and mouse reach the whole emulator, not just the game
+                    if (m.optInt("height") == 2 && events.padHasKeys()) try { socket.sendText(new JSONObject().put("action", "assign_mk").put("public_id", id).toString()); } catch (Exception ignored) { }
                     w = 2;
                 }
                 wants.put(id, w);

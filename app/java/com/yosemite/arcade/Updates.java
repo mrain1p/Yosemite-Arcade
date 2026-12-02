@@ -29,7 +29,7 @@ final class Updates {
      */
     static void autoCheck(final android.app.Activity a, final Runnable found) {
         final Store store = new Store(a);
-        if (store.updateFound().equals(BuildInfo.VERSION)) store.setUpdateFound(""); // installed since
+        if (!store.updateFound().isEmpty() && compare(store.updateFound(), BuildInfo.VERSION) <= 0) store.setUpdateFound(""); // installed since
         tidy(a);
         if (System.currentTimeMillis() - store.lastUpdateCheck() < CHECK_EVERY_MS) return;
         store.setLastUpdateCheck(System.currentTimeMillis()); // also keeps two screens from both asking
