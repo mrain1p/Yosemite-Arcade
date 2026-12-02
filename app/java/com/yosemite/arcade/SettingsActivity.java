@@ -368,7 +368,11 @@ public class SettingsActivity extends TvActivity {
     }
 
     /** Download the release APK and hand it to Android's installer. */
+    private java.io.File readyApk;   // downloaded and checked, waiting for the installer
+    private String readyFor;
+
     private void install(Updates.Result r) {
+        if (readyApk != null && readyApk.exists() && r.latest.equals(readyFor)) { openInstaller(r, readyApk); return; }
         installButton.setEnabled(false);
         updateStatus.setText("Downloading " + r.latest + "…");
         new Thread(() -> {
@@ -380,10 +384,20 @@ public class SettingsActivity extends TvActivity {
                 installButton.setEnabled(true);
                 if (apk == null) { updateStatus.setText("The download didn't finish. Try again."); return; }
                 if (problem != null) { updateStatus.setText(problem); return; }
+                readyApk = apk; readyFor = r.latest;
+                installButton.setText("Install " + r.latest);
+                openInstaller(r, apk);
+            });
+        }, "arcade-update-dl").start();
+    }
+
+    private void openInstaller(Updates.Result r, java.io.File apk) {
+        {
+            {
                 if (android.os.Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
                     // Android asks once per app: let Arcade TV install its own updates, then come back
                     updateStatus.setText("Checked and ready. Allow Arcade TV to install apps on the next screen, "
-                            + "then press Back and choose Download and install again.");
+                            + "then press Back and choose Install " + r.latest + ".");
                     try {
                         startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                                 android.net.Uri.parse("package:" + getPackageName())));
@@ -396,8 +410,8 @@ public class SettingsActivity extends TvActivity {
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
                 try { startActivity(i); }
                 catch (Exception e) { updateStatus.setText("This TV couldn't open the installer: " + e.getMessage()); }
-            });
-        }, "arcade-update-dl").start();
+            }
+        }
     }
 
     private void reset() {

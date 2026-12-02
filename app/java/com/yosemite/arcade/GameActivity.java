@@ -223,11 +223,12 @@ public class GameActivity extends TvActivity {
         page.addView(body);
         mine(body);
         extras(body);
-        states(body);
-        screenshots(body);
-        details(body);
-        versions(body);
-        similarRow(body);
+        if (first) {
+            // the page opens on its top part; save states, screenshots, details and similar games are below the
+            // screen, so they're built once the first frame is up (opening was the library's one heavy step)
+            final ScrollView mine = scroll;
+            body.post(() -> { if (scroll == mine && !isFinishing()) lower(body); });
+        } else lower(body);
 
         if (first) {
             if (firstFocus != null) firstFocus.requestFocus();
@@ -236,6 +237,14 @@ public class GameActivity extends TvActivity {
             if (again != null) again.requestFocus(); else if (firstFocus != null) firstFocus.requestFocus();
             scroll.post(() -> scroll.scrollTo(0, scrollY));
         }
+    }
+
+    private void lower(LinearLayout body) {
+        states(body);
+        screenshots(body);
+        details(body);
+        versions(body);
+        similarRow(body);
     }
 
     private View hero() {

@@ -101,7 +101,7 @@ final class StreamParty {
         });
         hubUrl = hub.start();
         if (hubUrl == null) hub = null;
-        a.work.post(this::findPhonePage);
+        Library.WORK.execute(this::findPhonePage); // not on the stream's own thread: the console claim's heartbeat runs there
     }
 
     volatile boolean phoneProbed;
@@ -151,7 +151,7 @@ final class StreamParty {
      */
     void showInvites() {
         if (a.panel == null) return;
-        if (!phoneProbed) { a.work.post(() -> { findPhonePage(); a.main.post(this::showInvites); }); return; }
+        if (!phoneProbed) { Library.WORK.execute(() -> { findPhonePage(); a.main.post(this::showInvites); }); return; }
         final String link = phonePage != null ? phonePage + "&tv=1" : hubUrl;
         if (link == null) { showInviteLinks(); return; }
         float k = StreamScreens.scale(a);
@@ -255,7 +255,7 @@ final class StreamParty {
     void showInviteLinks() {
         if (a.panel == null) return;
         Overlays.notice(a, a.root, "Making invite links…");
-        a.work.post(() -> {
+        Library.WORK.execute(() -> {
             String player = phonePage != null ? phonePage : inviteLink("participant"), viewer = inviteLink("readonly");
             a.main.post(() -> {
                 if (a.panel == null) return;

@@ -214,6 +214,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     protected void onResume() {
         super.onResume();
         inFront = true;
+        pageAudio.resume();
         main.removeCallbacks(leaveStack);
         if (pads != null) pads.reloadOptions();
         main.removeCallbacks(parkPage);
@@ -246,7 +247,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         pauseMusic();
         pads.releaseAll(); // never leave a button "held" in the game
         inFront = false;
-        pageAudio.close(); // the page pauses; its sound output opens again with the next chunk
+        pageAudio.pause(); // the page pauses; its sound output opens again with the first chunk after resume
         if (web != null) web.onPause();
         super.onPause();
     }
@@ -268,7 +269,8 @@ public class MainActivity extends Activity implements PadBridge.Listener {
 
     @Override
     protected void onDestroy() {
-        main.removeCallbacks(endBackgroundStream);
+        main.removeCallbacksAndMessages(null); // nothing queued (leave, recycle, park, hints) runs on a dead screen
+        pageAudio.pause();
         if (isStreamUrl(currentUrl) && web != null) {
             web.evaluateJavascript("window.__arcadeEndStream&&__arcadeEndStream()", null);
         }

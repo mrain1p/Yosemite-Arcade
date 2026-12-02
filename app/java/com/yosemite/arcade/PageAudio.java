@@ -40,6 +40,7 @@ final class PageAudio {
 
     /** One chunk from the page. Opens the output on the first one (and again if the format changes). False: can't play here. */
     boolean write(byte[] m) {
+        if (paused) return true; // a chunk that was already on its way when the screen went away
         if (m == null || m.length < 12 || m[0] != 'A' || m[1] != 'U') return true;
         int ch = m[2] & 0xFF;
         int r = ByteBuffer.wrap(m, 4, 4).order(ByteOrder.LITTLE_ENDIAN).getInt();
@@ -117,6 +118,13 @@ final class PageAudio {
                 + chunks + " chunks, " + gaps30 + " late (worst " + gapMax + " ms), " + rate + " Hz"
                 + (slowest < 0.999 ? ", game ran at " + Math.round(slowest * 100) + "% speed at its slowest (sound stretched to fit)" : "");
     }
+
+    private boolean paused;
+
+    /** The screen left the front (or is ending): the output closes and late chunks are dropped until resume(). */
+    void pause() { paused = true; close(); }
+
+    void resume() { paused = false; }
 
     void close() {
         long h = out;

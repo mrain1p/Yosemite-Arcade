@@ -297,10 +297,13 @@
   }
 
   function startDirect(mode) {
+    if (D.joining) return;
+    D.joining = true;
     D.mode = mode; D.name = name(); D.closing = false;
     ensureAudio();
     toast('Joining…');
     getSeat(false).then(function (s) {
+      D.joining = false;
       D.seat = s; D.me = s.publicId;
       if (s.game) { info.game = s.game; $('game').textContent = s.game; }
       openRoom();
@@ -308,7 +311,7 @@
       if (mode === 'play') { openStream(); openPad(); setSlot(0); }
       else openTalk();
       if (!media.started) startMic();
-    }).catch(function (e) { toast(e.message || "Couldn't join"); });
+    }).catch(function (e) { D.joining = false; toast(e.message || "Couldn't join"); });
   }
 
   function roomSend(o) { if (D.room && D.room.readyState === 1) D.room.send(JSON.stringify(o)); }
