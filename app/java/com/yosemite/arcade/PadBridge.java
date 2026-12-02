@@ -151,7 +151,6 @@ final class PadBridge {
         else { suspended = false; publishNow(); }
     }
 
-    boolean isSuspended() { return suspended; }
 
     /** Handles a controller key. Returns true when consumed (always, unless suspended). */
     boolean onKey(KeyEvent e) {

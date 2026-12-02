@@ -143,14 +143,19 @@ public class JoinActivity extends TvActivity {
             try { if (server != null) server.close(); } catch (Exception ignored) { }
         }
 
+        private final java.util.concurrent.atomic.AtomicInteger open = new java.util.concurrent.atomic.AtomicInteger();
+
         private void loop() {
             while (running) {
                 try {
                     final Socket s = server.accept();
+                    if (open.get() >= 8) { try { s.close(); } catch (Exception ignored) { } continue; } // one phone needs two or three
+                    open.incrementAndGet();
                     // a thread each: phone browsers open spare connections that say nothing for a while,
                     // and one at a time made the real request wait behind them
                     new Thread(() -> {
                         try (Socket c = s) { c.setSoTimeout(10000); handle(c); } catch (Exception ignored) { }
+                        finally { open.decrementAndGet(); }
                     }, "arcade-join-page").start();
                 } catch (Exception closed) {
                     if (!running) break;

@@ -48,7 +48,7 @@ public class ControllerTestActivity extends Activity implements PadBridge.Listen
             t.setGravity(Gravity.CENTER);
             t.setBackground(cell(false));
             GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
-            lp.width = Ui.dp(this, 120);
+            lp.width = Ui.dp(this, 100); // six across fit the page (120 clipped RB and R3)
             lp.height = Ui.dp(this, 56);
             lp.setMargins(0, 0, Ui.dp(this, 10), Ui.dp(this, 10));
             grid.addView(t, lp);

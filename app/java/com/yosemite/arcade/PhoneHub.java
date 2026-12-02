@@ -122,7 +122,6 @@ final class PhoneHub {
         return m;
     }
 
-    int phonesConnected() { return clients.size(); }
 
     // ---- HTTP ------------------------------------------------------------------------------------
 

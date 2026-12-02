@@ -17,7 +17,6 @@
  *        - first arrow press on a page with nothing focused focuses the content
  *        - __arcadeEscape():    Escape (closes menus/dialogs); 'game' in a running
  *                               in-browser game (the shell opens the game menu)
- *        - __arcadeIsStream():  is a stream session page showing?
  *        - __arcadeEndStream(): fire RomM's own pagehide save-and-exit
  *        - __arcadeLogin(u, p): sign in through RomM's /api/login
  *   5. Game-card actions. Each RomM card has an action bar (play/stream,
@@ -851,7 +850,6 @@
   function isStream() {
     return /^\/rom\/\d+\/stream/.test(location.pathname) || /^\/stream\//.test(location.pathname);
   }
-  window.__arcadeIsStream = function () { return isStream(); };
 
   /* Escape on whatever has focus, like a controller's B: closes RomM menus and
      dialogs. The shell does the actual back-navigation (never into sign-in). */
