@@ -527,6 +527,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         joined = true;
         token = t;
         DebugLog.add(this, DebugLog.EVENT, "Native stream: joined " + c.title);
+        // into the stream's room too: that's where the host sees us and hands us a player seat (without it we
+        // only watched), and where chat, voices and cameras are
+        work.post(party::loadRoomContext);
         step(2, null);
         main.post(this::connect);
     }

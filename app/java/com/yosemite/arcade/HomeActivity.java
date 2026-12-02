@@ -44,6 +44,14 @@ public class HomeActivity extends TvActivity {
         // opens that game's page (the other screens can't be started from outside the app).
         // test hook (debug mode only): --es playing "Name|Game|romId|platform|container" shows that entry in the
         // library's "Playing now on your server" row, as if another user had opened a game to others
+        // test hook (debug mode only): --es token <RomM device token> signs this TV in as that token's user
+        // (web sign-in cookies are dropped first), to try a second player without typing a password
+        String token = getIntent().getStringExtra("token");
+        if (token != null && !token.isEmpty() && new Store(this).debug() && new Store(this).active() != null) {
+            Auth.signOut(this);
+            new Store(this).setToken(new Store(this).active().id, token);
+            Auth.load(this);
+        }
         String playing = getIntent().getStringExtra("playing");
         if (playing != null && new Store(this).debug()) LibraryActivity.debugPlaying = playing;
         int rom = getIntent().getIntExtra("rom", 0);
