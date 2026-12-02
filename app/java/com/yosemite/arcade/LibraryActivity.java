@@ -35,7 +35,9 @@ import java.util.Set;
  */
 public class LibraryActivity extends TvActivity {
 
-    private static final String[] TABS = {"Home", "Consoles", "Collections"};
+    static final String[] TABS = {"Home", "Consoles", "Collections"};
+    /** Set by Search's copy of the top bar: the tab to show when the library comes back to the front (-1: none). */
+    static int wantTab = -1;
 
     private Store store;
     private LibraryUi ui;
@@ -95,6 +97,12 @@ public class LibraryActivity extends TvActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (wantTab >= 0 && wantTab < TABS.length && tabViews[0] != null) {
+            int t = wantTab;
+            if (t != tab) showTab(t);
+            tabViews[t].requestFocus();
+        }
+        wantTab = -1;
         if (data != null && System.currentTimeMillis() - loadedAt > 30_000) load(); // played something: refresh rows
         else if (data == null && !loading) load(); // couldn't reach the server last time: try again
     }
@@ -700,7 +708,7 @@ public class LibraryActivity extends TvActivity {
             if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
                 // Home, Consoles, Collections, Search: RB past Collections (or LB before Home) opens Search
                 int next = tab + (k == KeyEvent.KEYCODE_BUTTON_R1 ? 1 : -1);
-                if (next < 0 || next >= TABS.length) startActivity(new Intent(this, SearchActivity.class));
+                if (next < 0 || next >= TABS.length) startActivity(new Intent(this, SearchActivity.class).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION));
                 else showTab(next);
             }
             return true;

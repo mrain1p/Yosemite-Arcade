@@ -31,6 +31,7 @@ public class SearchActivity extends TvActivity {
 
     private Store store;
     private LibraryUi ui;
+    private View topBar;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final StringBuilder query = new StringBuilder();
     private TextView field, heading;
@@ -55,10 +56,32 @@ public class SearchActivity extends TvActivity {
         root.setBackgroundColor(LibraryUi.BG);
         setContentView(root);
 
+        // the library's own top bar, with Search as the open tab: Home / Consoles / Collections go back there
+        Store.Server srv = store.active();
+        String found = store.updateFound();
+        ui.updateLabel = found.isEmpty() || Updates.compare(found, BuildInfo.VERSION) <= 0 ? null : "Update " + found;
+        ui.updateClick = () -> startActivity(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_SECTION, "about"));
+        TextView[] tabs = new TextView[LibraryActivity.TABS.length];
+        View bar = ui.topBar(srv == null || srv.name == null || srv.name.trim().isEmpty() || srv.name.matches("[0-9.:]+") ? "RomM" : srv.name.trim(), false, LibraryActivity.TABS, tabs,
+                i -> { LibraryActivity.wantTab = i; finish(); },
+                () -> { },
+                () -> startActivity(new Intent(this, SettingsActivity.class)));
+        for (TextView t : tabs) ui.styleTab(t, false);
+        View here = bar.findViewWithTag("search");
+        if (here instanceof TextView) {
+            ui.styleTab((TextView) here, true);
+            ((TextView) here).setCompoundDrawables(null, null, null, null); // the open tab is plain text, like the others
+            ((TextView) here).setPadding(ui.px(28), 0, ui.px(28), 0);
+        }
+        FrameLayout.LayoutParams barl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(64), Gravity.TOP);
+        barl.setMargins(ui.px(96), ui.px(36), ui.px(96), 0);
+        root.addView(bar, barl);
+        topBar = bar;
+
         LinearLayout left = new LinearLayout(this);
         left.setOrientation(LinearLayout.VERTICAL);
         FrameLayout.LayoutParams ll = new FrameLayout.LayoutParams(ui.px(600), ViewGroup.LayoutParams.MATCH_PARENT);
-        ll.setMargins(ui.px(96), ui.px(56), 0, 0);
+        ll.setMargins(ui.px(96), ui.px(132), 0, 0);
         root.addView(left, ll);
         TextView eye = ui.text("SEARCH YOUR LIBRARY", 17, LibraryUi.EYEBROW, true);
         eye.setLetterSpacing(0.16f);
@@ -129,7 +152,7 @@ public class SearchActivity extends TvActivity {
         LinearLayout right = new LinearLayout(this);
         right.setOrientation(LinearLayout.VERTICAL);
         FrameLayout.LayoutParams rpl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-        rpl.setMargins(ui.px(780), ui.px(56), ui.px(96), 0);
+        rpl.setMargins(ui.px(780), ui.px(132), ui.px(96), 0);
         root.addView(right, rpl);
         chips = new LinearLayout(this);
         right.addView(chips, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(50)));
@@ -423,6 +446,11 @@ public class SearchActivity extends TvActivity {
 
     // ---- keys ----------------------------------------------------------------------------------------
 
+    private boolean inBar(View v) {
+        for (View p = v; p != null; p = p.getParent() instanceof View ? (View) p.getParent() : null) if (p == topBar) return true;
+        return false;
+    }
+
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
@@ -434,9 +462,19 @@ public class SearchActivity extends TvActivity {
                 type(String.valueOf((char) ch).toLowerCase(java.util.Locale.getDefault()));
                 return true;
             }
+            if ((k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT) && inBar(getCurrentFocus())) {
+                // Left and Right stay in the top bar (past its ends they would drop into the keyboard)
+                View next = getCurrentFocus().focusSearch(k == KeyEvent.KEYCODE_DPAD_LEFT ? View.FOCUS_LEFT : View.FOCUS_RIGHT);
+                if (!inBar(next)) return true;
+            }
             if (k == KeyEvent.KEYCODE_DEL) { backspace(); return true; }
             // Search is the last stop of the library's LB / RB bar: either one goes back to the tabs
-            if (k == KeyEvent.KEYCODE_BUTTON_L1 || k == KeyEvent.KEYCODE_BUTTON_R1) { finish(); return true; }
+            if (k == KeyEvent.KEYCODE_BUTTON_L1 || k == KeyEvent.KEYCODE_BUTTON_R1) {
+                // LB steps back to Collections, RB wraps round to Home
+                LibraryActivity.wantTab = k == KeyEvent.KEYCODE_BUTTON_L1 ? LibraryActivity.TABS.length - 1 : 0;
+                finish();
+                return true;
+            }
             if (k == KeyEvent.KEYCODE_BUTTON_X) {
                 // on a result: its quick menu; anywhere else X deletes a letter
                 if (getCurrentFocus() == grid && grid.getSelectedItemPosition() >= 0) QuickActions.show(this, store, results.get(grid.getSelectedItemPosition()), null);
