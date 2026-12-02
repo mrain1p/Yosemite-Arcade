@@ -181,7 +181,10 @@ final class Library {
             g.name = RommApi.str(o, "name");
             if (g.name.isEmpty()) g.name = RommApi.str(o, "fs_name_no_ext");
             // a file RomM couldn't match and whose name is only an id: say so instead of showing the id
-            if (g.name.matches("(?i)[0-9a-f]{8}-[0-9a-f]{4}-.*") || g.name.matches("(?i)[0-9a-f]{16,}.*")) g.name = "Unmatched file";
+            if (g.name.matches("(?i)[0-9a-f]{8}-[0-9a-f]{4}-.*") || g.name.matches("(?i)[0-9a-f]{16,}.*")) {
+                String id = g.name.replaceAll("[^0-9A-Za-z]", "");
+                g.name = "Unmatched file \u2026" + id.substring(Math.max(0, id.length() - 6)).toUpperCase(java.util.Locale.ROOT);
+            }
             JSONArray sib = o.optJSONArray("sibling_roms");
             g.versions = 1 + (sib == null ? 0 : sib.length());
             if (sib != null) {
@@ -280,7 +283,10 @@ final class Library {
         JSONArray a = array(url);
         if (a != null) for (int i = 0; i < a.length(); i++) {
             JSONObject o = a.optJSONObject(i);
-            if (o != null) out.add(Game.from(o));
+            if (o == null) continue;
+            Game g = Game.from(o);
+            if (g.name.regionMatches(true, 0, "[BIOS]", 0, 6)) continue; // a console's system file, not a game
+            out.add(g);
         }
         return out;
     }

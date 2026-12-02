@@ -301,6 +301,7 @@ final class StreamParty {
                         if (hub != null) hub.broadcastChat(from, text);
                     }
                     @Override public boolean isHost() { return !a.joined; }
+                    @Override public boolean padHasKeys() { return StreamParty.this.padHasKeys(); }
                     @Override public java.util.Set<Integer> localSlots() {
                         java.util.Set<Integer> out = new java.util.HashSet<>();
                         for (int s = 0; s < PadBridge.SLOTS; s++) {
@@ -324,6 +325,26 @@ final class StreamParty {
             if (a.store.debug()) DebugLog.add(a, DebugLog.EVENT, "Native stream: room context role " + RommApi.str(o, "userRole")
                     + ", emulator " + RommApi.str(o, "emulator"));
         } catch (Exception ignored) { }
+    }
+
+    private Boolean padKeys;
+
+    /** True when the running console's touch pad has keyboard keys or a mouse pad (read from the pad files). */
+    synchronized boolean padHasKeys() {
+        if (padKeys != null) return padKeys;
+        if (a.romJson == null) return false;
+        boolean has = false;
+        try {
+            String slug = a.romJson.optString("platform_slug");
+            String family = new JSONObject(asset("pad_index.json")).optString(slug, "Default");
+            String pad = asset("pad_" + family + ".json");
+            has = pad.contains("\"key:") || pad.contains("\"mouse:") || pad.contains("\"pointer\"");
+        } catch (Exception ignored) { }
+        return padKeys = has;
+    }
+
+    private String asset(String name) throws Exception {
+        try (java.io.InputStream in = a.getAssets().open(name)) { return Romm.read(in); }
     }
 
     String inviteLink(String permission) {

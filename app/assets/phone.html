@@ -325,7 +325,8 @@
   // true when this phone may send keys and mouse; asks the host for them the first time one is touched
   function haveKeys() {
     if (D.hasMk) return true;
-    if (!D.wantKeys) { D.wantKeys = true; wants(); toast('Asking the TV for the keyboard…'); }
+    if (!D.wantKeys) { D.wantKeys = true; wants(); }
+    if (!D.askedNote) { D.askedNote = true; toast('Keys and mouse work for phones that scanned the TV\'s own code'); }
     return false;
   }
 
@@ -357,7 +358,7 @@
       if (D.closing || D.room !== r) return;
       if (ev.code === 1008) { // seat gone (reclaimed or a new game): take a fresh one
         try { sessionStorage.removeItem(seatKey()); } catch (e) { }
-        getSeat(true).then(function (s) { D.seat = s; D.me = s.publicId; openRoom(); if (D.mode === 'play') { closeStream(); openStream(); } })
+        getSeat(true).then(function (s) { D.seat = s; D.me = s.publicId; D.hasMk = false; openRoom(); if (D.mode === 'play') { closeStream(); openStream(); } })
           .catch(function (e) { toast(e.message || 'Lost the game'); leave(); });
         return;
       }
@@ -804,6 +805,8 @@
       $('pad').style.background = pad.shell;
       $('padName').textContent = pad.name;
       layout();
+      // a pad with keyboard keys or a mouse: ask the TV for them now, so the first touch already counts
+      if (direct && D.mode === 'play' && !D.wantKeys && pad.controls.some(function (c) { return typeof c.idx === 'string' && /^(key:|mouse:|pointer)/.test(c.idx); })) { D.wantKeys = true; wants(); }
     }).catch(function () { toast("Couldn't load the controller"); });
   }
 

@@ -183,6 +183,15 @@ public class SettingsActivity extends TvActivity {
             col.addView(Ui.choice(this, "When Arcade TV starts", new String[]{"Your library", "The RomM website", "Settings"},
                     store.startScreen(), store::setStartScreen));
             col.addView(Ui.note(this, "The library is Arcade TV's home: your consoles, collections and games."));
+            col.addView(Ui.heading(this, "Start over"));
+            col.addView(Ui.button(this, "Reset Arcade TV", v -> {
+                android.app.AlertDialog d = Ui.dialog(this, "Reset everything?")
+                        .setMessage("Removes all servers, settings and sign-ins from this TV, and starts setup again.")
+                        .setPositiveButton("Reset", (dd, w) -> reset())
+                        .setNegativeButton("Cancel", null).show();
+                android.widget.Button cancel = d.getButton(android.content.DialogInterface.BUTTON_NEGATIVE);
+                if (cancel != null) cancel.requestFocus(); // a stray OK must not wipe the TV
+            }));
         }
 
         // ---- display
@@ -303,10 +312,6 @@ public class SettingsActivity extends TvActivity {
             updateQr = new ImageView(this);
             col.addView(updateQr, new LinearLayout.LayoutParams(Ui.dp(this, 180), Ui.dp(this, 180)));
             updateQr.setVisibility(android.view.View.GONE);
-            col.addView(Ui.button(this, "Reset Arcade TV", v -> Ui.dialog(this, "Reset everything?")
-                    .setMessage("Removes all servers, settings and sign-ins from this TV, and starts setup again.")
-                    .setPositiveButton("Reset", (d, w) -> reset())
-                    .setNegativeButton("Cancel", null).show()));
         }
 
         col.addView(Ui.note(this, "B or Back: settings"));
@@ -318,7 +323,7 @@ public class SettingsActivity extends TvActivity {
         if (firstFocus != null) firstFocus.requestFocus();
         // came here from the library's "Update" chip: show the new version and what's in it right away
         if (updateStatus != null && show("about") && !store.updateFound().isEmpty()
-                && !store.updateFound().equals(BuildInfo.VERSION)) checkUpdates();
+                && Updates.compare(store.updateFound(), BuildInfo.VERSION) > 0) checkUpdates();
     }
 
     private void checkUpdates() {
@@ -328,7 +333,7 @@ public class SettingsActivity extends TvActivity {
             store.setLastUpdateCheck(System.currentTimeMillis());
             runOnUiThread(() -> {
                 if (r.error != null) { updateStatus.setText(r.error); return; }
-                if (!r.newer) { updateStatus.setText("You're up to date (" + BuildInfo.VERSION + ")."); return; }
+                if (!r.newer) { store.setUpdateFound(""); updateStatus.setText("You're up to date (" + BuildInfo.VERSION + ")."); return; }
                 String url = r.apkUrl != null ? r.apkUrl : r.pageUrl;
                 updateStatus.setText("Version " + r.latest + " is available. You have " + BuildInfo.VERSION + ".");
                 store.setUpdateFound(r.latest);

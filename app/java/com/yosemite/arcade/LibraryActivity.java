@@ -111,7 +111,7 @@ public class LibraryActivity extends TvActivity {
         String name = s.name == null || s.name.trim().isEmpty() || s.name.matches("[0-9.:]+") ? "RomM" : s.name.trim();
         // a newer Arcade TV was found (the once-a-day check): say so here until it's installed
         String found = store.updateFound();
-        ui.updateLabel = found.isEmpty() || found.equals(BuildInfo.VERSION) ? null : "Update " + found;
+        ui.updateLabel = found.isEmpty() || Updates.compare(found, BuildInfo.VERSION) <= 0 ? null : "Update " + found;
         ui.updateClick = () -> startActivity(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_SECTION, "about"));
         View bar = ui.topBar(name, false, TABS, tabViews, this::showTab,
                 () -> startActivity(new Intent(this, SearchActivity.class)),
