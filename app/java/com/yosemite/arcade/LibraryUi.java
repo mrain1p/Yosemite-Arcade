@@ -480,6 +480,22 @@ final class LibraryUi {
             tabs.addView(t, tl);
             into[i] = t;
         }
+        if (search != null) {
+            // Search sits with the tabs: Right from the last tab (or RB past it) reaches it
+            TextView s = text("Search", 22, MUTED, true);
+            Drawable glass = Icons.line(Icons.SEARCH, 0xFFB7A8D1, 2f);
+            glass.setBounds(0, 0, px(22), px(22));
+            s.setCompoundDrawables(glass, null, null, null);
+            s.setCompoundDrawablePadding(px(10));
+            s.setGravity(Gravity.CENTER);
+            s.setPadding(px(24), 0, px(28), 0);
+            s.setBackground(pill(0x00000000, KEY, 26));
+            s.setTag("search");
+            clickable(s, search);
+            LinearLayout.LayoutParams sl2 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(52));
+            sl2.leftMargin = px(6);
+            tabs.addView(s, sl2);
+        }
         TextView rb = bumper("RB");
         LinearLayout.LayoutParams rl = wrap();
         rl.leftMargin = px(10);
@@ -495,10 +511,8 @@ final class LibraryUi {
             ul.rightMargin = px(10);
             right.addView(up, ul);
         }
-        right.addView(chip(Icons.SEARCH, "Search", search));
         TextView gear = chip(Icons.SETTINGS, "Settings", settings);
         LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(52));
-        gl.leftMargin = px(10);
         right.addView(gear, gl);
         TextClock clock = new TextClock(a);
         clock.setFormat12Hour("h:mm");
