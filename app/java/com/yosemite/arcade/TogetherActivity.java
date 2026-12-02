@@ -34,6 +34,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         Library.WORK.execute(() -> { // fresh, in case the library's copy is a while old
             final String b0 = s == null ? null : Library.base(s);
             final List<LibraryActivity.Playing> now = b0 == null ? null : Presence.everyone(b0);
+            if (b0 != null) Presence.notifications(b0); // learns whether this server has messages (for the section below)
             runOnUiThread(() -> {
                 if (isFinishing()) return;
                 asked = true;
@@ -93,6 +94,17 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         col.addView(show);
         col.addView(Ui.note(this, "For games that run on this TV itself. Streamed games are always shown to the people on "
                 + "your server: RomM announces those itself and has no setting to hide them."));
+
+        // ---- messages (RomM 5.5+; RomM lets only an administrator write to other people)
+        if (Presence.canSend(base)) {
+            col.addView(Ui.heading(this, "Message someone on your server"));
+            View msg = Ui.button(this, "Send a message\u2026", x -> Messages.compose(this, base, null));
+            msg.setTag("msg");
+            col.addView(msg);
+            col.addView(Ui.note(this, "Pick people and a message. They get it in RomM, on any notification channel they set up "
+                    + "there (phone, e-mail), and as a prompt on their Arcade TV. To invite people into a game you're playing: "
+                    + "its menu, Invite people."));
+        }
 
         // ---- friends elsewhere
         col.addView(Ui.heading(this, "Friends on another server, or on a phone"));

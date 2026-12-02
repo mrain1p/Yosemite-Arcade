@@ -26,7 +26,7 @@ import org.json.JSONObject;
  */
 public class SignInActivity extends TvActivity {
 
-    private static final String[] SCOPES = {"me.read", "roms.read", "platforms.read", "assets.read", "roms.user.read",
+    private static final String[] SCOPES = {"me.read", "me.write", "roms.read", "platforms.read", "assets.read", "roms.user.read",
             "roms.user.write", "collections.read", "collections.write", "devices.read"};
 
     private Store store;

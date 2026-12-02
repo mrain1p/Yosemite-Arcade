@@ -1041,6 +1041,18 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (party.roomMedia != null) party.roomMedia.setMode(next);
             fm.setText("Friends on the TV: " + friends[next]);
         });
+        if (!inviteMode && !joined && openToOthers && Presence.canSend(apiOrigin)) {
+            // RomM 5.5+: a notification to chosen people; on their Arcade TV it's a prompt with a Join button
+            m.pill("Invite people", () -> {
+                Messages.Invite v = new Messages.Invite();
+                v.romId = romId;
+                v.game = gameName == null || gameName.isEmpty() ? "a game" : gameName;
+                v.platform = session.platform;
+                v.container = session.container;
+                closeMenu();
+                Messages.compose(this, apiOrigin, v);
+            });
+        }
         if (!inviteMode && !joined) {
             if (openToOthers) m.pill("Open to others: On", () -> Overlays.notice(this, root, "People on your server can join from their Arcade TV"));
             else if (session.liveStates) m.pill("Open to others", this::reopenForOthers);

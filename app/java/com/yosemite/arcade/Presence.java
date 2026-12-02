@@ -29,14 +29,73 @@ final class Presence {
     // ---- who else is playing -----------------------------------------------------------------------------
 
     private static volatile String meBase, meName;
+    private static volatile int meId;
+    private static volatile boolean meAdmin;
 
     /** The signed-in user's name on this server ("" when unknown). Blocking the first time. */
     static String me(String base) {
         if (base.equals(meBase) && meName != null) return meName;
         JSONObject o = Library.json(base + "/api/users/me");
         String n = o == null ? "" : RommApi.str(o, "username");
-        if (o != null) { meBase = base; meName = n; }
+        if (o != null) { meBase = base; meName = n; meId = o.optInt("id"); meAdmin = "admin".equalsIgnoreCase(RommApi.str(o, "role")); }
         return n;
+    }
+
+    // ---- messages and invites: RomM's notifications (5.5 and later) ------------------------------------
+
+    private static volatile String notesBase;
+    private static volatile boolean notesThere;
+
+    /** This user's notifications, newest first; null when the server has none (RomM before 5.5) or didn't answer. */
+    static JSONArray notifications(String base) {
+        RommApi.Reply r = RommApi.call("GET", base + "/api/notifications", null);
+        if (r.code == 404 || r.code == 405) { notesBase = base; notesThere = false; return null; }
+        if (!r.ok()) return null;
+        notesBase = base; notesThere = true;
+        return r.array();
+    }
+
+    /** Not blocking: true once we know this server has notifications and the signed-in user may notify others. */
+    static boolean canSend(String base) {
+        return base != null && base.equals(notesBase) && notesThere && base.equals(meBase) && meAdmin;
+    }
+
+    static int myId() { return meId; }
+
+    static void read(String base, int id) {
+        RommApi.call("POST", base + "/api/notifications/read", "{\"ids\":[" + id + "]}");
+    }
+
+    /** Everyone else on the server as {id, username}. Empty when RomM won't say (not an administrator). Blocking. */
+    static List<String[]> users(String base) {
+        List<String[]> out = new ArrayList<>();
+        String me = me(base);
+        JSONArray a = Library.array(base + "/api/users");
+        for (int i = 0; a != null && i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            if (o == null || !o.optBoolean("enabled", true)) continue;
+            String n = RommApi.str(o, "username");
+            if (n.isEmpty() || n.equalsIgnoreCase(me)) continue;
+            out.add(new String[]{String.valueOf(o.optInt("id")), n});
+        }
+        return out;
+    }
+
+    /** One notification to those users. The HTTP status (0: no answer). Blocking. */
+    static int send(String base, List<Integer> to, String title, String body, String link, JSONObject data) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("title", title);
+            if (body != null) o.put("body", body);
+            if (link != null) o.put("link", link);
+            if (data != null) o.put("data", data);
+            o.put("kind", "custom");
+            o.put("level", "info");
+            o.put("recipients", new JSONArray(to));
+            return RommApi.call("POST", base + "/api/notifications", o.toString()).code;
+        } catch (Exception e) {
+            return 0;
+        }
     }
 
     /** Everyone else playing right now and sharing it, plus the games open to others. Blocking. */
@@ -123,7 +182,7 @@ final class Presence {
                 if (t.startsWith("0")) me.sendText("40");            // engine open -> join the default namespace
                 else if (t.equals("2")) me.sendText("3");             // ping -> pong
                 else if (t.startsWith("40")) retries = 0;             // connected
-                else if (t.startsWith("42[\"activity:")) {            // someone started, is still, or stopped playing
+                else if (t.startsWith("42[\"activity:") || t.startsWith("42[\"notifications:")) { // someone plays / a message came
                     long now = System.currentTimeMillis();
                     MAIN.removeCallbacks(nudge);
                     MAIN.postDelayed(nudge, now - lastNudge > 2000 ? 300 : 2000);

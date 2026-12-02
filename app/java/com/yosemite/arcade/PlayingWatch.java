@@ -69,8 +69,10 @@ final class PlayingWatch {
         askedAt = System.currentTimeMillis();
         Library.WORK.execute(() -> {
             final List<LibraryActivity.Playing> now = Presence.everyone(base);
+            final org.json.JSONArray notes = Presence.notifications(base); // messages and invites (RomM 5.5+), else null
             MAIN.post(() -> {
                 if (front != a || a.isFinishing()) return;
+                if (notes != null) incoming(a, notes, base);
                 StringBuilder keys = new StringBuilder();
                 Set<String> here = new HashSet<>();
                 LibraryActivity.Playing fresh = null;
@@ -88,6 +90,55 @@ final class PlayingWatch {
                 if (fresh != null && showing == null) offer(a, fresh, base);
             });
         });
+    }
+
+    private static final Set<Integer> shownNotes = new HashSet<>();
+
+    /**
+     * Unread messages and invites from other people on the server: one prompt at a time, each once (and marked
+     * read in RomM, so it isn't shown again on another screen). RomM's own notices (a scan finished, ...) are left
+     * for RomM's website.
+     */
+    private static void incoming(final Activity a, org.json.JSONArray notes, final String base) {
+        for (int i = notes.length() - 1; i >= 0; i--) { // oldest first
+            final org.json.JSONObject n = notes.optJSONObject(i);
+            if (n == null || !n.isNull("read_at")) continue;
+            final int id = n.optInt("id");
+            if (shownNotes.contains(id)) continue;
+            org.json.JSONObject actor = n.optJSONObject("actor");
+            if (!"custom".equals(n.optString("kind")) || actor == null || actor.optInt("id") == Presence.myId()) { shownNotes.add(id); continue; }
+            if (showing != null) return; // the next one after this prompt is answered
+            shownNotes.add(id);
+            Library.WORK.execute(() -> Presence.read(base, id));
+            final String from = RommApi.str(actor, "username");
+            org.json.JSONObject data = n.optJSONObject("data");
+            final org.json.JSONObject inv = data == null ? null : data.optJSONObject("arcade_tv");
+            long age = System.currentTimeMillis() - StreamScreens.isoTime(RommApi.str(n, "created_at"));
+            if (inv != null && "invite".equals(inv.optString("type")) && inv.optInt("rom_id") > 0 && age < 30 * 60_000L) {
+                final LibraryActivity.Playing p = new LibraryActivity.Playing();
+                p.host = inv.optString("host", from);
+                p.game = inv.optString("rom_name");
+                p.romId = inv.optInt("rom_id");
+                p.platform = inv.optString("platform");
+                p.container = inv.optString("container");
+                p.joinable = true;
+                offered.add(p.key()); // this is the prompt for that game: no second one from the list
+                showing = Ui.dialog(a, from + " invites you to play " + (p.game.isEmpty() ? "a game" : p.game))
+                        .setMessage("Join their game? You play along in it with your own controller.")
+                        .setPositiveButton("Join", (d, w) -> join(a, p, base))
+                        .setNegativeButton("Not now", null)
+                        .setOnDismissListener(d -> { showing = null; MAIN.postDelayed(again, 600); })
+                        .show();
+            } else {
+                String title = RommApi.str(n, "title"), body = RommApi.str(n, "body");
+                showing = Ui.dialog(a, from.isEmpty() ? "A message" : "From " + from)
+                        .setMessage(title + (body.isEmpty() ? "" : "\n\n" + body))
+                        .setPositiveButton("OK", null)
+                        .setOnDismissListener(d -> { showing = null; MAIN.postDelayed(again, 600); })
+                        .show();
+            }
+            return;
+        }
     }
 
     private static void offer(final Activity a, final LibraryActivity.Playing p, final String base) {
