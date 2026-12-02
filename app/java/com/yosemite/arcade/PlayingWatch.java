@@ -38,13 +38,23 @@ final class PlayingWatch {
         MAIN.removeCallbacks(tick);
         long since = System.currentTimeMillis() - askedAt;
         MAIN.postDelayed(tick, since >= EVERY_MS ? 4000 : EVERY_MS - since);
+        // RomM's live feed: asks again the moment someone starts or stops playing, instead of at the next check
+        MAIN.removeCallbacks(quiet);
+        Store.Server s = new Store(a).active();
+        String base = s == null ? null : Library.known(s);
+        // (and once more a few seconds later: RomM says "started playing" just before the game can be joined)
+        if (base != null) Presence.listen(base, () -> { askedAt = 0; ask(); MAIN.removeCallbacks(again); MAIN.postDelayed(again, 7000); });
     }
+
+    private static final Runnable quiet = Presence::quiet;
+    private static final Runnable again = () -> { askedAt = 0; ask(); };
 
     static void pause(Activity a) {
         if (front != a) return;
         front = null;
         listener = null;
         MAIN.removeCallbacks(tick);
+        MAIN.postDelayed(quiet, 5000); // moving to another of our screens keeps the feed; leaving the app closes it
         if (showing != null) { try { showing.dismiss(); } catch (Exception ignored) { } showing = null; }
     }
 
@@ -58,7 +68,7 @@ final class PlayingWatch {
         if (base == null) return;
         askedAt = System.currentTimeMillis();
         Library.WORK.execute(() -> {
-            final List<LibraryActivity.Playing> now = LibraryActivity.playingNow(base);
+            final List<LibraryActivity.Playing> now = Presence.everyone(base);
             MAIN.post(() -> {
                 if (front != a || a.isFinishing()) return;
                 StringBuilder keys = new StringBuilder();
@@ -67,7 +77,7 @@ final class PlayingWatch {
                 for (LibraryActivity.Playing p : now) {
                     keys.append(p.key()).append(';');
                     here.add(p.key());
-                    if (fresh == null && !offered.contains(p.key())) fresh = p;
+                    if (fresh == null && p.joinable && !offered.contains(p.key())) fresh = p; // only games you can join pop up
                 }
                 offered.retainAll(here); // a game that ended and is opened again later is news again
                 offered.addAll(here);

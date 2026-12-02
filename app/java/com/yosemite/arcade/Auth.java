@@ -71,6 +71,17 @@ final class Auth {
         load(c);
     }
 
+    /** The sign-in as raw header lines ("Cookie: ...\r\n"), for a websocket to this server. "" when signed out. */
+    static String headers(String url) {
+        StringBuilder sb = new StringBuilder();
+        String ck = android.webkit.CookieManager.getInstance().getCookie(url);
+        if (ck != null && !ck.isEmpty() && ck.indexOf('\r') < 0 && ck.indexOf('\n') < 0) sb.append("Cookie: ").append(ck).append("\r\n");
+        String t = token;
+        String o = Romm.origin(url);
+        if (t != null && !t.isEmpty() && o != null && (o.equals(local) || o.equals(remote))) sb.append("Authorization: Bearer ").append(t).append("\r\n");
+        return sb.toString();
+    }
+
     /** Adds cookies, the CSRF header and the token (for this server's addresses only). */
     static void apply(HttpURLConnection c, String url) {
         String ck = android.webkit.CookieManager.getInstance().getCookie(url);
