@@ -1,0 +1,103 @@
+package com.yosemite.arcade;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.os.Handler;
+import android.os.Looper;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * Who on this server has a game open to others right now. While any of Arcade TV's own screens is in front it asks
+ * RomM every 40 seconds (one small request), and the first time a game shows up it offers it: "Sam is playing
+ * Mario Kart. Join?". The library's Home row is kept up to date from the same answers.
+ * Nothing is asked while a game is on screen, and nothing can reach a TV that isn't showing Arcade TV.
+ */
+final class PlayingWatch {
+
+    /** A screen that shows the list itself (the library's Home row). Called on the main thread when it changed. */
+    interface Listener { void playing(List<LibraryActivity.Playing> now); }
+
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final long EVERY_MS = 40_000;
+    private static final Set<String> offered = new HashSet<>(); // games already offered: one pop-up per game
+    private static Activity front;
+    private static Listener listener;
+    private static AlertDialog showing;
+    private static String lastKeys = "";
+    private static long askedAt;
+    private static final Runnable tick = PlayingWatch::ask;
+
+    private PlayingWatch() { }
+
+    static void resume(Activity a, Listener l) {
+        front = a;
+        listener = l;
+        MAIN.removeCallbacks(tick);
+        long since = System.currentTimeMillis() - askedAt;
+        MAIN.postDelayed(tick, since >= EVERY_MS ? 4000 : EVERY_MS - since);
+    }
+
+    static void pause(Activity a) {
+        if (front != a) return;
+        front = null;
+        listener = null;
+        MAIN.removeCallbacks(tick);
+        if (showing != null) { try { showing.dismiss(); } catch (Exception ignored) { } showing = null; }
+    }
+
+    private static void ask() {
+        final Activity a = front;
+        if (a == null || a.isFinishing()) return;
+        MAIN.removeCallbacks(tick);
+        MAIN.postDelayed(tick, EVERY_MS);
+        final Store.Server s = new Store(a).active();
+        final String base = s == null ? null : Library.known(s); // only an address that already answered: no probing here
+        if (base == null) return;
+        askedAt = System.currentTimeMillis();
+        Library.WORK.execute(() -> {
+            final List<LibraryActivity.Playing> now = LibraryActivity.playingNow(base);
+            MAIN.post(() -> {
+                if (front != a || a.isFinishing()) return;
+                StringBuilder keys = new StringBuilder();
+                Set<String> here = new HashSet<>();
+                LibraryActivity.Playing fresh = null;
+                for (LibraryActivity.Playing p : now) {
+                    keys.append(p.key()).append(';');
+                    here.add(p.key());
+                    if (fresh == null && !offered.contains(p.key())) fresh = p;
+                }
+                offered.retainAll(here); // a game that ended and is opened again later is news again
+                offered.addAll(here);
+                if (!keys.toString().equals(lastKeys)) {
+                    lastKeys = keys.toString();
+                    if (listener != null) listener.playing(now);
+                }
+                if (fresh != null && showing == null) offer(a, fresh, base);
+            });
+        });
+    }
+
+    private static void offer(final Activity a, final LibraryActivity.Playing p, final String base) {
+        String who = p.host.isEmpty() ? "Someone on your server" : p.host;
+        showing = Ui.dialog(a, who + " is playing" + (p.game.isEmpty() ? "" : " " + p.game))
+                .setMessage("Join their game? You play along in it with your own controller.")
+                .setPositiveButton("Join", (d, w) -> join(a, p, base))
+                .setNegativeButton("Not now", null)
+                .setOnDismissListener(d -> showing = null)
+                .show();
+    }
+
+    /** Into that game as another player (RomM's Join; no link needed on the same server). */
+    static void join(Activity a, LibraryActivity.Playing p, String base) {
+        Store.Server s = new Store(a).active();
+        if (s == null || base == null) return;
+        DebugLog.add(a, DebugLog.EVENT, "Join " + p.host + "'s game " + p.romId);
+        a.startActivity(Library.streamIntent(a, s, p.romId, base)
+                .putExtra(StreamActivity.EXTRA_JOIN_PLATFORM, p.platform)
+                .putExtra(StreamActivity.EXTRA_JOIN_CONTAINER, p.container)
+                .putExtra(StreamActivity.EXTRA_JOIN_HOST, p.host));
+    }
+}

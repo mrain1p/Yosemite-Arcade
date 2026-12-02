@@ -369,8 +369,8 @@ final class StreamScreens {
             final TextView mp = pill(a, k, "", false, () -> { });
             mp.setTextSize(TypedValue.COMPLEX_UNIT_PX, 20 * k);
             mp.setPadding(px(26), 0, px(26), 0);
-            mp.setText("Play with others: " + (multiplayer ? "On" : "Off"));
-            mp.setOnClickListener(v -> { multiplayer = !multiplayer; mp.setText("Play with others: " + (multiplayer ? "On" : "Off")); });
+            mp.setText("Others can join: " + (multiplayer ? "On" : "Off"));
+            mp.setOnClickListener(v -> { multiplayer = !multiplayer; mp.setText("Others can join: " + (multiplayer ? "On" : "Off")); });
             LayoutParams mpl = new LayoutParams(LayoutParams.WRAP_CONTENT, px(60));
             mpl.rightMargin = px(28);
             head.addView(mp, mpl);

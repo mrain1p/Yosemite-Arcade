@@ -15,6 +15,14 @@ public class TvActivity extends Activity {
         super.onResume();
         Auth.load(this); // this TV's own sign-in token for the active server
         Ui.applyDisplayMode(this); // same picture mode on every Arcade TV screen: no switching between them
+        // someone on the server opened a game to others: offered here, wherever you are in the app
+        if (!(this instanceof HomeActivity)) PlayingWatch.resume(this, this instanceof PlayingWatch.Listener ? (PlayingWatch.Listener) this : null);
+    }
+
+    @Override
+    protected void onPause() {
+        PlayingWatch.pause(this);
+        super.onPause();
     }
 
     @Override

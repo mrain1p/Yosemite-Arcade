@@ -33,7 +33,7 @@ import java.util.Set;
  *   Collections  yours, and RomM's automatic ones: play modes, franchises, genres
  * Opening a game shows RomM's game page for now; Play / Resume / Y start it (native stream or in-browser).
  */
-public class LibraryActivity extends TvActivity {
+public class LibraryActivity extends TvActivity implements PlayingWatch.Listener {
 
     static final String[] TABS = {"Home", "Consoles", "Collections"};
     /** Set by Search's copy of the top bar: the tab to show when the library comes back to the front (-1: none). */
@@ -79,7 +79,7 @@ public class LibraryActivity extends TvActivity {
     static volatile String debugPlaying; // test hook, set by HomeActivity in debug mode only
 
     /** RomM's list of joinable games (never our own). Blocking. */
-    private static List<Playing> playingNow(String base) {
+    static List<Playing> playingNow(String base) {
         List<Playing> out = new ArrayList<>();
         String fake = debugPlaying;
         if (fake != null) {
@@ -138,7 +138,6 @@ public class LibraryActivity extends TvActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (body != null) body.postDelayed(watchPlaying, 40_000);
         if (wantTab >= 0 && wantTab < TABS.length && tabViews[0] != null) {
             int t = wantTab;
             if (t != tab) showTab(t);
@@ -331,7 +330,7 @@ public class LibraryActivity extends TvActivity {
             LibraryUi.Row pr = ui.row("Playing now on your server", "join their game with your own controller", 16);
             for (final Playing p : data.playing) {
                 String who = p.host.isEmpty() ? "Someone" : p.host;
-                ui.add(pr, ui.chip(Icons.PLAY, "Join " + who + (p.game.isEmpty() ? "" : "  \u00b7  " + p.game), () -> joinPlaying(p)));
+                ui.add(pr, ui.chip(Icons.PLAY, "Join " + who + (p.game.isEmpty() ? "" : "  \u00b7  " + p.game), () -> PlayingWatch.join(this, p, data.base)));
             }
             col.addView(pr.section);
             if (first == null && pr.items.getChildCount() > 0) first = pr.items.getChildAt(0);
@@ -362,43 +361,14 @@ public class LibraryActivity extends TvActivity {
         return first;
     }
 
-    private void joinPlaying(Playing p) {
-        Store.Server s = store.active();
-        if (s == null || data == null) return;
-        DebugLog.add(this, DebugLog.EVENT, "Library: join " + p.host + "'s game " + p.romId);
-        startActivity(Library.streamIntent(this, s, p.romId, data.base)
-                .putExtra(StreamActivity.EXTRA_JOIN_PLATFORM, p.platform)
-                .putExtra(StreamActivity.EXTRA_JOIN_CONTAINER, p.container)
-                .putExtra(StreamActivity.EXTRA_JOIN_HOST, p.host));
-    }
-
-    // While the library is on screen: a look every 40 s at who opened a game to others (one small request).
-    private final Runnable watchPlaying = new Runnable() {
-        @Override public void run() {
-            body.removeCallbacks(this);
-            if (isFinishing()) return;
-            final Data d = data;
-            if (d != null && d.base != null && !loading) Library.WORK.execute(() -> {
-                final List<Playing> now = playingNow(d.base);
-                StringBuilder a = new StringBuilder(), b = new StringBuilder();
-                for (Playing p : now) a.append(p.key()).append(';');
-                for (Playing p : d.playing) b.append(p.key()).append(';');
-                if (a.toString().equals(b.toString())) return;
-                runOnUiThread(() -> {
-                    if (data != d || isFinishing()) return;
-                    d.playing.clear();
-                    d.playing.addAll(now);
-                    if (tab == 0) render(true);
-                });
-            });
-            body.postDelayed(this, 40_000);
-        }
-    };
-
+    /** PlayingWatch: the games open to others changed. */
     @Override
-    protected void onPause() {
-        if (body != null) body.removeCallbacks(watchPlaying);
-        super.onPause();
+    public void playing(List<Playing> now) {
+        final Data d = data;
+        if (d == null || isFinishing()) return;
+        d.playing.clear();
+        d.playing.addAll(now);
+        if (tab == 0 && !loading) render(true);
     }
 
     private View continueCard(LinearLayout col, Library.Game g) {
