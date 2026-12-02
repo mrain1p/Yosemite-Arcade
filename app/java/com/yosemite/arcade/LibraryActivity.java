@@ -58,6 +58,8 @@ public class LibraryActivity extends TvActivity {
         final List<Coll> mine = new ArrayList<>(), modes = new ArrayList<>(), franchises = new ArrayList<>(), genres = new ArrayList<>();
         Set<String> streamed;
         final Map<String, Integer> totals = new HashMap<>(); // automatic collections of each kind
+        final List<Console> byCount = new ArrayList<>();      // every console, biggest first (before "played first")
+        java.util.concurrent.Future<Data> rowsLater;          // the game rows, when RomM is slow with them
     }
 
     static final class Console {
@@ -584,6 +586,21 @@ public class LibraryActivity extends TvActivity {
                 loadedAt = System.currentTimeMillis();
                 boolean had = data != null;
                 firstData = !had; // the first answer: start on its main item (Resume), not the tab
+                if (d.rowsLater != null) {
+                    if (had) merge(d, data); // a refresh while RomM is slow: keep showing the rows we had
+                    final java.util.concurrent.Future<Data> later = d.rowsLater;
+                    DebugLog.add(this, DebugLog.EVENT, "Library: shown without the game rows (RomM is slow with them); they follow");
+                    Library.WORK.execute(() -> {
+                        Data rows = null;
+                        try { rows = later.get(5, java.util.concurrent.TimeUnit.MINUTES); } catch (Exception ignored) { }
+                        final Data late = rows;
+                        runOnUiThread(() -> {
+                            if (late == null || data != d || isFinishing()) return;
+                            merge(d, late);
+                            render(true); // where you are stays where you are
+                        });
+                    });
+                }
                 data = d;
                 last = d;
                 View bar = getWindow().getDecorView().findViewWithTag("server");
@@ -612,11 +629,11 @@ public class LibraryActivity extends TvActivity {
         int me = Library.status(base + "/api/users/me");
         if (me == 401 || me == 403) { d.needsSignIn = true; return d; }
         d.streamed = Library.streamed(base);
-        String r = base + "/api/roms?";
-        d.played.addAll(Library.oneEach(Library.games(r + "order_by=last_played&order_dir=desc&limit=30")));
-        for (int i = d.played.size() - 1; i >= 0; i--) if (d.played.get(i).lastPlayed == 0) d.played.remove(i);
-        d.favorites.addAll(Library.games(r + "favorite=true&order_by=name&order_dir=asc&limit=20"));
-        d.added.addAll(Library.gamesOnce(r + "order_by=created_at&order_dir=desc&limit=20&" + Library.GROUPED));
+        // The game rows (recently played, favorites, new, automatic collections) come from RomM's big games query.
+        // Right after a game was played RomM can take minutes over it, and the whole library used to wait
+        // ("Loading your library..." for ever). They're asked for on the side: here in time, they're part of this
+        // answer; late, the library shows without them and they're filled in when they arrive.
+        java.util.concurrent.Future<Data> rows = Library.WORK.submit(() -> rows(base));
 
         // consoles: the ones you played (most recent first), then the rest by game count
         JSONArray pa = Library.array(base + "/api/platforms");
@@ -638,12 +655,8 @@ public class LibraryActivity extends TvActivity {
             bySlug.put(c.slug, c);
         }
         Collections.sort(all, (a, b) -> b.count - a.count);
-        Set<String> order = new LinkedHashSet<>();
-        for (Library.Game g : d.played) {
-            if (g.lastPlayed > 0 && bySlug.containsKey(g.platform)) order.add(g.platform);
-        }
-        for (String slug : order) d.consoles.add(bySlug.get(slug));
-        for (Console c : all) if (!order.contains(c.slug)) d.consoles.add(c);
+        d.byCount.addAll(all);
+        d.consoles.addAll(all);
 
         // collections: yours (+ smart), then RomM's automatic ones by type
         JSONArray mine = Library.array(base + "/api/collections");
@@ -656,10 +669,50 @@ public class LibraryActivity extends TvActivity {
             Coll c = coll(smart.optJSONObject(i), "smart_collection_id=");
             if (c != null) d.mine.add(c);
         }
+        try { merge(d, rows.get(2500, java.util.concurrent.TimeUnit.MILLISECONDS)); }
+        catch (java.util.concurrent.TimeoutException slow) { d.rowsLater = rows; }
+        catch (Exception ignored) { }
+        return d;
+    }
+
+    /** The part of the library that depends on RomM's games query. Blocking; may take long. */
+    private static Data rows(String base) {
+        long t0 = System.currentTimeMillis();
+        Data d = new Data();
+        String r = base + "/api/roms?";
+        d.played.addAll(Library.oneEach(Library.games(r + "order_by=last_played&order_dir=desc&limit=30")));
+        for (int i = d.played.size() - 1; i >= 0; i--) if (d.played.get(i).lastPlayed == 0) d.played.remove(i);
+        long t1 = System.currentTimeMillis();
+        d.favorites.addAll(Library.games(r + "favorite=true&order_by=name&order_dir=asc&limit=20"));
+        long t2 = System.currentTimeMillis();
+        d.added.addAll(Library.gamesOnce(r + "order_by=created_at&order_dir=desc&limit=20&" + Library.GROUPED));
+        long t3 = System.currentTimeMillis();
         d.totals.put("mode", virtual(base, "mode", 6, d.modes));
         d.totals.put("franchise", virtual(base, "franchise", 12, d.franchises));
         d.totals.put("genre", virtual(base, "genre", 12, d.genres));
+        long t4 = System.currentTimeMillis();
+        if (t4 - t0 > 4000) android.util.Log.w("ArcadeTV", "Library: RomM was slow with the game rows: played " + (t1 - t0)
+                + " ms, favorites " + (t2 - t1) + " ms, new " + (t3 - t2) + " ms, automatic collections " + (t4 - t3) + " ms");
         return d;
+    }
+
+    /** Puts the game rows into the library's data, and the consoles you played first. Main thread, or before d is shared. */
+    private static void merge(Data d, Data rows) {
+        if (rows == null) return;
+        d.played.clear(); d.played.addAll(rows.played);
+        d.favorites.clear(); d.favorites.addAll(rows.favorites);
+        d.added.clear(); d.added.addAll(rows.added);
+        d.modes.clear(); d.modes.addAll(rows.modes);
+        d.franchises.clear(); d.franchises.addAll(rows.franchises);
+        d.genres.clear(); d.genres.addAll(rows.genres);
+        d.totals.clear(); d.totals.putAll(rows.totals);
+        Map<String, Console> bySlug = new HashMap<>();
+        for (Console c : d.byCount) bySlug.put(c.slug, c);
+        Set<String> order = new LinkedHashSet<>();
+        for (Library.Game g : d.played) if (g.lastPlayed > 0 && bySlug.containsKey(g.platform)) order.add(g.platform);
+        d.consoles.clear();
+        for (String slug : order) d.consoles.add(bySlug.get(slug));
+        for (Console c : d.byCount) if (!order.contains(c.slug)) d.consoles.add(c);
     }
 
     /** The biggest automatic collections of one kind into the list; returns how many there are in all. */
