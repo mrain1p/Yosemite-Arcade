@@ -241,6 +241,9 @@ final class StreamInput implements PadBridge.Direct {
         for (int s = 0; s < PadBridge.SLOTS; s++) if (external[s]) announce(s, "Phone");
     }
 
+    /** How many players this TV can put into the game: every slot as the host, our seats as a guest. */
+    synchronized int seats() { return allowed == null ? PadBridge.SLOTS : Math.min(allowed.length, PadBridge.SLOTS); }
+
     /** Our local pad for a stream gamepad index (rumble), or -1. */
     synchronized int localFor(int streamIndex) {
         if (allowed == null) return streamIndex;
