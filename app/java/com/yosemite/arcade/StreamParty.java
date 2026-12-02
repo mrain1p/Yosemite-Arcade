@@ -75,7 +75,7 @@ final class StreamParty {
 
     /** Phones on the TV's Wi-Fi: controllers as players 2-4, chat; started once the game runs. */
     void startPhoneHub() {
-        if (hub != null || (a.joined && !a.inviteMode)) return; // phones play on a friend's game too, on our seats
+        if (hub != null) return; // phones play on a friend's game too (however we joined it), on our seat there
         hub = new PhoneHub(a, new PhoneHub.Host() {
             @Override public String gameName() { return a.gameName; }
             @Override public String consoleSlug() { return a.romJson == null ? "" : a.romJson.optString("platform_slug"); }
@@ -86,7 +86,9 @@ final class StreamParty {
                 final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
                 a.main.post(() -> {
                     // player 1 too when no controller holds it (the TV remote steps aside)
-                    for (int s = 0; s < PadBridge.SLOTS && got[0] < 0; s++) {
+                    // (as a guest in someone's game we hold one seat: a phone can take it when no controller has)
+                    int seats = a.input == null ? 0 : a.input.seats();
+                    for (int s = 0; s < seats && got[0] < 0; s++) {
                         if (!a.pads.present(s) && a.input != null && !a.input.isExternal(s) && !guestHeld.contains(s + 1)) got[0] = s;
                     }
                     if (got[0] >= 0) {
@@ -209,11 +211,12 @@ final class StreamParty {
         row.addView(right, rl);
         right.addView(StreamScreens.text(a, k, "WHO'S HERE", 15, StreamScreens.DIM, true));
         java.util.List<String> who = new java.util.ArrayList<>();
-        for (int s = 0; s < PadBridge.SLOTS; s++) if (a.pads.present(s)) who.add("P" + (s + 1) + "  " + a.pads.name(s) + " · this TV");
+        // in a friend's game the player number is the seat the host gave us (the room's list below says which)
+        for (int s = 0; s < PadBridge.SLOTS; s++) if (a.pads.present(s)) who.add((a.joined ? "" : "P" + (s + 1) + "  ") + a.pads.name(s) + " · this TV");
         if (!a.pads.present(0) && (a.input == null || !a.input.isExternal(0)))
-            who.add(0, guestHeld.contains(1) ? "TV remote · this TV · watching (connect a controller to play)" : "P1  TV remote · this TV");
+            who.add(0, guestHeld.contains(1) ? "TV remote · this TV · watching (connect a controller to play)" : a.joined ? "TV remote · this TV" : "P1  TV remote · this TV");
         java.util.Map<Integer, String> phones = hub == null ? new java.util.TreeMap<>() : hub.players();
-        for (java.util.Map.Entry<Integer, String> e : phones.entrySet()) who.add("P" + (e.getKey() + 1) + "  " + e.getValue() + " · phone");
+        for (java.util.Map.Entry<Integer, String> e : phones.entrySet()) who.add((a.joined ? "" : "P" + (e.getKey() + 1) + "  ") + e.getValue() + " · phone");
         if (room != null) for (String p : room.people()) who.add(p);
         for (String w : who) {
             TextView v = StreamScreens.text(a, k, w, 21, StreamScreens.TEXT, false);
