@@ -59,6 +59,7 @@ public class LibraryActivity extends TvActivity {
         Set<String> streamed;
         final Map<String, Integer> totals = new HashMap<>(); // automatic collections of each kind
         final List<Console> byCount = new ArrayList<>();      // every console, biggest first (before "played first")
+        final List<Playing> playing = new ArrayList<>();      // other people's games on this server you can join now
         java.util.concurrent.Future<Data> rowsLater;          // the game rows, when RomM is slow with them
     }
 
@@ -66,6 +67,32 @@ public class LibraryActivity extends TvActivity {
         int id, count;
         String slug, name;
         boolean streamed;
+    }
+
+    /** Someone else on this server playing with "Play with others" on: their game can be joined. */
+    static final class Playing {
+        String host, game, platform, container;
+        int romId;
+        String key() { return host + '|' + romId + '|' + platform + '|' + container; }
+    }
+
+    /** RomM's list of joinable games (never our own). Blocking. */
+    private static List<Playing> playingNow(String base) {
+        List<Playing> out = new ArrayList<>();
+        JSONObject j = Library.json(base + "/api/streaming/sessions/joinable");
+        JSONArray a = j == null ? null : j.optJSONArray("sessions");
+        for (int i = 0; a != null && i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            if (o == null || o.optInt("rom_id") <= 0) continue;
+            Playing p = new Playing();
+            p.host = RommApi.str(o, "host_username");
+            p.game = RommApi.str(o, "rom_name");
+            p.platform = RommApi.str(o, "platform");
+            p.container = RommApi.str(o, "container");
+            p.romId = o.optInt("rom_id");
+            out.add(p);
+        }
+        return out;
     }
 
     static final class Coll {
@@ -99,6 +126,7 @@ public class LibraryActivity extends TvActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (body != null) body.postDelayed(watchPlaying, 40_000);
         if (wantTab >= 0 && wantTab < TABS.length && tabViews[0] != null) {
             int t = wantTab;
             if (t != tab) showTab(t);
@@ -286,6 +314,17 @@ public class LibraryActivity extends TvActivity {
             first = continueCard(col, data.played.get(0));
             gap(col, 40);
         }
+        // friends on this server who opened their game to others: join without any link
+        if (!data.playing.isEmpty()) {
+            LibraryUi.Row pr = ui.row("Playing now on your server", "join their game with your own controller", 16);
+            for (final Playing p : data.playing) {
+                String who = p.host.isEmpty() ? "Someone" : p.host;
+                ui.add(pr, ui.chip(Icons.PLAY, "Join " + who + (p.game.isEmpty() ? "" : "  \u00b7  " + p.game), () -> joinPlaying(p)));
+            }
+            col.addView(pr.section);
+            if (first == null && pr.items.getChildCount() > 0) first = pr.items.getChildAt(0);
+            gap(col, 30);
+        }
         // your consoles: most played first
         LibraryUi.Row cr = ui.row("Your consoles", "most played first · RB for all " + data.consoles.size(), 24);
         for (int i = 0; i < Math.min(6, data.consoles.size()); i++) {
@@ -309,6 +348,45 @@ public class LibraryActivity extends TvActivity {
         ui.add(more, ui.chip(Icons.SEARCH, "Search", () -> startActivity(new Intent(this, SearchActivity.class))));
         col.addView(more.section);
         return first;
+    }
+
+    private void joinPlaying(Playing p) {
+        Store.Server s = store.active();
+        if (s == null || data == null) return;
+        DebugLog.add(this, DebugLog.EVENT, "Library: join " + p.host + "'s game " + p.romId);
+        startActivity(Library.streamIntent(this, s, p.romId, data.base)
+                .putExtra(StreamActivity.EXTRA_JOIN_PLATFORM, p.platform)
+                .putExtra(StreamActivity.EXTRA_JOIN_CONTAINER, p.container)
+                .putExtra(StreamActivity.EXTRA_JOIN_HOST, p.host));
+    }
+
+    // While the library is on screen: a look every 40 s at who opened a game to others (one small request).
+    private final Runnable watchPlaying = new Runnable() {
+        @Override public void run() {
+            body.removeCallbacks(this);
+            if (isFinishing()) return;
+            final Data d = data;
+            if (d != null && d.base != null && !loading) Library.WORK.execute(() -> {
+                final List<Playing> now = playingNow(d.base);
+                StringBuilder a = new StringBuilder(), b = new StringBuilder();
+                for (Playing p : now) a.append(p.key()).append(';');
+                for (Playing p : d.playing) b.append(p.key()).append(';');
+                if (a.toString().equals(b.toString())) return;
+                runOnUiThread(() -> {
+                    if (data != d || isFinishing()) return;
+                    d.playing.clear();
+                    d.playing.addAll(now);
+                    if (tab == 0) render(true);
+                });
+            });
+            body.postDelayed(this, 40_000);
+        }
+    };
+
+    @Override
+    protected void onPause() {
+        if (body != null) body.removeCallbacks(watchPlaying);
+        super.onPause();
     }
 
     private View continueCard(LinearLayout col, Library.Game g) {
@@ -635,6 +713,7 @@ public class LibraryActivity extends TvActivity {
         // answer; late, the library shows without them and they're filled in when they arrive.
         java.util.concurrent.Future<Data> rows = Library.WORK.submit(() -> rows(base));
 
+        d.playing.addAll(playingNow(base));
         // consoles: the ones you played (most recent first), then the rest by game count
         JSONArray pa = Library.array(base + "/api/platforms");
         if (pa == null) return null;
