@@ -163,6 +163,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         String found = store.updateFound();
         ui.updateLabel = found.isEmpty() || Updates.compare(found, BuildInfo.VERSION) <= 0 ? null : "Update " + found;
         ui.updateClick = () -> startActivity(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_SECTION, "about"));
+        ui.togetherCount = data == null ? 0 : data.playing.size();
         View bar = ui.topBar(name, false, TABS, tabViews, this::showTab,
                 () -> startActivity(new Intent(this, SearchActivity.class)),
                 () -> startActivity(new Intent(this, SettingsActivity.class)));
@@ -359,7 +360,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         LibraryUi.Row more = ui.row("Settings & more", null, 16);
         ui.add(more, ui.chip(Icons.SETTINGS, "Settings", () -> startActivity(new Intent(this, SettingsActivity.class))));
         ui.add(more, ui.chip(Icons.GAMEPAD, "Players", () -> startActivity(new Intent(this, PlayersActivity.class))));
-        ui.add(more, ui.chip(Icons.PLAY, "Join a friend's game", () -> startActivity(new Intent(this, JoinActivity.class))));
+        ui.add(more, ui.chip(Icons.GAMEPAD, "Play together", () -> startActivity(new Intent(this, TogetherActivity.class))));
         ui.add(more, ui.chip(Icons.SEARCH, "Search", () -> startActivity(new Intent(this, SearchActivity.class))));
         col.addView(more.section);
         return first;
@@ -372,6 +373,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         if (d == null || isFinishing()) return;
         d.playing.clear();
         d.playing.addAll(now);
+        ui.setTogether(now.size());
         if (tab == 0 && !loading) render(true);
     }
 
@@ -667,6 +669,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
                 }
                 data = d;
                 last = d;
+                ui.setTogether(d.playing.size());
                 View bar = getWindow().getDecorView().findViewWithTag("server");
                 if (bar instanceof TextView) {
                     GradientDrawable dot = new GradientDrawable();

@@ -61,6 +61,8 @@ public class SearchActivity extends TvActivity {
         String found = store.updateFound();
         ui.updateLabel = found.isEmpty() || Updates.compare(found, BuildInfo.VERSION) <= 0 ? null : "Update " + found;
         ui.updateClick = () -> startActivity(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_SECTION, "about"));
+        LibraryActivity.Data lib = LibraryActivity.lastData();
+        ui.togetherCount = lib == null ? 0 : lib.playing.size();
         TextView[] tabs = new TextView[LibraryActivity.TABS.length];
         View bar = ui.topBar(srv == null || srv.name == null || srv.name.trim().isEmpty() || srv.name.matches("[0-9.:]+") ? "RomM" : srv.name.trim(), false, LibraryActivity.TABS, tabs,
                 i -> { LibraryActivity.wantTab = i; finish(); },
