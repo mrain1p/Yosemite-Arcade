@@ -219,9 +219,12 @@ final class AudioEngine {
                 }
             }
         }
+        AudioAttributes.Builder attrs = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC);
+        // Android 7 (Fire OS 6) has no AAudio or performance mode: its way to ask for the fast mixer is this flag
+        if (Build.VERSION.SDK_INT < 26) attrs.setFlags(0x100); // AudioAttributes.FLAG_LOW_LATENCY (API 24, deprecated in 26)
         AudioTrack.Builder b = new AudioTrack.Builder()
-                .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                .setAudioAttributes(attrs.build())
                 .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                         .setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build())
                 .setTransferMode(AudioTrack.MODE_STREAM)
