@@ -1868,6 +1868,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             double dec = dCount > sDecodeCount ? (dSum - sDecodeSum) / 1000.0 / (dCount - sDecodeCount) : 0;
             sFramesIn = in; sFramesShown = shown; sBytes = bytes; sDecodeSum = dSum; sDecodeCount = dCount; sAt = now;
             int sound = audio.tick();
+            String note = audio.targetNote;
+            if (note != null) { audio.targetNote = null; if (store.debug()) DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Stream sound: " + note); }
             // frames shown this second may still be ones from before a drop: only frames that arrived after it count
             boolean flowing = fpsShown > 0 && lastVideoAt > lostAt;
             // back after a reconnect: frames flow again, so the loading screen goes
@@ -1943,7 +1945,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 .append(video.game30() ? "game 30 fps (" + video.repeatsSkipped + " copies left out), " : "").append(video.framesLost).append(" lost, ").append(video.olderRefs).append(" on older frames, ").append(video.keyframes).append(" keyframes, decode avg ")
                 .append(video.decodeCount == 0 ? 0 : video.decodeUsSum / video.decodeCount / 1000).append(" ms; sound ")
                 .append(soundCount == 0 ? "?" : (soundSum / soundCount) + " ms avg, " + worstSoundMs + " ms worst")
-                .append(", ").append(audio.underruns()).append(" underruns, ").append(audio.gaps25Total)
+                .append(", ").append(audio.underruns()).append(" underruns")
+                .append(audio.trackDropped() > 0 ? " (" + audio.trackDropped() / 48 + " ms left out to keep the delay), " : ", ")
+                .append(audio.gaps25Total)
                 .append(" sound gaps >25 ms (max ").append(audio.gapMaxTotal).append(" ms), ").append(audio.quietGates)
                 .append(" quiet gates; keyframe reasons ")
                 .append(keyReasons).append("; ").append(audio.output)

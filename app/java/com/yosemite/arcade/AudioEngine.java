@@ -35,7 +35,7 @@ final class AudioEngine {
     private volatile boolean reopen;             // the output device went away: the audio thread opens a new one
     private AudioTrack track;
     private volatile int gainQ8 = 256;
-    private int targetMs = START_TARGET_MS;
+    private volatile int targetMs = START_TARGET_MS;
     private long lastUnderruns, calmSince = System.currentTimeMillis();
     private Long lastTs;           // redundancy: newest timestamp already decoded
     // counters (read by stats)
@@ -45,6 +45,23 @@ final class AudioEngine {
     private boolean lastWasQuiet;
     private final long[] st = new long[12];
     String output = "starting";
+
+    // AudioTrack path (no AAudio: Android 7 = Fire OS 6): our own queue in front of the AudioTrack, kept like
+    // arcadeaudio.c keeps its ring (start at the target, refill after running dry, trim back after a burst).
+    // Without it every Wi-Fi hiccup was a dropout and the burst after it overflowed the AudioTrack and was lost.
+    // Kept small: these outputs already add a lot themselves (Fire TV Stick 4K: 187 ms), and stalls longer than
+    // ~100 ms are Wi-Fi trouble no sensible cushion hides (seen up to 1.2 s on 2.4 GHz). Measured there: more
+    // cushion (up to 200 ms) left the sound 300 ms behind the picture and still had dropouts.
+    private static final int TRACK_START_MS = 50, TRACK_MIN_MS = 40, TRACK_MAX_MS = 100;
+    private final android.media.AudioTimestamp trackTs = new android.media.AudioTimestamp();
+    /** Debug: what the queue target did ("+20 -> 100 ms"), read and cleared by the activity. */
+    volatile String targetNote;
+    private final Object ringLock = new Object();
+    private final short[] ring = new short[RATE * CH]; // 1 s
+    private int ringHead, ringLevel;                    // frames; head = oldest. Guarded by ringLock
+    private boolean ringPlaying, ringQuiet;              // guarded by ringLock
+    private volatile Thread writer;
+    private volatile long trackWritten, trackUnderruns, trackDropped, trackOpenedAt;
 
     void start() {
         running = true;
@@ -84,6 +101,7 @@ final class AudioEngine {
                 quietGates++;
                 lastWasQuiet = true;
                 synchronized (outLock) { if (out != 0) NativeAudio.setQuiet(out); }
+                synchronized (ringLock) { ringQuiet = true; }
             }
             return;
         }
@@ -186,8 +204,60 @@ final class AudioEngine {
         synchronized (outLock) {
             if (out != 0) { NativeAudio.write(out, pcm, frames); return; }
         }
-        AudioTrack t = track;
-        if (t != null) t.write(pcm, 0, frames * CH, AudioTrack.WRITE_NON_BLOCKING);
+        if (track != null) ringPut(pcm, frames);
+    }
+
+    private void ringPut(short[] pcm, int frames) {
+        int cap = ring.length / CH;
+        if (frames <= 0 || frames > cap) return;
+        synchronized (ringLock) {
+            if (ringLevel + frames > cap) { int drop = ringLevel + frames - cap; skip(drop); trackDropped += drop; }
+            int tail = (ringHead + ringLevel) % cap;
+            int first = Math.min(frames, cap - tail);
+            System.arraycopy(pcm, 0, ring, tail * CH, first * CH);
+            if (first < frames) System.arraycopy(pcm, first * CH, ring, 0, (frames - first) * CH);
+            ringLevel += frames;
+            if (!ringPlaying && ringLevel >= RATE * targetMs / 1000) { ringPlaying = true; ringQuiet = false; } // sound again
+            ringLock.notifyAll();
+        }
+    }
+
+    /** Drops the oldest frames. Caller holds ringLock. */
+    private void skip(int frames) {
+        frames = Math.min(frames, ringLevel);
+        ringHead = (ringHead + frames) % (ring.length / CH);
+        ringLevel -= frames;
+    }
+
+    /** Feeds the AudioTrack from the queue in 5 ms pieces; the blocking write paces it at the output's own rate. */
+    private void writeLoop(AudioTrack t) {
+        Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO);
+        final int chunk = RATE / 200, cap = ring.length / CH;
+        short[] buf = new short[chunk * CH];
+        while (writer == Thread.currentThread()) {
+            synchronized (ringLock) {
+                if (!ringPlaying) { // filling up to the target (start, or after running dry)
+                    try { ringLock.wait(20); } catch (InterruptedException e) { return; }
+                    continue;
+                }
+                int target = RATE * targetMs / 1000, high = highFor(targetMs);
+                if (ringLevel > high) { int drop = ringLevel - target; skip(drop); trackDropped += drop; } // burst after a hiccup
+                else if (ringLevel > target + RATE / 100 && ringLevel > chunk) { skip(1); trackDropped++; } // ~0.4%: creep back
+                if (ringLevel < chunk) { // ran dry: silence until the queue is back at the target
+                    // the first seconds arrive in bursts while the stream settles: not a reason to add delay for good
+                    if (!ringQuiet && System.currentTimeMillis() - trackOpenedAt > 5_000) trackUnderruns++;
+                    ringPlaying = false;
+                    continue;
+                }
+                int first = Math.min(chunk, cap - ringHead);
+                System.arraycopy(ring, ringHead * CH, buf, 0, first * CH);
+                if (first < chunk) System.arraycopy(ring, 0, buf, first * CH, (chunk - first) * CH);
+                skip(chunk);
+            }
+            int w = t.write(buf, 0, chunk * CH); // blocks while the AudioTrack is full
+            if (w < 0) break;
+            trackWritten += w / CH;
+        }
     }
 
     private void openDecoder() throws Exception {
@@ -228,13 +298,28 @@ final class AudioEngine {
                 .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                         .setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build())
                 .setTransferMode(AudioTrack.MODE_STREAM)
+                // as small as the output allows: the queue in front of it is the cushion
                 .setBufferSizeInBytes(Math.max(AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_STEREO,
-                        AudioFormat.ENCODING_PCM_16BIT), RATE * CH * 2 * 40 / 1000));
+                        AudioFormat.ENCODING_PCM_16BIT), RATE * CH * 2 * 20 / 1000));
         if (Build.VERSION.SDK_INT >= 26) b.setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY);
-        track = b.build();
-        track.setVolume(gainQ8 / 256f);
-        track.play();
-        output = "AudioTrack" + (NativeAudio.AVAILABLE ? " (AAudio refused)" : "");
+        AudioTrack t = b.build();
+        t.setVolume(gainQ8 / 256f);
+        synchronized (ringLock) { ringHead = 0; ringLevel = 0; ringPlaying = false; ringQuiet = false; }
+        if (targetMs < TRACK_START_MS) targetMs = TRACK_START_MS;
+        trackWritten = 0;
+        trackOpenedAt = System.currentTimeMillis();
+        lastUnderruns = trackUnderruns;
+        calmSince = System.currentTimeMillis();
+        t.play();
+        track = t;
+        Thread w = new Thread(() -> writeLoop(t), "arcade-audio-out");
+        writer = w;
+        w.start();
+        int sysMs = -1; // the system's own figure for this output (hidden AudioTrack.getLatency(): buffer + mixer + HAL)
+        try { sysMs = (Integer) AudioTrack.class.getMethod("getLatency").invoke(t); } catch (Throwable ignored) { }
+        output = "AudioTrack, buffer " + (t.getBufferSizeInFrames() * 1000 / RATE) + " ms"
+                + (sysMs > 0 ? ", output " + sysMs + " ms" : "")
+                + (NativeAudio.AVAILABLE ? " (AAudio refused)" : "");
     }
 
     private static int highFor(int targetMs) { return RATE * (targetMs + 50) / 1000; }
@@ -252,6 +337,12 @@ final class AudioEngine {
             if (h != 0) NativeAudio.close(h);
         }
         AudioTrack t = track; track = null;
+        Thread w = writer; writer = null;
+        if (t != null) try { t.pause(); } catch (Exception ignored) { } // wakes a write that is waiting for room
+        if (w != null && w != Thread.currentThread()) {
+            w.interrupt();
+            try { w.join(300); } catch (InterruptedException ignored) { }
+        }
         if (t != null) { try { t.stop(); } catch (Exception ignored) { } t.release(); }
     }
 
@@ -261,6 +352,32 @@ final class AudioEngine {
     int tick() {
         gaps25Total += gaps25; gapMaxTotal = Math.max(gapMaxTotal, gapMaxMs);
         lastGaps25 = gaps25; lastGapMaxMs = gapMaxMs; gaps25 = 0; gapMaxMs = 0;
+        AudioTrack t = track;
+        if (t != null) { // AudioTrack path: the same rule as below, with more room (Wi-Fi sticks have bursty arrival)
+            long now = System.currentTimeMillis();
+            long newRuns = trackUnderruns - lastUnderruns;
+            lastUnderruns = trackUnderruns;
+            // a dropout costs more than a little delay, but sound far behind the picture feels sluggish: capped lower
+            // than the network's worst stalls, and back down after a calm minute
+            if (newRuns > 0 && targetMs < TRACK_MAX_MS) {
+                targetMs = Math.min(TRACK_MAX_MS, targetMs + 20); calmSince = now;
+                targetNote = newRuns + " dropout(s): queue target " + targetMs + " ms";
+            } else if (newRuns > 0) calmSince = now;
+            else if (now - calmSince > 60_000 && targetMs > TRACK_MIN_MS) {
+                targetMs -= 5; calmSince = now;
+                targetNote = "calm minute: queue target " + targetMs + " ms";
+            }
+            int level;
+            synchronized (ringLock) { level = ringLevel; }
+            long inTrack; // written but not heard yet: from the output's timestamp when it has one (includes the TV's own delay)
+            try {
+                if (t.getTimestamp(trackTs)) {
+                    long heard = trackTs.framePosition + (System.nanoTime() - trackTs.nanoTime) * RATE / 1_000_000_000L;
+                    inTrack = trackWritten - heard;
+                } else inTrack = trackWritten - (t.getPlaybackHeadPosition() & 0xFFFFFFFFL);
+            } catch (Exception e) { return -1; }
+            return (int) ((level + Math.max(0, inTrack)) * 1000 / RATE);
+        }
         synchronized (outLock) {
             if (out == 0) return -1;
             NativeAudio.stats(out, st);
@@ -281,7 +398,9 @@ final class AudioEngine {
 
     private void applyTarget(long h) { NativeAudio.setLevels(h, RATE * targetMs / 1000, highFor(targetMs)); }
 
-    long underruns() { return out != 0 ? st[1] : 0; }
-    int queueMs() { return out != 0 ? (int) (st[0] * 1000 / RATE) : -1; }
+    long underruns() { return out != 0 ? st[1] : trackUnderruns; }
+    int queueMs() { return out != 0 ? (int) (st[0] * 1000 / RATE) : track != null ? ringLevel * 1000 / RATE : -1; }
+    /** AudioTrack path: frames left out to keep the delay at the target (bursts, sender clock). */
+    long trackDropped() { return trackDropped; }
     int targetMs() { return targetMs; }
 }
