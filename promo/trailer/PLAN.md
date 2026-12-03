@@ -52,6 +52,18 @@ unofficial, not affiliated with RomM, games not included. Music holds, then fade
 Scenes marked ★ (1, 3, 4, 5, 8, 9, 11, 12, 13 and a shorter end card), each trimmed to about 3 s. Same
 captures, same music, no extra work beyond the edit.
 
+## Changes for the next version (after draft 2)
+
+- **Well-known games, not old ones.** Real covers and gameplay of popular titles from your own RomM library
+  (it already has the covers), dropped into `media/` (see README). No Atari or SNES up front: the library,
+  the console wall and the "Continue playing" hero lead with GameCube, Wii, PS2 and newer.
+  The drawn game scene loses the 16-bit pixel look.
+- **Couch co-op, locally or remotely from friends' homes, made obvious.** After P1–P4 fill in, cut to the same
+  game on three TVs in three homes at once: *Your couch* (P1 controller, P2 phone), *Riley's place* (P3 phone),
+  *Jo's place* (P4 on their own Arcade TV), with cameras in each corner. Headline along the lines of
+  **"Couch co-op. From any couch."** / "Your place or theirs".
+- **Bluetooth back in the controller line:** "Bluetooth pad or your phone".
+
 ## What to capture from the new UI
 
 When the new graphics are ready, these screens are needed (real captures, or I rebuild them from the new
