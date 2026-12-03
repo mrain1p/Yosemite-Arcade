@@ -173,6 +173,17 @@ final class StreamSession {
         try { return URLEncoder.encode(s == null ? "" : s, "UTF-8"); } catch (Exception e) { return ""; }
     }
 
+    /**
+     * The stream seat's path from status.host or an invite link: "/streaming2/?token=T" -> "/streaming2". A server
+     * can have several seats (one per stream container), each under its own path; the first is "/streaming".
+     */
+    static String station(String hostOrLink) {
+        String p = hostOrLink == null ? null : android.net.Uri.parse(hostOrLink).getPath();
+        if (p == null) return "/streaming";
+        while (p.endsWith("/")) p = p.substring(0, p.length() - 1);
+        return p.isEmpty() ? "/streaming" : p;
+    }
+
     /** Stream room token from status.host ("/streaming/?token=T"). */
     static String token(String host) {
         if (host == null) return null;
