@@ -1,0 +1,248 @@
+package com.yosemite.arcade;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.widget.ImageView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * What the Play together screens need besides the hangout and RomM's activity: box art of the games people play,
+ * who you are on the server (name, role) and what this TV is called, how long each game has been running, the
+ * "good with friends" games, and the inbox (the invites and messages that reached this TV, kept for a day).
+ */
+final class TogetherData {
+
+    private TogetherData() { }
+
+    // ---- box art of what people play (RomM's activity list has only names) -----------------------------
+
+    static final Map<Integer, Library.Game> GAMES = new ConcurrentHashMap<>();
+    private static final Set<Integer> asking = java.util.Collections.newSetFromMap(new ConcurrentHashMap<Integer, Boolean>());
+
+    /** Fetches the games not known yet; done runs on the main thread when any arrived. */
+    static void art(final Activity a, final String base, List<Integer> ids, final Runnable done) {
+        if (base == null) return;
+        final List<Integer> want = new ArrayList<>();
+        for (Integer id : ids) if (id != null && id > 0 && !GAMES.containsKey(id) && asking.add(id)) want.add(id);
+        if (want.isEmpty()) return;
+        Library.WORK.execute(() -> {
+            boolean got = false;
+            for (int id : want) {
+                JSONObject o = Library.json(base + "/api/roms/" + id);
+                asking.remove(id);
+                if (o == null) continue;
+                GAMES.put(id, Library.Game.from(o));
+                got = true;
+            }
+            if (got && done != null) a.runOnUiThread(() -> { if (!a.isFinishing()) done.run(); });
+        });
+    }
+
+    /** A game's box art into iv (fetched first when it isn't known yet). */
+    static void cover(final Activity a, final ImageView iv, final String base, final int romId, final int w, final int h) {
+        if (romId <= 0) return;
+        Library.Game g = GAMES.get(romId);
+        if (g != null) { if (!g.cover.isEmpty()) Library.picture(a, iv, g.cover, w, h); return; }
+        List<Integer> one = new ArrayList<>();
+        one.add(romId);
+        art(a, base, one, () -> {
+            Library.Game got = GAMES.get(romId);
+            if (got != null && !got.cover.isEmpty() && iv.isAttachedToWindow()) Library.picture(a, iv, got.cover, w, h);
+        });
+    }
+
+    // ---- you ---------------------------------------------------------------------------------------------
+
+    static volatile String myName = "", myRole = "";
+
+    /** Your user name and role on the server. Blocking. */
+    static void loadMe(String base) {
+        JSONObject o = base == null ? null : Library.json(base + "/api/users/me");
+        if (o == null) return;
+        myName = RommApi.str(o, "username");
+        myRole = RommApi.str(o, "role");
+    }
+
+    /** "Admin", "Editor", "Viewer" (RomM's roles), or "" when unknown. */
+    static String roleLabel() {
+        String r = myRole == null ? "" : myRole.trim();
+        if (r.isEmpty()) return "";
+        if (r.equalsIgnoreCase("user")) return "Player";
+        return Character.toUpperCase(r.charAt(0)) + r.substring(1).toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** The TV's own name (Android's device name), else its model. */
+    static String tvName(Context c) {
+        String n = null;
+        try { n = android.provider.Settings.Global.getString(c.getContentResolver(), "device_name"); } catch (Exception ignored) { }
+        if (n == null || n.trim().isEmpty()) n = android.os.Build.MODEL;
+        return n == null ? "this TV" : n.trim();
+    }
+
+    // ---- how long games have been running ------------------------------------------------------------------
+
+    private static final Map<String, Long> SINCE = new ConcurrentHashMap<>(); // "user|rom" -> started (ms)
+
+    /** RomM's activity: when each game started. Blocking. */
+    static void loadSince(String base) {
+        JSONArray arr = base == null ? null : Library.array(base + "/api/activity");
+        if (arr == null) return;
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject o = arr.optJSONObject(i);
+            if (o == null) continue;
+            long t = StreamScreens.isoTime(RommApi.str(o, "started_at"));
+            if (t > 0) SINCE.put(RommApi.str(o, "username").toLowerCase(java.util.Locale.ROOT) + "|" + o.optInt("rom_id"), t);
+        }
+    }
+
+    /** "25 min", "1 h 5 min", or "" when unknown. */
+    static String running(String user, int romId) {
+        Long t = SINCE.get((user == null ? "" : user.toLowerCase(java.util.Locale.ROOT)) + "|" + romId);
+        if (t == null) return "";
+        return ago(t, false);
+    }
+
+    /** "2 min", "1 h" (ago: "2 min ago", "just now"). */
+    static String ago(long t, boolean ago) {
+        long min = Math.max(0, (System.currentTimeMillis() - t) / 60_000L);
+        if (min < 1) return ago ? "just now" : "1 min";
+        String s = min < 60 ? min + " min" : min < 24 * 60 ? (min / 60) + " h" + (min % 60 == 0 ? "" : " " + (min % 60) + " min") : (min / (24 * 60)) + " d";
+        return ago ? s + " ago" : s;
+    }
+
+    // ---- good with friends -------------------------------------------------------------------------------------
+
+    /**
+     * Streamed games from RomM's "multiplayer" play-mode collection (the biggest play-mode collection when none is
+     * called that), most recently played first. Blocking; empty when RomM has none.
+     */
+    static List<Library.Game> friends(String base, Set<String> streamed) {
+        List<Library.Game> out = new ArrayList<>();
+        if (base == null) return out;
+        JSONArray a = Library.array(base + "/api/collections/virtual?type=mode&limit=10000");
+        JSONObject best = null;
+        for (int i = 0; a != null && i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            if (o == null || o.optInt("rom_count") <= 0) continue;
+            String n = o.optString("name").toLowerCase(java.util.Locale.ROOT);
+            if (n.startsWith("single")) continue;
+            boolean multi = n.contains("multi") || n.contains("co-op") || n.contains("coop");
+            boolean bestMulti = best != null && best.optString("name").toLowerCase(java.util.Locale.ROOT).contains("multi");
+            if (best == null || (multi && !bestMulti) || (multi == bestMulti && o.optInt("rom_count") > best.optInt("rom_count"))) best = o;
+        }
+        if (best == null) return out;
+        String q = "virtual_collection_id=" + Library.enc(best.optString("id"));
+        for (Library.Game g : Library.games(base + "/api/roms?" + q + "&" + Library.GROUPED + "&order_by=last_played&order_dir=desc&limit=80")) {
+            if (streamed != null && !streamed.contains(g.platform)) continue;
+            out.add(g);
+            if (out.size() >= 24) break;
+        }
+        return out;
+    }
+
+    // ---- the inbox -----------------------------------------------------------------------------------------------
+
+    /** One invite or message that reached this TV. kind: invite (a game), msg, party (a party invite). */
+    static final class Entry {
+        String kind = "", from = "", text = "", game = "", platform = "", container = "", host = "", pid = "";
+        int romId;
+        long at;
+
+        JSONObject json() {
+            JSONObject o = new JSONObject();
+            try {
+                o.put("kind", kind).put("from", from).put("text", text).put("game", game).put("platform", platform)
+                        .put("container", container).put("host", host).put("pid", pid).put("rom", romId).put("at", at);
+            } catch (Exception ignored) { }
+            return o;
+        }
+
+        static Entry from(JSONObject o) {
+            Entry e = new Entry();
+            e.kind = o.optString("kind");
+            e.from = o.optString("from");
+            e.text = o.optString("text");
+            e.game = o.optString("game");
+            e.platform = o.optString("platform");
+            e.container = o.optString("container");
+            e.host = o.optString("host");
+            e.pid = o.optString("pid");
+            e.romId = o.optInt("rom");
+            e.at = o.optLong("at");
+            return e;
+        }
+
+        /** The invite's game as a joinable entry. */
+        LibraryActivity.Playing playing() {
+            LibraryActivity.Playing p = new LibraryActivity.Playing();
+            p.host = host.isEmpty() ? from : host;
+            p.game = game;
+            p.romId = romId;
+            p.platform = platform;
+            p.container = container;
+            p.joinable = true;
+            p.streamed = true;
+            return p;
+        }
+    }
+
+    private static final String KEY = "togetherInbox", SEEN = "togetherSeen";
+    private static final long KEEP_MS = 24 * 3600_000L;
+
+    private static SharedPreferences prefs(Context c) { return c.getApplicationContext().getSharedPreferences("arcade", Context.MODE_PRIVATE); }
+
+    /** Keeps an invite / message (main thread). */
+    static void record(Context c, Entry e) {
+        if (c == null || e == null) return;
+        if (e.at <= 0) e.at = System.currentTimeMillis();
+        List<Entry> all = inbox(c);
+        all.add(0, e);
+        JSONArray out = new JSONArray();
+        for (int i = 0; i < all.size() && i < 12; i++) out.put(all.get(i).json());
+        prefs(c).edit().putString(KEY, out.toString()).apply();
+    }
+
+    /** Newest first, the last day's only. */
+    static List<Entry> inbox(Context c) {
+        List<Entry> out = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(prefs(c).getString(KEY, "[]"));
+            long now = System.currentTimeMillis();
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.optJSONObject(i);
+                if (o == null) continue;
+                Entry e = Entry.from(o);
+                if (now - e.at < KEEP_MS) out.add(e);
+            }
+        } catch (Exception ignored) { }
+        return out;
+    }
+
+    /** How many arrived since Play together was last looked at. */
+    static int unseen(Context c) {
+        long seen = prefs(c).getLong(SEEN, 0);
+        int n = 0;
+        for (Entry e : inbox(c)) if (e.at > seen) n++;
+        return n;
+    }
+
+    static boolean isNew(Context c, Entry e) { return e.at > prefs(c).getLong(SEEN, 0); }
+
+    static void markSeen(Context c) { prefs(c).edit().putLong(SEEN, System.currentTimeMillis()).apply(); }
+
+    /** The messages only (for the Message tile), newest first. */
+    static List<Entry> messages(Context c) {
+        List<Entry> out = new ArrayList<>();
+        for (Entry e : inbox(c)) if ("msg".equals(e.kind)) out.add(e);
+        return out;
+    }
+}

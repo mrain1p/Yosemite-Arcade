@@ -81,8 +81,9 @@ final class PlayingWatch {
             if (front != a || !Party.missedGame || Party.inGame || g == null) return;
             Party.missedGame = false;
             PartyService.say(a, "");
-            card(a, "PARTY", g.optString("host"), g.optString("host") + " started", g.optString("rom_name", "the game"),
-                    "Hold OK to join  ·  Select on a controller", null, 30_000, () -> Party.follow(a));
+            artCard(a, "PARTY", g.optString("host"), g.optInt("rom_id"), base, g.optString("host") + " started",
+                    gameLine(g.optInt("rom_id"), g.optString("rom_name", "the game"), g.optString("platform")),
+                    "Hold OK to join  ·  or hold Select on a controller", null, 30_000, () -> Party.follow(a));
         }, 800);
     }
 
@@ -105,10 +106,16 @@ final class PlayingWatch {
         boolean auto = "invite".equals(type) && m.optBoolean("auto") && askedFor(from, m.optInt("rom_id"));
         if (!auto && Dlg.topFor(a) != null) return false;
         switch (type) {
-            case "msg":
+            case "msg": {
+                TogetherData.Entry e = new TogetherData.Entry();
+                e.kind = "msg";
+                e.from = who;
+                e.text = m.optString("text");
+                TogetherData.record(a, e);
                 card(a, "MESSAGE", who, who, m.optString("text"), "Hold OK to reply", null, 20_000,
                         () -> Messages.reply(a, base, from));
                 return true;
+            }
             case "invite": {
                 final LibraryActivity.Playing p = new LibraryActivity.Playing();
                 p.host = m.optString("host", from);
@@ -125,8 +132,17 @@ final class PlayingWatch {
                     join(a, p, base);
                     return true;
                 }
-                card(a, "INVITE", who, who + " invites you to play", p.game.isEmpty() ? "a game" : p.game,
-                        "Hold OK to join  ·  Select on a controller", null, 25_000, () -> join(a, p, base));
+                TogetherData.Entry e = new TogetherData.Entry();
+                e.kind = "invite";
+                e.from = who;
+                e.game = p.game;
+                e.romId = p.romId;
+                e.platform = p.platform;
+                e.container = p.container;
+                e.host = p.host;
+                TogetherData.record(a, e);
+                artCard(a, "INVITE", who, p.romId, base, who + " invites you", gameLine(p.romId, p.game.isEmpty() ? "a game" : p.game, p.platform),
+                        "Hold OK to join  ·  or hold Select on a controller", null, 25_000, () -> join(a, p, base));
                 return true;
             }
             case "answer":
@@ -139,6 +155,12 @@ final class PlayingWatch {
             case "party-invite": {
                 final String pid = m.optString("pid"), partyHost = m.optString("host", from);
                 if (pid.equals(Party.id)) return true; // already in it
+                TogetherData.Entry e = new TogetherData.Entry();
+                e.kind = "party";
+                e.from = who;
+                e.pid = pid;
+                e.host = partyHost;
+                TogetherData.record(a, e);
                 card(a, "PARTY", who, who + " invites you to", partyHost.equalsIgnoreCase(from) ? "a party" : partyHost + "'s party",
                         "Hold OK to join the party  ·  Select on a controller", null, 30_000, () -> {
                     if (Party.in()) Party.leave();
@@ -162,7 +184,7 @@ final class PlayingWatch {
         if (a == null || a.isFinishing() || a instanceof PartyActivity) return; // (away: the party screen's log keeps it)
         if (cardUp() && cardAction != null && !partyCardUp) return; // an offer (invite, join) is on screen: not over it
         boolean said = !from.isEmpty();
-        show(a, "PARTY", said ? from : null, null, said ? from : text, said ? text : null, said ? "Hold OK to answer the party" : "Hold OK to open the party",
+        show(a, "PARTY", said ? from : null, null, 0, null, said ? from : text, said ? text : null, said ? "Hold OK to answer the party" : "Hold OK to open the party",
                 null, 10_000, said ? () -> Messages.pickText(a, "Say what to the party?", Party::say) : () -> a.startActivity(Party.screen(a)), true);
     }
 
@@ -277,10 +299,26 @@ final class PlayingWatch {
                 p.container = inv.optString("container");
                 p.joinable = true;
                 told.add(p.key()); // this card is the news about that game
-                card(a, "INVITE", from, from + " invites you to play", p.game.isEmpty() ? "a game" : p.game,
-                        "Hold OK to join  ·  Select on a controller", others(now, p), 25_000, () -> join(a, p, base));
+                TogetherData.Entry e = new TogetherData.Entry();
+                e.kind = "invite";
+                e.from = from;
+                e.game = p.game;
+                e.romId = p.romId;
+                e.platform = p.platform;
+                e.container = p.container;
+                e.host = p.host;
+                e.at = System.currentTimeMillis() - Math.max(0, age);
+                TogetherData.record(a, e);
+                artCard(a, "INVITE", from, p.romId, base, from + " invites you", gameLine(p.romId, p.game.isEmpty() ? "a game" : p.game, p.platform),
+                        "Hold OK to join  ·  or hold Select on a controller", others(now, p), 25_000, () -> join(a, p, base));
             } else {
                 String title = RommApi.str(n, "title"), body = RommApi.str(n, "body");
+                TogetherData.Entry e = new TogetherData.Entry();
+                e.kind = "msg";
+                e.from = from;
+                e.text = body.isEmpty() ? title : title.isEmpty() ? body : title + ": " + body;
+                e.at = age > 0 && age < 24 * 3600_000L ? System.currentTimeMillis() - age : 0;
+                TogetherData.record(a, e);
                 card(a, "MESSAGE", from.isEmpty() ? null : from, from.isEmpty() ? title : from, from.isEmpty() ? null : title,
                         body.isEmpty() ? null : body, others(now, null), 15_000, null);
             }
@@ -296,13 +334,17 @@ final class PlayingWatch {
             if (cardUp() && cardAction != null) return;
             Party.missedGame = false;
             PartyService.say(a, "");
-            card(a, "PARTY", who, who + " started", p.game.isEmpty() ? "the game" : p.game, "Hold OK to join  ·  Select on a controller",
-                    others(now, p), 30_000, () -> Party.follow(a));
+            artCard(a, "PARTY", who, p.romId, base, who + " started", gameLine(p.romId, p.game.isEmpty() ? "the game" : p.game, p.platform),
+                    "Hold OK to join  ·  or hold Select on a controller", others(now, p), 30_000, () -> Party.follow(a));
             return;
         }
-        if (p.joinable) card(a, "PLAYING NOW", who, what, game, "Hold OK to join  ·  Select on a controller", others(now, p), 15_000, () -> join(a, p, base));
-        else if (canAsk(p)) card(a, "PLAYING NOW", who, what, game, "Hold OK to ask to join", others(now, p), 12_000, () -> ask(a, p));
-        else card(a, "PLAYING NOW", who, what, game, "Hold OK to see the game", others(now, p), 9000, () -> Library.openPage(a, p.romId));
+        String line = gameLine(p.romId, game, p.platform), also = alsoPlaying(now, p);
+        if (p.joinable) artCard(a, "PLAYING NOW", who, p.romId, base, what, line,
+                "Hold OK to join  ·  " + (also != null ? also : "or hold Select on a controller"), null, 15_000, () -> join(a, p, base));
+        else if (canAsk(p)) artCard(a, "PLAYING NOW", who, p.romId, base, what, line,
+                "Hold OK to ask to join" + (also != null ? "  ·  " + also : ""), null, 12_000, () -> ask(a, p));
+        else artCard(a, "PLAYING NOW", who, p.romId, base, what, line,
+                "Hold OK to see the game" + (also != null ? "  ·  " + also : ""), null, 9000, () -> Library.openPage(a, p.romId));
     }
 
     /** "Also playing: Sam (Mario Kart), Jo (Zelda)" for the card's last line, or null. */
@@ -314,6 +356,32 @@ final class PlayingWatch {
             if (out.size() == 3) break;
         }
         return out.isEmpty() ? null : "Also playing:  " + android.text.TextUtils.join(",  ", out);
+    }
+
+    /** "Jo is playing too", "Jo and Alex are playing too", "3 others are playing too" (the card's offer line), or null. */
+    private static String alsoPlaying(List<LibraryActivity.Playing> now, LibraryActivity.Playing not) {
+        List<String> out = new ArrayList<>();
+        for (LibraryActivity.Playing p : now) {
+            if (not != null && p.romId == not.romId && p.host.equalsIgnoreCase(not.host)) continue;
+            String n = p.host.isEmpty() ? "Someone" : p.host;
+            if (!out.contains(n)) out.add(n);
+        }
+        if (out.isEmpty()) return null;
+        if (out.size() == 1) return out.get(0) + " is playing too";
+        if (out.size() == 2) return out.get(0) + " and " + out.get(1) + " are playing too";
+        return out.size() + " others are playing too";
+    }
+
+    /** "Mario Kart: Double Dash · GameCube" (the console when it's known). */
+    private static String gameLine(int romId, String game, String platform) {
+        String console = "";
+        Library.Game g = TogetherData.GAMES.get(romId);
+        if (g != null && !g.platformName.isEmpty()) console = g.platformName;
+        if (console.isEmpty() && platform != null && !platform.isEmpty()) {
+            LibraryActivity.Data d = LibraryActivity.lastData();
+            if (d != null) for (LibraryActivity.Console c : d.consoles) if (platform.equals(c.slug)) console = c.name;
+        }
+        return console.isEmpty() ? game : game + "  \u00b7  " + console;
     }
 
     // ---- the corner card ---------------------------------------------------------------------------------
@@ -394,23 +462,30 @@ final class PlayingWatch {
      */
     private static void card(Activity a, String eyebrow, String who, String title, String sub,
                              String hint, String more, long ms, Runnable action) {
-        show(a, eyebrow, who, null, title, sub, hint, more, ms, action, false);
+        show(a, eyebrow, who, null, 0, null, title, sub, hint, more, ms, action, false);
+    }
+
+    /** A card with the game's box art (fetched when it isn't known yet) and the person's small avatar on its corner. */
+    private static void artCard(Activity a, String eyebrow, String who, int romId, String base, String title, String sub,
+                                String hint, String more, long ms, Runnable action) {
+        if (romId <= 0 || base == null) { card(a, eyebrow, who, title, sub, hint, more, ms, action); return; }
+        show(a, eyebrow, who, null, romId, base, title, sub, hint, more, ms, action, false);
     }
 
     /** The board's look for a game (PLAYING NOW, INVITE): its box art with the person's small avatar on the corner. */
     static void cardWithArt(Activity a, String eyebrow, String who, android.graphics.drawable.Drawable art, String title, String sub,
                             String hint, String more, long ms, Runnable action) {
-        show(a, eyebrow, who, art, title, sub, hint, more, ms, action, false);
+        show(a, eyebrow, who, art, 0, null, title, sub, hint, more, ms, action, false);
     }
 
     /** line: a party chat line (the next line may replace it; it never pushes an offer away). */
     private static void show(final Activity a, final String eyebrow, final String who, final android.graphics.drawable.Drawable art,
-                             final String title, final String sub, final String hint, final String more, final long ms,
+                             final int artRom, final String artBase, final String title, final String sub, final String hint, final String more, final long ms,
                              final Runnable action, final boolean line) {
         if (Dlg.topFor(a) != null) { // not over a dialog: it shows when the dialog closes
             if (line) for (int i = waiting.size() - 1; i >= 0; i--) if (waiting.get(i).line && waiting.get(i).a == a) waiting.remove(i);
             if (waiting.size() >= 6) waiting.remove(0);
-            waiting.add(new Waiting(a, () -> show(a, eyebrow, who, art, title, sub, hint, more, ms, action, line), line));
+            waiting.add(new Waiting(a, () -> show(a, eyebrow, who, art, artRom, artBase, title, sub, hint, more, ms, action, line), line));
             return;
         }
         if (cardView != null) { View old = cardView; cardView = null; if (old.getParent() instanceof ViewGroup) ((ViewGroup) old.getParent()).removeView(old); }
@@ -432,11 +507,12 @@ final class PlayingWatch {
         // left: the game's art with the person on its corner, the person (avatar), or an info disc
         View left;
         int leftW = 70, leftH = 70;
-        if (art != null) {
+        if (art != null || artRom > 0) {
             FrameLayout f = new FrameLayout(a);
             f.setClipChildren(false);
             android.widget.ImageView iv = new android.widget.ImageView(a);
-            iv.setImageDrawable(art);
+            if (art != null) iv.setImageDrawable(art);
+            else TogetherData.cover(a, iv, artBase, artRom, Math.round(70 * k), Math.round(98 * k));
             iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
             iv.setBackground(Look.round(a, Look.RAISED, 10));
             iv.setClipToOutline(true);
