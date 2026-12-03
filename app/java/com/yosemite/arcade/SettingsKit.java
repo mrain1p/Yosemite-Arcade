@@ -115,7 +115,8 @@ final class SettingsKit {
         // an unfinished last row keeps the column widths
         while (row != null && n % columns != 0) {
             View pad = new View(a);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, 1, 1);
+            // MATCH_PARENT like the cards: a fixed-height filler would set the row's height (1 px) and squash them
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
             lp.leftMargin = px(gap) - 2 * in;
             row.addView(pad, lp);
             n++;

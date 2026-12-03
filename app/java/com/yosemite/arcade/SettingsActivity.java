@@ -36,6 +36,16 @@ import java.util.Map;
 public class SettingsActivity extends TvActivity {
 
     static final String EXTRA_SECTION = "section";
+    /** What Back returns to, for the hints bar (the screen that opened Settings); none: "Leave Settings". */
+    static final String EXTRA_BACK = "back";
+
+    /** The Back label for Settings opened from a: the library's own screens name themselves. */
+    static String backFrom(android.app.Activity a) {
+        if (a instanceof LibraryActivity) return "Your library";
+        if (a instanceof SearchActivity) return "Search";
+        if (a instanceof TogetherActivity) return "Play together";
+        return null;
+    }
 
     static final int SERVER = 0, HOME = 1, PLAYERS = 2, STREAMING = 3, WEB = 4, ABOUT = 5;
     private static final String[] IDS = {"server", "home", "controller", "streaming", "web", "about"};
@@ -189,6 +199,9 @@ public class SettingsActivity extends TvActivity {
             boolean on = i == section;
             Drawable face = on ? ui.round(Look.CARD, 16) : new GradientDrawable();
             item.setBackground(Look.control(this, face, 16));
+            // a background swapped on a shown view fades in from nothing and that fade never runs (the view doesn't
+            // know the new drawable yet when it starts): show the current state at once
+            item.getBackground().jumpToCurrentState();
             ((ImageView) item.getChildAt(0)).setImageDrawable(Icons.draw(ICONS[i], on ? Look.LAVENDER : Look.DIM));
             ((TextView) item.getChildAt(1)).setTextColor(on ? Look.TEXT : Look.MUTED);
         }
@@ -198,7 +211,9 @@ public class SettingsActivity extends TvActivity {
         String ok = section == SERVER ? "Open" : section == ABOUT ? "Choose" : section == PLAYERS
                 ? (players.waiting() ? "Pick a seat · A on a controller takes it" : "Pick a seat · + adds a player") : "Change";
         // Back goes to whatever opened Settings (the library, the website view, Play together): say so plainly
-        return new String[]{"OK", ok, "LB RB", "Sections", "Back", players.waiting() ? "Cancel" : isTaskRoot() ? "Your library" : "Leave Settings"};
+        String back = getIntent().getStringExtra(EXTRA_BACK);
+        return new String[]{"OK", ok, "LB RB", "Sections", "Back", players.waiting() ? "Cancel" : isTaskRoot() ? "Your library"
+                : back != null ? back : "Leave Settings"};
     }
 
     private void updateHints() {
@@ -348,14 +363,15 @@ public class SettingsActivity extends TvActivity {
             kit.add(col, key("srv_add_card", c), true);
             startKey = "srv_add_card";
         }
-        if (active != null) { kit.add(col, serverCard(active, true), true); startKey = "srv_" + active.id; }
+        View lastCard = null;
+        if (active != null) { kit.add(col, lastCard = serverCard(active, true), true); startKey = "srv_" + active.id; }
         for (Store.Server s : all) if (active == null || !s.id.equals(active.id)) {
-            kit.add(col, serverCard(s, false), true);
+            kit.add(col, lastCard = serverCard(s, false), true);
             if (startKey == null) startKey = "srv_" + s.id;
         }
 
         View signIn = active == null ? null : key("signin", ui.button(LibraryUi.SECONDARY, "Sign in with a code", null, LibraryUi.S_64,
-                () -> startActivity(new Intent(this, SignInActivity.class))));
+                () -> startActivity(new Intent(this, SignInActivity.class).putExtra(SignInActivity.EXTRA_BACK, "Server & sign-in"))));
         // with no server yet the "No server yet" card above already adds one: no second control for the same thing
         View add = all.isEmpty() ? null : key("srv_add", ui.button(LibraryUi.SECONDARY, "Add a server", null, LibraryUi.S_64,
                 () -> startActivity(new Intent(this, ServersActivity.class).putExtra(ServersActivity.EXTRA_ADD, true))));
@@ -370,6 +386,13 @@ public class SettingsActivity extends TvActivity {
                 })));
         // "Forget this TV's code sign-in" is folded into Sign out (gaps.md §9): it ends both sign-ins
         kit.add(col, kit.controls(16, signIn, add, out), true);
+        // Down from the wide card lands on the row's first button, as on the board: Android's own pick is the button
+        // nearest the card's middle, which is Sign out
+        View firstBtn = signIn != null ? signIn : add;
+        if (lastCard != null && firstBtn != null) {
+            if (firstBtn.getId() == View.NO_ID) firstBtn.setId(View.generateViewId());
+            lastCard.setNextFocusDownId(firstBtn.getId());
+        }
 
         String[] starts = {"Your library", "The RomM website", "Settings"};
         LinearLayout seg = ui.seg(starts, store.startScreen(), i -> store.setStartScreen(i));

@@ -121,6 +121,17 @@ public class ServersActivity extends TvActivity {
                 }
             }
         }
+        // Up / Down on a field move between fields at once (the field would first move its cursor to the start / end:
+        // one press seemed lost)
+        if (e.getAction() == KeyEvent.ACTION_DOWN && home != null
+                && (e.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN || e.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP)) {
+            View f = getCurrentFocus();
+            if (f == name.edit || f == home.edit || f == away.edit) {
+                View next = f.focusSearch(e.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN ? View.FOCUS_DOWN : View.FOCUS_UP);
+                if (next != null) next.requestFocus();
+                return true;
+            }
+        }
         return super.keys(e);
     }
 
@@ -223,6 +234,12 @@ public class ServersActivity extends TvActivity {
         // the http / https switch sits inside its field's row: Up / Down from it go to the fields, as from the field
         linkSwitch(home, name.edit, away.edit);
         linkSwitch(away, home.edit, save);
+        // Down from the last field goes on to Save (a text field's own search found nothing below it and stayed)
+        name.edit.setNextFocusDownId(idOf(home.edit));
+        home.edit.setNextFocusDownId(idOf(away.edit));
+        away.edit.setNextFocusDownId(idOf(save));
+        save.setNextFocusUpId(idOf(away.edit));
+        if (remove != null) remove.setNextFocusUpId(idOf(away.edit));
         setContentView(root);
         (target != null ? name : home).edit.requestFocus(); // adding: a server found on the network takes focus when it shows up
     }

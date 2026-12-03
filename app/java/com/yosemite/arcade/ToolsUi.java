@@ -136,8 +136,8 @@ final class ToolsUi {
         hd.setGravity(Gravity.CENTER_VERTICAL);
         hd.addView(ui.iconView(icon, Look.LAVENDER, 22));
         TextView l = ui.text(label, 17, Look.LAVENDER, 700);
+        l.setSingleLine(true); // before caps: setSingleLine replaces the all-caps transformation
         Look.caps(l, .12f);
-        l.setSingleLine(true);
         LinearLayout.LayoutParams ll = LibraryUi.wrap();
         ll.leftMargin = px(12);
         hd.addView(l, ll);

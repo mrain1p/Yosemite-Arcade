@@ -78,7 +78,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             if (Party.in()) startActivity(Party.screen(this));
             else sc.smoothScrollTo(0, 0); // you're here already
         };
-        bar.settings = () -> startActivity(new Intent(this, SettingsActivity.class));
+        bar.settings = () -> startActivity(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_BACK, SettingsActivity.backFrom(this)));
         TextView[] tabs = new TextView[LibraryActivity.TABS.length];
         content.addView(ui.topBar(bar, tabs), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(150)));
 
@@ -581,7 +581,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             live.addView(r, rl);
         }
         return bigCard("players", 0xFF2C64C9, 0xFF16336B, Icons.I.PAD, n + " of 4", "Players & controllers",
-                "Controllers and phones on this TV", live, () -> startActivity(new Intent(this, PlayersActivity.class)));
+                "Controllers and phones on this TV", live, () -> startActivity(new Intent(this, PlayersActivity.class).putExtra(SettingsActivity.EXTRA_BACK, "Play together")));
     }
 
     /** Players 1-4 on this TV as the Players screen has them: the controller kept in each seat (connected or not).

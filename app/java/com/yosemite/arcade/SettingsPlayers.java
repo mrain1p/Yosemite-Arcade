@@ -342,8 +342,14 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         chip.setGravity(Gravity.CENTER);
         chip.setPadding(kit.px(14), 0, kit.px(14), 0);
         chip.setBackground(ui.round(Look.RAISED, 14));
-        box.addView(chip, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, kit.px(40), Gravity.TOP | Gravity.START));
-        c.addView(box, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, kit.px(318) - kit.px(40)));
+        // the three "ways" chips are wider than the card's inside (as on the board, where they run into its padding):
+        // the box reaches into the side padding so they show whole; the P chip keeps its place
+        FrameLayout.LayoutParams chl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, kit.px(40), Gravity.TOP | Gravity.START);
+        chl.leftMargin = kit.px(22);
+        box.addView(chip, chl);
+        LinearLayout.LayoutParams bxl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, kit.px(318) - kit.px(40));
+        bxl.leftMargin = bxl.rightMargin = -kit.px(22);
+        c.addView(box, bxl);
         c.setContentDescription("Add player " + (slot + 1));
         return c;
     }
