@@ -22,6 +22,7 @@
   button:active { transform: scale(.98); }
   button:focus { outline: none; }
   button:focus-visible, .name:focus-within { box-shadow: 0 0 0 3px var(--page), 0 0 0 7px #FFFFFF !important; position: relative; z-index: 3; }
+  button:focus-visible { transform: scale(1.03); }
   [hidden] { display: none !important; }
   svg { flex: none; display: block; }
 
@@ -122,6 +123,12 @@
   #bar button.icon { width: 30px; padding: 0; justify-content: center; }
   #bar button.plain { background: transparent; color: var(--muted); }
   #bar button.open { background: rgba(255,255,255,.22); }
+  /* narrow bar (phone held upright on the https copy: Mic + camera too): icons only, tighter gaps */
+  #bar #chatBtn .ci { display: none; }
+  #bar.narrow { gap: 6px; }
+  #bar.narrow #micBtn .lbl, #bar.narrow #chatBtn .lbl { display: none; }
+  #bar.narrow #micBtn, #bar.narrow #chatBtn { padding: 0 8px; min-width: 30px; justify-content: center; }
+  #bar.narrow #chatBtn .ci { display: inline-flex; }
   #bar .badge { min-width: 18px; height: 18px; border-radius: 9px; background: var(--live); color: #fff; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; padding: 0 5px; }
   .panel { position: absolute; right: 10px; top: 52px; background: rgba(24,21,29,.97); box-shadow: inset 0 0 0 1px var(--key), 0 14px 36px rgba(0,0,0,.55); border-radius: 18px; padding: 10px; display: none; flex-direction: column; gap: 6px; }
   .panel.on { display: flex; }
@@ -177,7 +184,7 @@
       <button class="opt talk" id="talkBtn" hidden><span class="ic" data-i="mic:24"></span><span class="t">Talk<i>Mic and camera, no controller</i></span><span class="go" data-i="chev:18"></span></button>
     </div>
     <button class="share" id="shareBtn"><span data-i="people:18"></span>Share an invite with a friend</button>
-    <div class="foot" id="joinNote">Nothing to install · works in this browser<br>Voice and camera come with the Arcade TV app</div>
+    <div class="foot" id="joinNote">Nothing to install · works in this browser<br>For voice and camera, install Arcade TV on your phone</div>
   </div>
 </section>
 
@@ -214,7 +221,7 @@
     <span class="sp"></span>
     <button id="micBtn" hidden></button>
     <button id="camBtn" class="icon" hidden aria-label="Camera"></button>
-    <button id="chatBtn">Chat <span class="badge" id="unread" hidden></span></button>
+    <button id="chatBtn" aria-label="Chat"><span class="ci" data-i="text:15"></span><span class="lbl">Chat</span><span class="badge" id="unread" hidden></span></button>
     <button id="gear" class="icon" aria-label="Controller settings"><span data-i="gear:16"></span></button>
     <button id="leave" class="plain">Leave</button>
   </div>
@@ -276,7 +283,7 @@
     text: '<path d="M4 5h16v11H9l-5 4z"/>'
   };
   function icon(n, size) {
-    return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICON[n] || '') + '</svg>';
+    return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (n === 'pad' ? 1.9 : 2) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICON[n] || '') + '</svg>';
   }
   Array.prototype.forEach.call(document.querySelectorAll('[data-i]'), function (e) {
     var p = e.getAttribute('data-i').split(':'); e.insertAdjacentHTML('afterbegin', icon(p[0], +p[1] || 20));
@@ -294,12 +301,14 @@
   function name() { var n = $('name').value.trim() || 'Player'; localStorage.setItem('arcade.name', n); return n; }
   // Join page hero + room line (board PhoneJoin). The TV's "info" may carry who holds which seat and which seat a
   // new phone gets; older TVs send only the phone count, and the page shows what it knows.
+  function cap(t) { t = String(t || '').trim(); return t.charAt(0).toUpperCase() + t.slice(1); }
   function showInfo(j) {
     var newGame = j.game !== info.game;
-    info = j;
+    info = j; fails = 0;
+    ['play', 'watch', 'shareBtn'].forEach(function (x) { $(x).hidden = x === 'watch' && direct && !hp.w; });
     $('game').textContent = j.game || 'Game';
     $('live').classList.remove('off'); $('liveText').textContent = 'Playing now';
-    $('console').textContent = (j.console || '') + (j.host ? (j.console ? ' · ' : '') + 'on ' + j.host + '’s TV' : '')
+    $('console').textContent = (j.console || '') + (j.host ? (j.console ? ' · ' : '') + 'on ' + cap(j.host) + '’s TV' : '')
       + (!j.seats && j.players ? ' · ' + j.players + ' phone player' + (j.players > 1 ? 's' : '') : ''); // older TVs: phone count only
     document.title = (j.game || 'Arcade TV') + ' · Arcade TV';
     if (newGame) {
@@ -309,6 +318,7 @@
       if (!direct) {
         var img = $('cover');
         img.onload = function () {
+          if (info.game !== j.game) return; // the game ended while its picture loaded
           img.hidden = false; $('artTitle').hidden = true;
           $('glow').style.background = 'url("' + img.src + '") center / cover';
         };
@@ -330,7 +340,10 @@
       });
       if (free > 0) html += '<b class="free">' + free + '</b>';
       $('avs').innerHTML = html;
-      var playing = names.length ? both(names) + (names.length > 1 ? ' are playing' : ' is playing') : 'Nobody else is playing yet';
+      // the TV may know only its phones (seatsKnown false): say so, so the line doesn't claim the whole room
+      var phonesOnly = j.seatsKnown === false;
+      var playing = !names.length ? (phonesOnly ? 'No phones playing yet' : 'Nobody else is playing yet')
+        : both(names) + (phonesOnly ? (names.length > 1 ? ' are playing on phones' : ' is playing on a phone') : (names.length > 1 ? ' are playing' : ' is playing'));
       if (free > 0) { $('roomTitle').textContent = 'Player ' + free + ' is free'; $('roomSub').textContent = playing; }
       else if (free < 0) { $('roomTitle').textContent = 'All players are taken'; $('roomSub').textContent = playing + ' · you can still watch'; }
       else { $('roomTitle').textContent = playing; $('roomSub').textContent = 'Press Play to take a free player'; }
@@ -338,8 +351,17 @@
     }
     if (!direct) $('playSub').textContent = free > 0 ? 'Touch pad · you’ll be Player ' + free : free < 0 ? 'Touch pad · all players are taken' : 'Touch pad · you get a free player';
   }
+  // no answer from the TV: the game ended (or the code changed). One missed answer can be a Wi-Fi blip, so the page
+  // waits for a second one before it says so (unless it never had an answer). Play / Watch / Share would only fail.
+  var fails = 0;
   function noGame() {
+    if (++fails < 2 && info.game !== undefined) return;
+    info = {};
     $('game').textContent = 'No game running on the TV';
+    $('art').style.background = ''; $('glow').style.background = 'none';
+    $('cover').hidden = true; $('cover').removeAttribute('src'); $('artTitle').hidden = false; $('artTitle').textContent = '';
+    document.title = 'Arcade TV';
+    ['play', 'watch', 'shareBtn'].forEach(function (x) { $(x).hidden = true; });
     $('live').classList.add('off'); $('liveText').textContent = 'Nothing playing';
     $('console').textContent = 'Start a game on the TV, then scan its code again';
     $('room').hidden = true;
@@ -887,7 +909,7 @@
   function micUi() {
     // on = green (board PhonePad "Mic on"); off = the bar's plain dark button
     var m = media.mic && media.micOn, c = media.cam;
-    function set(el, on, ic, text) { el.innerHTML = icon(ic, el.id.charAt(0) === 't' ? 16 : 15) + (text ? esc(text) : ''); el.classList.toggle('on', on); el.classList.toggle('off', !on); }
+    function set(el, on, ic, text) { el.innerHTML = icon(ic, el.id.charAt(0) === 't' ? 16 : 15) + (text ? '<span class="lbl">' + esc(text) + '</span>' : ''); el.classList.toggle('on', on); el.classList.toggle('off', !on); }
     set($('tMic'), m, m ? 'mic' : 'micOff', m ? 'Mic on' : 'Mic off');
     set($('tCam'), c, c ? 'cam' : 'camOff', c ? 'Camera on' : 'Camera off');
     set($('tVoices'), media.voices, media.voices ? 'sound' : 'mute', media.voices ? 'Voices on' : 'Voices off');
@@ -969,7 +991,7 @@
   function sendChat(input) { var t = input.value.trim(); if (!t || !out) return; out.chat(t); input.value = ''; }
   $('chatBtn').onclick = function () {
     var on = $('chatbox').classList.toggle('on');
-    $('menu').classList.remove('on');
+    $('menu').classList.remove('on'); $('gear').classList.remove('open');
     $('chatBtn').classList.toggle('open', on);
     unread = 0; $('unread').textContent = ''; $('unread').hidden = true;
   };
@@ -1003,12 +1025,13 @@
       return Promise.all([fetch(asset('pad_' + fam + '.html')).then(function (r) { if (!r.ok) throw 0; return r.text(); }), getJSON('pad_' + fam + '.json'), fam, map[slug] || 'Default']);
     }).then(function (r) {
       releaseAll();
-      var st = $('stage'); st.innerHTML = r[0];
+      var st = $('stage'); st.innerHTML = r[0].replace(/Space Grotesk, Inter, /g, 'Roboto, ');
       pad = r[1]; pad.el = st; pad.fam = r[2]; pad.native = r[3];
       $('pad').style.background = pad.shell;
       barConsole();
       layout();
       // a pad with keyboard keys or a mouse: ask the TV for them now, so the first touch already counts
+      if ($('menu').classList.contains('on')) menuText(); // opened while the pad was loading
       if (direct && D.mode === 'play' && !D.wantKeys && pad.controls.some(function (c) { return typeof c.idx === 'string' && /^(key:|mouse:|pointer)/.test(c.idx); })) { D.wantKeys = true; wants(); }
     }).catch(function () { toast("Couldn't load the controller"); });
   }
@@ -1020,7 +1043,13 @@
     $('stage').style.transform = 'translate(' + offX + 'px,' + offY + 'px) scale(' + scale + ')';
     var bar = $('bar'), tall = H > W; // held upright: the bar sits at the top, above the "turn sideways" note
     bar.style.left = (tall ? 0 : offX) + 'px'; bar.style.top = (tall ? 0 : offY) + 'px';
-    bar.style.width = (tall ? W : 844 * scale) + 'px'; bar.style.height = (tall ? 44 : Math.max(36, 44 * scale)) + 'px';
+    var bw = tall ? W : 844 * scale, bh = tall ? 44 : Math.max(36, 44 * scale), bt = tall ? 0 : offY, br = tall ? 0 : Math.max(0, W - offX - bw);
+    bar.style.width = bw + 'px'; bar.style.height = bh + 'px';
+    bar.classList.toggle('narrow', bw < 480);
+    ['menu', 'chatbox'].forEach(function (x) {
+      var e = $(x); e.style.top = (bt + bh + 8) + 'px'; e.style.right = (br + 10) + 'px'; e.style.maxHeight = Math.max(120, H - bt - bh - 18) + 'px';
+    });
+    $('waiting').style.top = (bt + bh + 12) + 'px';
   }
   window.addEventListener('resize', layout);
 
