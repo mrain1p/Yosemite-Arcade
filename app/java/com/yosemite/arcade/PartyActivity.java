@@ -390,8 +390,13 @@ public class PartyActivity extends TvActivity {
                     List<String> to = new ArrayList<>();
                     for (int i = 0; i < on.length; i++) if (on[i]) to.add(names[i]);
                     if (to.isEmpty()) return;
-                    Party.invite(to);
-                    Toast.makeText(a.getApplicationContext(), "Invited " + android.text.TextUtils.join(", ", to), Toast.LENGTH_SHORT).show();
+                    List<String> old = new ArrayList<>();
+                    for (String n : to) if (Hangout.tooOld(n)) old.add(n);
+                    to.removeAll(old);
+                    if (!to.isEmpty()) Party.invite(to);
+                    String said = to.isEmpty() ? "" : "Invited " + android.text.TextUtils.join(", ", to) + ". ";
+                    Toast.makeText(a.getApplicationContext(), old.isEmpty() ? said.trim() : said + Messages.needsUpdate(old),
+                            old.isEmpty() ? Toast.LENGTH_SHORT : Toast.LENGTH_LONG).show();
                 })
                 .setNegativeButton("Cancel", null).show();
         if (dlg.getListView() != null) dlg.getListView().setNextFocusDownId(android.R.id.button1);

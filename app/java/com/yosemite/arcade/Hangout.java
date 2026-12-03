@@ -176,6 +176,33 @@ final class Hangout {
         MAIN.post(() -> { for (Runnable r : watchers) r.run(); });
     }
 
+    // ---- App version: "here" carries it ("v"), so a sender can tell when someone's Arcade TV is too old for a
+    // message (private delivery came with 0.24.0; older TVs say "here" without a version and never see it).
+    static final String PRIVATE_SINCE = "0.24.0";
+    private static final Map<String, String> versions = new java.util.concurrent.ConcurrentHashMap<>(); // name -> "v" ("" = none)
+
+    /** We heard from this person's Arcade TV and it's too old to get addressed messages. */
+    static boolean tooOld(String name) {
+        String v = name == null ? null : versions.get(name.toLowerCase(java.util.Locale.ROOT));
+        return v != null && older(v, PRIVATE_SINCE);
+    }
+
+    /** a is an older version than b ("" counts as older than anything). */
+    static boolean older(String a, String b) {
+        String[] x = a.split("[.]"), y = b.split("[.]");
+        for (int i = 0; i < Math.max(x.length, y.length); i++) {
+            int p = i < x.length ? num(x[i]) : 0, q = i < y.length ? num(y[i]) : 0;
+            if (p != q) return p < q;
+        }
+        return false;
+    }
+
+    private static int num(String s) {
+        int n = 0;
+        for (char c : s.toCharArray()) { if (c < '0' || c > '9') break; n = n * 10 + (c - '0'); }
+        return s.isEmpty() ? -1 : n;
+    }
+
     /** Our Visibility changed: tell everyone now. */
     static void visibilityChanged() {
         thread().post(() -> { if (room != null) here(false); });
@@ -513,7 +540,7 @@ final class Hangout {
     }
 
     private static void here(boolean ask) {
-        try { send("here", new JSONObject().put("ask", ask).put("hidden", isHidden()), (List<String>) null); } catch (Exception ignored) { }
+        try { send("here", new JSONObject().put("ask", ask).put("hidden", isHidden()).put("v", BuildInfo.VERSION), (List<String>) null); } catch (Exception ignored) { }
         work.removeCallbacks(beacon);
         work.postDelayed(beacon, HERE_MS);
     }
@@ -549,7 +576,8 @@ final class Hangout {
             heard.put(k, System.currentTimeMillis());
             if (!inRoom.containsKey(k) && !from.isEmpty()) inRoom.put(k, from); // (its users-updated may come after)
             heardHidden(from, m.optBoolean("hidden"));
-            if (m.optBoolean("ask") && fresh) try { send("here", new JSONObject().put("ask", false).put("hidden", isHidden()), from); } catch (Exception ignored) { }
+            if (!from.isEmpty()) versions.put(from.toLowerCase(java.util.Locale.ROOT), m.optString("v", m.has("hidden") ? "0.24.0" : "")); // 0.24.0 sent "hidden" but no "v"
+            if (m.optBoolean("ask") && fresh) try { send("here", new JSONObject().put("ask", false).put("hidden", isHidden()).put("v", BuildInfo.VERSION), from); } catch (Exception ignored) { }
             present();
             return;
         }

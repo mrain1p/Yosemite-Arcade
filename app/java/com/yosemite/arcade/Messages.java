@@ -139,16 +139,23 @@ final class Messages {
         } catch (Exception ignored) { }
     }
 
+    /** "Sam needs a newer Arcade TV (0.24.0 or later) to get messages." */
+    static String needsUpdate(List<String> who) {
+        return android.text.TextUtils.join(", ", who) + (who.size() == 1 ? " needs" : " need")
+                + " a newer Arcade TV (" + Hangout.PRIVATE_SINCE + " or later) to get messages.";
+    }
+
     /** Hangout first (their TV is open), else a RomM notification (administrators only). hangout null: a message. */
     private static void send(final Activity a, final String base, final List<Object[]> to, final String title,
                              final String body, final String link, final JSONObject data, final JSONObject hangout) {
         Library.WORK.execute(() -> {
-            List<String> direct = new ArrayList<>(), names = new ArrayList<>(), missed = new ArrayList<>();
+            List<String> direct = new ArrayList<>(), names = new ArrayList<>(), missed = new ArrayList<>(), old = new ArrayList<>();
             List<Integer> notify = new ArrayList<>();
             for (Object[] u : to) {
                 String n = (String) u[0];
                 names.add(n);
-                if (Hangout.online(n)) direct.add(n);
+                if (Hangout.online(n) && Hangout.tooOld(n)) old.add(n); // their Arcade TV can't receive it
+                else if (Hangout.online(n)) direct.add(n);
                 else if (u[1] != null) { try { notify.add(Integer.parseInt((String) u[1])); } catch (Exception ignored) { } }
                 else missed.add(n);
             }
@@ -159,7 +166,9 @@ final class Messages {
                 } catch (Exception e) { ok = false; }
             }
             int code = notify.isEmpty() ? 200 : Presence.send(base, notify, title, body, link, data);
-            final String say = !ok || code < 200 || code >= 300
+            names.removeAll(old);
+            final String say = !old.isEmpty() ? needsUpdate(old) + (direct.isEmpty() && notify.isEmpty() ? "" : " Sent to the others.")
+                    : !ok || code < 200 || code >= 300
                     ? (code == 403 ? "RomM only lets an administrator message people whose Arcade TV is closed." : "That didn't go through. Try again.")
                     : missed.isEmpty() ? "Sent to " + android.text.TextUtils.join(", ", names)
                     : android.text.TextUtils.join(", ", missed) + " closed Arcade TV. Sent to the others.";
