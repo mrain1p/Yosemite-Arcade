@@ -1542,6 +1542,15 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             boolean ready = Party.ready.contains(n.toLowerCase(java.util.Locale.ROOT));
             p.person(n, Look.face(n), isHost ? "host" : ready ? "ready" : null);
         }
+        p.note(Party.hosting ? "You're the host: you pick the next game and start it for everyone. Anyone can suggest one."
+                : Party.host + " is the host: picks the next game and starts it for everyone. You can suggest one.");
+        if (!Party.suggested.isEmpty()) {
+            p.head("Suggested for next");
+            for (int i = 0; i < Party.suggested.size() && i < 3; i++) {
+                org.json.JSONObject o = Party.suggested.get(i);
+                p.line(o.optString("rom_name") + "  ·  by " + Party.byLine(o));
+            }
+        }
         p.head("Chat");
         java.util.List<String[]> chat = Party.chat;
         if (chat.isEmpty()) p.note("Nothing said yet.");
@@ -1551,9 +1560,43 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
         p.row(Icons.I.CHAT, "Say something", "to the party", false, LibraryUi.ROW_PLAIN,
                 () -> { closeMenu(); Messages.pickText(this, "Say what to the party?", Party::say); });
+        p.row(Icons.I.PLAY, Party.hosting ? "Pick the next game" : "Suggest the next game",
+                Party.hosting ? "up next once this one ends" : "the host picks", false, LibraryUi.ROW_PLAIN,
+                () -> { closeMenu(); nextGame(); });
         p.row(Icons.I.PLUS, "Invite people", "to the party", true, LibraryUi.ROW_PLAIN,
                 () -> { closeMenu(); PartyActivity.pickInvite(this); });
         m.push(p);
+    }
+
+    /** From the game: the party's next game. The host picks (suggestions first), anyone else suggests. */
+    private void nextGame() {
+        final java.util.List<Library.Game> games = new java.util.ArrayList<>();
+        final java.util.List<String> names = new java.util.ArrayList<>();
+        if (Party.hosting) for (org.json.JSONObject o : Party.suggested) {
+            games.add(Party.gameOf(o));
+            names.add(o.optString("rom_name") + "  ·  suggested by " + Party.byLine(o));
+        }
+        LibraryActivity.Data d = LibraryActivity.lastData();
+        if (d != null) {
+            java.util.List<Library.Game> all = new java.util.ArrayList<>(d.played);
+            all.addAll(d.favorites);
+            for (Library.Game g : all) {
+                if (games.size() >= 16) break;
+                if (!Library.isStreamed(g.platform) || g.id == romId) continue;
+                boolean dup = false;
+                for (Library.Game x : games) dup |= x.id == g.id;
+                if (dup) continue;
+                games.add(g);
+                names.add(g.name + (Party.isSuggested(g.id) ? "  ·  suggested by " + Party.byLine(Party.suggestion(g.id)) : ""));
+            }
+        }
+        if (games.isEmpty()) { Overlays.notice(this, root, "No streamed games to pick from yet: use the party screen after this game"); return; }
+        Ui.dialog(this, Party.hosting ? "Next game for the party" : "Suggest the next game")
+                .setItems(names.toArray(new String[0]), (dl, w) -> {
+                    Library.Game g = games.get(w);
+                    if (Party.hosting) { Party.pick(g); Overlays.notice(this, root, g.name + " is up next for the party"); }
+                    else { Party.suggest(g); Overlays.notice(this, root, "Suggested " + g.name + " to " + Party.host); }
+                }).show();
     }
 
     /** People on your server: an invite to this game (opens it to others first when it isn't). */

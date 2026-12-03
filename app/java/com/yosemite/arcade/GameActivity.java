@@ -419,6 +419,17 @@ public class GameActivity extends TvActivity {
         holdForMore(play);
         buttons.addView(play);
         firstFocus = play;
+        final Library.Game asGame = Library.Game.from(rom);
+        String party = Party.libraryLabel(asGame);
+        if (party != null) { // in a party: this game for the party's next one, right beside Play
+            TextView t = ui.button(LibraryUi.SECONDARY, party, Icons.I.SPARKLE, LibraryUi.S_76, () -> {
+                Party.fromLibrary(this, asGame);
+                partyDone();
+            });
+            name(t, "party");
+            holdForMore(t);
+            addAction(buttons, t);
+        }
         final String video = rom.isNull("youtube_video_id") ? "" : rom.optString("youtube_video_id", "");
         if (!video.isEmpty()) {
             TextView t = ui.button(LibraryUi.SECONDARY, "Trailer", Icons.I.PLAYCIRCLE, LibraryUi.S_76, this::openTrailer);
@@ -742,6 +753,12 @@ public class GameActivity extends TvActivity {
         final List<String> notes = new ArrayList<>();
         final List<Runnable> runs = new ArrayList<>();
         boolean st = streamed(), tv = onTv();
+        final Library.Game asGame = Library.Game.from(rom);
+        String party = Party.libraryLabel(asGame);
+        if (party != null) {
+            labels.add(party); icons.add(Icons.I.SPARKLE); notes.add(Party.hosting ? "you start it for everyone" : Party.host + " picks");
+            runs.add(() -> { Party.fromLibrary(this, asGame); partyDone(); });
+        }
         if (st) {
             labels.add("Pick a save or start fresh"); icons.add(Icons.I.LOAD); // one line in the 560 card
             notes.add(pickableStates.isEmpty() ? null : pickableStates.size() + (pickableStates.size() == 1 ? " save state" : " save states"));
@@ -766,6 +783,16 @@ public class GameActivity extends TvActivity {
                 .setItemNotes(notes.toArray(new String[0]));
         if (!hidden) b.setDangerItem(labels.indexOf("Hide this game"));
         b.show();
+    }
+
+    /** Suggested / put up next: the banner's party button has done its job and goes (focus back on Play). */
+    private void partyDone() {
+        View b = byKey.get("party");
+        if (b == null) return;
+        boolean had = b.hasFocus();
+        b.setVisibility(View.GONE);
+        View play = byKey.get("play");
+        if (had && play != null) play.requestFocus();
     }
 
     private void hideOrShow() {

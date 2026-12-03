@@ -73,6 +73,11 @@ final class QuickActions {
                     labels.add(how); runs.add(() -> Library.play(a, store, g)); icons.add(Icons.I.PLAY);
                     notes.add(null);
                 }
+                final String party = Party.libraryLabel(g);
+                if (party != null) {
+                    labels.add(party); runs.add(() -> Party.fromLibrary(a, g)); icons.add(Icons.I.SPARKLE);
+                    notes.add(Party.hosting ? "you start it for everyone" : Party.host + " picks");
+                }
                 if (fFav > 0) {
                     icons.add(Icons.I.HEART);
                     notes.add(null);

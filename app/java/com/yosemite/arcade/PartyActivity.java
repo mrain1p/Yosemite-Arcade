@@ -44,7 +44,7 @@ public class PartyActivity extends TvActivity {
     private Map<View, String> ids = new HashMap<>();
     private boolean resumed;                  // in front: only then is the page built (onResume builds it anyway)
     private final Runnable refresh = () -> { if (!isFinishing() && resumed) render(); };
-    private int pickTab;                      // 0 good for N, 1 your recent, 2 search
+    private int pickTab = -1;                 // 0 suggested, 1 good for N, 2 your recent, 3 search; -1: not chosen yet
     private List<Library.Game> found;         // the last search (null: none yet)
     private String query = "";
     private HorizontalScrollView picks;
@@ -184,8 +184,10 @@ public class PartyActivity extends TvActivity {
         h1.setEllipsize(TextUtils.TruncateAt.END);
         TogetherUi.put(ui, page, h1, LEFT_X, 76, 1000, 0, false);
         boolean on = Hangout.on();
-        TextView sub = ui.text(on ? "Talk, pick a game, and everyone lands in it together, each with a seat."
-                : "Reconnecting to the other Arcade TVs…", 21, on ? Look.MUTED : Look.AMBER, 400);
+        // who may do what: the host picks the game, starts it for everyone and can end the party; everyone suggests
+        String roles = Party.hosting ? "You’re the host: you pick the game and start it for everyone. Anyone can suggest one."
+                : Party.host + " is the host: picks the game and starts it for everyone. You can suggest one.";
+        TextView sub = ui.text(on ? roles : "Reconnecting to the other Arcade TVs…", 21, on ? Look.MUTED : Look.AMBER, 400);
         TogetherUi.put(ui, page, sub, LEFT_X, 150, 1100, 0, false);
 
         LinearLayout btns = new LinearLayout(this);
@@ -366,7 +368,7 @@ public class PartyActivity extends TvActivity {
         t.mic.setBackground(Look.oval(mic && !muted ? Look.GREEN : 0x990C0A10));
         t.mic.setImageDrawable(Icons.draw(muted ? Icons.I.MUTE : Icons.I.MIC, mic && !muted ? Look.GREEN_TEXT : Look.MUTED, ui.px(18)));
         List<String> bits = new ArrayList<>();
-        if (t.host) bits.add("Host");
+        bits.add(t.host ? "Host" : "Member");
         if (t.me) bits.add("this TV");
         if (muted) bits.add("Muted for you");
         else if (talk) bits.add("Talking");
@@ -641,7 +643,9 @@ public class PartyActivity extends TvActivity {
         tx.setClipChildren(false);
         tx.setClipToPadding(false);
         tx.setGravity(Gravity.CENTER_VERTICAL);
-        String eb = running ? "Playing now" : g != null ? (Party.hosting ? "Up next  ·  your pick" : "Up next  ·  the host’s pick") : "Up next";
+        String idea = !running && g != null && g.optJSONArray("by") != null ? Party.byLine(g) : "";
+        String eb = running ? "Playing now" : g == null ? "Up next"
+                : !idea.isEmpty() ? "Up next  ·  suggested by " + idea : Party.hosting ? "Up next  ·  your pick" : "Up next  ·  the host’s pick";
         TextView ebv = ui.eyebrow(eb);
         if (running) ebv.setTextColor(Look.GREEN);
         tx.addView(ebv, padded(0));
@@ -649,8 +653,12 @@ public class PartyActivity extends TvActivity {
         TextView title = TogetherUi.one(ui, name, 42, Look.TEXT, 800);
         tx.addView(title, padded(10));
         String line;
-        if (g == null) line = Party.hosting ? "OK on a cover puts it up next. Everyone gets ready, then you start it for everyone."
-                : "Suggest one: OK on a cover below says it in the chat.";
+        if (g == null) {
+            int ns = Party.suggested.size();
+            line = Party.hosting ? (ns > 0 ? (ns == 1 ? "1 game suggested" : ns + " games suggested") + ": pick one under Suggested, or any cover below."
+                    : "OK on a cover puts it up next. Everyone gets ready, then you start it for everyone.")
+                    : "Suggest one: any game in your library (hold OK on it, or its game page), or a cover below. The host picks.";
+        }
         else {
             List<String> bits = new ArrayList<>();
             String console = g.optString("console");
@@ -793,16 +801,18 @@ public class PartyActivity extends TvActivity {
         tl.leftMargin = in;
         head.addView(t, tl);
         int n = Math.max(2, Party.members.size());
-        LinearLayout seg = ui.seg(new String[]{"Good for " + n, "Your recent", "Search"}, pickTab, LibraryUi.SEG_TABS, i -> {
+        int ns = Party.suggested.size();
+        if (pickTab < 0) pickTab = ns > 0 ? 0 : 1; // the suggestions first when there are some
+        LinearLayout seg = ui.seg(new String[]{ns > 0 ? "Suggested · " + ns : "Suggested", "Good for " + n, "Your recent", "Search"}, pickTab,
+                LibraryUi.SEG_TABS, i -> {
             pickTab = i;
-            if (i == 2) askSearch(); else fillPicks(true);
+            if (i == 3) askSearch(); else fillPicks(true);
         });
         for (int i = 0; i < seg.getChildCount(); i++) ids.put(seg.getChildAt(i), "tab" + i);
         LinearLayout.LayoutParams gl = LibraryUi.wrap();
         gl.leftMargin = ui.px(18);
         head.addView(seg, gl);
-        TextView hint = TogetherUi.one(ui, Party.hosting ? "OK puts it up next  ·  you start it" : "OK suggests it in the chat  ·  the host starts",
-                18, Look.DIM, 400);
+        TextView hint = TogetherUi.one(ui, Party.hosting ? "OK: up next" : "OK: suggest it", 18, Look.DIM, 400);
         LinearLayout.LayoutParams hl = LibraryUi.wrap();
         hl.leftMargin = ui.px(18);
         head.addView(hint, hl);
@@ -840,6 +850,10 @@ public class PartyActivity extends TvActivity {
         String empty;
         TogetherData.Slow slow = null;
         if (pickTab == 0) {
+            for (JSONObject o : Party.suggested) games.add(Party.gameOf(o));
+            empty = Party.hosting ? "Nobody has suggested a game yet. Pick any cover in the other tabs."
+                    : "Nobody has suggested a game yet. OK on a cover in the other tabs suggests it.";
+        } else if (pickTab == 1) {
             slow = TogetherData.FRIENDS;
             List<Library.Game> fit = new ArrayList<>(), unknown = new ArrayList<>();
             List<Library.Game> friends = TogetherData.FRIENDS.games;
@@ -851,7 +865,7 @@ public class PartyActivity extends TvActivity {
             games.addAll(fit);
             if (games.size() < 5) games.addAll(unknown);
             empty = "No multiplayer games for " + n + " on your streamed consoles. Try Your recent.";
-        } else if (pickTab == 1) {
+        } else if (pickTab == 2) {
             LibraryActivity.Data d = LibraryActivity.lastData();
             List<Library.Game> all = new ArrayList<>();
             if (d != null) {
@@ -877,7 +891,7 @@ public class PartyActivity extends TvActivity {
             if (slow.failed && !slow.asking() && !ask) { // RomM didn't answer: picking the tab again asks again
                 empty = "RomM didn’t answer in time. Pick the tab again to try once more.";
             } else {
-                empty = pickTab == 0 ? "Looking for games to play together…" : "Looking for your recent games…";
+                empty = pickTab == 1 ? "Looking for games to play together…" : "Looking for your recent games…";
                 slow.want(new Store(this).active(), base(), this::slowArrived);
             }
         }
@@ -890,7 +904,8 @@ public class PartyActivity extends TvActivity {
         for (int i = 0; i < games.size(); i++) {
             final Library.Game g = games.get(i);
             int max = TogetherData.maxPlayers(g.id);
-            View c = TogetherUi.cover(ui, g, 194, 272, TogetherUi.sub(g), () -> choose(g), max >= 2 ? max + "P" : null);
+            String sub = pickTab == 0 ? "by " + Party.byLine(Party.suggestion(g.id)) : TogetherUi.sub(g);
+            View c = TogetherUi.cover(ui, g, 194, 272, sub, () -> choose(g), max >= 2 ? max + "P" : null);
             View box = ((ViewGroup) c).getChildAt(0);
             ids.put(box, "g" + g.id);
             LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) c.getLayoutParams();
@@ -917,14 +932,17 @@ public class PartyActivity extends TvActivity {
 
     private View firstPick;
 
-    /** Host: up next. Others: a suggestion in the chat. */
+    /** Host: up next. Others: a suggestion (on the party's Suggested list, and in the chat). */
     private void choose(Library.Game g) {
         if (Party.hosting) {
             Party.pick(g);
             Toasts.show(this, g.name + " is up next", Toasts.OK);
+        } else if (Party.suggestedBy(g.id, Hangout.me())) {
+            Toasts.show(this, "You already suggested " + g.name + ". The host picks.", Toasts.INFO);
         } else {
-            Party.say("How about " + g.name + "?");
-            Toasts.show(this, "Suggested in the chat", Toasts.OK);
+            boolean listed = Party.isSuggested(g.id);
+            Party.suggest(g);
+            Toasts.show(this, listed ? "You’re in for " + g.name + " too" : "Suggested " + g.name + ": the host sees it under Suggested", Toasts.OK);
         }
     }
 
@@ -944,7 +962,7 @@ public class PartyActivity extends TvActivity {
                         runOnUiThread(() -> {
                             if (isFinishing()) return;
                             found = got;
-                            if (pickTab == 2) fillPicks(false);
+                            if (pickTab == 3) fillPicks(false);
                         });
                     });
                 })
