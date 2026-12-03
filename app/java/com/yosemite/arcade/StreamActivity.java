@@ -234,6 +234,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private void teardown() {
         pads.setDirect(null);
         // runs twice (ending the session, then onDestroy): everything here must be safe to repeat
+        if (input != null) for (ExtraSeat e : input.extraSeats()) e.stop();
         if (socket != null) socket.close();
         if (party.room != null) party.room.stop();
         if (party.roomMedia != null) party.roomMedia.stop();
@@ -609,7 +610,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         try {
             JSONObject o = new JSONObject(json);
             int[] allowed;
-            if ("controller".equals(o.optString("role"))) allowed = null;
+            // The host is unrestricted only when the server gives it no slot; since the Dec 2026 stream server it
+            // holds one slot like everyone else and other indexes are refused ("DENIED gamepad input").
+            if ("controller".equals(o.optString("role")) && (o.isNull("slot") || !o.has("slot"))) allowed = null;
             else {
                 Object sl = o.opt("slot");
                 java.util.List<Integer> l = new java.util.ArrayList<>();
@@ -802,6 +805,38 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         audio.setVolume(volumePct);
     }
 
+    /**
+     * The stream server gives each connection one player seat, so a second controller or phone on this TV takes a
+     * participant seat of its own ({@link ExtraSeat}); the room seats it as the next free player.
+     */
+    private final ExtraSeat.Owner seatOwner = new ExtraSeat.Owner() {
+        @Override public String invite() { return party.inviteLink("participant"); }
+        @Override public void seatChanged(ExtraSeat seat) {
+            main.post(() -> {
+                if (ending) return;
+                StreamInput in = input;
+                if (in != null) in.seatChanged();
+                if (seat.index >= 0) DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: " + seat.name + " has its own seat: player " + (seat.index + 1));
+            });
+        }
+        @Override public void seatFailed(ExtraSeat seat, String why) {
+            main.post(() -> {
+                StreamInput in = input;
+                if (in != null) in.seatFailed(seat);
+                if (ending) return;
+                DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: no seat for " + seat.name + " (" + why + ")");
+                Overlays.notice(StreamActivity.this, root, "No free player spot for " + seat.name + " (" + why + ")");
+            });
+        }
+    };
+
+    private final StreamInput.Seats seatMaker = name -> {
+        if (ending) return null;
+        ExtraSeat e = new ExtraSeat(streamOrigin, directHost, name, seatOwner);
+        new Thread(e::open, "extra-seat").start();
+        return e;
+    };
+
     private void connect() {
         if (ending) return;
         if (socket != null) socket.close(); // an older connection must not keep feeding the decoder
@@ -815,7 +850,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         String b64 = Base64.encodeToString(token.getBytes(StandardCharsets.UTF_8), Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
         socket = new SelkiesSocket(this);
         socket.silenceTimeoutMs = 15_000; // a stream sends picture or sound all the time: 15 s of nothing = reconnect
+        StreamInput before = input;
         input = new StreamInput(socket);
+        // the host's TV: players beyond our one seat get seats of their own (kept across a reconnect)
+        if (!joined) input.setSeatMaker(seatMaker, before == null ? null : before.extraSeats());
         input.setGuestP1(party.guestHeld.contains(1));
         if (party.hub != null) for (java.util.Map.Entry<Integer, String> e : party.hub.players().entrySet()) {
             input.externalConnect(e.getKey(), e.getValue()); // phone players keep their places after a reconnect
