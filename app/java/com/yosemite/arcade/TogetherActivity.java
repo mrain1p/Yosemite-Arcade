@@ -3,67 +3,121 @@ package com.yosemite.arcade;
 import android.content.Intent;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.TextUtils;
+import android.text.style.ForegroundColorSpan;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
+
+import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Play together: everything about playing with other people in one place (the library's top bar opens it).
- * Built like a console's friends screen: a card with box art for everyone playing on your server right now
- * (Join when their game is open), your own streamed games to start one for others, and tiles for what others
- * may see and join of yours, messages, joining with a link, and the players on this TV.
+ * Play together (board "Together"): the library's top bar, then your profile (Visibility, Others can join) next to
+ * four big cards (Join with a link, Start a party, Players & controllers, Message), the inbox (invites and messages
+ * that reached this TV), everyone playing on your server (Join / Ask to join), the others on Arcade TV now, open
+ * parties, and Host a game (Recent / Good with friends: OK starts a streamed game open to others).
  */
 public class TogetherActivity extends TvActivity implements PlayingWatch.Listener {
 
-    private static final Map<Integer, Library.Game> GAMES = new ConcurrentHashMap<>(); // box art of what people play
+    private static final int RIGHT_W = 1728; // 1920 minus the 96 px sides
 
     private Store store;
     private LibraryUi ui;
-    private LinearLayout col;
+    private int in;
     private ScrollView sc;
+    private LinearLayout col;
     private final List<LibraryActivity.Playing> playing = new ArrayList<>();
     private boolean asked;
     private String base;
+    private int hostTab;                       // 0 Recent, 1 Good with friends
+    private LinearLayout hostRow;              // the covers of Host a game
+    private long sinceAt;
+    private View firstPerson;                  // where the page starts: the first person playing
+    private Map<View, Object> ids = new HashMap<>(); // which item a view is, so a refresh keeps the focus on it
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         store = new Store(this);
         ui = new LibraryUi(this);
+        in = ui.inset();
         Ui.immersive(this);
-        sc = new ScrollView(this);
-        sc.setBackgroundColor(LibraryUi.BG);
-        sc.setVerticalScrollBarEnabled(false);
-        sc.setClipToPadding(false);
-        sc.setFillViewport(true);
-        col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(ui.px(96), ui.px(56), ui.px(96), ui.px(72));
-        col.setClipToPadding(false);
-        col.setClipChildren(false);
-        sc.addView(col);
-        setContentView(sc);
 
         LibraryActivity.Data d = LibraryActivity.lastData();
         if (d != null) { playing.addAll(d.playing); base = d.base; asked = true; }
+
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Look.PAGE);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setClipChildren(false);
+
+        ui.togetherCount = playing.size();
+        LibraryUi.Bar bar = new LibraryUi.Bar();
+        bar.tabs = LibraryActivity.TABS;
+        bar.open = -1;
+        bar.pick = this::toLibrary;
+        bar.search = () -> startActivity(new Intent(this, SearchActivity.class));
+        bar.together = () -> {
+            if (Party.in()) startActivity(Party.screen(this));
+            else sc.smoothScrollTo(0, 0); // you're here already
+        };
+        bar.settings = () -> startActivity(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_BACK, SettingsActivity.backFrom(this)));
+        TextView[] tabs = new TextView[LibraryActivity.TABS.length];
+        content.addView(ui.topBar(bar, tabs), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(150)));
+
+        // the page scrolls only as far as the focused item needs (Look.scrollIntoView), never by Android's own jump
+        sc = new ScrollView(this) {
+            @Override protected int computeScrollDeltaToGetChildRectOnScreen(android.graphics.Rect r) { return 0; }
+            @Override protected void dispatchDraw(android.graphics.Canvas c) { // never over the top bar (content doesn't clip)
+                c.save();
+                c.clipRect(getScrollX(), getScrollY() - in, getScrollX() + getWidth(), getScrollY() + getHeight()); // (ring room above)
+                super.dispatchDraw(c);
+                c.restore();
+            }
+        };
+        sc.setVerticalScrollBarEnabled(false);
+        sc.setClipToPadding(false);
+        sc.setFillViewport(true); // (clips its children: the page never slides over the top bar)
+        col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(ui.px(96) - in, ui.px(10), ui.px(96) - in, ui.px(48));
+        col.setClipToPadding(false);
+        col.setClipChildren(false);
+        sc.addView(col);
+        content.addView(sc, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        ui.mountHints(root, content, "OK", "Join or choose", "Hold OK", "More", "LB RB", "Library tabs", "Back", "Your library");
+        setContentView(root);
+        root.getViewTreeObserver().addOnGlobalFocusChangeListener((was, now) -> follow(now));
+
         render(true);
         art();
         final Store.Server s = store.active();
         Library.WORK.execute(() -> { // fresh, in case the library's copy is a while old
             final String b0 = s == null ? null : Library.base(s);
             final List<LibraryActivity.Playing> now = b0 == null ? null : Presence.everyone(b0);
-            if (b0 != null) Presence.notifications(b0); // learns whether this server has messages (for the tile below)
+            if (b0 != null) {
+                Presence.notifications(b0); // learns whether this server has messages
+                TogetherData.loadMe(b0);
+                TogetherData.loadSince(b0);
+                sinceAt = System.currentTimeMillis();
+            }
             runOnUiThread(() -> {
                 if (isFinishing()) return;
                 asked = true;
@@ -73,146 +127,1056 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
                 art();
             });
         });
+        // Host a game's lists come from RomM queries that can take minutes: kept, asked on their own, never in the way
+        TogetherData.FRIENDS.want(s, base, this::slowArrived);
+        if (LibraryActivity.lastData() == null) TogetherData.RECENT.want(s, base, this::slowArrived);
+    }
+
+    private void slowArrived() { if (!isFinishing()) fillHost(false); }
+
+    /** A library tab from the top bar (or LB / RB): back to the library on that tab. */
+    private void toLibrary(int tab) {
+        LibraryActivity.wantTab = tab;
+        startActivity(new Intent(this, LibraryActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+        finish();
+    }
+
+    @Override
+    protected boolean keys(KeyEvent e) {
+        int k = e.getKeyCode();
+        if (k == KeyEvent.KEYCODE_BUTTON_L1 || k == KeyEvent.KEYCODE_BUTTON_R1) {
+            if (e.getAction() == KeyEvent.ACTION_UP && e.getRepeatCount() == 0)
+                toLibrary(k == KeyEvent.KEYCODE_BUTTON_L1 ? LibraryActivity.TABS.length - 1 : 0);
+            return true;
+        }
+        if (k == KeyEvent.KEYCODE_BUTTON_X) { // More (as hold OK): a person's choices, a cover's quick menu
+            if (e.getAction() == KeyEvent.ACTION_UP && e.getRepeatCount() == 0) {
+                View f = getCurrentFocus();
+                if (f != null && f.isLongClickable()) f.performLongClick();
+            }
+            return true;
+        }
+        if (k == KeyEvent.KEYCODE_BUTTON_Y) { // Play now on a Host a game cover (just you, not open to others)
+            if (e.getAction() == KeyEvent.ACTION_UP && e.getRepeatCount() == 0) {
+                View f = getCurrentFocus();
+                if (f != null && f.getTag() instanceof Runnable) ((Runnable) f.getTag()).run();
+            }
+            return true;
+        }
+        return super.keys(e);
+    }
+
+    /** The focused item stays on screen: its row scrolls sideways, the page up or down. */
+    private void follow(final View v) {
+        if (v == null || !v.isFocused()) return;
+        if (v.isLayoutRequested() || v.getWidth() == 0) { v.post(() -> follow(v)); return; } // a rebuilt page: once it's laid out
+        boolean inPage = false;
+        for (ViewParent p = v.getParent(); p instanceof View; p = p.getParent()) {
+            if (p instanceof HorizontalScrollView) Look.scrollIntoView((View) p, v);
+            if (p == sc) inPage = true;
+        }
+        if (!inPage) return;
+        // the focused item comes into view with its row title above it, and a row of covers whole (names under the
+        // covers too); the Host a game tabs bring their covers along
+        View sec = v;
+        while (sec != null && sec.getParent() != col) sec = sec.getParent() instanceof View ? (View) sec.getParent() : null;
+        int at = sec == null ? -1 : col.indexOfChild(sec);
+        android.graphics.Rect r = new android.graphics.Rect(0, 0, v.getWidth(), v.getHeight());
+        try { col.offsetDescendantRectToMyCoords(v, r); } catch (IllegalArgumentException e) { return; }
+        int top = r.top, bottom = r.bottom, room = ui.px(Look.SCROLL_BOTTOM - Look.SCROLL_TOP);
+        if (at >= 0) {
+            View rowEnd = sec instanceof HorizontalScrollView ? sec
+                    : at + 1 < col.getChildCount() && col.getChildAt(at + 1) instanceof HorizontalScrollView ? col.getChildAt(at + 1) : null;
+            if (rowEnd != null && rowEnd.getBottom() - top <= room) bottom = Math.max(bottom, rowEnd.getBottom());
+            for (int k = at - 1; k >= 0 && k >= at - 2; k--) { // the title right above this row (no focusables in it)
+                View t = col.getChildAt(k);
+                if (t.hasFocusable()) break;
+                if (bottom - t.getTop() <= room) top = Math.min(top, t.getTop());
+                break;
+            }
+        }
+        int[] loc = new int[2];
+        sc.getLocationOnScreen(loc);
+        int y0 = loc[1] + col.getTop() - sc.getScrollY(); // the column's top on screen
+        int sy = sc.getScrollY(), target = sy;
+        if (y0 + top < ui.px(Look.SCROLL_TOP)) target = sy - (ui.px(Look.SCROLL_TOP) - (y0 + top));
+        else if (y0 + bottom > ui.px(Look.SCROLL_BOTTOM)) target = sy + (y0 + bottom - ui.px(Look.SCROLL_BOTTOM));
+        target = Math.max(0, Math.min(target, Math.max(0, col.getHeight() - sc.getHeight())));
+        if (target == sy) return;
+        android.animation.ObjectAnimator an = android.animation.ObjectAnimator.ofInt(sc, "scrollY", target).setDuration(Look.SCROLL_MS);
+        an.setInterpolator(Look.EASE);
+        an.start();
     }
 
     /** PlayingWatch: someone started, stopped, or opened their game. */
     @Override
     public void playing(List<LibraryActivity.Playing> now) {
+        StringBuilder was = new StringBuilder(), is = new StringBuilder();
+        for (LibraryActivity.Playing p : playing) was.append(p.key()).append('\n');
+        for (LibraryActivity.Playing p : now) is.append(p.key()).append('\n');
+        boolean same = asked && was.toString().equals(is.toString());
         playing.clear();
         playing.addAll(now);
         asked = true;
-        render(false);
+        if (!same) render(false); // (asked every 10 s here: the page is only built again when something changed)
         art();
+        // how long each game has run: asked again when someone new shows up (at most every 30 s)
+        final String b0 = base;
+        boolean missing = false;
+        for (LibraryActivity.Playing p : playing) missing |= TogetherData.running(p.host, p.romId).isEmpty();
+        if (missing && b0 != null && System.currentTimeMillis() - sinceAt > 30_000) {
+            sinceAt = System.currentTimeMillis();
+            Library.WORK.execute(() -> {
+                TogetherData.loadSince(b0);
+                runOnUiThread(() -> { if (!isFinishing()) render(false); });
+            });
+        }
     }
 
     /** Box art and console name for the games people are playing (RomM's activity list has neither). */
     private void art() {
-        final String b0 = base;
-        if (b0 == null) return;
-        final List<Integer> want = new ArrayList<>();
-        for (LibraryActivity.Playing p : playing) if (p.romId > 0 && !GAMES.containsKey(p.romId) && !want.contains(p.romId)) want.add(p.romId);
-        if (want.isEmpty()) return;
-        Library.WORK.execute(() -> {
-            boolean got = false;
-            for (int id : want) {
-                org.json.JSONObject o = Library.json(b0 + "/api/roms/" + id);
-                if (o == null) continue;
-                GAMES.put(id, Library.Game.from(o));
-                got = true;
-            }
-            if (got) runOnUiThread(() -> { if (!isFinishing()) render(false); });
-        });
+        List<Integer> want = new ArrayList<>();
+        for (LibraryActivity.Playing p : playing) want.add(p.romId);
+        TogetherData.art(this, base, want, () -> render(false));
     }
+
+    // ---- the page ------------------------------------------------------------------------------------
 
     private void render(boolean first) {
         View had = getCurrentFocus();
         Object hadTag = had == null ? null : ids.get(had);
-        ids = new java.util.HashMap<>();
+        int hadScroll = sc.getScrollY();
+        final int hostScroll = hostRow != null && hostRow.getParent() instanceof View ? ((View) hostRow.getParent()).getScrollX() : 0;
+        ids = new HashMap<>();
+        firstPerson = null;
         col.removeAllViews();
+        ui.setTogether(playing.size());
 
-        // ---- heading
+        col.addView(topRow());
+        if (Hangout.needsWebSignIn()) section(signIn(), 28);
+        inbox();
+        playingNow();
+        onArcadeTv();
+        openParties();
+        hostGame();
+
+        View again = hadTag == null ? null : find(col, hadTag);
+        if (again != null) again.requestFocus();
+        else if (first || had == null || !isAttached(had)) {
+            View f = firstPerson != null ? firstPerson : firstItem(col);
+            if (f != null) f.requestFocus();
+        }
+        if (!first) { // a refresh doesn't move the page (or the Host a game row) under you
+            sc.scrollTo(0, hadScroll);
+            final View hs = hostRow != null && hostRow.getParent() instanceof View ? (View) hostRow.getParent() : null;
+            if (hs != null && hostScroll > 0) hs.post(() -> hs.scrollTo(hostScroll, 0));
+        }
+        // a refresh can arrive before the first layout: make sure something has the focus once it's laid out
+        col.post(() -> {
+            if (isFinishing()) return;
+            View f = getCurrentFocus();
+            if (f != null && isAttached(f)) return;
+            View g = firstItem(col);
+            if (g != null) g.requestFocus();
+        });
+    }
+
+    private boolean isAttached(View v) { return v != null && v.isAttachedToWindow() && v.getWindowToken() != null; }
+
+    private void section(View v, float top) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = ui.px(top) - in;
+        col.addView(v, lp);
+    }
+
+    /** A row title (icon tile, title, hint), lined up with the cards' visible edge. */
+    private void title(Icons.Icon icon, int color, String text, String hint, float top) {
+        LinearLayout t = TogetherUi.rowTitle(ui, icon, color, text, hint);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = ui.px(top) - in; // (the row above ends in its ring room)
+        lp.leftMargin = in;
+        lp.bottomMargin = ui.px(16) - in;
+        col.addView(t, lp);
+    }
+
+    /** Cards in rows of three (560 wide, 24 apart). */
+    private void grid(List<View> cards) {
+        LinearLayout row = null;
+        for (int i = 0; i < cards.size(); i++) {
+            if (i % 3 == 0) {
+                row = new LinearLayout(this);
+                row.setClipChildren(false);
+                LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                if (i > 0) rl.topMargin = ui.px(24) - 2 * in;
+                col.addView(row, rl);
+            }
+            View c = cards.get(i);
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) c.getLayoutParams();
+            if (i % 3 > 0) lp.leftMargin = ui.px(24) - 2 * in;
+            row.addView(c, lp);
+        }
+    }
+
+    // ---- profile and the four cards -------------------------------------------------------------------
+
+    private View topRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setClipChildren(false);
+        row.setClipToPadding(false);
+        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(ui.px(720), ui.px(390));
+        pl.leftMargin = in;
+        pl.topMargin = in;
+        row.addView(profile(), pl);
+        View[] cards = {joinCard(), partyCard(), playersCard(), messageCard()};
+        for (int i = 0; i < cards.length; i++) {
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) cards[i].getLayoutParams();
+            lp.leftMargin = i == 0 ? ui.px(20) - in : ui.px(20) - 2 * in;
+            row.addView(cards[i], lp);
+        }
+        return row;
+    }
+
+    private TextView statusPill;
+
+    /** Your profile: who you are here, and the two switches about others (each row toggles with OK). */
+    private View profile() {
+        LinearLayout p = new LinearLayout(this);
+        p.setOrientation(LinearLayout.VERTICAL);
+        p.setClipChildren(false);
+        p.setClipToPadding(false);
+        GradientDrawable face = TogetherUi.gradient(ui, 0xFF2F2838, Look.CARD, 24);
+        face.setStroke(Math.max(1, ui.px(1)), 0xFF413A4F);
+        p.setBackground(face);
+        p.setPadding(ui.px(22) - in, ui.px(20) - in, ui.px(22) - in, ui.px(20) - in);
+
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView logo = new ImageView(this);
-        logo.setImageDrawable(Icons.line(Icons.GAMEPAD, 0xFFFFFFFF, 2f));
-        logo.setBackground(ui.round(LibraryUi.ACCENT, 20));
-        logo.setPadding(ui.px(16), ui.px(16), ui.px(16), ui.px(16));
-        head.addView(logo, new LinearLayout.LayoutParams(ui.px(72), ui.px(72)));
+        String me = !TogetherData.myName.isEmpty() ? TogetherData.myName : !Hangout.me().isEmpty() ? Hangout.me() : "You";
+        head.addView(ui.avatar(me, Look.ACCENT, 64, 28, 3, store.hidden() ? Look.FAINT : Look.LAVENDER));
         LinearLayout names = new LinearLayout(this);
         names.setOrientation(LinearLayout.VERTICAL);
-        names.addView(ui.text("Play together", 44, LibraryUi.TEXT, true));
-        int n = playing.size();
-        TextView sub = ui.text(!asked ? "Looking who's on…" : n == 0 ? "Nobody else is playing right now"
-                : n == 1 ? "1 person is playing on your server" : n + " people are playing on your server", 20, n > 0 ? LibraryUi.GREEN : LibraryUi.MUTED, false);
+        names.addView(TogetherUi.one(ui, me, 30, Look.TEXT, 700));
+        String role = TogetherData.roleLabel();
+        TextView sub = TogetherUi.one(ui, "Your profile" + (role.isEmpty() ? "" : "  ·  " + role) + "  ·  " + TogetherData.tvName(this), 18, Look.MUTED, 400);
         LinearLayout.LayoutParams sl = LibraryUi.wrap();
-        sl.topMargin = ui.px(6);
+        sl.topMargin = ui.px(4);
         names.addView(sub, sl);
         LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        nl.leftMargin = ui.px(22);
+        nl.leftMargin = ui.px(14);
         head.addView(names, nl);
-        head.addView(ui.text("B or Back: your library", 17, LibraryUi.DIM, false));
-        col.addView(head);
+        statusPill = TogetherUi.pill(ui, "", Look.GREEN_BG, Look.GREEN, 44, 19, true);
+        LinearLayout.LayoutParams spl = (LinearLayout.LayoutParams) statusPill.getLayoutParams();
+        spl.leftMargin = ui.px(12);
+        head.addView(statusPill, spl);
+        showStatus();
+        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(64));
+        hl.setMargins(in, in, in, 0);
+        p.addView(head, hl);
 
-        // ---- who is playing
-        LibraryUi.Row now = ui.row("Playing now", playing.isEmpty() ? "" : "OK joins a game that is open to others", 22);
-        if (playing.isEmpty()) ui.add(now, nobody());
-        for (LibraryActivity.Playing p : playing) ui.add(now, person(p));
-        if (playing.isEmpty()) ((ViewGroup) now.items.getParent()).setFocusable(false); // nothing to pick in it
-        section(now.section, 40);
+        final boolean visible = !store.hidden();
+        p.addView(toggle("show", Icons.I.WEB, "Visibility",
+                "People on your server see what you play, when you’re online, and can message you. Streamed games always show.",
+                "Visible", "Hidden", visible, on -> {
+                    store.setHidden(!on);
+                    Hangout.visibilityChanged();
+                    showStatus();
+                    ui.setTogether(playing.size());
+                }), toggleLp(18));
+        p.addView(toggle("join", Icons.I.PEOPLE, "Others can join",
+                "Open: friends get a Join button when you start a streamed game.",
+                "Open", "Closed", store.playWithOthers(), on -> {
+                    store.setPlayWithOthers(on);
+                    showStatus();
+                    ui.setTogether(playing.size());
+                }), toggleLp(14));
+        return p;
+    }
 
-        // ---- the others with Arcade TV open (the hangout) who aren't playing: message them, party with them
+    private LinearLayout.LayoutParams toggleLp(float gap) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
+        lp.topMargin = ui.px(gap) - (gap >= 18 ? in : 2 * in);
+        return lp;
+    }
+
+    private void showStatus() {
+        if (statusPill == null) return;
+        boolean visible = !store.hidden(), open = store.playWithOthers();
+        statusPill.setText((visible ? "Visible" : "Hidden") + (open ? " · others can join" : ""));
+        int color = visible ? Look.GREEN : Look.MUTED;
+        statusPill.setTextColor(color);
+        statusPill.setBackground(ui.round(visible ? Look.GREEN_BG : Look.RAISED, LibraryUi.PILL));
+        GradientDrawable dot = Look.oval(color);
+        dot.setBounds(0, 0, ui.px(10), ui.px(10));
+        statusPill.setCompoundDrawables(dot, null, null, null);
+    }
+
+    /** A switch row (.tog): icon, name, what it means, and On / Off at the right. */
+    private View toggle(String tag, Icons.Icon icon, String name, String about, String onLabel, String offLabel, boolean on,
+                        final Ui.ToggleListener l) {
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(in + ui.px(20), in, in + ui.px(18), in);
+        r.setBackground(Look.control(this, ui.round(0x8C0C0A10, 18), 18));
+        Look.noShadow(r);
+        r.addView(ui.iconView(icon, Look.LAVENDER, 26), new LinearLayout.LayoutParams(ui.px(26), ui.px(26)));
+        LinearLayout t = new LinearLayout(this);
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.addView(ui.text(name, 21, Look.TEXT, 700));
+        TextView a = ui.text(about, 17, Look.MUTED, 400);
+        a.setMaxLines(3); // (the Visibility line is long for the column next to the switch: never cut it)
+        a.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams al = LibraryUi.wrap();
+        al.topMargin = ui.px(3);
+        t.addView(a, al);
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        tl.leftMargin = ui.px(18);
+        r.addView(t, tl);
+        final LibraryUi.OnOff sw = (LibraryUi.OnOff) ui.onOff(onLabel, offLabel, on);
+        LinearLayout.LayoutParams wl = (LinearLayout.LayoutParams) sw.getLayoutParams();
+        wl.leftMargin = ui.px(16);
+        r.addView(sw, wl);
+        ui.clickable(r, () -> {
+            boolean now = !sw.isOn();
+            sw.show(now, true);
+            if (l != null) l.onToggle(now);
+        });
+        ui.lift(r, 1.02f);
+        ids.put(r, tag);
+        return r;
+    }
+
+    /** One of the four big cards: a gradient, an icon tile, a badge, the name, a line, and a live box at the bottom. */
+    private View bigCard(String tag, int from, int to, Icons.Icon icon, String badge, String name, String about, View live, Runnable click) {
+        TogetherUi.Card c = TogetherUi.card(ui, 232, 390, 24, TogetherUi.gradient(ui, from, to, 24), () -> { PlayingWatch.now(); click.run(); });
+        LinearLayout v = new LinearLayout(this);
+        v.setOrientation(LinearLayout.VERTICAL);
+        v.setPadding(ui.px(22), ui.px(22), ui.px(22), ui.px(22));
+        ImageView ic = new ImageView(this);
+        ic.setImageDrawable(Icons.draw(icon, Look.WHITE, ui.px(30)));
+        int ip = (ui.px(60) - ui.px(30)) / 2; // icons have no size of their own: the padding sets it
+        ic.setPadding(ip, ip, ip, ip);
+        ic.setBackground(ui.round(0x29FFFFFF, 18));
+        v.addView(ic, new LinearLayout.LayoutParams(ui.px(60), ui.px(60)));
+        TextView n = ui.text(name, 26, Look.WHITE, 700);
+        n.setMaxLines(2);
+        n.setEllipsize(TextUtils.TruncateAt.END);
+        Look.lineHeight(n, 1.08f);
+        LinearLayout.LayoutParams nl = LibraryUi.wrap();
+        nl.topMargin = ui.px(16);
+        v.addView(n, nl);
+        TextView a = ui.text(about, 17, 0xCCFFFFFF, 400);
+        a.setMaxLines(3); // Start a party's line takes three, as drawn
+        a.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams al = LibraryUi.wrap();
+        al.topMargin = ui.px(6);
+        v.addView(a, al);
+        if (live != null) {
+            LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
+            ll.topMargin = ui.px(14);
+            v.addView(live, ll);
+        }
+        c.inner.addView(v, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (badge != null) {
+            TextView bd = ui.text(badge, 17, Look.PAGE_DARK_TEXT, 700);
+            bd.setGravity(Gravity.CENTER);
+            bd.setPadding(ui.px(12), 0, ui.px(12), 0);
+            bd.setBackground(ui.round(Look.WHITE, 16));
+            FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(32), Gravity.TOP | Gravity.END);
+            bl.topMargin = ui.px(36);
+            bl.rightMargin = ui.px(22);
+            c.inner.addView(bd, bl);
+        }
+        ui.lift(c.outer, 1.02f);
+        ids.put(c.outer, tag);
+        return c.outer;
+    }
+
+    /** The darker box at the bottom of a big card. */
+    private LinearLayout liveBox() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        l.setPadding(ui.px(14), ui.px(12), ui.px(14), ui.px(12));
+        l.setBackground(ui.round(0x590C0A10, 16));
+        return l;
+    }
+
+    private TextView liveText(String s) {
+        TextView t = ui.text(s, 17, Look.WHITE, 400);
+        Look.lineHeight(t, 1.25f);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        t.setMaxLines(5);
+        return t;
+    }
+
+    private View joinCard() {
+        LinearLayout live = liveBox();
+        live.addView(liveText("For a game on their own server. Paste their link from your phone. Games on your server are under Playing now."));
+        return bigCard("link", 0xFF1F8F63, 0xFF0F4A34, Icons.I.PLAY, null, "Join a friend's game", "They sent you an invite link",
+                live, () -> startActivity(new Intent(this, JoinActivity.class)));
+    }
+
+    private View partyCard() {
+        LinearLayout live = liveBox();
+        List<String> faces = new ArrayList<>();
+        String name, about, line;
+        if (Party.in()) {
+            faces.addAll(Party.members);
+            int n = Party.members.size();
+            name = Party.hosting ? "Your party" : Party.host + "’s party";
+            about = Party.game != null ? "Playing now: back to the party" : "Chat, the game up next, start together";
+            line = n == 1 ? "Just you so far" : n + " in it" + (Party.next != null ? "  ·  up next: " + Party.next.optString("rom_name") : "");
+        } else {
+            for (String w : Hangout.names()) faces.add(w);
+            name = "Start a party";
+            about = "Invite people, talk, pick a game, everyone joins together";
+            line = faces.isEmpty() ? "Anyone on your server with Arcade TV open can join you."
+                    : faces.size() == 1 ? faces.get(0) + " is on Arcade TV now" : faces.size() + " people on Arcade TV now";
+        }
+        if (!faces.isEmpty()) {
+            LinearLayout row = new LinearLayout(this);
+            for (int i = 0; i < faces.size() && i < 4; i++) {
+                TextView av = ui.avatar(faces.get(i), Party.in() ? Look.SEATS[i] : Look.face(faces.get(i)), 40, 18, 3, 0xFF3D1A66);
+                LinearLayout.LayoutParams al = (LinearLayout.LayoutParams) av.getLayoutParams();
+                if (i > 0) al.leftMargin = -ui.px(10);
+                row.addView(av, al);
+            }
+            live.addView(row);
+            LinearLayout.LayoutParams tl = LibraryUi.wrap();
+            tl.topMargin = ui.px(10);
+            TextView t = liveText(line);
+            t.setMaxLines(3);
+            live.addView(t, tl);
+        } else live.addView(liveText(line));
+        return bigCard("party", 0xFFA01CF5, 0xFF5A0896, Icons.I.PEOPLE, Party.in() ? Party.members.size() + " in it" : null, name, about,
+                live, () -> {
+                    if (!Party.in() && !Hangout.on() && Hangout.needsWebSignIn()) {
+                        Toasts.show(this, "Parties need a sign-in with your password once: see “Turn on messages and parties”.", Toasts.WARN, 3500);
+                        return;
+                    }
+                    startActivity(Party.screen(this));
+                });
+    }
+
+    private View playersCard() {
+        LinearLayout live = liveBox();
+        live.setPadding(ui.px(12), ui.px(10), ui.px(12), ui.px(10));
+        String[] who = seats();
+        int n = 0;
+        for (String w : who) if (w != null) n++;
+        for (int i = 0; i < who.length; i++) {
+            LinearLayout r = new LinearLayout(this);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            TextView key = ui.text("P" + (i + 1), 14, Look.WHITE, 700);
+            key.setGravity(Gravity.CENTER);
+            key.setPadding(ui.px(7), 0, ui.px(7), 0);
+            key.setBackground(ui.round(0x33FFFFFF, 8));
+            r.addView(key, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(26)));
+            TextView nm = TogetherUi.one(ui, who[i] == null ? "Empty" : who[i], 17, Look.WHITE, 400);
+            LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            nl.leftMargin = ui.px(10);
+            r.addView(nm, nl);
+            if (who[i] == null) r.setAlpha(.5f); // an empty seat: the whole row at half
+            LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
+            live.addView(r, rl);
+        }
+        return bigCard("players", 0xFF2C64C9, 0xFF16336B, Icons.I.PAD, n + " of 4", "Players & controllers",
+                "Controllers and phones on this TV", live, () -> startActivity(new Intent(this, PlayersActivity.class).putExtra(SettingsActivity.EXTRA_BACK, "Play together")));
+    }
+
+    /** Players 1-4 on this TV as the Players screen has them: the controller kept in each seat (connected or not).
+     *  A controller with no seat yet isn't counted: it takes the next free seat when it's used. */
+    private String[] seats() {
+        String[] out = new String[PadBridge.SLOTS];
+        JSONObject all = store.players();
+        Iterator<String> it = all.keys();
+        while (it.hasNext()) {
+            String d = it.next();
+            JSONObject o = all.optJSONObject(d);
+            int slot = o == null ? -1 : o.optInt("slot", -1);
+            if (slot < 0 || slot >= out.length || out[slot] != null) continue;
+            String name = o.optString("name", "");
+            out[slot] = name.isEmpty() ? "Controller" : name;
+        }
+        return out;
+    }
+
+    private View messageCard() {
+        LinearLayout live = liveBox();
+        List<TogetherData.Entry> msgs = TogetherData.messages(this);
+        int fresh = 0;
+        for (TogetherData.Entry e : msgs) if (TogetherData.isNew(this, e)) fresh++;
+        if (msgs.isEmpty()) {
+            live.addView(liveText(Hangout.names().isEmpty() ? "No messages yet. When someone opens Arcade TV, write to them here."
+                    : "No messages yet. Write to anyone on Arcade TV now."));
+        }
+        for (int i = 0; i < msgs.size() && i < 2; i++) {
+            TogetherData.Entry e = msgs.get(i);
+            LinearLayout r = new LinearLayout(this);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.addView(ui.avatar(e.from, Look.face(e.from), 34, 15, 0));
+            SpannableStringBuilder sb = new SpannableStringBuilder(e.from + ": ");
+            sb.setSpan(new Look.FontSpan(Look.font(700), ui.px(16)), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            sb.append(e.text);
+            TextView t = ui.text("", 16, Look.WHITE, 400);
+            t.setText(sb);
+            t.setMaxLines(2);
+            t.setEllipsize(TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            tl.leftMargin = ui.px(10);
+            r.addView(t, tl);
+            LinearLayout.LayoutParams rl = LibraryUi.wrap();
+            if (i > 0) rl.topMargin = ui.px(12);
+            live.addView(r, rl);
+        }
+        return bigCard("msg", 0xFFC2457A, 0xFF6B1F44, Icons.I.SPARKLE, fresh > 0 ? fresh + " new" : null, "Message",
+                "Anyone on your server", live, () -> {
+                    if (base == null) { Toasts.show(this, "Still finding your server. Try again in a moment.", Toasts.INFO); return; }
+                    Messages.compose(this, base, null);
+                });
+    }
+
+    // ---- turn on messages and parties ---------------------------------------------------------------
+
+    /** RomM opens the rooms our messages and parties use only for its website sign-in, not a code sign-in. */
+    private View signIn() {
+        TogetherUi.Card c = TogetherUi.card(ui, RIGHT_W, 110, 20, TogetherUi.cardFace(ui, 20), () -> startActivity(new Intent(this, SignInActivity.class).putExtra(SignInActivity.EXTRA_BACK, "Play together")));
+        View stripe = new View(this);
+        stripe.setBackgroundColor(Look.AMBER);
+        c.inner.addView(stripe, new FrameLayout.LayoutParams(ui.px(5), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START));
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(ui.px(28), 0, ui.px(24), 0);
+        r.addView(TogetherUi.iconTile(ui, Icons.I.WEB, Look.AMBER, 52, 16, 26));
+        LinearLayout t = new LinearLayout(this);
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.addView(ui.text("Turn on messages and parties", 24, Look.TEXT, 700));
+        TextView s = TogetherUi.one(ui, "Sign in once with your phone (username and password). A code sign-in can’t start them.", 18, Look.MUTED, 400);
+        LinearLayout.LayoutParams sl = LibraryUi.wrap();
+        sl.topMargin = ui.px(4);
+        t.addView(s, sl);
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        tl.leftMargin = ui.px(18);
+        r.addView(t, tl);
+        r.addView(visualButton(LibraryUi.SECONDARY, "Sign in", null));
+        c.inner.addView(r, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        ui.lift(c.outer, 1.01f);
+        ids.put(c.outer, "web");
+        return c.outer;
+    }
+
+    /** A button's look inside a card (the card is what takes OK). */
+    private TextView visualButton(int role, String label, Icons.Icon icon) {
+        return visualButton(role, label, icon, LibraryUi.S_46);
+    }
+
+    private TextView visualButton(int role, String label, Icons.Icon icon, int size) {
+        TextView b = ui.button(role, label, icon, size, null);
+        b.setFocusable(false);
+        b.setClickable(false);
+        b.setOnFocusChangeListener(null);
+        return b;
+    }
+
+    // ---- inbox ----------------------------------------------------------------------------------------
+
+    private void inbox() {
+        List<TogetherData.Entry> all = TogetherData.inbox(this);
+        if (all.isEmpty()) return;
+        int fresh = 0;
+        for (TogetherData.Entry e : all) if (TogetherData.isNew(this, e)) fresh++;
+        title(Icons.I.BOOKMARKS, Look.PINK, "Inbox", "invites and messages" + (fresh > 0 ? "  ·  " + fresh + " new" : ""), 28);
+        List<View> cards = new ArrayList<>();
+        for (int i = 0; i < all.size() && i < 3; i++) cards.add(entry(all.get(i), i));
+        grid(cards);
+        if (all.size() > 3) { // the rest of the day's invites and messages: a list
+            final List<Inb> rows = new ArrayList<>();
+            List<String> labels = new ArrayList<>();
+            for (TogetherData.Entry e : all) {
+                Inb d = describe(e);
+                rows.add(d);
+                labels.add(d.head + "  ·  " + d.sub);
+            }
+            final String[] items = labels.toArray(new String[0]);
+            TextView more = ui.button(LibraryUi.SECONDARY, "All · " + all.size(), null, LibraryUi.S_46, () ->
+                    Ui.dialog(this, "Inbox").setItems(items, (d, w) -> rows.get(w).go.run()).show());
+            LinearLayout.LayoutParams ml = (LinearLayout.LayoutParams) more.getLayoutParams();
+            ml.topMargin = ui.px(16) - 2 * in;
+            col.addView(more, ml);
+            ids.put(more, "inboxAll");
+        }
+    }
+
+    /** What an inbox entry says and does. */
+    private static final class Inb {
+        String who, head, sub, act;
+        boolean live;
+        Runnable go;
+    }
+
+    private Inb describe(final TogetherData.Entry e) {
+        final String who = e.from.isEmpty() ? "Someone" : e.from;
+        boolean live = false;
+        String head, sub, act;
+        final Runnable go;
+        if ("invite".equals(e.kind)) {
+            for (LibraryActivity.Playing p : playing) live |= p.joinable && p.romId == e.romId && p.host.equalsIgnoreCase(e.playing().host);
+            head = e.game.isEmpty() ? "A game" : e.game;
+            sub = who + " invited you  ·  " + (live ? TogetherData.ago(e.at, true) : "ended");
+            act = live ? "Join" : "Message";
+            final boolean on = live;
+            go = () -> { if (on) PlayingWatch.join(this, e.playing(), base); else Messages.message(this, base, who); };
+        } else if ("party".equals(e.kind)) {
+            boolean mine = Party.in() && e.pid.equals(Party.id);
+            live = mine || System.currentTimeMillis() - e.at < 3 * 3600_000L;
+            head = "Party";
+            String host = e.host.isEmpty() ? who : e.host;
+            sub = (host.equalsIgnoreCase(who) ? who + " invited you" : who + " invited you to " + host + "’s party") + "  ·  " + TogetherData.ago(e.at, true);
+            act = mine ? "Open" : live ? "Join" : "Message";
+            final boolean on = live;
+            go = () -> {
+                if (mine) { startActivity(Party.screen(this)); return; }
+                if (!on) { Messages.message(this, base, who); return; }
+                Runnable join = () -> { Party.join(this, e.pid, host); startActivity(Party.screen(this)); };
+                if (!Party.in()) { join.run(); return; }
+                Dlg.confirm(this, Party.hosting ? "End your party and join " + host + "’s?" : "Leave your party and join " + host + "’s?",
+                        null, "Stay", "Join", false, () -> { Party.leave(); join.run(); });
+            };
+        } else {
+            head = "“" + e.text + "”";
+            sub = who + "  ·  " + TogetherData.ago(e.at, true);
+            act = "Reply";
+            live = true;
+            go = () -> Messages.reply(this, base, who);
+        }
+        Inb d = new Inb();
+        d.who = who;
+        d.head = head;
+        d.sub = sub;
+        d.act = act;
+        d.live = live;
+        d.go = go;
+        return d;
+    }
+
+    /** An invite or message that reached this TV: Join while the game / party is still on, else Reply / Message. */
+    private View entry(final TogetherData.Entry e, int i) {
+        Inb d = describe(e);
+        final String who = d.who, act = d.act;
+        final Runnable go = d.go;
+        boolean fresh = TogetherData.isNew(this, e);
+        TogetherUi.Card c = TogetherUi.card(ui, 560, 120, 20, TogetherUi.cardFace(ui, 20), go);
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(ui.px(22), 0, ui.px(16), 0);
+        r.addView(ui.avatar(who, Look.face(who), 52, 22, 0));
+        LinearLayout t = new LinearLayout(this);
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.addView(TogetherUi.one(ui, d.head, 21, Look.TEXT, 700));
+        TextView s = TogetherUi.one(ui, d.sub, 17, Look.MUTED, 400);
+        LinearLayout.LayoutParams sl = LibraryUi.wrap();
+        sl.topMargin = ui.px(3);
+        t.addView(s, sl);
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        tl.leftMargin = ui.px(16);
+        tl.rightMargin = ui.px(8);
+        r.addView(t, tl);
+        boolean join = "Join".equals(act);
+        r.addView(visualButton(join ? LibraryUi.JOIN : LibraryUi.SECONDARY, act, join ? Icons.I.PLAY : null));
+        c.inner.addView(r, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (fresh) {
+            View stripe = new View(this);
+            stripe.setBackgroundColor(Look.ACCENT);
+            c.inner.addView(stripe, new FrameLayout.LayoutParams(ui.px(5), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START));
+        }
+        if (!d.live) c.inner.setAlpha(.6f);
+        c.outer.setOnLongClickListener(x -> {
+            List<String> items = new ArrayList<>();
+            final List<Runnable> acts = new ArrayList<>();
+            items.add(act.equals("Reply") ? "Reply to " + who : act.equals("Message") ? "Message " + who : act + (act.equals("Join") ? "" : " the party"));
+            acts.add(go);
+            if (!act.equals("Reply") && !act.equals("Message")) { items.add("Message " + who); acts.add(() -> Messages.message(this, base, who)); }
+            if (e.romId > 0) { items.add("Game page"); acts.add(() -> Library.openPage(this, e.romId)); }
+            Ui.dialog(this, who).setItems(items.toArray(new String[0]), (dlg, w) -> acts.get(w).run()).show();
+            return true;
+        });
+        ui.lift(c.outer, 1.02f);
+        ids.put(c.outer, "i" + e.at + e.kind + who);
+        return c.outer;
+    }
+
+    // ---- playing now ------------------------------------------------------------------------------------
+
+    private void playingNow() {
+        int open = 0;
+        for (LibraryActivity.Playing p : playing) if (p.joinable) open++;
+        int n = playing.size();
+        String hint = !asked ? "looking who’s on…" : n == 0 ? null
+                : (n == 1 ? "1 person" : n + " people") + (open > 0 ? "  ·  " + open + " open to join" : "");
+        title(Icons.I.PLAYCIRCLE, Look.GREEN, "Playing now", hint, 28);
+        if (playing.isEmpty()) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ui.px(RIGHT_W), ui.px(250));
+            lp.leftMargin = in;
+            lp.topMargin = in;
+            lp.bottomMargin = in;
+            col.addView(nobody(), lp);
+            return;
+        }
+        List<View> cards = new ArrayList<>();
+        for (int i = 0; i < playing.size(); i++) cards.add(person(playing.get(i), i));
+        grid(cards);
+    }
+
+    /** Someone who is playing: their game's box art, who they are, how long, and Join / Ask to join / Game page. */
+    private View person(final LibraryActivity.Playing p, int i) {
+        final String who = p.host.isEmpty() ? "Someone" : p.host;
+        Library.Game g = TogetherData.GAMES.get(p.romId);
+        final String game = g != null && !g.name.isEmpty() ? g.name : p.game.isEmpty() ? "a game" : p.game;
+        final boolean ask = !p.joinable && PlayingWatch.canAsk(p);
+        final Runnable go = () -> {
+            if (p.joinable) PlayingWatch.join(this, p, base);
+            else if (ask) PlayingWatch.ask(this, p);
+            else Library.openPage(this, p.romId);
+        };
+        TogetherUi.Card c = TogetherUi.card(ui, 560, 250, 22, TogetherUi.cardFace(ui, 22), go);
+        int w = ui.px(560), h = ui.px(250);
+        if (g != null && !g.cover.isEmpty()) {
+            ImageView bg = TogetherUi.backdrop(ui, .22f);
+            c.inner.addView(bg, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            Library.picture(this, bg, g.cover, w / 3, h / 3);
+        }
+        LinearLayout r = new LinearLayout(this);
+        r.setPadding(ui.px(18), ui.px(18), ui.px(22), ui.px(18));
+        FrameLayout art = new FrameLayout(this);
+        art.setBackground(ui.round(Look.RAISED, 12));
+        art.setClipToOutline(true);
+        art.setOutlineProvider(ui.outline(12));
+        ImageView iv = new ImageView(this);
+        iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        art.addView(iv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (g != null && !g.cover.isEmpty()) Library.picture(this, iv, g.cover, ui.px(154), ui.px(214));
+        else {
+            TextView t = ui.text(game, 18, Look.MUTED, 700);
+            t.setGravity(Gravity.CENTER);
+            t.setPadding(ui.px(10), 0, ui.px(10), 0);
+            art.addView(t, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        r.addView(art, new LinearLayout.LayoutParams(ui.px(154), ui.px(214)));
+
+        LinearLayout info = new LinearLayout(this);
+        info.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout face = new LinearLayout(this);
+        face.setGravity(Gravity.CENTER_VERTICAL);
+        face.addView(ui.avatar(who, Look.face(who), 40, 18, 0));
+        TextView nm = TogetherUi.one(ui, who, 22, Look.TEXT, 700);
+        LinearLayout.LayoutParams nml = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        nml.leftMargin = ui.px(12);
+        face.addView(nm, nml);
+        info.addView(face);
+        TextView title = ui.text(game, 26, Look.TEXT, 700);
+        title.setMaxLines(2);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        Look.lineHeight(title, 1.1f);
+        LinearLayout.LayoutParams tl = LibraryUi.wrap();
+        tl.topMargin = ui.px(6);
+        info.addView(title, tl);
+        String time = TogetherData.running(p.host, p.romId);
+        String console = g != null && !g.platformName.isEmpty() ? g.platformName : "";
+        String state = (p.joinable ? "Open" : "Private") + (time.isEmpty() ? "" : "  ·  " + time)
+                + (console.isEmpty() ? "" : "  ·  " + console); // (the console stays: the card is the only place it shows)
+        TextView st = TogetherUi.one(ui, "", 17, p.joinable ? Look.GREEN : Look.MUTED, 700);
+        SpannableStringBuilder ss = new SpannableStringBuilder("●  " + state);
+        if (!p.joinable) ss.setSpan(new ForegroundColorSpan(Look.DIM), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); // private: a dim dot
+        st.setText(ss);
+        LinearLayout.LayoutParams stl = LibraryUi.wrap();
+        stl.topMargin = ui.px(8);
+        info.addView(st, stl);
+        info.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1));
+        TextView b = visualButton(p.joinable ? LibraryUi.JOIN : ask ? LibraryUi.ASK : LibraryUi.SECONDARY,
+                p.joinable ? "Join" : ask ? "Ask to join" : "Game page", null, LibraryUi.S_50);
+        LinearLayout.LayoutParams bl = (LinearLayout.LayoutParams) b.getLayoutParams();
+        bl.leftMargin = -in;
+        bl.bottomMargin = -in;
+        info.addView(b, bl);
+        LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
+        il.leftMargin = ui.px(22);
+        r.addView(info, il);
+        c.inner.addView(r, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        c.outer.setOnLongClickListener(x -> { personMenu(p, who, game, ask); return true; });
+        ui.lift(c.outer, 1.02f);
+        ids.put(c.outer, "p" + p.key());
+        if (i == 0) firstPerson = c.outer;
+        return c.outer;
+    }
+
+    /** Hold OK on a person: everything you can do about them and their game. */
+    private void personMenu(final LibraryActivity.Playing p, final String who, String game, boolean ask) {
+        List<String> items = new ArrayList<>();
+        List<Icons.Icon> icons = new ArrayList<>();
+        final List<Runnable> acts = new ArrayList<>();
+        if (p.joinable) { items.add("Join " + who + "’s game"); icons.add(Icons.I.PLAY); acts.add(() -> PlayingWatch.join(this, p, base)); }
+        else if (ask) { items.add("Ask to join"); icons.add(Icons.I.PEOPLE); acts.add(() -> PlayingWatch.ask(this, p)); }
+        items.add("Game page");
+        icons.add(Icons.I.INFO);
+        acts.add(() -> Library.openPage(this, p.romId));
+        if (Hangout.online(p.host)) {
+            items.add("Send " + who + " a message");
+            icons.add(Icons.I.CHAT);
+            acts.add(() -> Messages.message(this, base, who));
+        }
+        Ui.dialog(this, who + "  ·  " + game)
+                .setItems(items.toArray(new String[0]), icons.toArray(new Icons.Icon[0]), (d, w) -> acts.get(w).run())
+                .show();
+    }
+
+    /** The empty spot where people would be. */
+    private View nobody() {
+        LinearLayout card = new LinearLayout(this);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setBackground(TogetherUi.cardFace(ui, 24));
+        card.setPadding(ui.px(48), 0, ui.px(48), 0);
+        ImageView pad = new ImageView(this);
+        pad.setImageDrawable(Icons.draw(Icons.I.PEOPLE, 0xFF463C57, ui.px(90)));
+        pad.setScaleType(ImageView.ScaleType.CENTER);
+        card.addView(pad, new LinearLayout.LayoutParams(ui.px(90), ui.px(90)));
+        LinearLayout t = new LinearLayout(this);
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.addView(ui.text(asked ? "It’s quiet on your server" : "Looking who’s on…", 30, Look.TEXT, 700));
+        TextView s = ui.text("When someone starts a game, it shows up here and a card slides in wherever you are. "
+                + "Invite others or host a game to get things going.", 22, Look.MUTED, 400);
+        Look.lineHeight(s, 1.45f);
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ui.px(900), ViewGroup.LayoutParams.WRAP_CONTENT);
+        sl.topMargin = ui.px(8);
+        t.addView(s, sl);
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        tl.leftMargin = ui.px(36);
+        card.addView(t, tl);
+        return card;
+    }
+
+    // ---- on Arcade TV now, open parties --------------------------------------------------------------------
+
+    private void onArcadeTv() {
         List<String> idle = new ArrayList<>();
         for (String who : Hangout.names()) {
             boolean busy = false;
             for (LibraryActivity.Playing p : playing) busy |= p.host.equalsIgnoreCase(who);
             if (!busy) idle.add(who);
         }
-        if (!idle.isEmpty()) {
-            LibraryUi.Row on = ui.row("On Arcade TV now", "OK: message them or invite them to your party", 22);
-            for (String who : idle) ui.add(on, online(who));
-            section(on.section, 30);
-        }
-
-        // ---- start one yourself: your streamed games
-        LibraryActivity.Data d = LibraryActivity.lastData();
-        if (d != null && d.streamed != null) {
-            LibraryUi.Row mine = ui.row("Start a game for others", "pick one, then \"Others can join\" on its start screen", 22);
-            int shown = 0;
-            for (final Library.Game g : d.played) {
-                if (!d.streamed.contains(g.platform) || shown >= 10) continue;
-                View c = ui.cover(g, g.platformName, () -> Library.openPage(this, g.id), null);
-                ids.put(((ViewGroup) c).getChildAt(0), "g" + g.id);
-                ui.add(mine, c);
-                shown++;
-            }
-            if (shown > 0) section(mine.section, 30);
-        }
-
-        // ---- settings and the other ways in, as tiles
-        LibraryUi.Row more = ui.row("You and others", "", 20);
-        final boolean join = store.playWithOthers(), show = store.shareActivity();
-        ui.add(more, tile("join", Icons.USER, "Others can join my games", join ? "On" : "Off", join,
-                join ? "Every game you start is open to your server" : "Only games you open from their menu",
-                () -> { store.setPlayWithOthers(!join); render(false); }));
-        ui.add(more, tile("show", Icons.DISPLAY, "Show games played on this TV", show ? "On" : "Off", show,
-                "Streamed games always show: RomM lists those itself",
-                () -> { store.setShareActivity(!show); render(false); }));
-        int inParty = Party.in() ? Party.members.size() : 0;
-        ui.add(more, tile("party", Icons.USER, Party.in() ? (Party.hosting ? "Your party" : Party.host + "'s party") : "Start a party",
-                inParty > 0 ? inParty + " in it" : null, inParty > 0,
-                Party.in() ? "Back to the party: chat, the game up next" : "Meet first, pick a game, start it for everyone",
-                () -> startActivity(Party.screen(this))));
-        if (Messages.canWrite(base)) {
-            ui.add(more, tile("msg", "M4 5h16v11H10l-5 4v-4H4z", "Send a message", null, false,
-                    "To people on your server. Invites: a game's menu",
-                    () -> Messages.compose(this, base, null)));
-        }
-        ui.add(more, tile("link", "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
-                "Join with a link", null, false, "A friend on another server sent you one",
-                () -> startActivity(new Intent(this, JoinActivity.class))));
-        ui.add(more, tile("players", Icons.GAMEPAD, "Players on this TV", null, false, "Who is player 1 to 4, controller options",
-                () -> startActivity(new Intent(this, PlayersActivity.class))));
-        section(more.section, 30);
-
-        View again = hadTag == null ? null : find(col, hadTag);
-        if (again != null) again.requestFocus();
-        else if (first || had == null) {
-            View f = firstItem(col);
-            if (f != null) f.requestFocus();
-        }
-        // a refresh can arrive before the first layout: make sure something has the focus once it's laid out
-        col.post(() -> {
-            if (isFinishing() || ids.containsKey(getCurrentFocus())) return;
-            View f = firstItem(col);
-            if (f != null) f.requestFocus();
-        });
+        if (idle.isEmpty()) return;
+        title(Icons.I.TV, Look.BLUE, "On Arcade TV now", "OK: message them or invite them to your party", 28);
+        List<View> cards = new ArrayList<>();
+        for (String who : idle) cards.add(online(who));
+        grid(cards);
     }
 
-    private Map<View, Object> ids = new java.util.HashMap<>(); // which item a view is, so a refresh keeps the focus on it
+    /** Someone with Arcade TV open who isn't playing: a message, or an invite to your party. */
+    private View online(final String who) {
+        final Runnable menu = () -> {
+            String[] what = {"Send a message", Party.in() ? "Invite to the party" : "Start a party with " + who};
+            Icons.Icon[] icons = {Icons.I.CHAT, Icons.I.PEOPLE};
+            Ui.dialog(this, who).setItems(what, icons, (d, w) -> {
+                if (w == 0) { Messages.message(this, base, who); return; }
+                if (!Party.in()) { if (!Hangout.on()) return; Party.create(this); }
+                Party.invite(java.util.Collections.singletonList(who));
+                Toasts.person(this, "Invited " + who + " to the party", who, Look.face(who));
+                startActivity(Party.screen(this));
+            }).show();
+        };
+        TogetherUi.Card c = TogetherUi.card(ui, 560, 120, 20, TogetherUi.cardFace(ui, 20), menu);
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(ui.px(22), 0, ui.px(16), 0);
+        r.addView(ui.avatar(who, Look.face(who), 52, 22, 0));
+        LinearLayout t = new LinearLayout(this);
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.addView(TogetherUi.one(ui, who, 23, Look.TEXT, 700));
+        TextView s = TogetherUi.one(ui, "●  On Arcade TV", 18, Look.GREEN, 400);
+        LinearLayout.LayoutParams sl = LibraryUi.wrap();
+        sl.topMargin = ui.px(3);
+        t.addView(s, sl);
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        tl.leftMargin = ui.px(16);
+        r.addView(t, tl);
+        r.addView(visualButton(LibraryUi.SECONDARY, "Message", null));
+        c.inner.addView(r, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        c.outer.setOnLongClickListener(x -> { menu.run(); return true; });
+        ui.lift(c.outer, 1.02f);
+        ids.put(c.outer, "o" + who);
+        return c.outer;
+    }
 
-    /** The first card / cover / tile on the page (a row's own scroller can take the focus too: never start there). */
+    private void openParties() {
+        List<JSONObject> parties = Party.openList();
+        if (parties.isEmpty()) return;
+        title(Icons.I.PEOPLE, Look.LAVENDER, "Open parties", "anyone on your server can join", 28);
+        List<View> cards = new ArrayList<>();
+        for (JSONObject p : parties) cards.add(openParty(p));
+        grid(cards);
+    }
+
+    /** An open party someone else hosts: OK joins it. */
+    private View openParty(final JSONObject p) {
+        final String host = p.optString("host");
+        int n = p.optInt("count", 1);
+        String what = !p.optString("playing").isEmpty() ? "playing " + p.optString("playing")
+                : !p.optString("next").isEmpty() ? "up next: " + p.optString("next") : "picking a game";
+        final boolean mine = Party.in() && !Party.hosting && Party.host.equalsIgnoreCase(host);
+        Runnable go = () -> {
+            if (mine) { startActivity(Party.screen(this)); return; }
+            Runnable join = () -> {
+                Party.joinOpen(this, p);
+                Toasts.person(this, "Joining " + host + "’s party", host, Look.face(host));
+                startActivity(Party.screen(this));
+            };
+            if (!Party.in()) { join.run(); return; }
+            Dlg.confirm(this, Party.hosting ? "End your party and join " + host + "’s?" : "Leave your party and join " + host + "’s?",
+                    null, "Stay", "Join", false, join);
+        };
+        TogetherUi.Card c = TogetherUi.card(ui, 560, 120, 20, TogetherUi.cardFace(ui, 20), go);
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(ui.px(22), 0, ui.px(16), 0);
+        r.addView(ui.avatar(host, Look.face(host), 52, 22, 0));
+        LinearLayout t = new LinearLayout(this);
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.addView(TogetherUi.one(ui, host + "’s party", 23, Look.TEXT, 700));
+        TextView s = TogetherUi.one(ui, (n == 1 ? "1 in it" : n + " in it") + "  ·  " + what, 18, Look.MUTED, 400);
+        LinearLayout.LayoutParams sl = LibraryUi.wrap();
+        sl.topMargin = ui.px(3);
+        t.addView(s, sl);
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        tl.leftMargin = ui.px(16);
+        tl.rightMargin = ui.px(8);
+        r.addView(t, tl);
+        r.addView(visualButton(mine ? LibraryUi.SECONDARY : LibraryUi.JOIN, mine ? "Open" : "Join", mine ? null : Icons.I.PLAY));
+        c.inner.addView(r, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        ui.lift(c.outer, 1.02f);
+        ids.put(c.outer, "party" + host);
+        return c.outer;
+    }
+
+    // ---- host a game ----------------------------------------------------------------------------------------
+
+    private void hostGame() {
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setClipChildren(false);
+        head.setClipToPadding(false);
+        LinearLayout t = TogetherUi.rowTitle(ui, Icons.I.PLAY, Look.AMBER, "Host a game", null);
+        LinearLayout.LayoutParams tl = LibraryUi.wrap();
+        tl.leftMargin = in;
+        head.addView(t, tl);
+        LinearLayout seg = ui.seg(new String[]{"Recent", "Good with friends"}, hostTab, LibraryUi.SEG_TABS, i -> { hostTab = i; fillHost(true); });
+        LinearLayout.LayoutParams gl = LibraryUi.wrap();
+        gl.leftMargin = ui.px(22) - in;
+        head.addView(seg, gl);
+        for (int i = 0; i < seg.getChildCount(); i++) ids.put(seg.getChildAt(i), "tab" + i);
+        View lastTab = seg.getChildAt(seg.getChildCount() - 1); // Right past the tabs: stays (it used to drop onto a cover below)
+        if (lastTab.getId() == View.NO_ID) lastTab.setId(View.generateViewId());
+        lastTab.setNextFocusRightId(lastTab.getId());
+        TextView hint = TogetherUi.one(ui, "OK starts it open to others", 19, Look.DIM, 400);
+        LinearLayout.LayoutParams hl = LibraryUi.wrap();
+        hl.leftMargin = ui.px(18);
+        head.addView(hint, hl);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = ui.px(28) - in;
+        col.addView(head, lp);
+
+        HorizontalScrollView hs = new HorizontalScrollView(this) {
+            @Override protected int computeScrollDeltaToGetChildRectOnScreen(android.graphics.Rect r) { return 0; }
+        };
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.setFocusable(false); // an empty row (only words in it) must not take the focus itself: no ring, OK does nothing
+        hs.setClipChildren(false);
+        hs.setClipToPadding(false);
+        hs.setFadingEdgeLength(0);
+        hostRow = new LinearLayout(this);
+        hostRow.setClipChildren(false);
+        hs.addView(hostRow);
+        LinearLayout.LayoutParams hsl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hsl.leftMargin = -ui.px(96) + in;
+        hsl.rightMargin = -ui.px(96) + in;
+        hs.setPadding(ui.px(96), ui.px(20), ui.px(96), ui.px(10));
+        col.addView(hs, hsl);
+        fillHost(false);
+    }
+
+    /** ask: the tab was picked (asks RomM again after a lookup that got no answer). */
+    private void fillHost(boolean ask) {
+        if (hostRow == null) return;
+        View had = getCurrentFocus();
+        boolean wasHere = had != null && had.getParent() != null && isIn(had, hostRow);
+        hostRow.removeAllViews();
+        List<Library.Game> games = new ArrayList<>();
+        String empty;
+        TogetherData.Slow slow = hostTab == 0 ? TogetherData.RECENT : TogetherData.FRIENDS;
+        if (hostTab == 0) {
+            LibraryActivity.Data d = LibraryActivity.lastData();
+            List<Library.Game> played = d != null ? d.played : TogetherData.RECENT.games;
+            if (played != null) for (Library.Game g : played) {
+                if (!Library.isStreamed(g.platform)) continue;
+                games.add(g);
+                if (games.size() >= 16) break;
+            }
+            if (d != null) slow = null; // (the library's list: nothing to wait for)
+            empty = "Play a streamed game and it shows up here, ready to host.";
+        } else {
+            List<Library.Game> friends = TogetherData.FRIENDS.games;
+            if (friends != null) for (Library.Game g : friends) if (Library.isStreamed(g.platform)) games.add(g);
+            empty = "RomM has no multiplayer games on your streamed consoles yet.";
+        }
+        if (slow != null && slow.games == null) {
+            if (slow.failed && !slow.asking() && !ask) { // RomM didn't answer: picking the tab again asks again
+                empty = "RomM didn’t answer in time. Pick the tab again to try once more.";
+            } else {
+                empty = hostTab == 0 ? "Looking for your recent games…" : "Looking for games to play with friends…";
+                slow.want(store.active(), base, this::slowArrived);
+            }
+        }
+        if (games.isEmpty()) {
+            TextView t = ui.text(empty, 20, Look.MUTED, 400);
+            t.setGravity(Gravity.CENTER_VERTICAL);
+            hostRow.addView(t, new LinearLayout.LayoutParams(ui.px(1200), ui.px(120)));
+            return;
+        }
+        for (int i = 0; i < games.size(); i++) {
+            final Library.Game g = games.get(i);
+            int max = TogetherData.maxPlayers(g.id);
+            View c = TogetherUi.cover(ui, g, 194, 272, TogetherUi.sub(g), () -> host(g), max >= 2 ? max + "P" : null,
+                    () -> Library.play(this, store, g));
+            View box = ((ViewGroup) c).getChildAt(0);
+            ids.put(box, "g" + g.id);
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) c.getLayoutParams();
+            if (i > 0) lp.leftMargin = ui.px(24);
+            hostRow.addView(c, lp);
+        }
+        if (wasHere) {
+            View f = hostRow.getChildCount() > 0 ? ((ViewGroup) hostRow.getChildAt(0)).getChildAt(0) : null;
+            if (f != null && f.isFocusable()) f.requestFocus();
+        }
+    }
+
+    private boolean isIn(View v, View parent) {
+        for (ViewParent p = v.getParent(); p instanceof View; p = p.getParent()) if (p == parent) return true;
+        return false;
+    }
+
+    /** Starts a streamed game open to others (this launch only: the stored setting is untouched). */
+    private void host(Library.Game g) {
+        Store.Server s = store.active();
+        String b = base != null ? base : s == null ? null : Library.known(s);
+        if (s == null || b == null || !store.nativeStreams() || !Library.isStreamed(g.platform)) { Library.openPage(this, g.id); return; }
+        DebugLog.add(this, DebugLog.EVENT, "Play together: host game " + g.id + " open to others");
+        startActivity(Library.streamIntent(this, s, g.id, b).putExtra(StreamActivity.EXTRA_OPEN, true));
+    }
+
+    // ---- focus memory ---------------------------------------------------------------------------------------
+
+    /** The first card on the page (a row's own scroller can take the focus too: never start there). */
     private View firstItem(View v) {
-        if (ids.containsKey(v)) return v;
+        if (ids.containsKey(v) && v.isFocusable()) return v;
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
             for (int i = 0; i < g.getChildCount(); i++) {
@@ -235,137 +1199,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         return null;
     }
 
-    private void section(View v, float top) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = ui.px(top);
-        col.addView(v, lp);
-    }
-
-    private static final int[] FACES = {0xFF9205F2, 0xFF2F7BF6, 0xFFE0457B, 0xFF1FA97A, 0xFFE38B1E, 0xFF6C5CE7};
-
-    /** Someone who is playing: their game's box art, who they are, and whether you can join. */
-    private View person(final LibraryActivity.Playing p) {
-        final String who = p.host.isEmpty() ? "Someone" : p.host;
-        Library.Game g = GAMES.get(p.romId);
-        String game = g != null && !g.name.isEmpty() ? g.name : p.game.isEmpty() ? "a game" : p.game;
-
-        LinearLayout card = new LinearLayout(this);
-        card.setBackground(ui.round(LibraryUi.CARD, 20));
-        card.setForeground(ui.ring(20));
-        card.setClipToOutline(true);
-        card.setOutlineProvider(ui.outline(20));
-
-        FrameLayout art = new FrameLayout(this);
-        art.setBackgroundColor(LibraryUi.CHIP);
-        ImageView iv = new ImageView(this);
-        iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        art.addView(iv, new FrameLayout.LayoutParams(ui.px(200), ui.px(280)));
-        if (g != null && !g.cover.isEmpty()) Library.picture(this, iv, g.cover, ui.px(200), ui.px(280));
-        else {
-            ImageView pad = new ImageView(this);
-            pad.setImageDrawable(Icons.line(Icons.GAMEPAD, LibraryUi.DIM, 1.6f));
-            art.addView(pad, new FrameLayout.LayoutParams(ui.px(72), ui.px(72), Gravity.CENTER));
-        }
-        card.addView(art, new LinearLayout.LayoutParams(ui.px(200), ui.px(280)));
-
-        LinearLayout info = new LinearLayout(this);
-        info.setOrientation(LinearLayout.VERTICAL);
-        info.setPadding(ui.px(26), ui.px(24), ui.px(26), ui.px(24));
-
-        LinearLayout face = new LinearLayout(this);
-        face.setGravity(Gravity.CENTER_VERTICAL);
-        TextView initial = ui.text(who.substring(0, 1).toUpperCase(java.util.Locale.ROOT), 24, 0xFFFFFFFF, true);
-        initial.setGravity(Gravity.CENTER);
-        GradientDrawable circle = new GradientDrawable();
-        circle.setShape(GradientDrawable.OVAL);
-        circle.setColor(FACES[Math.abs(who.hashCode()) % FACES.length]);
-        initial.setBackground(circle);
-        face.addView(initial, new LinearLayout.LayoutParams(ui.px(52), ui.px(52)));
-        LinearLayout nm = new LinearLayout(this);
-        nm.setOrientation(LinearLayout.VERTICAL);
-        nm.addView(ui.line(who, 24, LibraryUi.TEXT, true));
-        TextView dot = ui.line("●  Playing now", 15, LibraryUi.GREEN, false);
-        LinearLayout.LayoutParams dl = LibraryUi.wrap();
-        dl.topMargin = ui.px(4);
-        nm.addView(dot, dl);
-        LinearLayout.LayoutParams nml = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        nml.leftMargin = ui.px(14);
-        face.addView(nm, nml);
-        info.addView(face);
-
-        TextView title = ui.text(game, 26, LibraryUi.TEXT, true);
-        title.setMaxLines(2);
-        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams tl = LibraryUi.wrap();
-        tl.topMargin = ui.px(22);
-        info.addView(title, tl);
-        String console = g != null && !g.platformName.isEmpty() ? g.platformName : "";
-        if (!console.isEmpty()) {
-            TextView c = ui.line(console, 16, LibraryUi.MUTED, false);
-            LinearLayout.LayoutParams cl = LibraryUi.wrap();
-            cl.topMargin = ui.px(6);
-            info.addView(c, cl);
-        }
-        View gap = new View(this);
-        info.addView(gap, new LinearLayout.LayoutParams(1, 0, 1));
-        final boolean ask = PlayingWatch.canAsk(p);
-        TextView act = ui.line(p.joinable ? "Join" : ask ? "Ask to join" : "Not open to others  ·  game page", p.joinable || ask ? 19 : 16,
-                p.joinable ? LibraryUi.DARK_TEXT : ask ? 0xFFFFFFFF : LibraryUi.MUTED, p.joinable || ask);
-        act.setGravity(Gravity.CENTER);
-        act.setPadding(ui.px(22), 0, ui.px(22), 0);
-        act.setBackground(ui.round(p.joinable ? LibraryUi.GREEN : ask ? LibraryUi.ACCENT : LibraryUi.CHIP, 22));
-        info.addView(act, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(44)));
-        card.addView(info, new LinearLayout.LayoutParams(ui.px(360), ui.px(280)));
-
-        ui.clickable(card, () -> {
-            if (p.joinable) PlayingWatch.join(this, p, base);
-            else if (ask) PlayingWatch.ask(this, p);
-            else Library.openPage(this, p.romId);
-        });
-        ui.lift(card, 1.03f);
-        ids.put(card, "p" + p.key());
-        card.setLayoutParams(new ViewGroup.MarginLayoutParams(ui.px(560), ui.px(280)));
-        return card;
-    }
-
-    /** Someone with Arcade TV open who isn't playing: a message, or an invite to your party. */
-    private View online(final String who) {
-        LinearLayout card = new LinearLayout(this);
-        card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(ui.px(22), 0, ui.px(22), 0);
-        card.setBackground(ui.round(LibraryUi.CARD, 20));
-        card.setForeground(ui.ring(20));
-        TextView initial = ui.text(who.substring(0, 1).toUpperCase(java.util.Locale.ROOT), 22, 0xFFFFFFFF, true);
-        initial.setGravity(Gravity.CENTER);
-        GradientDrawable circle = new GradientDrawable();
-        circle.setShape(GradientDrawable.OVAL);
-        circle.setColor(FACES[Math.abs(who.hashCode()) % FACES.length]);
-        initial.setBackground(circle);
-        card.addView(initial, new LinearLayout.LayoutParams(ui.px(52), ui.px(52)));
-        LinearLayout t = new LinearLayout(this);
-        t.setOrientation(LinearLayout.VERTICAL);
-        t.addView(ui.line(who, 22, LibraryUi.TEXT, true));
-        LinearLayout.LayoutParams dl = LibraryUi.wrap();
-        dl.topMargin = ui.px(6);
-        t.addView(ui.line("●  On Arcade TV", 15, LibraryUi.GREEN, false), dl);
-        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        tl.leftMargin = ui.px(14);
-        card.addView(t, tl);
-        ui.clickable(card, () -> {
-            String[] what = {"Send a message", Party.in() ? "Invite to the party" : "Start a party with " + who};
-            Ui.dialog(this, who).setItems(what, (d, w) -> {
-                if (w == 0) { Messages.reply(this, base, who); return; }
-                if (!Party.in()) { if (!Hangout.on()) return; Party.create(this); }
-                Party.invite(java.util.Collections.singletonList(who));
-                Toast.makeText(getApplicationContext(), "Invited " + who + " to the party", Toast.LENGTH_SHORT).show();
-                startActivity(Party.screen(this));
-            }).show();
-        });
-        ui.lift(card, 1.04f);
-        ids.put(card, "o" + who);
-        card.setLayoutParams(new ViewGroup.MarginLayoutParams(ui.px(330), ui.px(110)));
-        return card;
-    }
+    // ---- coming and going -----------------------------------------------------------------------------------
 
     private final Runnable refresh = () -> { if (!isFinishing()) render(false); };
 
@@ -373,87 +1207,18 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
     protected void onResume() {
         super.onResume();
         Hangout.watch(refresh);
-        render(false); // back from the party or a game: the party tile and who's on may have changed
+        Party.openChanged = refresh;
+        TogetherData.changed = refresh;
+        Hangout.retry(); // (back from a website sign-in: now this TV can open the hangout)
+        render(false); // back from the party or a game: the party card and who's on may have changed
     }
 
     @Override
     protected void onPause() {
         Hangout.unwatch(refresh);
+        if (Party.openChanged == refresh) Party.openChanged = null;
+        if (TogetherData.changed == refresh) TogetherData.changed = null;
+        TogetherData.markSeen(this); // the inbox was looked at
         super.onPause();
-    }
-
-    /** The empty spot where people would be. */
-    private View nobody() {
-        LinearLayout card = new LinearLayout(this);
-        card.setGravity(Gravity.CENTER_VERTICAL);
-        GradientDrawable bg = ui.round(0xFF120920, 20);
-        bg.setStroke(ui.px(2), LibraryUi.KEY);
-        card.setBackground(bg);
-        card.setPadding(ui.px(36), 0, ui.px(36), 0);
-        ImageView pad = new ImageView(this);
-        pad.setImageDrawable(Icons.line(Icons.USER, LibraryUi.MUTED, 1.8f));
-        pad.setBackground(ui.round(LibraryUi.KEY, 36));
-        pad.setPadding(ui.px(18), ui.px(18), ui.px(18), ui.px(18));
-        card.addView(pad, new LinearLayout.LayoutParams(ui.px(72), ui.px(72)));
-        LinearLayout t = new LinearLayout(this);
-        t.setOrientation(LinearLayout.VERTICAL);
-        t.addView(ui.text(asked ? "It's quiet on your server" : "Looking who's on…", 26, LibraryUi.TEXT, true));
-        TextView s = ui.text("When someone plays, they show up here with their game. If it's open to others you can join "
-                + "from here, from Home, or from the card that pops up in the corner.", 18, LibraryUi.MUTED, false);
-        s.setLineSpacing(ui.px(5), 1f);
-        LinearLayout.LayoutParams sl = LibraryUi.wrap();
-        sl.topMargin = ui.px(8);
-        t.addView(s, sl);
-        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        tl.leftMargin = ui.px(26);
-        card.addView(t, tl);
-        card.setLayoutParams(new ViewGroup.MarginLayoutParams(ui.px(1000), ui.px(150)));
-        return card;
-    }
-
-    /** A big tile: icon, name, a line about it; a switch shows On / Off in the corner. */
-    private View tile(String tag, String icon, String name, String state, boolean on, String about, Runnable click) {
-        FrameLayout box = new FrameLayout(this);
-        box.setBackground(ui.round(LibraryUi.CARD, 20));
-        box.setForeground(ui.ring(20));
-        LinearLayout t = new LinearLayout(this);
-        t.setOrientation(LinearLayout.VERTICAL);
-        t.setPadding(ui.px(24), ui.px(24), ui.px(24), ui.px(20));
-        ImageView iv = new ImageView(this);
-        iv.setImageDrawable(Icons.line(icon, on ? LibraryUi.DARK_TEXT : 0xFFE2CCFF, 2f));
-        iv.setBackground(ui.round(on ? LibraryUi.GREEN : LibraryUi.KEY, 16));
-        iv.setPadding(ui.px(13), ui.px(13), ui.px(13), ui.px(13));
-        t.addView(iv, new LinearLayout.LayoutParams(ui.px(56), ui.px(56)));
-        TextView n = ui.text(name, 21, LibraryUi.TEXT, true);
-        n.setMaxLines(2);
-        LinearLayout.LayoutParams nl = LibraryUi.wrap();
-        nl.topMargin = ui.px(18);
-        t.addView(n, nl);
-        TextView a = ui.text(about, 15, LibraryUi.DIM, false);
-        a.setMaxLines(2);
-        a.setLineSpacing(ui.px(3), 1f);
-        LinearLayout.LayoutParams al = LibraryUi.wrap();
-        al.topMargin = ui.px(8);
-        t.addView(a, al);
-        box.addView(t, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        if (state != null) {
-            TextView s = ui.text(state, 16, on ? LibraryUi.DARK_TEXT : LibraryUi.MUTED, true);
-            s.setGravity(Gravity.CENTER);
-            s.setPadding(ui.px(16), 0, ui.px(16), 0);
-            s.setBackground(ui.round(on ? LibraryUi.GREEN : LibraryUi.CHIP, 16));
-            FrameLayout.LayoutParams sl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(32), Gravity.TOP | Gravity.END);
-            sl.topMargin = ui.px(24);
-            sl.rightMargin = ui.px(24);
-            box.addView(s, sl);
-        }
-        ui.clickable(box, () -> { PlayingWatch.now(); click.run(); });
-        // the last row: scroll right to the end, so its focus ring isn't cut by the screen edge
-        box.setOnFocusChangeListener((x, has) -> {
-            x.animate().scaleX(has ? 1.04f : 1f).scaleY(has ? 1.04f : 1f).setDuration(120).start();
-            if (has) sc.post(() -> sc.smoothScrollTo(0, col.getHeight()));
-        });
-        ids.put(box, tag);
-        box.setLayoutParams(new ViewGroup.MarginLayoutParams(ui.px(330), ui.px(210)));
-        return box;
     }
 }

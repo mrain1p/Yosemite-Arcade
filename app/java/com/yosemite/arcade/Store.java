@@ -8,6 +8,7 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -171,9 +172,19 @@ final class Store {
 
     /** Streams play in Arcade TV's own player (StreamActivity); off = RomM's web player. */
     /** In-browser games' sound through Arcade TV's own low-delay output (instead of the web view's). */
-    /** Let RomM's page announce in-browser games played on this TV to the other people on the server. Off unless chosen. */
-    boolean shareActivity() { return p.getBoolean("shareActivity", false); }
-    void setShareActivity(boolean on) { p.edit().putBoolean("shareActivity", on).apply(); touch(); }
+    /**
+     * Visibility: hidden = this TV appears offline to the other Arcade TVs (not in "On Arcade TV now"; they leave our
+     * games out, streams included) and RomM's page doesn't announce in-browser games. RomM's own website still lists
+     * streams (RomM does that itself). Visible unless chosen.
+     */
+    boolean hidden() { return p.getBoolean("hidden", false); }
+    void setHidden(boolean on) { p.edit().putBoolean("hidden", on).apply(); touch(); }
+    /** RomM's page may announce in-browser games played on this TV (follows Visibility). */
+    boolean shareActivity() { return !hidden(); }
+
+    /** People the other Arcade TVs said are hidden (lower-case names), kept across restarts. */
+    Set<String> hiddenPeople() { return new java.util.HashSet<>(p.getStringSet("hiddenPeople", new java.util.HashSet<String>())); }
+    void setHiddenPeople(Set<String> names) { p.edit().putStringSet("hiddenPeople", new java.util.HashSet<>(names)).apply(); }
 
     boolean nativeGameSound() { return p.getBoolean("nativeGameSound", true); }
     void setNativeGameSound(boolean on) { p.edit().putBoolean("nativeGameSound", on).apply(); touch(); }
@@ -202,6 +213,11 @@ final class Store {
     /** Friends' voices (1) and cameras (2) from the stream room, played on the TV (bits; default both). */
     int roomMedia() { return p.getInt("roomMedia", 3); }
     void setRoomMedia(int m) { p.edit().putInt("roomMedia", m).apply(); }
+    /** This device's own microphone / camera into games and parties (phones; a TV with a USB mic or webcam). */
+    boolean sendMic() { return p.getBoolean("sendMic", false); }
+    void setSendMic(boolean on) { p.edit().putBoolean("sendMic", on).apply(); }
+    boolean sendCam() { return p.getBoolean("sendCam", false); }
+    void setSendCam(boolean on) { p.edit().putBoolean("sendCam", on).apply(); }
     boolean frameRateAuto() { return p.getBoolean("frameRateAuto", true); }
     void setFrameRateAuto(boolean on) { p.edit().putBoolean("frameRateAuto", on).apply(); }
 
@@ -215,7 +231,7 @@ final class Store {
         p.edit().putBoolean("stats", on).putInt("statsLevel", on ? Math.max(1, level) : 0).apply();
     }
 
-    boolean sounds() { return p.getBoolean("sounds", false); }
+    boolean sounds() { return p.getBoolean("sounds", true); } // every screen since 0.25.0, on by default
     void setSounds(boolean on) { p.edit().putBoolean("sounds", on).apply(); bump(); }
 
     /** Background music while browsing (e.g. an internet radio stream); empty = off. */

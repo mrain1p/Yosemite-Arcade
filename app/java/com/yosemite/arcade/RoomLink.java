@@ -35,11 +35,27 @@ final class RoomLink implements SelkiesSocket.Listener {
         default void mediaPeople(Map<String, RoomMedia.Person> people) { }
         /** Someone's voice or camera frame (socket reader thread; the buffer is reused afterwards). */
         default void mediaFrame(byte[] data, int len) { }
+        /** Someone (new) wants a full camera picture from us (any thread). */
+        default void keyframeWanted() { }
+        /** The room connection is (again) open: say our mic / camera state (any thread). */
+        default void roomOpen() { }
+    }
+
+    /** Our own voice / camera frame ([8 bytes id][type][flag][data]; the server stamps the id). */
+    boolean sendMedia(byte[] frame) {
+        SelkiesSocket s = socket;
+        return s != null && s.sendBinary(frame);
+    }
+
+    /** A room action ({"action": "audio_state", ...}). */
+    void action(JSONObject m) {
+        SelkiesSocket s = socket;
+        if (s != null) s.sendText(m.toString());
     }
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final java.util.LinkedList<String> sent = new java.util.LinkedList<>();
-    private final String origin, directHost, token;
+    private final String origin, station, directHost, token;
     private final Events events;
     private SelkiesSocket socket;
     private boolean stopped, triedDirect;
@@ -67,8 +83,9 @@ final class RoomLink implements SelkiesSocket.Listener {
         return out;
     }
 
-    RoomLink(String streamOrigin, String directHost, String userToken, Events events) {
+    RoomLink(String streamOrigin, String station, String directHost, String userToken, Events events) {
         this.origin = streamOrigin;
+        this.station = station;
         this.directHost = directHost;
         this.token = userToken;
         this.events = events;
@@ -84,7 +101,7 @@ final class RoomLink implements SelkiesSocket.Listener {
         if (tcpHost.equals(directHost)) triedDirect = true;
         socket = new SelkiesSocket(this);
         socket.connect(tcpHost, port, tls ? host : null, host + (u.getPort() > 0 ? ":" + u.getPort() : ""),
-                "/streaming/ws/room?token=" + Uri.encode(token), new String[0], origin);
+                station + "/ws/room?token=" + Uri.encode(token), new String[0], origin);
     }
 
     void stop() {
@@ -106,7 +123,7 @@ final class RoomLink implements SelkiesSocket.Listener {
 
     // ---- socket ------------------------------------------------------------------------------------
 
-    @Override public void onOpen(String protocol) { retries = 0; }
+    @Override public void onOpen(String protocol) { retries = 0; events.roomOpen(); }
 
     @Override public void onBinary(byte[] data, int len) { events.mediaFrame(data, len); } // others' mic / webcam
 
@@ -124,6 +141,7 @@ final class RoomLink implements SelkiesSocket.Listener {
         try { m = new JSONObject(text); } catch (Exception e) { return; }
         String type = m.optString("type");
         if ("state_update".equals(type)) people(m.optJSONArray("viewers"));
+        else if ("keyframe_request".equals(type)) events.keyframeWanted();
         else if ("resolution_update".equals(type) && m.optInt("height") >= 1 && m.optInt("height") <= 2 && m.optInt("width") <= 3) {
             String id = m.optString("public_id");
             if (id.isEmpty()) return;
@@ -259,6 +277,7 @@ final class RoomLink implements SelkiesSocket.Listener {
         }
         for (Map.Entry<String, String> e : now.entrySet()) {
             if (!online.containsKey(e.getKey())) {
+                events.keyframeWanted(); // someone new: they need a full camera picture to start from
                 // a moment later: Arcade TV's phone page sends its name (and talk / play) right after joining
                 final String id = e.getKey();
                 main.postDelayed(() -> {

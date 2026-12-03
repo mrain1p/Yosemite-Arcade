@@ -1,0 +1,217 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- The party's voice and cameras (PartyCall): direct WebRTC calls between the party's Arcade TVs and phones, set up
+     through RomM's netplay room (the hangout). Runs in the app's own web view from an https app address, so the
+     microphone and camera work without any web server. Shows only the camera tiles; everything else is the app's. -->
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; font-family: sans-serif; }
+  #tiles { position: absolute; right: 0; top: 0; display: flex; flex-direction: row-reverse; gap: 14px; padding: 6px; }
+  .t { width: 256px; height: 192px; border-radius: 18px; overflow: hidden; background: #17131F; position: relative;
+       box-shadow: 0 0 0 3px #2A2435; transition: box-shadow .15s; }
+  .t.talk { box-shadow: 0 0 0 5px #3DDC97; }
+  .t video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .t.me video { transform: scaleX(-1); }
+  .t span { position: absolute; left: 12px; bottom: 9px; color: #F5F3F8; font: 600 18px sans-serif;
+            text-shadow: 0 1px 4px #000; max-width: 230px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+</style></head>
+<body><div id="tiles"></div>
+<script>
+'use strict';
+var me = '', ice = [], peers = {}, audioTrack = null, videoTrack = null, wantMic = false, wantCam = false;
+var actx = null;
+function log(s) { try { ArcadeCall.log(String(s)); } catch (e) { } }
+function send(key, m) { try { ArcadeCall.send(key, JSON.stringify(m)); } catch (e) { } }
+function tilesChanged() { try { ArcadeCall.tiles(document.querySelectorAll('.t').length); } catch (e) { } }
+
+// ---- from the app --------------------------------------------------------------------------------------
+window.callConfig = function (c) { me = c.me || ''; ice = c.ice || []; };
+
+// who to be in a call with: [{key, name}] (everyone else in the party with the call on)
+window.callPeers = function (list) {
+  var want = {};
+  list.forEach(function (p) { want[p.key] = p; });
+  Object.keys(peers).forEach(function (k) { if (!want[k]) hang(k); });
+  list.forEach(function (p) { if (!peers[p.key]) connect(p.key, p.name, me < p.key); });
+};
+
+window.callSignal = function (key, name, m) {
+  var o = peers[key];
+  if (!o) { if (m.kind !== 'sdp' || !m.d || m.d.type !== 'offer') return; o = connect(key, name, false); }
+  onSignal(o, m).catch(function (e) { log('signal ' + e); });
+};
+
+window.callMedia = function (mic, cam) {
+  wantMic = !!mic; wantCam = !!cam;
+  media();
+};
+
+window.callEnd = function () { Object.keys(peers).forEach(hang); window.callMedia(false, false); };
+
+// ---- our microphone and camera -------------------------------------------------------------------------
+var busy = false;
+async function media() {
+  if (busy) return; busy = true;
+  try {
+    if (wantMic && !audioTrack) {
+      try {
+        var s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+        audioTrack = s.getAudioTracks()[0];
+      } catch (e) { log('mic ' + e); try { ArcadeCall.state('mic-failed'); } catch (x) { } }
+    }
+    if (!wantMic && audioTrack) { audioTrack.stop(); audioTrack = null; }
+    if (wantCam && !videoTrack) {
+      try {
+        var v = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 20, max: 24 } } });
+        videoTrack = v.getVideoTracks()[0];
+        selfTile(v);
+      } catch (e) { log('camera ' + e); try { ArcadeCall.state('cam-failed'); } catch (x) { } }
+    }
+    if (!wantCam && videoTrack) { videoTrack.stop(); videoTrack = null; drop('me'); }
+    Object.keys(peers).forEach(function (k) { tracks(peers[k]); });
+  } finally {
+    busy = false;
+  }
+}
+
+function tracks(o) {
+  o.pc.getTransceivers().forEach(function (t) {
+    var kind = t.receiver && t.receiver.track ? t.receiver.track.kind : '';
+    var tr = kind === 'audio' ? audioTrack : kind === 'video' ? videoTrack : null;
+    if (t.sender.track !== tr) t.sender.replaceTrack(tr).catch(function () { });
+  });
+}
+
+// ---- calls -----------------------------------------------------------------------------------------------
+function connect(key, name, offerer) {
+  var pc = new RTCPeerConnection({ iceServers: ice });
+  var o = { pc: pc, key: key, name: name, offerer: offerer, stream: null, tile: null, timer: 0, an: null };
+  peers[key] = o;
+  pc.onicecandidate = function (e) { if (e.candidate) send(key, { kind: 'cand', c: e.candidate.toJSON() }); };
+  pc.ontrack = function (e) {
+    var st = e.streams && e.streams[0] ? e.streams[0] : new MediaStream([e.track]);
+    if (e.track.kind === 'audio') {
+      if (!o.audio) { o.audio = new Audio(); o.audio.autoplay = true; }
+      o.audio.srcObject = new MediaStream([e.track]);
+      o.audio.play().catch(function () { });
+      talking(o, e.track);
+    } else {
+      // a camera that is off sends nothing: the tile comes and goes with its pictures
+      e.track.onunmute = function () { show(o, e.track); };
+      e.track.onmute = function () { drop(o.key); };
+      if (!e.track.muted) show(o, e.track);
+    }
+  };
+  pc.onconnectionstatechange = function () {
+    log(name + ' ' + pc.connectionState);
+    if (pc.connectionState === 'connected') { clearTimeout(o.timer); o.timer = 0; }
+    if (pc.connectionState === 'failed' && o.offerer) retry(o);
+  };
+  if (offerer) {
+    pc.addTransceiver('audio', { direction: 'sendrecv' });
+    pc.addTransceiver('video', { direction: 'sendrecv' });
+    tracks(o);
+    offer(o);
+    // nobody answered (their call wasn't on yet, or a signal was lost): try again
+    o.timer = setTimeout(function () { if (peers[key] === o && pc.connectionState !== 'connected') retry(o); }, 10000);
+  }
+  return o;
+}
+
+async function offer(o) {
+  try {
+    await o.pc.setLocalDescription(await o.pc.createOffer());
+    send(o.key, { kind: 'sdp', d: o.pc.localDescription.toJSON() });
+  } catch (e) { log('offer ' + e); }
+}
+
+function retry(o) {
+  if (peers[o.key] !== o) return;
+  hang(o.key);
+  connect(o.key, o.name, true);
+}
+
+async function onSignal(o, m) {
+  var pc = o.pc;
+  if (m.kind === 'sdp') {
+    if (m.d.type === 'offer' && o.offerer) {
+      // both offered at once (shouldn't happen: the lower key offers); the higher key gives way
+      if (me > o.key) { hang(o.key); o = connect(o.key, o.name, false); pc = o.pc; } else return;
+    }
+    await pc.setRemoteDescription(m.d);
+    if (m.d.type === 'offer') {
+      pc.getTransceivers().forEach(function (t) { t.direction = 'sendrecv'; });
+      tracks(o);
+      await pc.setLocalDescription(await pc.createAnswer());
+      send(o.key, { kind: 'sdp', d: pc.localDescription.toJSON() });
+    }
+    (o.pending || []).forEach(function (c) { pc.addIceCandidate(c).catch(function () { }); });
+    o.pending = null;
+  } else if (m.kind === 'cand') {
+    if (!pc.remoteDescription) { (o.pending = o.pending || []).push(m.c); return; }
+    try { await pc.addIceCandidate(m.c); } catch (e) { }
+  }
+}
+
+function hang(key) {
+  var o = peers[key];
+  if (!o) return;
+  delete peers[key];
+  clearTimeout(o.timer);
+  if (o.an) clearInterval(o.an.iv);
+  try { o.pc.close(); } catch (e) { }
+  if (o.audio) { o.audio.srcObject = null; }
+  drop(key);
+}
+
+// ---- tiles -------------------------------------------------------------------------------------------------
+function tile(id, name, mine) {
+  var t = document.getElementById('t-' + id);
+  if (!t) {
+    t = document.createElement('div');
+    t.className = 't' + (mine ? ' me' : '');
+    t.id = 't-' + id;
+    var v = document.createElement('video'); v.muted = true; v.autoplay = true; v.playsInline = true;
+    var n = document.createElement('span'); n.textContent = name;
+    t.appendChild(v); t.appendChild(n);
+    if (mine) document.getElementById('tiles').insertBefore(t, document.getElementById('tiles').firstChild);
+    else document.getElementById('tiles').appendChild(t);
+    tilesChanged();
+  }
+  return t;
+}
+function show(o, track) {
+  var t = tile(o.key, o.name, false);
+  var v = t.querySelector('video');
+  v.srcObject = new MediaStream([track]);
+  v.play().catch(function () { });
+}
+function selfTile(stream) {
+  var t = tile('me', 'You', true);
+  var v = t.querySelector('video');
+  v.srcObject = stream;
+  v.play().catch(function () { });
+}
+function drop(id) {
+  var t = document.getElementById('t-' + id);
+  if (t) { t.remove(); tilesChanged(); }
+}
+
+// a green ring while someone talks
+function talking(o, track) {
+  try {
+    if (!actx) actx = new AudioContext();
+    var src = actx.createMediaStreamSource(new MediaStream([track]));
+    var an = actx.createAnalyser(); an.fftSize = 512;
+    src.connect(an);
+    var buf = new Uint8Array(an.fftSize);
+    if (o.an) clearInterval(o.an.iv);
+    o.an = { iv: setInterval(function () {
+      an.getByteTimeDomainData(buf);
+      var peak = 0;
+      for (var i = 0; i < buf.length; i++) peak = Math.max(peak, Math.abs(buf[i] - 128));
+      var t = document.getElementById('t-' + o.key);
+      if (t) t.classList.toggle('talk', peak > 10);
+    }, 150) };
+  } catch (e) { }
+}
+</script></body></html>

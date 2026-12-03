@@ -70,7 +70,9 @@ final class PlayingWatch {
         if (base != null) Presence.listen(base, () -> { askedAt = 0; ask(); MAIN.removeCallbacks(again); MAIN.postDelayed(again, 7000); });
         // the hangout: messages, invites and parties from the other Arcade TVs on this server
         Hangout.listen(HANG);
+        Party.hook(a); // (also when not in a party: a party that still lists this TV hears that it isn't in it)
         Hangout.hold(a, PlayingWatch.class, base);
+        PartyCall.attach(a); // in a party: its voices and camera tiles follow you to this screen
         MAIN.removeCallbacks(drain);
         MAIN.postDelayed(drain, 1500);
         // the party's game started while Arcade TV was in the background: offer it (the party screen has its own button)
@@ -79,12 +81,14 @@ final class PlayingWatch {
             if (front != a || !Party.missedGame || Party.inGame || g == null) return;
             Party.missedGame = false;
             PartyService.say(a, "");
-            card(a, "PARTY", g.optString("host") + " started " + g.optString("rom_name", "the game"),
-                    "Hold OK to join  ·  Select on a controller", null, 30_000, () -> Party.follow(a));
+            artCard(a, "PARTY", g.optString("host"), g.optInt("rom_id"), base, g.optString("host") + " started",
+                    gameLine(g.optInt("rom_id"), g.optString("rom_name", "the game"), g.optString("platform")),
+                    "Hold OK to join  ·  or hold Select on a controller", null, 30_000, () -> Party.follow(a));
         }, 800);
     }
 
-    private static final Runnable drain = () -> { if (front != null && !cardUp()) Hangout.drain(PlayingWatch::hangout); };
+    // a card that waited for a dialog on this screen first, then the messages that waited for one of our screens
+    private static final Runnable drain = () -> { if (front != null && !cardUp() && !showWaiting()) Hangout.drain(PlayingWatch::hangout); };
 
     /** The screen of ours in front (null: a game, the website, or another app). */
     static Activity front() { return front; }
@@ -98,11 +102,20 @@ final class PlayingWatch {
         Store.Server s = new Store(a).active();
         final String base = s == null ? null : Library.known(s);
         String who = from.isEmpty() ? "Someone" : from;
+        // waits until the dialog is closed (we asked to join and they said yes: that one goes straight in)
+        boolean auto = "invite".equals(type) && m.optBoolean("auto") && askedFor(from, m.optInt("rom_id"));
+        if (!auto && Dlg.topFor(a) != null) return false;
         switch (type) {
-            case "msg":
-                card(a, "MESSAGE", who + ":  " + m.optString("text"), "Hold OK to reply", null, 20_000,
+            case "msg": {
+                TogetherData.Entry e = new TogetherData.Entry();
+                e.kind = "msg";
+                e.from = who;
+                e.text = m.optString("text");
+                TogetherData.record(a, e);
+                card(a, "MESSAGE", who, who, "“" + m.optString("text") + "”", "Hold OK to reply", null, 20_000,
                         () -> Messages.reply(a, base, from));
                 return true;
+            }
             case "invite": {
                 final LibraryActivity.Playing p = new LibraryActivity.Playing();
                 p.host = m.optString("host", from);
@@ -115,26 +128,41 @@ final class PlayingWatch {
                 told.add(p.key());
                 if (m.optBoolean("auto") && askedFor(from, p.romId)) { // we asked, they said yes: straight in
                     asked.remove(from.toLowerCase(java.util.Locale.ROOT));
-                    android.widget.Toast.makeText(a.getApplicationContext(), who + " let you in. Joining…", android.widget.Toast.LENGTH_LONG).show();
+                    Toasts.person(a, who + " let you in. Joining…", who, Look.face(who));
                     join(a, p, base);
                     return true;
                 }
-                card(a, "INVITE", who + " invites you to play " + (p.game.isEmpty() ? "a game" : p.game),
-                        "Hold OK to join  ·  Select on a controller", null, 25_000, () -> join(a, p, base));
+                TogetherData.Entry e = new TogetherData.Entry();
+                e.kind = "invite";
+                e.from = who;
+                e.game = p.game;
+                e.romId = p.romId;
+                e.platform = p.platform;
+                e.container = p.container;
+                e.host = p.host;
+                TogetherData.record(a, e);
+                artCard(a, "INVITE", who, p.romId, base, who + " invites you", gameLine(p.romId, p.game.isEmpty() ? "a game" : p.game, p.platform),
+                        "Hold OK to join  ·  or hold Select on a controller", null, 25_000, () -> join(a, p, base));
                 return true;
             }
             case "answer":
-                if (m.optBoolean("ok")) card(a, "ASK TO JOIN", who + " said yes", "You join as soon as their game is open to others", null, 12_000, null);
+                if (m.optBoolean("ok")) card(a, "ASK TO JOIN", who, who + " said yes", null, "You join as soon as their game is open to others", null, 12_000, null);
                 else {
                     asked.remove(from.toLowerCase(java.util.Locale.ROOT));
-                    card(a, "ASK TO JOIN", who + " " + m.optString("text", "can't let you in right now"), null, null, 12_000, null);
+                    card(a, "ASK TO JOIN", who, who + " " + m.optString("text", "can't let you in right now"), null, null, null, 12_000, null);
                 }
                 return true;
             case "party-invite": {
                 final String pid = m.optString("pid"), partyHost = m.optString("host", from);
                 if (pid.equals(Party.id)) return true; // already in it
-                card(a, "PARTY", who + " invites you to " + (partyHost.equalsIgnoreCase(from) ? "a party" : partyHost + "'s party"),
-                        "Hold OK to join the party  ·  Select on a controller", null, 30_000, () -> {
+                TogetherData.Entry e = new TogetherData.Entry();
+                e.kind = "party";
+                e.from = who;
+                e.pid = pid;
+                e.host = partyHost;
+                TogetherData.record(a, e);
+                card(a, "PARTY", who, who + " invites you", partyHost.equalsIgnoreCase(from) ? "to a party · talk, pick a game, play together" : "to " + partyHost + "’s party",
+                        "Hold OK to join the party  ·  or hold Select on a controller", null, 30_000, () -> {
                     if (Party.in()) Party.leave();
                     Party.join(a, pid, partyHost);
                     a.startActivity(Party.screen(a));
@@ -149,6 +177,18 @@ final class PlayingWatch {
     // ---- ask to join ----------------------------------------------------------------------------
 
     private static final java.util.Map<String, long[]> asked = new java.util.HashMap<>(); // host -> {rom, when}
+
+    /** A party chat line (or "Sam joined the party") while one of our screens other than the party is in front. */
+    static void partyLine(final String from, String text) {
+        final Activity a = front;
+        if (a == null || a.isFinishing() || a instanceof PartyActivity) return; // (away: the party screen's log keeps it)
+        if (cardUp() && cardAction != null && !partyCardUp) return; // an offer (invite, join) is on screen: not over it
+        boolean said = !from.isEmpty();
+        show(a, "PARTY", said ? from : null, null, 0, null, said ? from : text, said ? text : null, said ? "Hold OK to answer the party" : "Hold OK to open the party",
+                null, 10_000, said ? () -> Messages.pickText(a, "Say what to the party?", Party::say) : () -> a.startActivity(Party.screen(a)), true);
+    }
+
+    private static boolean partyCardUp; // the card on screen is a party line (the next line may replace it)
 
     private static boolean askedFor(String host, int romId) {
         long[] w = asked.get(host.toLowerCase(java.util.Locale.ROOT));
@@ -165,9 +205,9 @@ final class PlayingWatch {
         try {
             boolean sent = Hangout.send("ask", new org.json.JSONObject().put("rom_id", p.romId).put("rom_name", p.game), p.host);
             if (sent) asked.put(p.host.toLowerCase(java.util.Locale.ROOT), new long[]{p.romId, System.currentTimeMillis()});
-            android.widget.Toast.makeText(a.getApplicationContext(), sent
+            Toasts.show(a, sent
                     ? "Asked " + p.host + ". You join by yourself as soon as they say yes."
-                    : "Couldn't ask: " + p.host + "'s Arcade TV isn't reachable right now.", android.widget.Toast.LENGTH_LONG).show();
+                    : "Couldn't ask: " + p.host + "'s Arcade TV isn't reachable right now.", sent ? Toasts.INFO : Toasts.WARN, 3500);
             DebugLog.add(a, DebugLog.EVENT, "Asked " + p.host + " to join " + p.romId + (sent ? "" : " (not sent)"));
         } catch (Exception ignored) { }
     }
@@ -184,6 +224,7 @@ final class PlayingWatch {
         MAIN.removeCallbacks(again);
         MAIN.removeCallbacks(drain);
         MAIN.postDelayed(quiet, 5000); // moving to another of our screens keeps the feed; leaving the app closes it
+        PartyCall.detach(a);
         Hangout.release(PlayingWatch.class);
     }
 
@@ -203,20 +244,22 @@ final class PlayingWatch {
             MAIN.post(() -> {
                 if (front != a || a.isFinishing()) return;
                 StringBuilder keys = new StringBuilder();
+                for (LibraryActivity.Playing p : now) keys.append(p.key()).append(';');
+                if (!keys.toString().equals(lastKeys)) {
+                    lastKeys = keys.toString();
+                    if (listener != null) listener.playing(now);
+                }
+                // a dialog is open: the news waits (nothing marked as shown or read) and is asked for again when it closes
+                if (Dlg.topFor(a) != null) { newsWaited = true; return; }
                 Set<String> here = new HashSet<>();
                 LibraryActivity.Playing fresh = null;
                 for (LibraryActivity.Playing p : now) {
-                    keys.append(p.key()).append(';');
                     here.add(p.key());
                     // news: a game you can join first, else someone who just started playing
                     if (!told.contains(p.key()) && (fresh == null || (p.joinable && !fresh.joinable))) fresh = p;
                 }
                 told.retainAll(here); // a game that ended and is started again later is news again
                 told.addAll(here);
-                if (!keys.toString().equals(lastKeys)) {
-                    lastKeys = keys.toString();
-                    if (listener != null) listener.playing(now);
-                }
                 boolean shown = notes != null && incoming(a, notes, base, now);
                 // someone who was already playing when the app started is news only if their game can be joined
                 if (!shown && fresh != null && (fresh.joinable || !first)) playingCard(a, fresh, base, now);
@@ -256,11 +299,28 @@ final class PlayingWatch {
                 p.container = inv.optString("container");
                 p.joinable = true;
                 told.add(p.key()); // this card is the news about that game
-                card(a, "INVITE", from + " invites you to play " + (p.game.isEmpty() ? "a game" : p.game),
-                        "Hold OK to join  ·  Select on a controller", others(now, p), 25_000, () -> join(a, p, base));
+                TogetherData.Entry e = new TogetherData.Entry();
+                e.kind = "invite";
+                e.from = from;
+                e.game = p.game;
+                e.romId = p.romId;
+                e.platform = p.platform;
+                e.container = p.container;
+                e.host = p.host;
+                e.at = System.currentTimeMillis() - Math.max(0, age);
+                TogetherData.record(a, e);
+                artCard(a, "INVITE", from, p.romId, base, from + " invites you", gameLine(p.romId, p.game.isEmpty() ? "a game" : p.game, p.platform),
+                        "Hold OK to join  ·  or hold Select on a controller", others(now, p), 25_000, () -> join(a, p, base));
             } else {
                 String title = RommApi.str(n, "title"), body = RommApi.str(n, "body");
-                card(a, "MESSAGE", (from.isEmpty() ? "" : from + ":  ") + title, body.isEmpty() ? null : body, others(now, null), 15_000, null);
+                TogetherData.Entry e = new TogetherData.Entry();
+                e.kind = "msg";
+                e.from = from;
+                e.text = body.isEmpty() ? title : title.isEmpty() ? body : title + ": " + body;
+                e.at = age > 0 && age < 24 * 3600_000L ? System.currentTimeMillis() - age : 0;
+                TogetherData.record(a, e);
+                card(a, "MESSAGE", from.isEmpty() ? null : from, from.isEmpty() ? title : from, from.isEmpty() ? null : title,
+                        body.isEmpty() ? null : "“" + body + "”", others(now, null), 15_000, null);
             }
             return true;
         }
@@ -269,18 +329,22 @@ final class PlayingWatch {
 
     private static void playingCard(final Activity a, final LibraryActivity.Playing p, final String base, List<LibraryActivity.Playing> now) {
         String who = p.host.isEmpty() ? "Someone" : p.host;
-        String what = who + " is playing " + (p.game.isEmpty() ? "a game" : p.game);
+        String what = who + " is playing", game = p.game.isEmpty() ? "a game" : p.game;
         if (p.joinable && isPartyGame(p)) { // the party's game: the party card says it (and says it once)
             if (cardUp() && cardAction != null) return;
             Party.missedGame = false;
             PartyService.say(a, "");
-            card(a, "PARTY", who + " started " + (p.game.isEmpty() ? "the game" : p.game), "Hold OK to join  ·  Select on a controller",
-                    others(now, p), 30_000, () -> Party.follow(a));
+            artCard(a, "PARTY", who, p.romId, base, who + " started", gameLine(p.romId, p.game.isEmpty() ? "the game" : p.game, p.platform),
+                    "Hold OK to join  ·  or hold Select on a controller", others(now, p), 30_000, () -> Party.follow(a));
             return;
         }
-        if (p.joinable) card(a, "PLAYING NOW", what, "Hold OK to join  ·  Select on a controller", others(now, p), 15_000, () -> join(a, p, base));
-        else if (canAsk(p)) card(a, "PLAYING NOW", what, "Hold OK to ask to join", others(now, p), 12_000, () -> ask(a, p));
-        else card(a, "PLAYING NOW", what, "Hold OK to see the game", others(now, p), 9000, () -> Library.openPage(a, p.romId));
+        String line = gameLine(p.romId, game, p.platform), also = alsoPlaying(now, p);
+        if (p.joinable) artCard(a, "PLAYING NOW", who, p.romId, base, what, line,
+                "Hold OK to join  ·  " + (also != null ? also : "or hold Select on a controller"), null, 15_000, () -> join(a, p, base));
+        else if (canAsk(p)) artCard(a, "PLAYING NOW", who, p.romId, base, what, line,
+                "Hold OK to ask to join" + (also != null ? "  ·  " + also : ""), null, 12_000, () -> ask(a, p));
+        else artCard(a, "PLAYING NOW", who, p.romId, base, what, line,
+                "Hold OK to see the game" + (also != null ? "  ·  " + also : ""), null, 9000, () -> Library.openPage(a, p.romId));
     }
 
     /** "Also playing: Sam (Mario Kart), Jo (Zelda)" for the card's last line, or null. */
@@ -292,6 +356,32 @@ final class PlayingWatch {
             if (out.size() == 3) break;
         }
         return out.isEmpty() ? null : "Also playing:  " + android.text.TextUtils.join(",  ", out);
+    }
+
+    /** "Jo is playing too", "Jo and Alex are playing too", "3 others are playing too" (the card's offer line), or null. */
+    private static String alsoPlaying(List<LibraryActivity.Playing> now, LibraryActivity.Playing not) {
+        List<String> out = new ArrayList<>();
+        for (LibraryActivity.Playing p : now) {
+            if (not != null && p.romId == not.romId && p.host.equalsIgnoreCase(not.host)) continue;
+            String n = p.host.isEmpty() ? "Someone" : p.host;
+            if (!out.contains(n)) out.add(n);
+        }
+        if (out.isEmpty()) return null;
+        if (out.size() == 1) return out.get(0) + " is playing too";
+        if (out.size() == 2) return out.get(0) + " and " + out.get(1) + " are playing too";
+        return out.size() + " others are playing too";
+    }
+
+    /** "Mario Kart: Double Dash · GameCube" (the console when it's known). */
+    private static String gameLine(int romId, String game, String platform) {
+        String console = "";
+        Library.Game g = TogetherData.GAMES.get(romId);
+        if (g != null && !g.platformName.isEmpty()) console = g.platformName;
+        if (console.isEmpty() && platform != null && !platform.isEmpty()) {
+            LibraryActivity.Data d = LibraryActivity.lastData();
+            if (d != null) for (LibraryActivity.Console c : d.consoles) if (platform.equals(c.slug)) console = c.name;
+        }
+        return console.isEmpty() ? game : game + "  \u00b7  " + console;
     }
 
     // ---- the corner card ---------------------------------------------------------------------------------
@@ -310,53 +400,246 @@ final class PlayingWatch {
         cardView = null;
         cardAction = null;
         if (v != null && v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
-        if (front != null) { MAIN.postDelayed(again, 800); MAIN.postDelayed(drain, 900); } // a message that waited behind this card
+        if (front != null) { MAIN.postDelayed(next, 700); MAIN.postDelayed(again, 800); MAIN.postDelayed(drain, 900); } // what waited behind this card
     }
+
+    private static final Runnable next = PlayingWatch::showWaiting;
 
     /** eyebrow: small caps line; title: the news; hint: what holding OK does (or more text); more: other activity. */
     private static void card(Activity a, String eyebrow, String title, String hint, String more, long ms, Runnable action) {
+        card(a, eyebrow, null, title, null, hint, more, ms, action);
+    }
+
+    /** A card that waited for a dialog to close, for the screen it was meant for. */
+    private static final class Waiting {
+        final Activity a;
+        final Runnable show;
+        final boolean line;
+
+        Waiting(Activity a, Runnable show, boolean line) { this.a = a; this.show = show; this.line = line; }
+    }
+
+    private static final List<Waiting> waiting = new ArrayList<>(); // oldest first; a party line only the newest
+    private static boolean newsWaited; // RomM's news came while a dialog was open: ask again when it closes
+
+    /** Shows the oldest card that waited for this screen (when no card and no dialog is up). True: one went up. */
+    private static boolean showWaiting() {
+        Activity f = front;
+        if (f == null || cardUp() || Dlg.topFor(f) != null) return false;
+        for (int i = 0; i < waiting.size(); i++) {
+            Waiting w = waiting.get(i);
+            if (w.a.isFinishing() || w.a.isDestroyed()) { waiting.remove(i--); continue; }
+            if (w.a != f) continue; // (it waits for its own screen)
+            waiting.remove(i);
+            w.show.run();
+            return true;
+        }
+        return false;
+    }
+
+    /** A dialog closed: the card that waited for it, else the messages and news behind it. */
+    static void dialogClosed() {
+        MAIN.post(() -> {
+            if (front == null || Dlg.topFor(front) != null) return; // (it opened another dialog: everything waits for that one)
+            if (showWaiting()) return; // (the rest follows when this card goes)
+            MAIN.removeCallbacks(drain);
+            MAIN.postDelayed(drain, 300);
+            if (newsWaited) { newsWaited = false; MAIN.removeCallbacks(again); MAIN.postDelayed(again, 400); }
+        });
+    }
+
+    private static int accent(String eyebrow) {
+        switch (eyebrow) {
+            case "INVITE": case "PARTY": return Look.LAVENDER;
+            case "MESSAGE": return Look.BLUE;
+            default: return Look.GREEN; // PLAYING NOW, ASK TO JOIN
+        }
+    }
+
+    /**
+     * The corner card (Popups board): the person's initial (who; null: an info disc), the kind of news in its colour,
+     * a short title, the game or message under it (sub), what holding OK does, other activity, and a timer line.
+     */
+    private static void card(Activity a, String eyebrow, String who, String title, String sub,
+                             String hint, String more, long ms, Runnable action) {
+        show(a, eyebrow, who, null, 0, null, title, sub, hint, more, ms, action, false);
+    }
+
+    /** A card with the game's box art (fetched when it isn't known yet) and the person's small avatar on its corner. */
+    private static void artCard(Activity a, String eyebrow, String who, int romId, String base, String title, String sub,
+                                String hint, String more, long ms, Runnable action) {
+        if (romId <= 0 || base == null) { card(a, eyebrow, who, title, sub, hint, more, ms, action); return; }
+        show(a, eyebrow, who, null, romId, base, title, sub, hint, more, ms, action, false);
+    }
+
+    /** The board's look for a game (PLAYING NOW, INVITE): its box art with the person's small avatar on the corner. */
+    static void cardWithArt(Activity a, String eyebrow, String who, android.graphics.drawable.Drawable art, String title, String sub,
+                            String hint, String more, long ms, Runnable action) {
+        show(a, eyebrow, who, art, 0, null, title, sub, hint, more, ms, action, false);
+    }
+
+    /** line: a party chat line (the next line may replace it; it never pushes an offer away). */
+    private static void show(final Activity a, final String eyebrow, final String who, final android.graphics.drawable.Drawable art,
+                             final int artRom, final String artBase, final String title, final String sub, final String hint, final String more, final long ms,
+                             final Runnable action, final boolean line) {
+        if (Dlg.topFor(a) != null) { // not over a dialog: it shows when the dialog closes
+            if (line) for (int i = waiting.size() - 1; i >= 0; i--) if (waiting.get(i).line && waiting.get(i).a == a) waiting.remove(i);
+            if (waiting.size() >= 6) waiting.remove(0);
+            waiting.add(new Waiting(a, () -> show(a, eyebrow, who, art, artRom, artBase, title, sub, hint, more, ms, action, line), line));
+            return;
+        }
         if (cardView != null) { View old = cardView; cardView = null; if (old.getParent() instanceof ViewGroup) ((ViewGroup) old.getParent()).removeView(old); }
         MAIN.removeCallbacks(hide);
-        FrameLayout root = a.findViewById(android.R.id.content);
-        if (root == null) return;
-        float k = a.getResources().getDisplayMetrics().widthPixels / 1920f;
-        LinearLayout c = new LinearLayout(a);
-        c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(Math.round(28 * k), Math.round(22 * k), Math.round(28 * k), Math.round(22 * k));
+        if (!(a.getWindow().getDecorView() instanceof FrameLayout)) return;
+        UiSounds.popup(a, true);
+        FrameLayout root = (FrameLayout) a.getWindow().getDecorView();
+        final float k = a.getResources().getDisplayMetrics().widthPixels / 1920f;
+        int ac = accent(eyebrow);
+        FrameLayout c = new FrameLayout(a);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xF21F1035);
+        bg.setColor(Look.CARD_96);
         bg.setCornerRadius(22 * k);
-        bg.setStroke(Math.max(1, Math.round(2 * k)), action != null ? LibraryUi.ACCENT : LibraryUi.KEY);
+        bg.setStroke(Math.max(1, Math.round(k)), Look.KEY);
         c.setBackground(bg);
-        c.setElevation(24 * k);
-        TextView e = line(a, eyebrow, 15 * k, LibraryUi.EYEBROW, true);
-        e.setLetterSpacing(0.16f);
-        c.addView(e);
-        TextView t = line(a, title, 26 * k, LibraryUi.TEXT, true);
+        c.setClipToOutline(true);
+        c.setElevation(18 * k);
+        LinearLayout row = new LinearLayout(a);
+        row.setPadding(Math.round(18 * k), Math.round(16 * k), Math.round(18 * k), Math.round(20 * k));
+        // left: the game's art with the person on its corner, the person (avatar), or an info disc
+        View left;
+        int leftW = 70, leftH = 70;
+        if (art != null || artRom > 0) {
+            FrameLayout f = new FrameLayout(a);
+            f.setClipChildren(false);
+            android.widget.ImageView iv = new android.widget.ImageView(a);
+            if (art != null) iv.setImageDrawable(art);
+            else TogetherData.cover(a, iv, artBase, artRom, Math.round(70 * k), Math.round(98 * k));
+            iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+            iv.setBackground(Look.round(a, Look.RAISED, 10));
+            iv.setClipToOutline(true);
+            f.addView(iv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            if (who != null && !who.isEmpty()) {
+                int ring = Math.round(4 * k);
+                TextView av = line(a, who.substring(0, 1).toUpperCase(java.util.Locale.ROOT), 18 * k, Look.WHITE, true);
+                av.setGravity(Gravity.CENTER);
+                android.graphics.drawable.LayerDrawable ld = new android.graphics.drawable.LayerDrawable(
+                        new android.graphics.drawable.Drawable[]{Look.oval(Look.CARD), Look.oval(Look.face(who))});
+                ld.setLayerInset(1, ring, ring, ring, ring);
+                av.setBackground(ld);
+                // a 40 px avatar 12 past the art's right edge and 10 below it, in a 4 px card-coloured ring
+                FrameLayout.LayoutParams vl = new FrameLayout.LayoutParams(Math.round(40 * k) + 2 * ring, Math.round(40 * k) + 2 * ring, Gravity.BOTTOM | Gravity.END);
+                vl.rightMargin = -Math.round(12 * k) - ring;
+                vl.bottomMargin = -Math.round(10 * k) - ring;
+                f.addView(av, vl);
+            }
+            left = f;
+            leftH = 98;
+            row.setClipChildren(false);
+        } else if (who != null && !who.isEmpty()) {
+            TextView av = line(a, who.substring(0, 1).toUpperCase(java.util.Locale.ROOT), 30 * k, Look.WHITE, true);
+            av.setGravity(Gravity.CENTER);
+            av.setBackground(Look.oval(Look.face(who)));
+            left = av;
+        } else {
+            android.widget.ImageView iv = new android.widget.ImageView(a);
+            iv.setImageDrawable(Icons.draw(Icons.I.INFO, Look.LAVENDER));
+            int p = Math.round(19 * k);
+            iv.setPadding(p, p, p, p);
+            iv.setBackground(Look.oval(Look.KEY));
+            left = iv;
+        }
+        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(Math.round(leftW * k), Math.round(leftH * k));
+        al.topMargin = Math.round(4 * k);
+        row.addView(left, al);
+        LinearLayout col = new LinearLayout(a);
+        col.setOrientation(LinearLayout.VERTICAL);
+        // kind: a dot and the words in the card's colour
+        TextView e = line(a, eyebrow, 14 * k, ac, true);
+        Look.caps(e, 0.12f);
+        GradientDrawable dot = Look.oval(ac);
+        dot.setBounds(0, 0, Math.round(8 * k), Math.round(8 * k));
+        e.setCompoundDrawables(dot, null, null, null);
+        e.setCompoundDrawablePadding(Math.round(8 * k));
+        e.setGravity(Gravity.CENTER_VERTICAL);
+        e.setSingleLine(true);
+        col.addView(e);
+        TextView t = line(a, title, 24 * k, Look.TEXT, true);
         t.setMaxLines(2);
+        Look.lineHeight(t, 1.2f);
         t.setPadding(0, Math.round(6 * k), 0, 0);
-        c.addView(t);
+        col.addView(t);
+        if (sub != null && !sub.isEmpty()) {
+            TextView g = line(a, sub, 17 * k, Look.MUTED, false);
+            boolean words = who != null && who.equals(title); // a message or a chat line: its words, not a game name
+            if (words) g.setMaxLines(3); else g.setSingleLine(true);
+            g.setPadding(0, Math.round(3 * k), 0, 0);
+            col.addView(g);
+        }
         if (hint != null) {
-            TextView h = line(a, hint, 19 * k, action != null ? LibraryUi.GREEN : LibraryUi.SOFT, action != null);
-            h.setMaxLines(3);
-            h.setPadding(0, Math.round(8 * k), 0, 0);
-            c.addView(h);
+            if (hint.startsWith("Hold OK to ")) {
+                String rest = hint.substring("Hold OK to ".length()), or = null;
+                // joining people is green on every card (the board's .act); other actions (reply, open) the card's colour
+                int actColor = rest.startsWith("join") ? Look.GREEN : ac;
+                int dotAt = rest.indexOf("  \u00b7  ");
+                if (dotAt >= 0) { or = rest.substring(dotAt + 5).trim(); rest = rest.substring(0, dotAt); }
+                if (!rest.isEmpty()) rest = Character.toUpperCase(rest.charAt(0)) + rest.substring(1);
+                LinearLayout act = new LinearLayout(a);
+                act.setGravity(Gravity.CENTER_VERTICAL);
+                act.setPadding(0, Math.round(10 * k), 0, 0);
+                TextView key = line(a, "Hold OK", 17 * k, actColor, true);
+                key.setGravity(Gravity.CENTER);
+                key.setPadding(Math.round(13 * k), 0, Math.round(13 * k), 0);
+                key.setBackground(Look.round(a, actColor == Look.GREEN ? Look.GREEN_BG : Look.tint(actColor), 12));
+                LinearLayout.LayoutParams kl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Math.round(30 * k));
+                kl.rightMargin = Math.round(10 * k);
+                act.addView(key, kl);
+                TextView what = line(a, rest, 17 * k, actColor, true);
+                what.setSingleLine(true);
+                act.addView(what);
+                if (or != null && !or.isEmpty()) {
+                    TextView o = line(a, "\u00b7 " + or, 17 * k, Look.DIM, false);
+                    o.setSingleLine(true);
+                    o.setPadding(Math.round(8 * k), 0, 0, 0);
+                    act.addView(o, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+                }
+                col.addView(act);
+            } else {
+                boolean body = "MESSAGE".equals(eyebrow); // a notification's text
+                TextView h = line(a, hint, 17 * k, body ? Look.MUTED : ac, !body);
+                h.setMaxLines(3);
+                h.setPadding(0, Math.round(10 * k), 0, 0);
+                col.addView(h);
+            }
         }
         if (more != null) {
-            TextView m = line(a, more, 16 * k, LibraryUi.MUTED, false);
+            TextView m = line(a, more, 17 * k, Look.DIM, false);
             m.setMaxLines(2);
-            m.setPadding(0, Math.round(10 * k), 0, 0);
-            c.addView(m);
+            m.setPadding(0, Math.round(6 * k), 0, 0);
+            col.addView(m);
         }
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Math.round(620 * k), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
-        lp.setMargins(0, 0, Math.round(64 * k), Math.round(56 * k));
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        cl.leftMargin = Math.round(18 * k);
+        row.addView(col, cl);
+        c.addView(row, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        // the timer: a line along the bottom that runs out with the card
+        FrameLayout timer = new FrameLayout(a);
+        timer.setBackgroundColor(Look.TIMER_TRACK);
+        View fill = new View(a);
+        fill.setBackgroundColor(ac);
+        fill.setPivotX(0);
+        timer.addView(fill, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        c.addView(timer, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.round(4 * k), Gravity.BOTTOM));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Math.round(600 * k), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
+        lp.setMargins(0, 0, Math.round(48 * k), Math.round(120 * k));
         c.setFocusable(false);
         c.setAlpha(0f);
         c.setTranslationY(30 * k);
         root.addView(c, lp);
         c.animate().alpha(1f).translationY(0).setDuration(220).start();
+        fill.animate().scaleX(0f).setDuration(ms).setInterpolator(new android.view.animation.LinearInterpolator()).start();
         cardView = c;
         cardAction = action;
+        partyCardUp = line;
         MAIN.postDelayed(hide, ms);
     }
 
@@ -365,6 +648,7 @@ final class PlayingWatch {
         t.setText(s);
         t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px);
         t.setTextColor(color);
+        t.setIncludeFontPadding(false);
         if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         return t;

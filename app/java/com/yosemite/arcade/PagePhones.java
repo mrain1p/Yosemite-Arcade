@@ -30,8 +30,8 @@ final class PagePhones {
     private final PadBridge pads;
     private final Host host;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private PhoneHub hub;
-    private String url;
+    /** This game's side of the app-wide phone page (Phones), while attached. */
+    private PhoneHub.Host hubHost;
     private volatile String game = "", slug = "", console = "";
 
     PagePhones(Activity activity, PadBridge pads, Host host) {
@@ -40,9 +40,12 @@ final class PagePhones {
         this.host = host;
     }
 
-    /** Starts the phone page for the game on screen (once); the address for its QR, or null without a network. */
+    /**
+     * Seats the app's phones in the game on screen (once; phones already waiting get their seats now) and returns
+     * the phone page's address for its QR, or null without a network.
+     */
     String start() {
-        if (hub != null) return url;
+        if (hubHost != null) return Phones.url();
         final String page = host.gameUrl();
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("/rom/(\\d+)").matcher(page);
         final int rom = m.find() ? Integer.parseInt(m.group(1)) : 0;
@@ -55,17 +58,18 @@ final class PagePhones {
             slug = RommApi.str(o, "platform_slug");
             console = RommApi.str(o, "platform_display_name");
         }, "arcade-phone-info").start();
-        hub = new PhoneHub(activity, new PhoneHub.Host() {
+        hubHost = new PhoneHub.Host() {
             @Override public String gameName() { return game; }
             @Override public String consoleSlug() { return slug; }
             @Override public String consoleName() { return console; }
             @Override public String invite(String permission) { return null; } // the game runs on this TV: nothing to join from afar
-            @Override public int claimSlot(String name) {
+            @Override public int claimSlot(String name) { return claimSlot(name, -1); }
+            @Override public int claimSlot(String name, int prefer) {
                 final int[] got = {-1};
                 final boolean[] gaveUp = {false};
                 final CountDownLatch done = new CountDownLatch(1);
                 main.post(() -> {
-                    if (!gaveUp[0] && !host.gameUrl().isEmpty()) got[0] = pads.addPhone(name);
+                    if (!gaveUp[0] && !host.gameUrl().isEmpty()) got[0] = pads.addPhone(name, prefer);
                     if (got[0] >= 0) {
                         host.notice(name + " joined with a phone as player " + (got[0] + 1));
                         DebugLog.add(activity, DebugLog.EVENT, "Phone player " + (got[0] + 1) + ": " + name + " (in-browser game)");
@@ -85,23 +89,37 @@ final class PagePhones {
             @Override public void key(String name, boolean down) { }   // keypad / keyboard keys: streams only for now
             @Override public void mouse(int dx, int dy) { }
             @Override public void mouseButtons(int mask) { }
-        });
-        url = hub.start();
-        if (url == null) hub = null;
-        return url;
+        };
+        Phones.attach(activity, hubHost);
+        return Phones.url();
+    }
+
+    /** "Game Boy pad": the touch pad the phones get (WHO'S HERE), or null before the game is known. */
+    String padName() {
+        String c = console;
+        return c == null || c.isEmpty() ? null : c + " pad";
     }
 
     /** Player number (0-based) -> phone name, for the players line. */
     Map<Integer, String> players() {
-        return hub == null ? Collections.<Integer, String>emptyMap() : hub.players();
+        return hubHost == null ? Collections.<Integer, String>emptyMap() : Phones.players();
     }
 
-    /** The game ended (or the screen closed): phones are let go and their players freed. */
+    /**
+     * Removes the phone players: every phone is let go and the page gets a new secret, so a phone can only come back
+     * by scanning the new code. The new address, or null without a network.
+     */
+    String restart() {
+        stop();
+        Phones.stop();
+        return start();
+    }
+
+    /** The game ended (or the screen closed): the phones' players are freed; the phones wait for the next game. */
     void stop() {
-        if (hub == null) return;
-        hub.stop();
-        hub = null;
-        url = null;
+        if (hubHost == null) return;
+        Phones.detach(hubHost);
+        hubHost = null;
         for (int s = 0; s < PadBridge.SLOTS; s++) pads.removePhone(s);
     }
 }

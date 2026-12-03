@@ -1,14 +1,6 @@
 package com.yosemite.arcade;
 
-import android.graphics.Color;
 import android.net.Uri;
-import android.view.Gravity;
-import android.view.View;
-import android.view.ViewGroup;
-import android.widget.FrameLayout;
-import android.widget.ImageView;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import org.json.JSONObject;
 
@@ -17,7 +9,7 @@ import java.nio.charset.StandardCharsets;
 /**
  * Everyone else in a stream besides this TV's own controllers: phones on the TV's Wi-Fi as controllers
  * (PhoneHub), the stream server's room (RoomLink: who's here, chat, seating guests; RoomMedia: friends' voices
- * and cameras on the TV), the phone page on the server's https address, and the Players & invites views.
+ * and cameras on the TV), the phone page on the server's https address, and the game menu's Players & invites panels.
  * Moved out of StreamActivity, which keeps the stream itself (session, connection, picture, sound, menu);
  * `a` is that screen.
  */
@@ -73,23 +65,34 @@ final class StreamParty {
         while (chatLines.size() > 4) chatLines.removeFirst();
     }
 
-    /** Phones on the TV's Wi-Fi: controllers as players 2-4, chat; started once the game runs. */
+    /** This game's side of the app-wide phone page (Phones): attached while the game runs. */
+    PhoneHub.Host phoneHost;
+
+    /**
+     * Phones on the TV's Wi-Fi: controllers as players 2-4, chat; once the game runs. The phone page is the app's
+     * (Phones): phones already waiting on it get their seats now, without scanning again.
+     */
     void startPhoneHub() {
         if (hub != null) return; // phones play on a friend's game too (however we joined it), on our seat there
-        hub = new PhoneHub(a, new PhoneHub.Host() {
+        phoneHost = new PhoneHub.Host() {
             @Override public String gameName() { return a.gameName; }
             @Override public String consoleSlug() { return a.romJson == null ? "" : a.romJson.optString("platform_slug"); }
             @Override public String consoleName() { return a.platformName; }
             @Override public String invite(String permission) { return inviteLink(permission); }
-            @Override public int claimSlot(String name) {
+            @Override public int claimSlot(String name) { return claimSlot(name, -1); }
+            @Override public int claimSlot(String name, int prefer) {
                 final int[] got = {-1};
                 final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
                 a.main.post(() -> {
                     // player 1 too when no controller holds it (the TV remote steps aside)
                     // (as a guest in someone's game we hold one seat: a phone can take it when no controller has)
+                    // the phone's number from before first (it waited between games with it)
                     int seats = a.input == null ? 0 : a.input.seats();
-                    for (int s = 0; s < seats && got[0] < 0; s++) {
-                        if (!a.pads.present(s) && a.input != null && !a.input.isExternal(s) && !guestHeld.contains(s + 1)) got[0] = s;
+                    for (int pass = 0; pass < 2 && got[0] < 0; pass++) {
+                        for (int s = 0; s < seats && got[0] < 0; s++) {
+                            if (pass == 0 && s != prefer) continue;
+                            if (!a.pads.present(s) && a.input != null && !a.input.isExternal(s) && !guestHeld.contains(s + 1)) got[0] = s;
+                        }
                     }
                     if (got[0] >= 0) {
                         a.input.externalConnect(got[0], name);
@@ -131,9 +134,9 @@ final class StreamParty {
                     if (room != null) room.chat(from + ": " + text);
                 });
             }
-        });
-        hubUrl = hub.start();
-        if (hubUrl == null) hub = null;
+        };
+        hub = Phones.attach(a, phoneHost);
+        hubUrl = Phones.url();
         Library.WORK.execute(this::findPhonePage); // not on the stream's own thread: the console claim's heartbeat runs there
     }
 
@@ -172,133 +175,250 @@ final class StreamParty {
         try { String v = Uri.parse(link).getQueryParameter("invite"); return v == null || v.isEmpty() ? null : v; } catch (Exception e) { return null; }
     }
 
+    private static final String[] SEAT_WORDS = {"no", "one", "two", "three", "four"};
+
+    /** Someone in this game, for the menu's faces and WHO'S HERE. */
+    static final class Person {
+        String name, value;
+        int color;
+        boolean you;   // this TV (the first controller here, or the remote)
+        int seat;      // 1-based player number, 0 = none (watching / talking)
+    }
+
+    /** Everyone in this game: this TV's controllers (or its remote), phones on its Wi-Fi, people in the stream room. */
+    java.util.List<Person> whoIsHere() {
+        java.util.List<Person> out = new java.util.ArrayList<>();
+        boolean host = !a.joined && !a.inviteMode;
+        // in a friend's game the player number is the seat the host gave us
+        java.util.Set<Integer> mine = a.input == null ? new java.util.HashSet<>() : a.input.heldSlots();
+        int guestSeat = 0;
+        for (int s : mine) if (guestSeat == 0 || s < guestSeat) guestSeat = s;
+        for (int s = 0; s < PadBridge.SLOTS; s++) {
+            if (!a.pads.present(s)) continue;
+            out.add(person("This TV", host ? s + 1 : out.isEmpty() ? guestSeat : 0, a.pads.name(s)));
+        }
+        if (!a.pads.present(0) && (a.input == null || !a.input.isExternal(0))) {
+            boolean watching = guestHeld.contains(1);
+            out.add(0, person("This TV", host && !watching ? 1 : !host && out.isEmpty() ? guestSeat : 0,
+                    watching ? "TV remote · watching" : "TV remote"));
+        }
+        if (!out.isEmpty()) { out.get(0).you = true; out.get(0).name = "You"; }
+        java.util.Map<Integer, String> phones = hub == null ? new java.util.TreeMap<>() : hub.players();
+        for (java.util.Map.Entry<Integer, String> e : phones.entrySet()) out.add(person(e.getValue(), host ? e.getKey() + 1 : 0, "phone"));
+        java.util.Set<Integer> extra = a.input == null ? new java.util.HashSet<>() : a.input.extraSlots();
+        if (room != null) for (String r : room.people()) {
+            int dot = r.lastIndexOf(" · ");
+            String name = dot < 0 ? r : r.substring(0, dot), role = dot < 0 ? "" : r.substring(dot + 3);
+            int seat = 0;
+            if (role.startsWith("player ")) { try { seat = Integer.parseInt(role.substring(7).trim()); } catch (Exception ignored) { } }
+            if (seat > 0 && extra.contains(seat)) continue; // our own extra seats: already listed as this TV's controllers
+            // a guest TV is in the room's list itself (the room leaves out only the host): that's "You" above
+            if (!host && seat > 0 && mine.contains(seat)) continue;
+            out.add(person(name, seat, seat > 0 ? null : role));
+        }
+        if (!host) { // a guest's room list has no host: put them first, as drawn ("Sam · you · Alex")
+            String h = a.getIntent().getStringExtra(StreamActivity.EXTRA_JOIN_HOST);
+            if (h == null || h.isEmpty()) h = a.inviteHost;
+            if (h != null && !h.isEmpty()) out.add(0, person(h, 0, "host"));
+        }
+        return out;
+    }
+
+    /** value: "player 2 · phone", "player 1 · TV remote", "watching". */
+    private static Person person(String name, int seat, String what) {
+        Person p = new Person();
+        p.name = name;
+        p.seat = seat;
+        p.color = seat >= 1 && seat <= Look.SEATS.length ? Look.SEATS[seat - 1] : Look.face(name);
+        p.value = seat > 0 ? "player " + seat + (what == null || what.isEmpty() ? "" : " · " + what) : what;
+        return p;
+    }
+
     /**
-     * Players & invites (board "TV · Players & invites"): one QR for phones here (the TV's own page: play as
-     * a controller, watch & talk, share links), who's here, recent chat; links for friends elsewhere; remove a
-     * phone player.
+     * Players & invites (board MenuPlayers): one QR for phones here (the TV's own page: play as a controller, watch
+     * and talk, share links), who's here with their seats, the last chat line, invites (people on your server,
+     * friends elsewhere), removing a phone player, and this device's own mic and camera when it has them.
      */
     void showInvites() {
-        if (a.panel == null) return;
-        if (!phoneProbed) { Library.WORK.execute(() -> { findPhonePage(); a.main.post(this::showInvites); }); return; }
-        final String link = phonePage != null ? phonePage + "&tv=1" : hubUrl;
-        if (link == null) { showInviteLinks(); return; }
-        float k = StreamScreens.scale(a);
-        LinearLayout row = new LinearLayout(a);
-        LinearLayout left = new LinearLayout(a);
-        left.setOrientation(LinearLayout.VERTICAL);
-        left.setGravity(Gravity.CENTER_HORIZONTAL);
-        ImageView qr = new ImageView(a);
-        qr.setImageBitmap(Ui.qr(link, 600));
-        qr.setBackgroundColor(Color.WHITE);
-        int pad = Math.round(16 * k);
-        qr.setPadding(pad, pad, pad, pad);
-        left.addView(qr, new LinearLayout.LayoutParams(Math.round(340 * k), Math.round(340 * k)));
-        TextView t1 = StreamScreens.text(a, k, "Scan to join on a phone", 26, StreamScreens.TEXT, true);
-        LinearLayout.LayoutParams l1 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        l1.topMargin = Math.round(18 * k);
-        left.addView(t1, l1);
-        TextView t2 = StreamScreens.text(a, k, "On this Wi-Fi: play as a controller,\nwatch & talk, or share a link", 18, StreamScreens.MUTED, false);
-        t2.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams l2 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        l2.topMargin = Math.round(8 * k);
-        left.addView(t2, l2);
-        row.addView(left, new LinearLayout.LayoutParams(Math.round(440 * k), ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        LinearLayout right = new LinearLayout(a);
-        right.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        rl.leftMargin = Math.round(48 * k);
-        row.addView(right, rl);
-        right.addView(StreamScreens.text(a, k, "WHO'S HERE", 15, StreamScreens.DIM, true));
-        java.util.List<String> who = new java.util.ArrayList<>();
-        // in a friend's game the player number is the seat the host gave us (the room's list below says which)
-        for (int s = 0; s < PadBridge.SLOTS; s++) if (a.pads.present(s)) who.add((a.joined ? "" : "P" + (s + 1) + "  ") + a.pads.name(s) + " · this TV");
-        if (!a.pads.present(0) && (a.input == null || !a.input.isExternal(0)))
-            who.add(0, guestHeld.contains(1) ? "TV remote · this TV · watching (connect a controller to play)" : a.joined ? "TV remote · this TV" : "P1  TV remote · this TV");
-        java.util.Map<Integer, String> phones = hub == null ? new java.util.TreeMap<>() : hub.players();
-        for (java.util.Map.Entry<Integer, String> e : phones.entrySet()) who.add((a.joined ? "" : "P" + (e.getKey() + 1) + "  ") + e.getValue() + " · phone");
-        if (room != null) for (String p : room.people()) who.add(p);
-        for (String w : who) {
-            TextView v = StreamScreens.text(a, k, w, 21, StreamScreens.TEXT, false);
-            LinearLayout.LayoutParams vl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            vl.topMargin = Math.round(10 * k);
-            right.addView(v, vl);
+        final PlayMenu m = a.panel;
+        if (m == null) return;
+        if (!phoneProbed) {
+            // the phone-page check takes a moment: open the panel only if the menu still shows what asked for it
+            final PlayMenu.Panel asked = m.top();
+            Library.WORK.execute(() -> { findPhonePage(); a.main.post(() -> { if (a.panel == m && m.top() == asked) showInvites(); }); });
+            return;
         }
-        if (!chatLines.isEmpty()) {
-            TextView ch = StreamScreens.text(a, k, "CHAT", 15, StreamScreens.DIM, true);
-            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            cl.topMargin = Math.round(22 * k);
-            right.addView(ch, cl);
-            for (String c : chatLines) {
-                TextView v = StreamScreens.text(a, k, c, 18, StreamScreens.SOFT, false);
-                LinearLayout.LayoutParams vl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                vl.topMargin = Math.round(6 * k);
-                right.addView(v, vl);
+        int seatCount = a.input == null ? 0 : Math.min(4, a.input.seats());
+        boolean hosting = !a.joined && !a.inviteMode;
+        // (the board says "Seats follow the console: GameCube has four"; the app doesn't know a console's seat count,
+        // only how many seats the stream gives: so say that)
+        PlayMenu.Panel p = m.panel("Players & invites", hosting && seatCount > 1
+                ? "Up to " + SEAT_WORDS[seatCount] + " players: controllers on this TV, phones and friends."
+                : "The game keeps running while you're here.");
+        final String link = phonePage != null ? phonePage + "&tv=1" : hubUrl;
+        if (link != null) {
+            p.add(m.qrBlock(Ui.qr(link, 480), "On this TV", "Scan to join on a phone", "Touch pad, watch, or just talk.",
+                    () -> PlayMenu.bigQr(a, "Scan to join on a phone", link)));
+        }
+        p.head("Who's here");
+        java.util.List<Person> here = whoIsHere();
+        java.util.Set<Integer> taken = new java.util.HashSet<>();
+        for (Person x : here) {
+            p.person(x.name, x.color, x.value);
+            if (x.seat > 0) taken.add(x.seat);
+        }
+        PlayMenu.Row firstSeat = null;
+        if (hosting && a.input != null) {
+            for (int s = 1; s <= seatCount; s++) if (!taken.contains(s) && !guestHeld.contains(s)) {
+                final int seat = s;
+                PlayMenu.Row r = p.row(Icons.I.PLUS, "Add player " + s, "controller, phone or friend", true,
+                        LibraryUi.ROW_PLAIN, () -> addPlayer(seat));
+                if (firstSeat == null) firstSeat = r;
             }
         }
-        LinearLayout buttons = new LinearLayout(a);
-        TextView links = StreamScreens.pill(a, k, "Links for friends elsewhere", false, this::showInviteLinks);
-        buttons.addView(links, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Math.round(64 * k)));
+        if (!chatLines.isEmpty()) {
+            p.head("Chat");
+            String last = chatLines.getLast();
+            int cut = last.indexOf(": ");
+            android.text.SpannableStringBuilder line = new android.text.SpannableStringBuilder();
+            if (cut > 0) { // "Sam one more lap? · 2 earlier": the name in lavender, the count dimmer
+                line.append(last.substring(0, cut), new android.text.style.ForegroundColorSpan(PlayMenu.SUB), 0);
+                line.append(" ").append(last.substring(cut + 2).trim());
+            } else line.append(last);
+            if (chatLines.size() > 1) line.append("  · " + (chatLines.size() - 1) + " earlier",
+                    new android.text.style.ForegroundColorSpan(Look.DIM), 0);
+            p.line(line);
+            // the earlier lines stay readable on a row of their own
+            if (chatLines.size() > 1) p.row(Icons.I.CHAT, "Earlier messages", String.valueOf(chatLines.size() - 1), true,
+                    LibraryUi.ROW_PLAIN, this::showChat);
+        }
+        p.head("Invite");
+        if (!a.joined && !a.inviteMode && Messages.canWrite(a.apiOrigin)) {
+            p.row(Icons.I.PLUS, "People on your server", a.openToOthers ? "send an invite" : "opens your game", true,
+                    LibraryUi.ROW_PLAIN, a::invitePeople);
+        }
+        PlayMenu.Row links = p.row(Icons.I.WEB, "Friends elsewhere", "links", true, LibraryUi.ROW_PLAIN, this::showInviteLinks);
+        java.util.Map<Integer, String> phones = hub == null ? new java.util.TreeMap<>() : hub.players();
         if (!phones.isEmpty()) {
-            TextView remove = StreamScreens.pill(a, k, "Remove a phone player", false, this::removePhonePlayer);
-            LinearLayout.LayoutParams rml = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Math.round(64 * k));
-            rml.leftMargin = Math.round(14 * k);
-            buttons.addView(remove, rml);
+            p.row(Icons.I.PHONE, "Remove a phone player", "new code", false, LibraryUi.ROW_DANGER, this::removePhonePlayer);
         }
-        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        bl.topMargin = Math.round(26 * k);
-        right.addView(buttons, bl);
-        a.panel.showSub("Players & invites", row);
-        links.requestFocus();
+        // on the first empty seat when there is one (adding a player is why most people come here), else as drawn
+        p.first = firstSeat != null ? firstSeat.view : links.view;
+        boolean mic = LocalMedia.hasMic(a), cam = LocalMedia.hasCamera(a);
+        if (mic || cam) {
+            p.head("You");
+            if (mic) {
+                final PlayMenu.Row[] r = new PlayMenu.Row[1];
+                r[0] = p.switchRow(Icons.I.MIC, "Your mic", "On", "Off", a.mineOn(false), () -> a.toggleMine(false, r[0]));
+            }
+            if (cam) {
+                final PlayMenu.Row[] r = new PlayMenu.Row[1];
+                r[0] = p.switchRow(Icons.I.CAMERA, "Your camera", "On", "Off", a.mineOn(true), () -> a.toggleMine(true, r[0]));
+            }
+        }
+        if (m.top() != null && "Players & invites".equals(m.top().title)) m.replaceTop(p); else m.push(p);
     }
 
-    /** Removes a phone player: their controller goes, and the phone page is closed (the QR changes too). */
+    /** An empty seat: how someone takes it. A controller or a phone here, someone on your server, a friend elsewhere. */
+    void addPlayer(int seat) {
+        final PlayMenu m = a.panel;
+        if (m == null) return;
+        final String link = phonePage != null ? phonePage + "&tv=1" : hubUrl;
+        PlayMenu.Panel p = m.panel("Add player " + seat, "Pick how they play. The game keeps running.");
+        p.hints("OK", "Choose", "Back", "Players & invites");
+        p.head("In this room");
+        p.row(Icons.I.PAD, "A controller", "press a button on it", true, LibraryUi.ROW_PLAIN, this::waitForController);
+        if (link != null) {
+            p.row(Icons.I.PHONE, "A phone", "scan a code", true, LibraryUi.ROW_PLAIN,
+                    () -> PlayMenu.bigQr(a, "Scan with the phone's camera: it becomes a controller", link));
+        }
+        p.head("Not here");
+        if (!a.joined && !a.inviteMode && Messages.canWrite(a.apiOrigin)) {
+            p.row(Icons.I.PEOPLE, "Someone on your server", a.openToOthers ? "send an invite" : "opens your game", true,
+                    LibraryUi.ROW_PLAIN, a::invitePeople);
+        }
+        p.row(Icons.I.WEB, "A friend elsewhere", "invite link", true, LibraryUi.ROW_PLAIN, this::showInviteLinks);
+        m.push(p);
+    }
+
+    /** "A controller": just press a button on it; the menu closes once it has its seat (StreamActivity.onPlayerJoined). */
+    void waitForController() {
+        final PlayMenu m = a.panel;
+        if (m == null) return;
+        PlayMenu.Panel p = m.panel("Add a controller", "Turn it on and press any button. It takes the first free seat "
+                + "and this menu closes.");
+        p.hints("Back", "Add player");
+        p.note("A controller this TV hasn't met yet needs pairing first, in the TV's Bluetooth settings. "
+                + "That closes the game: it saves first.");
+        // not the first focus: a new controller's first press must not land on it (PadBridge keeps that press anyway)
+        p.row(Icons.I.PAD, "Pair a new controller", "saves and quits", false, LibraryUi.ROW_PLAIN, () ->
+                Dlg.confirm(a, "Save and pair a controller?", "The game saves and closes, then the TV's Bluetooth "
+                        + "settings open. Start the game again once the controller is paired.", "Cancel", "Save and pair", false, () -> {
+                    // leaving the screen saves and quits (StreamActivity.onStop)
+                    try { a.startActivity(new android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)); }
+                    catch (Exception e) { Overlays.notice(a, a.root, "This TV has no Bluetooth settings screen"); }
+                }));
+        m.push(p);
+    }
+
+    /**
+     * Remove a phone player (asks first, as drawn): the phone page gets a new secret, so every phone drops and
+     * scans the new code to come back; controllers keep their seats. The page can't drop one phone alone.
+     */
     void removePhonePlayer() {
-        if (hub == null) return;
-        java.util.Map<Integer, String> phones = hub.players();
-        if (phones.isEmpty()) return;
-        String[] labels = new String[phones.size()];
-        Runnable[] actions = new Runnable[phones.size()];
-        int i = 0;
-        for (java.util.Map.Entry<Integer, String> e : phones.entrySet()) {
-            final int slot = e.getKey();
-            final String name = e.getValue();
-            labels[i] = "Remove " + name + " (player " + (slot + 1) + ")";
-            actions[i] = () -> {
-                // a new hub with a new secret: the removed phone can't come back without seeing the new QR
-                java.util.Map<Integer, String> keep = hub.players();
-                hub.stop();
-                for (Integer s : keep.keySet()) if (a.input != null) a.input.externalGone(s);
-                hub = null;
-                hubUrl = null;
-                startPhoneHub();
-                Overlays.notice(a, a.root, name + " was removed · other phones scan the new code to come back");
-                DebugLog.add(a, DebugLog.EVENT, "Phone player removed: " + name);
-                if (a.panel != null) { a.panel.back(); showInvites(); }
-            };
-            i++;
-        }
-        a.panel.showSub("Remove a phone player", a.panel.choiceRow(labels, actions));
+        if (hub == null || a.panel == null || hub.players().isEmpty()) return;
+        Dlg.confirm(a, "Remove a phone player?",
+                "Every phone is dropped and gets a new code to scan. Controllers keep their seats.",
+                "Cancel", "Remove and make a new code", true, () -> {
+                    if (hub == null) return;
+                    java.util.Map<Integer, String> gone = hub.players();
+                    Phones.detach(phoneHost);
+                    Phones.stop(); // a new code: the dropped phones can only come back by scanning it
+                    for (Integer s : gone.keySet()) if (a.input != null) a.input.externalGone(s);
+                    hub = null;
+                    hubUrl = null;
+                    startPhoneHub();
+                    Overlays.notice(a, a.root, "Phones removed · scan the new code to come back");
+                    DebugLog.add(a, DebugLog.EVENT, "Phone players removed (" + gone.size() + "): new code");
+                    final PlayMenu m = a.panel;
+                    if (m != null && m.top() != null && "Players & invites".equals(m.top().title)) showInvites();
+                });
     }
 
-    /** Invite QR codes from the stream server: a player (takes a free controller slot) and a viewer. */
+    /** The room's chat lines (the Players & invites panel shows the last one and a count). */
+    private void showChat() {
+        final PlayMenu m = a.panel;
+        if (m == null) return;
+        PlayMenu.Panel p = m.panel("Chat", "The last messages in this game.");
+        p.hints("Back", "Players & invites");
+        for (String l : chatLines) p.line(l);
+        m.push(p);
+    }
+
+    /** Friends elsewhere (board MenuLinks): invite QR codes from the stream server, a player and a viewer. */
     void showInviteLinks() {
-        if (a.panel == null) return;
+        final PlayMenu asker = a.panel;
+        if (asker == null) return;
+        final PlayMenu.Panel from = asker.top();
         Overlays.notice(a, a.root, "Making invite links…");
         Library.WORK.execute(() -> {
             String player = phonePage != null ? phonePage : inviteLink("participant"), viewer = inviteLink("readonly");
             a.main.post(() -> {
-                if (a.panel == null) return;
+                final PlayMenu m = a.panel;
+                // the links take a moment: only open them over the panel that asked (not after Back or another panel)
+                if (m == null || m != asker || m.top() != from) return;
                 if (player == null && viewer == null) {
                     Overlays.notice(a, a.root, "The stream server didn't make an invite link");
                     return;
                 }
-                java.util.List<android.graphics.Bitmap> codes = new java.util.ArrayList<>();
-                java.util.List<String> titles = new java.util.ArrayList<>(), lines = new java.util.ArrayList<>();
-                if (player != null) { codes.add(Ui.qr(player, 600)); titles.add("Join as a player"); lines.add("Scan with a phone: it gets a controller on screen, or uses its own"); }
-                if (viewer != null) { codes.add(Ui.qr(viewer, 600)); titles.add("Watch"); lines.add("Scan to watch along, without controls"); }
-                a.panel.showSub("Players & invites", a.panel.qrRow(codes.toArray(new android.graphics.Bitmap[0]),
-                        titles.toArray(new String[0]), lines.toArray(new String[0])));
+                PlayMenu.Panel p = m.panel("Links for friends elsewhere",
+                        "They scan one with a phone. The game streams from your server, so it works from anywhere.");
+                p.hints("OK", "Show bigger", "Back", "Players & invites");
+                if (player != null) p.add(m.qrCard(Ui.qr(player, 360), "Join as a player", "A seat and a touch pad for this console.",
+                        () -> PlayMenu.bigQr(a, "Join as a player", player)));
+                if (viewer != null) p.add(m.qrCard(Ui.qr(viewer, 360), "Watch", "Picture and sound, chat and voice. No controller.",
+                        () -> PlayMenu.bigQr(a, "Watch", viewer)));
+                m.push(p);
             });
         });
     }
@@ -306,9 +426,10 @@ final class StreamParty {
     /** The stream server's session context: our token for its own calls (invites, menu), our role, the emulator. */
     RoomLink room;
     RoomMedia roomMedia; // friends' voices + cameras on the TV
+    volatile LocalMedia mine; // our own microphone / camera to them
 
     void loadRoomContext() {
-        String r = roomCall("GET", "/streaming/api/session/context", null);
+        String r = roomCall("GET", a.station + "/api/session/context", null);
         if (r == null) return;
         try {
             JSONObject o = new JSONObject(r);
@@ -320,7 +441,7 @@ final class StreamParty {
                 if (a.ending || room != null) return;
                 roomMedia = new RoomMedia(a, a.root, StreamScreens.scale(a), a.store.roomMedia());
                 final RoomMedia rm = roomMedia;
-                room = new RoomLink(a.streamOrigin, a.directHost, rt, new RoomLink.Events() {
+                room = new RoomLink(a.streamOrigin, a.station, a.directHost, rt, new RoomLink.Events() {
                     @Override public void onPeople(String text) {
                         Overlays.notice(a, a.root, text);
                         DebugLog.add(a, DebugLog.EVENT, "Stream room: " + text);
@@ -333,24 +454,34 @@ final class StreamParty {
                     @Override public boolean isHost() { return !a.joined; }
                     @Override public boolean padHasKeys() { return StreamParty.this.padHasKeys(); }
                     @Override public java.util.Set<Integer> localSlots() {
-                        java.util.Set<Integer> out = new java.util.HashSet<>();
-                        for (int s = 0; s < PadBridge.SLOTS; s++) {
-                            StreamInput in = a.input;
-                            if (a.pads.present(s) || (in != null && in.isExternal(s))) out.add(s + 1);
-                        }
-                        // player 1 stays the host's while a controller is there; otherwise a phone may take it
-                        // (the TV remote steps aside, as it does for a phone on the TV's own page)
-                        return out;
+                        // the stream slots this TV plays: our seat while a controller or phone is here (else a phone
+                        // may take player 1 and the TV remote steps aside), plus the extra seats of players 2-4 here
+                        StreamInput in = a.input;
+                        return in == null ? new java.util.HashSet<>() : in.heldSlots();
                     }
                     @Override public void mediaPeople(java.util.Map<String, RoomMedia.Person> people) { rm.setPeople(people); }
                     @Override public void mediaFrame(byte[] data, int len) { rm.onFrame(data, len); }
+                    @Override public void keyframeWanted() { LocalMedia m = mine; if (m != null) m.keyframe(); }
+                    @Override public void roomOpen() { LocalMedia m = mine; if (m != null) m.announce(); }
                     @Override public void guestSlots(java.util.Set<Integer> slots) {
-                        guestHeld = slots;
                         StreamInput in = a.input;
+                        // our own extra seats show up in the room like guests: they're this TV
+                        if (in != null) { slots = new java.util.HashSet<>(slots); slots.removeAll(in.extraSlots()); }
+                        guestHeld = slots;
                         if (in != null) in.setGuestP1(slots.contains(1));
                     }
                 });
                 room.start();
+                // this device's own microphone / camera (a phone with Arcade TV, a TV with a USB mic or webcam)
+                final RoomLink r2 = room;
+                mine = new LocalMedia(a, new LocalMedia.Sink() {
+                    @Override public boolean frame(byte[] f) { return r2.sendMedia(f); }
+                    @Override public void state(String kind, boolean on) {
+                        try { r2.action(new JSONObject().put("action", kind + "_state").put("state", on ? 1 : 0)); } catch (Exception ignored) { }
+                    }
+                });
+                if (a.store.sendMic() && LocalMedia.allowed(a, android.Manifest.permission.RECORD_AUDIO)) mine.setMic(true);
+                if (a.store.sendCam() && LocalMedia.allowed(a, android.Manifest.permission.CAMERA)) mine.setCam(true);
             });
             if (a.store.debug()) DebugLog.add(a, DebugLog.EVENT, "Native stream: room context role " + RommApi.str(o, "userRole")
                     + ", emulator " + RommApi.str(o, "emulator"));
@@ -378,7 +509,7 @@ final class StreamParty {
     }
 
     String inviteLink(String permission) {
-        return StationApi.invite(a.streamOrigin, a.roomUserToken != null ? a.roomUserToken : a.token, permission);
+        return StationApi.invite(a.streamOrigin, a.station, a.roomUserToken != null ? a.roomUserToken : a.token, permission);
     }
 
     /** A call to the stream server's own session API. Body text or null. */

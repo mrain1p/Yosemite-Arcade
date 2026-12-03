@@ -29,7 +29,6 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import androidx.webkit.JavaScriptReplyProxy;
 import androidx.webkit.WebMessageCompat;
@@ -144,8 +143,9 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     private Sounds sounds;
     private ImageCache pictures;
     private final BackgroundMusic music = new BackgroundMusic(() -> isGameUrl(currentUrl));
-    private final Runnable hideBadge = () -> { if (badge != null && panel == null) badge.setVisibility(View.GONE); };
-    private TextView menuHint;
+    private final Runnable hideBadge = () -> { if (badge != null && !menuOpen()) badge.setVisibility(View.GONE); };
+    private FrameLayout menuHint;
+    private View menuHintBar;
     private boolean hintDue = true;
     private final Runnable hideMenuHint = () -> { if (menuHint != null) menuHint.setVisibility(View.GONE); };
 
@@ -155,7 +155,10 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     private final Runnable okLongPress = this::onOkLongPress;
 
     private final InputManager.InputDeviceListener deviceListener = new InputManager.InputDeviceListener() {
-        @Override public void onInputDeviceAdded(int deviceId) { }
+        @Override public void onInputDeviceAdded(int deviceId) {
+            String n = PadNotice.connected(deviceId);
+            if (n != null && root != null) Overlays.notice(MainActivity.this, root, n + " connected  ·  press a button on it to play");
+        }
         @Override public void onInputDeviceChanged(int deviceId) { }
         @Override public void onInputDeviceRemoved(int deviceId) { pads.onDeviceRemoved(deviceId); }
     };
@@ -192,6 +195,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     @Override
     protected void onResume() {
         super.onResume();
+        Toasts.reattach(this); // a toast from the screen before stays up here
         inFront = true;
         pageAudio.resume();
         main.removeCallbacks(leaveStack);
@@ -586,8 +590,8 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         if (!store.bridge()) return;
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
                 || !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-            Toast.makeText(this, "This TV's WebView is too old for the controller bridge;"
-                    + " using its built-in controller support.", Toast.LENGTH_LONG).show();
+            Toasts.show(this, "This TV's WebView is too old for the controller bridge;"
+                    + " using its built-in controller support.", Toasts.WARN, 3500);
             return;
         }
         Set<String> anyOrigin = Collections.singleton("*");
@@ -758,8 +762,9 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         c.setOrientation(LinearLayout.VERTICAL);
         c.setPadding(Ui.dp(this, 28), Ui.dp(this, 24), Ui.dp(this, 28), Ui.dp(this, 20));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xF21F0838);
+        bg.setColor(Look.CARD_96);
         bg.setCornerRadius(Ui.dp(this, 18));
+        bg.setStroke(Math.max(1, Look.px(this, 1)), Look.KEY);
         c.setBackground(bg);
         return c;
     }
@@ -784,31 +789,6 @@ public class MainActivity extends Activity implements PadBridge.Listener {
 
     private void stopPhoneHub() { if (phones != null) phones.stop(); }
 
-    /** The QR phones scan to become controllers in this game. */
-    private void showPhonePlayers() {
-        final String phoneHubUrl = phones().start();
-        Overlays.Panel p = newPanel("Phones as controllers", "Scan with a phone on this Wi-Fi · B goes back", Gravity.CENTER);
-        if (phoneHubUrl == null) {
-            p.note("This TV isn't on a network phones can reach right now.");
-        } else {
-            android.widget.ImageView qr = new android.widget.ImageView(this);
-            qr.setImageBitmap(Ui.qr(phoneHubUrl, 600));
-            LinearLayout.LayoutParams ql = new LinearLayout.LayoutParams(Ui.dp(this, 220), Ui.dp(this, 220));
-            ql.gravity = Gravity.CENTER_HORIZONTAL;
-            ql.bottomMargin = Ui.dp(this, 10);
-            p.list.addView(qr, ql);
-            StringBuilder who = new StringBuilder();
-            for (java.util.Map.Entry<Integer, String> e : phones().players().entrySet()) {
-                who.append(who.length() > 0 ? "  \u00b7  " : "").append("Player ").append(e.getKey() + 1).append(": ").append(e.getValue());
-            }
-            p.note("Each phone becomes a touch controller shaped like this console's, and takes the next free player. "
-                    + "Up to four players, controllers included." + (who.length() > 0 ? "\n" + who : ""));
-        }
-        p.button("Back to the game menu", this::openGameMenu);
-        p.button("Resume the game", this::closePanel);
-        p.show();
-    }
-
     // ---- controller bridge -----------------------------------------------------------
 
     @Override
@@ -826,23 +806,23 @@ public class MainActivity extends Activity implements PadBridge.Listener {
             boolean inGame = isGameUrl(currentUrl);
             switch (chord) {
                 case SETTINGS:
-                    if (panel != null) closePanel();
+                    if (menuOpen()) closeAll();
                     else if (inGame) openGameMenu();
                     else openSettings();
                     break;
                 case SELECT_HOLD:
                 case BOTH_STICKS:
-                    if (panel != null) closePanel();
+                    if (menuOpen()) closeAll();
                     else if (inGame) openGameMenu();
                     else openQuickMenu();
                     break;
                 case LEFT_STICK:
                     if (inGame) break; // L3 belongs to the game
-                    if (panel != null) closePanel(); else openQuickMenu();
+                    if (menuOpen()) closePanel(); else openQuickMenu();
                     break;
                 case RIGHT_STICK:
                     if (inGame) break;
-                    if (panel != null) closePanel(); else openQuickSettings();
+                    if (menuOpen()) closePanel(); else openQuickSettings();
                     break;
             }
         });
@@ -853,6 +833,9 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         main.post(() -> {
             Overlays.notice(this, root, "Player " + (slot + 1) + (rejoined ? " is back" : " joined") + "  ·  " + name);
             showBadge(4000);
+            // waiting in "Add player" for a controller: it's in, back to the game
+            PlayMenu.Panel top = gameMenu == null ? null : gameMenu.top();
+            if (top != null && top.title != null && top.title.startsWith("Add ")) closeAll();
         });
     }
 
@@ -868,13 +851,14 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     public boolean dispatchKeyEvent(KeyEvent e) {
         // An in-browser game in full screen: the full-screen view would take Back to leave full
         // screen. On a TV the game stays full screen and Back opens its game menu.
-        if (e.getKeyCode() == KeyEvent.KEYCODE_BACK && customView != null && panel == null
+        if (e.getKeyCode() == KeyEvent.KEYCODE_BACK && customView != null && !menuOpen()
                 && isPlayerUrl(currentUrl)) {
             if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) openGameMenu();
             return true;
         }
         boolean fromPad = PadBridge.isFromController(e.getDevice(), e.getSource());
-        if (fromPad && pageEditing && e.getKeyCode() == KeyEvent.KEYCODE_BUTTON_A && panel == null && banner == null
+        if (menuOpen()) UiSounds.key(this, getWindow(), e); // Arcade TV's menus over the website / an in-browser game
+        if (fromPad && pageEditing && e.getKeyCode() == KeyEvent.KEYCODE_BUTTON_A && !menuOpen() && banner == null
                 && web != null && customView == null) {
             // A on a text field in RomM (sign-in...): press it like the remote's OK, which
             // opens the TV keyboard (RomM's own A is a click(), which doesn't)
@@ -891,11 +875,11 @@ public class MainActivity extends Activity implements PadBridge.Listener {
             return true;
         }
         if (fromPad && bridgeActive && banner == null) {
-            pads.setSuspended(panel != null);
+            pads.setSuspended(menuOpen());
             if (pads.onKey(e)) return true; // controller input goes to the pages through the bridge only
         }
-        if (fromPad && (panel != null || banner != null || !bridgeActive) && padDrivesMenu(e)) return true;
-        if (panel == null && banner == null && isRemoteOk(e) && handleRemoteOk(e)) return true;
+        if (fromPad && (menuOpen() || banner != null || !bridgeActive) && padDrivesMenu(e)) return true;
+        if (!menuOpen() && banner == null && isRemoteOk(e) && handleRemoteOk(e)) return true;
         return super.dispatchKeyEvent(e);
     }
 
@@ -903,11 +887,11 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     private boolean padDrivesMenu(KeyEvent e) {
         int k = e.getKeyCode();
         if (k != KeyEvent.KEYCODE_BUTTON_A && k != KeyEvent.KEYCODE_BUTTON_B) return false;
-        if (panel == null && banner == null) return false;
+        if (!menuOpen() && banner == null) return false;
         if (e.getAction() == KeyEvent.ACTION_UP) {
             if (k == KeyEvent.KEYCODE_BUTTON_A) {
                 Ui.press(getCurrentFocus());
-            } else if (panel != null) {
+            } else if (menuOpen()) {
                 closePanel();
             }
         }
@@ -917,7 +901,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     @Override
     public boolean dispatchGenericMotionEvent(MotionEvent e) {
         if (bridgeActive && banner == null && PadBridge.isFromController(e.getDevice(), e.getSource())) {
-            pads.setSuspended(panel != null);
+            pads.setSuspended(menuOpen());
             if (pads.onMotion(e)) return true;
         }
         return super.dispatchGenericMotionEvent(e);
@@ -926,33 +910,52 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     // ---- TV menus ---------------------------------------------------------------------
 
     private Overlays.Panel newPanel(String title, String subtitle, int gravity) {
-        if (panel != null) closePanel();
+        closeAll();
         Overlays.Panel p = new Overlays.Panel(this, root, title, subtitle, gravity);
-        p.onClose = () -> {
-            panel = null;
-            if (web != null) { web.setFocusable(true); web.setFocusableInTouchMode(true); }
-            pads.setSuspended(false);
-            main.removeCallbacks(hideBadge);
-            main.postDelayed(hideBadge, 300);
-            if (isPlayerUrl(currentUrl) && web != null) web.evaluateJavascript("window.__arcadeGamePause&&__arcadeGamePause(false)", null);
-            if (recycleDue && !isGameUrl(currentUrl)) main.post(recycle);
-            else if (pendingRebuild && !isGameUrl(currentUrl)) rebuildKeepingPage();
-            else if (web != null && customView == null) web.requestFocus();
-            if (isStreamUrl(currentUrl) && web != null) {
-                web.evaluateJavascript("(function(){var f=document.querySelector('.r-v2-stage__frame');if(f)f.focus();})()", null);
-            }
-        };
+        p.onClose = () -> { if (panel == p) panel = null; menuClosed(); };
         panel = p;
+        menuOpening();
+        return p;
+    }
+
+    /** A menu (a panel or the game menu) opens over the page. */
+    private void menuOpening() {
         // A page can hold on to focus (the stream viewer keeps its own keyboard field focused), and
         // then the remote never reached the menu. While a menu is open the page can't have focus.
         if (web != null) { web.clearFocus(); web.setFocusable(false); }
         if (menuHint != null) menuHint.setVisibility(View.GONE);
         pads.setSuspended(true);
-        showBadge(0);
-        return p;
+        // the game menu shows who plays in its own header: the badge there only for controllers (battery), never
+        // a bare "No controllers connected" over the game (not on the board)
+        boolean anyPad = false;
+        for (String n : pads.playerNames()) if (n != null) anyPad = true;
+        if (gameMenu == null || anyPad) showBadge(0);
     }
 
+    /** The menu closed: the page gets focus back, a paused game runs on, and waiting rebuilds happen. */
+    private void menuClosed() {
+        if (web != null) { web.setFocusable(true); web.setFocusableInTouchMode(true); }
+        pads.setSuspended(false);
+        main.removeCallbacks(hideBadge);
+        main.postDelayed(hideBadge, 300);
+        if (isPlayerUrl(currentUrl) && web != null) web.evaluateJavascript("window.__arcadeGamePause&&__arcadeGamePause(false)", null);
+        if (recycleDue && !isGameUrl(currentUrl)) main.post(recycle);
+        else if (pendingRebuild && !isGameUrl(currentUrl)) rebuildKeepingPage();
+        else if (web != null && customView == null) web.requestFocus();
+        if (isStreamUrl(currentUrl) && web != null) {
+            web.evaluateJavascript("(function(){var f=document.querySelector('.r-v2-stage__frame');if(f)f.focus();})()", null);
+        }
+    }
+
+    /** Back / B: the game menu's panel on top closes first; anything else closes. */
     private void closePanel() {
+        if (gameMenu != null) { if (!gameMenu.back()) gameMenu.close(); return; }
+        if (panel != null) panel.close();
+    }
+
+    /** Closes every menu at once. */
+    private void closeAll() {
+        if (gameMenu != null) gameMenu.close();
         if (panel != null) panel.close();
     }
 
@@ -985,14 +988,22 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     }
 
     /**
-     * L3 + R3 or hold Back during a game (and plain Back in an in-browser game): the game's
-     * own controls, TV-sized. Streams: RomM's stream toolbar. In-browser: EmulatorJS's menu,
-     * with the game paused while this is open.
+     * L3 + R3 or hold Back during a game (and plain Back in an in-browser game): the game menu (board TvGameMenu),
+     * a sidebar over the game with panels beside it (MenuPhones, Picture & sound). In-browser games: EmulatorJS's
+     * own controls (RomM's Save and quit), the game paused while this is open. RomM's stream player: its toolbar.
      */
     private void openGameMenu() {
         if (web == null) return;
+        if (ejsMenuOpen && isPlayerUrl(currentUrl)) { // EmulatorJS's own menu is up: Back (or the chord) closes it first
+            ejsMenuOpen = false;
+            web.evaluateJavascript("(function(){var b=" + EMU_MENU_JS + ";if(!b)return 'none';b.click();return 'done';})()", r -> {
+                if (r != null && r.contains("none")) openGameMenu(); // gone already: the game menu as usual
+            });
+            return;
+        }
+        ejsMenuOpen = false;
         if (isPlayerUrl(currentUrl)) web.evaluateJavascript("window.__arcadeGamePause&&__arcadeGamePause(true)", null);
-        web.evaluateJavascript("window.__arcadeStreamControls?__arcadeStreamControls():'{}'", raw -> {
+        web.evaluateJavascript(MENU_CONTROLS_JS, raw -> {
             JSONObject c;
             try { c = new JSONObject(new org.json.JSONTokener(raw).nextValue().toString()); }
             catch (Exception ex) { c = new JSONObject(); }
@@ -1000,30 +1011,274 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         });
     }
 
+    /**
+     * EmulatorJS's own settings button in its menu bar (shown ones only), or null. By textContent: while its menu
+     * is open the button's label is hidden, so innerText is "" and Back couldn't find the button to close it.
+     */
+    private static final String EMU_MENU_JS = "(function(){var l=document.querySelectorAll('.ejs_menu_bar .ejs_menu_button, .ejs_menu_bar button');"
+            + "for(var i=0;i<l.length;i++){var b=l[i];var t=(b.getAttribute('aria-label')||b.title||(b.textContent||'').trim()).toLowerCase();"
+            + "if(t==='settings'&&b.style.display!=='none'&&getComputedStyle(b).display!=='none')return b;}return null;})()";
+    /** What the game menu can offer: tv.js's controls, plus whether EmulatorJS's own menu is there. */
+    private static final String MENU_CONTROLS_JS = "(function(){var c={};try{c=JSON.parse(window.__arcadeStreamControls?__arcadeStreamControls():'{}')||{};}catch(e){}"
+            + "if(" + EMU_MENU_JS + ")c.emuMenu=true;return JSON.stringify(c);})()";
+
+    private PlayMenu gameMenu;       // the game menu (sidebar + panels), or null
+    private int menuRom;             // the game the header below belongs to
+    private String menuName, menuPlatform;
+    private android.graphics.Bitmap menuCover;
+    private long menuGameAt, menuSavedAt; // when this game started, when the menu last saved a state (0 = not yet)
+
+    /** A callback with a value (java.util.function needs Android 7; the app runs from 6). */
+    private interface Got<T> { void got(T value); }
+
+    private boolean menuOpen() { return panel != null || gameMenu != null; }
+
+    private static int romIdOf(String url) {
+        String path = url == null || url.isEmpty() ? null : Uri.parse(url).getPath();
+        if (path == null) return 0;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^/rom/(\\d+)/").matcher(path + "/");
+        return m.find() ? Integer.parseInt(m.group(1)) : 0;
+    }
+
     private void buildGameMenu(JSONObject c) {
-        Overlays.Panel p = newPanel("Game menu", isPlayerUrl(currentUrl) ? "Paused · B or Back resumes"
-                : "Hold Back or hold Select · B resumes", Gravity.CENTER);
-        p.button("Resume", this::closePanel);
-        if (c.optBoolean("save")) p.button("Save state", () -> streamDo("save", "Saving…"));
-        if (c.optBoolean("load")) p.button("Load state", () -> streamDo("load", "Loading your state…"));
-        if (c.optBoolean("disc")) p.button("Swap disc", () -> streamDo("disc", null));
+        closeAll();
+        if (web == null) return;
+        final boolean player = isPlayerUrl(currentUrl);
+        if (player) web.evaluateJavascript("window.__arcadeGamePause&&__arcadeGamePause(true)", null);
+        final PlayMenu m = new PlayMenu(this);
+        gameMenu = m;
+        final int rom = romIdOf(currentUrl);
+        menuHeader(m, player, rom);
+        if (rom > 0 && rom != menuRom) { // the game's name, console and box art, from RomM
+            final String origin = Romm.origin(currentUrl);
+            new Thread(() -> {
+                JSONObject o = origin == null ? null : RommApi.json(origin + "/api/roms/" + rom);
+                if (o == null) return;
+                String name = RommApi.str(o, "name");
+                String platform = RommApi.str(o, "platform_custom_name");
+                if (platform.isEmpty()) platform = RommApi.str(o, "platform_display_name");
+                android.graphics.Bitmap art = HomeData.image(this, origin, RommApi.str(o, "path_cover_large"), 400, 600);
+                final String n = name, pl = platform;
+                main.post(() -> {
+                    menuRom = rom; menuName = n; menuPlatform = pl; menuCover = art;
+                    if (gameMenu == m) menuHeader(m, player, rom);
+                });
+            }, "arcade-menu-game").start();
+        }
+        // who's playing: "You" (the first controller, or the remote), other controllers, phones ("You · Sam's phone")
+        java.util.List<String> names = new java.util.ArrayList<>(), words = new java.util.ArrayList<>();
+        java.util.List<Integer> colors = new java.util.ArrayList<>();
+        java.util.Map<Integer, String> onPhones = phones == null ? new java.util.TreeMap<>() : phones.players();
+        String me = Hangout.me() == null || Hangout.me().isEmpty() ? "You" : Hangout.me();
+        for (int s = 0; s < PadBridge.SLOTS; s++) {
+            String phone = onPhones.get(s);
+            boolean pad = pads.present(s), remote = s == 0 && !pad && phone == null;
+            if (!pad && phone == null && !remote) continue;
+            boolean you = names.isEmpty() && phone == null;
+            names.add(you ? me : phone != null ? phone : pads.name(s));
+            words.add(you ? "You" : phone != null ? phone + "'s phone" : pads.name(s));
+            colors.add(Look.SEATS[s % Look.SEATS.length]);
+        }
+        m.people(names, colors, android.text.TextUtils.join(" · ", words));
+
+        m.resume(this::closeAll);
+        boolean emu = c.optBoolean("emuMenu");
+        boolean game = c.optBoolean("save") || c.optBoolean("load") || c.optBoolean("disc") || emu;
+        if (game) m.head("Game");
+        if (c.optBoolean("save")) m.row(Icons.I.SAVE, "Save state", "RomM keeps it", false, LibraryUi.ROW_PLAIN,
+                () -> { menuSavedAt = System.currentTimeMillis(); streamDo("save", "Saving…"); });
+        if (c.optBoolean("load")) m.row(Icons.I.LOAD, "Load state", menuSavedAt > 0 ? StreamScreens.clock(menuSavedAt) : "your latest",
+                false, LibraryUi.ROW_PLAIN, () -> streamDo("load", "Loading your state…"));
+        if (c.optBoolean("disc")) m.row(Icons.I.DISC, "Swap disc", null, false, LibraryUi.ROW_PLAIN, () -> streamDo("disc", null));
+        if (emu) m.row(Icons.I.MENU, "Emulator menu", "RomM's own", false, LibraryUi.ROW_PLAIN, this::emulatorMenu);
+        boolean three = c.optBoolean("saveExit") && c.optBoolean("stop") && c.optBoolean("leave");
+        if (three) m.row(Icons.I.LEAVE, "Leave this game", null, false, LibraryUi.ROW_PLAIN, () -> streamDo("leave", null));
+
+        m.head("People");
+        if (player) {
+            int n = onPhones.size();
+            m.row(Icons.I.PEOPLE, "Players & invites", n > 0 ? n + (n == 1 ? " phone" : " phones") : "phones", true,
+                    LibraryUi.ROW_PLAIN, this::showPhonePlayers);
+        }
+        m.row(Icons.I.PAD, "Players & controllers", null, true, LibraryUi.ROW_PLAIN,
+                () -> { closeAll(); startActivity(new Intent(this, PlayersActivity.class)); });
+
+        final JSONObject controls = c;
+        boolean sound = c.optBoolean("mute") || c.optBoolean("unmute") || c.has("volume") || isStreamUrl(currentUrl);
+        if (sound) {
+            m.head("Picture & sound");
+            m.row(Icons.I.SLIDERS, "Picture & sound", soundSummary(c), true, LibraryUi.ROW_PLAIN, () -> showGameSound(controls));
+        }
+        if (c.length() == 0 || (c.length() == 1 && emu)) m.note("The game's controls aren't ready yet. Try again in a moment.");
+
+        if (c.optBoolean("saveExit")) m.whiteButton("Save and quit", () -> streamDo("saveExit", "Saving and quitting…"));
+        else if (c.optBoolean("leave")) m.whiteButton("Leave this game", () -> streamDo("leave", null));
+        if (c.optBoolean("stop")) m.quietDanger("Quit without saving", () -> streamDo("stop", null));
+        else if (c.optBoolean("leave") && c.optBoolean("saveExit")) m.quietDanger("Leave this game", () -> streamDo("leave", null));
+        m.hints("OK", "Choose", "Back", "Resume", "Hold Select", "Opens this menu in a game");
+        m.onClose = () -> { if (gameMenu == m) gameMenu = null; menuClosed(); };
+        menuOpening();
+        m.show(root);
+    }
+
+    private void menuHeader(PlayMenu m, boolean player, int rom) {
+        boolean known = rom > 0 && rom == menuRom;
+        String platform = known ? menuPlatform : null;
+        long now = System.currentTimeMillis();
+        String played = menuGameAt > 0 ? joinWords(StreamScreens.duration(now - menuGameAt) + partOfDay(now),
+                menuSavedAt > 0 ? "saved " + StreamScreens.clock(menuSavedAt) : null) : null;
+        m.header(player ? "Game on this TV" : "Streamed in RomM's player",
+                known && menuName != null && !menuName.isEmpty() ? menuName : "Game menu",
+                joinWords(platform, player ? "EmulatorJS" : "RomM's own stream player"),
+                // as drawn: "1 h 12 min tonight · saved 8:40 PM" (games on this TV also say they're paused)
+                played == null ? (player ? "Paused while this menu is open" : "The game keeps running")
+                        : played + (player ? " · paused" : ""));
+        if (known) m.setCover(menuCover);
+    }
+
+    /** " tonight" / " today": "1 h 12 min tonight". */
+    private static String partOfDay(long now) {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.setTimeInMillis(now);
+        int h = c.get(java.util.Calendar.HOUR_OF_DAY);
+        return h >= 18 || h < 4 ? " tonight" : " today";
+    }
+
+    private static String joinWords(String... parts) {
+        StringBuilder b = new StringBuilder();
+        for (String p : parts) if (p != null && !p.isEmpty()) { if (b.length() > 0) b.append(" · "); b.append(p); }
+        return b.toString();
+    }
+
+    private String soundSummary(JSONObject c) {
+        String sound = c.optBoolean("unmute") ? "Muted" : c.has("volume") ? c.optInt("volume") + "%" : "Sound on";
+        return isStreamUrl(currentUrl) ? sound + " · stats " + (store.stats() ? "on" : "off") : sound;
+    }
+
+    /** EmulatorJS's own menu (its settings: controls, shaders, core options), over the game. */
+    private void emulatorMenu() {
+        closeAll();
+        if (web == null) return;
+        web.evaluateJavascript("(function(){var b=" + EMU_MENU_JS + ";if(!b)return 'none';b.click();return 'done';})()", r -> {
+            if (r != null && r.contains("none")) Overlays.notice(this, root, "The emulator's menu isn't showing right now.");
+            else { ejsMenuOpen = true; Overlays.notice(this, root, "Back closes the emulator's menu"); }
+        });
+    }
+
+    private boolean ejsMenuOpen; // EmulatorJS's own menu was opened from the game menu: Back closes it first
+
+    /** Picture & sound for this game: sound on / off, volume (RomM's stream player), stream stats and its own settings. */
+    private void showGameSound(JSONObject c) {
+        final PlayMenu m = gameMenu;
+        if (m == null) return;
+        PlayMenu.Panel p = m.panel("Picture & sound", isPlayerUrl(currentUrl) ? "For this game." : "RomM's stream player.");
         if (c.has("volume")) {
-            p.button("Volume up", () -> streamVolume("volUp"));
-            p.button("Volume down", () -> streamVolume("volDown"));
+            p.hints("OK", "Change", "Left Right", "Volume", "Back", "Game menu");
+            final PlayMenu.Row[] vol = new PlayMenu.Row[1];
+            vol[0] = p.slider(Icons.I.MUTE, "Volume", c.optInt("volume"), by -> pageVolume(by > 0 ? "volUp" : "volDown", vol[0]), null);
         }
-        if (c.optBoolean("mute")) p.button("Mute", () -> streamDo("mute", "Muted"));
-        if (c.optBoolean("unmute")) p.button("Unmute", () -> streamDo("unmute", "Sound on"));
+        if (c.optBoolean("mute") || c.optBoolean("unmute")) {
+            final boolean[] on = { c.optBoolean("mute") }; // a Mute button means the sound is on now
+            final PlayMenu.Row[] r = new PlayMenu.Row[1];
+            r[0] = p.switchRow(Icons.I.MUTE, "Sound", "On", "Off", on[0], () -> pageDo(on[0] ? "mute" : "unmute", ok -> {
+                if (!ok) return;
+                on[0] = !on[0];
+                if (r[0].sw != null) r[0].sw.show(on[0], true);
+            }));
+        }
         if (isStreamUrl(currentUrl)) {
-            p.button("Stream settings  ›", this::openStreamSettings);
-            p.toggle("Stream stats", store.stats(), on -> { store.setStats(on); applyStats(); });
+            p.head("Picture");
+            final PlayMenu.Row[] st = new PlayMenu.Row[1];
+            st[0] = p.switchRow(Icons.I.INFO, "Stream stats", "On", "Off", store.stats(), () -> {
+                store.setStats(!store.stats());
+                applyStats();
+                if (st[0].sw != null) st[0].sw.show(store.stats(), true);
+            });
+            p.row(Icons.I.SLIDERS, "Stream player settings", "Gaming Mode, reload, invites", true, LibraryUi.ROW_PLAIN, this::openStreamSettings);
+            p.note("Arcade TV's own stream player has more: Settings > Streaming.");
         }
-        if (isPlayerUrl(currentUrl)) p.button("Phones as controllers  \u203a", this::showPhonePlayers);
-        p.button("Players", () -> { closePanel(); startActivity(new Intent(this, PlayersActivity.class)); });
-        if (c.optBoolean("saveExit")) p.button("Save and quit", () -> streamDo("saveExit", "Saving and quitting…"));
-        if (c.optBoolean("stop")) p.button("Quit without saving", () -> streamDo("stop", null));
-        if (c.optBoolean("leave")) p.button("Leave this game", () -> streamDo("leave", null));
-        if (c.length() == 0) p.note("The game's controls aren't ready yet. Try again in a moment.");
-        p.show();
+        m.push(p);
+    }
+
+    /** Presses one of the game's controls and keeps the menu open; done(true) when it was there. */
+    private void pageDo(String action, Got<Boolean> done) {
+        if (web == null) return;
+        web.evaluateJavascript("window.__arcadeStreamDo?__arcadeStreamDo('" + action + "'):'none'", r -> {
+            boolean ok = r != null && !r.contains("none");
+            if (!ok) Overlays.notice(this, root, "That isn't available in this game right now.");
+            done.got(ok);
+        });
+    }
+
+    private void pageVolume(String dir, PlayMenu.Row row) {
+        if (web == null) return;
+        web.evaluateJavascript("window.__arcadeStreamDo?__arcadeStreamDo('" + dir + "'):'none'", r -> {
+            String v = r == null ? "" : r.replace("\"", "");
+            if (v.equals("none")) { Overlays.notice(this, root, "Volume isn't available."); return; }
+            try { PlayMenu.setLevel(row, Integer.parseInt(v.trim())); } catch (Exception ignored) { }
+        });
+    }
+
+    /** Phones as controllers (board MenuPhones): the QR phones scan, who's here, done, remove a phone player. */
+    private void showPhonePlayers() {
+        final PlayMenu m = gameMenu;
+        if (m == null) return;
+        final String url = phones().start();
+        PlayMenu.Panel p = m.panel("Players & invites",
+                "Phones on the same Wi-Fi as the TV join here. A game on this TV can't take friends elsewhere.");
+        if (url == null) p.note("This TV isn't on a network phones can reach right now.");
+        else p.add(m.qrCentred(Ui.qr(url, 520), "Same Wi-Fi as the TV. Each phone gets a touch pad for this console and the next free seat.",
+                () -> PlayMenu.bigQr(this, "Scan to join on a phone", url)));
+        p.head("Who's here");
+        java.util.Map<Integer, String> onPhones = phones().players();
+        String pad = phones().padName();
+        boolean youShown = false;
+        for (int s = 0; s < PadBridge.SLOTS; s++) {
+            String phone = onPhones.get(s);
+            int seat = Look.SEATS[s % Look.SEATS.length];
+            if (phone != null) p.person(phone, seat, "player " + (s + 1) + " · phone" + (pad != null ? " · " + pad : ""));
+            else if (pads.present(s)) { p.person(youShown ? "This TV" : "You", seat, "player " + (s + 1) + " · " + pads.name(s)); youShown = true; }
+            else if (s == 0) { p.person("You", seat, "player 1 · TV remote"); youShown = true; } // the remote plays player 1
+        }
+        PlayMenu.Row firstSeat = null;
+        for (int s = 0; s < PadBridge.SLOTS; s++) {
+            if (onPhones.get(s) != null || pads.present(s) || s == 0) continue;
+            final int seat = s + 1;
+            PlayMenu.Row r = p.row(Icons.I.PLUS, "Add player " + seat, "controller or phone", true, LibraryUi.ROW_PLAIN,
+                    () -> addPlayer(seat, url));
+            if (firstSeat == null) firstSeat = r;
+        }
+        PlayMenu.Row done = p.row(Icons.I.PLAY, "Done, back to the game", null, false, LibraryUi.ROW_PLAIN, this::closeAll);
+        if (!onPhones.isEmpty()) {
+            p.row(Icons.I.PHONE, "Remove a phone player", "new code", false, LibraryUi.ROW_DANGER, () ->
+                    Dlg.confirm(this, "Remove a phone player?",
+                            "Every phone is dropped and gets a new code to scan. Controllers keep their seats.",
+                            "Cancel", "Remove and make a new code", true, () -> {
+                                phones().restart();
+                                Overlays.notice(this, root, "Phones removed · scan the new code to come back");
+                                DebugLog.add(this, DebugLog.EVENT, "Phone players removed (in-browser game)");
+                                PlayMenu.Panel top = gameMenu == m ? m.top() : null;
+                                if (top != null && "Players & invites".equals(top.title)) { m.back(); showPhonePlayers(); }
+                            }));
+        }
+        p.row(Icons.I.PAD, "Players & controllers", null, true, LibraryUi.ROW_PLAIN,
+                () -> { closeAll(); startActivity(new Intent(this, PlayersActivity.class)); });
+        p.first = firstSeat != null ? firstSeat.view : done.view; // the first empty seat, else Done
+        m.push(p);
+    }
+
+    /** An empty seat in an in-browser game: a controller here or a phone on the same Wi-Fi (nobody elsewhere: no stream). */
+    private void addPlayer(int seat, final String url) {
+        final PlayMenu m = gameMenu;
+        if (m == null) return;
+        PlayMenu.Panel p = m.panel("Add player " + seat, "Turn a controller on and press any button: it takes the first "
+                + "free seat and this menu closes. Or scan with a phone on the TV's Wi-Fi.");
+        p.hints("Back", "Players & invites");
+        if (url != null) p.add(m.qrCentred(Ui.qr(url, 520), "A phone on the same Wi-Fi gets a touch pad for this console.",
+                () -> PlayMenu.bigQr(this, "Scan to join on a phone", url)));
+        p.note("A controller this TV hasn't met yet needs pairing first, in the TV's Bluetooth settings (Players & controllers › Pair).");
+        p.row(Icons.I.PLAY, "Back to the game", null, false, LibraryUi.ROW_PLAIN, this::closeAll);
+        m.push(p);
     }
 
     /**
@@ -1036,16 +1291,16 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         final String game = "/rom/" + m.group(1);
         DebugLog.add(this, DebugLog.EVENT, system + " can't run in this TV's browser (32-bit): offered streaming");
         // within RomM (its router): a full page load from the player page brings up "Leave this page?"
-        final java.util.function.Consumer<String> go = path -> { if (web != null) web.evaluateJavascript(
+        final Got<String> go = path -> { if (web != null) web.evaluateJavascript(
                 "(function(){var r=document.querySelector('#app').__vue_app__.config.globalProperties.$router;"
                 + "r.replace('" + path + "');})()", null); };
         Ui.dialog(this, system + " games stream on this TV")
                 .setMessage("This TV runs 32-bit apps, and " + system + " needs more memory than its web browser can give a "
                         + "game, so it can't play in the browser here. Your server can stream it instead: the game runs "
                         + "on the server and plays smoothly on the TV.")
-                .setPositiveButton("Stream it", (d, w) -> go.accept(game + "/stream"))
-                .setNegativeButton("Back to the game", (d, w) -> go.accept(game))
-                .setOnCancelListener(d -> go.accept(game))
+                .setPositiveButton("Stream it", (d, w) -> go.got(game + "/stream"))
+                .setNegativeButton("Back to the game", (d, w) -> go.got(game))
+                .setOnCancelListener(d -> go.got(game))
                 .show();
     }
 
@@ -1129,7 +1384,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     }
 
     private void streamDo(String action, String message) {
-        closePanel();
+        closeAll();
         if (web == null) return;
         web.evaluateJavascript("window.__arcadeStreamDo?__arcadeStreamDo('" + action + "'):'none'", r -> {
             if (r != null && r.contains("none")) Overlays.notice(this, root, "That isn't available in this game right now.");
@@ -1158,12 +1413,12 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         long wait = gameLeftAt + 4000 - android.os.SystemClock.uptimeMillis();
         if (wait > 0) { main.removeCallbacks(recycle); main.postDelayed(recycle, wait); return; }
         main.removeCallbacks(recycle);
-        if (!recycleDue || web == null || panel != null || isGameUrl(currentUrl)) return; // retried when it's safe
+        if (!recycleDue || web == null || menuOpen() || isGameUrl(currentUrl)) return; // retried when it's safe
         recycleDue = false;
         // only after a game really ran (not after a look at RomM's launch screen)
         web.evaluateJavascript("window.__arcadeTakeGameRan?__arcadeTakeGameRan():true", r -> {
-            if ("true".equals(r) && web != null && panel == null && !isGameUrl(currentUrl)) restartPageProcess();
-            else if (pendingRebuild && web != null && panel == null && !isGameUrl(currentUrl)) rebuildKeepingPage();
+            if ("true".equals(r) && web != null && !menuOpen() && !isGameUrl(currentUrl)) restartPageProcess();
+            else if (pendingRebuild && web != null && !menuOpen() && !isGameUrl(currentUrl)) rebuildKeepingPage();
         });
     }
 
@@ -1230,24 +1485,51 @@ public class MainActivity extends Activity implements PadBridge.Listener {
 
     // ---- "hold Back" hint ----------------------------------------------------------------
 
+    private TextView hintKey(LibraryUi ui, String label) {
+        TextView k = ui.key(label);
+        ((LinearLayout.LayoutParams) k.getLayoutParams()).rightMargin = Look.px(this, 10 + 4);
+        return k;
+    }
+
     /** Top-right reminder of how to reach the Arcade TV menu: when RomM opens and when you come back. */
     private void showMenuHint() {
         hintDue = false;
-        if (isGameUrl(currentUrl) || panel != null || banner != null) return;
-        if (menuHint == null) {
-            menuHint = Ui.text(this, "", 15, Ui.TEXT);
-            menuHint.setPadding(Ui.dp(this, 16), Ui.dp(this, 10), Ui.dp(this, 16), Ui.dp(this, 10));
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(0xE61F0838);
-            bg.setCornerRadius(Ui.dp(this, 14));
-            menuHint.setBackground(bg);
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
-            lp.setMargins(0, Ui.dp(this, 56), Ui.dp(this, 24), 0); // under RomM's account button
-            root.addView(menuHint, lp);
+        if (isGameUrl(currentUrl) || menuOpen() || banner != null) return;
+        if (menuHint != null) root.removeView(menuHint); // rebuilt: the controller part comes and goes
+        // [Hold Back] Arcade TV menu · [Hold Select] on a controller, with a bar that runs out with the 7 s
+        LibraryUi ui = new LibraryUi(this);
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(Look.px(this, 10), 0, Look.px(this, 20), 0);
+        // (the board: keys 38 high with 10 after them, 4 between all the parts, 19 px text)
+        row.addView(hintKey(ui, DeviceCheckActivity.isFireTv(this) ? "Menu ☰ / Hold Back" : "Hold Back"));
+        row.addView(ui.text("Arcade TV menu", 19, Look.TEXT, 400));
+        if (hasController()) {
+            TextView dot = ui.text("·", 19, Look.FAINT, 400);
+            dot.setPadding(Look.px(this, 12 + 4), 0, Look.px(this, 12 + 4), 0);
+            row.addView(dot);
+            row.addView(hintKey(ui, "Hold Select"));
+            row.addView(ui.text("on a controller", 19, Look.TEXT, 400));
         }
-        menuHint.setText((DeviceCheckActivity.isFireTv(this) ? "Menu ☰ or hold Back" : "Hold Back") + ": Arcade TV menu"
-                + (hasController() ? "   ·   hold Select on a controller" : ""));
+        menuHint = new FrameLayout(this);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Look.CARD_92);
+        bg.setCornerRadius(Look.px(this, 16));
+        bg.setStroke(Math.max(1, Look.px(this, 1)), Look.KEY);
+        menuHint.setBackground(bg);
+        menuHint.setClipToOutline(true);
+        menuHint.addView(row, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Look.px(this, 56)));
+        menuHintBar = new View(this);
+        menuHintBar.setBackgroundColor(Look.LAVENDER);
+        menuHintBar.setPivotX(0);
+        menuHint.addView(menuHintBar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                Look.px(this, 3), Gravity.BOTTOM));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+        lp.setMargins(0, Look.px(this, 24), Look.px(this, 48), 0);
+        root.addView(menuHint, lp);
+        menuHintBar.setScaleX(1f);
+        menuHintBar.animate().scaleX(0f).setDuration(7000).setInterpolator(new android.view.animation.LinearInterpolator()).start();
         menuHint.setVisibility(View.VISIBLE);
         menuHint.bringToFront();
         main.removeCallbacks(hideMenuHint);
@@ -1402,7 +1684,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent e) {
         if (keyCode == KeyEvent.KEYCODE_MENU) {
-            if (panel != null) closePanel(); else openContextMenu();
+            if (menuOpen()) closePanel(); else openContextMenu();
             return true;
         }
         if (keyCode == KeyEvent.KEYCODE_SETTINGS) { openSettings(); return true; }
@@ -1417,7 +1699,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     public boolean onKeyLongPress(int keyCode, KeyEvent e) {
         if (keyCode == KeyEvent.KEYCODE_BACK) {
             backLongPressed = true;
-            if (panel != null) closePanel(); else openContextMenu();
+            if (menuOpen()) closePanel(); else openContextMenu();
             return true;
         }
         return super.onKeyLongPress(keyCode, e);
@@ -1446,7 +1728,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
      */
     @Override
     public void onBackPressed() {
-        if (panel != null) { closePanel(); return; }
+        if (menuOpen()) { closePanel(); return; }
         if (customView != null) {
             // an in-browser game stays full screen: Back is its game menu (Quit leaves both)
             if (isPlayerUrl(currentUrl)) openGameMenu(); else leaveFullscreen();
@@ -1620,12 +1902,23 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         }
         currentUrl = url == null ? "" : url;
         boolean inStream = isStreamUrl(currentUrl), inGame = isGameUrl(currentUrl);
+        if (inGame && !wasGame) { menuGameAt = System.currentTimeMillis(); menuSavedAt = 0; } // the game menu's "12 min tonight"
+        // phones already waiting on the app's phone page take their seats as the game starts
+        if (inGame && !wasGame && Phones.running()) main.postDelayed(() -> { if (isPlayerUrl(currentUrl)) phones().start(); }, 1500);
         if (inStream != wasStream) {
             applyStats();
             updateWifiLock(inStream);
         }
         boolean backToApp = false;
-        if (isPlayerUrl(previous) && !inGame && libraryGame > 0) {
+        // RomM's player sent us to its sign-in page (a TV signed in with a code has no website sign-in yet): the game
+        // never ran, so it hasn't ended. Stay for the sign-in; RomM goes on to the game after it (?next=).
+        String nowPath = Uri.parse(currentUrl).getPath();
+        boolean toSignIn = isPlayerUrl(previous) && !inGame && nowPath != null && isSignedOutPage(nowPath);
+        if (toSignIn) {
+            DebugLog.add(this, DebugLog.EVENT, "In-browser game: RomM's website asks to sign in first");
+            Overlays.notice(this, root, "Games that run on this TV use RomM's website: sign in to it once");
+        }
+        if (isPlayerUrl(previous) && !inGame && !toSignIn && libraryGame > 0) {
             // The game Arcade TV started ended (wherever RomM went next): Arcade TV's own game page again, and
             // this web screen leaves the back stack a few seconds later (RomM first sends its play time).
             int rom = libraryGame;
@@ -1637,7 +1930,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
             main.removeCallbacks(leaveStack);
             main.postDelayed(leaveStack, 5000);
         }
-        if (isPlayerUrl(previous) && !inGame) { // an in-browser game ended
+        if (isPlayerUrl(previous) && !inGame && !toSignIn) { // an in-browser game ended
             stopPhoneHub();
             String sound = pageAudio.summary();
             if (sound != null) DebugLog.add(this, DebugLog.EVENT, "In-browser game: " + sound);
@@ -1652,7 +1945,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         if (inGame != wasGame) {
             if (inGame) pauseMusic(); else startMusic(false);
             if (!inGame && recycleDue) return; // the restart applies pending settings too
-            if (!inGame && pendingRebuild && panel == null) { main.post(this::rebuildKeepingPage); return; }
+            if (!inGame && pendingRebuild && !menuOpen()) { main.post(this::rebuildKeepingPage); return; }
         }
         Uri u = Uri.parse(currentUrl);
         boolean ours = u.getHost() != null && (sameHost(u, server.local) || sameHost(u, server.remote));

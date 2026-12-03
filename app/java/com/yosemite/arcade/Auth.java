@@ -62,6 +62,18 @@ final class Auth {
         if (!share(s.local, s.remote)) share(s.remote, s.local);
     }
 
+    /** True when RomM's web sign-in (the cookie its live updates, messages and parties need) is on this TV for s. */
+    static boolean webSignedIn(Store.Server s) {
+        if (s == null) return false;
+        android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
+        for (String a : new String[]{s.local, s.remote}) {
+            String o = a == null ? null : Romm.origin(a);
+            String ck = o == null ? null : cm.getCookie(o);
+            if (ck != null && RommApi.cookie(ck, "romm_session") != null) return true;
+        }
+        return false;
+    }
+
     /** Signs this TV out of the active server completely: RomM's web sign-in and the code sign-in. */
     static void signOut(Context c) {
         Store store = new Store(c);

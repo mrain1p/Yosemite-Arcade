@@ -28,13 +28,159 @@ final class StreamInput implements PadBridge.Direct {
     private final boolean[] external = new boolean[PadBridge.SLOTS]; // slots held by phones (PhoneHub)
     private final long[][] extDownAt = new long[PadBridge.SLOTS][BUTTONS];
     volatile long messages, lastSendNanos;
-    /** Guest in someone else's session: the stream's gamepad indexes we may drive (local pad i -> allowed[i]); null = all. */
+    /** The stream's gamepad indexes the server lets this connection drive (its seats); null = all. */
     private int[] allowed;
+    /** Stream index per local slot (-1 = no seat for it). Identity when every index is ours. */
+    private int[] map = identity();
+    /** Which connection carries each local slot: null = ours, else an extra seat. */
+    private ExtraSeat[] via = new ExtraSeat[PadBridge.SLOTS];
+    private final String[] extName = new String[PadBridge.SLOTS];
+    private PadBridge lastPads;
+    /** Host only: opens extra seats for players beyond our own seat (null = we can't, e.g. as a guest). */
+    interface Seats { ExtraSeat open(String name); }
+    private Seats seatMaker;
+    private final java.util.List<ExtraSeat> extras = new java.util.ArrayList<>();
+    private boolean forceRemap;
+    private static final long EXTRA_IDLE_MS = 30_000;
 
     StreamInput(SelkiesSocket socket) { this.socket = socket; }
 
+    private static int[] identity() {
+        int[] m = new int[PadBridge.SLOTS];
+        for (int i = 0; i < m.length; i++) m[i] = i;
+        return m;
+    }
+
+    private boolean active(int s) { return external[s] || (lastPads != null && lastPads.present(s)); }
+
+    /** Host: lets players beyond our own seat get seats of their own. Carries over extra seats already open. */
+    synchronized void setSeatMaker(Seats maker, java.util.List<ExtraSeat> open) {
+        seatMaker = maker;
+        if (open != null) for (ExtraSeat e : open) if (!extras.contains(e)) extras.add(e);
+    }
+
+    /** Extra seats this TV holds now (to keep them across a reconnect, and to close them at the end). */
+    synchronized java.util.List<ExtraSeat> extraSeats() { return new java.util.ArrayList<>(extras); }
+
+    /** An extra seat got its player slot, lost it, or reconnected: announce everything again. */
+    synchronized void seatChanged() {
+        // only the pads on that seat are announced again (its index changes, or it went -1 while reconnecting)
+        if (lastPads != null) onPadsChanged(lastPads); else remap();
+    }
+
+    /** An extra seat couldn't be had: forget it (the player stays without a seat until something changes). */
+    synchronized void seatFailed(ExtraSeat e) {
+        extras.remove(e);
+        e.stop();
+    }
+
+    /** Host only: the 1-based slots this TV plays now (our seat when someone plays here, plus extra seats). */
+    synchronized java.util.Set<Integer> heldSlots() {
+        java.util.Set<Integer> out = new java.util.HashSet<>();
+        int[] a = allowed;
+        if (a == null) {
+            for (int s = 0; s < PadBridge.SLOTS; s++) if (active(s)) out.add(s + 1);
+            return out;
+        }
+        boolean any = false;
+        for (int s = 0; s < PadBridge.SLOTS; s++) any |= active(s);
+        if (!any) return out; // only the remote here: a phone may take player 1 (the remote steps aside)
+        for (int i : a) out.add(i + 1);
+        for (ExtraSeat e : extras) if (e.index >= 0) out.add(e.index + 1);
+        return out;
+    }
+
+    /** The 1-based slots our extra seats hold (they're this TV, not guests). */
+    synchronized java.util.Set<Integer> extraSlots() {
+        java.util.Set<Integer> out = new java.util.HashSet<>();
+        for (ExtraSeat e : extras) if (e.index >= 0) out.add(e.index + 1);
+        return out;
+    }
+
+    private String nameOf(int s) {
+        if (external[s]) return "Phone: " + (extName[s] == null ? "phone" : extName[s]);
+        String n = lastPads == null ? null : lastPads.name(s);
+        return n == null ? "Controller" : n;
+    }
+
+    /**
+     * Under a seat list the controllers and phones here fill our seats in order, whatever player number they
+     * are remembered as: a lone controller kept as player 2 still drives the one seat the server gave us. Players
+     * beyond our seats get extra seats (host only). The remote uses the first seat when nothing else is here.
+     */
+    private int[] seatMap(ExtraSeat[] carrier) {
+        int[] a = allowed;
+        if (a == null) return identity();
+        int[] m = new int[PadBridge.SLOTS];
+        java.util.Arrays.fill(m, -1);
+        int n = 0, x = 0;
+        for (int s = 0; s < PadBridge.SLOTS; s++) {
+            if (!active(s)) continue;
+            if (n < a.length) { m[s] = a[n++]; continue; }
+            if (seatMaker == null) continue;
+            if (x == extras.size()) {
+                ExtraSeat e = seatMaker.open(nameOf(s));
+                if (e == null) continue;
+                extras.add(e);
+            }
+            ExtraSeat e = extras.get(x++);
+            carrier[s] = e;
+            m[s] = e.index; // -1 until the room seats it
+        }
+        if (n == 0 && x == 0 && a.length > 0) m[0] = a[0];
+        if (extras.size() > x && !trimPending) { trimPending = true; main.postDelayed(this::trimExtras, EXTRA_IDLE_MS); }
+        return m;
+    }
+
+    private boolean trimPending;
+
+    /** Extra seats nobody has used for a while go (their player number is free again for guests). */
+    private synchronized void trimExtras() {
+        trimPending = false;
+        int need = 0, have = allowed == null ? Integer.MAX_VALUE : allowed.length;
+        for (int s = 0; s < PadBridge.SLOTS; s++) if (active(s)) need++;
+        need = Math.max(0, need - have);
+        boolean gone = false;
+        while (extras.size() > need) {
+            ExtraSeat e = extras.remove(extras.size() - 1);
+            for (int s = 0; s < PadBridge.SLOTS; s++) if (via[s] == e && announced[s]) { send("js,d," + s); announced[s] = false; }
+            e.stop();
+            gone = true;
+        }
+        if (gone) { forceRemap = true; remap(); }
+    }
+
+    /**
+     * Seats moved between our pads: a pad whose seat changed leaves the server and is announced again on its new
+     * one; the others carry on untouched (a player joining doesn't blink anyone else's controller). Forced (our own
+     * seat list changed): everything again.
+     */
+    private boolean remap() {
+        ExtraSeat[] carrier = new ExtraSeat[PadBridge.SLOTS];
+        int[] m = seatMap(carrier);
+        boolean all = forceRemap;
+        forceRemap = false;
+        boolean changed = false;
+        for (int s = 0; s < PadBridge.SLOTS; s++) {
+            if (!all && m[s] == map[s] && carrier[s] == via[s]) continue;
+            changed = true;
+            boolean remoteHere = s == 0 && remoteAnnounced;
+            if (announced[s] || remoteHere) send("js,d," + s); // the old way, while map / via still say so
+            int[] nm = map.clone(); nm[s] = m[s]; map = nm;
+            ExtraSeat[] nv = via.clone(); nv[s] = carrier[s]; via = nv;
+            announced[s] = false;
+            if (s == 0) remoteAnnounced = false;
+            java.util.Arrays.fill(sentB[s], 0f);
+            java.util.Arrays.fill(sentA[s], 0f);
+            if (external[s]) announce(s, "Phone: " + (extName[s] == null ? "phone" : extName[s]));
+        }
+        return changed;
+    }
+
     @Override
-    public void onPadsChanged(PadBridge p) {
+    public synchronized void onPadsChanged(PadBridge p) {
+        lastPads = p;
+        remap();
         for (int s = 0; s < PadBridge.SLOTS; s++) {
             if (external[s]) continue; // a phone plays this slot
             boolean here = p.present(s);
@@ -62,6 +208,7 @@ final class StreamInput implements PadBridge.Direct {
     /** Remote D-pad / OK as player 1, when no controller is player 1. Returns true when used. */
     boolean onRemoteKey(KeyEvent e, PadBridge pads) {
         if (pads.present(0) || external[0] || guestP1) return false;
+        if (allowed != null) { for (int s = 0; s < PadBridge.SLOTS; s++) if (active(s)) return false; } // a controller here holds our seat
         int i;
         switch (e.getKeyCode()) {
             case KeyEvent.KEYCODE_DPAD_UP: i = 12; break;
@@ -69,6 +216,10 @@ final class StreamInput implements PadBridge.Direct {
             case KeyEvent.KEYCODE_DPAD_LEFT: i = 14; break;
             case KeyEvent.KEYCODE_DPAD_RIGHT: i = 15; break;
             case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: i = 0; break;
+            // remotes with media keys (Fire TV): ⏪ = B, ⏯ = Start, ⏩ = Select
+            case KeyEvent.KEYCODE_MEDIA_REWIND: i = 1; break;
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE: case KeyEvent.KEYCODE_MEDIA_PLAY: i = 9; break;
+            case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD: i = 8; break;
             default: return false;
         }
         if (e.getRepeatCount() > 0) return true;
@@ -108,8 +259,10 @@ final class StreamInput implements PadBridge.Direct {
     boolean isExternal(int s) { return s >= 0 && s < external.length && external[s]; }
 
     synchronized void externalConnect(int s, String name) {
-        external[s] = true;
+        extName[s] = name;
         if (s == 0 && remoteAnnounced) { send("js,d,0"); remoteAnnounced = false; } // a phone takes player 1 over from the TV remote
+        external[s] = true;
+        if (remap()) { if (lastPads != null) onPadsChanged(lastPads); return; }
         java.util.Arrays.fill(sentB[s], 0f);
         java.util.Arrays.fill(sentA[s], 0f);
         announce(s, "Phone: " + name);
@@ -201,6 +354,7 @@ final class StreamInput implements PadBridge.Direct {
         send("js,d," + s);
         external[s] = false;
         announced[s] = false;
+        if (remap() && lastPads != null) onPadsChanged(lastPads);
     }
 
     /** Every couple of seconds: tells the server the pads are still there. */
@@ -232,33 +386,31 @@ final class StreamInput implements PadBridge.Direct {
      */
     synchronized void setAllowed(int[] slots) {
         if (java.util.Arrays.equals(allowed, slots)) return;
-        for (int s = 0; s < PadBridge.SLOTS; s++) if (announced[s] || (s == 0 && remoteAnnounced)) send("js,d," + s);
         allowed = slots;
-        java.util.Arrays.fill(announced, false);
-        remoteAnnounced = false;
-        for (float[] r : sentB) java.util.Arrays.fill(r, 0f);
-        for (float[] r : sentA) java.util.Arrays.fill(r, 0f);
-        for (int s = 0; s < PadBridge.SLOTS; s++) if (external[s]) announce(s, "Phone");
+        forceRemap = true;
+        remap(); // the old pads leave (sent the old way), phones are announced again; the caller re-sends the pads
     }
 
-    /** How many players this TV can put into the game: every slot as the host, our seats as a guest. */
-    synchronized int seats() { return allowed == null ? PadBridge.SLOTS : Math.min(allowed.length, PadBridge.SLOTS); }
+    /** How many players this TV can put into the game: every slot as the host (extra seats), our seats as a guest. */
+    synchronized int seats() { return allowed == null || seatMaker != null ? PadBridge.SLOTS : Math.min(allowed.length, PadBridge.SLOTS); }
 
     /** Our local pad for a stream gamepad index (rumble), or -1. */
     synchronized int localFor(int streamIndex) {
-        if (allowed == null) return streamIndex;
-        for (int i = 0; i < allowed.length; i++) if (allowed[i] == streamIndex) return i;
+        int[] m = map;
+        for (int i = 0; i < m.length; i++) if (m[i] == streamIndex) return i;
         return -1;
     }
 
     private void send(String m) {
-        int[] map = allowed;
-        if (map != null && m.startsWith("js,")) {
+        int[] mp = map;
+        ExtraSeat[] vp = via;
+        if (allowed != null && m.startsWith("js,")) {
             String[] f = m.split(",", 4);
             int local;
             try { local = Integer.parseInt(f[2]); } catch (Exception e) { return; }
-            if (local < 0 || local >= map.length) return; // no seat for this pad: the server would refuse it anyway
-            m = "js," + f[1] + "," + map[local] + (f.length > 3 ? "," + f[3] : "");
+            if (local < 0 || local >= mp.length || mp[local] < 0) return; // no seat for this pad: the server would refuse it anyway
+            m = "js," + f[1] + "," + mp[local] + (f.length > 3 ? "," + f[3] : "");
+            if (vp[local] != null) { vp[local].send(m); messages++; lastSendNanos = System.nanoTime(); return; } // a player on their own seat
         }
         socket.sendText(m);
         messages++;
