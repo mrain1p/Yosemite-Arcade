@@ -73,6 +73,15 @@ final class PlayingWatch {
         Hangout.hold(a, PlayingWatch.class, base);
         MAIN.removeCallbacks(drain);
         MAIN.postDelayed(drain, 1500);
+        // the party's game started while Arcade TV was in the background: offer it (the party screen has its own button)
+        if (Party.missedGame && !(a instanceof PartyActivity)) MAIN.postDelayed(() -> {
+            org.json.JSONObject g = Party.game;
+            if (front != a || !Party.missedGame || Party.inGame || g == null) return;
+            Party.missedGame = false;
+            PartyService.say(a, "");
+            card(a, "PARTY", g.optString("host") + " started " + g.optString("rom_name", "the game"),
+                    "Hold OK to join  ·  Select on a controller", null, 30_000, () -> Party.follow(a));
+        }, 800);
     }
 
     private static final Runnable drain = () -> { if (front != null && !cardUp()) Hangout.drain(PlayingWatch::hangout); };
@@ -261,6 +270,14 @@ final class PlayingWatch {
     private static void playingCard(final Activity a, final LibraryActivity.Playing p, final String base, List<LibraryActivity.Playing> now) {
         String who = p.host.isEmpty() ? "Someone" : p.host;
         String what = who + " is playing " + (p.game.isEmpty() ? "a game" : p.game);
+        if (p.joinable && isPartyGame(p)) { // the party's game: the party card says it (and says it once)
+            if (cardUp() && cardAction != null) return;
+            Party.missedGame = false;
+            PartyService.say(a, "");
+            card(a, "PARTY", who + " started " + (p.game.isEmpty() ? "the game" : p.game), "Hold OK to join  ·  Select on a controller",
+                    others(now, p), 30_000, () -> Party.follow(a));
+            return;
+        }
         if (p.joinable) card(a, "PLAYING NOW", what, "Hold OK to join  ·  Select on a controller", others(now, p), 15_000, () -> join(a, p, base));
         else if (canAsk(p)) card(a, "PLAYING NOW", what, "Hold OK to ask to join", others(now, p), 12_000, () -> ask(a, p));
         else card(a, "PLAYING NOW", what, "Hold OK to see the game", others(now, p), 9000, () -> Library.openPage(a, p.romId));
@@ -395,7 +412,16 @@ final class PlayingWatch {
     interface Pass { void shortPress(int keyCode); }
 
     /** Into that game as another player (RomM's Join; no link needed on the same server). */
-    static void join(Activity a, LibraryActivity.Playing p, String base) { join(a, p, base, false); }
+    static void join(Activity a, LibraryActivity.Playing p, String base) {
+        if (isPartyGame(p)) { Party.follow(a); return; } // (from Home, Play together or a card: back to the party after it)
+        join(a, p, base, false);
+    }
+
+    /** That game is the one our party is playing and this TV isn't in it yet. */
+    static boolean isPartyGame(LibraryActivity.Playing p) {
+        LibraryActivity.Playing g = Party.playing();
+        return g != null && p != null && !Party.inGame && g.romId == p.romId && g.host.equalsIgnoreCase(p.host);
+    }
 
     /** party: the party's game (the screen goes back to the party when the host's game ends). */
     static void join(Activity a, LibraryActivity.Playing p, String base, boolean party) {

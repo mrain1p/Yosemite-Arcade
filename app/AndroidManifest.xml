@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.yosemite.arcade"
-    android:versionCode="55"
-    android:versionName="0.22.0">
+    android:versionCode="56"
+    android:versionName="0.22.1">
 
     <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="34" />
 
@@ -15,6 +15,9 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- in-app updates: hand a downloaded release to Android's installer (the user confirms) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- a party keeps Arcade TV running in the background (the TV's Home button) until it ends -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <!-- TV app; sideloaded installs on phones still work (adb ignores uses-feature). -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
@@ -133,6 +136,15 @@
 
         <activity android:name=".DebugActivity" android:exported="false"
             android:theme="@style/AppTheme" android:configChanges="keyboard|keyboardHidden|navigation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
+
+        <service
+            android:name=".PartyService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps the user's game-night party (chat and who is ready) connected while they briefly leave the app" />
+        </service>
 
         <provider
             android:name="androidx.core.content.FileProvider"

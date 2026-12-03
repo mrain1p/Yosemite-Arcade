@@ -35,6 +35,7 @@ final class Party {
     static final List<String[]> chat = new ArrayList<>();   // {from, text}
     static boolean inGame;         // this TV is in the party's game right now
     static Runnable gameOver;      // a guest's game screen: the host's game ended
+    static boolean missedGame;     // the host started the game while Arcade TV was in the background
     private static Runnable changed;
     private static Context app;
 
@@ -61,7 +62,26 @@ final class Party {
         host = Hangout.me();
         hosting = true;
         members.add(host);
+        stay(c);
         DebugLog.add(c, DebugLog.EVENT, "Party: started");
+    }
+
+    /** The party keeps the hangout, and Arcade TV running (the TV's Home button), until it is over. */
+    private static void stay(Context c) {
+        Store.Server s = new Store(c).active();
+        Hangout.hold(c, Party.class, s == null ? null : Library.known(s));
+        PartyService.update(c);
+    }
+
+    /** The party is over for this TV. */
+    private static void over() {
+        boolean was = id != null;
+        reset();
+        if (!was) return;
+        missedGame = false;
+        Hangout.release(Party.class);
+        Context c = app;
+        if (c != null) PartyService.update(c);
     }
 
     /** Accepting an invite: the host's TV adds us and sends the party. */
@@ -73,6 +93,7 @@ final class Party {
         hosting = false;
         members.add(from);
         members.add(Hangout.me());
+        stay(c);
         to(host, "party-join", null);
         DebugLog.add(c, DebugLog.EVENT, "Party: joined " + from + "'s party");
     }
@@ -81,7 +102,7 @@ final class Party {
         if (id == null) return;
         if (hosting) { to(others(), "party-end", null); }
         else to(host, "party-leave", null);
-        reset();
+        over();
         touch();
     }
 
@@ -187,6 +208,7 @@ final class Party {
         String base = s == null ? null : Library.known(s);
         if (base == null) return;
         inGame = true;
+        if (missedGame) { missedGame = false; PartyService.say(a, ""); }
         PlayingWatch.join(a, p, base, true);
     }
 
@@ -224,7 +246,7 @@ final class Party {
                 break;
             case "party-end":
                 if (hosting || !from.equalsIgnoreCase(host)) return true;
-                reset();
+                over();
                 toast("The party ended");
                 if (gameOver != null) gameOver.run();
                 break;
@@ -249,7 +271,7 @@ final class Party {
             now.add(n);
             stillIn |= n.equalsIgnoreCase(Hangout.me());
         }
-        if (!stillIn) { reset(); toast("You're no longer in the party"); return; }
+        if (!stillIn) { over(); toast("You're no longer in the party"); return; }
         members.clear();
         members.addAll(now);
         ready.clear();
@@ -263,9 +285,16 @@ final class Party {
             Runnable r = gameOver;
             if (r != null) r.run();
         }
+        if (game == null && missedGame) { missedGame = false; PartyService.say(app, ""); }
         if (game != null && (was == null || was.optInt("rom_id") != game.optInt("rom_id")) && !inGame) {
-            addChat("", game.optString("host") + " started " + game.optString("rom_name"));
-            follow(PlayingWatch.front()); // straight in, wherever in Arcade TV this TV is
+            String started = game.optString("host") + " started " + game.optString("rom_name");
+            addChat("", started);
+            Activity f = PlayingWatch.front();
+            if (f != null) follow(f); // straight in, wherever in Arcade TV this TV is
+            else { // Arcade TV is in the background (or the website view): offered when one of our screens is back
+                missedGame = true;
+                if (app != null) PartyService.say(app, started + ": open Arcade TV to join");
+            }
         }
     }
 
@@ -303,7 +332,7 @@ final class Party {
             if (since == null) { missing.put(k, now); MAIN.postDelayed(PEOPLE, GRACE_MS + 500); }
             else if (now - since >= GRACE_MS) {
                 String h = host.isEmpty() ? "the host" : host;
-                reset();
+                over();
                 toast("The party ended: " + h + " closed Arcade TV");
                 touch();
             }

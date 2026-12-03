@@ -515,9 +515,10 @@ final class LibraryUi {
             right.addView(up, ul);
         }
         // everything about playing with other people: who's playing now, joining, what others see of yours
+        // (in a party: the chip says so and takes you back to it)
         togetherChip = chip(Icons.GAMEPAD, togetherLabel(togetherCount),
-                () -> a.startActivity(new android.content.Intent(a, TogetherActivity.class)));
-        if (togetherCount > 0) togetherChip.setTextColor(GREEN);
+                () -> a.startActivity(Party.in() ? Party.screen(a) : new android.content.Intent(a, TogetherActivity.class)));
+        if (togetherCount > 0 || Party.in()) togetherChip.setTextColor(GREEN);
         LinearLayout.LayoutParams tgl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(52));
         tgl.rightMargin = px(10);
         right.addView(togetherChip, tgl);
@@ -538,6 +539,10 @@ final class LibraryUi {
     }
 
     static String togetherLabel(int playing) {
+        if (Party.in()) {
+            int n = Party.members.size();
+            return (Party.hosting ? "Your party" : "Party") + "  \u00b7  " + (Party.game != null ? "playing" : n == 1 ? "just you" : n + " in it");
+        }
         return "Play together" + (playing > 0 ? "  \u00b7  " + playing + " playing" : "");
     }
 
@@ -546,7 +551,7 @@ final class LibraryUi {
         togetherCount = playing;
         if (togetherChip == null) return;
         togetherChip.setText(togetherLabel(playing));
-        togetherChip.setTextColor(playing > 0 ? GREEN : SOFT);
+        togetherChip.setTextColor(playing > 0 || Party.in() ? GREEN : SOFT);
     }
 
     void styleTab(TextView t, boolean on) {

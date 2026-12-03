@@ -140,6 +140,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     @Override
     protected void onResume() {
         super.onResume();
+        if (ui != null) ui.setTogether(ui.togetherCount); // (a party may have started or ended meanwhile)
         if (wantTab >= 0 && wantTab < TABS.length && tabViews[0] != null) {
             int t = wantTab;
             if (t != tab) showTab(t);
