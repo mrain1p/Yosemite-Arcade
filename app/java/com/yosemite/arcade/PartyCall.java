@@ -88,6 +88,18 @@ final class PartyCall {
         if (!pageReady) return;
         js(SCRIPT);
         js("window.__arcCards(" + (cardMode() ? cards.toString() : "null") + ")");
+        js("window.__arcMuted=" + new JSONArray(muted));
+    }
+
+    /** People you muted for yourself in this party (lower-case names): their voice stays off on this device. */
+    static final java.util.Set<String> muted = new java.util.HashSet<>();
+
+    static boolean isMuted(String name) { return name != null && muted.contains(name.toLowerCase(java.util.Locale.ROOT)); }
+
+    static void mute(String name, boolean m) {
+        if (name == null) return;
+        if (m) muted.add(name.toLowerCase(java.util.Locale.ROOT)); else muted.remove(name.toLowerCase(java.util.Locale.ROOT));
+        js("window.__arcMuted=" + new JSONArray(muted));
     }
 
     /** Lays the call page's tiles into the cards, adds the camera pill, avatar and mic badge, and reports who is
@@ -123,7 +135,8 @@ final class PartyCall {
             + "var s=actx.createMediaStreamSource(new MediaStream([tr]));var y=actx.createAnalyser();y.fftSize=512;s.connect(y);"
             + "x=an[id]={tr:tr,an:y,buf:new Uint8Array(512)};}x.an.getByteTimeDomainData(x.buf);var pk=0;"
             + "for(var i=0;i<x.buf.length;i++)pk=Math.max(pk,Math.abs(x.buf[i]-128));return pk;}catch(e){return 0;}}"
-            + "setInterval(function(){var out=[];Object.keys(peers).forEach(function(k){var o=peers[k];"
+            + "setInterval(function(){var out=[],mu=window.__arcMuted||[];Object.keys(peers).forEach(function(k){var o=peers[k];"
+            + "if(o.audio)o.audio.muted=mu.indexOf(String(o.name||'').toLowerCase())>=0;"
             + "var tr=o.audio&&o.audio.srcObject?o.audio.srcObject.getAudioTracks()[0]:null;"
             + "var mic=!!(tr&&tr.readyState==='live'&&!tr.muted);var t=document.getElementById('t-'+k);"
             + "var talk=mic&&(t?t.classList.contains('talk'):level(k,tr)>10);"
@@ -174,6 +187,7 @@ final class PartyCall {
         active = false;
         inCall.clear();
         people.clear();
+        muted.clear();
         WebView w = web;
         web = null;
         pageReady = false;

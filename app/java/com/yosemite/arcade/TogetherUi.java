@@ -58,6 +58,11 @@ final class TogetherUi {
 
     /** A box-art cover in the given size (194x272 on these boards): marks, ring, hold OK = the quick menu. */
     static View cover(final LibraryUi ui, final Library.Game g, float w, float h, String sub, Runnable open) {
+        return cover(ui, g, w, h, sub, open, null);
+    }
+
+    /** tag: a green "4P" in the top left corner (how many can play), or null. */
+    static View cover(final LibraryUi ui, final Library.Game g, float w, float h, String sub, Runnable open, String tag) {
         LinearLayout col = new LinearLayout(ui.a);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setClipChildren(false);
@@ -80,6 +85,16 @@ final class TogetherUi {
         FrameLayout marks = new FrameLayout(ui.a);
         box.addView(marks, new FrameLayout.LayoutParams(ui.px(w), ui.px(h)));
         ui.badges(marks, g);
+        if (tag != null) {
+            TextView t = ui.text(tag, 16, Look.GREEN_TEXT, 800);
+            t.setGravity(Gravity.CENTER);
+            t.setPadding(ui.px(10), 0, ui.px(10), 0);
+            t.setBackground(ui.round(Look.GREEN, 8));
+            FrameLayout.LayoutParams tl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(30), Gravity.TOP | Gravity.START);
+            tl.leftMargin = ui.px(12);
+            tl.topMargin = ui.px(12);
+            box.addView(t, tl);
+        }
         ui.clickable(box, open);
         box.setOnLongClickListener(x -> { QuickActions.show(ui.a, new Store(ui.a), g, null); return true; });
         ui.lift(box);
@@ -150,6 +165,34 @@ final class TogetherUi {
         t.setFocusable(false);
         t.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(h)));
         return t;
+    }
+
+    /** A two-colour gradient card face (the boards' 160deg action cards: close to top to bottom). */
+    static GradientDrawable gradient(LibraryUi ui, int from, int to, float radius) {
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{from, to});
+        g.setCornerRadius(ui.px(radius));
+        return g;
+    }
+
+    /** A view at a spot of a FrameLayout, in design px (focusable: the ring's room is added around it). */
+    static void put(LibraryUi ui, FrameLayout parent, View v, float x, float y, float w, float h, boolean focusable) {
+        int in = focusable ? ui.inset() : 0;
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w <= 0 ? ViewGroup.LayoutParams.WRAP_CONTENT : ui.px(w) + 2 * in,
+                h <= 0 ? ViewGroup.LayoutParams.WRAP_CONTENT : ui.px(h) + 2 * in, Gravity.TOP | Gravity.START);
+        lp.leftMargin = ui.px(x) - in;
+        lp.topMargin = ui.px(y) - in;
+        parent.addView(v, lp);
+    }
+
+    /** A blurred, faded copy of a game's box art behind a card (blur from Android 12; older: just faded). */
+    static ImageView backdrop(LibraryUi ui, float alpha) {
+        ImageView bg = new ImageView(ui.a);
+        bg.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        bg.setAlpha(android.os.Build.VERSION.SDK_INT >= 31 ? alpha : alpha * .6f);
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            bg.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(ui.px(30), ui.px(30), android.graphics.Shader.TileMode.CLAMP));
+        }
+        return bg;
     }
 
     static String hex(int c) { return String.format(java.util.Locale.ROOT, "#%06X", c & 0xFFFFFF); }
