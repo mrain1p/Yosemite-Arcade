@@ -525,6 +525,10 @@ final class BrowseUi {
     void add(LinearLayout items, View v) {
         float gap = items.getTag() instanceof Float ? (Float) items.getTag() : 24f;
         LinearLayout.LayoutParams lp = LibraryUi.wrap();
+        // a view with a set height keeps it (the genre chips are 52 high: with wrap they shrank to their text)
+        ViewGroup.LayoutParams had = v.getLayoutParams();
+        if (had != null && had.height > 0) lp.height = had.height;
+        if (had != null && had.width > 0) lp.width = had.width;
         if (items.getChildCount() > 0) lp.leftMargin = px(gap) - 2 * ui.inset();
         items.addView(v, lp);
     }
