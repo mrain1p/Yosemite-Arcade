@@ -51,6 +51,102 @@ final class PartyCall {
     private static JSONArray ice;
     private static final Map<String, String> inCall = new HashMap<>(); // player key -> name: others with the call on
 
+    // ---- the party screen: camera pictures inside the member cards ---------------------------------------
+
+    /** Who is heard / seen / talking in the call, by lower-case name ("@me": this device). Main thread. */
+    static final class Person { boolean mic, cam, talk; }
+    static final Map<String, Person> people = new HashMap<>();
+    /** The party screen, told when people changed (main thread). */
+    static Runnable peopleChanged;
+    private static JSONObject cards;  // name -> {x, y, w, h, c, i, m} in design px of the screen; null: tiles float top right
+    private static Activity cardsFor;
+
+    /**
+     * The party screen lays camera pictures into its member cards (layout: lower-case name, "@me" for this device ->
+     * {x, y, w, h, c: avatar colour, i: initial, m: mic on}); null: back to the floating tiles of the other screens.
+     */
+    static void cards(Activity a, JSONObject layout) {
+        boolean was = cardMode();
+        if (layout == null) {
+            if (cardsFor != a) return;
+            cards = null;
+            cardsFor = null;
+        } else {
+            cards = layout;
+            cardsFor = a;
+        }
+        WebView w = web;
+        // only a switch between floating and in-the-cards moves the live call view (re-attaching it can flicker)
+        if (w != null && on == a && w.getParent() != null && was != cardMode()) {
+            ((ViewGroup) w.getParent()).removeView(w);
+            place(a);
+        }
+        layoutCards();
+    }
+
+    private static boolean cardMode() { return cards != null && cardsFor != null && cardsFor == on; }
+
+    private static void layoutCards() {
+        if (!pageReady) return;
+        js(SCRIPT);
+        js("window.__arcCards(" + (cardMode() ? cards.toString() : "null") + ")");
+        js("window.__arcMuted=" + new JSONArray(muted));
+    }
+
+    /** People you muted for yourself in this party (lower-case names): their voice stays off on this device. */
+    static final java.util.Set<String> muted = new java.util.HashSet<>();
+
+    static boolean isMuted(String name) { return name != null && muted.contains(name.toLowerCase(java.util.Locale.ROOT)); }
+
+    static void mute(String name, boolean m) {
+        if (name == null) return;
+        if (m) muted.add(name.toLowerCase(java.util.Locale.ROOT)); else muted.remove(name.toLowerCase(java.util.Locale.ROOT));
+        js("window.__arcMuted=" + new JSONArray(muted));
+    }
+
+    /** Lays the call page's tiles into the cards, adds the camera pill, avatar and mic badge, and reports who is
+     *  heard and talking (ArcadeCall.people) every 300 ms. */
+    private static final String SCRIPT = "(function(){if(window.__arcCards)return;"
+            + "var MIC='<svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">"
+            + "<path d=\"M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1 -6 0v-5a3 3 0 0 1 3 -3zM5 11a7 7 0 0 0 14 0M12 18v3\"/></svg>';"
+            + "var st=document.createElement('style');st.textContent="
+            + "'body.cards #tiles{left:0;top:0;right:auto;width:100%;height:100%;display:block;padding:0}"
+            + "body.cards .t{position:absolute;box-shadow:none;border-radius:22px 22px 0 0;transition:none}"
+            + "body.cards .t span{display:none}body.cards .t.talk{box-shadow:none}"
+            + "body.cards .t.talk::after{content:\"\";position:absolute;left:0;top:0;right:0;bottom:0;border:4px solid #3DDC97;border-bottom:0;border-radius:22px 22px 0 0}"
+            + ".cp,.ca,.cm{display:none}"
+            + "body.cards .cp{display:flex;position:absolute;left:12px;top:12px;height:28px;padding:0 10px;border-radius:14px;background:rgba(12,10,16,.6);color:#F5F3F8;font:700 14px sans-serif;align-items:center}"
+            + ".cp i{width:8px;height:8px;border-radius:4px;background:#FF5C7A;display:block;margin-right:6px}"
+            + "body.cards .ca{display:flex;position:absolute;left:12px;bottom:12px;width:44px;height:44px;border-radius:50%;box-sizing:border-box;border:3px solid #18151D;color:#fff;font:700 20px sans-serif;align-items:center;justify-content:center}"
+            + "body.cards .cm{display:flex;position:absolute;right:12px;top:12px;width:36px;height:36px;border-radius:50%;background:rgba(12,10,16,.6);align-items:center;justify-content:center}"
+            + "body.cards .cm.on{background:#3DDC97}';"
+            + "document.head.appendChild(st);var L=null;"
+            + "function nm(t){var id=t.id.slice(2);if(id==='me')return '@me';var o=peers[id];return o&&o.name?String(o.name).toLowerCase():'';}"
+            + "function apply(){document.body.classList.toggle('cards',!!L);document.querySelectorAll('.t').forEach(function(t){"
+            + "if(!L){t.style.left=t.style.top=t.style.width=t.style.height=t.style.display='';return;}"
+            + "var c=L[nm(t)];if(!c){t.style.display='none';return;}"
+            + "t.style.display='';t.style.left=c.x+'px';t.style.top=c.y+'px';t.style.width=c.w+'px';t.style.height=c.h+'px';"
+            + "var p=t.querySelector('.cp');if(!p){p=document.createElement('div');p.className='cp';p.innerHTML='<i></i>Camera';t.appendChild(p);}"
+            + "var a=t.querySelector('.ca');if(!a){a=document.createElement('div');a.className='ca';t.appendChild(a);}a.textContent=c.i||'';a.style.background=c.c||'#463E55';"
+            + "var m=t.querySelector('.cm');if(!m){m=document.createElement('div');m.className='cm';m.innerHTML=MIC;t.appendChild(m);}"
+            + "m.classList.toggle('on',!!c.m);m.firstChild.setAttribute('stroke',c.m?'#06251A':'#ADA5BB');});}"
+            + "window.__arcCards=function(x){L=x;apply();};"
+            + "new MutationObserver(apply).observe(document.getElementById('tiles'),{childList:true});"
+            + "var an={},last='';"
+            + "function level(id,tr){if(!tr)return 0;try{var x=an[id];if(!x||x.tr!==tr){if(!actx)actx=new AudioContext();"
+            + "var s=actx.createMediaStreamSource(new MediaStream([tr]));var y=actx.createAnalyser();y.fftSize=512;s.connect(y);"
+            + "x=an[id]={tr:tr,an:y,buf:new Uint8Array(512)};}x.an.getByteTimeDomainData(x.buf);var pk=0;"
+            + "for(var i=0;i<x.buf.length;i++)pk=Math.max(pk,Math.abs(x.buf[i]-128));return pk;}catch(e){return 0;}}"
+            + "setInterval(function(){var out=[],mu=window.__arcMuted||[];Object.keys(peers).forEach(function(k){var o=peers[k];"
+            + "if(o.audio)o.audio.muted=mu.indexOf(String(o.name||'').toLowerCase())>=0;"
+            + "var tr=o.audio&&o.audio.srcObject?o.audio.srcObject.getAudioTracks()[0]:null;"
+            + "var mic=!!(tr&&tr.readyState==='live'&&!tr.muted);var t=document.getElementById('t-'+k);"
+            + "var talk=mic&&(t?t.classList.contains('talk'):level(k,tr)>10);"
+            + "out.push({n:String(o.name||''),mic:mic,cam:!!t,talk:talk});});"
+            + "var me=document.getElementById('t-me');var mt=!!audioTrack&&level('me',audioTrack)>10;if(me)me.classList.toggle('talk',mt);"
+            + "out.push({n:'@me',mic:!!audioTrack,cam:!!me,talk:mt});"
+            + "var s=JSON.stringify(out);if(s!==last){last=s;try{ArcadeCall.people(s);}catch(e){}}},300);})()";
+
     // ---- from the screens and the party ------------------------------------------------------------
 
     /** One of our screens came to the front (not a game): the call follows it. */
@@ -81,7 +177,8 @@ final class PartyCall {
             active = want;
             announced = want ? Hangout.myKey() : "";
             Party.callState(want);
-            if (!want) { inCall.clear(); js("window.callEnd && callEnd()"); }
+            if (!want) { inCall.clear(); people.clear(); js("window.callEnd && callEnd()"); }
+            visible();
         }
         if (!Party.in()) { end(); return; }
         if (active) { media(); peers(); }
@@ -91,6 +188,8 @@ final class PartyCall {
     static void end() {
         active = false;
         inCall.clear();
+        people.clear();
+        muted.clear();
         WebView w = web;
         web = null;
         pageReady = false;
@@ -128,7 +227,10 @@ final class PartyCall {
         Hangout.watch(PEOPLE);
         if (web != null) { wrap.setBaseContext(a); return; }
         wrap = new MutableContextWrapper(a);
-        final WebView w = new WebView(wrap);
+        final WebView w = new WebView(wrap) {
+            // only pictures: touches go to the screen under them (on the party screen it covers everything)
+            @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) { return false; }
+        };
         web = w;
         w.setBackgroundColor(Color.TRANSPARENT);
         w.setFocusable(false);
@@ -154,6 +256,7 @@ final class PartyCall {
                 pageReady = true;
                 config();
                 refresh();
+                layoutCards();
             }
         });
         w.setWebChromeClient(new WebChromeClient() {
@@ -188,12 +291,23 @@ final class PartyCall {
         if (w.getParent() == root) return;
         if (w.getParent() instanceof ViewGroup) ((ViewGroup) w.getParent()).removeView(w);
         float k = StreamScreens.scale(a);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Math.round(1130 * k), Math.round(210 * k), Gravity.TOP | Gravity.END);
-        lp.topMargin = Math.round(112 * k);
-        lp.rightMargin = Math.round(56 * k);
+        FrameLayout.LayoutParams lp;
+        if (cardMode()) { // the party screen: over the whole screen, each picture inside its member card
+            lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.TOP | Gravity.START);
+        } else {
+            lp = new FrameLayout.LayoutParams(Math.round(1130 * k), Math.round(210 * k), Gravity.TOP | Gravity.END);
+            lp.topMargin = Math.round(112 * k);
+            lp.rightMargin = Math.round(56 * k);
+        }
         root.addView(w, lp);
         w.setInitialScale(Math.round(100 * k)); // tiles in design px
-        w.setVisibility(tiles > 0 ? View.VISIBLE : View.GONE);
+        visible();
+    }
+
+    /** Floating: shown while a camera tile is up. On the party screen it also reports who talks: kept running. */
+    private static void visible() {
+        WebView w = web;
+        if (w != null) w.setVisibility(w.getParent() != null && (tiles > 0 || (cardMode() && active)) ? View.VISIBLE : View.GONE);
     }
 
     private static void config() {
@@ -242,8 +356,26 @@ final class PartyCall {
         @JavascriptInterface public void tiles(final int n) {
             MAIN.post(() -> {
                 tiles = n;
-                WebView w = web;
-                if (w != null) w.setVisibility(n > 0 && w.getParent() != null ? View.VISIBLE : View.GONE);
+                visible();
+            });
+        }
+        @JavascriptInterface public void people(final String json) {
+            MAIN.post(() -> {
+                people.clear();
+                try {
+                    JSONArray a = new JSONArray(json);
+                    for (int i = 0; i < a.length(); i++) {
+                        JSONObject o = a.optJSONObject(i);
+                        if (o == null) continue;
+                        Person p = new Person();
+                        p.mic = o.optBoolean("mic");
+                        p.cam = o.optBoolean("cam");
+                        p.talk = o.optBoolean("talk");
+                        people.put(o.optString("n").toLowerCase(java.util.Locale.ROOT), p);
+                    }
+                } catch (Exception ignored) { }
+                Runnable r = peopleChanged;
+                if (r != null) r.run();
             });
         }
         @JavascriptInterface public void state(String s) {

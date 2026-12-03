@@ -2,13 +2,13 @@ package com.yosemite.arcade;
 
 import android.app.Activity;
 import android.graphics.Bitmap;
-import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.ClipDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.StateListDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.os.Build;
+import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -17,22 +17,25 @@ import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The native player's screens before the picture (design canvas "Arcade TV redesign", row "Streams:
- * starting a game"): Launch (loading steps, or a problem with buttons) and ResumePicker (where to start).
- * Sizes are the boards' 1920x1080 design pixels, scaled to the screen like the Home screen.
+ * The native player's screens around the picture (canvas "Arcade TV redesign review"): Launch (board Loading:
+ * the steps while the server starts the game; board Problem: what went wrong, with buttons), ResumePicker
+ * (board Picker: where to start, only when there is a real choice) and StatsOverlay (board Playing).
+ * Sizes are the boards' 1920 x 1080 design pixels, scaled to the screen. The game menu is PlayMenu.
  */
 final class StreamScreens {
     // the redesign's palette (Look)
     static final int BG = Look.PAGE, CARD = Look.CARD, CHIP = Look.RAISED, KEY = Look.KEY, TEXT = Look.TEXT,
             SOFT = Look.SOFT, MUTED = Look.MUTED, DIM = Look.DIM, EYEBROW = Look.LAVENDER, OK = Look.GREEN,
             RING_OFF = Look.DEEP, WARN_BG = Look.AMBER_BG, WARN = Look.AMBER;
+    // the boards' dark purple surfaces over the blurred art
+    private static final int STEPS_CARD = 0xE6170B26, PROBLEM_CARD = 0xF2150C22, CHIP_BG = 0xCC23143A,
+            PILL_BG = 0xD1120420, PICK_CARD = 0xFF1A1026, BAR_TRACK = 0xFF2A1F3A, STAT_KEY = 0xFFB7A8D1;
 
     private StreamScreens() { }
 
@@ -57,165 +60,217 @@ final class StreamScreens {
         return g;
     }
 
-    /** White ring when focused (drawn over a card as its foreground, or around a pill). */
-    static Drawable ring(float k, float radius) {
-        GradientDrawable on = new GradientDrawable();
-        on.setColor(Color.TRANSPARENT);
-        on.setCornerRadius(radius);
-        on.setStroke(Math.round(5 * k), Color.WHITE);
-        StateListDrawable s = new StateListDrawable();
-        s.addState(new int[]{android.R.attr.state_focused}, on);
-        s.addState(new int[0], new ColorDrawable(Color.TRANSPARENT));
-        return s;
-    }
-
-    /** A pill button: filled, white ring when focused. */
-    static TextView pill(Activity a, float k, String label, boolean primary, Runnable onPress) {
-        TextView b = text(a, k, label, primary ? 26 : 24, primary ? Color.WHITE : TEXT, primary);
-        b.setGravity(Gravity.CENTER);
-        b.setPadding(Math.round(40 * k), 0, Math.round(40 * k), 0);
-        GradientDrawable fill = round(primary ? Ui.ACCENT : CHIP, 40 * k);
-        GradientDrawable focused = round(primary ? Ui.ACCENT : CHIP, 40 * k);
-        focused.setStroke(Math.round(5 * k), Color.WHITE);
-        StateListDrawable s = new StateListDrawable();
-        s.addState(new int[]{android.R.attr.state_focused}, focused);
-        s.addState(new int[0], fill);
-        b.setBackground(s);
-        b.setFocusable(true);
-        b.setClickable(true);
-        b.setOnClickListener(v -> onPress.run());
-        return b;
-    }
-
-    static TextView keyHint(Activity a, float k, String key) {
-        TextView t = text(a, k, key, 18, TEXT, true);
-        t.setGravity(Gravity.CENTER);
-        t.setPadding(Math.round(16 * k), 0, Math.round(16 * k), 0);
-        t.setBackground(round(KEY, 20 * k));
-        return t;
-    }
-
     static void blur(ImageView v, float k) {
         if (Build.VERSION.SDK_INT >= 31) {
             v.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(60 * k, 60 * k, android.graphics.Shader.TileMode.CLAMP));
         }
     }
 
+    /** The hints bar of these screens: 100 high, fading into the page from above. */
+    static View hintsBar(LibraryUi ui, String... pairs) {
+        View bar = ui.hints(pairs);
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x000C0B0F, 0xE00C0B0F, 0xF20C0B0F});
+        bar.setBackground(g);
+        return bar;
+    }
+
+    /** A card with the amber stripe down its left edge (the Problem card, the picker's warning card). */
+    static Drawable stripeCard(Activity a, int fill, float radius) {
+        GradientDrawable stripe = Look.round(a, Look.AMBER, radius);
+        GradientDrawable body = Look.round(a, fill, radius);
+        LayerDrawable l = new LayerDrawable(new Drawable[]{stripe, body});
+        l.setLayerInset(1, Look.px(a, 6), 0, 0, 0);
+        return l;
+    }
+
     // ---- Launch ---------------------------------------------------------------------------------
 
-    /** Loading steps while the server starts the game; or a problem (busy, error) with buttons. */
+    /** Loading steps while the server starts the game (board Loading); or a problem with buttons (board Problem). */
     static final class Launch extends FrameLayout {
         private final Activity a;
+        private final LibraryUi ui;
         private final float k;
-        private final ImageView backdrop, cover;
-        private final TextView chip1, chip2, title, sub, backHint;
-        private final LinearLayout body, stepList, problem;
-        private final ProgressBar bar;
+        private final ImageView backdrop, cover, pCover;
+        private final TextView coverTitle, pCoverTitle, chip1, chip2, title, sub, statusText, pEyebrow, pTitle;
+        private final View loading, problemView, statusPill, loadHints, problemHints;
+        private final LinearLayout stepList, problemCard;
+        private final Drawable barFill;
         private String[] labels = new String[0];
         private final List<long[]> times = new ArrayList<>(); // per step: started, ended
         private int current = -1;
+        private long firstAt;
+        private boolean problem;
+        private String console = "", where = "";
 
         Launch(Activity a) {
             super(a);
             this.a = a;
+            ui = new LibraryUi(a);
             k = scale(a);
             setBackgroundColor(BG);
+            setClickable(true);
             backdrop = new ImageView(a);
             backdrop.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            backdrop.setAlpha(0.35f);
+            backdrop.setAlpha(Build.VERSION.SDK_INT >= 31 ? .25f : .12f); // unblurred art (older Android) stays fainter
             blur(backdrop, k);
             addView(backdrop, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-            View dim = new View(a);
-            dim.setBackgroundColor(0xB80C0B0F);
-            addView(dim, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
-            LinearLayout page = new LinearLayout(a);
-            page.setOrientation(LinearLayout.VERTICAL);
-            page.setPadding(px(160), px(96), px(160), px(72));
-            addView(page, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            // ---- loading
+            FrameLayout load = new FrameLayout(a);
+            loading = load;
+            addView(load, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            LinearLayout pill = new LinearLayout(a);
+            pill.setGravity(Gravity.CENTER_VERTICAL);
+            pill.setPadding(px(24), 0, px(24), 0);
+            pill.setBackground(round(PILL_BG, px(30)));
+            View dot = new View(a);
+            dot.setBackground(Look.oval(Look.AMBER));
+            pill.addView(dot, new LinearLayout.LayoutParams(px(12), px(12)));
+            statusText = ui.text("", 21, TEXT, 400);
+            LinearLayout.LayoutParams stl = LibraryUi.wrap();
+            stl.leftMargin = px(12);
+            pill.addView(statusText, stl);
+            statusPill = pill;
+            load.addView(pill, at(LayoutParams.WRAP_CONTENT, px(62), 96, 40));
 
-            LinearLayout row = new LinearLayout(a);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            page.addView(row, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
+            FrameLayout coverBox = new FrameLayout(a);
+            coverBox.setBackground(round(CARD, px(18)));
+            coverBox.setOutlineProvider(ui.outline(18));
+            coverBox.setClipToOutline(true);
+            coverBox.setElevation(px(24));
             cover = new ImageView(a);
             cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            cover.setBackground(round(CARD, 28 * k));
-            cover.setClipToOutline(true);
-            cover.setElevation(px(24));
-            row.addView(cover, new LinearLayout.LayoutParams(px(400), px(600)));
+            coverBox.addView(cover, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            coverTitle = coverTitle(24);
+            coverBox.addView(coverTitle, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+            load.addView(coverBox, at(px(300), px(420), 96, 196));
 
-            body = new LinearLayout(a);
-            body.setOrientation(LinearLayout.VERTICAL);
-            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1);
-            bl.leftMargin = px(120);
-            row.addView(body, bl);
-
+            LinearLayout col = new LinearLayout(a);
+            col.setOrientation(LinearLayout.VERTICAL);
+            load.addView(col, at(px(1400), LayoutParams.WRAP_CONTENT, 444, 150));
             LinearLayout chips = new LinearLayout(a);
-            chip1 = chip(); chip2 = chip();
-            chips.addView(chip1, new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, px(44)));
-            LinearLayout.LayoutParams c2 = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, px(44));
-            c2.leftMargin = px(12);
+            chip1 = chip();
+            chip2 = chip();
+            chips.addView(chip1, new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, px(52)));
+            LinearLayout.LayoutParams c2 = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, px(52));
+            c2.leftMargin = px(14);
             chips.addView(chip2, c2);
-            body.addView(chips);
-            title = text(a, k, "", 96, TEXT, true);
-            title.setPadding(0, px(18), 0, px(18));
+            col.addView(chips);
+            title = ui.text("", 64, TEXT, 700);
             title.setMaxLines(2);
-            body.addView(title);
-            sub = text(a, k, "", 24, MUTED, false);
-            body.addView(sub);
-
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            title.setPadding(0, px(18), 0, 0);
+            col.addView(title);
+            sub = ui.text("", 22, MUTED, 400);
+            sub.setPadding(0, px(14), 0, 0);
+            col.addView(sub);
+            LinearLayout steps = new LinearLayout(a);
+            steps.setOrientation(LinearLayout.VERTICAL);
+            steps.setBackground(round(STEPS_CARD, px(24)));
+            steps.setPadding(px(32), px(22), px(32), px(28));
             stepList = new LinearLayout(a);
             stepList.setOrientation(LinearLayout.VERTICAL);
-            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-            sl.topMargin = px(40);
-            body.addView(stepList, sl);
-            bar = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
-            bar.setMax(100);
-            bar.setProgressTintList(android.content.res.ColorStateList.valueOf(Ui.ACCENT));
-            bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(CHIP));
-            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(px(980), px(10));
-            bp.topMargin = px(28);
-            body.addView(bar, bp);
+            steps.addView(stepList);
+            GradientDrawable track = round(BAR_TRACK, px(4)), fill = round(Look.ACCENT, px(4));
+            barFill = new LayerDrawable(new Drawable[]{track, new ClipDrawable(fill, Gravity.START, ClipDrawable.HORIZONTAL)});
+            View bar = new View(a);
+            bar.setBackground(barFill);
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, px(8));
+            bp.topMargin = px(18);
+            steps.addView(bar, bp);
+            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(px(820), LayoutParams.WRAP_CONTENT);
+            sl.topMargin = px(36);
+            col.addView(steps, sl);
 
-            problem = new LinearLayout(a);
-            problem.setOrientation(LinearLayout.VERTICAL);
-            problem.setBackground(round(CARD, 32 * k));
-            problem.setPadding(px(48), px(44), px(48), px(44));
-            problem.setVisibility(GONE);
-            LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(px(1060), LayoutParams.WRAP_CONTENT);
+            // (no "Hold Select · Game menu" here: the game menu opens once the game runs)
+            loadHints = hintsBar(ui, "Back", "Cancel, nothing saved");
+            load.addView(loadHints, new LayoutParams(LayoutParams.MATCH_PARENT, px(100), Gravity.BOTTOM));
+
+            // ---- problem
+            FrameLayout prob = new FrameLayout(a);
+            problemView = prob;
+            prob.setVisibility(GONE);
+            addView(prob, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            FrameLayout pBox = new FrameLayout(a);
+            pBox.setBackground(round(CARD, px(16)));
+            pBox.setOutlineProvider(ui.outline(16));
+            pBox.setClipToOutline(true);
+            pBox.setElevation(px(24));
+            pCover = new ImageView(a);
+            pCover.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            pBox.addView(pCover, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            pCoverTitle = coverTitle(22);
+            pBox.addView(pCoverTitle, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+            prob.addView(pBox, at(px(260), px(364), 96, 120));
+            LinearLayout pCol = new LinearLayout(a);
+            pCol.setOrientation(LinearLayout.VERTICAL);
+            pCol.setClipChildren(false);
+            pCol.setClipToPadding(false);
+            prob.addView(pCol, at(px(1420), LayoutParams.WRAP_CONTENT, 404, 120));
+            pEyebrow = ui.text("", 18, EYEBROW, 700);
+            Look.caps(pEyebrow, .14f);
+            pCol.addView(pEyebrow);
+            pTitle = ui.text("", 60, TEXT, 700);
+            pTitle.setMaxLines(2);
+            pTitle.setEllipsize(TextUtils.TruncateAt.END);
+            pTitle.setPadding(0, px(12), 0, 0);
+            pCol.addView(pTitle);
+            problemCard = new LinearLayout(a);
+            problemCard.setOrientation(LinearLayout.VERTICAL);
+            problemCard.setClipChildren(false);
+            problemCard.setClipToPadding(false);
+            problemCard.setBackground(stripeCard(a, PROBLEM_CARD, 24));
+            problemCard.setPadding(px(46), px(36), px(40), px(36));
+            LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
             pl.topMargin = px(40);
-            body.addView(problem, pl);
-
-            LinearLayout foot = new LinearLayout(a);
-            foot.setGravity(Gravity.CENTER_VERTICAL);
-            foot.addView(keyHint(a, k, "Back"), new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, px(40)));
-            backHint = text(a, k, "Cancel and go back", 20, MUTED, false);
-            backHint.setPadding(px(14), 0, px(46), 0);
-            foot.addView(backHint);
-            foot.addView(keyHint(a, k, "Hold Select"), new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, px(40)));
-            TextView sel = text(a, k, "Game menu once it's running", 20, MUTED, false);
-            sel.setPadding(px(14), 0, 0, 0);
-            foot.addView(sel);
-            page.addView(foot);
+            pCol.addView(problemCard, pl);
+            problemHints = hintsBar(ui, "OK", "Choose", "Back", "Back");
+            prob.addView(problemHints, new LayoutParams(LayoutParams.MATCH_PARENT, px(100), Gravity.BOTTOM));
         }
 
         private int px(float v) { return Math.round(v * k); }
 
+        private LayoutParams at(int w, int h, float x, float y) {
+            LayoutParams lp = new LayoutParams(w, h, Gravity.TOP | Gravity.START);
+            lp.leftMargin = px(x);
+            lp.topMargin = px(y);
+            return lp;
+        }
+
         private TextView chip() {
-            TextView t = text(a, k, "", 19, SOFT, true);
+            TextView t = ui.text("", 20, TEXT, 400);
             t.setGravity(Gravity.CENTER_VERTICAL);
-            t.setPadding(px(20), 0, px(20), 0);
-            t.setBackground(round(CHIP, 22 * k));
+            t.setSingleLine(true);
+            t.setPadding(px(22), 0, px(22), 0);
+            t.setBackground(round(CHIP_BG, px(26)));
             t.setVisibility(GONE);
+            return t;
+        }
+
+        /** The game's name on the art, for when there is no box art (real covers carry their own title). */
+        private TextView coverTitle(float size) {
+            TextView t = ui.text("", size, Look.WHITE, 700);
+            t.setPadding(px(18), px(18), px(18), px(18));
+            t.setShadowLayer(px(8), 0, px(2), 0x99000000);
+            t.setMaxLines(3);
             return t;
         }
 
         void setGame(String name, String chipA, String chipB, String subline) {
             title.setText(name);
+            pTitle.setText(name);
+            coverTitle.setText(name);
+            pCoverTitle.setText(name);
             chip1.setText(chipA == null ? "" : chipA);
             chip1.setVisibility(chipA == null || chipA.isEmpty() ? GONE : VISIBLE);
             chip2.setText(chipB == null ? "" : chipB);
             chip2.setVisibility(chipB == null || chipB.isEmpty() ? GONE : VISIBLE);
+            console = chipA == null ? "" : chipA;
+            int s = chipB == null ? -1 : chipB.indexOf("streamed from");
+            where = s >= 0 ? chipB.substring(s) : chipB == null ? "" : chipB;
+            String eb = console + (console.isEmpty() || where.isEmpty() ? "" : " · ") + where;
+            pEyebrow.setText(eb);
+            pEyebrow.setVisibility(eb.isEmpty() ? GONE : VISIBLE);
             setSub(subline);
         }
 
@@ -224,7 +279,10 @@ final class StreamScreens {
         void setCover(Bitmap b) {
             if (b == null) return;
             cover.setImageBitmap(b);
+            pCover.setImageBitmap(b);
             backdrop.setImageBitmap(b);
+            coverTitle.setVisibility(GONE);
+            pCoverTitle.setVisibility(GONE);
         }
 
         void setSteps(String... names) {
@@ -232,12 +290,14 @@ final class StreamScreens {
             times.clear();
             for (int i = 0; i < names.length; i++) times.add(new long[]{0, 0});
             current = -1;
+            firstAt = 0;
             render(null);
         }
 
         /** Step i is under way (earlier ones are done); note: a line beside it. */
         void step(int i, String note) {
             long now = System.currentTimeMillis();
+            if (firstAt == 0) firstAt = now;
             if (i != current) {
                 for (int j = 0; j < Math.min(i, times.size()); j++) {
                     if (times.get(j)[0] == 0) times.get(j)[0] = now;
@@ -246,11 +306,14 @@ final class StreamScreens {
                 if (i < times.size() && times.get(i)[0] == 0) times.get(i)[0] = now;
                 current = i;
             }
-            problem.setVisibility(GONE);
-            stepList.setVisibility(VISIBLE);
-            bar.setVisibility(VISIBLE);
-            backHint.setText("Cancel and go back");
+            if (problem) {
+                problem = false;
+                problemView.setVisibility(GONE);
+                loading.setVisibility(VISIBLE);
+            }
             render(note);
+            removeCallbacks(tick);
+            post(tick);
         }
 
         /** Rename a step (e.g. "Unpacking the game" once the server says so). */
@@ -260,6 +323,28 @@ final class StreamScreens {
 
         private String lastNote;
 
+        /** "Connecting · 2.3 s": the step under way in a word, and the time since the first step. */
+        private final Runnable tick = new Runnable() {
+            @Override public void run() {
+                if (problem || getVisibility() != VISIBLE || current < 0 || current >= labels.length) return;
+                String w = labels[current];
+                int sp = w.indexOf(' ');
+                String word = sp > 0 ? w.substring(0, sp) : w;
+                statusText.setText(String.format(java.util.Locale.ROOT, "%s · %.1f s", word, (System.currentTimeMillis() - firstAt) / 1000.0));
+                postDelayed(this, 100);
+            }
+        };
+
+        @Override public void setVisibility(int v) {
+            super.setVisibility(v);
+            if (v == VISIBLE && !problem) { removeCallbacks(tick); post(tick); }
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            removeCallbacks(tick);
+            super.onDetachedFromWindow();
+        }
+
         private void render(String note) {
             if (note != null) lastNote = note;
             stepList.removeAllViews();
@@ -267,56 +352,72 @@ final class StreamScreens {
                 boolean done = i < current, now = i == current;
                 LinearLayout r = new LinearLayout(a);
                 r.setGravity(Gravity.CENTER_VERTICAL);
-                TextView dot = text(a, k, done ? "✓" : "", 24, BG, true);
-                dot.setGravity(Gravity.CENTER);
-                GradientDrawable d = round(done ? OK : now ? Ui.ACCENT : Color.TRANSPARENT, 22 * k);
-                if (!done && !now) d.setStroke(px(3), RING_OFF);
-                dot.setBackground(d);
-                r.addView(dot, new LinearLayout.LayoutParams(px(44), px(44)));
-                TextView l = text(a, k, labels[i], 30, done ? MUTED : now ? TEXT : DIM, now);
-                l.setPadding(px(22), 0, px(22), 0);
-                r.addView(l);
+                TextView disc = ui.text(done ? "✓" : String.valueOf(i + 1), done ? 18 : 15, done ? Look.GREEN_TEXT : now ? Look.WHITE : DIM, 700);
+                disc.setGravity(Gravity.CENTER);
+                if (done) disc.setBackground(Look.oval(Look.GREEN));
+                else if (now) disc.setBackground(Look.oval(Look.ACCENT));
+                else {
+                    GradientDrawable o = Look.oval(0x1FFFFFFF);
+                    disc.setBackground(o);
+                }
+                r.addView(disc, new LinearLayout.LayoutParams(px(30), px(30)));
+                TextView l = ui.text(labels[i], 22, done || now ? TEXT : DIM, 400);
+                l.setSingleLine(true);
+                l.setEllipsize(TextUtils.TruncateAt.END);
+                LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1);
+                ll.leftMargin = px(18);
+                r.addView(l, ll);
                 String n = "";
                 if (done) {
                     long[] t = times.get(i);
                     if (t[0] > 0 && t[1] >= t[0]) n = String.format(java.util.Locale.ROOT, "%.1f s", (t[1] - t[0]) / 1000.0);
                 } else if (now && lastNote != null) n = lastNote;
-                r.addView(text(a, k, n, 20, DIM, false));
-                LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, px(56));
-                rl.bottomMargin = px(22);
-                stepList.addView(r, rl);
+                TextView tn = ui.text(n, 19, DIM, 400);
+                tn.setSingleLine(true);
+                LinearLayout.LayoutParams tl = LibraryUi.wrap();
+                tl.leftMargin = px(16);
+                r.addView(tn, tl);
+                stepList.addView(r, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, px(54)));
             }
-            int pct = labels.length == 0 ? 0 : Math.round((Math.max(0, current) + 0.5f) / labels.length * 100);
-            bar.setProgress(Math.min(100, pct));
+            float pct = labels.length == 0 ? 0 : (Math.max(0, current) + 0.5f) / labels.length;
+            barFill.setLevel(Math.round(Math.min(1f, pct) * 10000));
         }
 
-        /** Replaces the steps with a message and buttons; the first button gets focus. */
+        /** Shows what went wrong and buttons (the first one is the main action and gets focus). */
         void showProblem(String heading, String message, String[] buttons, Runnable[] actions) {
-            stepList.setVisibility(GONE);
-            bar.setVisibility(GONE);
-            problem.removeAllViews();
-            problem.addView(text(a, k, heading, 44, TEXT, true));
-            TextView m = text(a, k, message, 26, SOFT, false);
-            m.setLineSpacing(0, 1.3f);
-            m.setPadding(0, px(22), 0, px(34));
-            problem.addView(m);
+            problem = true;
+            removeCallbacks(tick);
+            loading.setVisibility(GONE);
+            problemCard.removeAllViews();
+            problemCard.addView(ui.text(heading, 30, TEXT, 700));
+            TextView m = ui.text(message, 22, Look.MUTED, 400);
+            Look.lineHeight(m, 1.45f);
+            m.setMaxWidth(px(920));
+            m.setPadding(0, px(14), 0, 0);
+            problemCard.addView(m);
             LinearLayout row = new LinearLayout(a);
+            row.setClipChildren(false);
+            row.setClipToPadding(false);
+            int in = Look.inset(a);
             View first = null;
             for (int i = 0; i < buttons.length; i++) {
-                TextView b = pill(a, k, buttons[i], i == 0, actions[i]);
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, px(80));
-                if (i > 0) lp.leftMargin = px(18);
+                final Runnable act = actions[i];
+                TextView b = ui.button(i == 0 ? LibraryUi.PRIMARY : LibraryUi.SECONDARY, buttons[i], null, LibraryUi.S_76, act);
+                LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) b.getLayoutParams();
+                if (i > 0) lp.leftMargin = px(14) - 2 * in;
                 row.addView(b, lp);
                 if (first == null) first = b;
             }
-            problem.addView(row);
-            problem.setVisibility(VISIBLE);
-            backHint.setText("Back to the game page");
+            LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+            rl.topMargin = px(28) - in;
+            rl.leftMargin = -in;
+            problemCard.addView(row, rl);
+            problemView.setVisibility(VISIBLE);
             setVisibility(VISIBLE);
             if (first != null) first.requestFocus();
         }
 
-        boolean showingProblem() { return problem.getVisibility() == VISIBLE; }
+        boolean showingProblem() { return problem; }
     }
 
     // ---- ResumePicker -----------------------------------------------------------------------------
@@ -324,7 +425,6 @@ final class StreamScreens {
     /** One way to start: a save state, an in-game save, or a fresh start. */
     static final class Choice {
         String title, line, when, picUrl;
-        String joinPlatform, joinContainer; // set on "Join <host>'s game"
         Bitmap picture;
         Integer stateId, saveId;
         long time; // ms, for "newer" checks
@@ -332,489 +432,273 @@ final class StreamScreens {
 
     interface Picked { void onPick(Choice c); }
 
-    /** Where do you want to start? Continue (latest state) is focused; OK on it plays. */
-    static final class ResumePicker extends LinearLayout {
+    /**
+     * Where do you want to start? (board Picker) Shown only when there is a real choice; the amber note at the top
+     * right says why. Continue (newest save state) is focused; OK on a card starts from it.
+     */
+    static final class ResumePicker extends FrameLayout {
+        private final Activity a;
+        private final LibraryUi ui;
         private final float k;
         private View first;
-        boolean multiplayer; // "Play with others": the session can be joined from RomM
 
-        ResumePicker(Activity a, String game, Bitmap coverArt, Choice cont, Choice inGameSave, Choice fresh,
-                     List<Choice> others, int totalStates, String warning, Choice join, boolean multiplayerOn, Picked picked) {
+        ResumePicker(Activity a, String game, String line, Bitmap coverArt, Choice cont, Choice inGameSave, Choice fresh,
+                     List<Choice> others, int totalStates, String why, String warning, Picked picked) {
             super(a);
+            this.a = a;
+            ui = new LibraryUi(a);
             k = scale(a);
-            setOrientation(VERTICAL);
             setBackgroundColor(BG);
-            setPadding(px(96), px(64), px(96), px(56));
+            setClickable(true);
+            LinearLayout page = new LinearLayout(a);
+            page.setOrientation(LinearLayout.VERTICAL);
+            page.setClipChildren(false);
+            page.setClipToPadding(false);
+            page.setPadding(px(96), px(66), px(96), 0);
+            addView(page, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
+            // head: cover, eyebrow, title, line; the reason this screen shows, at the right
             LinearLayout head = new LinearLayout(a);
             head.setGravity(Gravity.CENTER_VERTICAL);
             ImageView c = new ImageView(a);
             c.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            c.setBackground(round(CARD, 10 * k));
+            c.setBackground(round(CARD, px(12)));
+            c.setOutlineProvider(ui.outline(12));
             c.setClipToOutline(true);
             if (coverArt != null) c.setImageBitmap(coverArt);
-            head.addView(c, new LayoutParams(px(72), px(108)));
+            head.addView(c, new LinearLayout.LayoutParams(px(110), px(154)));
             LinearLayout names = new LinearLayout(a);
-            names.setOrientation(VERTICAL);
-            names.setPadding(px(28), 0, 0, 0);
-            TextView eb = text(a, k, "WHERE DO YOU WANT TO START?", 18, EYEBROW, true);
-            eb.setLetterSpacing(0.15f);
+            names.setOrientation(LinearLayout.VERTICAL);
+            names.setPadding(px(28), 0, px(24), 0);
+            TextView eb = ui.text("Where do you want to start?", 18, EYEBROW, 700);
+            Look.caps(eb, .14f);
             names.addView(eb);
-            TextView t = text(a, k, game, 60, TEXT, true);
+            TextView t = ui.text(game, 56, TEXT, 700);
             t.setPadding(0, px(8), 0, 0);
             t.setSingleLine(true);
-            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            t.setEllipsize(TextUtils.TruncateAt.END);
             names.addView(t);
-            head.addView(names, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
-            multiplayer = multiplayerOn;
-            final TextView mp = pill(a, k, "", false, () -> { });
-            mp.setTextSize(TypedValue.COMPLEX_UNIT_PX, 20 * k);
-            mp.setPadding(px(26), 0, px(26), 0);
-            mp.setText("Others can join: " + (multiplayer ? "On" : "Off"));
-            mp.setOnClickListener(v -> { multiplayer = !multiplayer; mp.setText("Others can join: " + (multiplayer ? "On" : "Off")); });
-            LayoutParams mpl = new LayoutParams(LayoutParams.WRAP_CONTENT, px(60));
-            mpl.rightMargin = px(28);
-            head.addView(mp, mpl);
-            head.addView(text(a, k, "B or Back: go back", 20, MUTED, false));
-            addView(head);
-
-            LinearLayout main = new LinearLayout(a);
-            LayoutParams ml = new LayoutParams(LayoutParams.MATCH_PARENT, px(500));
-            ml.topMargin = px(40);
-            addView(main, ml);
-
-            Choice big = cont != null ? cont : fresh;
-            FrameLayout bigCard = bigCard(a, big, coverArt, cont != null ? "Continue" : "Start", picked);
-            main.addView(bigCard, new LayoutParams(px(980), LayoutParams.MATCH_PARENT));
-            first = bigCard;
-
-            LinearLayout side = new LinearLayout(a);
-            side.setOrientation(VERTICAL);
-            LayoutParams sl = new LayoutParams(0, LayoutParams.MATCH_PARENT, 1);
-            sl.leftMargin = px(36);
-            main.addView(side, sl);
-            if (warning != null) {
-                TextView w = text(a, k, "⚠  " + warning, 20, WARN, false);
-                w.setLineSpacing(0, 1.3f);
-                w.setPadding(px(26), px(22), px(26), px(22));
-                w.setBackground(round(WARN_BG, 24 * k));
-                LayoutParams wl = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-                wl.bottomMargin = px(24);
-                side.addView(w, wl);
+            if (line != null && !line.isEmpty()) {
+                TextView l = ui.text(line, 20, MUTED, 400);
+                l.setPadding(0, px(10), 0, 0);
+                l.setSingleLine(true);
+                l.setEllipsize(TextUtils.TruncateAt.END);
+                names.addView(l);
             }
-            if (join != null) side.addView(option(a, join.title, join.line, join, picked,
-                    "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 3.5a4 4 0 0 1 0 7.5M22 21a7 7 0 0 0-5-6.7"), optionLp(true));
-            if (inGameSave != null) side.addView(option(a, "Load in-game save", inGameSave.line, inGameSave, picked, "M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"), optionLp(true));
-            if (cont != null) side.addView(option(a, "Start fresh", fresh.line, fresh, picked, "M12 5v14M5 12h14"), optionLp(inGameSave == null));
+            head.addView(names, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+            if (why != null) {
+                LinearLayout note = new LinearLayout(a);
+                View stripe = new View(a);
+                stripe.setBackground(round(Look.AMBER, px(3)));
+                note.addView(stripe, new LinearLayout.LayoutParams(px(6), LayoutParams.MATCH_PARENT));
+                TextView w = ui.text(why, 19, SOFT, 400);
+                Look.lineHeight(w, 1.4f);
+                w.setPadding(px(18), px(6), 0, px(6));
+                note.addView(w, new LinearLayout.LayoutParams(px(530), LayoutParams.WRAP_CONTENT));
+                head.addView(note, new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+            }
+            page.addView(head, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, px(154)));
 
+            // the cards: Continue (newest state), Start fresh, Load in-game save
+            int in = Look.inset(a);
+            LinearLayout cards = new LinearLayout(a);
+            cards.setClipChildren(false);
+            cards.setClipToPadding(false);
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, px(400) + 2 * in);
+            cl.topMargin = px(30) - in;
+            cl.leftMargin = -in;
+            page.addView(cards, cl);
+            if (cont != null) {
+                View big = continueCard(cont, coverArt, picked);
+                cards.addView(big, new LinearLayout.LayoutParams(px(900) + 2 * in, LayoutParams.MATCH_PARENT));
+                first = big;
+            }
+            View save = inGameSave == null ? null : saveCard(inGameSave, warning, picked);
+            if (save != null && cont == null) { add(cards, save); first = save; }
+            View freshCard = freshCard(fresh, picked);
+            add(cards, freshCard);
+            if (first == null) first = freshCard;
+            if (save != null && cont != null) add(cards, save);
+
+            // other save states
             if (others != null && !others.isEmpty()) {
                 LinearLayout titleRow = new LinearLayout(a);
-                titleRow.setGravity(Gravity.BOTTOM);
-                TextView h = text(a, k, "OTHER SAVE STATES", 22, EYEBROW, true);
-                h.setLetterSpacing(0.1f);
-                titleRow.addView(h);
-                TextView n = text(a, k, totalStates + " in all", 20, DIM, false);
-                n.setPadding(px(16), 0, 0, 0);
-                titleRow.addView(n);
-                LayoutParams tl = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-                tl.topMargin = px(40);
-                addView(titleRow, tl);
+                titleRow.setGravity(Gravity.CENTER_VERTICAL);
+                ImageView tile = new ImageView(a);
+                tile.setImageDrawable(Icons.draw(Icons.I.SAVE, Look.GREEN, px(24)));
+                tile.setScaleType(ImageView.ScaleType.CENTER);
+                tile.setBackground(round(Look.GREEN_BG, px(12)));
+                titleRow.addView(tile, new LinearLayout.LayoutParams(px(44), px(44)));
+                TextView h = ui.text("Other save states", 30, TEXT, 700);
+                LinearLayout.LayoutParams hl = LibraryUi.wrap();
+                hl.leftMargin = px(18);
+                titleRow.addView(h, hl);
+                TextView n = ui.text(totalStates + " in all", 19, DIM, 400);
+                LinearLayout.LayoutParams nl = LibraryUi.wrap();
+                nl.leftMargin = px(16);
+                titleRow.addView(n, nl);
+                LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+                tl.topMargin = px(56) - in;
+                page.addView(titleRow, tl);
                 HorizontalScrollView hs = new HorizontalScrollView(a);
                 hs.setHorizontalScrollBarEnabled(false);
                 hs.setClipToPadding(false);
+                hs.setClipChildren(false);
                 LinearLayout strip = new LinearLayout(a);
-                strip.setPadding(px(8), px(8), px(8), px(8));
+                strip.setClipChildren(false);
                 for (Choice o : others) {
-                    FrameLayout card = thumb(a, o, picked);
-                    LayoutParams cl = new LayoutParams(px(330), px(220));
-                    cl.rightMargin = px(24);
-                    strip.addView(card, cl);
+                    View th = thumb(o, picked);
+                    LinearLayout.LayoutParams thl = new LinearLayout.LayoutParams(px(226) + 2 * in, LayoutParams.WRAP_CONTENT);
+                    if (strip.getChildCount() > 0) thl.leftMargin = px(24) - 2 * in;
+                    strip.addView(th, thl);
                 }
                 hs.addView(strip);
-                LayoutParams hl = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-                hl.topMargin = px(10);
-                addView(hs, hl);
+                LinearLayout.LayoutParams hsl = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+                hsl.topMargin = px(24) - in;
+                hsl.leftMargin = -in;
+                page.addView(hs, hsl);
             }
+            addView(hintsBar(ui, "OK", "Choose", "Back", "Go back"), new LayoutParams(LayoutParams.MATCH_PARENT, px(100), Gravity.BOTTOM));
         }
 
         private int px(float v) { return Math.round(v * k); }
 
         void focusFirst() { if (first != null) first.requestFocus(); }
 
-        private LayoutParams optionLp(boolean grow) {
-            LayoutParams l = new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1);
-            l.bottomMargin = px(24);
-            return l;
+        private void add(LinearLayout cards, View card) {
+            int in = Look.inset(a);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(390) + 2 * in, LayoutParams.MATCH_PARENT);
+            if (cards.getChildCount() > 0) lp.leftMargin = px(24) - 2 * in;
+            cards.addView(card, lp);
         }
 
-        private FrameLayout focusCard(Activity a, float radius, Choice c, Picked picked) {
-            FrameLayout f = new FrameLayout(a);
-            f.setBackground(round(CARD, radius * k));
-            f.setClipToOutline(true);
-            f.setForeground(ring(k, radius * k));
-            f.setFocusable(true);
-            f.setClickable(true);
-            f.setOnClickListener(v -> picked.onPick(c));
-            return f;
+        private <T extends View> T focusable(T v, Drawable face, float radius, Choice c, Picked picked) {
+            v.setBackground(Look.control(a, face, radius));
+            Look.noShadow(v);
+            ui.clickable(v, () -> picked.onPick(c));
+            Look.lift(v, 1f);
+            return v;
         }
 
-        private FrameLayout bigCard(Activity a, Choice c, Bitmap fallbackArt, String action, Picked picked) {
-            FrameLayout f = focusCard(a, 32, c, picked);
-            LinearLayout col = new LinearLayout(a);
-            col.setOrientation(VERTICAL);
+        private View continueCard(Choice c, Bitmap fallbackArt, Picked picked) {
+            int in = Look.inset(a);
+            GradientDrawable face = round(PICK_CARD, px(28));
+            face.setStroke(Math.max(1, px(1)), KEY);
+            LinearLayout f = focusable(new LinearLayout(a), face, 28, c, picked);
+            f.setGravity(Gravity.CENTER_VERTICAL);
+            f.setPadding(px(28) + in, px(28) + in, px(28) + in, px(28) + in);
             ImageView img = new ImageView(a);
             img.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            img.setImageBitmap(c.picture != null ? c.picture : fallbackArt);
-            col.addView(img, new LayoutParams(LayoutParams.MATCH_PARENT, px(380)));
-            LinearLayout label = new LinearLayout(a);
-            label.setGravity(Gravity.CENTER_VERTICAL);
-            label.setPadding(px(36), 0, px(36), 0);
-            TextView go = text(a, k, "▶  " + action, 26, Color.WHITE, true);
-            go.setGravity(Gravity.CENTER);
-            go.setPadding(px(28), 0, px(28), 0);
-            go.setBackground(round(Ui.ACCENT, 30 * k));
-            label.addView(go, new LayoutParams(LayoutParams.WRAP_CONTENT, px(60)));
+            img.setBackground(round(Look.RAISED, px(14)));
+            img.setOutlineProvider(ui.outline(14));
+            img.setClipToOutline(true);
+            Bitmap pic = c.picture != null ? c.picture : fallbackArt;
+            if (pic != null) img.setImageBitmap(pic);
+            f.addView(img, new LinearLayout.LayoutParams(px(520), px(344)));
             LinearLayout words = new LinearLayout(a);
-            words.setOrientation(VERTICAL);
-            words.setPadding(px(22), 0, 0, 0);
-            words.addView(text(a, k, c.title, 26, TEXT, true));
-            TextView l2 = text(a, k, c.line == null ? "" : c.line, 19, MUTED, false);
-            l2.setPadding(0, px(6), 0, 0);
-            words.addView(l2);
-            label.addView(words);
-            col.addView(label, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
-            f.addView(col);
+            words.setOrientation(LinearLayout.VERTICAL);
+            TextView eb = ui.text("Continue", 18, EYEBROW, 700);
+            Look.caps(eb, .14f);
+            words.addView(eb);
+            TextView t = ui.text("Your newest save state", 34, TEXT, 700);
+            Look.lineHeight(t, 1.15f);
+            t.setPadding(0, px(14), 0, 0);
+            words.addView(t);
+            TextView b = ui.text((c.when == null ? "" : c.when) + (c.line == null || c.line.isEmpty() ? "" : "\n" + c.line), 22, MUTED, 400);
+            Look.lineHeight(b, 1.45f);
+            b.setPadding(0, px(14), 0, 0);
+            words.addView(b);
+            TextView go = ui.button(LibraryUi.PRIMARY, "Continue", Icons.I.PLAY, LibraryUi.S_60P, null);
+            go.setFocusable(false); // the card is the control: the button shows what OK does
+            go.setClickable(false);
+            LinearLayout.LayoutParams gl = (LinearLayout.LayoutParams) go.getLayoutParams();
+            gl.topMargin = px(26) - in;
+            gl.leftMargin = -in;
+            words.addView(go, gl);
+            LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1);
+            wl.leftMargin = px(30);
+            f.addView(words, wl);
             return f;
         }
 
-        private FrameLayout option(Activity a, String heading, String line, Choice c, Picked picked, String iconPath) {
-            FrameLayout f = focusCard(a, 28, c, picked);
-            LinearLayout r = new LinearLayout(a);
-            r.setGravity(Gravity.CENTER_VERTICAL);
-            r.setPadding(px(36), 0, px(36), 0);
-            Drawable d = Icons.line(iconPath, Look.LAVENDER, 1.8f);
-            d.setBounds(0, 0, px(32), px(32));
-            TextView icon = new TextView(a);
-            icon.setCompoundDrawables(d, null, null, null);
-            icon.setGravity(Gravity.CENTER);
-            icon.setPadding(px(20), 0, 0, 0);
-            icon.setBackground(round(CHIP, 36 * k));
-            r.addView(icon, new LayoutParams(px(72), px(72)));
-            LinearLayout words = new LinearLayout(a);
-            words.setOrientation(VERTICAL);
-            words.setPadding(px(24), 0, 0, 0);
-            words.addView(text(a, k, heading, 28, TEXT, true));
-            TextView l2 = text(a, k, line == null ? "" : line, 19, MUTED, false);
-            l2.setPadding(0, px(6), 0, 0);
-            words.addView(l2);
-            r.addView(words);
-            f.addView(r);
+        private View freshCard(Choice c, Picked picked) {
+            int in = Look.inset(a);
+            LinearLayout f = focusable(new LinearLayout(a), round(PICK_CARD, px(28)), 28, c, picked);
+            f.setOrientation(LinearLayout.VERTICAL);
+            f.setGravity(Gravity.CENTER);
+            f.setPadding(px(30) + in, in, px(30) + in, in);
+            ImageView plus = new ImageView(a);
+            plus.setImageDrawable(Icons.draw(Icons.I.PLUS, TEXT, px(40)));
+            plus.setScaleType(ImageView.ScaleType.CENTER);
+            plus.setBackground(Look.oval(Look.RAISED));
+            f.addView(plus, new LinearLayout.LayoutParams(px(84), px(84)));
+            TextView t = ui.text(c.title == null ? "Start fresh" : c.title, 28, TEXT, 700);
+            t.setPadding(0, px(26), 0, 0);
+            f.addView(t);
+            TextView b = ui.text(c.line == null ? "" : c.line, 19, MUTED, 400);
+            b.setGravity(Gravity.CENTER);
+            Look.lineHeight(b, 1.45f);
+            b.setPadding(0, px(14), 0, 0);
+            f.addView(b);
             return f;
         }
 
-        private FrameLayout thumb(Activity a, Choice c, Picked picked) {
-            FrameLayout f = focusCard(a, 22, c, picked);
-            LinearLayout col = new LinearLayout(a);
-            col.setOrientation(VERTICAL);
+        private View saveCard(Choice c, String warning, Picked picked) {
+            int in = Look.inset(a);
+            LinearLayout f = focusable(new LinearLayout(a), stripeCard(a, PICK_CARD, 28), 28, c, picked);
+            f.setOrientation(LinearLayout.VERTICAL);
+            f.setGravity(Gravity.CENTER);
+            f.setPadding(px(36) + in, in, px(30) + in, in);
+            TextView t = ui.text("Load in-game save", 28, TEXT, 700);
+            f.addView(t);
+            TextView b = ui.text(c.line == null ? "" : c.line, 19, MUTED, 400);
+            b.setGravity(Gravity.CENTER);
+            Look.lineHeight(b, 1.45f);
+            b.setPadding(0, px(14), 0, 0);
+            f.addView(b);
+            if (warning != null) {
+                TextView w = ui.text(warning, 17, Look.AMBER, 400);
+                w.setGravity(Gravity.CENTER);
+                Look.lineHeight(w, 1.45f);
+                w.setPadding(0, px(16), 0, 0);
+                f.addView(w);
+            }
+            return f;
+        }
+
+        private View thumb(Choice c, Picked picked) {
+            int in = Look.inset(a);
+            LinearLayout f = focusable(new LinearLayout(a), new GradientDrawable(), 14, c, picked);
+            f.setOrientation(LinearLayout.VERTICAL);
+            f.setPadding(in, in, in, in);
             ImageView img = new ImageView(a);
             img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            img.setBackground(round(Look.RAISED, px(14)));
+            img.setOutlineProvider(ui.outline(14));
+            img.setClipToOutline(true);
             if (c.picture != null) img.setImageBitmap(c.picture);
-            col.addView(img, new LayoutParams(LayoutParams.MATCH_PARENT, px(160)));
-            TextView w = text(a, k, c.when, 20, TEXT, false);
-            w.setGravity(Gravity.CENTER_VERTICAL);
-            w.setPadding(px(20), 0, px(20), 0);
-            col.addView(w, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
-            f.addView(col);
+            f.addView(img, new LinearLayout.LayoutParams(px(226), px(124)));
+            TextView w = ui.text(c.when == null ? "" : c.when, 18, TEXT, 700);
+            w.setSingleLine(true);
+            w.setEllipsize(TextUtils.TruncateAt.END);
+            w.setPadding(0, px(12), 0, 0);
+            f.addView(w);
+            TextView s = ui.text(c.line == null ? "Save state" : c.line, 16, MUTED, 400);
+            s.setSingleLine(true);
+            s.setEllipsize(TextUtils.TruncateAt.END);
+            s.setPadding(0, px(4), 0, px(4));
+            f.addView(s);
             return f;
         }
     }
 
-    // ---- GameMenu -----------------------------------------------------------------------------------
-
     /**
-     * The in-game menu over the stream (board "Stream · In-game menu"): big tiles, then pills, then a status
-     * line with Quit without saving / Save and quit. A sub-view (discs, invites) can replace the middle;
-     * Back returns from it. Built by StreamActivity from what the server says this game supports.
-     */
-    static final class GameMenu extends FrameLayout {
-        private final Activity a;
-        private final float k;
-        private final LinearLayout card, middle;
-        private final TextView eyebrowView, backView;
-        private final LinearLayout tiles, bottom;
-        private LinearLayout pillRow; // the row pills are added to; a new one starts when the next pill won't fit
-        private float pillRowUsed;
-        private final TextView statusView;
-        private View firstTile, sub;
-        private String eyebrow, backHint;
-        Runnable onClose;
-
-        GameMenu(Activity a, String title, String eyebrow, String backHint) {
-            super(a);
-            this.a = a;
-            k = scale(a);
-            this.eyebrow = eyebrow;
-            this.backHint = backHint;
-            setBackgroundColor(0xBD0C0B0F);
-            setClickable(true); // nothing behind it gets touched
-            card = new LinearLayout(a);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setBackground(round(Look.CARD, 36 * k));
-            card.setPadding(px(56), px(48), px(56), px(48));
-            addView(card, new LayoutParams(px(1400), LayoutParams.WRAP_CONTENT, Gravity.CENTER));
-
-            LinearLayout head = new LinearLayout(a);
-            head.setGravity(Gravity.BOTTOM);
-            LinearLayout names = new LinearLayout(a);
-            names.setOrientation(LinearLayout.VERTICAL);
-            eyebrowView = text(a, k, eyebrow.toUpperCase(java.util.Locale.getDefault()), 20, EYEBROW, true);
-            eyebrowView.setLetterSpacing(0.15f);
-            names.addView(eyebrowView);
-            TextView t = text(a, k, title, 56, TEXT, true);
-            t.setPadding(0, px(10), 0, 0);
-            t.setSingleLine(true);
-            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            names.addView(t);
-            head.addView(names, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
-            backView = text(a, k, backHint, 20, MUTED, false);
-            head.addView(backView);
-            card.addView(head);
-
-            middle = new LinearLayout(a);
-            middle.setOrientation(LinearLayout.VERTICAL);
-            LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-            ml.topMargin = px(36);
-            card.addView(middle, ml);
-            tiles = new LinearLayout(a);
-            middle.addView(tiles, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, px(180)));
-
-            bottom = new LinearLayout(a);
-            bottom.setGravity(Gravity.CENTER_VERTICAL);
-            statusView = text(a, k, "", 18, DIM, false);
-            bottom.addView(statusView, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
-            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, px(76));
-            bl.topMargin = px(36);
-            card.addView(bottom, bl);
-        }
-
-        private int px(float v) { return Math.round(v * k); }
-
-        /** A big tile; the first one added gets focus when the menu opens. */
-        GameMenu tile(String label, String note, String icon, Runnable onPress) {
-            LinearLayout t = new LinearLayout(a);
-            t.setOrientation(LinearLayout.VERTICAL);
-            t.setPadding(px(30), px(28), px(30), px(24));
-            GradientDrawable on = round(Ui.ACCENT, 26 * k);
-            on.setStroke(px(5), Color.WHITE);
-            StateListDrawable s = new StateListDrawable();
-            s.addState(new int[]{android.R.attr.state_focused}, on);
-            s.addState(new int[0], round(Look.CARD, 26 * k));
-            t.setBackground(s);
-            t.setFocusable(true);
-            t.setClickable(true);
-            t.setOnClickListener(v -> onPress.run());
-            Drawable d = Icons.line(icon, TEXT, 1.8f);
-            d.setBounds(0, 0, px(44), px(44));
-            TextView ic = new TextView(a);
-            ic.setCompoundDrawables(d, null, null, null);
-            t.addView(ic, new LinearLayout.LayoutParams(px(44), 0, 1));
-            t.addView(text(a, k, label, 26, TEXT, true));
-            TextView n = text(a, k, note == null ? "" : note, 17, SOFT, false);
-            n.setPadding(0, px(6), 0, 0);
-            n.setSingleLine(true);
-            n.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            t.addView(n);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1);
-            if (tiles.getChildCount() > 0) lp.leftMargin = px(18);
-            tiles.addView(t, lp);
-            if (firstTile == null) firstTile = t;
-            return this;
-        }
-
-        /** A pill; returns its text view so the caller can update the label (Volume: 75%...). */
-        TextView pill(String label, Runnable onPress) {
-            TextView b = StreamScreens.pill(a, k, label, false, onPress);
-            b.setTextSize(TypedValue.COMPLEX_UNIT_PX, 21 * k);
-            b.setPadding(px(28), 0, px(28), 0);
-            b.setSingleLine(true);
-            // as many as fit on a line (1288 design px inside the card), then the next line; room for a longer
-            // label later (Volume: 100%, "(next game)")
-            float w = b.getPaint().measureText(label) + px(56) + px(14) + px(40);
-            if (pillRow == null || pillRowUsed + w > px(1288)) {
-                pillRow = new LinearLayout(a);
-                LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, px(68));
-                rl.topMargin = px(middle.getChildCount() == 1 ? 36 : 14);
-                middle.addView(pillRow, rl);
-                pillRowUsed = 0;
-            }
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT);
-            if (pillRow.getChildCount() > 0) lp.leftMargin = px(14);
-            pillRow.addView(b, lp);
-            pillRowUsed += w;
-            return b;
-        }
-
-        GameMenu status(String s) { statusView.setText(s); return this; }
-
-        /** Quit without saving (outline) and Save and quit (white). */
-        GameMenu quitButtons(Runnable quit, Runnable saveQuit) {
-            TextView q = text(a, k, "Quit without saving", 22, SOFT, true);
-            q.setGravity(Gravity.CENTER);
-            q.setPadding(px(32), 0, px(32), 0);
-            GradientDrawable off = round(Color.TRANSPARENT, 38 * k);
-            off.setStroke(px(2), Look.KEY);
-            GradientDrawable on = round(Color.TRANSPARENT, 38 * k);
-            on.setStroke(px(5), Color.WHITE);
-            q.setBackground(states(on, off));
-            q.setFocusable(true);
-            q.setClickable(true);
-            q.setOnClickListener(v -> quit.run());
-            bottom.addView(q, new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT));
-            TextView sq = text(a, k, "Save and quit", 22, Look.PAGE_DARK_TEXT, true);
-            sq.setGravity(Gravity.CENTER);
-            sq.setPadding(px(36), 0, px(36), 0);
-            GradientDrawable w = round(TEXT, 38 * k);
-            GradientDrawable wf = round(TEXT, 38 * k);
-            wf.setStroke(px(5), Ui.ACCENT);
-            sq.setBackground(states(wf, w));
-            sq.setFocusable(true);
-            sq.setClickable(true);
-            sq.setOnClickListener(v -> saveQuit.run());
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT);
-            lp.leftMargin = px(16);
-            bottom.addView(sq, lp);
-            return this;
-        }
-
-        /** For someone who joined another player's game: one "Leave session" button (the host keeps playing). */
-        GameMenu leaveButton(Runnable leave) {
-            TextView q = text(a, k, "Leave session", 22, Look.PAGE_DARK_TEXT, true);
-            q.setGravity(Gravity.CENTER);
-            q.setPadding(px(36), 0, px(36), 0);
-            GradientDrawable w = round(TEXT, 38 * k), wf = round(TEXT, 38 * k);
-            wf.setStroke(px(5), Ui.ACCENT);
-            q.setBackground(states(wf, w));
-            q.setFocusable(true);
-            q.setClickable(true);
-            q.setOnClickListener(v -> leave.run());
-            bottom.addView(q, new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT));
-            return this;
-        }
-
-        private static StateListDrawable states(Drawable focused, Drawable normal) {
-            StateListDrawable s = new StateListDrawable();
-            s.addState(new int[]{android.R.attr.state_focused}, focused);
-            s.addState(new int[0], normal);
-            return s;
-        }
-
-        void focusFirst() { if (firstTile != null) firstTile.requestFocus(); }
-
-        /** Replaces tiles and pills with a sub-view (disc list, invites); Back returns. */
-        void showSub(String subEyebrow, View content) {
-            if (sub != null) middle.removeView(sub);
-            sub = content;
-            for (int i = 0; i < middle.getChildCount(); i++) middle.getChildAt(i).setVisibility(GONE);
-            middle.addView(content);
-            bottom.setVisibility(GONE);
-            eyebrowView.setText(subEyebrow.toUpperCase(java.util.Locale.getDefault()));
-            backView.setText("B or Back: back to the menu");
-            content.requestFocus();
-        }
-
-        /** Back: leaves a sub-view if one is open (true), else false (the caller closes the menu). */
-        boolean back() {
-            if (sub == null) return false;
-            middle.removeView(sub);
-            sub = null;
-            for (int i = 0; i < middle.getChildCount(); i++) middle.getChildAt(i).setVisibility(VISIBLE);
-            bottom.setVisibility(VISIBLE);
-            eyebrowView.setText(eyebrow.toUpperCase(java.util.Locale.getDefault()));
-            backView.setText(backHint);
-            focusFirst();
-            return true;
-        }
-
-        void close() {
-            ViewGroup p = (ViewGroup) getParent();
-            if (p != null) p.removeView(this);
-            if (onClose != null) onClose.run();
-        }
-
-        /** A row of pill buttons for a sub-view (e.g. one per disc). */
-        LinearLayout choiceRow(String[] labels, Runnable[] actions) {
-            LinearLayout col = new LinearLayout(a);
-            col.setOrientation(LinearLayout.VERTICAL);
-            for (int i = 0; i < labels.length; i++) {
-                TextView b = StreamScreens.pill(a, k, labels[i], false, actions[i]);
-                b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, px(76));
-                if (i > 0) lp.topMargin = px(14);
-                col.addView(b, lp);
-            }
-            col.setFocusable(false);
-            return col;
-        }
-
-        /** Lines of text (who is in the party, its last chat lines) above a sub-view's buttons. */
-        LinearLayout withLines(String[] lines, View below) {
-            LinearLayout col = new LinearLayout(a);
-            col.setOrientation(LinearLayout.VERTICAL);
-            LinearLayout box = new LinearLayout(a);
-            box.setOrientation(LinearLayout.VERTICAL);
-            box.setPadding(px(28), px(20), px(28), px(20));
-            box.setBackground(round(Look.CARD, 26 * k));
-            for (int i = 0; i < lines.length; i++) {
-                TextView l = text(a, k, lines[i], i == 0 ? 22 : 19, i == 0 ? TEXT : SOFT, i == 0);
-                l.setSingleLine(true);
-                l.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                if (i > 0) l.setPadding(0, px(8), 0, 0);
-                box.addView(l);
-            }
-            col.addView(box);
-            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-            bl.topMargin = px(18);
-            col.addView(below, bl);
-            return col;
-        }
-
-        /** Invite QR codes side by side (player / viewer) with a line under each. */
-        LinearLayout qrRow(Bitmap[] codes, String[] titles, String[] lines) {
-            LinearLayout row = new LinearLayout(a);
-            row.setGravity(Gravity.CENTER_HORIZONTAL);
-            for (int i = 0; i < codes.length; i++) {
-                LinearLayout col = new LinearLayout(a);
-                col.setOrientation(LinearLayout.VERTICAL);
-                col.setGravity(Gravity.CENTER_HORIZONTAL);
-                col.setPadding(px(30), px(24), px(30), px(24));
-                col.setBackground(round(Look.CARD, 26 * k));
-                ImageView q = new ImageView(a);
-                q.setImageBitmap(codes[i]);
-                q.setBackground(round(Color.WHITE, 16 * k));
-                q.setPadding(px(14), px(14), px(14), px(14));
-                col.addView(q, new LinearLayout.LayoutParams(px(300), px(300)));
-                TextView tt = text(a, k, titles[i], 26, TEXT, true);
-                tt.setPadding(0, px(18), 0, px(6));
-                col.addView(tt);
-                TextView l = text(a, k, lines[i], 18, MUTED, false);
-                l.setGravity(Gravity.CENTER_HORIZONTAL);
-                col.addView(l, new LinearLayout.LayoutParams(px(380), LayoutParams.WRAP_CONTENT));
-                col.setFocusable(true);
-                col.setForeground(ring(k, 26 * k));
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
-                if (i > 0) lp.leftMargin = px(36);
-                row.addView(col, lp);
-            }
-            return row;
-        }
-    }
-
-    /**
-     * Stream stats over the game (board "Stream · Stats overlay"): simple = one pill (quality dot, fps, sound
-     * delay, Mbps, connection word); detailed = a panel with Picture / Game / Sound / Network rows.
+     * Stream stats over the game (board Playing): simple = one pill (quality dot, fps, sound delay, Mbps, the
+     * connection in a word); detailed = a card with Picture / Game / Sound / Network rows.
      */
     static final class StatsOverlay extends LinearLayout {
         private final float k;
+        private final LibraryUi ui;
         private int level = -1;
         private final View dot;
         private final TextView line, heading;
@@ -824,38 +708,45 @@ final class StreamScreens {
         StatsOverlay(Activity a) {
             super(a);
             k = scale(a);
+            ui = new LibraryUi(a);
             setOrientation(VERTICAL);
             head = new LinearLayout(a);
             head.setGravity(Gravity.CENTER_VERTICAL);
             dot = new View(a);
             head.addView(dot, new LayoutParams(px(14), px(14)));
-            line = text(a, k, "", 20, TEXT, false);
-            heading = text(a, k, "", 24, TEXT, true);
+            line = ui.text("", 21, TEXT, 400);
+            line.setSingleLine(true);
+            heading = ui.text("", 24, TEXT, 700);
             LayoutParams lp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
-            lp.leftMargin = px(14);
+            lp.leftMargin = px(12);
             head.addView(line, lp);
             head.addView(heading, new LayoutParams(lp));
             addView(head);
             rows = new LinearLayout(a);
             rows.setOrientation(VERTICAL);
-            String[] keys = { "PICTURE", "GAME", "SOUND", "NETWORK" };
+            String[] keys = { "Picture", "Game", "Sound", "Network" };
+            // as drawn: the key on the left, the value on the right, one line each; the finer detail (Detailed
+            // is the level for it) follows small under the value
             for (int i = 0; i < 4; i++) {
                 LinearLayout r = new LinearLayout(a);
-                TextView kv = text(a, k, keys[i], 15, EYEBROW, true);
-                kv.setLetterSpacing(0.07f);
-                kv.setPadding(0, px(3), 0, 0);
-                r.addView(kv, new LayoutParams(px(126), LayoutParams.WRAP_CONTENT));
+                TextView kv = ui.text(keys[i], 20, STAT_KEY, 400);
+                r.addView(kv, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
                 LinearLayout col = new LinearLayout(a);
                 col.setOrientation(VERTICAL);
-                values[i] = text(a, k, "", 19, TEXT, false);
-                subs[i] = text(a, k, "", 16, DIM, false);
+                col.setGravity(Gravity.END);
+                values[i] = ui.text("", 20, TEXT, 400);
+                values[i].setGravity(Gravity.END);
+                subs[i] = ui.text("", 16, DIM, 400);
+                subs[i].setGravity(Gravity.END);
                 col.addView(values[i]);
                 LayoutParams sl = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
-                sl.topMargin = px(4);
+                sl.topMargin = px(2);
                 col.addView(subs[i], sl);
-                r.addView(col);
+                LayoutParams cl = new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1);
+                cl.leftMargin = px(20);
+                r.addView(col, cl);
                 LayoutParams rl = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-                rl.topMargin = px(16);
+                rl.topMargin = px(14);
                 rows.addView(r, rl);
             }
             addView(rows);
@@ -874,15 +765,15 @@ final class StreamScreens {
             heading.setVisibility(detailed ? VISIBLE : GONE);
             rows.setVisibility(detailed ? VISIBLE : GONE);
             if (detailed) {
-                setBackground(round(0xD60C0B0F, 26 * k));
-                setPadding(px(28), px(24), px(28), px(24));
+                setBackground(round(PILL_BG, px(24)));
+                setPadding(px(28), px(24), px(28), px(26));
                 setMinimumWidth(px(560));
                 head.setMinimumHeight(0);
             } else {
-                setBackground(round(0xC70C0B0F, 26 * k));
-                setPadding(px(22), 0, px(22), 0);
+                setBackground(round(PILL_BG, px(31)));
+                setPadding(px(24), 0, px(24), 0);
                 setMinimumWidth(0);
-                head.setMinimumHeight(px(52));
+                head.setMinimumHeight(px(62));
             }
         }
 
@@ -890,9 +781,15 @@ final class StreamScreens {
 
         /** quality: 0 good, 1 uneven, 2 poor. detail = {value, sub} for Picture, Game, Sound, Network. */
         void show(int quality, String simple, String[][] detail) {
-            dot.setBackground(round(quality == 0 ? OK : quality == 1 ? Look.AMBER : Look.RED, 7 * k));
+            dot.setBackground(Look.oval(quality == 0 ? OK : quality == 1 ? Look.AMBER : Look.RED));
             if (level == 1) {
-                line.setText(simple + "  ·  " + (quality == 0 ? "Connection good" : quality == 1 ? "Connection uneven" : "Connection poor"));
+                String all = simple + "  ·  " + (quality == 0 ? "Connection good" : quality == 1 ? "Connection uneven" : "Connection poor");
+                // the dots between the parts are dimmer than the numbers
+                android.text.SpannableString s = new android.text.SpannableString(all);
+                for (int i = all.indexOf('·'); i >= 0; i = all.indexOf('·', i + 1)) {
+                    s.setSpan(new android.text.style.ForegroundColorSpan(DIM), i, i + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                }
+                line.setText(s);
             } else if (level == 2) {
                 heading.setText("Stream " + (quality == 0 ? "running well" : quality == 1 ? "a little uneven" : "struggling"));
                 for (int i = 0; i < 4 && i < detail.length; i++) {
@@ -914,6 +811,17 @@ final class StreamScreens {
         if (days == 1) return (c.get(java.util.Calendar.HOUR_OF_DAY) >= 18 && now.get(java.util.Calendar.HOUR_OF_DAY) < 12
                 ? "Last night, " : "Yesterday, ") + time;
         return new java.text.SimpleDateFormat("MMM d, h:mm a", java.util.Locale.getDefault()).format(c.getTime());
+    }
+
+    /** "8:40 PM". */
+    static String clock(long t) {
+        return t <= 0 ? "" : new java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(new java.util.Date(t));
+    }
+
+    /** "12 min", "1 h 12 min". */
+    static String duration(long ms) {
+        long min = Math.max(0, ms / 60_000);
+        return min < 60 ? min + " min" : (min / 60) + " h " + (min % 60) + " min";
     }
 
     private static long startOfDay(java.util.Calendar c) {
