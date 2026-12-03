@@ -1,15 +1,29 @@
 package com.yosemite.arcade;
 
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.util.List;
 
-/** Recent errors and (in debug mode) events from RomM's pages, newest first. */
+/**
+ * Recent errors and events (board "Errors"): the app's own log, newest first. Chips "Show errors only · N" and
+ * "Clear"; each line is time, kind, message (errors on a red row). Lines take focus so a long log scrolls with the
+ * D-pad; the focused line opens to its full text.
+ */
 public class DebugActivity extends TvActivity {
 
     private boolean errorsOnly;
+    private ToolsUi t;
+    private FrameLayout content;
 
     private static boolean isError(String l) {
         return l.contains("  ERROR  ") || l.contains("  CRASH  ") || l.contains("  NETWORK  ");
@@ -18,39 +32,137 @@ public class DebugActivity extends TvActivity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        render();
+        t = new ToolsUi(this);
+        content = t.frame("OK", "Choose", "Back", "Updates & about");
+        render(true);
     }
 
-    private void render() {
-        LinearLayout col = Ui.page(this);
-        col.addView(Ui.title(this, "Recent errors & events"));
+    private void render(boolean focusChip) {
+        content.removeAllViews();
+        LinearLayout col = t.column(96);
+        content.addView(col, ToolsUi.fill());
+        LibraryUi ui = t.ui;
+        int in = ui.inset();
+
+        // header: eyebrow, title, where the file is; the two chips at the right, on the last line
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.BOTTOM);
+        head.setClipChildren(false);
         Store store = new Store(this);
-        col.addView(Ui.text(this, store.debug()
-                ? "Debug mode is on: page changes and every press are recorded too. Reproduce the problem, then come back here."
-                : "Errors are always recorded. Turn on debug mode (Updates & about) to also record page changes and presses.",
-                15, Ui.MUTED));
-        TextView clear = Ui.button(this, "Clear the list", v -> { DebugLog.clear(this); render(); });
-        col.addView(clear);
+        LinearLayout left = t.header("Updates & about", "Recent errors & events",
+                "600 lines kept · also at /sdcard/Android/data/" + getPackageName() + "/files/debug-log.txt", 10);
+        TextView note = ui.text(store.debug()
+                ? "Debug mode is on: presses and page changes are recorded too."
+                : "Errors are always recorded. Debug mode (Updates & about) also records presses and page changes.",
+                18, Look.DIM, 400);
+        left.addView(note, ToolsUi.top(t.px(4)));
+        head.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         int errors = DebugLog.errorCount(this);
-        TextView only = Ui.button(this, errorsOnly ? "Showing errors only (" + errors + ") · show everything"
-                : "Show errors only (" + errors + ")", v -> { errorsOnly = !errorsOnly; render(); });
-        col.addView(only);
+        final TextView only = ui.chipI(null, "Show errors only · " + errors, () -> { errorsOnly = !errorsOnly; render(true); });
+        ui.chipOn(only, errorsOnly);
+        LinearLayout.LayoutParams ol = (LinearLayout.LayoutParams) only.getLayoutParams();
+        ol.bottomMargin = -in;
+        head.addView(only, ol);
+        final TextView clear = ui.chipI(null, "Clear", this::askClear);
+        clear.setTextColor(Look.RED);
+        LinearLayout.LayoutParams cl = (LinearLayout.LayoutParams) clear.getLayoutParams();
+        cl.leftMargin = t.px(14) - 2 * in;
+        cl.rightMargin = -in;
+        cl.bottomMargin = -in;
+        head.addView(clear, cl);
+        col.addView(head);
+
+        // the log in a card
+        FrameLayout card = new FrameLayout(this);
+        card.setBackground(t.card(22, false));
+        int pad = Math.max(0, t.px(20) - in);
+        card.setPadding(pad, pad, pad, pad);
+        LinearLayout.LayoutParams kl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
+        kl.topMargin = t.px(32);
+        kl.bottomMargin = t.px(30);
+        col.addView(card, kl);
+        ScrollView sv = new ScrollView(this);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.setClipToPadding(false);
+        sv.setOverScrollMode(ScrollView.OVER_SCROLL_NEVER);
+        card.addView(sv, ToolsUi.fill());
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setClipChildren(false);
+        sv.addView(list, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         List<String> lines = DebugLog.entries(this);
-        if (lines.isEmpty()) {
-            col.addView(Ui.text(this, "\nNothing recorded yet.", 16, Ui.TEXT));
-        }
+        int shown = 0;
         for (int i = lines.size() - 1; i >= 0; i--) {
             String l = lines.get(i);
             if (errorsOnly && !isError(l)) continue;
-            int color = isError(l) ? Ui.BAD
-                    : l.contains("  PAGE  ") ? Ui.OK : Ui.TEXT;
-            TextView row = Ui.button(this, l, v -> { });
-            row.setTextSize(13);
-            row.setTypeface(android.graphics.Typeface.MONOSPACE);
-            row.setTextColor(color);
-            row.setPadding(Ui.dp(this, 14), Ui.dp(this, 8), Ui.dp(this, 14), Ui.dp(this, 8));
-            col.addView(row);
+            LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (shown > 0) rl.topMargin = t.px(4) - 2 * in;
+            list.addView(row(l), rl);
+            shown++;
         }
-        clear.requestFocus();
+        if (shown == 0) {
+            TextView none = t.body(lines.isEmpty() ? "Nothing recorded yet." : "No errors recorded. Every line is an event.");
+            none.setPadding(t.px(20), t.px(14), t.px(20), t.px(14));
+            list.addView(none);
+        }
+        if (focusChip) only.requestFocus();
+    }
+
+    /** One log line: time (90 wide, DIM), kind (80 wide), the message; red row for errors. */
+    private View row(String l) {
+        LibraryUi ui = t.ui;
+        int in = ui.inset();
+        boolean err = isError(l);
+        String time = l, kind = "", msg = "";
+        String[] p = l.split("  ", 3);
+        if (p.length == 3) { time = p[0]; kind = p[1]; msg = p[2]; }
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setMinimumHeight(t.px(40) + 2 * in);
+        r.setPadding(t.px(20) + in, in + t.px(7), t.px(20) + in, in + t.px(7));
+        GradientDrawable face = ui.round(err ? Look.ERROR_ROW : 0, 10);
+        r.setBackground(Look.control(this, face, 10, Look.CARD, t.px(3), t.px(3)));
+        Look.noShadow(r);
+        r.setFocusable(true);
+        r.setClickable(true);
+        TextView tt = mono(time, Look.DIM, false);
+        r.addView(tt, new LinearLayout.LayoutParams(t.px(90), ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView kt = mono(kind, err ? Look.RED : kind.equals("PAGE") ? Look.GREEN : Look.MUTED, err);
+        LinearLayout.LayoutParams kl = new LinearLayout.LayoutParams(t.px(80) + t.px(20), ViewGroup.LayoutParams.WRAP_CONTENT);
+        kl.leftMargin = t.px(20);
+        r.addView(kt, kl);
+        final TextView mt = mono(msg, Look.SOFT, false);
+        mt.setSingleLine(true);
+        mt.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        r.addView(mt, ml);
+        r.setOnFocusChangeListener((v, has) -> {
+            // the focused line shows all of its text
+            mt.setSingleLine(!has);
+            if (has) { mt.setMaxLines(8); mt.setEllipsize(null); }
+            else mt.setEllipsize(TextUtils.TruncateAt.END);
+        });
+        Look.lift(r, 1f);
+        return r;
+    }
+
+    private TextView mono(String s, int color, boolean bold) {
+        TextView v = t.ui.text(s, 18, color, bold ? 700 : 400);
+        v.setTypeface(Typeface.create(Typeface.MONOSPACE, bold ? Typeface.BOLD : Typeface.NORMAL));
+        v.setSingleLine(true);
+        return v;
+    }
+
+    private void askClear() {
+        int n = DebugLog.entries(this).size();
+        if (n == 0) { Toasts.show(this, "The log is already empty"); return; }
+        Dlg.confirm(this, "Clear the log?", "Removes all " + n + " lines. New errors are recorded again from now on.",
+                "Cancel", "Clear", true, () -> {
+                    DebugLog.clear(this);
+                    errorsOnly = false;
+                    render(true);
+                    Toasts.show(this, "Log cleared", Toasts.OK);
+                });
     }
 }

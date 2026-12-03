@@ -3,6 +3,8 @@ package com.yosemite.arcade;
 import android.app.ActivityManager;
 import android.content.Context;
 import android.content.pm.PackageInfo;
+import android.media.MediaCodecInfo;
+import android.media.MediaCodecList;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Display;
@@ -11,66 +13,77 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
- * "This TV": what decides how smooth RomM and its games run here, in plain words, with advice.
- * Works the same on Google TV / Android TV and Fire TV (Fire OS): the device, its processor and
- * memory, the screen, the system web view RomM runs in (version, and whether its graphics run on
- * the graphics chip or in software), a short speed test, and the app settings that cost speed.
- * One screenshot of this page is enough to tell why a TV is slow.
+ * "This TV" (board "ThisTv"): what decides how smooth RomM and its games run here, in plain words, with advice.
+ * Works the same on Google TV / Android TV and Fire TV (Fire OS). Advice first, then six cards: Device, Processor,
+ * Screen, Web view (version, graphics chip or software, hardware H.264), Speed (animation and a short script test)
+ * and Network; then the Arcade TV settings that cost speed. One photo of this page tells why a TV is slow.
  */
 public class DeviceCheckActivity extends TvActivity {
 
     private Store store;
-    private LinearLayout col;
-    private TextView webSection;
+    private ToolsUi t;
+    private FrameLayout content;
+    private ToolsUi.Advice adviceCard;
+    private ToolsUi.Fact device, cpu, screen, web, speed, network;
+    private TextView details;
     private final List<String> advice = new ArrayList<>();
-    private LinearLayout adviceBox;
+    private String webDetail = "";
+    private int webMajor;
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         store = new Store(this);
-        col = Ui.page(this);
-        col.addView(Ui.title(this, "This TV"));
-        col.addView(Ui.text(this, "What decides how smooth RomM and games run on this TV. A photo of this page "
-                + "is all it takes to tell why a TV feels slow.", 16, Ui.MUTED));
+        t = new ToolsUi(this);
+        content = t.frame("Back", "Updates & about");
+        // nothing here takes focus: the page itself scrolls with the D-pad when the advice runs long
+        ScrollView sv = new ScrollView(this);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.setFillViewport(true);
+        sv.setFocusable(true);
+        sv.setOverScrollMode(ScrollView.OVER_SCROLL_NEVER);
+        content.addView(sv, ToolsUi.fill());
+        LinearLayout col = t.column(80);
+        col.setPadding(col.getPaddingLeft(), col.getPaddingTop(), col.getPaddingRight(), t.px(40));
+        sv.addView(col, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        col.addView(t.header("Updates & about", "This TV", "What Arcade TV knows about the TV it runs on, and what costs speed.", 10));
 
-        col.addView(Ui.heading(this, "Device"));
-        col.addView(row("Model", Build.MANUFACTURER + " " + Build.MODEL + (isFireTv(this) ? "  (Fire TV)" : "")));
-        col.addView(row("System", systemName()));
-        col.addView(row("Processor", cpu()));
-        col.addView(row("Memory", memory()));
-        col.addView(row("Screen", screen()));
+        adviceCard = t.advice("Advice for this TV");
+        col.addView(adviceCard.view, ToolsUi.top(t.px(32)));
 
-        col.addView(Ui.heading(this, "Web view (where RomM runs)"));
-        col.addView(row("Version", webViewVersion()));
-        webSection = Ui.text(this, "Testing graphics and speed…", 16, Ui.MUTED);
-        col.addView(webSection);
+        device = t.fact(Icons.I.TV, "Device");
+        cpu = t.fact(Icons.I.PAD, "Processor");
+        screen = t.fact(Icons.I.PICTURE, "Screen");
+        web = t.fact(Icons.I.WEB, "Web view");
+        speed = t.fact(Icons.I.SPARKLE, "Speed");
+        network = t.fact(Icons.I.WIFI, "Network");
+        col.addView(t.row3(device, cpu, screen), ToolsUi.top(t.px(22)));
+        col.addView(t.row3(web, speed, network), ToolsUi.top(t.px(18)));
 
-        col.addView(Ui.heading(this, "Arcade TV settings that cost speed"));
-        col.addView(row("Debug mode", store.debug() ? "On  (records every press: turn off when not needed)" : "Off"));
-        col.addView(row("Performance mode", store.perf() ? "On" : "Off  (turn on: removes RomM's blur effects)"));
-        col.addView(row("TV layout", Store.LAYOUT_NAMES[Store.indexOf(Store.LAYOUTS, store.layoutWidth(), 2)]
-                + (store.layoutWidth() >= 1600 ? "  (Large draws fewer pixels)" : "")));
-        if (store.debug()) advice.add("Turn Debug mode off (Updates & about): it records every press and page change.");
-        if (!store.perf()) advice.add("Turn Performance mode on (Display): RomM's blurs and animations are heavy on TVs.");
+        details = t.ui.text("", 17, Look.DIM, 400);
+        Look.lineHeight(details, 1.5f);
+        col.addView(details, ToolsUi.top(t.px(22)));
 
-        col.addView(Ui.heading(this, "What would help"));
-        adviceBox = new LinearLayout(this);
-        adviceBox.setOrientation(LinearLayout.VERTICAL);
-        col.addView(adviceBox);
+        t.set(device, deviceName(), Build.DEVICE + " · " + systemName(), ToolsUi.PLAIN);
+        fillCpu();
+        fillScreen();
+        fillWebVersion();
+        t.set(speed, "…", "Testing animation and script speed", ToolsUi.PLAIN);
+        fillNetwork();
+        settingsAdvice();
+        showDetails();
         showAdvice();
-
-        TextView back = Ui.button(this, "Back", v -> finish());
-        col.addView(back);
-        back.requestFocus();
+        sv.requestFocus();
         runWebTest();
     }
 
@@ -81,6 +94,12 @@ public class DeviceCheckActivity extends TvActivity {
                 || c.getPackageManager().hasSystemFeature("amazon.hardware.fire_tv");
     }
 
+    private String deviceName() {
+        String m = Build.MODEL == null ? "" : Build.MODEL.trim(), maker = Build.MANUFACTURER == null ? "" : Build.MANUFACTURER.trim();
+        String name = m.toLowerCase(Locale.US).startsWith(maker.toLowerCase(Locale.US)) ? m : maker + " " + m;
+        return name.trim() + (isFireTv(this) ? " (Fire TV)" : "");
+    }
+
     private String systemName() {
         String android = "Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")";
         if (!isFireTv(this)) return android;
@@ -89,51 +108,112 @@ public class DeviceCheckActivity extends TvActivity {
         return fire + " · " + android;
     }
 
-    private String cpu() {
+    private void fillCpu() {
         boolean is64 = Build.SUPPORTED_64_BIT_ABIS.length > 0;
         int cores = Runtime.getRuntime().availableProcessors();
         long maxKhz = 0;
         for (int i = 0; i < cores; i++) maxKhz = Math.max(maxKhz, readLong("/sys/devices/system/cpu/cpu" + i + "/cpufreq/cpuinfo_max_freq"));
         String hw = Build.VERSION.SDK_INT >= 31 && !Build.SOC_MODEL.equals(Build.UNKNOWN) ? Build.SOC_MODEL + " · " : "";
-        if (!is64) advice.add("This TV runs 32-bit apps only: in-browser games have less memory to work with. "
-                + "Streaming games from the server is the smoother choice here.");
+        if (!is64) advice.add("This TV runs 32-bit apps only: in-browser games have less memory to work with, and Nintendo "
+                + "64 games can't run in its browser. Arcade TV streams those from your server instead.");
         if (cores <= 4 && maxKhz > 0 && maxKhz < 1_600_000) advice.add("The processor is on the slow side for in-browser "
                 + "games: streaming them from the server will be smoother.");
-        return hw + cores + " cores" + (maxKhz > 0 ? " up to " + String.format(java.util.Locale.US, "%.1f GHz", maxKhz / 1e6) : "")
-                + " · " + (is64 ? "64-bit" : "32-bit only");
-    }
-
-    private String memory() {
         ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
         ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
         am.getMemoryInfo(mi);
         double totalGb = mi.totalMem / 1073741824.0, freeGb = mi.availMem / 1073741824.0;
         if (totalGb < 1.6 || am.isLowRamDevice()) advice.add("This TV has little memory: close other apps, keep the "
-                + "picture cache small (Display), and prefer streaming games.");
-        return String.format(java.util.Locale.US, "%.1f GB, %.1f GB free", totalGb, freeGb)
+                + "picture cache small (Settings › Updates & about), and prefer streaming games.");
+        String sub = hw + cores + " cores" + (maxKhz > 0 ? " up to " + String.format(Locale.US, "%.1f GHz", maxKhz / 1e6) : "")
+                + " · " + String.format(Locale.US, "%.0f GB RAM, %.1f GB free", Math.ceil(totalGb), freeGb)
                 + (am.isLowRamDevice() ? " · low-memory device" : "");
+        t.set(cpu, is64 ? "64-bit" : "32-bit", sub, ToolsUi.PLAIN);
     }
 
-    private String screen() {
+    private void fillScreen() {
         Display d = getWindowManager().getDefaultDisplay();
         android.util.DisplayMetrics m = new android.util.DisplayMetrics();
         d.getRealMetrics(m);
-        return m.widthPixels + " × " + m.heightPixels + " · " + Math.round(d.getRefreshRate()) + " Hz";
+        int widest = 0, tallest = 0;
+        for (Display.Mode mode : d.getSupportedModes()) {
+            if (mode.getPhysicalWidth() > widest) { widest = mode.getPhysicalWidth(); tallest = mode.getPhysicalHeight(); }
+        }
+        String kind = widest >= 3840 ? "4K" : widest >= 2560 ? "1440p" : widest >= 1920 ? "1080p" : widest >= 1280 ? "720p"
+                : widest > 0 ? widest + " × " + tallest : m.widthPixels + " × " + m.heightPixels;
+        String value = kind + " · " + Math.round(d.getRefreshRate()) + " Hz";
+        String sub;
+        if (widest > 1920 && store.hd1080()) sub = "Arcade TV shows 1080p for quicker menus";
+        else if (widest > 1920) sub = "Showing " + m.widthPixels + " × " + m.heightPixels + " · 1080p picture is off";
+        else sub = "Showing " + m.widthPixels + " × " + m.heightPixels;
+        t.set(screen, value, sub, ToolsUi.PLAIN);
     }
 
-    private String webViewVersion() {
+    private void fillWebVersion() {
         PackageInfo p = androidx.webkit.WebViewCompat.getCurrentWebViewPackage(this);
-        if (p == null) return "Unknown";
-        String v = p.versionName == null ? "?" : p.versionName;
-        int major = 0;
-        try { major = Integer.parseInt(v.split("\\.")[0]); } catch (Exception ignored) { }
-        if (major > 0 && major < 120) {
-            advice.add(isFireTv(this)
-                    ? "The web view is old (" + major + "). Fire TV updates it with the system: Settings › My Fire TV › "
-                    + "About › Check for updates."
-                    : "The web view is old (" + major + "). Update \"Android System WebView\" in the Play Store on the TV.");
+        if (p == null) {
+            t.set(web, "Unknown", "No system web view found", ToolsUi.BAD);
+            return;
         }
-        return v + "  (" + p.packageName + ")";
+        String v = p.versionName == null ? "?" : p.versionName;
+        try { webMajor = Integer.parseInt(v.split("\\.")[0]); } catch (Exception ignored) { }
+        if (webMajor > 0 && webMajor < 120) {
+            advice.add(isFireTv(this)
+                    ? "The web view is old (" + webMajor + "). Fire TV updates it with the system: Settings › My Fire TV › "
+                    + "About › Check for updates."
+                    : "The web view is old (" + webMajor + "). Update \"Android System WebView\" in the Play Store on the TV.");
+        }
+        webDetail = "Web view " + v + " (" + p.packageName + ")";
+        String label = webMajor > 0 ? "Chrome " + webMajor : v;
+        t.set(web, label, (hardwareH264() ? "Hardware H.264 · " : "") + "testing graphics…",
+                webMajor > 0 && webMajor < 120 ? ToolsUi.WARN : ToolsUi.PLAIN);
+    }
+
+    /** A hardware H.264 decoder (streams need it for a smooth picture). */
+    private static Boolean h264;
+
+    private static boolean hardwareH264() {
+        if (h264 == null) h264 = findHardwareH264();
+        return h264;
+    }
+
+    private static boolean findHardwareH264() {
+        try {
+            for (MediaCodecInfo ci : new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos()) {
+                if (ci.isEncoder()) continue;
+                boolean avc = false;
+                for (String type : ci.getSupportedTypes()) if ("video/avc".equalsIgnoreCase(type)) avc = true;
+                if (!avc) continue;
+                if (Build.VERSION.SDK_INT >= 29) { if (ci.isHardwareAccelerated()) return true; continue; }
+                String n = ci.getName().toLowerCase(Locale.US);
+                if (!n.startsWith("omx.google.") && !n.startsWith("c2.android.")) return true;
+            }
+        } catch (Exception ignored) { }
+        return false;
+    }
+
+    /** The network card: how the TV is connected and the delay to the server (a few quick requests). */
+    private void fillNetwork() {
+        final ConnectionTestActivity.Net net = ConnectionTestActivity.network(this);
+        t.set(network, net.label, net.detail, net.tone == ToolsUi.PLAIN ? ToolsUi.PLAIN : net.tone);
+        final Store.Server s = store.active();
+        if (s == null) return;
+        t.set(network, net.label, "Measuring the delay to your server…", net.tone);
+        Library.WORK.execute(() -> {
+            String base = Library.base(s);
+            final double ms = ConnectionTestActivity.quickDelay(base);
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                int tone = net.tone;
+                String sub;
+                if (ms < 0) sub = net.detail + " · your server didn't answer";
+                else {
+                    sub = Math.round(ms) + " ms to your server · " + net.detail;
+                    if (tone == ToolsUi.PLAIN && ms < 30) tone = ToolsUi.GOOD;
+                    if (ms > 80 && tone != ToolsUi.BAD) tone = ToolsUi.WARN;
+                }
+                t.set(network, net.label, sub, tone);
+            });
+        });
     }
 
     private static long readLong(String path) {
@@ -142,6 +222,29 @@ public class DeviceCheckActivity extends TvActivity {
         } catch (Exception e) {
             return 0;
         }
+    }
+
+    // ---- Arcade TV settings that cost speed ---------------------------------------------------------
+
+    private String pageSize() {
+        return Store.LAYOUT_NAMES[Store.indexOf(Store.LAYOUTS, store.layoutWidth(), 2)];
+    }
+
+    private void settingsAdvice() {
+        if (store.debug()) advice.add("Turn Debug mode off (Settings › Updates & about): it records every press and page change.");
+        if (!store.perf()) advice.add("Turn on Lighter effects (Settings › RomM website): RomM's blurs and animations are heavy on TVs.");
+    }
+
+    private String multiThreading = "";
+
+    private void showDetails() {
+        StringBuilder sb = new StringBuilder("Arcade TV settings that cost speed:  Debug mode ")
+                .append(store.debug() ? "On (records every press)" : "Off")
+                .append("  ·  Lighter effects ").append(store.perf() ? "On" : "Off (blurs and animations on)")
+                .append("  ·  Page size ").append(pageSize()).append(store.layoutWidth() >= 1600 ? " (Large draws fewer pixels)" : "");
+        if (!webDetail.isEmpty()) sb.append('\n').append(webDetail);
+        if (!multiThreading.isEmpty()) sb.append('\n').append(multiThreading);
+        details.setText(sb.toString());
     }
 
     // ---- the web view itself: graphics and speed ------------------------------------------------
@@ -163,14 +266,15 @@ public class DeviceCheckActivity extends TvActivity {
         w.getSettings().setJavaScriptEnabled(true);
         w.getSettings().setAllowFileAccess(false);
         w.getSettings().setAllowContentAccess(false);
+        w.setFocusable(false);
         // on screen (1 px) so the page draws and animates like RomM does
-        ((ViewGroup) col.getParent().getParent()).addView(w, new FrameLayout.LayoutParams(1, 1));
+        content.addView(w, new FrameLayout.LayoutParams(1, 1));
         w.setWebViewClient(new WebViewClient());
         w.setWebChromeClient(new android.webkit.WebChromeClient() {
             @Override public void onReceivedTitle(WebView view, String title) {
                 if (title == null || !title.startsWith("{")) return;
                 showWebResult(title);
-                view.post(() -> { ((ViewGroup) view.getParent()).removeView(view); view.destroy(); });
+                view.post(() -> { if (view.getParent() != null) ((ViewGroup) view.getParent()).removeView(view); view.destroy(); });
             }
         });
         w.loadDataWithBaseURL("https://arcade.invalid/", TEST, "text/html", "utf-8", null);
@@ -178,32 +282,37 @@ public class DeviceCheckActivity extends TvActivity {
 
     private void showWebResult(String json) {
         JSONObject o;
-        try { o = new JSONObject(json); } catch (Exception e) { webSection.setText("The test didn't finish."); return; }
+        try { o = new JSONObject(json); } catch (Exception e) {
+            t.set(speed, "Unknown", "The test didn't finish", ToolsUi.PLAIN);
+            return;
+        }
         String renderer = o.optString("renderer", "");
-        boolean software = !o.optBoolean("webgl") || renderer.toLowerCase(java.util.Locale.US).contains("swiftshader")
-                || renderer.toLowerCase(java.util.Locale.US).contains("llvmpipe") || renderer.toLowerCase(java.util.Locale.US).contains("software");
+        String r = renderer.toLowerCase(Locale.US);
+        boolean webgl = o.optBoolean("webgl");
+        boolean software = !webgl || r.contains("swiftshader") || r.contains("llvmpipe") || r.contains("software");
         int fps = o.optInt("fps"), loop = o.optInt("loopMs");
-        StringBuilder sb = new StringBuilder();
-        sb.append("Graphics:  ").append(!o.optBoolean("webgl") ? "no WebGL (3D graphics are off)"
-                : software ? "software (" + renderer + ")" : "graphics chip (" + renderer + ")").append('\n');
-        sb.append("WebGL 2:  ").append(o.optBoolean("webgl2") ? "yes" : "no").append('\n');
-        sb.append("Animation:  ").append(fps).append(" frames per second").append('\n');
-        sb.append("Speed test:  ").append(loop).append(" ms  (")
-                .append(loop <= 60 ? "fast" : loop <= 150 ? "average" : "slow").append(")").append('\n');
-        sb.append("Multi-threading for heavy in-browser cores (PSP, DOS, 3DS):  ")
-                .append(o.optBoolean("sab") ? "available" : "not here (needs an https address)");
-        webSection.setText(sb.toString());
-        webSection.setTextColor(Ui.TEXT);
 
-        if (!o.optBoolean("webgl")) advice.add(0, "The web view has no 3D graphics (WebGL), so RomM hides Play for "
-                + "in-browser games and everything draws slowly. " + webViewUpdateHint());
-        else if (software) advice.add(0, "The web view draws in software, not on the graphics chip: menus and "
-                + "in-browser games will be sluggish. " + webViewUpdateHint() + " If that doesn't help, this TV's "
-                + "graphics driver is blocked by the web view: stream games from the server instead.");
-        if (fps > 0 && fps < 45) advice.add("The web view only manages " + fps + " frames per second here: choose the "
-                + "Large layout (Display) and keep Performance mode on.");
-        if (loop > 150) advice.add("The processor is slow for in-browser games: stream games from the server for "
-                + "smooth play.");
+        String hw = hardwareH264() ? "Hardware H.264 · " : "";
+        String gfx = !webgl ? "no WebGL (3D off)" : software ? "WebGL in software" : (o.optBoolean("webgl2") ? "WebGL 2 on" : "WebGL on");
+        int webTone = !webgl ? ToolsUi.BAD : software || (webMajor > 0 && webMajor < 120) ? ToolsUi.WARN : ToolsUi.GOOD;
+        t.set(web, web.value.getText().toString(), hw + gfx, webTone);
+        webDetail = webDetail + (renderer.isEmpty() ? "" : "  ·  drawing on " + (software ? "software (" + renderer + ")" : "the graphics chip (" + renderer + ")"));
+        multiThreading = "Multi-threading for heavy in-browser cores (PSP, DOS, 3DS):  "
+                + (o.optBoolean("sab") ? "available" : "not here (needs an https address)");
+
+        String pace = loop <= 60 ? "fast" : loop <= 150 ? "average" : "slow";
+        t.set(speed, fps + " fps menus", "Page script test " + loop + " ms (" + pace + ")",
+                fps >= 55 && loop <= 150 ? ToolsUi.GOOD : fps > 0 && fps < 45 || loop > 150 ? ToolsUi.WARN : ToolsUi.PLAIN);
+
+        if (!webgl) advice.add(0, "The web view has no 3D graphics (WebGL), so RomM hides Play for in-browser games and "
+                + "everything draws slowly. " + webViewUpdateHint());
+        else if (software) advice.add(0, "The web view draws in software, not on the graphics chip: menus and in-browser "
+                + "games will be sluggish. " + webViewUpdateHint() + " If that doesn't help, this TV's graphics driver is "
+                + "blocked by the web view: stream games from the server instead.");
+        if (fps > 0 && fps < 45) advice.add("The web view only manages " + fps + " frames per second here: set Page size to "
+                + "Large (Settings › RomM website) and keep Lighter effects on.");
+        if (loop > 150) advice.add("The processor is slow for in-browser games: stream games from the server for smooth play.");
+        showDetails();
         showAdvice();
     }
 
@@ -214,21 +323,14 @@ public class DeviceCheckActivity extends TvActivity {
     }
 
     private void showAdvice() {
-        adviceBox.removeAllViews();
         if (advice.isEmpty()) {
-            adviceBox.addView(Ui.text(this, "Nothing stands out on this TV.", 16, Ui.OK));
+            t.tone(adviceCard, ToolsUi.GOOD);
+            adviceCard.body.setText("Nothing stands out on this TV. Everything that plays here should run fine.");
             return;
         }
-        for (String a : advice) {
-            TextView t = Ui.text(this, "•  " + a, 16, Ui.TEXT);
-            t.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
-            adviceBox.addView(t);
-        }
-    }
-
-    private TextView row(String label, String value) {
-        TextView t = Ui.text(this, label + ":  " + value, 16, Ui.TEXT);
-        t.setPadding(0, Ui.dp(this, 3), 0, Ui.dp(this, 3));
-        return t;
+        t.tone(adviceCard, ToolsUi.WARN);
+        StringBuilder sb = new StringBuilder();
+        for (String x : advice) sb.append(sb.length() > 0 ? "\n" : "").append(x);
+        adviceCard.body.setText(sb.toString());
     }
 }
