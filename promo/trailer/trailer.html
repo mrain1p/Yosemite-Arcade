@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden;background:#0B0612}
+body{font-family:Inter,system-ui,sans-serif;color:#F4EEFF;-webkit-font-smoothing:antialiased}
+#stage{position:absolute;inset:0;overflow:hidden;background:#0B0612}
+.abs{position:absolute}
+.scene{position:absolute;inset:0;opacity:0;will-change:opacity,transform}
+/* backdrop */
+#bg{position:absolute;inset:-10%;background:
+  radial-gradient(40% 50% at 20% 20%, rgba(146,5,242,.35), transparent 70%),
+  radial-gradient(45% 55% at 85% 80%, rgba(90,20,200,.35), transparent 70%),
+  #0B0612}
+#grid{position:absolute;left:-50%;right:-50%;bottom:-10%;height:60%;
+  background-image:linear-gradient(rgba(192,140,255,.22) 2px,transparent 2px),linear-gradient(90deg,rgba(192,140,255,.22) 2px,transparent 2px);
+  background-size:120px 120px;transform:perspective(600px) rotateX(62deg);transform-origin:50% 0;
+  -webkit-mask-image:linear-gradient(to bottom,transparent,black 40%);opacity:.5}
+/* captions */
+.cap{position:absolute;left:0;right:0;text-align:center;font-family:"Inter Display",Inter,sans-serif}
+.cap .h{font-weight:900;font-size:84px;letter-spacing:-.03em;line-height:1}
+.cap .s{font-weight:500;font-size:32px;color:#B7A8D1;margin-top:18px;letter-spacing:-.005em}
+.w{display:inline-block;white-space:pre}
+.grad{background:linear-gradient(90deg,#C08CFF,#9205F2 60%,#E27BFF);-webkit-background-clip:text;background-clip:text;color:transparent}
+/* TV */
+.tv{position:absolute;width:1920px;height:1080px;transform-origin:0 0;border-radius:28px;overflow:hidden;background:#0B0612;
+  box-shadow:0 0 0 14px #120a1d,0 0 0 16px #2a1846,0 40px 120px rgba(0,0,0,.7),0 0 160px rgba(146,5,242,.35)}
+/* app UI bits (1920x1080 design pixels, like LibraryUi) */
+.topbar{position:absolute;left:64px;right:64px;top:36px;height:64px;display:flex;align-items:center}
+.logo{width:48px;height:48px;border-radius:14px;background:#9205F2;display:flex;align-items:center;justify-content:center}
+.brand{font-size:30px;font-weight:700;margin-left:16px}
+.srv{margin-left:16px;height:40px;border-radius:20px;background:#160B26;color:#E9DFFF;font-size:17px;display:flex;align-items:center;padding:0 16px;gap:10px}
+.dot{width:12px;height:12px;border-radius:50%;background:#3DDC97}
+.tabs{position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:center;background:#160B26;border-radius:34px;padding:6px;gap:6px}
+.bump{font-size:14px;font-weight:700;color:#8F7EAD;background:#24123D;border-radius:10px;padding:6px 10px}
+.tab{height:52px;padding:0 28px;border-radius:26px;display:flex;align-items:center;font-size:22px;font-weight:700;color:#B7A8D1}
+.tab.on{background:#F4EEFF;color:#140A22}
+.clock{position:absolute;right:0;font-size:26px;font-weight:600;color:#E9DFFF;display:flex;align-items:center;gap:18px}
+.round{width:52px;height:52px;border-radius:50%;background:#160B26;display:flex;align-items:center;justify-content:center}
+.hero{position:absolute;left:64px;right:64px;top:132px;height:380px;border-radius:28px;overflow:hidden;background:#160B26}
+.hero .blur{position:absolute;inset:-40px;filter:blur(40px) saturate(1.3);opacity:.55}
+.hero .shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(11,6,18,.92) 30%,rgba(11,6,18,.4))}
+.hero .in{position:absolute;inset:0;display:flex;align-items:center;padding:0 64px}
+.hcover{width:212px;height:284px;border-radius:18px;overflow:hidden;box-shadow:0 18px 40px rgba(0,0,0,.6);flex:none}
+.eyebrow{font-size:18px;font-weight:700;color:#C08CFF;letter-spacing:.16em}
+.htitle{font-size:80px;font-weight:700;letter-spacing:-.02em;margin-top:16px;line-height:1}
+.chips{display:flex;align-items:center;gap:12px;margin-top:16px}
+.chip{background:#24123D;color:#E9DFFF;font-size:17px;font-weight:600;border-radius:12px;padding:8px 14px}
+.muted{color:#B7A8D1;font-size:17px;margin-left:4px}
+.btns{display:flex;gap:16px;margin-top:22px;margin-left:-6px}
+.pill{height:80px;border-radius:40px;display:flex;align-items:center;font-weight:700;position:relative}
+.resume{background:#9205F2;font-size:26px;padding:0 38px 0 32px;gap:14px}
+.gpage{background:#2A1846;font-size:24px;padding:0 34px}
+.row{position:absolute;left:64px;right:0}
+.rhead{display:flex;align-items:flex-end;gap:14px;padding-left:0}
+.rtitle{font-size:26px;font-weight:700}
+.rhint{font-size:18px;color:#8F7EAD}
+.items{display:flex;gap:24px;padding:16px 12px}
+.card{width:180px;flex:none;position:relative}
+.cov{width:180px;height:252px;border-radius:14px;overflow:hidden;position:relative;box-shadow:0 8px 20px rgba(0,0,0,.45)}
+.cname{font-size:18px;font-weight:600;margin-top:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.csub{font-size:15px;color:#8F7EAD;margin-top:4px}
+.pbadge{position:absolute;top:8px;right:8px;background:rgba(20,10,34,.85);border-radius:10px;font-size:12px;font-weight:800;padding:5px 7px;color:#E9DFFF;letter-spacing:.04em}
+.ring{position:absolute;border:4px solid #fff;border-radius:22px;pointer-events:none;box-shadow:0 0 30px rgba(255,255,255,.25)}
+/* game */
+#gamecv{position:absolute;inset:0;width:1920px;height:1080px;image-rendering:pixelated}
+.hud{position:absolute;font-family:"JetBrains Mono",monospace;font-weight:800;font-size:34px;color:#fff;text-shadow:4px 4px 0 #2a0b4a;letter-spacing:.06em}
+.menu{position:absolute;right:0;top:0;bottom:0;width:640px;background:rgba(11,6,18,.94);padding:90px 64px;box-shadow:-30px 0 80px rgba(0,0,0,.6)}
+.mi{height:76px;border-radius:38px;background:#160B26;margin-bottom:16px;display:flex;align-items:center;padding:0 32px;font-size:26px;font-weight:700;gap:18px;position:relative}
+.mi .k{margin-left:auto;font-size:18px;color:#8F7EAD;font-weight:600}
+/* phone */
+.phone{position:absolute;width:420px;height:874px;border-radius:64px;background:#111;padding:15px;box-shadow:0 0 0 3px #3a2a55,0 40px 100px rgba(0,0,0,.7),0 0 120px rgba(146,5,242,.4);transform-origin:50% 50%}
+.phone .scr{width:100%;height:100%;border-radius:50px;overflow:hidden;position:relative;background:#0B0612}
+.phone .scr img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.notch{position:absolute;top:22px;left:50%;width:110px;height:28px;margin-left:-55px;background:#000;border-radius:20px;z-index:5}
+.tap{position:absolute;width:90px;height:90px;margin:-45px 0 0 -45px;border-radius:50%;background:rgba(255,255,255,.55);pointer-events:none}
+.qr{width:300px;height:300px;background:#fff;border-radius:24px;padding:20px}
+/* players */
+.slot{position:absolute;width:380px;height:440px;border-radius:32px;background:#160B26;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px}
+.slot .pn{font-family:"Inter Display";font-weight:900;font-size:64px}
+.slot .pd{font-size:24px;color:#B7A8D1;font-weight:600}
+.slot .bar{width:220px;height:10px;border-radius:6px;background:#24123D;overflow:hidden}
+.slot .bar i{display:block;height:100%;background:#3DDC97;border-radius:6px}
+/* party */
+.ava{width:120px;height:120px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:48px;color:#140A22}
+.member{width:220px;display:flex;flex-direction:column;align-items:center;gap:14px;padding:26px 0;background:#160B26;border-radius:26px;position:relative}
+.member .nm{font-size:24px;font-weight:700}
+.member .st{font-size:17px;color:#3DDC97;font-weight:700}
+.bubble{position:absolute;background:#24123D;border-radius:22px 22px 22px 6px;padding:16px 24px;font-size:24px;font-weight:500;max-width:560px}
+.bubble b{color:#C08CFF;font-weight:700;margin-right:10px}
+.toast{position:absolute;background:#24123D;border-radius:22px;padding:20px 28px;display:flex;align-items:center;gap:18px;font-size:24px;font-weight:600;box-shadow:0 20px 50px rgba(0,0,0,.5)}
+/* end */
+.endlogo{width:200px;height:200px;border-radius:52px;background:#9205F2;display:flex;align-items:center;justify-content:center;box-shadow:0 0 120px rgba(146,5,242,.8)}
+.flash{position:absolute;inset:0;background:#fff;pointer-events:none;opacity:0}
+.vign{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.55))}
+</style></head>
+<body><div id="stage">
+<div id="bg"></div><div id="grid"></div>
+
+<!-- S1 intro -->
+<div class="scene" id="s1">
+  <div class="abs" id="s1logo" style="left:860px;top:300px;width:200px;height:200px"><div class="endlogo" style="width:200px;height:200px" id="s1pad"></div></div>
+  <div class="cap" id="s1a" style="top:580px"><div class="h">Your RomM library.</div></div>
+  <div class="cap" id="s1b" style="top:690px"><div class="h"><span class="grad">On the big screen.</span></div></div>
+</div>
+
+<!-- S2 home screen -->
+<div class="scene" id="s2">
+  <div class="cap" id="s2cap" style="top:46px"><div class="h" style="font-size:64px"></div><div class="s"></div></div>
+  <div class="tv" id="tvhome"></div>
+</div>
+
+<!-- S3 game -->
+<div class="scene" id="s3">
+  <canvas id="gamecv" width="320" height="180"></canvas>
+  <div class="hud" style="left:60px;top:40px">1UP&nbsp;&nbsp;<span id="score">004200</span></div>
+  <div class="hud" style="right:60px;top:40px">★ × <span id="stars">12</span></div>
+  <div class="abs" style="left:0;right:0;bottom:0;height:420px;background:linear-gradient(transparent,rgba(11,6,18,.88) 60%)"></div>
+  <div class="menu" id="menu">
+    <div class="eyebrow">GAME MENU</div>
+    <div style="font-size:52px;font-weight:800;margin:14px 0 8px;letter-spacing:-.02em">Star Courier</div>
+    <div style="font-size:20px;color:#8F7EAD;margin-bottom:40px">Hold Back on the remote · Select on a controller</div>
+    <div class="mi">💾&nbsp; Save state<span class="k">slot 1</span></div>
+    <div class="mi">📂&nbsp; Load state</div>
+    <div class="mi">🔇&nbsp; Mute</div>
+    <div class="mi">⚙️&nbsp; Stream settings<span class="k">Gaming Mode</span></div>
+    <div class="mi">🚪&nbsp; Save and quit</div>
+    <div class="ring" id="menuring"></div>
+  </div>
+  <div class="toast" id="savedtoast" style="left:60px;bottom:60px">✅ State saved · slot 1</div>
+  <div class="cap" id="s3cap" style="bottom:90px"><div class="h" style="font-size:72px;text-shadow:0 6px 30px rgba(0,0,0,.8)"></div><div class="s" style="color:#E9DFFF;text-shadow:0 4px 20px rgba(0,0,0,.9)"></div></div>
+</div>
+
+<!-- S4 phone controller -->
+<div class="scene" id="s4">
+  <div class="tv" id="tvqr" style="width:1920px;height:1080px"></div>
+  <div class="phone" id="phone"><div class="notch"></div><div class="scr">
+    <img id="pjoin" src="phone_join.png" style="top:34px;height:844px;inset:auto;left:0;width:390px"><img id="ppad" src="phone_pad.png" style="opacity:0;object-fit:fill">
+    <div class="tap" id="tap1"></div><div class="tap" id="tap2"></div><div class="tap" id="tap3"></div>
+  </div></div>
+  <div class="cap" id="s4cap" style="top:60px"><div class="h" style="font-size:72px"></div><div class="s"></div></div>
+</div>
+
+<!-- S5 players -->
+<div class="scene" id="s5">
+  <div class="cap" id="s5cap" style="top:90px"><div class="h"></div><div class="s"></div></div>
+  <div id="slots"></div>
+</div>
+
+<!-- S6 party -->
+<div class="scene" id="s6">
+  <div class="tv" id="tvparty"></div>
+  <div class="cap" id="s6cap" style="top:46px"><div class="h" style="font-size:64px"></div><div class="s"></div></div>
+</div>
+
+<!-- S7 end -->
+<div class="scene" id="s7">
+  <div class="abs" id="endlogo" style="left:860px;top:170px"><div class="endlogo" id="s7pad"></div></div>
+  <div class="cap" style="top:420px"><div class="h" style="font-size:132px;letter-spacing:-.04em" id="endtitle">Arcade <span class="grad">TV</span></div></div>
+  <div class="cap" id="endsub" style="top:580px"><div class="s" style="font-size:40px;color:#E9DFFF">Your RomM server, on your TV.</div></div>
+  <div class="cap" id="endchips" style="top:690px;display:flex;justify-content:center;gap:18px"></div>
+  <div class="cap" id="endurl" style="top:820px"><div style="font-family:'JetBrains Mono';font-size:34px;font-weight:700;color:#C08CFF">github.com/mrain1p/arcade-tv</div></div>
+  <div class="cap" id="enddisc" style="top:990px"><div style="font-size:20px;color:#8F7EAD">Unofficial community app · Not affiliated with the RomM project · Games not included</div></div>
+</div>
+
+<div class="vign"></div>
+<div class="flash" id="flash"></div>
+</div>
+
+<script>
+// ---------- helpers ----------
+const $ = id => document.getElementById(id);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const prog = (t, a, b) => clamp((t - a) / (b - a));
+const eo = x => 1 - Math.pow(1 - x, 3);
+const eio = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const eback = x => { const c = 1.7, c3 = c + 1; return 1 + c3 * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+const lerp = (a, b, x) => a + (b - a) * x;
+const BEAT = 0.5; // 120 bpm
+
+const PAD_SVG = (s = 120, c = '#fff') => `<svg width="${s}" height="${s}" viewBox="0 0 48 48" fill="none" stroke="${c}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="13" width="40" height="22" rx="11"/><path d="M15 20v8M11 24h8"/><circle cx="32" cy="21" r="1.6" fill="${c}"/><circle cx="36" cy="25" r="1.6" fill="${c}"/><circle cx="28" cy="25" r="1.6" fill="${c}"/><circle cx="32" cy="29" r="1.6" fill="${c}"/></svg>`;
+
+// Kinetic caption: words rise in with a stagger.
+function setCap(el, h, s) {
+  const H = el.querySelector('.h'), S = el.querySelector('.s');
+  if (H.dataset.k !== h) {
+    H.dataset.k = h;
+    const segs = h.split('|'), toks = [];
+    segs.forEach((seg, i) => seg.split(' ').filter(Boolean).forEach(w => toks.push([w, i % 2])));
+    H.innerHTML = toks.map(([w, g], i) => `<span class="w${g ? ' grad' : ''}">${w}</span>` + (i < toks.length - 1 && !/^[,.!]/.test(toks[i + 1][0]) ? ' ' : '')).join('');
+  }
+  if (S && S.dataset.k !== s) { S.dataset.k = s; S.textContent = s || ''; }
+}
+function animCap(el, t, t0, t1) {
+  const ws = el.querySelectorAll('.h .w');
+  const out = prog(t, t1 - .3, t1);
+  ws.forEach((w, i) => {
+    const p = eo(prog(t, t0 + i * .07, t0 + i * .07 + .45));
+    w.style.opacity = p * (1 - out);
+    w.style.transform = `translateY(${(1 - p) * 60 - out * 30}px)`;
+    w.style.filter = `blur(${(1 - p) * 10}px)`;
+  });
+  const S = el.querySelector('.s');
+  if (S) { const p = eo(prog(t, t0 + .35, t0 + .8)); S.style.opacity = p * (1 - out); S.style.transform = `translateY(${(1 - p) * 20}px)`; }
+}
+
+// ---------- original cover art (fictional games) ----------
+const GAMES = [
+  { n: 'Star Courier', p: 'SNES', c: ['#1b0b3a', '#5b1fd1', '#ffcc4d'], m: 'stars' },
+  { n: 'Neon Drift', p: 'GENESIS', c: ['#200b2e', '#ff2e88', '#ffd23f'], m: 'sun' },
+  { n: 'Moonlit Keep', p: 'GBA', c: ['#0b1530', '#3a5ccc', '#e8ecff'], m: 'castle' },
+  { n: 'Turbo Tanuki', p: 'N64', c: ['#0d3b2e', '#22c38e', '#ffe66d'], m: 'hills' },
+  { n: 'Crystal Caverns', p: 'PS1', c: ['#0a2236', '#19b5c9', '#c4fff9'], m: 'gems' },
+  { n: 'Rocket Derby', p: 'ARCADE', c: ['#3b0d0d', '#ff5a36', '#ffd166'], m: 'sun' },
+  { n: 'Pixel Paladin', p: 'NES', c: ['#16112b', '#7b5cff', '#ff8fab'], m: 'castle' },
+  { n: 'Frostbyte', p: 'DREAMCAST', c: ['#0c1c2e', '#6ec6ff', '#ffffff'], m: 'hills' },
+  { n: 'Lava Lagoon', p: 'GB', c: ['#2b0a00', '#ff7a00', '#ffe29a'], m: 'gems' },
+  { n: 'Sky Sprinters', p: 'PCE', c: ['#0e2a4d', '#ff6fb5', '#fff3b0'], m: 'stars' },
+  { n: 'Bubble Brigade', p: 'SMS', c: ['#062a3a', '#00d1b2', '#ffdd57'], m: 'hills' },
+  { n: 'Orbit Odyssey', p: 'SATURN', c: ['#0d0b26', '#b14aed', '#7df9ff'], m: 'stars' },
+];
+function rnd(seed) { let s = seed * 9301 + 49297; return () => (s = (s * 9301 + 49297) % 233280) / 233280; }
+function coverSVG(g, i) {
+  const [a, b, c] = g.c, r = rnd(i + 3);
+  let m = '';
+  if (g.m === 'stars') {
+    for (let k = 0; k < 40; k++) m += `<circle cx="${r() * 180}" cy="${r() * 170}" r="${r() * 1.6 + .4}" fill="#fff" opacity="${r() * .8 + .2}"/>`;
+    m += `<circle cx="125" cy="70" r="38" fill="${b}"/><ellipse cx="125" cy="70" rx="62" ry="12" fill="none" stroke="${c}" stroke-width="4" transform="rotate(-18 125 70)"/>`;
+    m += `<path d="M40 150 l22 -50 l22 50 l-22 -12z" fill="${c}"/><path d="M52 150 l10 22 l10 -22z" fill="#ff6a3d"/>`;
+  } else if (g.m === 'sun') {
+    m += `<circle cx="90" cy="110" r="58" fill="${c}"/>`;
+    for (let k = 0; k < 6; k++) m += `<rect x="20" y="${112 + k * 9}" width="140" height="${2 + k}" fill="${a}"/>`;
+    m += `<rect y="165" width="180" height="90" fill="${a}"/>`;
+    for (let k = 0; k < 9; k++) m += `<line x1="${90 + (k - 4) * 8}" y1="165" x2="${90 + (k - 4) * 60}" y2="255" stroke="${b}" stroke-width="2"/>`;
+    for (let k = 0; k < 5; k++) m += `<line x1="0" x2="180" y1="${170 + k * k * 4}" y2="${170 + k * k * 4}" stroke="${b}" stroke-width="2"/>`;
+  } else if (g.m === 'castle') {
+    m += `<circle cx="130" cy="55" r="26" fill="${c}"/>`;
+    m += `<path d="M20 200 V120 h14 v-12 h10 v12 h10 v-12 h10 v12 h14 v-40 l16 -22 l16 22 v40 h14 v-12 h10 v12 h10 v-12 h10 v12 h14 V200z" fill="${b}" opacity=".95"/>`;
+    m += `<path d="M0 200 Q90 175 180 200 V255 H0z" fill="${a}"/>`;
+  } else if (g.m === 'hills') {
+    m += `<circle cx="140" cy="50" r="22" fill="${c}"/>`;
+    m += `<path d="M0 150 Q45 90 90 140 T180 120 V255 H0z" fill="${b}" opacity=".6"/><path d="M0 185 Q60 130 120 175 T180 165 V255 H0z" fill="${b}"/>`;
+    m += `<circle cx="60" cy="150" r="14" fill="${c}"/><circle cx="55" cy="146" r="3" fill="${a}"/><circle cx="66" cy="146" r="3" fill="${a}"/>`;
+  } else {
+    for (let k = 0; k < 7; k++) { const x = r() * 150 + 15, y = r() * 120 + 40, s = r() * 22 + 12; m += `<path d="M${x} ${y - s} l${s * .7} ${s} l-${s * .7} ${s} l-${s * .7} -${s}z" fill="${k % 2 ? b : c}" opacity="${.6 + r() * .4}"/>`; }
+  }
+  const words = g.n.toUpperCase().split(' ');
+  const title = words.map((w, k) => `<text x="90" y="${206 + k * 24 - (words.length - 1) * 12}" text-anchor="middle" font-family="Inter Display" font-weight="900" font-size="${w.length > 8 ? 19 : 23}" fill="#fff" stroke="${a}" stroke-width="5" paint-order="stroke" letter-spacing="1">${w}</text>`).join('');
+  return `<svg width="180" height="252" viewBox="0 0 180 252" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="180" height="252" fill="url(#g${i})"/>${m}<rect width="180" height="252" fill="url(#g${i})" opacity=".0"/>${title}</svg>`;
+}
+const cover = (i, w = 180, h = 252) => `<div style="width:${w}px;height:${h}px;overflow:hidden"><div style="transform:scale(${w / 180},${h / 252});transform-origin:0 0">${coverSVG(GAMES[i % GAMES.length], i)}</div></div>`;
+function card(i, sub) {
+  const g = GAMES[i % GAMES.length];
+  return `<div class="card" data-i="${i}"><div class="cov">${cover(i)}<div class="pbadge">${g.p}</div></div><div class="cname">${g.n}</div><div class="csub">${sub || ''}</div></div>`;
+}
+function topbar(active) {
+  const tabs = ['Home', 'Consoles', 'Collections'].map((n, i) => `<div class="tab${i === active ? ' on' : ''}">${n}</div>`).join('');
+  return `<div class="topbar"><div class="logo">${PAD_SVG(30)}</div><div class="brand">Arcade TV</div><div class="srv"><span class="dot"></span>romm.home</div>
+  <div class="tabs"><span class="bump">LB</span>${tabs}<div class="tab">🔍&nbsp; Search</div><span class="bump">RB</span></div>
+  <div class="clock"><div class="round" style="font-size:24px">⚙️</div>8:42 PM</div></div>`;
+}
+
+// ---------- build the home screen (Library) ----------
+const subs = ['Played today', 'Played yesterday', '2 days ago', 'Last week', '★ Favorite', 'Added today'];
+$('tvhome').innerHTML = topbar(0) + `
+<div class="hero"><div class="blur">${cover(0, 1900, 500)}</div><div class="shade"></div>
+  <div class="in"><div class="hcover">${cover(0, 212, 284)}</div>
+    <div style="margin-left:56px"><div class="eyebrow">CONTINUE PLAYING</div><div class="htitle">Star Courier</div>
+      <div class="chips"><span class="chip">Super Nintendo</span><span class="chip">Streamed from romm.home</span><span class="muted">Played last night</span></div>
+      <div class="btns"><div class="pill resume" id="resume"><svg width="26" height="26" viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z" fill="#fff"/></svg>Resume</div><div class="pill gpage">Game page</div></div>
+    </div></div></div>
+<div class="row" style="top:548px"><div class="rhead"><span class="rtitle">Recently played</span><span class="rhint">picks up where you left off</span></div>
+  <div class="items" id="row1">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((i, k) => card(i, subs[k % 6])).join('')}</div></div>
+<div class="ring" id="homering"></div>`;
+
+// ---------- party screen ----------
+const MEMBERS = [['Sam', '#C08CFF', 'Host'], ['Riley', '#3DDC97', 'Ready'], ['Jo', '#FFB86B', 'Ready'], ['Alex', '#6EC6FF', 'Joining…']];
+$('tvparty').innerHTML = topbar(0).replace('class="tabs"', 'class="tabs" style="opacity:0"') + `
+<div class="abs" style="left:64px;top:140px"><div style="font-size:44px;font-weight:800;letter-spacing:-.02em">Sam's party</div>
+  <div style="font-size:20px;color:#B7A8D1;margin-top:10px">4 in the party · on every Arcade TV on romm.home</div></div>
+<div class="abs" style="left:64px;top:270px"><div class="rhead"><span class="rtitle">In the party</span></div>
+  <div style="display:flex;gap:24px;margin-top:20px" id="members">${MEMBERS.map(([n, c, s], i) => `<div class="member" id="mem${i}"><div class="ava" style="background:${c}">${n[0]}</div><div class="nm">${n}</div><div class="st" style="${s === 'Host' ? 'color:#C08CFF' : s.endsWith('…') ? 'color:#8F7EAD' : ''}">${s}</div></div>`).join('')}</div></div>
+<div class="abs" style="left:64px;top:640px"><div class="rhead"><span class="rtitle">Up next</span><span class="rhint">you pick, everyone gets ready, you start it for everyone</span></div>
+  <div style="display:flex;gap:28px;margin-top:22px;align-items:center"><div class="cov" style="width:180px">${cover(3)}</div>
+  <div><div style="font-size:48px;font-weight:800">Turbo Tanuki</div><div class="chips"><span class="chip">Nintendo 64</span><span class="chip">4 players</span></div>
+  <div class="pill resume" id="startall" style="margin-top:24px;display:inline-flex">▶&nbsp; Start for everyone</div></div></div></div>
+<div class="abs" style="left:1100px;top:270px;right:64px;height:740px;background:#160B26;border-radius:28px;padding:32px">
+  <div class="rtitle">Chat</div><div id="chat" style="position:relative;height:600px;margin-top:20px"></div></div>
+<div class="ring" id="partyring"></div>`;
+const CHAT = [['Riley', 'ok I call the green kart 🏎️'], ['Jo', 'joining from the bedroom TV'], ['Alex', 'on my way, phone as controller 📱'], ['Sam', 'starting in 3… 2… 1…']];
+$('chat').innerHTML = CHAT.map(([n, m], i) => `<div class="bubble" id="b${i}" style="left:0;top:${i * 110}px"><b>${n}</b>${m}</div>`).join('');
+
+// ---------- QR TV screen (phone scene) ----------
+(function () {
+  const r = rnd(77); let cells = '';
+  const N = 25, S = 260 / N;
+  const finder = (x, y) => (x < 7 && y < 7) || (x >= N - 7 && y < 7) || (x < 7 && y >= N - 7);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    if (finder(x, y)) continue;
+    if (r() > .52) cells += `<rect x="${x * S}" y="${y * S}" width="${S + .3}" height="${S + .3}"/>`;
+  }
+  const f = (x, y) => `<rect x="${x * S}" y="${y * S}" width="${7 * S}" height="${7 * S}" fill="#140A22"/><rect x="${(x + 1) * S}" y="${(y + 1) * S}" width="${5 * S}" height="${5 * S}" fill="#fff"/><rect x="${(x + 2) * S}" y="${(y + 2) * S}" width="${3 * S}" height="${3 * S}" fill="#140A22"/>`;
+  const qr = `<svg width="260" height="260" fill="#140A22">${cells}${f(0, 0)}${f(N - 7, 0)}${f(0, N - 7)}</svg>`;
+  $('tvqr').innerHTML = `<div class="abs" style="inset:0;background:linear-gradient(135deg,#160B26,#0B0612)"></div>
+  <div class="abs" style="left:120px;top:250px"><div class="eyebrow" style="font-size:22px">STAR COURIER · INVITE A PLAYER</div>
+  <div style="font-size:76px;font-weight:800;letter-spacing:-.02em;margin-top:18px;line-height:1.05">Scan to play<br>on your phone</div>
+  <div style="font-size:28px;color:#B7A8D1;margin-top:26px;max-width:720px;line-height:1.4">Your phone becomes a controller in a free player slot. No app to install.</div>
+  <div style="display:flex;gap:16px;margin-top:40px" id="slotchips">
+    <span class="chip" style="font-size:24px;padding:12px 20px">🎮 P1 · Controller</span>
+    <span class="chip" id="p2chip" style="font-size:24px;padding:12px 20px">P2 · free</span></div></div>
+  <div class="abs qr" style="left:1000px;top:330px">${qr}</div>
+  <div class="toast" id="p2toast" style="left:120px;top:880px">📱 <span>Player 2 connected</span><span style="color:#8F7EAD;font-size:20px">Sam's phone</span></div>`;
+})();
+
+// ---------- player slots ----------
+const SLOTS = [['P1', 'Xbox controller', '#C08CFF', 82], ['P2', "Sam's phone", '#3DDC97', 100], ['P3', '8BitDo Pro 2', '#FFB86B', 64], ['P4', 'DualSense', '#6EC6FF', 91]];
+$('slots').innerHTML = SLOTS.map(([p, d, c, b], i) => `<div class="slot" id="slot${i}" style="left:${120 + i * 430}px;top:380px">
+  <div style="width:150px;height:150px;border-radius:40px;background:${c};display:flex;align-items:center;justify-content:center" class="sic">${PAD_SVG(96, '#140A22')}</div>
+  <div class="pn" style="color:${c}">${p}</div><div class="pd">${d}</div><div class="bar"><i style="width:${b}%;background:${c}"></i></div></div>`).join('');
+$('endchips').innerHTML = ['Free & open source', 'Android TV · Google TV', 'Remote, controller or phone', 'Collects nothing'].map(s => `<span class="chip w" style="font-size:24px;padding:14px 24px;border-radius:16px">${s}</span>`).join('');
+const LOGO = `<svg width="200" height="200" viewBox="0 0 192 192"><defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a0b6e"/><stop offset="1" stop-color="#6b07c9"/></linearGradient></defs><rect width="192" height="192" rx="48" fill="url(#lg)"/><rect x="22" y="58" width="148" height="76" rx="38" fill="#F2EEF8"/><path d="M50 84h10v-10h10v10h10v10h-10v10h-10v-10h-10z" fill="#2a0c40"/><circle cx="139" cy="80" r="6.5" fill="#9205F2"/><circle cx="152" cy="93" r="6.5" fill="#FF5A7A"/><circle cx="126" cy="93" r="6.5" fill="#FFB020"/><circle cx="139" cy="106" r="6.5" fill="#3DDC97"/></svg>`;
+$('s1pad').innerHTML = LOGO; $('s7pad').innerHTML = LOGO; $('s1pad').style.background = 'none'; $('s7pad').style.background = 'none';
+
+// ---------- pixel game (original) ----------
+const cv = $('gamecv'), cx = cv.getContext('2d');
+function drawGame(t) {
+  const W = 320, H = 180, sp = t * 70;
+  // sky bands
+  const sky = ['#12062a', '#1d0a3f', '#2b0f57', '#3e1470', '#5a1a85', '#7b2496', '#a3359c'];
+  sky.forEach((c, i) => { cx.fillStyle = c; cx.fillRect(0, i * 16, W, 16); });
+  cx.fillStyle = '#ffb3e6'; cx.fillRect(0, 112, W, 68);
+  // stars
+  const r = rnd(11);
+  for (let i = 0; i < 70; i++) { const x = ((r() * 600 - sp * .1) % 320 + 320) % 320, y = r() * 90; cx.fillStyle = (i + Math.floor(t * 4)) % 9 ? '#fff' : '#ffe066'; cx.fillRect(Math.floor(x), Math.floor(y), 1, 1); }
+  // planet
+  cx.fillStyle = '#ff8fd0'; for (let y = -18; y <= 18; y++) { const w = Math.floor(Math.sqrt(324 - y * y)); cx.fillRect(250 - w, 40 + y, w * 2, 1); }
+  cx.fillStyle = '#ffd1ee'; cx.fillRect(228, 38, 46, 2);
+  // far mountains
+  for (let layer = 0; layer < 3; layer++) {
+    const col = ['#6a2a9a', '#4a1d78', '#2e1052'][layer], base = 112 + layer * 14, amp = 26 - layer * 5, spd = [.25, .5, .8][layer];
+    cx.fillStyle = col;
+    for (let x = 0; x < W; x++) {
+      const X = x + sp * spd + layer * 400;
+      const h = Math.floor(amp * (0.5 + 0.3 * Math.sin(X * .035) + 0.2 * Math.sin(X * .11 + layer)));
+      cx.fillRect(x, base - h, 1, H - base + h);
+    }
+  }
+  // ground tiles
+  const gy = 150; const off = Math.floor(sp * 1.2) % 16;
+  for (let x = -16; x < W + 16; x += 16) {
+    cx.fillStyle = '#1a0a33'; cx.fillRect(x - off, gy, 16, 30);
+    cx.fillStyle = '#c08cff'; cx.fillRect(x - off, gy, 16, 3);
+    cx.fillStyle = '#7d3fd1'; cx.fillRect(x - off + 2, gy + 6, 5, 3); cx.fillRect(x - off + 9, gy + 15, 5, 3);
+  }
+  // coins / stars to collect
+  for (let i = 0; i < 6; i++) {
+    const x = Math.floor(((i * 70 + 200 - sp * 1.2) % 420 + 420) % 420) - 40, y = 108 + (i % 2) * 14 + Math.round(Math.sin(t * 6 + i) * 2);
+    cx.fillStyle = '#ffe066'; cx.fillRect(x + 2, y, 3, 7); cx.fillRect(x, y + 2, 7, 3); cx.fillStyle = '#fff'; cx.fillRect(x + 3, y + 1, 1, 2);
+  }
+  // hero: little courier with a parcel, jumping on the beat
+  const ph = (t % 1) / 1; const jump = Math.max(0, Math.sin(ph * Math.PI)) ** .8;
+  const hx = 70, hy = Math.floor(gy - 16 - jump * 30);
+  const run = Math.floor(t * 10) % 2;
+  const px = (x, y, w, h, c) => { cx.fillStyle = c; cx.fillRect(hx + x, hy + y, w, h); };
+  px(3, 0, 7, 3, '#ff4d6d'); px(2, 3, 9, 5, '#ffd8b1'); px(8, 4, 2, 2, '#140a22');
+  px(2, 8, 9, 5, '#4dd6ff'); px(-3, 7, 6, 6, '#c89b5d'); px(-3, 9, 6, 1, '#7a5530');
+  if (jump > .1) { px(2, 13, 3, 3, '#3a2a55'); px(8, 13, 3, 3, '#3a2a55'); }
+  else if (run) { px(1, 13, 3, 3, '#3a2a55'); px(8, 13, 3, 2, '#3a2a55'); } else { px(3, 13, 3, 2, '#3a2a55'); px(7, 13, 3, 3, '#3a2a55'); }
+  // speed sparkles behind
+  cx.fillStyle = '#ffffff'; for (let i = 0; i < 4; i++) cx.fillRect(hx - 8 - i * 7 - (Math.floor(t * 30) % 5), hy + 4 + i * 3, 4, 1);
+  $('score').textContent = String(4200 + Math.floor(t * 350) * 10).padStart(6, '0');
+  $('stars').textContent = 12 + Math.floor(t * 2.2);
+}
+
+// ---------- timeline ----------
+// S1 0-3.5 · S2 3.5-10 · S3 10-15 · S4 15-20 · S5 20-23.5 · S6 23.5-27 · S7 27-31
+const SC = { s1: [0, 3.5], s2: [3.5, 10], s3: [10, 15], s4: [15, 20], s5: [20, 23.5], s6: [23.5, 27], s7: [27, 31] };
+function sceneAlpha(t, a, b, fi = .25, fo = .25) { return Math.min(prog(t, a - 0.001, a + fi), 1 - prog(t, b - fo, b)); }
+function flash(t) { // white flashes on the big cuts
+  let f = 0; for (const c of [3.5, 10, 15, 20, 27]) if (t >= c) f = Math.max(f, 1 - prog(t, c, c + .35));
+  $('flash').style.opacity = (f * .55).toFixed(3);
+}
+function tvPlace(el, x, y, s, rx = 0, ry = 0) {
+  el.style.transform = `translate(${x}px,${y}px) perspective(2400px) rotateX(${rx}deg) rotateY(${ry}deg) scale(${s})`;
+}
+// focus ring around an element inside the TV (coords in TV design pixels)
+function ringTo(ring, tv, a, b, p, pad = 10, rad = 22) {
+  const r = el => { let x = 0, y = 0, e = el; while (e && e !== tv) { x += e.offsetLeft; y += e.offsetTop; e = e.offsetParent; }
+    const m = new DOMMatrix(getComputedStyle(el.closest('.card') || el).transform === 'none' ? undefined : getComputedStyle(el.closest('.card') || el).transform);
+    const sc = m.a || 1, w = el.offsetWidth, h = el.offsetHeight;
+    const row = el.closest('.items'); const rx = row ? new DOMMatrix(getComputedStyle(row).transform === 'none' ? undefined : getComputedStyle(row).transform).e : 0;
+    const card = el.closest('.card'); let cx = 0, cy = 0;
+    if (card) { cx = (card.offsetWidth / 2 - (el.offsetLeft + w / 2)) * (1 - sc); cy = (card.offsetHeight / 2 - (el.offsetTop + h / 2)) * (1 - sc); }
+    return { x: x + rx + cx - w * (sc - 1) / 2, y: y + cy - h * (sc - 1) / 2, w: w * sc, h: h * sc }; };
+  const A = r(a), B = r(b);
+  ring.style.left = lerp(A.x, B.x, p) - pad + 'px'; ring.style.top = lerp(A.y, B.y, p) - pad + 'px';
+  ring.style.width = lerp(A.w, B.w, p) + pad * 2 + 'px'; ring.style.height = lerp(A.h, B.h, p) + pad * 2 + 'px';
+  ring.style.borderRadius = rad + 'px';
+}
+
+function render(t) {
+  for (const [id, [a, b]] of Object.entries(SC)) {
+    const el = $(id), al = sceneAlpha(t, a, b, id === 's1' ? .01 : .2, id === 's7' ? .01 : .25);
+    el.style.opacity = al; el.style.display = al > 0 ? 'block' : 'none';
+  }
+  flash(t);
+  $('grid').style.backgroundPosition = `0 ${t * 120}px`;
+  $('bg').style.transform = `rotate(${t * 2}deg) scale(1.1)`;
+
+  // S1 intro
+  if (t < 3.6) {
+    const p = eback(prog(t, .1, .7));
+    $('s1logo').style.transform = `scale(${p}) rotate(${(1 - p) * -25}deg)`;
+    const pulse = 1 + .06 * Math.exp(-((t % BEAT) * 8));
+    $('s1pad').style.transform = `scale(${t > .7 ? pulse : 1})`;
+    setCap($('s1a'), 'Your RomM library.'); setCap($('s1b'), '|On the big screen.');
+    animCap($('s1a'), t, .6, 3.6); animCap($('s1b'), t, 1.6, 3.6);
+  }
+
+  // S2 home screen: TV pushes in, focus ring travels with the D-pad
+  if (t > 3.3 && t < 10.2) {
+    const lt = t - 3.5, tv = $('tvhome');
+    const push = eio(prog(lt, 0, 6.5));
+    const s = lerp(.62, .7, push);
+    tvPlace(tv, (1920 - 1920 * s) / 2, lerp(260, 230, push), s, lerp(8, 2, push), lerp(-10, 6, push));
+    if (lt < 3.2) setCap($('s2cap'), 'Your whole |library|, ready to play.', 'Continue playing, recently played, favorites and every console on your server');
+    else setCap($('s2cap'), 'Made for the |remote.', 'D-pad, controller or TV remote, with a big clear focus ring');
+    animCap($('s2cap'), t, lt < 3.2 ? 3.7 : 6.7, lt < 3.2 ? 6.7 : 10.1);
+    // focus path: Resume -> down to cards -> right x4 (on the beat)
+    const cards = $('row1').children;
+    const steps = [$('resume'), cards[0], cards[1], cards[2], cards[3], cards[4], $('resume')];
+    const times = [0, 3.4, 4.4, 4.9, 5.4, 5.9, 99];
+    let k = 0; while (k < times.length - 1 && lt >= times[k + 1]) k++;
+    const p = eo(prog(lt, times[k], times[k] + .22));
+    const from = steps[Math.max(0, k - 1)], to = steps[k];
+    // lift focused card
+    [...cards].forEach((c, i) => { const f = to === c ? p : (from === c && k > 0 ? 1 - p : 0); c.style.transform = `scale(${1 + .08 * f})`; c.style.zIndex = f > 0 ? 2 : 1; });
+    const isCard = to !== $('resume');
+    ringTo($('homering'), tv, k === 0 ? to : from.querySelector?.('.cov') || from, isCard ? to.querySelector('.cov') : to, k === 0 ? 1 : p, isCard ? 8 : 8, isCard ? 22 : 48);
+    // OK press glow on Resume early
+    $('resume').style.boxShadow = `0 0 ${40 * Math.exp(-Math.abs(lt - 1.2) * 4)}px rgba(192,140,255,.9)`;
+    // horizontal scroll of the row once the ring passes card 2
+    const scroll = eo(prog(lt, 5.4, 5.8)) * 204 + eo(prog(lt, 5.9, 6.3)) * 204;
+    $('row1').style.transform = `translateX(${-scroll}px)`;
+  }
+
+  // S3 game + game menu
+  if (t > 9.8 && t < 15.2) {
+    const lt = t - 10;
+    drawGame(Math.max(0, lt));
+    const zoom = 1 + .06 * (1 - eo(prog(lt, 0, .8)));
+    $('gamecv').style.transform = `scale(${zoom})`;
+    const mi = eo(prog(lt, 2.4, 2.8)) * (1 - eo(prog(lt, 4.3, 4.6)));
+    $('menu').style.transform = `translateX(${(1 - mi) * 700}px)`;
+    const items = $('menu').querySelectorAll('.mi');
+    const sel = lt < 3.0 ? 0 : lt < 3.4 ? 1 : lt < 3.75 ? 2 : lt < 4.1 ? 3 : 0;
+    const prev = lt < 3.0 ? 0 : lt < 3.4 ? 0 : lt < 3.75 ? 1 : lt < 4.1 ? 2 : 0;
+    const tt = [2.4, 3.0, 3.4, 3.75, 4.1][sel === 0 && lt >= 4.1 ? 4 : sel];
+    const p = eo(prog(lt, tt, tt + .18));
+    const ya = items[prev].offsetTop, yb = items[sel].offsetTop;
+    const ring = $('menuring');
+    ring.style.left = (64 - 8) + 'px'; ring.style.width = (512 + 16) + 'px'; ring.style.height = 92 + 'px';
+    ring.style.top = lerp(ya, yb, p) - 8 + 'px'; ring.style.borderRadius = '46px';
+    // "Save state" toast after the OK press at ~4.15
+    const ts = prog(lt, 4.2, 4.45) * (1 - prog(lt, 4.75, 5));
+    $('savedtoast').style.opacity = ts; $('savedtoast').style.transform = `translateY(${(1 - eo(prog(lt, 4.2, 4.45))) * 40}px)`;
+    setCap($('s3cap'), lt < 2.4 ? 'Stream it. Or play it |right on the TV.' : 'Hold Back for the |game menu.', lt < 2.4 ? "Through your server's own stream player or its in-browser emulator" : 'Save and load states, mute, stream settings, save and quit');
+    animCap($('s3cap'), t, lt < 2.4 ? 10.2 : 12.5, lt < 2.4 ? 12.45 : 15.1);
+    $('s3cap').style.right = lt >= 2.4 ? '640px' : '0';
+  }
+
+  // S4 phone controller
+  if (t > 14.8 && t < 20.2) {
+    const lt = t - 15, tv = $('tvqr');
+        tvPlace(tv, lerp(900, 870, eo(prog(lt, 0, 5))), 330, .5, 3, -12);
+    const ph = $('phone');
+    const inP = eback(prog(lt, .1, .7));
+    const rot = eio(prog(lt, 2.2, 2.75));
+    // portrait (join page) -> landscape (controller)
+    ph.style.left = lerp(210, 250, rot) + 'px'; ph.style.top = lerp(200 + (1 - inP) * 900, 140, rot) + 'px';
+    ph.style.width = '420px'; ph.style.height = '874px';
+    ph.style.transform = `rotate(${lerp(-4, -90, rot)}deg) scale(${lerp(.92, .9, rot)})`;
+    // in landscape the screen image must be the pad, counter-rotated
+    const padImg = $('ppad');
+    padImg.style.opacity = prog(lt, 2.45, 2.6);
+    padImg.style.width = '844px'; padImg.style.height = '390px'; padImg.style.inset = 'auto';
+    padImg.style.left = (390 - 844) / 2 + 'px'; padImg.style.top = (844 - 390) / 2 + 'px';
+    padImg.style.transform = 'rotate(90deg)';
+    // tap on "Play" (join page coords ~ (195, 282) of 390x844)
+    const tap = (el, at, x, y) => { const q = prog(lt, at, at + .45); el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.opacity = q > 0 && q < 1 ? (1 - q) : 0; el.style.transform = `scale(${.4 + q * 1.3})`; };
+    tap($('tap1'), 1.5, 195, 282);
+    // button presses on the pad (in screen coords of portrait screen; pad is rotated +90: pad (px,py) -> screen (390 - py*390/390..., ...))
+    const padToScr = (x, y) => [390 - (y / 390) * 390 + 0, (x / 844) * 844];
+    const [ax, ay] = padToScr(730 * 844 / 850, 243 * 390 / 400), [bx, by] = padToScr(673 * 844 / 850, 290 * 390 / 400);
+    tap($('tap2'), 3.3, ax, ay); tap($('tap3'), 3.8, bx, by);
+    const conn = prog(lt, 1.9, 2.1);
+    $('p2toast').style.opacity = conn * (1 - prog(lt, 4.6, 4.9)); $('p2toast').style.transform = `translateY(${(1 - eo(conn)) * 40}px)`;
+    $('p2chip').innerHTML = conn > .5 ? '📱 P2 · Sam\'s phone' : 'P2 · free';
+    $('p2chip').style.background = conn > .5 ? '#3DDC97' : '#24123D'; $('p2chip').style.color = conn > .5 ? '#140A22' : '#E9DFFF';
+    setCap($('s4cap'), lt < 2.4 ? 'Your phone is the |controller.' : 'A pad for |every console.', lt < 2.4 ? 'Scan the QR code on the TV, tap Play, you\'re Player 2' : 'SNES, Genesis, N64, PlayStation and more, laid out like the real thing');
+    animCap($('s4cap'), t, lt < 2.4 ? 15.2 : 17.4, lt < 2.4 ? 17.35 : 20.1);
+    $('s4cap').style.left = '860px'; $('s4cap').style.textAlign = 'left'; $('s4cap').style.right = '60px';
+  }
+
+  // S5 four players
+  if (t > 19.8 && t < 23.7) {
+    const lt = t - 20;
+    setCap($('s5cap'), 'Up to |4 players.', 'Sticky player slots · rumble · a controller test screen');
+    animCap($('s5cap'), t, 20.1, 23.6);
+    for (let i = 0; i < 4; i++) {
+      const at = .5 + i * .5, p = eback(prog(lt, at, at + .4));
+      const el = $('slot' + i);
+      const shake = lt > at + .4 && lt < at + .8 ? Math.sin(lt * 90) * 6 * (1 - prog(lt, at + .4, at + .8)) : 0;
+      el.style.transform = `translateY(${(1 - p) * 200}px) scale(${.8 + .2 * p}) translateX(${shake}px)`;
+      el.style.opacity = clamp(p);
+      const glow = Math.exp(-Math.max(0, lt - at - .3) * 3) * (lt > at ? 1 : 0);
+      el.style.boxShadow = `0 0 ${80 * glow}px ${SLOTS[i][2]}, inset 0 0 0 ${3}px ${glow > .05 ? SLOTS[i][2] : '#24123D'}`;
+    }
+  }
+
+  // S6 party
+  if (t > 23.3 && t < 27.2) {
+    const lt = t - 23.5, tv = $('tvparty');
+    const push = eio(prog(lt, 0, 3.5)); const s = lerp(.64, .69, push);
+    tvPlace(tv, (1920 - 1920 * s) / 2, lerp(250, 240, push), s, 4, lerp(6, -4, push));
+    setCap($('s6cap'), 'Throw a |party.', 'Invites, chat and Ask to join, across every Arcade TV on your server');
+    animCap($('s6cap'), t, 23.7, 27.1);
+    for (let i = 0; i < 4; i++) { const p = eback(prog(lt, .2 + i * .18, .6 + i * .18)); $('mem' + i).style.transform = `scale(${p})`; $('mem' + i).style.opacity = clamp(p); }
+    for (let i = 0; i < 4; i++) { const p = eback(prog(lt, .8 + i * .55, 1.15 + i * .55)); const b = $('b' + i); b.style.opacity = clamp(p * 2); b.style.transform = `translateY(${(1 - p) * 30}px) scale(${.9 + .1 * p})`; b.style.transformOrigin = '0 100%'; }
+    const sa = $('startall');
+    ringTo($('partyring'), tv, sa, sa, 1, 8, 48);
+    $('partyring').style.opacity = prog(lt, 2.6, 2.8);
+    sa.style.transform = `scale(${1 + .05 * Math.exp(-Math.abs(lt - 3.1) * 6)})`;
+    if (lt > 2.3) { $('mem3').querySelector('.st').textContent = 'Ready'; $('mem3').querySelector('.st').style.color = '#3DDC97'; }
+    else { $('mem3').querySelector('.st').textContent = 'Joining…'; $('mem3').querySelector('.st').style.color = '#8F7EAD'; }
+  }
+
+  // S7 end card
+  if (t > 26.8) {
+    const lt = t - 27;
+    const p = eback(prog(lt, 0, .6));
+    $('endlogo').style.transform = `scale(${p}) rotate(${(1 - p) * 30}deg)`;
+    $('s7pad').style.transform = `scale(${1 + .05 * Math.exp(-((Math.max(0, lt) % 1) * 6))})`;
+    const ti = eo(prog(lt, .25, .8));
+    $('endtitle').style.opacity = ti; $('endtitle').style.transform = `translateY(${(1 - ti) * 50}px)`; $('endtitle').style.letterSpacing = `${lerp(.1, -.04, ti)}em`;
+    const su = eo(prog(lt, .6, 1.1)); $('endsub').style.opacity = su; $('endsub').style.transform = `translateY(${(1 - su) * 30}px)`;
+    $('endchips').querySelectorAll('.chip').forEach((c, i) => { const q = eback(prog(lt, .9 + i * .15, 1.3 + i * .15)); c.style.opacity = clamp(q); c.style.transform = `translateY(${(1 - q) * 30}px)`; });
+    const u = eo(prog(lt, 1.6, 2.1)); $('endurl').style.opacity = u; $('endurl').style.transform = `translateY(${(1 - u) * 20}px)`;
+    $('enddisc').style.opacity = eo(prog(lt, 1.9, 2.4)) * .9;
+    const fade = prog(lt, 3.4, 4); $('stage').style.filter = `brightness(${1 - fade})`;
+  } else $('stage').style.filter = '';
+}
+window.render = render;
+window.DURATION = 31;
+render(0);
+</script>
+</body></html>
