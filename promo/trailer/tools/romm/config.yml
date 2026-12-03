@@ -1,0 +1,12 @@
+exclude:
+  roms:
+    multi_file:
+      names: ['media']
+streaming:
+  enabled: true
+  containers:
+    - {platform: ngc, host: "http://127.0.0.1:3001", emulator: dolphin}
+    - {platform: wii, host: "http://127.0.0.1:3002", emulator: dolphin}
+    - {platform: ps2, host: "http://127.0.0.1:3003", emulator: pcsx2}
+    - {platform: dc, host: "http://127.0.0.1:3004", emulator: flycast}
+    - {platform: psp, host: "http://127.0.0.1:3005", emulator: ppsspp}

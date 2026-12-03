@@ -1,0 +1,210 @@
+[
+ {
+  "name": "tanuki_chase",
+  "world": "racer",
+  "opts": {},
+  "cam": "chase",
+  "t": 2,
+  "dur": 4.5,
+  "hud": "race",
+  "hudOpts": {
+   "pos": [
+    1,
+    3,
+    2,
+    4
+   ],
+   "font": "Luckiest"
+  }
+ },
+ {
+  "name": "tanuki_split",
+  "world": "racer",
+  "opts": {},
+  "cam": "chase",
+  "split": 4,
+  "t": 7,
+  "dur": 6,
+  "hud": "race",
+  "hudOpts": {
+   "pos": [
+    2,
+    1,
+    3,
+    4
+   ],
+   "font": "Luckiest"
+  }
+ },
+ {
+  "name": "tanuki_side",
+  "world": "racer",
+  "opts": {},
+  "cam": "side",
+  "t": 12,
+  "dur": 3
+ },
+ {
+  "name": "frost_split",
+  "world": "racer",
+  "opts": {
+   "snow": true,
+   "skyTop": 4031999,
+   "skyBot": 15136767,
+   "fog": 15136767,
+   "road": 5263460,
+   "seed": 4
+  },
+  "cam": "chase",
+  "split": 2,
+  "t": 3,
+  "dur": 3.5,
+  "hud": "race",
+  "hudOpts": {
+   "pos": [
+    1,
+    2
+   ],
+   "lap": 3,
+   "font": "Russo"
+  }
+ },
+ {
+  "name": "midnight",
+  "world": "racer",
+  "opts": {
+   "night": true,
+   "skyTop": 1186622,
+   "skyBot": 5910158,
+   "fog": 2758208,
+   "seed": 9
+  },
+  "cam": "chase",
+  "t": 5,
+  "dur": 3,
+  "hud": "race",
+  "hudOpts": {
+   "pos": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "lap": 1,
+   "font": "Russo"
+  }
+ },
+ {
+  "name": "party",
+  "world": "party",
+  "opts": {},
+  "cam": "play",
+  "t": 3,
+  "dur": 3.5,
+  "hud": "party",
+  "hudOpts": {
+   "font": "Lilita"
+  }
+ },
+ {
+  "name": "party_wide",
+  "world": "party",
+  "opts": {
+   "skyTop": 16738157,
+   "skyBot": 16773312,
+   "seed": 8
+  },
+  "cam": "wide",
+  "t": 6,
+  "dur": 3,
+  "hud": "party",
+  "hudOpts": {
+   "font": "Lilita",
+   "turn": 11
+  }
+ },
+ {
+  "name": "kaiju",
+  "world": "kaiju",
+  "opts": {
+   "night": true
+  },
+  "cam": "play",
+  "t": 4,
+  "dur": 3.5,
+  "hud": "brawl",
+  "hudOpts": {
+   "names": [
+    "MEGAROX",
+    "VOLTSAUR"
+   ],
+   "font": "Bungee"
+  }
+ },
+ {
+  "name": "isles",
+  "world": "islands",
+  "opts": {},
+  "cam": "play",
+  "t": 3,
+  "dur": 3.5,
+  "hud": "adventure",
+  "hudOpts": {
+   "font": "Titan",
+   "stars": 42
+  }
+ },
+ {
+  "name": "ember",
+  "world": "islands",
+  "opts": {
+   "skyTop": 2754584,
+   "skyBot": 16747354,
+   "fog": 16747354,
+   "top": 10106922,
+   "rock": 5911082,
+   "hero": 4031999,
+   "lava": true,
+   "seed": 21
+  },
+  "cam": "wide",
+  "t": 6,
+  "dur": 3
+ },
+ {
+  "name": "space",
+  "world": "space",
+  "opts": {
+   "planet": 6973439,
+   "ship": 16733274,
+   "seed": 17
+  },
+  "cam": "play",
+  "t": 4,
+  "dur": 3.5,
+  "hud": "space",
+  "hudOpts": {
+   "font": "Audiowide"
+  }
+ },
+ {
+  "name": "tanuki_chase2",
+  "world": "racer",
+  "opts": {},
+  "cam": "chase",
+  "i": 1,
+  "t": 15,
+  "dur": 4.2,
+  "hud": "race",
+  "hudOpts": {
+   "pos": [
+    2,
+    1,
+    3,
+    4
+   ],
+   "lap": 3,
+   "font": "Luckiest"
+  }
+ }
+]

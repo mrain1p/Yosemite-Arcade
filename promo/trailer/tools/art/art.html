@@ -1,0 +1,31 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:Luckiest;src:url(node_modules/@fontsource/luckiest-guy/files/luckiest-guy-latin-400-normal.woff2)}
+@font-face{font-family:Titan;src:url(node_modules/@fontsource/titan-one/files/titan-one-latin-400-normal.woff2)}
+@font-face{font-family:Russo;src:url(node_modules/@fontsource/russo-one/files/russo-one-latin-400-normal.woff2)}
+@font-face{font-family:Bungee;src:url(node_modules/@fontsource/bungee/files/bungee-latin-400-normal.woff2)}
+@font-face{font-family:Lilita;src:url(node_modules/@fontsource/lilita-one/files/lilita-one-latin-400-normal.woff2)}
+@font-face{font-family:BlackOps;src:url(node_modules/@fontsource/black-ops-one/files/black-ops-one-latin-400-normal.woff2)}
+@font-face{font-family:Audiowide;src:url(node_modules/@fontsource/audiowide/files/audiowide-latin-400-normal.woff2)}
+body{margin:0;background:#000}</style></head><body>
+<script type="module">
+import * as THREE from './node_modules/three/build/three.module.js';
+import * as W from './worlds.js';
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+document.body.appendChild(renderer.domElement);
+const cache = {};
+window.world = (name, opts) => { const k = name + JSON.stringify(opts || {}); return cache[k] || (cache[k] = W[name](opts || {})); };
+// views: [{cam, i, x, y, w, h}] in pixels of a w x h frame (split screen when several)
+window.frame = (name, opts, t, w, h, views) => {
+  const wd = world(name, opts); wd.update(t);
+  renderer.setSize(w, h, false); renderer.setScissorTest(true);
+  for (const v of views || [{ cam: 'chase', i: 0, x: 0, y: 0, w, h }]) {
+    const cam = wd.camera(v.cam, t, v.w / v.h, v.i);
+    renderer.setViewport(v.x, h - v.y - v.h, v.w, v.h); renderer.setScissor(v.x, h - v.y - v.h, v.w, v.h);
+    renderer.render(wd.scene, cam);
+  }
+  return renderer.domElement;
+};
+window.ready = true;
+</script></body></html>
