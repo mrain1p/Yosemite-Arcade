@@ -198,12 +198,15 @@ final class HomeTiles {
         return v;
     }
 
-    /** A row's title: icon tile, title, hint. */
-    LinearLayout head(Icons.Icon icon, int color, String title, String hint) {
+    /** A row's title (30 px): icon tile, title, hint. */
+    LinearLayout head(Icons.Icon icon, int color, String title, String hint) { return head(icon, color, title, hint, 30); }
+
+    /** A row's title at a size (Your library: 24). */
+    LinearLayout head(Icons.Icon icon, int color, String title, String hint, float size) {
         LinearLayout h = new LinearLayout(a);
         h.setGravity(Gravity.CENTER_VERTICAL);
-        h.addView(iconTile(icon, color, 44, 24, 12, Look.tint(color)));
-        TextView t = ui.text(title, 28, Look.TEXT, 700);
+        h.addView(iconTile(icon, color, 44, 24, 14, Look.tint(color)));
+        TextView t = ui.text(title, size, Look.TEXT, 700);
         t.setSingleLine(true);
         LinearLayout.LayoutParams tl = LibraryUi.wrap();
         tl.leftMargin = px(18);
@@ -265,16 +268,17 @@ final class HomeTiles {
     }
 
     TextView tag(String s, int color) {
-        TextView t = ui.text(s, 14, color, 800);
+        TextView t = ui.text(s, 14, color, 700);
         t.setSingleLine(true);
         t.setGravity(Gravity.CENTER);
-        t.setPadding(px(8), 0, px(8), 0);
-        t.setBackground(ui.round(Look.CONSOLE_TAG, 7));
+        t.setLetterSpacing(.06f);
+        t.setPadding(px(9), 0, px(9), 0);
+        t.setBackground(ui.round(Look.CONSOLE_TAG, 8));
         return t;
     }
 
     FrameLayout.LayoutParams at(int gravity, float m) {
-        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(WRAP, px(26), gravity);
+        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(WRAP, px(28), gravity);
         l.setMargins(px(m), px(m), px(m), px(m));
         return l;
     }
@@ -355,15 +359,15 @@ final class HomeTiles {
         tile(box, 14, open, quickMenu(g), y);
         col.addView(box, lpPx(W, H));
         if (names && UiPrefs.coverTitles(a)) {
-            TextView n = line(g.name, 19, Look.TEXT, 700);
+            TextView n = line(g.name, 20, Look.TEXT, 500);
             LinearLayout.LayoutParams nl = lpPx(W, WRAP);
-            nl.topMargin = px(12);
+            nl.topMargin = px(10);
             col.addView(n, nl);
             String sub = join("  ·  ", lang(x), how(g.platform));
             if (!sub.isEmpty()) {
-                TextView s = line(sub, 17, Look.MUTED, 400);
+                TextView s = line(sub, 18, Look.MUTED, 400);
                 LinearLayout.LayoutParams sl = lpPx(W, WRAP);
-                sl.topMargin = px(5);
+                sl.topMargin = px(4);
                 col.addView(s, sl);
             }
         }
@@ -378,18 +382,44 @@ final class HomeTiles {
         t.setBackground(ui.round(Look.CARD, radius));
         ImageView arrow = new ImageView(a);
         arrow.setImageDrawable(Icons.draw(Icons.I.CHEV, Look.TEXT));
-        t.addView(arrow, lpPx(30, 30));
-        TextView l = ui.text("All", 19, Look.TEXT, 700);
+        t.addView(arrow, lpPx(36, 36));
+        TextView l = ui.text("All", 22, Look.TEXT, 700);
         LinearLayout.LayoutParams ll = LibraryUi.wrap();
-        ll.topMargin = px(12);
+        ll.topMargin = px(10);
         t.addView(l, ll);
         if (count != null && !count.isEmpty()) {
-            TextView s = ui.text(count, 17, Look.MUTED, 400);
+            TextView s = ui.text(count, 18, Look.MUTED, 400);
+            LinearLayout.LayoutParams sl = LibraryUi.wrap();
+            sl.topMargin = px(10);
+            t.addView(s, sl);
+        }
+        tile(t, radius, open, null, null);
+        t.setLayoutParams(lpPx(w, h));
+        return t;
+    }
+
+    /** The Collections tab's end tile (board .c5end): card with a thin edge, chevron, All, how many. */
+    View allEnd(String count, float w, float h, Runnable open) {
+        LinearLayout t = new LinearLayout(a);
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.setGravity(Gravity.CENTER);
+        GradientDrawable bg = ui.round(Look.CARD, 18);
+        bg.setStroke(Math.max(1, px(1)), Look.KEY);
+        t.setBackground(bg);
+        ImageView arrow = new ImageView(a);
+        arrow.setImageDrawable(Icons.draw(Icons.I.CHEV, Look.SOFT));
+        t.addView(arrow, lpPx(30, 30));
+        TextView l = ui.text("All", 20, Look.SOFT, 700);
+        LinearLayout.LayoutParams ll = LibraryUi.wrap();
+        ll.topMargin = px(8);
+        t.addView(l, ll);
+        if (count != null && !count.isEmpty()) {
+            TextView s = ui.text(count, 16, Look.MUTED, 400);
             LinearLayout.LayoutParams sl = LibraryUi.wrap();
             sl.topMargin = px(8);
             t.addView(s, sl);
         }
-        tile(t, radius, open, null, null);
+        tile(t, 18, open, null, null);
         t.setLayoutParams(lpPx(w, h));
         return t;
     }
@@ -422,28 +452,25 @@ final class HomeTiles {
         LinearLayout t = new LinearLayout(a);
         t.setGravity(Gravity.CENTER_VERTICAL);
         t.setBackground(ui.round(Look.CARD, 18));
-        t.setPadding(px(12), px(12), px(12), px(12));
+        t.setPadding(px(16), 0, px(16), 0);
         FrameLayout artBox = new FrameLayout(a);
-        artBox.setBackground(radial(hue(c.slug), 50, 12));
+        artBox.setBackground(radial(hue(c.slug), 56, 12));
         ImageView art = new ImageView(a);
         art.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        Library.picture(a, art, Library.consoleArt(c.slug), px(64), px(56));
-        FrameLayout.LayoutParams al = new FrameLayout.LayoutParams(px(54), px(48), Gravity.CENTER);
+        Library.picture(a, art, Library.consoleArt(c.slug), px(72), px(64));
+        FrameLayout.LayoutParams al = new FrameLayout.LayoutParams(px(62), px(54), Gravity.CENTER);
         artBox.addView(art, al);
-        t.addView(artBox, lpPx(64, 64));
+        t.addView(artBox, lpPx(72, 72));
+        // the board's two lines: name, then "N games · how it plays" in one quiet colour
         LinearLayout lines = new LinearLayout(a);
         lines.setOrientation(LinearLayout.VERTICAL);
-        lines.addView(line(c.name, 18, Look.TEXT, 700), lp(MATCH, WRAP));
-        TextView n = line(LibraryUi.games(c.count), 15, Look.MUTED, 400);
+        lines.addView(line(c.name, 20, Look.TEXT, 700), lp(MATCH, WRAP));
+        TextView n = line(join(" · ", LibraryUi.games(c.count), how(c.slug)), 17, Look.MUTED, 400);
         LinearLayout.LayoutParams nl = lp(MATCH, WRAP);
-        nl.topMargin = px(4);
+        nl.topMargin = px(2);
         lines.addView(n, nl);
-        TextView h = line(how(c.slug), 15, howColor(c.slug), 400);
-        LinearLayout.LayoutParams hl = lp(MATCH, WRAP);
-        hl.topMargin = px(2);
-        lines.addView(h, hl);
         LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(0, WRAP, 1);
-        ll.leftMargin = px(12);
+        ll.leftMargin = px(16);
         t.addView(lines, ll);
         if (!c.streamed && !Library.worksOnThisTv(c.slug) && Library.streamsKnown()) t.setAlpha(Look.DIM_TILE);
         tile(t, 18, open, null, null);
@@ -466,7 +493,7 @@ final class HomeTiles {
         t.addView(artBox, lp(MATCH, px(160)));
         TextView n = line(c.name, 21, Look.TEXT, 700);
         LinearLayout.LayoutParams nl = lp(MATCH, WRAP);
-        nl.topMargin = px(14);
+        nl.topMargin = px(10); // the board's 8 gap + 2 above the name
         nl.leftMargin = px(4);
         t.addView(n, nl);
         LinearLayout mid = new LinearLayout(a);
@@ -504,7 +531,7 @@ final class HomeTiles {
             p.setTextColor(Look.DIM);
         }
         LinearLayout.LayoutParams pl = lp(MATCH, WRAP);
-        pl.topMargin = px(10);
+        pl.topMargin = px(8);
         pl.leftMargin = px(4);
         t.addView(p, pl);
         if (!c.streamed && !Library.worksOnThisTv(c.slug) && Library.streamsKnown()) t.setAlpha(Look.DIM_TILE);
@@ -576,16 +603,33 @@ final class HomeTiles {
         col.setOrientation(LinearLayout.VERTICAL);
         col.setClipChildren(false);
         FrameLayout card = new FrameLayout(a);
-        card.setBackground(diagonal(hue(r.game.platform), 18));
-        FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(px(112), px(158), Gravity.START | Gravity.CENTER_VERTICAL);
+        int hu = hue(r.game.platform);
+        card.setBackground(diagonal(hu, 16));
+        card.setClipToOutline(true);
+        card.setOutlineProvider(ui.outline(16));
+        // the board's soft light on the card's hue, top right
+        int lit = Look.blend(hu, Look.WHITE, .45f) & 0x00FFFFFF;
+        GradientDrawable glow = new GradientDrawable();
+        glow.setShape(GradientDrawable.OVAL);
+        glow.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        glow.setGradientRadius(px(130));
+        glow.setColors(new int[]{lit | 0x99000000, lit | 0x40000000, lit});
+        View light = new View(a);
+        light.setBackground(glow);
+        FrameLayout.LayoutParams gl = new FrameLayout.LayoutParams(px(260), px(260), Gravity.TOP | Gravity.END);
+        gl.rightMargin = -px(40);
+        gl.topMargin = -px(60);
+        card.addView(light, gl);
+        FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(px(112), px(158), Gravity.START | Gravity.BOTTOM);
         cl.leftMargin = px(18);
+        cl.bottomMargin = px(18);
         ImageView cov = art(r.game.cover, 112, 158, 10);
         cov.setElevation(px(6));
         card.addView(cov, cl);
         if (UiPrefs.coverConsole(a) && !r.game.platform.isEmpty()) card.addView(tag(code(r.game.platform), Look.TEXT), at(Gravity.TOP | Gravity.END, 12));
         LinearLayout text = new LinearLayout(a);
         text.setOrientation(LinearLayout.VERTICAL);
-        TextView n = ui.text(r.game.name, 26, Look.TEXT, 700);
+        TextView n = ui.text(r.game.name, 24, Look.TEXT, 700);
         n.setMaxLines(2);
         n.setEllipsize(TextUtils.TruncateAt.END);
         text.addView(n, lp(MATCH, WRAP));
@@ -599,13 +643,13 @@ final class HomeTiles {
         FrameLayout.LayoutParams tl = new FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM);
         tl.leftMargin = px(18 + 112 + 18);
         tl.rightMargin = px(16);
-        tl.bottomMargin = px(20);
+        tl.bottomMargin = px(22);
         card.addView(text, tl);
-        tile(card, 18, open, quickMenu(r.game), y);
+        tile(card, 16, open, quickMenu(r.game), y);
         col.addView(card, lpPx(357, 200));
         TextView why = line(r.reason, 18, Look.MUTED, 400);
         LinearLayout.LayoutParams wl = lpPx(357, WRAP);
-        wl.topMargin = px(14);
+        wl.topMargin = px(12);
         col.addView(why, wl);
         return col;
     }
@@ -614,26 +658,27 @@ final class HomeTiles {
     View randomPick(Library.Game g, Runnable open, Runnable another) {
         LinearLayout t = new LinearLayout(a);
         t.setGravity(Gravity.CENTER_VERTICAL);
-        GradientDrawable bg = ui.round(Look.CARD, 18);
+        // the board: the page's own colour inside a thin edge; pink (red is kept for things that lose something)
+        GradientDrawable bg = ui.round(Look.PAGE, 14);
         bg.setStroke(Math.max(1, px(1)), Look.KEY);
         t.setBackground(bg);
         t.setPadding(px(18), px(18), px(18), px(18));
         FrameLayout artBox = new FrameLayout(a);
         artBox.setBackground(diagonal(hue(g.platform), 12));
-        artBox.addView(art(g.cover, 160, 224, 12), new FrameLayout.LayoutParams(MATCH, MATCH));
-        t.addView(artBox, lpPx(160, 224));
+        artBox.addView(art(g.cover, 160, 228, 12), new FrameLayout.LayoutParams(MATCH, MATCH));
+        t.addView(artBox, lpPx(160, 228));
         LinearLayout right = new LinearLayout(a);
         right.setOrientation(LinearLayout.VERTICAL);
-        TextView eye = ui.text("Random pick", 18, Look.RED, 700);
+        TextView eye = ui.text("Random pick", 18, Look.PINK, 700);
         Look.caps(eye, .14f);
-        eye.setCompoundDrawables(Icons.draw(Icons.I.DICE, Look.RED, px(18)), null, null, null);
+        eye.setCompoundDrawables(Icons.draw(Icons.I.DICE, Look.PINK, px(20)), null, null, null);
         eye.setCompoundDrawablePadding(px(8));
         right.addView(eye);
         TextView n = ui.text(g.name, 24, Look.TEXT, 700);
         n.setMaxLines(2);
         n.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams nl = lp(MATCH, WRAP);
-        nl.topMargin = px(10);
+        nl.topMargin = px(8);
         right.addView(n, nl);
         TextView s = line(join("  ·  ", g.platformName, how(g.platform)), 17, Look.MUTED, 400);
         LinearLayout.LayoutParams sl = lp(MATCH, WRAP);
@@ -647,9 +692,9 @@ final class HomeTiles {
         hl.topMargin = px(14);
         right.addView(hint, hl);
         LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(0, WRAP, 1);
-        rl.leftMargin = px(18);
+        rl.leftMargin = px(20);
         t.addView(right, rl);
-        tile(t, 18, open, quickMenu(g), another);
+        tile(t, 14, open, quickMenu(g), another);
         t.setLayoutParams(lpPx(420, 272));
         return t;
     }
@@ -658,17 +703,16 @@ final class HomeTiles {
     View stat(Icons.Icon icon, String number, String label) {
         LinearLayout t = new LinearLayout(a);
         t.setGravity(Gravity.CENTER_VERTICAL);
-        t.setBackground(ui.round(Look.CARD, 18));
-        t.setPadding(px(30), 0, px(24), 0);
+        t.setBackground(ui.round(Look.CARD, 20));
+        t.setPadding(px(28), 0, px(28), 0);
         ImageView i = new ImageView(a);
         i.setImageDrawable(Icons.draw(icon, Look.LAVENDER));
-        t.addView(i, lpPx(26, 26));
+        t.addView(i, lpPx(30, 30));
         LinearLayout lines = new LinearLayout(a);
         lines.setOrientation(LinearLayout.VERTICAL);
-        lines.addView(ui.text(number, 30, Look.TEXT, 800));
+        lines.addView(ui.text(number, 32, Look.TEXT, 700));
         TextView l = line(label, 18, Look.MUTED, 400);
         LinearLayout.LayoutParams ll = LibraryUi.wrap();
-        ll.topMargin = px(4);
         lines.addView(l, ll);
         LinearLayout.LayoutParams lsl = new LinearLayout.LayoutParams(0, WRAP, 1);
         lsl.leftMargin = px(20);
@@ -690,7 +734,8 @@ final class HomeTiles {
             box.setBackground(diagonal(h, 18));
             box.addView(art(c.cover, 230, 322, 18), new FrameLayout.LayoutParams(MATCH, MATCH));
         } else if (c.covers.size() >= 2) {
-            box.setBackground(ui.round(Look.RAISED, 18));
+            // 2x2 of its games with 3 px of the page between them
+            box.setBackground(ui.round(Look.PAGE, 18));
             box.setClipToOutline(true);
             box.setOutlineProvider(ui.outline(18));
             LinearLayout grid = new LinearLayout(a);
@@ -702,10 +747,15 @@ final class HomeTiles {
                     String path = c.covers.get(i % c.covers.size());
                     ImageView iv = new ImageView(a);
                     iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                    Library.picture(a, iv, path, px(115), px(161));
-                    line.addView(iv, new LinearLayout.LayoutParams(0, MATCH, 1));
+                    iv.setBackgroundColor(Look.RAISED);
+                    Library.picture(a, iv, path, px(114), px(160));
+                    LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(0, MATCH, 1);
+                    if (k > 0) il.leftMargin = px(3);
+                    line.addView(iv, il);
                 }
-                grid.addView(line, new LinearLayout.LayoutParams(MATCH, 0, 1));
+                LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(MATCH, 0, 1);
+                if (r > 0) gl.topMargin = px(3);
+                grid.addView(line, gl);
             }
             box.addView(grid, new FrameLayout.LayoutParams(MATCH, MATCH));
         } else {
@@ -713,7 +763,7 @@ final class HomeTiles {
             if (c.covers.size() == 1) box.addView(art(c.covers.get(0), 230, 322, 18), new FrameLayout.LayoutParams(MATCH, MATCH));
             else {
                 ImageView icon = new ImageView(a);
-                icon.setImageDrawable(Icons.draw(iconFor(c.name), Look.WHITE));
+                icon.setImageDrawable(Icons.draw(c.favorite ? Icons.I.HEART : iconFor(c.name), Look.WHITE));
                 box.addView(icon, new FrameLayout.LayoutParams(px(84), px(84), Gravity.CENTER));
             }
         }
@@ -725,18 +775,19 @@ final class HomeTiles {
         name.addView(n, new LinearLayout.LayoutParams(0, WRAP, 1));
         if (c.smart) {
             TextView s = ui.text("Smart", 14, Look.LAVENDER, 700);
-            s.setPadding(px(8), px(2), px(8), px(3));
-            s.setBackground(ui.round(Look.tint(Look.LAVENDER), 8));
-            LinearLayout.LayoutParams sl = LibraryUi.wrap();
-            sl.leftMargin = px(8);
+            s.setGravity(Gravity.CENTER);
+            s.setPadding(px(9), 0, px(9), 0);
+            s.setBackground(ui.round(Look.RAISED, 12));
+            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(WRAP, px(24));
+            sl.leftMargin = px(10);
             name.addView(s, sl);
         }
         LinearLayout.LayoutParams nl = lpPx(230, WRAP);
-        nl.topMargin = px(14);
+        nl.topMargin = px(12);
         col.addView(name, nl);
         TextView cnt = line(LibraryUi.games(c.count), 17, Look.MUTED, 400);
         LinearLayout.LayoutParams cl = lpPx(230, WRAP);
-        cl.topMargin = px(4);
+        cl.topMargin = px(3);
         col.addView(cnt, cl);
         return col;
     }
@@ -746,7 +797,7 @@ final class HomeTiles {
         String n = name == null ? "" : name.toLowerCase(Locale.US);
         if (n.contains("couch") || n.contains("party") || n.contains("friends")) return COUCH;
         if (n.contains("rain") || n.contains("sunday") || n.contains("cozy")) return RAIN;
-        if (n.contains("kid")) return Icons.I.HEART;
+        if (n.contains("kid") || n.contains("favorite") || n.contains("favourite")) return Icons.I.HEART;
         if (n.contains("speed") || n.contains("race")) return Icons.I.CLOCK;
         return Icons.I.BOOKMARKS;
     }
@@ -760,11 +811,11 @@ final class HomeTiles {
         ImageView plus = new ImageView(a);
         plus.setImageDrawable(Icons.draw(Icons.I.PLUS, Look.LAVENDER));
         t.addView(plus, lpPx(30, 30));
-        TextView l = ui.text("New collection", 21, Look.LAVENDER, 700);
+        TextView l = ui.text("New collection", 20, Look.LAVENDER, 700);
         LinearLayout.LayoutParams ll = LibraryUi.wrap();
-        ll.topMargin = px(12);
+        ll.topMargin = px(8);
         t.addView(l, ll);
-        TextView s = ui.text("from games you pick", 17, Look.MUTED, 400);
+        TextView s = ui.text("from games you pick", 16, Look.MUTED, 400);
         LinearLayout.LayoutParams sl = LibraryUi.wrap();
         sl.topMargin = px(8);
         t.addView(s, sl);
@@ -781,31 +832,34 @@ final class HomeTiles {
         ((GradientDrawable) t.getBackground()).setCornerRadius(px(18));
         t.setClipToOutline(true);
         t.setOutlineProvider(ui.outline(18));
-        float[][] pos = {{140, 26, -6}, {200, 6, 4}, {258, 18, 10}};
+        // the board's three covers (88x122 at 85%), placed from the right edge: right -14 / 58 / 128, tilted 10 / 3 / -6
+        float[][] pos = {{-14, 22, 10}, {58, 10, 3}, {128, 30, -6}};
         int n = Math.min(3, c.covers.size());
         for (int i = 0; i < 3; i++) {
             ImageView iv = new ImageView(a);
             iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
             iv.setClipToOutline(true);
             iv.setOutlineProvider(ui.outline(10));
-            if (i < n) Library.picture(a, iv, c.covers.get(i), px(116), px(160));
+            if (i < n) Library.picture(a, iv, c.covers.get(i), px(88), px(122));
             iv.setBackground(ui.round(toPage(h, .3f + .1f * i), 10));
             iv.setElevation(px(2 + i * 2));
-            FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(px(116), px(160));
-            l.leftMargin = px(pos[i][0]);
+            iv.setAlpha(.85f);
+            FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(px(88), px(122));
+            l.leftMargin = px(357 - pos[i][0] - 88);
             l.topMargin = px(pos[i][1]);
             iv.setRotation(pos[i][2]);
             t.addView(iv, l);
         }
         View shade = new View(a);
-        shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xE60C0B0F, 0x800C0B0F, 0x000C0B0F}));
+        int pg = Look.PAGE & 0x00FFFFFF;
+        shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{pg | 0xEB000000, pg | 0x8C000000, pg | 0x0D000000}));
         shade.setElevation(px(9));
         t.addView(shade, new FrameLayout.LayoutParams(MATCH, MATCH));
         LinearLayout lines = new LinearLayout(a);
         lines.setOrientation(LinearLayout.VERTICAL);
         lines.setElevation(px(10));
         lines.addView(line(c.name, 30, Look.TEXT, 800));
-        TextView cnt = ui.text(LibraryUi.games(c.count), 18, Look.SOFT, 400);
+        TextView cnt = ui.text(LibraryUi.games(c.count), 17, Look.SOFT, 400);
         LinearLayout.LayoutParams cl = LibraryUi.wrap();
         cl.topMargin = px(6);
         lines.addView(cnt, cl);
@@ -826,21 +880,22 @@ final class HomeTiles {
         String note = wide ? modeNote(c.name) : "";
         Icons.Icon icon = wide ? modeIcon(c.name) : genreIcon(c.name);
         int iconColor = Look.blend(accent, Look.WHITE, .55f);
-        if (wide) {
+        if (wide) { // game mode: icon box 56 (radius 16, icon 30), 18 px gap, text beside it
             t.setGravity(Gravity.CENTER_VERTICAL);
-            t.setPadding(px(22), 0, px(18), 0);
-            t.addView(iconTile(icon, iconColor, 56, 28, 14, (Look.blend(accent, Look.WHITE, .3f) & 0x00FFFFFF) | 0x33000000));
-        } else {
+            t.setPadding(px(22), 0, px(22), 0);
+            t.addView(iconTile(icon, iconColor, 56, 30, 16, (Look.blend(accent, Look.WHITE, .3f) & 0x00FFFFFF) | 0x33000000));
+        } else { // genre: icon box 44 (radius 13) over the text, both centred in the tile's height
             t.setOrientation(LinearLayout.VERTICAL);
-            t.setPadding(px(18), px(18), px(16), px(16));
-            t.addView(iconTile(icon, iconColor, 44, 22, 12, (Look.blend(accent, Look.WHITE, .3f) & 0x00FFFFFF) | 0x33000000));
+            t.setGravity(Gravity.CENTER_VERTICAL);
+            t.setPadding(px(20), 0, px(20), 0);
+            t.addView(iconTile(icon, iconColor, 44, 24, 13, (Look.blend(accent, Look.WHITE, .3f) & 0x00FFFFFF) | 0x33000000));
         }
         LinearLayout lines = new LinearLayout(a);
         lines.setOrientation(LinearLayout.VERTICAL);
-        lines.addView(line(c.name, wide ? 24 : 21, Look.TEXT, 700), lp(MATCH, WRAP));
-        TextView s = line(join("  ·  ", LibraryUi.games(c.count), note), wide ? 18 : 17, Look.SOFT, 400);
+        lines.addView(line(c.name, wide ? 22 : 20, Look.TEXT, 700), lp(MATCH, WRAP));
+        TextView s = line(join("  ·  ", LibraryUi.games(c.count), note), 16, Look.MUTED, 400);
         LinearLayout.LayoutParams sl = lp(MATCH, WRAP);
-        sl.topMargin = px(wide ? 6 : 3);
+        sl.topMargin = px(3);
         lines.addView(s, sl);
         LinearLayout.LayoutParams ll = wide ? new LinearLayout.LayoutParams(0, WRAP, 1) : lp(MATCH, WRAP);
         if (wide) ll.leftMargin = px(18);
@@ -889,35 +944,37 @@ final class HomeTiles {
     View browse(Icons.Icon icon, String title, int count, List<String> examples, Runnable open) {
         LinearLayout t = new LinearLayout(a);
         t.setGravity(Gravity.CENTER_VERTICAL);
-        t.setBackground(ui.round(Look.CARD, 20));
-        t.setPadding(px(22), 0, px(20), 0);
-        t.addView(iconTile(icon, Look.LAVENDER, 56, 26, 14, Look.tint(Look.LAVENDER)));
+        GradientDrawable bg = ui.round(Look.CARD, 18);
+        bg.setStroke(Math.max(1, px(1)), Look.KEY);
+        t.setBackground(bg);
+        t.setPadding(px(22), 0, px(22), 0);
+        t.addView(iconTile(icon, Look.LAVENDER, 56, 28, 16, Look.RAISED));
         LinearLayout lines = new LinearLayout(a);
         lines.setOrientation(LinearLayout.VERTICAL);
-        TextView n = line("", 24, Look.TEXT, 700);
+        TextView n = line("", 22, Look.TEXT, 700);
         SpannableStringBuilder sb = new SpannableStringBuilder(title);
         if (count >= 0) {
             int st = sb.length();
-            sb.append("  ·  ").append(HomeFeed.num(count));
+            sb.append(" · ").append(HomeFeed.num(count));
             sb.setSpan(new ForegroundColorSpan(Look.MUTED), st, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            sb.setSpan(new Look.FontSpan(Look.font(400), px(24)), st, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            sb.setSpan(new Look.FontSpan(Look.font(400), px(22)), st, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         n.setText(sb);
         lines.addView(n, lp(MATCH, WRAP));
         StringBuilder ex = new StringBuilder();
-        if (examples != null) for (String e : examples) ex.append(ex.length() > 0 ? "  ·  " : "").append(e);
-        TextView s = line(ex.length() > 0 ? ex.toString() : "Browse them all", 18, Look.MUTED, 400);
+        if (examples != null) for (String e : examples) ex.append(ex.length() > 0 ? ", " : "").append(e);
+        TextView s = line(ex.length() > 0 ? ex.toString() : "Browse them all", 16, Look.MUTED, 400);
         LinearLayout.LayoutParams sl = lp(MATCH, WRAP);
-        sl.topMargin = px(6);
+        sl.topMargin = px(3);
         lines.addView(s, sl);
         LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(0, WRAP, 1);
         ll.leftMargin = px(18);
         ll.rightMargin = px(12);
         t.addView(lines, ll);
         ImageView chev = new ImageView(a);
-        chev.setImageDrawable(Icons.draw(Icons.I.CHEV, Look.MUTED));
-        t.addView(chev, lpPx(24, 24));
-        tile(t, 20, open, null, null);
+        chev.setImageDrawable(Icons.draw(Icons.I.CHEV, Look.DIM));
+        t.addView(chev, lpPx(26, 26));
+        tile(t, 18, open, null, null);
         t.setLayoutParams(lpPx(414, 128));
         return t;
     }
@@ -929,8 +986,8 @@ final class HomeTiles {
         TextView t = ui.text(s, 18, Look.SOFT, 400);
         t.setSingleLine(true);
         t.setGravity(Gravity.CENTER_VERTICAL);
-        t.setPadding(px(14), 0, px(14), 0);
-        GradientDrawable bg = ui.round(Look.HERO_CHIP, 12);
+        t.setPadding(px(15), 0, px(15), 0);
+        GradientDrawable bg = ui.round(Look.HERO_CHIP, 19); // a full pill: 38 high
         bg.setStroke(Math.max(1, px(1)), Look.WHITE_14);
         t.setBackground(bg);
         if (icon != null) {

@@ -25,6 +25,8 @@ final class HomeFeed {
 
     /** The feed's own small pool, so the library's side queries run side by side without waiting on Library.WORK. */
     static final ExecutorService POOL = Executors.newFixedThreadPool(4);
+    /** For what a button press asks (Random game, another random pick): never waits behind the side queries. */
+    static final ExecutorService NOW = Executors.newCachedThreadPool();
 
     // ---- facts about a game that Library.Game doesn't keep ---------------------------------------------------
 
@@ -34,6 +36,7 @@ final class HomeFeed {
         int rating;            // IGDB score 0-100 (0: none)
         String genre = "", players = "", region = "", lang = "", langs = "", shot = "";
         boolean detailed;      // read from the game's own page (/api/roms/{id}), not only a list
+        boolean user;          // the answer carried your own data (rom_user): its completion is the current one
     }
 
     static Extra extra(JSONObject o) {
@@ -67,6 +70,7 @@ final class HomeFeed {
         else if (max == 1 || "1".equals(pc)) x.players = "1 player";
         else if (!pc.isEmpty()) x.players = pc + " players";
         JSONObject ru = o.optJSONObject("rom_user");
+        x.user = ru != null;
         if (ru != null && ru.has("completion") && !ru.isNull("completion")) {
             int c = ru.optInt("completion", -1);
             x.completion = c > 0 ? Math.min(100, c) : -1;
@@ -175,6 +179,18 @@ final class HomeFeed {
 
     static Detail cachedDetail(int id) { return DETAIL.get(id); }
 
+    private static final Map<Integer, Long> LAST_PLAYED = new ConcurrentHashMap<>();
+
+    /** A game seen in a fresh list: played again since its page and play time were read -> read them again. */
+    static void seen(Library.Game g) {
+        if (g == null || g.lastPlayed <= 0) return;
+        Long was = LAST_PLAYED.put(g.id, g.lastPlayed);
+        if (was != null && was != g.lastPlayed) {
+            DETAIL.remove(g.id);
+            PLAYED.remove(g.id);
+        }
+    }
+
     static Detail detail(String base, int id) {
         Detail d = DETAIL.get(id);
         if (d != null) return d;
@@ -274,8 +290,14 @@ final class HomeFeed {
 
     // ---- anniversaries + random pick -----------------------------------------------------------------------------
 
+    /** Games and the extra facts read with them (each call its own, so nothing is shared with a caller that gave up). */
+    static final class Found {
+        final List<Library.Game> games = new ArrayList<>();
+        final Map<Integer, Extra> extras = new HashMap<>();
+    }
+
     /** Games released in the days around today, in earlier years (oldest first). */
-    static List<Library.Game> anniversaries(String base, Map<Integer, Extra> extras) {
+    static Found anniversaries(String base) {
         Calendar c = Calendar.getInstance();
         int year = c.get(Calendar.YEAR);
         c.add(Calendar.DAY_OF_YEAR, -3);
@@ -295,8 +317,10 @@ final class HomeFeed {
         }
         final Map<Integer, Extra> x = got;
         Collections.sort(out, (a, b) -> Long.compare(x.get(a.id).released, x.get(b.id).released));
-        if (extras != null) extras.putAll(got);
-        return out;
+        Found f = new Found();
+        f.games.addAll(out);
+        f.extras.putAll(got);
+        return f;
     }
 
     /** The release day (UTC, as RomM stores it) falls within `days` of today's day of the year. */

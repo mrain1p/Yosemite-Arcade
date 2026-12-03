@@ -9,7 +9,6 @@ import android.graphics.drawable.ShapeDrawable;
 import android.graphics.drawable.shapes.RectShape;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.SystemClock;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
@@ -87,7 +86,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     static final class Side {
         final List<HomeFeed.Rec> recs = new ArrayList<>();
         final List<Library.Game> anniversaries = new ArrayList<>();
-        final Map<Integer, HomeFeed.Extra> extras = new HashMap<>();
+        final Map<Integer, HomeFeed.Extra> extras = new ConcurrentHashMap<>();
         HomeFeed.Detail random;
         int[] stats = {-1, -1};
         HomeFeed.PlayedBy playedBy;
@@ -145,7 +144,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         String name, query; // query: the /api/roms filter for its games
         int count;
         String cover = "";  // the collection's own picture (yours, when you gave it one)
-        boolean smart;
+        boolean smart, favorite;
         final List<String> covers = new ArrayList<>();
     }
 
@@ -163,6 +162,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         tiles.changed = this::refreshSoon;
         Icons.check(this); // debug mode: logs any icon path that doesn't parse
         if (last != null && store.active().id.equals(last.serverId)) data = last;
+        lookShown = lookSignature();
         build();
         // one listener for the window: the billboard follows the focus, rows scroll to keep it in view
         getWindow().getDecorView().getViewTreeObserver().addOnGlobalFocusChangeListener((was, now) -> focused(now));
@@ -187,32 +187,36 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             tabViews[t].requestFocus();
         }
         wantTab = -1;
-        lastKey = SystemClock.uptimeMillis();
-        body.removeCallbacks(idleCheck);
-        body.postDelayed(idleCheck, 30_000);
-        if (tab == 0 && data != null && UiPrefs.homeBackdrop(this) != UiPrefs.BACKDROP_OFF && !data.played.isEmpty()) {
-            backdropPath = null; // settings may have changed it
-            showBackdrop();
+        // back from Settings > Home & library (rows, cover titles, languages, backdrop, accent...): draw it anew
+        String look = lookSignature();
+        if (!look.equals(lookShown)) {
+            lookShown = look;
+            if (data != null && !needSignIn) render(true);
         }
         if (data != null && System.currentTimeMillis() - loadedAt > 30_000) load(); // played something: refresh rows
         else if (data == null && !loading) load(); // couldn't reach the server last time: try again
     }
 
-    @Override
-    protected void onPause() {
-        hideIdle();
-        if (body != null) body.removeCallbacks(idleCheck);
-        super.onPause();
+    private String lookShown = "";
+
+    /** The settings the library's tiles are drawn from: when this changes, the page is built again. */
+    private String lookSignature() {
+        return UiPrefs.homeRowsShown(this) + "|" + UiPrefs.coverLanguage(this) + "|" + UiPrefs.coverTitles(this) + "|"
+                + UiPrefs.coverConsole(this) + "|" + UiPrefs.completionBars(this) + "|" + UiPrefs.homeBackdrop(this) + "|"
+                + UiPrefs.accent(this) + "|" + UiPrefs.preferredRegion(this);
     }
 
-    private final Runnable retryLoad = () -> { if (data == null && !loading && !isFinishing()) load(); };
+    private final Runnable retryLoad = () -> { if (data == null && !loading && !this.needSignIn && !isFinishing()) load(); };
 
     /** After a change from a tile's quick menu (favorite, collection): ask RomM again. */
     private void refreshSoon() {
         if (isFinishing()) return;
         loadedAt = 0;
+        if (loading) { loadAgain = true; return; } // the answer on its way may predate the change: one more after it
         load();
     }
+
+    private boolean loadAgain, needSignIn;
 
     // ---- frame --------------------------------------------------------------------------------
 
@@ -239,7 +243,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         LibraryUi.Bar b = new LibraryUi.Bar();
         b.tabs = TABS;
         b.open = -1; // showTab() marks the open one
-        b.pick = i -> { showTab(i); if (firstItem != null) firstItem.requestFocus(); };
+        b.pick = i -> { showTab(i); enterTab(); };
         b.search = () -> startActivity(new Intent(this, SearchActivity.class));
         b.settings = () -> startActivity(new Intent(this, SettingsActivity.class));
         topBar = ui.topBar(b, tabViews);
@@ -311,9 +315,19 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     private final java.util.WeakHashMap<View, View> entries = new java.util.WeakHashMap<>(); // section -> where Up / Down lands
     private final java.util.WeakHashMap<View, String> keys = new java.util.WeakHashMap<>();  // focusable -> a name that survives a rebuild
 
+    /** Each tab's place (the focused item's name and the page's scroll), kept while you visit the others. */
+    private final String[] tabKey = new String[3];
+    private final int[] tabY = new int[3];
+
     private void showTab(int i) {
         if (rendering) return;
         if (i == tab && body.getChildCount() > 0) return;
+        if (tab >= 0 && tab < tabKey.length && scroll != null) {
+            View f = getCurrentFocus();
+            String k = f != null && !inBar(f) ? keys.get(f) : null;
+            if (k != null) tabKey[tab] = k;
+            tabY[tab] = scroll.getScrollY();
+        }
         tab = i;
         for (int t = 0; t < tabViews.length; t++) if (tabViews[t] != null) ui.styleTab(tabViews[t], t == i);
         showHints();
@@ -342,9 +356,11 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         body.removeAllViews();
         keys.clear();
         entries.clear();
-        scroll = null; column = null; firstItem = null; heroInfo = null; heroPlay = null;
+        lastIn.clear(); // its items point back at their rows: kept, every old page would stay in memory
+        scroll = null; column = null; firstItem = null; heroInfo = null; heroPlay = null; heroSection = null; jumpSection = null;
         backdropLayer.setVisibility(View.GONE);
         backdropLayer.setTranslationY(0);
+        if (needSignIn) { signInBox(); return; }
         if (data == null) {
             TextView t = ui.text(loading ? "Loading your library…" : "Can't reach your server right now · trying again", 26, Look.MUTED, 400);
             if (!loading) { body.removeCallbacks(retryLoad); body.postDelayed(retryLoad, 8000); } // a Wi-Fi blip: retry by itself
@@ -381,6 +397,10 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             List<View> items = focusables(col.getChildAt(keepSection));
             if (!items.isEmpty()) want = items.get(Math.max(0, Math.min(keepItem, items.size() - 1)));
         }
+        if (!inBar && want == null && !keepFocus && tabKey[tab] != null) { // back on a tab: where you were on it
+            want = find(tabKey[tab]);
+            if (want != null) keepY = tabY[tab];
+        }
         if (want == null && !inBar && first != null && (!keepFocus || focused == null || !focused.isAttachedToWindow())) {
             want = first;
             keepY = 0;
@@ -397,6 +417,25 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
                 if (w.isAttachedToWindow() && w.hasFocus()) focused(w);
             });
         }
+    }
+
+    /** Into the open tab's page: the item you last used on it (and its scroll), else its first item. */
+    private void enterTab() {
+        if (scroll == null || tab < 0) return;
+        View w = tabKey[tab] != null ? find(tabKey[tab]) : null;
+        final int y = w != null ? tabY[tab] : 0;
+        if (w == null) w = firstItem;
+        if (w == null || w.hasFocus()) return;
+        final View fw = w;
+        final ScrollView sc = scroll;
+        restoring = true;
+        fw.requestFocus();
+        sc.post(() -> {
+            restoring = false;
+            sc.scrollTo(0, y);
+            backdropLayer.setTranslationY(-y);
+            if (fw.isAttachedToWindow() && fw.hasFocus()) focused(fw);
+        });
     }
 
     private View find(String key) {
@@ -481,11 +520,13 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     private void focused(View now) {
         if (now == null || scroll == null || restoring) return;
         String k = keys.get(now);
-        if (k != null && k.startsWith("jump:")) {
+        if (k != null && k.startsWith("jump:") && data != null) { // named by the game, so a refresh keeps the same one
             try {
-                int i = Integer.parseInt(k.substring(5));
-                if (i != heroIndex && UiPrefs.homeBackdrop(this) != UiPrefs.BACKDROP_STILL) { heroIndex = i; fillHero(); }
-            } catch (NumberFormatException ignored) { }
+                int id = Integer.parseInt(k.substring(5));
+                int i = -1;
+                for (int j = 0; j < Math.min(7, data.played.size()); j++) if (data.played.get(j).id == id) { i = j; break; }
+                if (i >= 0 && i != heroIndex && UiPrefs.homeBackdrop(this) != UiPrefs.BACKDROP_STILL) { heroIndex = i; fillHero(); }
+            } catch (NumberFormatException ignored) { } // "jump:all"
         }
         HorizontalScrollView h = hsvOf(now);
         if (h != null) Look.scrollIntoView(h, now);
@@ -516,18 +557,24 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         if (inBar(f)) {
             if (!down) return true;
             for (int i = 0; i < tabViews.length; i++) if (tabViews[i] == f && i != tab) showTab(i);
-            View to = heroPlay != null ? heroPlay : firstItem;
+            // the row under the top bar: Home's Resume, Consoles' Sort / Filter bar (the chosen sort), else the first item
+            View to = heroPlay != null ? heroPlay : tab == 1 ? find("csort:" + UiPrefs.consoleSort(this)) : null;
+            if (to == null) to = firstItem;
             if (to != null) { to.requestFocus(); return true; }
             return false;
         }
         View sec = sectionOf(f);
         if (sec == null) return false;
-        if (isRow(sec)) lastIn.put(sec, f);
+        if (isRow(sec) || sec == heroSection) lastIn.put(sec, f);
         int i = column.indexOfChild(sec);
         for (int j = i + (down ? 1 : -1); j >= 0 && j < column.getChildCount(); j += down ? 1 : -1) {
             View s = column.getChildAt(j);
             if (!s.hasFocusable()) continue;
             View t = entries.get(s);
+            if (s == heroSection) { // the billboard's buttons: the one you last used there (Resume at first)
+                View was = lastIn.get(s);
+                if (was != null && was.isAttachedToWindow() && was.getVisibility() == View.VISIBLE && sectionOf(was) == s) t = was;
+            }
             if (t == null || !t.isAttachedToWindow()) {
                 if (!isRow(s)) return false; // a grid or buttons: the nearest one is right
                 t = lastIn.get(s);
@@ -690,9 +737,11 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         HomeFeed.Extra x = data == null ? null : data.extras.get(id);
         HomeFeed.Detail d = HomeFeed.cachedDetail(id);
         if (d == null) return x;
+        // the page's facts first, then the fresh list on top: a completion you changed since wins over the cached page
         HomeFeed.Extra m = new HomeFeed.Extra();
-        HomeFeed.fill(m, x);
         HomeFeed.fill(m, d.extra);
+        HomeFeed.fill(m, x);
+        if (x != null && x.user) m.completion = x.completion;
         return m;
     }
 
@@ -745,6 +794,9 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             addChip(chips, tiles.heroChip((flag.isEmpty() ? "" : flag + " ") + HomeTiles.join(" · ", x.region, x.langs), null, 0));
         }
         if (x != null && x.rating > 0) addChip(chips, tiles.heroChip(String.valueOf(x.rating), Icons.I.STAR, Look.AMBER));
+        // how it plays (the old Continue card said so; the board has no place for it, so it closes the facts)
+        if (Library.isStreamed(g.platform)) addChip(chips, tiles.heroChip("Streamed from " + serverName(), Icons.I.STREAM, Look.LAVENDER));
+        else if (Library.worksOnThisTv(g.platform)) addChip(chips, tiles.heroChip("Plays on this TV", Icons.I.TV, Look.GREEN));
         LinearLayout.LayoutParams cl = LibraryUi.wrap();
         cl.topMargin = ui.px(13);
         heroInfo.addView(chips, cl);
@@ -782,6 +834,11 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         if (!canPlay && heroPage.hasFocus()) heroPlay.requestFocus();
         showBackdrop();
         heroDetail(g);
+    }
+
+    private String serverName() {
+        Store.Server s = store.active();
+        return s == null || s.name == null || s.name.trim().isEmpty() || s.name.trim().matches("[0-9.:]+") ? "your server" : s.name.trim();
     }
 
     private void addChip(LinearLayout chips, View c) {
@@ -835,7 +892,8 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             in.setRenderEffect(shot ? null : android.graphics.RenderEffect.createBlurEffect(ui.px(40), ui.px(40), Shader.TileMode.CLAMP));
         }
         in.setImageAlpha(shot ? 255 : 150);
-        if (path != null && !path.isEmpty()) Library.picture(this, in, path, ui.px(shot ? 1280 : 480), ui.px(shot ? 580 : 218));
+        // sized down (it sits under a heavy shade): a full-size screenshot would push the covers out of the picture cache
+        if (path != null && !path.isEmpty()) Library.picture(this, in, path, ui.px(shot ? 800 : 480), ui.px(shot ? 363 : 218));
         in.animate().alpha(1f).setDuration(400).setInterpolator(Look.EASE).start();
         out.animate().alpha(0f).setDuration(400).setInterpolator(Look.EASE).start();
     }
@@ -864,7 +922,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             final Library.Game g = data.played.get(i);
             View c = tiles.cover(g, data.extras.get(g.id), null, false, () -> Library.play(this, store, g), () -> Library.play(this, store, g));
             tiles.add(st, c);
-            View f = key(c, "jump:" + i);
+            View f = key(c, "jump:" + g.id);
             if (first == null) first = f;
         }
         int total = Math.max(data.playedTotal, data.played.size());
@@ -882,14 +940,19 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         title(s, tiles.head(Icons.I.PAD, Look.LAVENDER, "Your consoles", "most played first"));
         HomeTiles.Strip st = strip(s);
         View first = null;
-        for (int i = 0; i < Math.min(6, data.consoles.size()); i++) {
-            final Console c = data.consoles.get(i);
+        // most played first (how many of its games you played, as the Consoles tab's "Most played"); until that
+        // count arrives, and for ties, the console you played most recently comes first
+        List<Console> list = new ArrayList<>(data.consoles);
+        final HomeFeed.PlayedBy pb = data.side == null ? null : data.side.playedBy;
+        if (pb != null && pb.ok) Collections.sort(list, (a, b) -> playedOn(pb, b.slug) - playedOn(pb, a.slug));
+        for (int i = 0; i < Math.min(6, list.size()); i++) {
+            final Console c = list.get(i);
             View t = tiles.consoleShort(c, () -> openConsole(c));
             tiles.add(st, t);
             View f = key(t, "con:" + c.slug);
             if (first == null) first = f;
         }
-        View all = tiles.allWide(num(data.consoles.size()), 204, 104, () -> { showTab(1); if (firstItem != null) firstItem.requestFocus(); });
+        View all = tiles.allWide(num(data.consoles.size()), 204, 104, () -> { showTab(1); enterTab(); });
         tiles.add(st, all);
         key(all, "con:all");
         return first;
@@ -914,8 +977,8 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         View first = null;
         for (final Playing p : data.playing) {
             TextView b;
-            if (p.joinable) b = ui.button(LibraryUi.JOIN, "Join", null, LibraryUi.S_50, () -> PlayingWatch.join(this, p, data.base));
-            else if (PlayingWatch.canAsk(p)) b = ui.button(LibraryUi.ASK, "Ask to join", null, LibraryUi.S_50, () -> PlayingWatch.ask(this, p));
+            if (p.joinable) b = ui.button(LibraryUi.JOIN, "Join", Icons.I.PLAY, LibraryUi.S_50, () -> PlayingWatch.join(this, p, data.base));
+            else if (PlayingWatch.canAsk(p)) b = ui.button(LibraryUi.ASK, "Ask to join", Icons.I.PEOPLE, LibraryUi.S_50, () -> PlayingWatch.ask(this, p));
             else b = ui.button(LibraryUi.SECONDARY, "Game page", null, LibraryUi.S_50, () -> Library.openPage(this, p.romId));
             b.setOnLongClickListener(v -> { personMenu(p); return true; });
             HomeFeed.Detail d = HomeFeed.cachedDetail(p.romId);
@@ -946,13 +1009,21 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     /** Because you played X: RomM's recommendations with the reason under each card. */
     private View recsRow(LinearLayout col) {
         if (data.side == null || data.side.recs.isEmpty()) return null;
-        List<HomeFeed.Rec> recs = data.side.recs;
-        String seed = recs.get(0).seed;
+        // the board's 4 cards. "Because you played X" when 4 come from X (the first game RomM names); a mix of
+        // reasons is titled as one
+        String seed = data.side.recs.get(0).seed;
+        List<HomeFeed.Rec> recs = new ArrayList<>();
+        if (!seed.isEmpty()) for (HomeFeed.Rec r : data.side.recs) if (seed.equals(r.seed) && recs.size() < 4) recs.add(r);
+        if (recs.size() < Math.min(4, data.side.recs.size())) {
+            recs.clear();
+            for (HomeFeed.Rec r : data.side.recs) if (recs.size() < 4) recs.add(r);
+            for (HomeFeed.Rec r : recs) if (!seed.equals(r.seed)) { seed = ""; break; }
+        }
         LinearLayout s = section(col, 20);
         title(s, tiles.head(Icons.I.STAR, Look.AMBER, seed.isEmpty() ? "Recommended for you" : "Because you played " + seed, "recommended by RomM"));
         HomeTiles.Strip st = strip(s);
         View first = null;
-        for (int i = 0; i < Math.min(10, recs.size()); i++) {
+        for (int i = 0; i < recs.size(); i++) {
             final HomeFeed.Rec r = recs.get(i);
             View c = tiles.rec(r, () -> Library.openPage(this, r.game.id), () -> Library.play(this, store, r.game));
             tiles.add(st, c);
@@ -981,7 +1052,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         HomeTiles.Strip st = strip(s);
         View first = null;
         boolean tags = "new".equals(key);
-        for (int i = 0; i < Math.min(12, games.size()); i++) {
+        for (int i = 0; i < Math.min(7, games.size()); i++) { // the board's 7, then All
             final Library.Game g = games.get(i);
             HomeFeed.Extra x = data.extras.get(g.id);
             String tag = tags && x != null ? HomeFeed.dayTag(x.added) : null;
@@ -1022,7 +1093,8 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             tiles.add(st, r);
             first = key(r, "rand");
         }
-        for (final Library.Game g : sd.anniversaries) {
+        for (int i = 0; i < Math.min(6, sd.anniversaries.size()); i++) { // the board's 6 after the random pick
+            final Library.Game g = sd.anniversaries.get(i);
             HomeFeed.Extra x = data.extras.get(g.id);
             int years = x == null ? 0 : HomeFeed.yearsAgo(x.released);
             View c = tiles.cover(g, x, years > 0 ? years + (years == 1 ? " year" : " years") : null, true,
@@ -1041,7 +1113,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         if (data == null || rolling) return;
         rolling = true;
         final Data d = data;
-        HomeFeed.POOL.execute(() -> {
+        HomeFeed.NOW.execute(() -> {
             HomeFeed.Detail r = HomeFeed.random(d.base, null);
             runOnUiThread(() -> {
                 rolling = false;
@@ -1056,7 +1128,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     /** Your library: RomM's numbers (not focusable). */
     private void libraryRow(LinearLayout col) {
         LinearLayout s = section(col, 24);
-        title(s, tiles.head(Icons.I.BOOKMARKS, Look.LAVENDER, "Your library", "from RomM"));
+        title(s, tiles.head(Icons.I.BOOKMARKS, Look.LAVENDER, "Your library", "from RomM", 24));
         int games = data.side != null && data.side.stats[0] >= 0 ? data.side.stats[0] : 0;
         if (games <= 0) for (Console c : data.byCount) games += c.count;
         int streamed = 0;
@@ -1075,7 +1147,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         ll.leftMargin = ui.px(96);
         ll.rightMargin = ui.px(96);
-        ll.topMargin = ui.px(16);
+        ll.topMargin = ui.px(12);
         s.addView(line, ll);
     }
 
@@ -1139,7 +1211,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         ((LinearLayout.LayoutParams) random.getLayoutParams()).leftMargin = ui.px(28) - ui.inset();
         bar.addView(random);
         keys.put(random, "crandom");
-        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(96));
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(110)); // the board's 110 block
         col.addView(bar, bl);
         // the grid's lines are the page's sections (Up / Down between them), so they go straight into the column
         return fillConsoles(col);
@@ -1178,7 +1250,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
                 line.setClipToPadding(false);
                 line.setPadding(ui.px(96), 0, ui.px(96), 0);
                 LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                ll.topMargin = ui.px(i == 0 ? 20 : 32);
+                ll.topMargin = ui.px(i == 0 ? 0 : 60); // the board's lines are 350 apart
                 col.addView(line, ll);
             }
             final Console c = list.get(i);
@@ -1244,7 +1316,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             }
         }
         final String query = q;
-        HomeFeed.POOL.execute(() -> {
+        HomeFeed.NOW.execute(() -> {
             HomeFeed.Detail d = HomeFeed.random(base, query);
             runOnUiThread(() -> {
                 if (isFinishing()) return;
@@ -1324,11 +1396,10 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             tiles.add(st, t);
             key(t, type + ":" + c.query);
         }
-        if (all > Math.min(max, items.size())) {
-            View a = tiles.all(num(all), 204, allH, 18, () -> startActivity(CollectionsActivity.of(this, type, name)));
-            tiles.add(st, a);
-            key(a, type + ":all");
-        }
+        // every row ends on the same edge with its All tile (the board shows it even when all of them fit)
+        View a = tiles.allEnd(num(all), 204, allH, () -> startActivity(CollectionsActivity.of(this, type, name)));
+        tiles.add(st, a);
+        key(a, type + ":all");
     }
 
     private void openColl(Coll c) {
@@ -1342,7 +1413,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
                     if (w == 0) { openColl(c); return; }
                     if (data == null) return;
                     final String base = data.base;
-                    HomeFeed.POOL.execute(() -> {
+                    HomeFeed.NOW.execute(() -> {
                         HomeFeed.Detail r = HomeFeed.random(base, c.query);
                         runOnUiThread(() -> {
                             if (isFinishing()) return;
@@ -1364,7 +1435,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         Ui.dialog(this, "New collection").setView(box)
                 .setPositiveButton("Make it", (d, w) -> {
                     final String name = in.getText().toString().trim();
-                    if (name.isEmpty()) return;
+                    if (name.isEmpty()) { Toasts.show(this, "Give it a name first.", Toasts.WARN); return; }
                     Library.WORK.execute(() -> {
                         String b = Library.base(s);
                         RommApi.Reply r = b == null ? null : HomeFeed.makeCollection(b, name);
@@ -1436,8 +1507,14 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             runOnUiThread(() -> {
                 loading = false;
                 if (isFinishing()) return;
+                if (loadAgain) { // a change was made while this answer was on its way: ask once more after showing it
+                    loadAgain = false;
+                    body.post(() -> { if (!isFinishing()) { loadedAt = 0; load(); } });
+                }
                 if (d == null) { if (data == null) render(false); return; }
                 if (d.needsSignIn) { signInNeeded(); return; }
+                needSignIn = false;
+                for (Library.Game g : d.played) HomeFeed.seen(g); // played again: its billboard facts are read anew
                 loadedAt = System.currentTimeMillis();
                 boolean had = data != null;
                 firstData = !had; // the first answer: start on its main item, not the tab
@@ -1452,6 +1529,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
                         final Data late = rows;
                         runOnUiThread(() -> {
                             if (late == null || data != d || isFinishing()) return;
+                            for (Library.Game g : late.played) HomeFeed.seen(g);
                             merge(d, late);
                             render(true); // where you are stays where you are
                         });
@@ -1486,24 +1564,33 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
      * the rest of the library): recommendations, anniversaries, a random pick, library numbers, what you played on
      * each console. One render when they're all in.
      */
+    private boolean sideAsking; // one round of side queries at a time: a slow RomM mustn't pile them up
+
     private void side(final Data d) {
+        if (sideAsking) return;
+        sideAsking = true;
         final String base = d.base;
         final HomeFeed.Detail keepRandom = d.side == null ? null : d.side.random;
         new Thread(() -> {
             final Side s = new Side();
             Future<List<HomeFeed.Rec>> recs = HomeFeed.POOL.submit(() -> HomeFeed.recommendations(base, 12));
-            Future<List<Library.Game>> ann = HomeFeed.POOL.submit(() -> HomeFeed.anniversaries(base, s.extras));
+            Future<HomeFeed.Found> ann = HomeFeed.POOL.submit(() -> HomeFeed.anniversaries(base));
             Future<HomeFeed.Detail> rnd = keepRandom != null ? null : HomeFeed.POOL.submit(() -> HomeFeed.random(base, null));
             Future<int[]> stats = HomeFeed.POOL.submit(() -> HomeFeed.stats(base));
             Future<HomeFeed.PlayedBy> pb = HomeFeed.POOL.submit(() -> HomeFeed.playedBy(base));
             try { s.recs.addAll(recs.get(90, java.util.concurrent.TimeUnit.SECONDS)); } catch (Exception ignored) { }
-            try { s.anniversaries.addAll(ann.get(90, java.util.concurrent.TimeUnit.SECONDS)); } catch (Exception ignored) { }
+            try {
+                HomeFeed.Found f = ann.get(90, java.util.concurrent.TimeUnit.SECONDS);
+                s.anniversaries.addAll(f.games);
+                s.extras.putAll(f.extras);
+            } catch (Exception ignored) { }
             try { s.random = rnd == null ? keepRandom : rnd.get(60, java.util.concurrent.TimeUnit.SECONDS); } catch (Exception ignored) { }
             try { s.stats = stats.get(60, java.util.concurrent.TimeUnit.SECONDS); } catch (Exception ignored) { }
             try { s.playedBy = pb.get(90, java.util.concurrent.TimeUnit.SECONDS); } catch (Exception ignored) { }
             for (HomeFeed.Rec r : s.recs) if (r.extra != null) s.extras.put(r.game.id, r.extra);
             if (s.random != null && s.random.extra != null) s.extras.put(s.random.game.id, s.random.extra);
             runOnUiThread(() -> {
+                sideAsking = false;
                 if (isFinishing()) return;
                 // a query that didn't answer this time keeps what the last one showed
                 Side old = d.side;
@@ -1513,13 +1600,18 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
                     if (s.playedBy == null || !s.playedBy.ok) s.playedBy = old.playedBy;
                 }
                 if (s.stats == null) s.stats = new int[]{-1, -1};
-                d.side = s;
-                for (Map.Entry<Integer, HomeFeed.Extra> e : s.extras.entrySet()) {
-                    HomeFeed.Extra have = d.extras.get(e.getKey());
-                    if (have == null) d.extras.put(e.getKey(), e.getValue());
-                    else HomeFeed.fill(have, e.getValue());
+                // a newer answer for the same server arrived meanwhile (its own round was skipped): it gets these too
+                Data now = data;
+                boolean also = now != null && now != d && now.serverId != null && now.serverId.equals(d.serverId);
+                for (Data t : also ? new Data[]{d, now} : new Data[]{d}) {
+                    t.side = s;
+                    for (Map.Entry<Integer, HomeFeed.Extra> e : s.extras.entrySet()) {
+                        HomeFeed.Extra have = t.extras.get(e.getKey());
+                        if (have == null) t.extras.put(e.getKey(), e.getValue());
+                        else HomeFeed.fill(have, e.getValue());
+                    }
                 }
-                if (data == d && (tab == 0 || tab == 1) && !loading) render(true);
+                if ((data == d || also) && (tab == 0 || tab == 1) && !loading) render(true);
             });
         }, "arcade-home-side").start();
     }
@@ -1564,13 +1656,16 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         d.byCount.addAll(all);
         d.consoles.addAll(all);
 
-        // collections: yours (+ smart), then RomM's automatic ones by type
+        // collections: yours (Favorites first: Home's Favorites row is off by default, so this is its way in) + smart,
+        // then RomM's automatic ones by type
         JSONArray mine = Library.array(base + "/api/collections");
         if (mine != null) for (int i = 0; i < mine.length(); i++) {
             JSONObject o = mine.optJSONObject(i);
-            if (o == null || o.optBoolean("is_virtual") || o.optBoolean("is_favorite")) continue;
+            if (o == null || o.optBoolean("is_virtual")) continue;
             Coll c = coll(o, "collection_id=");
-            if (c != null) d.mine.add(c);
+            if (c == null) continue;
+            if (o.optBoolean("is_favorite")) { c.favorite = true; d.mine.add(0, c); }
+            else d.mine.add(c);
         }
         JSONArray smart = Library.array(base + "/api/collections/smart");
         if (smart != null) for (int i = 0; i < smart.length(); i++) {
@@ -1693,10 +1788,19 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
 
     private boolean askedSignIn;
 
-    /** Not signed in to RomM on this TV: offer the code sign-in (once per visit), keep a button for later. */
+    /**
+     * Not signed in to RomM on this TV: the old library goes (nothing of it may come back over the prompt with a tab
+     * switch or a friends update), the code sign-in is offered (once per visit) and a button kept for later.
+     */
     private void signInNeeded() {
-        body.removeAllViews();
-        backdropLayer.setVisibility(View.GONE);
+        needSignIn = true;
+        data = null;
+        last = null;
+        render(false);
+        if (!askedSignIn) { askedSignIn = true; startActivity(new Intent(this, SignInActivity.class)); }
+    }
+
+    private void signInBox() {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -1711,68 +1815,14 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         box.addView(go, gl);
         body.addView(box, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         go.requestFocus();
-        if (!askedSignIn) { askedSignIn = true; startActivity(new Intent(this, SignInActivity.class)); }
-    }
-
-    // ---- idle screen ----------------------------------------------------------------------------
-
-    private long lastKey;
-    private HomeIdle idle;
-    private int swallowUp = -1;
-
-    private final Runnable idleCheck = new Runnable() {
-        @Override public void run() {
-            if (isFinishing()) return;
-            int min = UiPrefs.idleMinutes(LibraryActivity.this);
-            if (min > 0 && idle == null && hasWindowFocus() && data != null
-                    && SystemClock.uptimeMillis() - lastKey >= min * 60_000L) showIdle();
-            body.postDelayed(this, 30_000);
-        }
-    };
-
-    private void showIdle() {
-        List<String[]> pics = new ArrayList<>();
-        Set<String> seen = new HashSet<>();
-        List<Library.Game> games = new ArrayList<>(data.played);
-        games.addAll(data.added);
-        games.addAll(data.favorites);
-        if (data.side != null) games.addAll(data.side.anniversaries);
-        for (Library.Game g : games) {
-            if (!seen.add(String.valueOf(g.id))) continue;
-            HomeFeed.Extra x = extraOf(g.id);
-            String p = x != null && !x.shot.isEmpty() ? x.shot : g.cover;
-            if (p != null && !p.isEmpty()) pics.add(new String[]{p, g.name});
-        }
-        if (pics.isEmpty()) return;
-        idle = new HomeIdle(this, ui, pics);
-        root.addView(idle.view, match());
-        idle.start();
-    }
-
-    private void hideIdle() {
-        if (idle == null) return;
-        final HomeIdle i = idle;
-        idle = null;
-        i.stop();
-        i.view.animate().alpha(0f).setDuration(300).withEndAction(() -> root.removeView(i.view)).start();
-        lastKey = SystemClock.uptimeMillis();
     }
 
     // ---- keys -----------------------------------------------------------------------------------
+    // (the idle screen is the app-wide IdleScreen, run by TvActivity on every screen: none of its own here)
 
     @Override
     protected boolean keys(KeyEvent e) {
         int k = e.getKeyCode();
-        lastKey = SystemClock.uptimeMillis();
-        // the idle screen: any button brings the library back (and does nothing else)
-        if (idle != null) {
-            if (e.getAction() == KeyEvent.ACTION_DOWN) { swallowUp = k; hideIdle(); }
-            return true;
-        }
-        if (swallowUp == k) {
-            if (e.getAction() == KeyEvent.ACTION_UP) swallowUp = -1;
-            return true;
-        }
         if (k == KeyEvent.KEYCODE_BUTTON_L1 || k == KeyEvent.KEYCODE_BUTTON_R1) {
             if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
                 // Home, Consoles, Collections, Search: RB past Collections (or LB before Home) opens Search
@@ -1808,10 +1858,9 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
 
     @Override
     public void onBackPressed() {
-        if (idle != null) { hideIdle(); return; }
-        if (tab > 0 && data != null) { // Consoles, Collections: Back is Home
+        if (tab > 0 && data != null) { // Consoles, Collections: Back is Home, where you were on it
             showTab(0);
-            if (firstItem != null) firstItem.requestFocus();
+            enterTab();
             return;
         }
         Dlg.confirm(this, "Leave Arcade TV?",
