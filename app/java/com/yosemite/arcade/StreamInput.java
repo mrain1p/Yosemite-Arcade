@@ -28,13 +28,57 @@ final class StreamInput implements PadBridge.Direct {
     private final boolean[] external = new boolean[PadBridge.SLOTS]; // slots held by phones (PhoneHub)
     private final long[][] extDownAt = new long[PadBridge.SLOTS][BUTTONS];
     volatile long messages, lastSendNanos;
-    /** Guest in someone else's session: the stream's gamepad indexes we may drive (local pad i -> allowed[i]); null = all. */
+    /** The stream's gamepad indexes the server lets this connection drive (its seats); null = all. */
     private int[] allowed;
+    /** Stream index per local slot (-1 = no seat for it). Identity when every index is ours. */
+    private int[] map = identity();
+    private final String[] extName = new String[PadBridge.SLOTS];
+    private PadBridge lastPads;
 
     StreamInput(SelkiesSocket socket) { this.socket = socket; }
 
+    private static int[] identity() {
+        int[] m = new int[PadBridge.SLOTS];
+        for (int i = 0; i < m.length; i++) m[i] = i;
+        return m;
+    }
+
+    private boolean active(int s) { return external[s] || (lastPads != null && lastPads.present(s)); }
+
+    /**
+     * Under a seat list the controllers and phones here fill our seats in order, whatever player number they
+     * are remembered as: a lone controller kept as player 2 still drives the one seat the server gave us. The
+     * remote uses the first seat when nothing else is here.
+     */
+    private int[] seatMap() {
+        int[] a = allowed;
+        if (a == null) return identity();
+        int[] m = new int[PadBridge.SLOTS];
+        java.util.Arrays.fill(m, -1);
+        int n = 0;
+        for (int s = 0; s < PadBridge.SLOTS; s++) if (active(s) && n < a.length) m[s] = a[n++];
+        if (n == 0 && a.length > 0) m[0] = a[0];
+        return m;
+    }
+
+    /** Seats moved between our pads: the old ones leave the server, everything is announced again. */
+    private boolean remap() {
+        int[] m = seatMap();
+        if (java.util.Arrays.equals(m, map)) return false;
+        for (int s = 0; s < PadBridge.SLOTS; s++) if (announced[s] || (s == 0 && remoteAnnounced)) send("js,d," + s);
+        map = m;
+        java.util.Arrays.fill(announced, false);
+        remoteAnnounced = false;
+        for (float[] r : sentB) java.util.Arrays.fill(r, 0f);
+        for (float[] r : sentA) java.util.Arrays.fill(r, 0f);
+        for (int s = 0; s < PadBridge.SLOTS; s++) if (external[s]) announce(s, "Phone: " + (extName[s] == null ? "phone" : extName[s]));
+        return true;
+    }
+
     @Override
-    public void onPadsChanged(PadBridge p) {
+    public synchronized void onPadsChanged(PadBridge p) {
+        lastPads = p;
+        remap();
         for (int s = 0; s < PadBridge.SLOTS; s++) {
             if (external[s]) continue; // a phone plays this slot
             boolean here = p.present(s);
@@ -62,6 +106,7 @@ final class StreamInput implements PadBridge.Direct {
     /** Remote D-pad / OK as player 1, when no controller is player 1. Returns true when used. */
     boolean onRemoteKey(KeyEvent e, PadBridge pads) {
         if (pads.present(0) || external[0] || guestP1) return false;
+        if (allowed != null) { for (int s = 0; s < PadBridge.SLOTS; s++) if (active(s)) return false; } // a controller here holds our seat
         int i;
         switch (e.getKeyCode()) {
             case KeyEvent.KEYCODE_DPAD_UP: i = 12; break;
@@ -108,8 +153,10 @@ final class StreamInput implements PadBridge.Direct {
     boolean isExternal(int s) { return s >= 0 && s < external.length && external[s]; }
 
     synchronized void externalConnect(int s, String name) {
-        external[s] = true;
+        extName[s] = name;
         if (s == 0 && remoteAnnounced) { send("js,d,0"); remoteAnnounced = false; } // a phone takes player 1 over from the TV remote
+        external[s] = true;
+        if (remap()) { if (lastPads != null) onPadsChanged(lastPads); return; }
         java.util.Arrays.fill(sentB[s], 0f);
         java.util.Arrays.fill(sentA[s], 0f);
         announce(s, "Phone: " + name);
@@ -201,6 +248,7 @@ final class StreamInput implements PadBridge.Direct {
         send("js,d," + s);
         external[s] = false;
         announced[s] = false;
+        if (remap() && lastPads != null) onPadsChanged(lastPads);
     }
 
     /** Every couple of seconds: tells the server the pads are still there. */
@@ -234,11 +282,12 @@ final class StreamInput implements PadBridge.Direct {
         if (java.util.Arrays.equals(allowed, slots)) return;
         for (int s = 0; s < PadBridge.SLOTS; s++) if (announced[s] || (s == 0 && remoteAnnounced)) send("js,d," + s);
         allowed = slots;
+        map = seatMap();
         java.util.Arrays.fill(announced, false);
         remoteAnnounced = false;
         for (float[] r : sentB) java.util.Arrays.fill(r, 0f);
         for (float[] r : sentA) java.util.Arrays.fill(r, 0f);
-        for (int s = 0; s < PadBridge.SLOTS; s++) if (external[s]) announce(s, "Phone");
+        for (int s = 0; s < PadBridge.SLOTS; s++) if (external[s]) announce(s, "Phone: " + (extName[s] == null ? "phone" : extName[s]));
     }
 
     /** How many players this TV can put into the game: every slot as the host, our seats as a guest. */
@@ -246,19 +295,19 @@ final class StreamInput implements PadBridge.Direct {
 
     /** Our local pad for a stream gamepad index (rumble), or -1. */
     synchronized int localFor(int streamIndex) {
-        if (allowed == null) return streamIndex;
-        for (int i = 0; i < allowed.length; i++) if (allowed[i] == streamIndex) return i;
+        int[] m = map;
+        for (int i = 0; i < m.length; i++) if (m[i] == streamIndex) return i;
         return -1;
     }
 
     private void send(String m) {
-        int[] map = allowed;
-        if (map != null && m.startsWith("js,")) {
+        int[] mp = map;
+        if (allowed != null && m.startsWith("js,")) {
             String[] f = m.split(",", 4);
             int local;
             try { local = Integer.parseInt(f[2]); } catch (Exception e) { return; }
-            if (local < 0 || local >= map.length) return; // no seat for this pad: the server would refuse it anyway
-            m = "js," + f[1] + "," + map[local] + (f.length > 3 ? "," + f[3] : "");
+            if (local < 0 || local >= mp.length || mp[local] < 0) return; // no seat for this pad: the server would refuse it anyway
+            m = "js," + f[1] + "," + mp[local] + (f.length > 3 ? "," + f[3] : "");
         }
         socket.sendText(m);
         messages++;
