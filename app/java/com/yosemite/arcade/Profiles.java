@@ -1,0 +1,361 @@
+package com.yosemite.arcade;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.os.Handler;
+import android.os.Looper;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Profiles: several RomM accounts on one TV ("Who's playing?"). Each person signs in once with their own account
+ * (the "+" on the picker runs the normal sign-in); the TV keeps a copy of each one's sign-in (RomM's web cookies
+ * for the server's home and away address + the device token) and their own few settings (visible / hidden, others
+ * can join, recent searches, messages waiting). Controllers, players and picture settings stay the TV's.
+ *
+ * The profile list follows whoever is signed in: each library load asks RomM who that is and keeps that person's
+ * sign-in fresh, so the first sign-in becomes the first profile without any set-up.
+ *
+ * Switching restores the other person's sign-in and starts the app again (a new process): every cache, the
+ * hangout, a party and the website view start clean as that person. Profiles are per server for now (the
+ * master plan, 8h, has profiles across servers for later).
+ */
+final class Profiles {
+    private Profiles() { }
+
+    static final class Profile {
+        String id, name;
+        int userId;
+        String token;
+        JSONObject cookies = new JSONObject(); // origin -> {romm_session, romm_csrftoken}
+        JSONObject prefs = new JSONObject();   // that person's own settings (PREFS)
+        long used;
+    }
+
+    /** A person's own settings, kept with the profile; the rest of the app's settings belong to the TV. */
+    private static final String[] BOOLS = {"hidden", "playWithOthers"};
+    private static final String[] STRINGS = {"recentSearches", "togetherInbox", "togetherSeen"};
+
+    private static final Object LOCK = new Object();
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+
+    private static SharedPreferences p(Context c) {
+        return c.getApplicationContext().getSharedPreferences("arcade", Context.MODE_PRIVATE);
+    }
+
+    private static String key(String serverId) { return "profiles_" + serverId; }
+
+    // ---- reading ---------------------------------------------------------------------------------------------
+
+    static List<Profile> list(Context c, String serverId) {
+        List<Profile> out = new ArrayList<>();
+        if (serverId == null) return out;
+        try {
+            JSONObject o = new JSONObject(p(c).getString(key(serverId), "{}"));
+            JSONArray a = o.optJSONArray("list");
+            for (int i = 0; a != null && i < a.length(); i++) {
+                JSONObject j = a.getJSONObject(i);
+                Profile f = new Profile();
+                f.id = j.getString("id");
+                f.name = j.optString("name", "");
+                f.userId = j.optInt("userId");
+                f.token = j.isNull("token") ? null : j.optString("token", null);
+                JSONObject ck = j.optJSONObject("cookies");
+                if (ck != null) f.cookies = ck;
+                JSONObject pr = j.optJSONObject("prefs");
+                if (pr != null) f.prefs = pr;
+                f.used = j.optLong("used");
+                out.add(f);
+            }
+        } catch (Exception ignored) { }
+        return out;
+    }
+
+    static String activeId(Context c, String serverId) {
+        if (serverId == null) return null;
+        try { return new JSONObject(p(c).getString(key(serverId), "{}")).optString("active", null); }
+        catch (Exception e) { return null; }
+    }
+
+    /** The profiles of the server in use. */
+    static List<Profile> list(Context c) {
+        Store.Server s = new Store(c).active();
+        return s == null ? new ArrayList<Profile>() : list(c, s.id);
+    }
+
+    /** The person using the TV now (null before the first sign-in was seen). */
+    static Profile active(Context c) {
+        Store.Server s = new Store(c).active();
+        if (s == null) return null;
+        String id = activeId(c, s.id);
+        for (Profile f : list(c, s.id)) if (f.id.equals(id)) return f;
+        return null;
+    }
+
+    /** Each person's own colour on this TV: by their place in the list, so two people never share one. */
+    static int colour(Context c, Profile p) {
+        List<Profile> l = list(c);
+        for (int i = 0; i < l.size(); i++) if (l.get(i).id.equals(p.id)) return Look.FACES[i % Look.FACES.length];
+        return Look.face(p.name);
+    }
+
+    /** Ask "Who's playing?" when the app starts: only when more than one person uses this TV. */
+    static boolean askAtStart(Context c) { return list(c).size() >= 2; }
+
+    private static void write(Context c, String serverId, List<Profile> l, String active) {
+        try {
+            JSONArray a = new JSONArray();
+            for (Profile f : l) {
+                JSONObject j = new JSONObject();
+                j.put("id", f.id);
+                j.put("name", f.name);
+                j.put("userId", f.userId);
+                j.put("token", f.token == null ? JSONObject.NULL : f.token);
+                j.put("cookies", f.cookies);
+                j.put("prefs", f.prefs);
+                j.put("used", f.used);
+                a.put(j);
+            }
+            JSONObject o = new JSONObject();
+            o.put("list", a);
+            if (active != null) o.put("active", active);
+            p(c).edit().putString(key(serverId), o.toString()).commit(); // commit: a switch ends this process soon
+        } catch (Exception ignored) { }
+    }
+
+    // ---- keeping up with who is signed in ----------------------------------------------------------------------
+
+    /**
+     * Worker thread, after RomM answered for the signed-in user at base: that person becomes (or stays) the active
+     * profile, with a fresh copy of their sign-in. Someone signing in as another person from Settings shows up here
+     * as a new profile too.
+     */
+    static void sync(Context c, Store.Server s, String base) {
+        if (s == null || base == null) return;
+        JSONObject me = Library.json(base + "/api/users/me");
+        if (me == null) return;
+        String name = RommApi.str(me, "username");
+        int uid = me.optInt("id");
+        if (name == null || name.isEmpty()) return;
+        boolean someoneElse;
+        synchronized (LOCK) {
+            List<Profile> l = list(c, s.id);
+            String was = activeId(c, s.id);
+            Profile f = find(l, uid, name);
+            if (f == null) {
+                f = new Profile();
+                f.id = UUID.randomUUID().toString();
+                f.prefs = prefsNow(c); // the first profile keeps the TV's settings; an added one starts with defaults
+                l.add(f);
+            }
+            String known = Presence.knownMe();
+            someoneElse = known != null && !known.equalsIgnoreCase(name);
+            f.name = name;
+            f.userId = uid;
+            f.token = new Store(c).token(s.id);
+            f.cookies = cookiesNow(s);
+            f.used = System.currentTimeMillis();
+            write(c, s.id, l, f.id);
+        }
+        if (someoneElse) {
+            // signed in as someone else without the picker (Settings): forget what the app knew of the last person
+            Presence.forgetMe();
+            Hangout.retry();
+        }
+    }
+
+    private static Profile find(List<Profile> l, int uid, String name) {
+        for (Profile f : l) if (uid > 0 && f.userId == uid) return f;
+        for (Profile f : l) if (f.name != null && f.name.equalsIgnoreCase(name)) return f;
+        return null;
+    }
+
+    /** Keeps the active person's sign-in and settings as they are now (before switching away or adding someone). */
+    private static void keepCurrent(Context c, Store.Server s) {
+        synchronized (LOCK) {
+            String id = activeId(c, s.id);
+            if (id == null) return;
+            List<Profile> l = list(c, s.id);
+            for (Profile f : l) {
+                if (!f.id.equals(id)) continue;
+                JSONObject ck = cookiesNow(s);
+                String t = new Store(c).token(s.id);
+                if (ck.length() > 0 || t != null) { f.cookies = ck; f.token = t; } // signed out meanwhile: keep the last
+                f.prefs = prefsNow(c);
+            }
+            write(c, s.id, l, id);
+        }
+    }
+
+    // ---- cookies + settings ------------------------------------------------------------------------------------
+
+    private static JSONObject cookiesNow(Store.Server s) {
+        JSONObject out = new JSONObject();
+        android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
+        for (String a : new String[]{s.local, s.remote}) {
+            String o = a == null ? null : Romm.origin(a);
+            String ck = o == null ? null : cm.getCookie(o);
+            if (ck == null || RommApi.cookie(ck, "romm_session") == null) continue;
+            try {
+                JSONObject j = new JSONObject();
+                for (String n : Auth.ROMM_COOKIES) {
+                    String v = RommApi.cookie(ck, n);
+                    if (v != null) j.put(n, v);
+                }
+                out.put(o, j);
+            } catch (Exception ignored) { }
+        }
+        return out;
+    }
+
+    private static JSONObject prefsNow(Context c) {
+        SharedPreferences sp = p(c);
+        JSONObject j = new JSONObject();
+        try {
+            for (String k : BOOLS) if (sp.contains(k)) j.put(k, sp.getBoolean(k, false));
+            for (String k : STRINGS) if (sp.contains(k)) j.put(k, sp.getString(k, ""));
+        } catch (Exception ignored) { }
+        return j;
+    }
+
+    /** That person's settings in place of the current ones (missing = the default). */
+    private static void putPrefs(Context c, JSONObject j) {
+        SharedPreferences.Editor e = p(c).edit();
+        for (String k : BOOLS) { if (j != null && j.has(k)) e.putBoolean(k, j.optBoolean(k)); else e.remove(k); }
+        for (String k : STRINGS) { if (j != null && j.has(k)) e.putString(k, j.optString(k)); else e.remove(k); }
+        e.commit();
+    }
+
+    /** Replaces RomM's sign-in on this TV with f's (null = nobody), then runs then on the main thread. */
+    private static void putSignIn(Context c, Store.Server s, Profile f, Runnable then) {
+        final Context app = c.getApplicationContext();
+        // the token as Store keeps it, written at once: a switch ends this process soon
+        SharedPreferences.Editor e = p(app).edit();
+        if (f == null || f.token == null) e.remove("token_" + s.id); else e.putString("token_" + s.id, f.token);
+        e.commit();
+        Auth.load(app);
+        final android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
+        cm.removeAllCookies(ok -> {
+            if (f != null) {
+                java.util.Iterator<String> it = f.cookies.keys();
+                while (it.hasNext()) {
+                    String origin = it.next();
+                    JSONObject j = f.cookies.optJSONObject(origin);
+                    if (j == null) continue;
+                    for (String n : Auth.ROMM_COOKIES) {
+                        String v = j.optString(n, null);
+                        if (v != null) Auth.putCookie(origin, n, v);
+                    }
+                }
+            }
+            cm.flush();
+            Auth.shareBoth(s);
+            MAIN.post(then);
+        });
+    }
+
+    // ---- switching, adding, removing ---------------------------------------------------------------------------
+
+    /** Switches the TV to that person and starts the app again as them (in the library). Main thread. */
+    static void switchTo(final Activity a, String profileId) {
+        final Store.Server s = new Store(a).active();
+        if (s == null) return;
+        if (profileId.equals(activeId(a, s.id))) { a.finish(); return; }
+        Profile t = null;
+        for (Profile f : list(a, s.id)) if (f.id.equals(profileId)) t = f;
+        if (t == null) return;
+        keepCurrent(a, s);
+        DebugLog.add(a, DebugLog.EVENT, "Profiles: switching to " + t.name);
+        // a party isn't carried over to another person: the others see us leave
+        boolean partying = Party.in();
+        if (partying) Party.leave();
+        final Profile to = t;
+        synchronized (LOCK) { write(a, s.id, list(a, s.id), to.id); }
+        putPrefs(a, to.prefs);
+        putSignIn(a, s, to, () -> MAIN.postDelayed(() -> restart(a), partying ? 800 : 0));
+    }
+
+    /** Before "+": the current person is kept and the TV is signed out, ready for someone new to sign in. */
+    static void startAdding(Activity a) {
+        Store.Server s = new Store(a).active();
+        if (s == null) return;
+        keepCurrent(a, s);
+        adding = activeId(a, s.id);
+        synchronized (LOCK) { write(a, s.id, list(a, s.id), null); } // nobody until the new person signs in
+        DebugLog.add(a, DebugLog.EVENT, "Profiles: adding someone");
+        putPrefs(a, null);
+        putSignIn(a, s, null, () -> { });
+    }
+
+    /** The profile to go back to when adding was cancelled. */
+    private static String adding;
+
+    /** The sign-in screen answered: someone new signed in -> start as them; cancelled -> back to who it was. */
+    static void addResult(final Activity a, boolean signedIn) {
+        final Store.Server s = new Store(a).active();
+        String back = adding;
+        adding = null;
+        if (s == null) return;
+        if (signedIn) { restart(a); return; }
+        Profile was = null;
+        for (Profile f : list(a, s.id)) if (f.id.equals(back)) was = f;
+        if (was == null) return;
+        DebugLog.add(a, DebugLog.EVENT, "Profiles: adding cancelled, back to " + was.name);
+        synchronized (LOCK) { write(a, s.id, list(a, s.id), was.id); }
+        putPrefs(a, was.prefs);
+        putSignIn(a, s, was, () -> { });
+    }
+
+    /** Takes a person off this TV (their account on the server stays). The active one: the TV signs out too. */
+    static void remove(Activity a, String profileId) {
+        Store.Server s = new Store(a).active();
+        if (s == null) return;
+        boolean wasActive;
+        List<Profile> rest = new ArrayList<>();
+        synchronized (LOCK) {
+            List<Profile> l = list(a, s.id);
+            wasActive = profileId.equals(activeId(a, s.id));
+            for (Profile f : l) if (!f.id.equals(profileId)) rest.add(f);
+            write(a, s.id, rest, wasActive ? null : activeId(a, s.id));
+        }
+        DebugLog.add(a, DebugLog.EVENT, "Profiles: removed one (" + rest.size() + " left)");
+        if (!wasActive) return;
+        if (Party.in()) Party.leave();
+        if (rest.isEmpty()) { putPrefs(a, null); putSignIn(a, s, null, () -> restart(a)); return; }
+        Profile next = rest.get(0);
+        for (Profile f : rest) if (f.used > next.used) next = f;
+        synchronized (LOCK) { write(a, s.id, rest, next.id); }
+        putPrefs(a, next.prefs);
+        putSignIn(a, s, next, () -> restart(a));
+    }
+
+    /** Signing out (Settings): the person using the TV is taken off it; the next sign-in becomes a profile again. */
+    static void forgetActive(Context c) {
+        Store.Server s = new Store(c).active();
+        if (s == null) return;
+        synchronized (LOCK) {
+            String id = activeId(c, s.id);
+            List<Profile> rest = new ArrayList<>();
+            for (Profile f : list(c, s.id)) if (!f.id.equals(id)) rest.add(f);
+            write(c, s.id, rest, null);
+        }
+    }
+
+    /** A fresh start of the app in the library, in a new process (RestartActivity ends this one). */
+    static void restart(final Activity a) {
+        // a moment for the event log's write (half a second behind) before this process ends
+        MAIN.postDelayed(() -> {
+            a.startActivity(new Intent(a, RestartActivity.class)
+                    .putExtra(RestartActivity.EXTRA_PID, android.os.Process.myPid())
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+            a.overridePendingTransition(0, 0);
+        }, 700);
+    }
+}

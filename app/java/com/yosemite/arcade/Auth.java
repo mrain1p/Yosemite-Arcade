@@ -26,7 +26,7 @@ final class Auth {
     }
 
 
-    private static final String[] ROMM_COOKIES = {"romm_session", "romm_csrftoken"};
+    static final String[] ROMM_COOKIES = {"romm_session", "romm_csrftoken"};
     private static final int SIGN_IN_DAYS = 30;
 
     /**
@@ -42,18 +42,23 @@ final class Auth {
         android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
         String have = cm.getCookie(fo);
         if (have == null || RommApi.cookie(have, "romm_session") == null) return false; // not signed in there
-        boolean https = too.startsWith("https://");
         String there = cm.getCookie(too);
         boolean changed = false;
         for (String name : ROMM_COOKIES) {
             String v = RommApi.cookie(have, name);
             if (v == null || (there != null && v.equals(RommApi.cookie(there, name)))) continue;
-            cm.setCookie(too, name + "=" + v + "; Path=/; Max-Age=" + (SIGN_IN_DAYS * 86400)
-                    + (https ? "; Secure" : "") + ("romm_session".equals(name) ? "; HttpOnly" : "") + "; SameSite=Lax");
+            putCookie(too, name, v);
             changed = true;
         }
         if (changed) cm.flush();
         return changed;
+    }
+
+    /** Sets one of RomM's sign-in cookies for an origin, as RomM itself would (not flushed). */
+    static void putCookie(String origin, String name, String v) {
+        boolean https = origin.startsWith("https://");
+        android.webkit.CookieManager.getInstance().setCookie(origin, name + "=" + v + "; Path=/; Max-Age=" + (SIGN_IN_DAYS * 86400)
+                + (https ? "; Secure" : "") + ("romm_session".equals(name) ? "; HttpOnly" : "") + "; SameSite=Lax");
     }
 
     /** Both ways between a server's home and away address: whichever is signed in shares with the other. */

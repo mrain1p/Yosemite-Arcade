@@ -370,6 +370,8 @@ public class SettingsActivity extends TvActivity {
             if (startKey == null) startKey = "srv_" + s.id;
         }
 
+        View people = active == null ? null : key("profiles", ui.button(LibraryUi.SECONDARY, "Who's playing", null, LibraryUi.S_64,
+                () -> startActivity(new Intent(this, ProfilesActivity.class))));
         View signIn = active == null ? null : key("signin", ui.button(LibraryUi.SECONDARY, "Sign in", null, LibraryUi.S_64,
                 () -> startActivity(new Intent(this, SignInActivity.class).putExtra(SignInActivity.EXTRA_BACK, "Server & sign-in"))));
         // with no server yet the "No server yet" card above already adds one: no second control for the same thing
@@ -379,16 +381,17 @@ public class SettingsActivity extends TvActivity {
                 Dlg.confirm(this, "Sign out of RomM?", "The server stays; you sign in again with your phone. "
                         + "The sign-in screen opens next.", "Cancel", "Sign out", true, () -> {
                     Auth.signOut(this); // RomM's web sign-in and this TV's code sign-in
+                    Profiles.forgetActive(this); // and that person's profile on this TV
                     store.touch(); // the website view reloads on return
                     SettingsKit.forget(); // the server card asks who is signed in again
                     Toasts.show(this, "Signed out", Toasts.OK);
                     startActivity(new Intent(this, SignInActivity.class));
                 })));
         // "Forget this TV's code sign-in" is folded into Sign out (gaps.md §9): it ends both sign-ins
-        kit.add(col, kit.controls(16, signIn, add, out), true);
+        kit.add(col, kit.controls(16, people, signIn, add, out), true);
         // Down from the wide card lands on the row's first button, as on the board: Android's own pick is the button
         // nearest the card's middle, which is Sign out
-        View firstBtn = signIn != null ? signIn : add;
+        View firstBtn = people != null ? people : signIn != null ? signIn : add;
         if (lastCard != null && firstBtn != null) {
             if (firstBtn.getId() == View.NO_ID) firstBtn.setId(View.generateViewId());
             lastCard.setNextFocusDownId(firstBtn.getId());
