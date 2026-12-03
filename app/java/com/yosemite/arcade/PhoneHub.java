@@ -141,6 +141,7 @@ final class PhoneHub {
             c.send(c.slot < 0 ? "slot,0" : "slot," + (c.slot + 1));
             c.send("game");
         }
+        Phones.changed();
     }
 
     /** The game ended: phones stay on their pads with their number ("wait") until the next game seats them. */
@@ -151,6 +152,23 @@ final class PhoneHub {
             c.send(c.slot < 0 ? "slot,0" : "slot," + (c.slot + 1));
             c.send("wait");
         }
+        Phones.changed();
+    }
+
+    /** Between games (Phones.move): the phone in seat `from` takes `to`; a phone already there gets `from`. */
+    boolean move(int from, int to) {
+        if (from == to || to < 0 || to >= PadBridge.SLOTS) return false;
+        Client mover = null, other = null;
+        for (Client c : clients) {
+            if (c.slot == from) mover = c;
+            else if (c.slot == to) other = c;
+        }
+        if (mover == null) return false;
+        if (other != null) { other.slot = from; other.send("slot," + (from + 1)); }
+        mover.slot = to;
+        mover.send("slot," + (to + 1));
+        Phones.changed();
+        return true;
     }
 
     /** Names of phones holding a controller, by slot (pad index). */
@@ -214,7 +232,7 @@ final class PhoneHub {
             s.setTcpNoDelay(true);
             Client c = new Client(s, out);
             clients.add(c);
-            try { c.read(new DataInputStream(in)); } finally { clients.remove(c); c.gone(); }
+            try { c.read(new DataInputStream(in)); } finally { clients.remove(c); c.gone(); Phones.changed(); }
             return;
         }
         if (rest.isEmpty()) {
@@ -352,6 +370,7 @@ final class PhoneHub {
                 // nothing running yet (the app-wide page): the phone waits on its pad for the next game
                 String g = host.gameName();
                 if (slot >= 0 && (g == null || g.isEmpty())) send("wait");
+                Phones.changed();
             } else if (m.startsWith("k,")) {
                 if (slot < 0) return;
                 int c = m.lastIndexOf(',');

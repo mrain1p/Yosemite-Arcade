@@ -19,9 +19,29 @@ final class Phones {
     private static PhoneHub hub;
     private static String url;
     private static volatile PhoneHub.Host game;
+    private static Context app;
+    private static final android.os.Handler MAIN = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    /** Told (on the main thread) when a phone joins, leaves or changes seat: the Players screen redraws. */
+    static volatile Runnable onChange;
+
+    static void changed() {
+        final Runnable r = onChange;
+        if (r != null) MAIN.post(r);
+    }
+
+    /**
+     * Between games: moves the phone in seat `from` to seat `to` (0-based); a phone already in `to` gets `from`.
+     * Not while a game holds the phones (the game seats them). False when there's no phone in `from`.
+     */
+    static boolean move(int from, int to) {
+        PhoneHub h = hub();
+        return game == null && h != null && h.move(from, to);
+    }
 
     /** The phone page's address (starting it if needed), or null when the TV has no home network. Main thread. */
     static synchronized String start(Context c) {
+        app = c.getApplicationContext();
         if (hub != null) return url;
         hub = new PhoneHub(c.getApplicationContext(), RELAY);
         url = hub.start();
@@ -46,6 +66,7 @@ final class Phones {
     static PhoneHub attach(Context c, PhoneHub.Host g) {
         start(c);
         game = g;
+        clearLobby();
         final PhoneHub h = hub();
         if (h != null) new Thread(h::reseat, "arcade-phones-reseat").start(); // claimSlot may wait for the main thread
         return h;
@@ -55,6 +76,7 @@ final class Phones {
     static void detach(PhoneHub.Host g) {
         if (game != g) return;
         game = null;
+        clearLobby();
         final PhoneHub h = hub();
         if (h != null) new Thread(h::parked, "arcade-phones-park").start();
     }
@@ -86,15 +108,20 @@ final class Phones {
             if (g != null) return g.claimSlot(name, prefer);
             // the lobby: its old number when no other phone has it, else the first free from player 2
             // (player 1 is usually this TV's controller or remote)
+            // a seat a controller that's switched on holds counts as taken too
             Map<Integer, String> taken = players();
-            if (prefer >= 0 && prefer < PadBridge.SLOTS && !taken.containsKey(prefer)) return prefer;
-            for (int s = 1; s < PadBridge.SLOTS; s++) if (!taken.containsKey(s)) return s;
-            return taken.containsKey(0) ? -1 : 0;
+            java.util.Set<Integer> pads = controllerSeats();
+            if (prefer >= 0 && prefer < PadBridge.SLOTS && !taken.containsKey(prefer) && !pads.contains(prefer)) return prefer;
+            for (int s = 1; s < PadBridge.SLOTS; s++) if (!taken.containsKey(s) && !pads.contains(s)) return s;
+            if (!taken.containsKey(0) && !pads.contains(0)) return 0;
+            for (int s = 0; s < PadBridge.SLOTS; s++) if (!taken.containsKey(s)) return s;
+            return -1;
         }
         @Override public void releaseSlot(int slot, String name) { PhoneHub.Host g = game; if (g != null) g.releaseSlot(slot, name); }
         @Override public void input(int slot, boolean button, int index, float value) {
             PhoneHub.Host g = game;
             if (g != null) g.input(slot, button, index, value);
+            else lobbyInput(slot, button, index, value);
         }
         @Override public void chat(String from, String text) { PhoneHub.Host g = game; if (g != null) g.chat(from, text); }
         @Override public void key(String name, boolean down) { PhoneHub.Host g = game; if (g != null) g.key(name, down); }
@@ -116,4 +143,137 @@ final class Phones {
             return s < 0 ? -1 : s + 1;
         }
     };
+
+    /** Seats (0-based) held by remembered controllers that are switched on now. */
+    private static java.util.Set<Integer> controllerSeats() {
+        java.util.Set<Integer> out = new java.util.HashSet<>();
+        Context c = app;
+        if (c == null) return out;
+        org.json.JSONObject all = new Store(c).players();
+        for (int id : android.view.InputDevice.getDeviceIds()) {
+            android.view.InputDevice d = android.view.InputDevice.getDevice(id);
+            if (d == null || !PadBridge.isController(d)) continue;
+            org.json.JSONObject o = all.optJSONObject(d.getDescriptor());
+            int s = o == null ? -1 : o.optInt("slot", -1);
+            if (s >= 0) out.add(s);
+        }
+        return out;
+    }
+
+    // ---- between games: a phone's pad works our screens like a remote ----------------------------------------
+    // D-pad / left stick move, A = OK (on Players & controllers while a seat waits: takes that seat), B = Back,
+    // X / Y / LB / RB as on a controller. Only while one of our screens is in front.
+
+    private static final boolean[][] held = new boolean[PadBridge.SLOTS][17];
+    private static final int[][] stick = new int[PadBridge.SLOTS][2]; // left stick: -1 / 0 / 1 per axis
+    private static final java.util.concurrent.ExecutorService KEYS = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static volatile boolean noInject; // Android refused injecting: work the screen directly
+    private static final java.util.Map<Integer, Long> downAt = new java.util.HashMap<>();
+
+    private static void clearLobby() {
+        synchronized (held) {
+            for (boolean[] b : held) java.util.Arrays.fill(b, false);
+            for (int[] a : stick) java.util.Arrays.fill(a, 0);
+        }
+    }
+
+    private static void lobbyInput(int slot, boolean button, int index, float value) {
+        if (slot < 0 || slot >= PadBridge.SLOTS) return;
+        synchronized (held) { lobbyInputLocked(slot, button, index, value); }
+    }
+
+    private static void lobbyInputLocked(int slot, boolean button, int index, float value) {
+        if (button) {
+            if (index < 0 || index >= 17) return;
+            boolean on = value > 0.5f;
+            if (held[slot][index] == on) return;
+            held[slot][index] = on;
+            int code = buttonKey(index);
+            if (code != 0) press(slot, code, on);
+            return;
+        }
+        if (index != 0 && index != 1) return;
+        int now = stick[slot][index];
+        int dir = value > 0.6f ? 1 : value < -0.6f ? -1 : Math.abs(value) < 0.35f ? 0 : now;
+        if (dir == now) return;
+        stick[slot][index] = dir;
+        if (now != 0) press(slot, axisKey(index, now), false);
+        if (dir != 0) press(slot, axisKey(index, dir), true);
+    }
+
+    private static int buttonKey(int i) {
+        switch (i) {
+            case 0: return android.view.KeyEvent.KEYCODE_BUTTON_A;
+            case 1: return android.view.KeyEvent.KEYCODE_BACK;
+            case 2: return android.view.KeyEvent.KEYCODE_BUTTON_X;
+            case 3: return android.view.KeyEvent.KEYCODE_BUTTON_Y;
+            case 4: return android.view.KeyEvent.KEYCODE_BUTTON_L1;
+            case 5: return android.view.KeyEvent.KEYCODE_BUTTON_R1;
+            case 12: return android.view.KeyEvent.KEYCODE_DPAD_UP;
+            case 13: return android.view.KeyEvent.KEYCODE_DPAD_DOWN;
+            case 14: return android.view.KeyEvent.KEYCODE_DPAD_LEFT;
+            case 15: return android.view.KeyEvent.KEYCODE_DPAD_RIGHT;
+            default: return 0;
+        }
+    }
+
+    private static int axisKey(int axis, int dir) {
+        if (axis == 0) return dir < 0 ? android.view.KeyEvent.KEYCODE_DPAD_LEFT : android.view.KeyEvent.KEYCODE_DPAD_RIGHT;
+        return dir < 0 ? android.view.KeyEvent.KEYCODE_DPAD_UP : android.view.KeyEvent.KEYCODE_DPAD_DOWN;
+    }
+
+    private static void press(final int slot, final int code, final boolean down) {
+        MAIN.post(() -> {
+            TvActivity f = TvActivity.front();
+            if (f == null || game != null) return;
+            int k = code;
+            if (k == android.view.KeyEvent.KEYCODE_BUTTON_A) {
+                if (f instanceof SettingsActivity && ((SettingsActivity) f).phoneA(slot, players().get(slot), down)) return;
+                k = android.view.KeyEvent.KEYCODE_DPAD_CENTER;
+            }
+            send(f, k, down);
+        });
+    }
+
+    /** Main thread. Through Android's input (focus moves exactly as with the remote), else into the screen itself. */
+    private static void send(final TvActivity f, final int code, final boolean down) {
+        long t = android.os.SystemClock.uptimeMillis();
+        Long d = downAt.get(code);
+        if (down) downAt.put(code, t);
+        else if (d == null) return; // its press was never sent
+        else downAt.remove(code);
+        final android.view.KeyEvent e = new android.view.KeyEvent(down ? t : d, t,
+                down ? android.view.KeyEvent.ACTION_DOWN : android.view.KeyEvent.ACTION_UP, code, 0);
+        if (!noInject) {
+            KEYS.execute(() -> {
+                try {
+                    new android.app.Instrumentation().sendKeySync(e);
+                } catch (Exception refused) {
+                    noInject = true;
+                    Context c = app;
+                    if (c != null) DebugLog.add(c, DebugLog.EVENT, "Phone pads work the menus directly (Android refused their key presses: " + refused + ")");
+                    MAIN.post(() -> { TvActivity now = TvActivity.front(); if (now != null) direct(now, e); });
+                }
+            });
+            return;
+        }
+        direct(f, e);
+    }
+
+    private static void direct(TvActivity f, android.view.KeyEvent e) {
+        int code = e.getKeyCode();
+        if (code == android.view.KeyEvent.KEYCODE_BACK) {
+            if (e.getAction() == android.view.KeyEvent.ACTION_UP) f.onBackPressed();
+            return;
+        }
+        if (f.dispatchKeyEvent(e) || e.getAction() != android.view.KeyEvent.ACTION_DOWN) return;
+        int dir = code == android.view.KeyEvent.KEYCODE_DPAD_UP ? android.view.View.FOCUS_UP
+                : code == android.view.KeyEvent.KEYCODE_DPAD_DOWN ? android.view.View.FOCUS_DOWN
+                : code == android.view.KeyEvent.KEYCODE_DPAD_LEFT ? android.view.View.FOCUS_LEFT
+                : code == android.view.KeyEvent.KEYCODE_DPAD_RIGHT ? android.view.View.FOCUS_RIGHT : 0;
+        android.view.View cur = f.getCurrentFocus();
+        if (dir == 0 || cur == null) return;
+        android.view.View next = cur.focusSearch(dir);
+        if (next != null) next.requestFocus(dir);
+    }
 }

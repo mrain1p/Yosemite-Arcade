@@ -64,6 +64,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         if (listening) return;
         InputManager im = (InputManager) a.getSystemService(Context.INPUT_SERVICE);
         if (im != null) { im.registerInputDeviceListener(this, null); listening = true; }
+        Phones.onChange = this::changed; // a phone joins, leaves or changes seat
     }
 
     void stop() {
@@ -71,6 +72,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         InputManager im = (InputManager) a.getSystemService(Context.INPUT_SERVICE);
         if (im != null) im.unregisterInputDeviceListener(this);
         listening = false;
+        Phones.onChange = null;
     }
 
     @Override public void onInputDeviceAdded(int id) { changed(); }
@@ -79,6 +81,22 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
 
     private void changed() {
         a.runOnUiThread(() -> { if (a.section == SettingsActivity.PLAYERS && !a.isFinishing()) a.renderBody(a.focusedKey(), false); });
+    }
+
+    /** A on a phone's pad (between games): takes the seat that waits. True = used (also the press going down). */
+    boolean phoneA(int phoneSlot, String name, boolean down) {
+        if (waitingSlot < 0 || phoneSlot < 0) return false;
+        if (down) return true;
+        int slot = waitingSlot;
+        if (slot != phoneSlot && !Phones.move(phoneSlot, slot)) return false;
+        // a controller remembered in that seat (switched on or not) waits without one; its options are kept
+        Seat[] raw = seats();
+        if (raw[slot] != null) SettingsKit.freeSeat(a, raw[slot].descriptor);
+        waitingSlot = -1;
+        selected = slot;
+        a.renderBody("seat_" + slot, false);
+        Toasts.show(a, (name == null ? "The phone" : name) + " is player " + (slot + 1), Toasts.OK);
+        return true;
     }
 
     /** While waiting: A on a controller takes the seat, B stops waiting. */
@@ -119,6 +137,36 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         String descriptor, name;
         InputDevice device; // null: not connected now
         int options;
+        boolean phone;      // a phone on the app's phone page (name only)
+    }
+
+    /**
+     * What the seat cards show: controllers that are switched on (one that's off keeps its seat and options out of
+     * sight and comes back to its card when it's on again), then phones in the seats left.
+     */
+    private Seat[] shown() {
+        Seat[] out = seats();
+        for (int i = 0; i < out.length; i++) if (out[i] != null && out[i].device == null) out[i] = null;
+        for (java.util.Map.Entry<Integer, String> e : Phones.players().entrySet()) {
+            int slot = e.getKey();
+            if (slot < 0 || slot >= out.length || out[slot] != null) continue;
+            Seat s = new Seat();
+            s.descriptor = "phone:" + slot;
+            s.name = e.getValue();
+            s.phone = true;
+            out[slot] = s;
+        }
+        return out;
+    }
+
+    /** Phones whose seat a switched-on controller holds (they get another seat when a game starts). */
+    private static List<String> phonesAside(Seat[] shown) {
+        List<String> out = new ArrayList<>();
+        for (java.util.Map.Entry<Integer, String> e : Phones.players().entrySet()) {
+            int slot = e.getKey();
+            if (slot >= 0 && slot < shown.length && shown[slot] != null && !shown[slot].phone) out.add(e.getValue() + " (phone)");
+        }
+        return out;
     }
 
     private Seat[] seats() {
@@ -150,6 +198,8 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         for (int id : InputDevice.getDeviceIds()) {
             InputDevice dev = InputDevice.getDevice(id);
             if (dev == null || !PadBridge.isController(dev)) continue;
+            // the TV's own helpers (Google TV's phone remote "virtual-remote"): not a controller anyone holds
+            if (dev.getName() != null && dev.getName().startsWith("virtual-")) continue;
             boolean seated = false;
             for (Seat s : seats) if (s != null && s.descriptor.equals(dev.getDescriptor())) seated = true;
             if (!seated && !out.contains(dev.getName())) out.add(dev.getName() == null ? "Controller" : dev.getName());
@@ -173,7 +223,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
 
     /** Builds the section into col; returns the key of the view to focus first. */
     String build(SettingsKit.Col col) {
-        Seat[] seats = seats();
+        Seat[] seats = shown();
         if (selected < 0 || seats[selected] == null) {
             selected = -1;
             for (int i = 0; i < seats.length; i++) if (seats[i] != null) { selected = i; break; }
@@ -182,7 +232,8 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         for (int i = 0; i < seats.length; i++) cards[i] = a.key("seat_" + i, seats[i] == null ? emptySeat(i) : seatCard(i, seats[i]));
         kit.add(col, kit.grid(16, 4, cards), true);
 
-        List<String> loose = unseated(seats);
+        List<String> loose = unseated(seats());
+        loose.addAll(phonesAside(seats));
         if (!loose.isEmpty()) {
             TextView t = ui.text("Also connected: " + TextUtils.join(", ", loose) + ". "
                     + (loose.size() == 1 ? "It takes" : "They take") + " the next free seat when used, or OK on a seat to place it.", 17, Look.MUTED, 400);
@@ -192,6 +243,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         firstBtn = secondBtn = null;
         upToFirst = upToSecond = null;
         if (waitingSlot >= 0) kit.add(col, waitPanel(waitingSlot, seats[waitingSlot]), false);
+        else if (selected >= 0 && seats[selected].phone) kit.add(col, phoneOptions(selected, seats[selected]), false);
         else if (selected >= 0) kit.add(col, options(selected, seats[selected]), false);
         else kit.add(col, nobody(), false);
         linkFocus(cards, waitingSlot >= 0 ? waitingSlot : selected);
@@ -271,7 +323,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         LinearLayout top = kit.hrow();
         top.addView(ui.seatChip("P" + (slot + 1), slot + 1));
         top.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));
-        boolean on = s.device != null;
+        boolean on = s.device != null || s.phone;
         if (on) top.addView(kit.dot(Look.GREEN, 9));
         TextView st = ui.text(on ? "Connected" : "Not connected", 16, on ? Look.GREEN : Look.DIM, 700);
         LinearLayout.LayoutParams sl = LibraryUi.wrap();
@@ -285,7 +337,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         d.setStroke(kit.px(2), (col & 0x00FFFFFF) | 0x88000000);
         disc.setBackground(d);
         ImageView ic = new ImageView(a);
-        ic.setImageDrawable(Icons.draw(Icons.I.PAD, on ? Look.TEXT : Look.MUTED));
+        ic.setImageDrawable(Icons.draw(s.phone ? Icons.I.PHONE : Icons.I.PAD, on ? Look.TEXT : Look.MUTED));
         disc.addView(ic, new FrameLayout.LayoutParams(kit.px(60), kit.px(60), Gravity.CENTER));
         LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(kit.px(104), kit.px(104));
         dl.topMargin = kit.px(18);
@@ -299,7 +351,8 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         Look.lineHeight(who, 1.2f);
         c.addView(who);
         int pct = battery(s.device);
-        String sub = !on ? "Its seat and options are kept" : pct >= 0 ? "Controller · battery " + pct + "%" : "Controller";
+        String sub = s.phone ? "Phone · plays in the next game" : !on ? "Its seat and options are kept"
+                : pct >= 0 ? "Controller · battery " + pct + "%" : "Controller";
         TextView sv = ui.text(sub, 16, Look.MUTED, 400);
         sv.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams svl = LibraryUi.wrap();
@@ -485,7 +538,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
     }
 
     private void changeSeat(final int from, final Seat s) {
-        Seat[] seats = seats();
+        Seat[] seats = shown();
         CharSequence[] items = new CharSequence[seats.length];
         CharSequence[] notes = new CharSequence[seats.length];
         for (int i = 0; i < seats.length; i++) {
@@ -496,7 +549,13 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
                 .setSingleChoiceItems(items, from, (dlg, w) -> {
                     dlg.dismiss();
                     if (w == from) return;
-                    store.assignPlayer(s.descriptor, w, s.name);
+                    if (s.phone) {
+                        if (seats[w] != null && !seats[w].phone) SettingsKit.freeSeat(a, seats[w].descriptor);
+                        if (!Phones.move(from, w)) { Toasts.show(a, s.name + " left", Toasts.WARN); a.renderBody("seat_" + from, false); return; }
+                    } else if (seats[w] != null && seats[w].phone) {
+                        Phones.move(w, from); // the phone takes the controller's old seat
+                        store.assignPlayer(s.descriptor, w, s.name);
+                    } else store.assignPlayer(s.descriptor, w, s.name);
                     selected = w;
                     a.renderBody("seat_" + w, false);
                     Toasts.show(a, s.name + " is player " + (w + 1), Toasts.OK);
@@ -507,8 +566,8 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         LinearLayout p = panel();
         View cancel = a.key("cancel", ui.button(LibraryUi.SECONDARY, "Cancel", null, LibraryUi.S_60S, this::cancelWait));
         p.addView(head(slot, "Press A on the controller for player " + (slot + 1),
-                s == null ? "Any controller on this TV. One that already has a seat moves here."
-                        : "Whoever presses A takes it. " + s.name + " moves to that controller's old seat, or waits without one (its options are kept).",
+                s == null ? "Any controller on this TV, or a phone's pad. One that already has a seat moves here."
+                        : "Whoever presses A takes it, a controller or a phone. " + s.name + " moves to their old seat, or waits without one.",
                 cancel));
 
         View pair = a.key("pair", ui.button(LibraryUi.SECONDARY, "Pair a Bluetooth controller", Icons.I.PAD, LibraryUi.S_60S, () -> {
@@ -520,13 +579,13 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
             if (Party.in()) PartyActivity.pickInvite(a);
             else a.startActivity(new Intent(a, TogetherActivity.class));
         }));
-        View moveTo = s == null ? null : a.key("moveto", ui.button(LibraryUi.SECONDARY, "Move to another seat", null, LibraryUi.S_60S, () -> {
+        View moveTo = s == null || s.phone ? null : a.key("moveto", ui.button(LibraryUi.SECONDARY, "Move to another seat", null, LibraryUi.S_60S, () -> {
             waitingSlot = -1;
             selected = slot;
             a.renderBody("move", false); // the waiting panel goes now, also when the picker is backed out of
             changeSeat(slot, s);
         }));
-        View free = s == null ? null : a.key("free", ui.button(LibraryUi.DANGER, "Free this seat", null, LibraryUi.S_60S, () -> {
+        View free = s == null || s.phone ? null : a.key("free", ui.button(LibraryUi.DANGER, "Free this seat", null, LibraryUi.S_60S, () -> {
             SettingsKit.freeSeat(a, s.descriptor);
             waitingSlot = -1;
             selected = -1;
@@ -561,7 +620,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
             b.append(e.getValue()).append(" (player ").append(e.getKey() + 1).append(")");
             firstOne = false;
         }
-        return b.append(". They play in the next game.").toString();
+        return b.append(". They play in the next game; until then their pad works these menus, and A on it takes this seat.").toString();
     }
 
     /** The app's phone page as a big code: a phone joins now and plays in the next game (or this one). */
@@ -582,12 +641,31 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
                 .setView(box).setPositiveButton("Done", (d, w) -> a.renderBody("phone", false)).show();
     }
 
+    /** A phone's seat: change its seat, show the code again, or drop the phones. */
+    private View phoneOptions(final int slot, final Seat s) {
+        LinearLayout p = panel();
+        View move = a.key("move", ui.button(LibraryUi.SECONDARY, "Change seat", null, LibraryUi.S_60S, () -> changeSeat(slot, s)));
+        View code = a.key("test", ui.button(LibraryUi.SECONDARY, "Show the code", Icons.I.PHONE, LibraryUi.S_60S, this::usePhone));
+        View drop = a.key("drop", ui.button(LibraryUi.DANGER, "Remove the phones", null, LibraryUi.S_60S, () ->
+                Dlg.confirm(a, "Remove the phone players?", "Every phone drops, and the code changes: to play again a phone scans the new one.",
+                        "Cancel", "Remove the phones", true, () -> {
+                            Phones.restart(a);
+                            selected = -1;
+                            a.renderBody("seat_" + slot, false);
+                            Toasts.show(a, "Phones removed", Toasts.OK);
+                        })));
+        p.addView(head(slot, s.name, "Phone · plays in the next game. Until then its pad works these menus.", move, code, drop));
+        firstBtn = move;
+        secondBtn = code;
+        return p;
+    }
+
     /** No controller has a seat yet. */
     private View nobody() {
         LinearLayout p = panel();
-        p.addView(ui.text("No controllers yet", 24, Look.TEXT, 700));
-        TextView t = ui.text("Pair one in the TV's settings, then press OK on a seat and A on the controller. "
-                + "The remote always works as player 1 when no controller has that seat.", 17, Look.MUTED, 400);
+        p.addView(ui.text("No controllers switched on", 24, Look.TEXT, 700));
+        TextView t = ui.text("Turn one on (one that played here before gets its seat back), or pair a new one in the TV's settings, "
+                + "or use a phone. The remote always works as player 1 when no controller has that seat.", 17, Look.MUTED, 400);
         Look.lineHeight(t, 1.4f);
         LinearLayout.LayoutParams tl = LibraryUi.wrap();
         tl.topMargin = kit.px(6);
