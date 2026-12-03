@@ -9,3 +9,16 @@ music2.wav
 music3.wav
 music4.wav
 media/
+final/clips/
+final/frames/
+tools/art/node_modules/
+tools/art/lib/
+tools/art/out/
+tools/robo/target/
+tools/robo/libs/
+tools/robo/android-all/
+tools/robo/app-copy/
+tools/robo/res-build/
+tools/robo/src/main/
+tools/robo/shots/
+music5.wav

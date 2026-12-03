@@ -1,0 +1,21 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>shots</groupId><artifactId>shots</artifactId><version>1</version>
+  <properties><maven.compiler.source>17</maven.compiler.source><maven.compiler.target>17</maven.compiler.target><project.build.sourceEncoding>UTF-8</project.build.sourceEncoding></properties>
+  <dependencies>
+    <dependency><groupId>x</groupId><artifactId>android</artifactId><version>34</version><scope>system</scope><systemPath>${basedir}/../sdk/android-34/android.jar</systemPath></dependency>
+    <dependency><groupId>org.robolectric</groupId><artifactId>robolectric</artifactId><version>4.14.1</version><scope>test</scope><exclusions><exclusion><groupId>androidx.test</groupId><artifactId>monitor</artifactId></exclusion><exclusion><groupId>androidx.test.espresso</groupId><artifactId>espresso-idling-resource</artifactId></exclusion></exclusions></dependency>
+    <dependency><groupId>junit</groupId><artifactId>junit</artifactId><version>4.13.2</version><scope>test</scope></dependency>
+    <dependency><groupId>x</groupId><artifactId>webkit</artifactId><version>1</version><scope>system</scope><systemPath>${basedir}/libs/webkit-1.18.0-classes.jar</systemPath></dependency>
+    <dependency><groupId>x</groupId><artifactId>core</artifactId><version>1</version><scope>system</scope><systemPath>${basedir}/libs/core-1.1.0-classes.jar</systemPath></dependency>
+    <dependency><groupId>x</groupId><artifactId>annotation</artifactId><version>1</version><scope>system</scope><systemPath>${basedir}/libs/annotation-jvm-1.8.1.jar</systemPath></dependency>
+    <dependency><groupId>x</groupId><artifactId>jspecify</artifactId><version>1</version><scope>system</scope><systemPath>${basedir}/libs/jspecify-1.0.0.jar</systemPath></dependency>
+    <dependency><groupId>x</groupId><artifactId>zxing</artifactId><version>1</version><scope>system</scope><systemPath>${basedir}/libs/core-3.5.3.jar</systemPath></dependency>
+  <dependency><groupId>x</groupId><artifactId>monitor</artifactId><version>1</version><scope>system</scope><systemPath>${basedir}/libs/monitor-1.7.2-classes.jar</systemPath></dependency>
+<dependency><groupId>x</groupId><artifactId>idling</artifactId><version>1</version><scope>system</scope><systemPath>${basedir}/libs/espresso-idling-resource-3.6.1-classes.jar</systemPath></dependency>
+</dependencies>
+  <build><plugins>
+    <plugin><artifactId>maven-compiler-plugin</artifactId><version>3.13.0</version><configuration><compilerArgs><arg>-nowarn</arg></compilerArgs></configuration></plugin>
+    <plugin><artifactId>maven-surefire-plugin</artifactId><version>3.2.5</version><configuration><redirectTestOutputToFile>false</redirectTestOutputToFile><trimStackTrace>false</trimStackTrace><argLine>-Xmx6g</argLine><systemPropertyVariables><robolectric.graphicsMode>NATIVE</robolectric.graphicsMode><robolectric.offline>true</robolectric.offline><robolectric.dependency.dir>${basedir}/android-all</robolectric.dependency.dir></systemPropertyVariables></configuration></plugin>
+  </plugins></build>
+</project>

@@ -1,4 +1,4 @@
-# Arcade TV trailer
+# Yosemite Arcade trailer (formerly Arcade TV)
 
 Two ~30 second promo videos (1920x1080, 30 fps), rendered from code:
 
@@ -31,6 +31,36 @@ PAGE=trailer2.html MUSIC=music2.wav node render.js arcade-tv-trailer-2.mp4
 ```
 
 `node stills.js 4 12.5` writes single frames to check (set `PAGE=trailer2.html` for version 2).
+
+## Final version (Yosemite Arcade, 60 s)
+
+`trailer5.html` with `music5.py`. It uses no real game assets and no drawn copies of the app. The screens are the
+app's real Activities, rendered by its own code against a test RomM that holds a made-up library of 15
+original games. The gameplay is original low-poly 3D in those games' worlds. The phone screens are the app's
+own `phone.html` and controller pads. How each part is made is in `tools/README.md`.
+
+The story:
+- cold open on gameplay;
+- signing in from the phone;
+- **profiles (new in 0.25.7)**: "Who's playing?";
+- the home screen, consoles and a game page;
+- Press play;
+- four seats, with a Bluetooth pad or a phone;
+- 4-player split screen;
+- friends joining from their own homes;
+- Play together and parties;
+- cameras and chat over the game;
+- a montage of N64, PlayStation, GameCube, Wii, PS2 and Dreamcast games;
+- the end card: **Coming soon, for Android devices** (no link yet).
+
+```sh
+node assets3.js
+python3 music5.py music5.wav
+PAGE=trailer5.html MUSIC=music5.wav DUR=60 node render.js yosemite-arcade-trailer.mp4
+```
+
+It needs `final/clips/` and `final/frames/` (git-ignored, made by `tools/`); `final/screens/`, `final/covers/`
+and the phone captures are committed.
 
 ## 60 second draft (the plan in PLAN.md)
 
