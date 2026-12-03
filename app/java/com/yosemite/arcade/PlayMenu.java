@@ -38,6 +38,7 @@ final class PlayMenu extends FrameLayout {
 
     /** Row looks besides LibraryUi's ROW_PLAIN / ROW_ON / ROW_DANGER / ROW_DIM: green = joining people. */
     static final int ROW_GREEN = 4;
+    private static final Object HEAD = new Object(), ROW = new Object(), PERSON = new Object(); // tags, for spacing
     // the sidebar's colour (rgba(11,6,18,.96)) and the panel's (rgba(20,10,34,.97)); rings use them as their gap
     static final int SIDE_GAP = 0xFF0B0612, PANEL_BG = 0xF7140A22, PANEL_GAP = 0xFF140A22, LINK_CARD = 0xFF160B26,
             SUB = 0xFFB7A8D1; // a panel's line under its title
@@ -122,7 +123,9 @@ final class PlayMenu extends FrameLayout {
 
         ScrollView sv = new ScrollView(a);
         sv.setVerticalScrollBarEnabled(false);
-        sv.setClipToPadding(false);
+        // clip to the list's own box: the sidebar doesn't clip its children (rings), so a scrolled list drew its
+        // rows over the faces and the bottom buttons
+        sv.setClipToPadding(true);
         sv.setFillViewport(true);
         list = new LinearLayout(a);
         list.setOrientation(LinearLayout.VERTICAL);
@@ -137,7 +140,9 @@ final class PlayMenu extends FrameLayout {
         bottom.setPadding(px(18), 0, px(18), 0);
         bottom.setClipChildren(false);
         LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        bl.topMargin = px(8);
+        // the list's last ring room and the buttons' own may overlap (both transparent unless focused): seven rows
+        // and Resume fit without scrolling, as drawn
+        bl.topMargin = -2 * Look.inset(a);
         side.addView(bottom, bl);
 
         hintsHolder = new FrameLayout(a);
@@ -304,19 +309,22 @@ final class PlayMenu extends FrameLayout {
             view = new LinearLayout(a);
             view.setOrientation(LinearLayout.VERTICAL);
             view.setBackgroundColor(PANEL_BG);
-            view.setPadding(px(18), px(40), px(18), px(28));
+            // the board's 32 each side, less the rows' ring room (as the sidebar: 24 less it): rows, heads and the
+            // title line up with the board's
+            int in = Look.inset(a);
+            view.setPadding(px(32) - in, px(40), px(32) - in, px(28));
             view.setClickable(true);
             view.setElevation(px(24));
             LinearLayout headBox = new LinearLayout(a);
             headBox.setOrientation(LinearLayout.VERTICAL);
-            headBox.setPadding(px(28), 0, px(10), 0);
+            headBox.setPadding(px(14) + in, 0, px(10), 0);
             crumb = ui.text("", 15, Look.DIM, 400);
             crumb.setCompoundDrawables(mirrored(Icons.draw(Icons.I.CHEV, Look.DIM, px(16))), null, null, null);
             crumb.setCompoundDrawablePadding(px(12));
             crumb.setGravity(Gravity.CENTER_VERTICAL);
             headBox.addView(crumb);
             TextView t = ui.text(titleText, 30, Look.TEXT, 700);
-            t.setPadding(0, px(6), 0, 0);
+            t.setPadding(0, px(15), 0, 0); // title 41 under the crumb, as drawn
             headBox.addView(t);
             sub = ui.text(subText == null ? "" : subText, 17, SUB, 400);
             Look.lineHeight(sub, 1.4f);
@@ -326,7 +334,7 @@ final class PlayMenu extends FrameLayout {
             view.addView(headBox);
             ScrollView sv = new ScrollView(a);
             sv.setVerticalScrollBarEnabled(false);
-            sv.setClipToPadding(false);
+            sv.setClipToPadding(true); // a scrolled panel stays under its title
             list = new LinearLayout(a);
             list.setOrientation(LinearLayout.VERTICAL);
             list.setClipChildren(false);
@@ -376,7 +384,10 @@ final class PlayMenu extends FrameLayout {
         /** A person in WHO'S HERE: face in their seat colour, name, "player 2 · phone" at the right. */
         void person(String name, int color, String value) {
             LinearLayout r = personRow(name, value);
-            r.addView(ui.avatar(name, color, 40, 17, 0), 0, new LinearLayout.LayoutParams(px(40), px(40)));
+            // "You" shows your own initial (as the sidebar's faces do), not a Y
+            String me = Hangout.me();
+            String face = "You".equals(name) && me != null && !me.isEmpty() ? me : name;
+            r.addView(ui.avatar(face, color, 40, 17, 0), 0, new LinearLayout.LayoutParams(px(40), px(40)));
             list.addView(r);
         }
 
@@ -397,7 +408,9 @@ final class PlayMenu extends FrameLayout {
         void note(String s) {
             TextView t = PlayMenu.this.note(s, 16, Look.DIM);
             t.setPadding(px(25), px(4), px(25), px(10));
-            list.addView(t);
+            LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            nl.topMargin = px(6); // the panel's 6 px between items
+            list.addView(t, nl);
         }
 
         /** A line of text (chat). */
@@ -417,6 +430,7 @@ final class PlayMenu extends FrameLayout {
             r.setGravity(Gravity.CENTER_VERTICAL);
             r.setPadding(px(25), 0, px(25), 0);
             r.setMinimumHeight(px(48));
+            r.setTag(PERSON);
             TextView n = ui.text(name, 22, Look.TEXT, 500);
             n.setSingleLine(true);
             n.setEllipsize(TextUtils.TruncateAt.END);
@@ -483,8 +497,10 @@ final class PlayMenu extends FrameLayout {
 
     private TextView head(String s, float top) {
         TextView t = ui.text(s, 17, Look.DIM, 700);
+        t.setTag(HEAD);
         Look.caps(t, .14f);
-        t.setPadding(px(25), px(top), px(25), px(16));
+        // the row above ends with its focus ring's room (inset): the head starts that much higher, as drawn
+        t.setPadding(px(25), Math.max(0, px(top) - Look.inset(a)), px(25), px(16));
         return t;
     }
 
@@ -535,9 +551,17 @@ final class PlayMenu extends FrameLayout {
             Look.lift(r, 1f);
         }
         LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        // rows sit 62 apart on the board: the rings' room (7 px each side) overlaps the row above
-        rl.topMargin = into.getChildCount() == 0 ? 0 : -2 * in;
+        // rows sit 62 apart on the board: the rings' room (7 px each side) overlaps the row above. Panels put 6 px
+        // between their items (3 under a section head, whose own padding has the rest); after a note the row's
+        // ring room must not cover the note's last line
+        int n = into.getChildCount();
+        View above = n == 0 ? null : into.getChildAt(n - 1);
+        boolean afterRow = above != null && above.getTag() == ROW;
+        // (under WHO'S HERE the board leaves a 14 px spacer before the next row: 26 with the gaps)
+        int gap = gapColor != PANEL_GAP || above == null ? 0 : above.getTag() == HEAD ? px(3) : above.getTag() == PERSON ? px(26) : px(6);
+        rl.topMargin = above == null ? 0 : (afterRow || above.getTag() == HEAD ? -2 * in : -in) + gap;
         into.addView(r, rl);
+        r.setTag(ROW);
         out.view = r;
         out.label = l;
         out.value = v;
@@ -582,6 +606,7 @@ final class PlayMenu extends FrameLayout {
         Look.lift(c, 1f);
         LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         cl.topMargin = px(10);
+        cl.leftMargin = cl.rightMargin = px(14); // as drawn: the cards sit 14 in from the rows
         c.setLayoutParams(cl);
         return c;
     }
@@ -596,7 +621,7 @@ final class PlayMenu extends FrameLayout {
         r.setClipChildren(false);
         r.setClipToPadding(false);
         int in = click == null ? 0 : Look.inset(a);
-        r.setPadding(px(25) - in, px(20) - in, px(25), px(20) - in);
+        r.setPadding(px(21) - in, px(40) - in, px(25), px(44) - in); // the board leaves room above and below the code
         r.addView(qrView(code, 12, 10, click), new LinearLayout.LayoutParams(px(160) + 2 * in, px(160) + 2 * in));
         LinearLayout words = new LinearLayout(a);
         words.setOrientation(LinearLayout.VERTICAL);
