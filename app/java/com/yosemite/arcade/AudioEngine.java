@@ -45,6 +45,8 @@ final class AudioEngine {
     private boolean lastWasQuiet;
     private final long[] st = new long[12];
     String output = "starting";
+    /** The system's own delay for the AudioTrack output (mixer + HDMI), -1 when unknown or AAudio. */
+    volatile int outputMs = -1;
 
     // AudioTrack path (no AAudio: Android 7 = Fire OS 6): our own queue in front of the AudioTrack, kept like
     // arcadeaudio.c keeps its ring (start at the target, refill after running dry, trim back after a burst).
@@ -52,7 +54,8 @@ final class AudioEngine {
     // Kept small: these outputs already add a lot themselves (Fire TV Stick 4K: 187 ms), and stalls longer than
     // ~100 ms are Wi-Fi trouble no sensible cushion hides (seen up to 1.2 s on 2.4 GHz). Measured there: more
     // cushion (up to 200 ms) left the sound 300 ms behind the picture and still had dropouts.
-    private static final int TRACK_START_MS = 50, TRACK_MIN_MS = 40, TRACK_MAX_MS = 100;
+    // Starts at the minimum: a good network never pays for a cushion; dropouts grow it, calm shrinks it again.
+    private static final int TRACK_START_MS = 20, TRACK_MIN_MS = 20, TRACK_MAX_MS = 100;
     private final android.media.AudioTimestamp trackTs = new android.media.AudioTimestamp();
     /** Debug: what the queue target did ("+20 -> 100 ms"), read and cleared by the activity. */
     volatile String targetNote;
@@ -305,7 +308,8 @@ final class AudioEngine {
         AudioTrack t = b.build();
         t.setVolume(gainQ8 / 256f);
         synchronized (ringLock) { ringHead = 0; ringLevel = 0; ringPlaying = false; ringQuiet = false; }
-        if (targetMs < TRACK_START_MS) targetMs = TRACK_START_MS;
+        if (trackOpenedAt == 0) targetMs = TRACK_START_MS; // first open (the field starts at the AAudio value)
+        else if (targetMs < TRACK_START_MS) targetMs = TRACK_START_MS; // a reopen keeps what was learned
         trackWritten = 0;
         trackOpenedAt = System.currentTimeMillis();
         lastUnderruns = trackUnderruns;
@@ -317,6 +321,7 @@ final class AudioEngine {
         w.start();
         int sysMs = -1; // the system's own figure for this output (hidden AudioTrack.getLatency(): buffer + mixer + HAL)
         try { sysMs = (Integer) AudioTrack.class.getMethod("getLatency").invoke(t); } catch (Throwable ignored) { }
+        outputMs = sysMs;
         output = "AudioTrack, buffer " + (t.getBufferSizeInFrames() * 1000 / RATE) + " ms"
                 + (sysMs > 0 ? ", output " + sysMs + " ms" : "")
                 + (NativeAudio.AVAILABLE ? " (AAudio refused)" : "");
@@ -363,8 +368,8 @@ final class AudioEngine {
                 targetMs = Math.min(TRACK_MAX_MS, targetMs + 20); calmSince = now;
                 targetNote = newRuns + " dropout(s): queue target " + targetMs + " ms";
             } else if (newRuns > 0) calmSince = now;
-            else if (now - calmSince > 60_000 && targetMs > TRACK_MIN_MS) {
-                targetMs -= 5; calmSince = now;
+            else if (now - calmSince > 30_000 && targetMs > TRACK_MIN_MS) {
+                targetMs = Math.max(TRACK_MIN_MS, targetMs - 10); calmSince = now;
                 targetNote = "calm minute: queue target " + targetMs + " ms";
             }
             int level;
