@@ -49,6 +49,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             // a game someone on this server opened to others (the library's "Playing now" row): join it, no picker
             EXTRA_OPEN = "openToOthers", // this launch can be joined, whatever the setting says
             EXTRA_NEWEST = "newest", // continue from the newest save state without asking (after "Open to others")
+            EXTRA_PICK = "pick",   // the game page's "Pick a save to start from": always show the start screen
+            EXTRA_FRESH = "fresh", // the game page's "Start fresh": no save state, no in-game save picked
+            EXTRA_CLOSED = "closedToOthers", // this launch can't be joined, whatever the setting says ("Others can join: Closed")
             EXTRA_JOIN_PLATFORM = "joinPlatform", EXTRA_JOIN_CONTAINER = "joinContainer", EXTRA_JOIN_HOST = "joinHost",
             EXTRA_PARTY = "party", // the party's game (Party): the others follow the host in and out
             EXTRA_LET_IN = "letIn"; // names who asked to join: invited (and let in) once the reopened game runs
@@ -135,7 +138,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         work = new Handler(workThread.getLooper());
         video = new VideoPipe(this, store.smoothPacing());
         video.autoRate = store.frameRateAuto();
-        volumePct = UiPrefs.streamVolume(this); // the menu's volume, remembered across games
+        volumePct = UiPrefs.streamVolume(this); // the menu's volume, remembered across games (never muted at the start)
+        if (volumePct <= 0) volumePct = 100;
         audio = new AudioEngine();
         audio.setVolume(volumePct);
         session = new StreamSession(apiOrigin, romId);
@@ -343,6 +347,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         for (int id : session.resumableStates()) pickable.add(id);
         int forced = getIntent().getIntExtra(EXTRA_STATE, 0);
         if (forced > 0 && pickable.contains(forced)) { claim(forced, null, null); return; }
+        if (getIntent().getBooleanExtra(EXTRA_FRESH, false)) {
+            main.post(() -> launch.setSub("Starting fresh"));
+            claim(null, null, null);
+            return;
+        }
+        final boolean askAlways = getIntent().getBooleanExtra(EXTRA_PICK, false);
         if (getIntent().getBooleanExtra(EXTRA_NEWEST, false) && !pickable.isEmpty()) {
             int newest = 0;
             for (int id : pickable) newest = Math.max(newest, id);
@@ -350,10 +360,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             return;
         }
         java.util.List<StreamScreens.Choice> states = new java.util.ArrayList<>();
-        org.json.JSONArray all = pickable.isEmpty() ? new org.json.JSONArray() : session.statesList();
+        java.util.Map<Integer, JSONObject> stateJson = new java.util.HashMap<>();
+        org.json.JSONArray all =pickable.isEmpty() ? new org.json.JSONArray() : session.statesList();
         for (int i = 0; i < all.length(); i++) {
             JSONObject st = all.optJSONObject(i);
             if (st == null || !pickable.contains(st.optInt("id"))) continue;
+            stateJson.put(st.optInt("id"), st);
             StreamScreens.Choice c = new StreamScreens.Choice();
             c.stateId = st.optInt("id");
             c.time = StreamScreens.isoTime(str(st, "updated_at").isEmpty() ? str(st, "created_at") : str(st, "updated_at"));
@@ -370,8 +382,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             c.picture = HomeData.image(this, apiOrigin, c.picUrl, i == 0 ? 980 : 330, i == 0 ? 380 : 160);
         }
         StreamScreens.Choice save = null;
+        String saveHash = "";
+        org.json.JSONArray saves = session.savePicker ? session.savesList() : new org.json.JSONArray();
         if (session.savePicker) {
-            org.json.JSONArray saves = session.savesList();
             long newest = 0;
             for (int i = 0; i < saves.length(); i++) {
                 JSONObject sv = saves.optJSONObject(i);
@@ -379,6 +392,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 long t = StreamScreens.isoTime(str(sv, "updated_at").isEmpty() ? str(sv, "created_at") : str(sv, "updated_at"));
                 if (t < newest) continue;
                 newest = t;
+                saveHash = str(sv, "content_hash");
                 save = new StreamScreens.Choice();
                 save.saveId = sv.optInt("id");
                 save.time = t;
@@ -392,11 +406,18 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         final StreamScreens.Choice cont = states.isEmpty() ? null : states.get(0);
         final StreamScreens.Choice inGame = save;
         boolean newerSave = cont != null && inGame != null && inGame.time > cont.time + 120_000;
+        if (newerSave && !saveHash.isEmpty()) {
+            // RomM files a save archive on every exit, also "Quit without saving": a newer archive with the same
+            // content as the one filed with the state is no real choice
+            JSONObject paired = savePairedWith(stateJson.get(cont.stateId), saves);
+            if (paired != null && saveHash.equals(str(paired, "content_hash"))) newerSave = false;
+        }
         boolean onlySave = cont == null && inGame != null;
-        if (!newerSave && !onlySave) {
+        if (!newerSave && !onlySave && !askAlways) {
             if (cont != null) {
                 final String w = cont.when;
                 main.post(() -> launch.setSub("Continuing from your save state of " + lower(w)));
+                startStateAt = cont.time;
                 claim(cont.stateId, null, null);
             } else claim(null, null, null);
             return;
@@ -410,7 +431,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         final int total = pickable.size();
         final String warning = newerSave ? "This save is newer than your save state. Save and quit writes both at once." : null;
         final String why = newerSave ? "Shown because your in-game save is newer than your save state. Resume skips this screen when there's nothing to choose."
-                : "Shown because this game has an in-game save and no save state yet. Resume skips this screen when there's nothing to choose.";
+                : onlySave ? "Shown because this game has an in-game save and no save state yet. Resume skips this screen when there's nothing to choose."
+                : "Pick where to start. Resume goes straight to your newest save state.";
         final String line = (platformName.isEmpty() ? "" : platformName + " · ") + (emulator.isEmpty() ? "" : emulator + " · ") + "streamed from " + serverName;
         main.post(() -> {
             if (isFinishing() || ending) return;
@@ -419,6 +441,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 picker = null;
                 launch.setSub(c.stateId != null ? "Continuing from your save state of " + lower(c.when)
                         : c.saveId != null ? "Starting with your in-game save of " + lower(c.when) : "Starting fresh");
+                if (c.stateId != null) startStateAt = c.time;
                 work.post(() -> claim(c.stateId, c.saveId, null));
             });
             root.addView(picker, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -436,13 +459,17 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      * the game with a stale picture of its memory card: GameCube games (Pikmin 2) then hang on their next save.
      */
     private Integer pairedSave(int stateId) {
-        JSONObject st = session.state(stateId);
-        if (st == null) return null;
+        JSONObject sv = savePairedWith(session.state(stateId), session.savesList());
+        return sv == null ? null : sv.optInt("id");
+    }
+
+    /** Of RomM's save archives, the one filed at the same quit as this state (-5 s..+60 s, same emulator). */
+    private static JSONObject savePairedWith(JSONObject st, org.json.JSONArray saves) {
+        if (st == null || saves == null) return null;
         long t = StreamScreens.isoTime(str(st, "created_at"));
         if (t <= 0) return null;
         String emu = str(st, "emulator");
-        org.json.JSONArray saves = session.savesList();
-        Integer best = null;
+        JSONObject best = null;
         long bestGap = Long.MAX_VALUE;
         for (int i = 0; i < saves.length(); i++) {
             JSONObject sv = saves.optJSONObject(i);
@@ -451,14 +478,15 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (!emu.isEmpty() && !e.isEmpty() && !emu.equals(e)) continue;
             long gap = StreamScreens.isoTime(str(sv, "created_at")) - t;
             if (gap < -5_000 || gap > 60_000) continue;
-            if (Math.abs(gap) < bestGap) { bestGap = Math.abs(gap); best = sv.optInt("id"); }
+            if (Math.abs(gap) < bestGap) { bestGap = Math.abs(gap); best = sv; }
         }
         return best;
     }
 
     private void claim(final Integer stateId, Integer pickedSave, String cardImport) {
         step(0, null);
-        openToOthers = store.playWithOthers() || getIntent().getBooleanExtra(EXTRA_OPEN, false);
+        openToOthers = getIntent().getBooleanExtra(EXTRA_OPEN, false)
+                || (store.playWithOthers() && !getIntent().getBooleanExtra(EXTRA_CLOSED, false));
         if (stateId != null && pickedSave == null) {
             pickedSave = pairedSave(stateId);
             if (pickedSave != null) DebugLog.add(this, DebugLog.EVENT, "Native stream: state " + stateId + " starts with the in-game save " + pickedSave + " from the same quit");
@@ -480,9 +508,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (r.code == 428) { // RomM found a memory card on the console: keep it or start with a fresh one
             main.post(() -> {
                 if (isFinishing() || ending) return;
-                Ui.dialog(this, "Memory card found")
-                        .setMessage("The console already has a memory card with saves on it. Import it into your RomM library, "
-                                + "or erase it and start with a fresh card.")
+                Ui.dialog(this, "A memory card is already in this console")
+                        .setMessage("It belongs to an earlier session of another game. Import it into your library, "
+                                + "or erase it and start with yours.")
                         .setDisc(Dlg.DISC_WARN)
                         .setPositiveButton("Import it", (d, w) -> { launch.step(0, null); work.post(() -> claim(stateId, saveId, "adopt")); })
                         .setNeutralButton("Erase it", (d, w) -> { launch.step(0, null); work.post(() -> claim(stateId, saveId, "discard")); })
@@ -755,13 +783,22 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      * RomM decides "others can join" when a game starts and can't change it afterwards. So opening a running game
      * to others is: quick save, end, and the same game again from that save with joining on. A few seconds.
      */
-    private void reopenForOthers() {
+    private void reopenForOthers() { restartJoinable(true); }
+
+    /**
+     * Others can join, Open or Closed, on a running game: RomM decides it at the claim, so save, quit and start
+     * again from that save with joining on (open) or off (closed: the people who joined drop out).
+     */
+    private void restartJoinable(final boolean open) {
         if (ending || joined || inviteMode || session.claimedAt == null) return;
         closeMenu();
         ending = true;
-        logSummary("Reopening for others, saved");
+        logSummary(open ? "Reopening for others, saved" : "Closing to others, saved");
+        if (!open && openToOthers) { // the people who joined leave at once (else they retry a while)
+            try { Hangout.send("game-over", new JSONObject().put("rom_id", romId), (java.util.List<String>) null); } catch (Exception ignored) { }
+        }
         teardown();
-        Toasts.show(this, "Saving, then opening your game to others…", Toasts.INFO, 3500);
+        Toasts.show(this, open ? "Saving, then opening your game to others…" : "Saving, then closing your game to others…", Toasts.INFO, 3500);
         final StreamSession s = session;
         new Thread(() -> {
             RommApi.Reply r = s.saveAndExit(true);
@@ -774,7 +811,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (!saved) DebugLog.add(this, DebugLog.ERROR, "Native stream: save before opening to others failed (" + r.code + ")");
             main.post(() -> {
                 // this game only: the setting for future games (Settings > Streaming) stays as it is
-                Intent again = new Intent(getIntent()).putExtra(EXTRA_NEWEST, saved).putExtra(EXTRA_OPEN, true);
+                // start from that save: whatever the first launch was told to start from no longer applies
+                Intent again = new Intent(getIntent()).putExtra(EXTRA_NEWEST, saved).putExtra(EXTRA_OPEN, open).putExtra(EXTRA_CLOSED, !open);
+                again.removeExtra(EXTRA_STATE);
+                again.removeExtra(EXTRA_FRESH);
+                again.removeExtra(EXTRA_PICK);
+                if (!open) again.removeExtra(EXTRA_LET_IN);
                 finish();
                 startActivity(again);
             });
@@ -1007,15 +1049,21 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (isFinishing() || ending) return;
         dismissLost();
         closeMenu();
+        lostAt = System.nanoTime();
+        // the dialog takes the keys from here: nothing may stay held in the game (its key-ups go to the dialog)
+        if (input != null) input.releaseRemote();
+        pads.setSuspended(true);
+        long gone = lastVideoAt == 0 ? 0 : Math.max(1, (lostAt - lastVideoAt) / 1_000_000_000L);
+        String stopped = gone > 0 ? "The picture stopped " + gone + " s ago. " : "The picture stopped. ";
         Dlg.Builder b = Ui.dialog(this, "Connection lost")
-                .setMessage(attempt > 0 ? "The connection to your server dropped. Save and quit stores your game if the server can still be reached."
-                        : "The connection to your server keeps dropping. Check the TV's network, then reconnect. "
+                .setMessage(attempt > 0 ? stopped + "Your game is still running on the server, so nothing is lost yet."
+                        : stopped + "The connection to your server keeps dropping. Check the TV's network, then reconnect. "
                         + "Save and quit stores your game if the server can still be reached.")
                 .setDisc(Dlg.DISC_WARN)
-                .setPositiveButton("Reconnect", (d, w) -> { lostDlg = null; reconnectNow(); })
-                .setNegativeButton("Save and quit", (d, w) -> { lostDlg = null; saveAndQuit(); })
-                .setPrimaryFirst(true)
-                .setCancelable(false);
+                .setPositiveButton("Reconnect", (d, w) -> { lostDlg = null; pads.setSuspended(false); reconnectNow(); })
+                .setNegativeButton("Save and quit", (d, w) -> { lostDlg = null; pads.setSuspended(false); saveAndQuit(); })
+                .setOnCancelListener(d -> { lostDlg = null; pads.setSuspended(false); reconnectNow(); }) // Back = Reconnect
+                .setPrimaryFirst(true);
         if (attempt > 0) b.setRetry("Trying again by itself", attempt / 3f, attempt + " of 3");
         lostDlg = b.show();
     }
@@ -1023,8 +1071,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private void dismissLost() {
         Dlg d = lostDlg;
         lostDlg = null;
+        if (d != null) pads.setSuspended(false);
         if (d != null && d.isShowing()) { try { d.dismiss(); } catch (Exception ignored) { } }
     }
+
+    private volatile long lostAt; // when the connection-lost dialog (or a reconnect) began: frames after it are new ones
 
     /**
      * The stream server lists its settings on connect. When that list changes (a container update), say so
@@ -1202,11 +1253,19 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     /** The library's Consoles, showing the ones that play (nothing claimed stays behind). */
     private void pickAnother() {
         endSession(false, "Pick another game");
-        UiPrefs.setConsoleFilter(this, UiPrefs.CSHOW_PLAYABLE);
+        // this time only: the filter the player chose on Consoles stays theirs (the library applies this once
+        // when it opens Consoles and sets it back to -1)
+        if (UiPrefs.consoleFilter(this) == UiPrefs.CSHOW_ALL) wantConsoleFilter = UiPrefs.CSHOW_PLAYABLE;
         LibraryActivity.wantTab = 1;
         startActivity(new Intent(this, LibraryActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
         finish();
     }
+
+    /**
+     * A Consoles filter (UiPrefs.CSHOW_*) for the library's next opening of the Consoles tab only, -1 = none.
+     * Set by the problem screen's "Pick another game"; LibraryActivity reads it once and resets it.
+     */
+    static int wantConsoleFilter = -1;
 
     /** RomM's in-browser player on this TV, for a game that plays both ways. */
     private void playOnTvInstead() {
@@ -1240,12 +1299,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (other == null || other.isEmpty()) other = inviteHost;
         final String whose = other == null || other.isEmpty() ? "your friend" : other;
         final String owner = whose.equals("your friend") ? "your friend's" : whose + "'s";
-        String eyebrow = joined ? (whose.equals("your friend") ? "A friend's game" : owner + " game") : "Your game";
+        String eyebrow = !host ? (whose.equals("your friend") ? "A friend's game" : owner + " game") : "Your game";
         String where = inviteMode ? "streamed from " + owner + " server" : "streamed from " + serverName;
-        String l1 = joinWords(platformName, joined ? null : displayEmulator(), where);
+        String l1 = joinWords(platformName, host ? displayEmulator() : null, where);
         long now = System.currentTimeMillis();
-        String l2 = joined ? (gameRunsAt > 0 ? "You joined " + StreamScreens.duration(now - gameRunsAt) + " ago" : null)
-                : (gameRunsAt > 0 ? "Playing for " + StreamScreens.duration(now - gameRunsAt) : "Starting")
+        String l2 = !host ? (gameRunsAt > 0 ? "You joined " + StreamScreens.duration(now - gameRunsAt) + " ago" : null)
+                : (gameRunsAt > 0 ? StreamScreens.duration(now - gameRunsAt) + partOfDay(now) : "Starting")
                 + (lastSavedAt > 0 ? " · saved " + StreamScreens.clock(lastSavedAt) : "");
         m.header(eyebrow, gameName.isEmpty() ? "Game menu" : gameName, l1, l2);
         m.setCover(coverArt);
@@ -1259,23 +1318,25 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         StringBuilder line = new StringBuilder();
         for (StreamParty.Person p : here) {
             if (line.length() > 0) line.append(" · ");
-            line.append(p.you ? (joined ? "you" : "You") : p.name);
+            line.append(p.you ? (!host ? "you" : "You") : p.name);
         }
         m.people(names, colors, line.toString());
 
         m.resume(this::closeMenu);
-        boolean states = playing && session.liveStates && !joined;
+        boolean states = playing && session.liveStates && host;
         final org.json.JSONArray discs = discFiles();
-        boolean disc = !joined && discs.length() > 1 && (session.discSwap || session.manualDiscSwap);
+        boolean disc = host && discs.length() > 1 && (session.discSwap || session.manualDiscSwap);
         boolean emu = "retroarch".equalsIgnoreCase(session.emulator) && roomUserToken != null && host;
         if (states || disc || emu) m.head("Game");
         if (states) {
             m.row(Icons.I.SAVE, "Save state", "RomM keeps it", session.maxSlots > 0, LibraryUi.ROW_PLAIN, () -> stateAction(true));
-            m.row(Icons.I.LOAD, "Load state", lastSavedAt > 0 ? StreamScreens.clock(lastSavedAt) : "your quick save",
+            m.row(Icons.I.LOAD, "Load state", lastSavedAt > 0 ? StreamScreens.clock(lastSavedAt)
+                            : startStateAt > 0 ? lower(StreamScreens.when(startStateAt)) : "your quick save",
                     session.maxSlots > 0, LibraryUi.ROW_PLAIN, () -> stateAction(false));
         }
         if (disc) {
-            if (session.discSwap) m.row(Icons.I.DISC, "Swap disc", discs.length() + " discs", true, LibraryUi.ROW_PLAIN, () -> showDiscs(discs));
+            if (session.discSwap) m.row(Icons.I.DISC, "Swap disc", "Disc " + Math.min(currentDisc, discs.length()) + " of " + discs.length(),
+                    true, LibraryUi.ROW_PLAIN, () -> showDiscs(discs));
             else m.row(Icons.I.DISC, "Swap disc", "in the emulator", false, LibraryUi.ROW_PLAIN,
                     () -> Overlays.notice(this, root, "This emulator changes discs from its own menu"));
         }
@@ -1307,9 +1368,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
 
         m.head("Picture & sound");
+        guestMenu = !host;
         soundRow = m.row(Icons.I.SLIDERS, "Picture & sound", soundSummary(), true, LibraryUi.ROW_PLAIN, this::showSound);
 
-        if (joined) {
+        if (!host) {
             m.head("You are a guest");
             java.util.Set<Integer> seats = input == null ? new java.util.HashSet<>() : input.heldSlots();
             int seat = 0;
@@ -1330,7 +1392,18 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     }
 
     private PlayMenu.Row soundRow; // the sidebar's Picture & sound row: its summary follows the panel's changes
+    private boolean guestMenu;     // the open menu is a guest's (summary without the picture setting, as drawn)
     String inviteHost;             // a friend's game from an invite link: their name
+    private long startStateAt;     // the save state this game started from (Load state's value until you save)
+    private int currentDisc = 1;   // the disc in the console (1 at the start, then the last one swapped to)
+
+    /** " tonight" / " today": "1 h 12 min tonight". */
+    private static String partOfDay(long now) {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.setTimeInMillis(now);
+        int h = c.get(java.util.Calendar.HOUR_OF_DAY);
+        return h >= 18 || h < 4 ? " tonight" : " today";
+    }
 
     private static String joinWords(String... parts) {
         StringBuilder b = new StringBuilder();
@@ -1346,18 +1419,25 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     /** "100% · Lowest delay · stats Simple". */
     private String soundSummary() {
         String[] levels = { "Off", "Simple", "Detailed" };
-        return (volumePct == 0 ? "Muted" : volumePct + "%") + " · " + (store.smoothPacing() ? "Smooth" : "Lowest delay")
+        return (volumePct == 0 ? "Muted" : volumePct + "%") + (guestMenu ? "" : " · " + (store.smoothPacing() ? "Smooth" : "Lowest delay"))
                 + " · stats " + levels[store.statsLevel()];
     }
 
     /** Others can join: a running game opens only by saving and starting again (RomM decides it at the start). */
     private void othersCanJoin() {
-        if (openToOthers) {
-            Overlays.notice(this, root, "Open for this game: people on your server can join from their Arcade TV");
+        if (openToOthers && partyGame) {
+            Overlays.notice(this, root, "A party game stays open to the party");
             return;
         }
         if (!session.liveStates) {
-            Overlays.notice(this, root, "This console can't reopen a running game. Start it with Others can join on.");
+            Overlays.notice(this, root, openToOthers ? "This console can't restart a running game. Quit, then start it with Others can join off."
+                    : "This console can't reopen a running game. Start it with Others can join on.");
+            return;
+        }
+        if (openToOthers) {
+            Dlg.confirm(this, "Close your game to others?",
+                    "Arcade TV saves, then starts the game again with joining off. It takes about 10 seconds, and the people who joined drop out.",
+                    "Not now", "Save and restart", false, () -> restartJoinable(false));
             return;
         }
         Dlg.confirm(this, "Open your game to others?",
@@ -1420,7 +1500,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (pct == 0 && volumePct > 0) unmutedPct = volumePct;
         volumePct = pct;
         audio.setVolume(pct);
-        UiPrefs.setStreamVolume(this, pct);
+        if (pct > 0) UiPrefs.setStreamVolume(this, pct); // mute is for this game only: the next one doesn't start silent
         if (row != null) PlayMenu.setLevel(row, pct);
         summary();
     }
@@ -1566,13 +1646,17 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         p.hints("OK", "Swap", "Back", "Game menu");
         for (int i = 0; i < discs.length(); i++) {
             final JSONObject f = discs.optJSONObject(i);
-            p.row(Icons.I.DISC, str(f, "file_name"), "Disc " + (i + 1), false, LibraryUi.ROW_PLAIN, () -> {
+            final int disc = i + 1;
+            p.row(Icons.I.DISC, str(f, "file_name"), "Disc " + disc + (disc == currentDisc ? " · in now" : ""), false, LibraryUi.ROW_PLAIN, () -> {
                 closeMenu();
                 Overlays.notice(this, root, "Swapping disc…");
                 work.post(() -> {
                     RommApi.Reply r = session.swapDisc(f.optInt("id"));
-                    main.post(() -> Overlays.notice(this, root, r.ok() ? "Disc swapped"
-                            : "The disc swap failed: the console may still be mid-swap, try again"));
+                    main.post(() -> {
+                        if (r.ok()) currentDisc = disc;
+                        Overlays.notice(this, root, r.ok() ? "Disc swapped"
+                                : "The disc swap failed: the console may still be mid-swap, try again");
+                    });
                 });
             });
         }
@@ -1605,6 +1689,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (socket == null || ending) return;
         DebugLog.add(this, DebugLog.EVENT, "Native stream: reconnect picked in the menu");
         pads.setDirect(null);
+        lostAt = System.nanoTime();
         socket.close();
         newAudio();
         reconnects = 0;
@@ -1711,12 +1796,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             double dec = dCount > sDecodeCount ? (dSum - sDecodeSum) / 1000.0 / (dCount - sDecodeCount) : 0;
             sFramesIn = in; sFramesShown = shown; sBytes = bytes; sDecodeSum = dSum; sDecodeCount = dCount; sAt = now;
             int sound = audio.tick();
+            // frames shown this second may still be ones from before a drop: only frames that arrived after it count
+            boolean flowing = fpsShown > 0 && lastVideoAt > lostAt;
             // back after a reconnect: frames flow again, so the loading screen goes
-            if (playing && launch.getVisibility() == View.VISIBLE && !launch.showingProblem() && fpsShown > 0) {
+            if (playing && launch.getVisibility() == View.VISIBLE && !launch.showingProblem() && flowing) {
                 launch.setVisibility(View.GONE);
             }
             // a connection that plays again is a good one: only drops in a row count toward giving up
-            if (playing && fpsShown > 0) { reconnects = 0; if (lostDlg != null) dismissLost(); }
+            if (playing && flowing) { reconnects = 0; if (lostDlg != null) dismissLost(); }
             if (sound >= 0 && playing) { soundSum += sound; soundCount++; worstSoundMs = Math.max(worstSoundMs, sound); }
             long fresh = video.framesNew;
             int gameFps = (int) Math.round((fresh - sFramesNew) / secs);
