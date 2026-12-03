@@ -87,7 +87,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             @Override protected int computeScrollDeltaToGetChildRectOnScreen(android.graphics.Rect r) { return 0; }
             @Override protected void dispatchDraw(android.graphics.Canvas c) { // never over the top bar (content doesn't clip)
                 c.save();
-                c.clipRect(getScrollX(), getScrollY(), getScrollX() + getWidth(), getScrollY() + getHeight());
+                c.clipRect(getScrollX(), getScrollY() - in, getScrollX() + getWidth(), getScrollY() + getHeight()); // (ring room above)
                 super.dispatchDraw(c);
                 c.restore();
             }
@@ -176,16 +176,36 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             if (p == sc) inPage = true;
         }
         if (!inPage) return;
-        // a row of covers comes into view whole, names under the covers too; its tabs above bring it along
+        // the focused item comes into view with its row title above it, and a row of covers whole (names under the
+        // covers too); the Host a game tabs bring their covers along
         View sec = v;
         while (sec != null && sec.getParent() != col) sec = sec.getParent() instanceof View ? (View) sec.getParent() : null;
         int at = sec == null ? -1 : col.indexOfChild(sec);
-        if (at >= 0 && !(sec instanceof HorizontalScrollView) && at + 1 < col.getChildCount() && col.getChildAt(at + 1) instanceof HorizontalScrollView
-                && sec.getHeight() + col.getChildAt(at + 1).getHeight() <= ui.px(830)) {
-            Look.scrollIntoView(sc, col.getChildAt(at + 1));
-            return;
+        android.graphics.Rect r = new android.graphics.Rect(0, 0, v.getWidth(), v.getHeight());
+        try { col.offsetDescendantRectToMyCoords(v, r); } catch (IllegalArgumentException e) { return; }
+        int top = r.top, bottom = r.bottom, room = ui.px(Look.SCROLL_BOTTOM - Look.SCROLL_TOP);
+        if (at >= 0) {
+            View rowEnd = sec instanceof HorizontalScrollView ? sec
+                    : at + 1 < col.getChildCount() && col.getChildAt(at + 1) instanceof HorizontalScrollView ? col.getChildAt(at + 1) : null;
+            if (rowEnd != null && rowEnd.getBottom() - top <= room) bottom = Math.max(bottom, rowEnd.getBottom());
+            for (int k = at - 1; k >= 0 && k >= at - 2; k--) { // the title right above this row (no focusables in it)
+                View t = col.getChildAt(k);
+                if (t.hasFocusable()) break;
+                if (bottom - t.getTop() <= room) top = Math.min(top, t.getTop());
+                break;
+            }
         }
-        Look.scrollIntoView(sc, sec instanceof HorizontalScrollView && sec.getHeight() <= ui.px(830) ? sec : v);
+        int[] loc = new int[2];
+        sc.getLocationOnScreen(loc);
+        int y0 = loc[1] + col.getTop() - sc.getScrollY(); // the column's top on screen
+        int sy = sc.getScrollY(), target = sy;
+        if (y0 + top < ui.px(Look.SCROLL_TOP)) target = sy - (ui.px(Look.SCROLL_TOP) - (y0 + top));
+        else if (y0 + bottom > ui.px(Look.SCROLL_BOTTOM)) target = sy + (y0 + bottom - ui.px(Look.SCROLL_BOTTOM));
+        target = Math.max(0, Math.min(target, Math.max(0, col.getHeight() - sc.getHeight())));
+        if (target == sy) return;
+        android.animation.ObjectAnimator an = android.animation.ObjectAnimator.ofInt(sc, "scrollY", target).setDuration(Look.SCROLL_MS);
+        an.setInterpolator(Look.EASE);
+        an.start();
     }
 
     /** PlayingWatch: someone started, stopped, or opened their game. */

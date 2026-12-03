@@ -147,6 +147,14 @@ public class PartyActivity extends TvActivity {
         chat();
         upNext();
         pickRow();
+        View inv = find(page, "invite"); // Up from the Up next button: the header above it, not the seat tiles beside
+        if (inv != null) {
+            if (inv.getId() == View.NO_ID) inv.setId(View.generateViewId());
+            for (String k : new String[]{"start", "follow", "ready"}) {
+                View b = find(page, k);
+                if (b != null) b.setNextFocusUpId(inv.getId());
+            }
+        }
 
         boolean mic = LocalMedia.hasMic(this);
         String ok = Party.hosting ? "Put up next" : "Suggest it";
@@ -206,6 +214,11 @@ public class PartyActivity extends TvActivity {
                         "Stay", Party.hosting ? "End the party" : "Leave the party", Party.hosting, () -> { Party.leave(); finish(); }));
         ids.put(leave, "leave");
         addGap(btns, leave, 14);
+        View first = btns.getChildAt(0), last = btns.getChildAt(btns.getChildCount() - 1); // Left / Right stay in the header
+        if (first.getId() == View.NO_ID) first.setId(View.generateViewId());
+        if (last.getId() == View.NO_ID) last.setId(View.generateViewId());
+        first.setNextFocusLeftId(first.getId());
+        last.setNextFocusRightId(last.getId());
         FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
         bl.topMargin = ui.px(118) - in;
         bl.rightMargin = ui.px(96) - in;
