@@ -150,7 +150,7 @@ final class QuickActions {
         final android.widget.EditText in = Ui.input(a, "Name, like Couch co-op", "");
         android.widget.LinearLayout box = Ui.dialogBox(a);
         box.addView(in);
-        Ui.dialog(a, "New collection").setView(box)
+        Ui.showForm(Ui.dialog(a, "New collection").setView(box)
                 .setPositiveButton("Make it", (d, w) -> {
                     final String name = in.getText().toString().trim();
                     if (name.isEmpty()) return;
@@ -173,7 +173,7 @@ final class QuickActions {
                         });
                     });
                 })
-                .setNegativeButton("Cancel", null).show();
+                .setNegativeButton("Cancel", null)); // the keyboard waits for OK on the field
         in.requestFocus();
     }
 

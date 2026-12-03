@@ -96,6 +96,12 @@ public class GamesActivity extends TvActivity {
         if (rowsView) buildConsole(); else buildGrid(i.getIntExtra(X_GFILTER, -1));
     }
 
+    private void setCount(int c) {
+        count = c;
+        allBtn.setText("All games");
+        ui.buttonSuffix(allBtn, "· " + String.format(Locale.US, "%,d", count));
+    }
+
     private String baseOrNull() {
         return Library.known(store.active());
     }
@@ -380,12 +386,22 @@ public class GamesActivity extends TvActivity {
                 container = cont;
                 if (plat != null) {
                     int c = plat.optInt("rom_count", -1);
-                    if (c > 0 && count <= 0) { count = c; allBtn.setText("All games"); ui.buttonSuffix(allBtn, "· " + String.format(Locale.US, "%,d", count)); }
+                    if (c > 0 && count <= 0) setCount(c);
                     eyebrowV.setText(eyebrow(plat));
                 }
                 fillStrip();
                 descV.setText(describe());
             });
+            if (gone()) return;
+            // games, not files: RomM's platform counts each version and disk (616 files are 592 games)
+            final int files = plat == null ? -1 : plat.optInt("rom_count", -1);
+            if (files > 0) {
+                String sid = store.active().id;
+                int g = GameCounts.known(this, sid, platformId, files);
+                if (g <= 0) g = GameCounts.ask(this, sid, b, platformId, files);
+                final int games = g;
+                if (games > 0) ui(() -> { if (games != count) { setCount(games); fillStrip(); descV.setText(describe()); } });
+            }
             if (gone()) return;
 
             // RomM's filter values (genres, player counts) once for the rows that need them
@@ -640,6 +656,7 @@ public class GamesActivity extends TvActivity {
     private View header;
     private TextView titleV, empty;
     private LinearLayout sortSeg, filterSeg;
+    private boolean ranked; // a hand-picked list in RomM's own order (Recommended for you): no Sort
     private GridView gridView;
     private GameAdapter adapter;
     private BrowseUi.Slider slider;
@@ -695,14 +712,19 @@ public class GamesActivity extends TvActivity {
             if (remember && i < UiPrefs.GSORT_ORDER_BY.length) UiPrefs.setGridSort(this, i);
             reload();
         });
-        controls.addView(ui.labelBox(Icons.I.SORT, "Sort", sortSeg));
+        View sortBox = ui.labelBox(Icons.I.SORT, "Sort", sortSeg);
+        // a hand-picked list (Recommended for you): RomM keeps its own order there and ignores any sort
+        ranked = filter != null && filter.startsWith("rom_ids=");
+        if (ranked) sortBox.setVisibility(View.GONE);
+        controls.addView(sortBox);
         filterSeg = ui.seg(UiPrefs.GFILTER_NAMES, filterIdx, LibraryUi.SEG_BOX, i -> {
             filterIdx = i;
+            upFromGrid();
             if (remember) UiPrefs.setGridFilter(this, i);
             reload();
         });
         LinearLayout.LayoutParams fl = LibraryUi.wrap();
-        fl.leftMargin = ui.px(24);
+        fl.leftMargin = ranked ? 0 : ui.px(24);
         controls.addView(ui.labelBox(Icons.I.FILTER, "Filter", filterSeg), fl);
         controls.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
         TextView random = ui.chipI(Icons.I.DICE, "Random game", LibraryUi.C_56, () -> randomGame(null));
@@ -775,7 +797,7 @@ public class GamesActivity extends TvActivity {
         ui.mountHints(root, content, "OK", "Game page", "Hold OK", "More", "Y", "Play now", "Back", "Up one level");
         showTitle(sub);
         // the board starts on the chosen sort
-        View start = sortIdx >= 0 ? sortSeg.getChildAt(sortIdx) : filterSeg.getChildAt(filterIdx);
+        View start = sortIdx >= 0 && !ranked ? sortSeg.getChildAt(sortIdx) : filterSeg.getChildAt(Math.max(0, filterIdx));
         if (start != null) start.requestFocus();
         loadPage(0, true);
     }
@@ -783,7 +805,7 @@ public class GamesActivity extends TvActivity {
     /** Up from the grid's first row goes to the chosen sort (the header lies over the grid). */
     private void upFromGrid() {
         if (gridView == null || sortSeg == null) return;
-        View o = sortSeg.getChildAt(Math.max(0, sortIdx));
+        View o = ranked ? filterSeg.getChildAt(Math.max(0, filterIdx)) : sortSeg.getChildAt(Math.max(0, sortIdx));
         if (o == null) return;
         if (o.getId() == View.NO_ID) o.setId(View.generateViewId());
         gridView.setNextFocusUpId(o.getId());
@@ -1007,6 +1029,12 @@ public class GamesActivity extends TvActivity {
         final String known = baseOrNull();
         final boolean gridMode = !rowsView;
         final int fi = filterIdx;
+        if (gridMode && filter != null && filter.startsWith("rom_ids=") && adapter.games.size() > 0) {
+            // a hand-picked list: RomM gives no total for it, the whole list is already here
+            Library.Game g = adapter.games.valueAt(new java.util.Random().nextInt(adapter.games.size()));
+            if (g != null) Library.openPage(this, g.id);
+            return;
+        }
         Library.WORK.execute(() -> {
             String b = known != null ? known : Library.base(store.active());
             if (b == null) return;
