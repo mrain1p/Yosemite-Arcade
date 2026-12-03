@@ -59,7 +59,8 @@ public class JoinActivity extends TvActivity {
         LinearLayout.LayoutParams bl = LibraryUi.wrap();
         bl.topMargin = ui.px(18);
         left.addView(body, bl);
-        TextView small = ui.text("Works anywhere: the game streams from your friend’s server. Nothing is saved here.", 19, Look.DIM, 400);
+        TextView small = ui.text("Works anywhere: the game streams from your friend’s server. Nothing is saved here. "
+                + "(To use a phone as a controller instead: Settings › Players & controllers › Use a phone.)", 19, Look.DIM, 400);
         Look.lineHeight(small, 1.4f);
         LinearLayout.LayoutParams sl = LibraryUi.wrap();
         sl.topMargin = ui.px(18);
@@ -225,7 +226,11 @@ public class JoinActivity extends TvActivity {
                     + "background:#160B26;color:#F4EEFF;padding:14px;font-size:16px}button{margin-top:14px;width:100%;height:56px;border:0;border-radius:16px;"
                     + "background:#9205F2;color:#fff;font-size:18px;font-weight:700}.m{margin-top:16px;padding:12px 14px;border-radius:12px;background:#24123D}</style></head><body>"
                     + "<div style='font-size:12px;letter-spacing:2px;color:#C08CFF;font-weight:700'>ARCADE TV</div><h1>Join a friend's game</h1>"
-                    + (done ? "" : "<p>Paste the player link your friend sent you (from their message), then tap Join. The TV takes it from there.</p>"
+                    + (done ? "" : "<p>This is for joining a <b>friend's game</b> that streams from their own server. "
+                    + "They make the link in their game menu (Players &amp; invites › Friends elsewhere) and send it to you, "
+                    + "by text or a chat app. Copy it from that message, paste it here and tap Join: the TV takes it from there.</p>"
+                    + "<p style='font-size:14px'>Wanted this phone as a controller? That's another code: on the TV, open "
+                    + "Settings › Players &amp; controllers › Use a phone (or a game's menu › Players &amp; invites).</p>"
                     + "<form method=post><textarea name=link placeholder='https://…/streaming/?invite=…' autofocus></textarea><button>Join on the TV</button></form>")
                     + (msg == null ? "" : "<div class=m>" + android.text.Html.escapeHtml(msg) + "</div>") + "</body></html>";
         }

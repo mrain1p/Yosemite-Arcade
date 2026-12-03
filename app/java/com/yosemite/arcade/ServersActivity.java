@@ -166,7 +166,7 @@ public class ServersActivity extends TvActivity {
         bl.topMargin = kit.px(18);
         left.addView(bt, bl);
         if (firstRun) {
-            TextView next = ui.text("You sign in afterwards, with a code from your phone.", 19, Look.DIM, 400);
+            TextView next = ui.text("You sign in afterwards, with your phone.", 19, Look.DIM, 400);
             Look.lineHeight(next, 1.4f);
             LinearLayout.LayoutParams nl = LibraryUi.wrap();
             nl.topMargin = kit.px(18);

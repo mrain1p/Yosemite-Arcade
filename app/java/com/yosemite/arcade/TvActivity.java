@@ -27,12 +27,23 @@ public class TvActivity extends Activity {
         Toasts.reattach(this); // a toast shown just before the screen changed stays up here
         // someone on the server opened a game to others: offered here, wherever you are in the app
         if (!(this instanceof HomeActivity)) PlayingWatch.resume(this, this instanceof PlayingWatch.Listener ? (PlayingWatch.Listener) this : null);
+        // a controller turning on is said here (the Players screens show it themselves)
+        if (padNotice == null && !(this instanceof SettingsActivity)) {
+            padNotice = PadNotice.forScreen(this);
+            ((android.hardware.input.InputManager) getSystemService(INPUT_SERVICE)).registerInputDeviceListener(padNotice, null);
+        }
     }
+
+    private android.hardware.input.InputManager.InputDeviceListener padNotice;
 
     @Override
     protected void onPause() {
         PlayingWatch.pause(this);
         IdleScreen.pause(this);
+        if (padNotice != null) {
+            ((android.hardware.input.InputManager) getSystemService(INPUT_SERVICE)).unregisterInputDeviceListener(padNotice);
+            padNotice = null;
+        }
         super.onPause();
     }
 

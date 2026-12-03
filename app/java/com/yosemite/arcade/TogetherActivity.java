@@ -511,8 +511,8 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
 
     private View joinCard() {
         LinearLayout live = liveBox();
-        live.addView(liveText("Paste it from your phone, or type it. Games on your server are under Playing now."));
-        return bigCard("link", 0xFF1F8F63, 0xFF0F4A34, Icons.I.PLAY, null, "Join with a link", "A friend sent you an invite link",
+        live.addView(liveText("For a game on their own server. Paste their link from your phone. Games on your server are under Playing now."));
+        return bigCard("link", 0xFF1F8F63, 0xFF0F4A34, Icons.I.PLAY, null, "Join a friend's game", "They sent you an invite link",
                 live, () -> startActivity(new Intent(this, JoinActivity.class)));
     }
 
@@ -551,7 +551,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         return bigCard("party", 0xFFA01CF5, 0xFF5A0896, Icons.I.PEOPLE, Party.in() ? Party.members.size() + " in it" : null, name, about,
                 live, () -> {
                     if (!Party.in() && !Hangout.on() && Hangout.needsWebSignIn()) {
-                        Toasts.show(this, "Parties need the website sign-in once: see “Turn on messages and parties”.", Toasts.WARN, 3500);
+                        Toasts.show(this, "Parties need a sign-in with your password once: see “Turn on messages and parties”.", Toasts.WARN, 3500);
                         return;
                     }
                     startActivity(Party.screen(this));
@@ -640,7 +640,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
 
     /** RomM opens the rooms our messages and parties use only for its website sign-in, not a code sign-in. */
     private View signIn() {
-        TogetherUi.Card c = TogetherUi.card(ui, RIGHT_W, 110, 20, TogetherUi.cardFace(ui, 20), () -> startActivity(new Intent(this, MainActivity.class)));
+        TogetherUi.Card c = TogetherUi.card(ui, RIGHT_W, 110, 20, TogetherUi.cardFace(ui, 20), () -> startActivity(new Intent(this, SignInActivity.class).putExtra(SignInActivity.EXTRA_BACK, "Play together")));
         View stripe = new View(this);
         stripe.setBackgroundColor(Look.AMBER);
         c.inner.addView(stripe, new FrameLayout.LayoutParams(ui.px(5), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START));
@@ -651,7 +651,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         LinearLayout t = new LinearLayout(this);
         t.setOrientation(LinearLayout.VERTICAL);
         t.addView(ui.text("Turn on messages and parties", 24, Look.TEXT, 700));
-        TextView s = TogetherUi.one(ui, "Sign in once on RomM’s website (scan with your phone). A code sign-in can’t start them.", 18, Look.MUTED, 400);
+        TextView s = TogetherUi.one(ui, "Sign in once with your phone (username and password). A code sign-in can’t start them.", 18, Look.MUTED, 400);
         LinearLayout.LayoutParams sl = LibraryUi.wrap();
         sl.topMargin = ui.px(4);
         t.addView(s, sl);

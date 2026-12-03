@@ -226,7 +226,7 @@
     <button id="leave" class="plain">Leave</button>
   </div>
   <div id="stage"></div>
-  <div id="waiting"><i></i>Waiting for the host to give you a player…</div>
+  <div id="waiting"><i></i><span id="waitText">Waiting for the host to give you a player…</span></div>
   <div id="menu" class="panel">
     <button class="mrow" id="mLook"><span class="l">Controller<i id="mLookSub"></i></span><span class="v" id="mLookV"></span></button>
     <button class="mrow" id="mVib"><span class="l">Vibration<i>A short buzz on every press</i></span><span class="sw" id="mVibSw"></span></button>
@@ -257,7 +257,7 @@
   location.hash.replace(/^#/, '').split('&').forEach(function (kv) { var i = kv.indexOf('='); if (i > 0) hp[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); });
   var direct = !!hp.i && location.protocol === 'https:';
   var ver = (location.search.match(/[?&]v=([^&]+)/) || [])[1] || '';
-  var info = {}, ws = null, slot = 0, unread = 0;
+  var info = {}, ws = null, slot = 0, unread = 0, lanParked = false;
   var $ = function (id) { return document.getElementById(id); };
   function show(v) { ['join', 'share', 'pad', 'talk'].forEach(function (x) { $(x).classList.toggle('on', x === v); }); }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -306,11 +306,15 @@
     var newGame = j.game !== info.game;
     info = j; fails = 0;
     ['play', 'watch', 'shareBtn'].forEach(function (x) { $(x).hidden = x === 'watch' && direct && !hp.w; });
-    $('game').textContent = j.game || 'Game';
-    $('live').classList.remove('off'); $('liveText').textContent = 'Playing now';
+    // the TV's app-wide phone page with no game running yet: join now, play when a game starts
+    var lobby = !direct && j.game === '';
+    $('game').textContent = lobby ? 'Nothing playing yet' : (j.game || 'Game');
+    $('live').classList.toggle('off', lobby); $('liveText').textContent = lobby ? 'Waiting for a game' : 'Playing now';
+    if (lobby) { $('shareBtn').hidden = true; $('watch').hidden = true; }
     $('console').textContent = (j.console || '') + (j.host ? (j.console ? ' · ' : '') + 'on ' + cap(j.host) + '’s TV' : '')
       + (!j.seats && j.players ? ' · ' + j.players + ' phone player' + (j.players > 1 ? 's' : '') : ''); // older TVs: phone count only
-    document.title = (j.game || 'Arcade TV') + ' · Arcade TV';
+    if (lobby) $('console').textContent = 'Join now: your pad works as soon as a game starts on the TV';
+    document.title = j.game ? j.game + ' · Arcade TV' : 'Arcade TV';
     if (newGame) {
       var g = artGrad(j.game);
       $('art').style.background = g; $('glow').style.background = g;
@@ -349,7 +353,8 @@
       else { $('roomTitle').textContent = playing; $('roomSub').textContent = 'Press Play to take a free player'; }
       $('room').hidden = false;
     }
-    if (!direct) $('playSub').textContent = free > 0 ? 'Touch pad · you’ll be Player ' + free : free < 0 ? 'Touch pad · all players are taken' : 'Touch pad · you get a free player';
+    if (!direct && info.game === '') $('playSub').textContent = 'Touch pad · you play when a game starts';
+    else if (!direct) $('playSub').textContent = free > 0 ? 'Touch pad · you’ll be Player ' + free : free < 0 ? 'Touch pad · all players are taken' : 'Touch pad · you get a free player';
   }
   // no answer from the TV: the game ended (or the code changed). One missed answer can be a Wi-Fi blip, so the page
   // waits for a second one before it says so (unless it never had an answer). Play / Watch / Share would only fail.
@@ -458,8 +463,17 @@
     ws.onmessage = function (ev) {
       var m = String(ev.data);
       if (m.indexOf('slot,') === 0) {
+        var was = $('pad').classList.contains('on');
+        if (!was) openPad();
         setSlot(parseInt(m.slice(5), 10));
-        openPad();
+      } else if (m === 'wait') {
+        // the game ended (or none yet): stay on the pad with this number until the next one
+        lanParked = true; releaseAll(); setSlot(slot);
+        refreshInfo();
+      } else if (m === 'game') {
+        // a game started on the TV: its pad (console) and its name
+        lanParked = false;
+        refreshInfo().then(function () { if ($('pad').classList.contains('on')) { build(info.slug || ''); setSlot(slot); } toast(info.game ? 'Now playing ' + info.game : 'A game started'); });
       } else if (m === 'full') { toast('All player slots are taken'); ws.close(); }
       else if (m.indexOf('chat,') === 0) {
         var r = m.slice(5), i = r.indexOf(','); addMsg(r.slice(0, i), r.slice(i + 1));
@@ -941,7 +955,11 @@
     $('slotLabel').style.color = n === 4 ? '#141118' : '';
     $('who').textContent = direct ? D.name : name();
     barConsole();
-    $('waiting').classList.toggle('on', direct && D.mode === 'play' && n <= 0);
+    // waiting: for a seat from the host (direct), or between games on the TV's own page (LAN)
+    var lanWait = !direct && $('pad').classList.contains('on') && (lanParked || n <= 0);
+    $('waitText').textContent = direct ? 'Waiting for the host to give you a player…'
+      : n > 0 ? 'Waiting for the next game · you’re player ' + n : 'All players are taken · waiting for a free one';
+    $('waiting').classList.toggle('on', (direct && D.mode === 'play' && n <= 0) || lanWait);
   }
   // "· GameCube": the console's pad name when its own pad is showing, else the console's name
   function barConsole() {

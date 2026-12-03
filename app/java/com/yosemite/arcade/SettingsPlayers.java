@@ -533,20 +533,53 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
             a.renderBody("seat_" + slot, false);
             Toasts.show(a, "Player " + (slot + 1) + " is free", Toasts.OK);
         }));
+        View phoneBtn = a.key("phone", ui.button(LibraryUi.SECONDARY, "Use a phone", Icons.I.PHONE, LibraryUi.S_60S, this::usePhone));
         firstBtn = cancel;
-        upToFirst = new View[]{pair, invite, moveTo, free};
-        LinearLayout acts = kit.controls(12, pair, invite, moveTo, free);
+        upToFirst = new View[]{pair, phoneBtn, invite, moveTo, free};
+        LinearLayout acts = kit.controls(12, pair, phoneBtn, invite, moveTo, free);
         LinearLayout.LayoutParams al = LibraryUi.wrap();
         al.topMargin = kit.px(16) - kit.in;
         al.leftMargin = -kit.in;
         p.addView(acts, al);
 
-        TextView phone = ui.text("A phone becomes a controller during a game: open the game menu › Players & invites and scan the code.", 17, Look.MUTED, 400);
+        TextView phone = ui.text(phonesLine(), 17, Look.MUTED, 400);
         Look.lineHeight(phone, 1.4f);
         LinearLayout.LayoutParams pl = LibraryUi.wrap();
         pl.topMargin = kit.px(12) - kit.in;
         p.addView(phone, pl);
         return p;
+    }
+
+    /** Phones on the app's phone page now, or how a phone joins. */
+    private static String phonesLine() {
+        java.util.Map<Integer, String> on = Phones.players();
+        if (on.isEmpty()) return "A phone on the TV's Wi-Fi can be a controller: Use a phone shows its code. It can join now or during a game.";
+        StringBuilder b = new StringBuilder("Phones here: ");
+        boolean firstOne = true;
+        for (java.util.Map.Entry<Integer, String> e : on.entrySet()) {
+            if (!firstOne) b.append(", ");
+            b.append(e.getValue()).append(" (player ").append(e.getKey() + 1).append(")");
+            firstOne = false;
+        }
+        return b.append(". They play in the next game.").toString();
+    }
+
+    /** The app's phone page as a big code: a phone joins now and plays in the next game (or this one). */
+    void usePhone() {
+        String url = Phones.start(a);
+        if (url == null) { Toasts.show(a, "This TV isn't on a network phones can reach right now", Toasts.WARN); return; }
+        android.widget.ImageView q = new android.widget.ImageView(a);
+        q.setImageBitmap(Ui.qr(url, 700));
+        q.setBackground(Look.round(a, Look.WHITE, 18));
+        int p = Look.px(a, 18);
+        q.setPadding(p, p, p, p);
+        LinearLayout box = new LinearLayout(a);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.addView(q, new LinearLayout.LayoutParams(Look.px(a, 460), Look.px(a, 460)));
+        Ui.dialog(a, "Use a phone as a controller")
+                .setSubtitle("Scan with the phone's camera. It has to be on the same Wi-Fi as this TV. The phone gets a touch pad "
+                        + "and keeps its player number from game to game.")
+                .setView(box).setPositiveButton("Done", (d, w) -> a.renderBody("phone", false)).show();
     }
 
     /** No controller has a seat yet. */
@@ -565,7 +598,8 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         }));
         View test = a.key("test", ui.button(LibraryUi.SECONDARY, "Test a controller", null, LibraryUi.S_60S,
                 () -> a.startActivity(new Intent(a, ControllerTestActivity.class))));
-        LinearLayout acts = kit.controls(12, pair, test);
+        View phoneBtn = a.key("phone", ui.button(LibraryUi.SECONDARY, "Use a phone", Icons.I.PHONE, LibraryUi.S_60S, this::usePhone));
+        LinearLayout acts = kit.controls(12, pair, phoneBtn, test);
         LinearLayout.LayoutParams al = LibraryUi.wrap();
         al.topMargin = kit.px(16) - kit.in;
         al.leftMargin = -kit.in;
