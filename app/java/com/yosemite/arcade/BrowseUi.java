@@ -4,9 +4,12 @@ import android.app.Activity;
 import android.graphics.Color;
 import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
+import android.graphics.LinearGradient;
+import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.LayerDrawable;
+import android.graphics.drawable.ShapeDrawable;
+import android.graphics.drawable.shapes.RectShape;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
@@ -84,8 +87,49 @@ final class BrowseUi {
         return g;
     }
 
+    /**
+     * A CSS linear-gradient(angle, color pos, ...) as a drawable: angle 0 = towards the top, 90 = towards the right;
+     * the gradient line is as long as CSS makes it, so the stops land where the boards put them.
+     */
+    static Drawable linear(final float angleDeg, final int[] colors, final float[] stops) {
+        ShapeDrawable d = new ShapeDrawable(new RectShape());
+        d.setShaderFactory(new ShapeDrawable.ShaderFactory() {
+            @Override public Shader resize(int w, int h) {
+                double a = Math.toRadians(angleDeg);
+                float dx = (float) Math.sin(a), dy = (float) -Math.cos(a);
+                float half = (float) (Math.abs(w * Math.sin(a)) + Math.abs(h * Math.cos(a))) / 2f;
+                float cx = w / 2f, cy = h / 2f;
+                return new LinearGradient(cx - dx * half, cy - dy * half, cx + dx * half, cy + dy * half,
+                        colors, stops, Shader.TileMode.CLAMP);
+            }
+        });
+        return d;
+    }
+
+    /** The page colour at an alpha 0-1 (the boards' shades fade into the page). */
+    static int shade(float alpha) {
+        return (Math.round(alpha * 255) << 24) | (LibraryUi.BG & 0x00FFFFFF);
+    }
+
+    /** A console's name without its maker when the rest stands alone ("Nintendo GameCube" -> "GameCube"). */
+    static String plainConsoleName(String name) {
+        if (name == null) return "";
+        String[] makers = {"Nintendo ", "Sony ", "Sega ", "SEGA ", "Microsoft "};
+        for (String m : makers) {
+            if (!name.startsWith(m)) continue;
+            String rest = name.substring(m.length()).trim();
+            // "Nintendo 64", "Nintendo Entertainment System" need the maker
+            if (rest.isEmpty() || !Character.isLetter(rest.charAt(0)) || rest.startsWith("Entertainment")) return name;
+            return rest;
+        }
+        return name;
+    }
+
     /** A short console name for the tag on covers ("GC", "N64"). */
-    static String shortName(String slug) {
+    static String shortName(String slug) { return shortName(slug, null); }
+
+    /** displayName (RomM's) is used for consoles the table doesn't list. */
+    static String shortName(String slug, String displayName) {
         String[][] k = {{"ngc", "GC"}, {"wii", "Wii"}, {"wiiu", "Wii U"}, {"n64", "N64"}, {"snes", "SNES"}, {"nes", "NES"},
                 {"nds", "DS"}, {"3ds", "3DS"}, {"gba", "GBA"}, {"gbc", "GBC"}, {"gb", "GB"}, {"psx", "PS1"}, {"ps2", "PS2"},
                 {"psp", "PSP"}, {"genesis", "GEN"}, {"dc", "DC"}, {"saturn", "SAT"}, {"segacd", "SCD"}, {"sms", "SMS"},
@@ -94,8 +138,31 @@ final class BrowseUi {
                 {"tg16", "PCE"}, {"turbografx16--1", "PCE"}, {"ps3", "PS3"}, {"xbox", "XBOX"}, {"switch", "NSW"},
                 {"virtualboy", "VB"}, {"atari7800", "7800"}, {"atari5200", "5200"}, {"lynx", "LYNX"}, {"jaguar", "JAG"},
                 {"ngp", "NGP"}, {"ngpc", "NGPC"}, {"wonderswan", "WS"}, {"wonderswan-color", "WSC"}, {"colecovision", "CV"},
-                {"msx", "MSX"}, {"msx2", "MSX2"}, {"dos", "DOS"}, {"zxs", "ZX"}, {"3do", "3DO"}};
+                {"msx", "MSX"}, {"msx2", "MSX2"}, {"dos", "DOS"}, {"zxs", "ZX"}, {"3do", "3DO"},
+                {"nintendo-dsi", "DSi"}, {"n3ds", "N3DS"}, {"sg1000", "SG-1000"}, {"atari-st", "ST"}, {"atari-jaguar-cd", "JAG CD"},
+                {"jaguar-cd", "JAG CD"}, {"supervision", "SV"}, {"supergrafx", "SGX"}, {"epoch-super-cassette-vision", "SCV"},
+                {"fairchild-channel-f", "CH F"}, {"odyssey-2", "O2"}, {"odyssey", "ODY"}, {"intellivision", "INTV"},
+                {"neo-geo-cd", "NGCD"}, {"neo-geo", "NEO"}, {"neo-geo-pocket", "NGP"}, {"neo-geo-pocket-color", "NGPC"},
+                {"arcadia-2001", "A2001"}, {"amiga-cd32", "CD32"}, {"amiga-cdtv", "CDTV"}, {"turbografx-cd", "PCE CD"},
+                {"pocket-challenge-v2", "PCV2"}, {"benesse-pocket-challenge-v2", "PCV2"}, {"psvita", "VITA"}, {"ps4", "PS4"},
+                {"xbox360", "X360"}, {"famicom", "FC"}, {"sfam", "SFC"}, {"fds", "FDS"}, {"vic-20", "VIC"}, {"c-plus-4", "+4"},
+                {"cpc", "CPC"}, {"amstrad-cpc", "CPC"}, {"philips-cd-i", "CD-i"}, {"x68000", "X68K"}, {"atari8bit", "A8"},
+                {"atari-8-bit", "A8"}, {"g-and-w", "G&W"}, {"64dd", "64DD"}, {"satellaview", "BS"}, {"pc-fx", "PC-FX"},
+                {"sega-cd", "SCD"}, {"game-gear", "GG"}, {"leapster", "LEAP"}, {"vsmile", "VSM"}, {"zeebo", "ZEEBO"},
+                {"gp32", "GP32"}, {"casio-loopy", "LOOPY"}, {"ngage", "NGAGE"}, {"mame", "ARC"}, {"fbneo", "ARC"}};
         for (String[] e : k) if (e[0].equals(slug)) return e[1];
+        // not listed: RomM's name when it's short, else its initials ("Fairchild Channel F" -> "FCF")
+        String n = displayName == null ? "" : displayName.trim();
+        if (!n.isEmpty() && !n.equals(slug)) {
+            if (n.length() <= 6) return n.toUpperCase(Locale.ROOT);
+            StringBuilder b = new StringBuilder();
+            for (String w : n.split("[\\s/-]+")) {
+                if (w.isEmpty()) continue;
+                if (w.length() <= 3 || w.matches(".*[0-9].*")) b.append(w); else b.append(w.charAt(0));
+            }
+            String t = b.toString().toUpperCase(Locale.ROOT);
+            if (!t.isEmpty()) return t.length() > 6 ? t.substring(0, 6) : t;
+        }
         String s = slug == null ? "" : slug.replaceAll("[^A-Za-z0-9]", "").toUpperCase(Locale.ROOT);
         return s.length() > 5 ? s.substring(0, 5) : s;
     }
@@ -110,8 +177,8 @@ final class BrowseUi {
             String[] p = g.marks.split(" · ", 2);
             String f = null, l = null;
             if (p.length == 2) { f = p[0]; l = p[1]; }
-            else if (hasEmoji(p[0])) f = p[0];
-            else l = p[0];
+            else if (isLanguages(p[0])) l = p[0]; // Library.marks: regions first, then " · " and the languages
+            else f = p[0];
             if (f != null && !f.trim().isEmpty()) flag = f.trim().split(" ")[0];
             if (l != null && !l.trim().isEmpty()) {
                 String[] ls = l.trim().split(" ");
@@ -131,9 +198,27 @@ final class BrowseUi {
         return sb.toString();
     }
 
-    private static boolean hasEmoji(String s) {
-        for (int i = 0; i < s.length(); i++) if (Character.isSurrogate(s.charAt(i))) return true;
-        return false;
+    /**
+     * A marks part without " · " is languages when every word is a code of up to 2 letters ("En Fr +2"); regions
+     * are flags or names cut to 3 letters ("Sca").
+     */
+    private static boolean isLanguages(String s) {
+        boolean any = false;
+        for (String w : s.trim().split(" ")) {
+            if (w.isEmpty() || w.startsWith("+")) continue;
+            for (int i = 0; i < w.length(); i++) if (Character.isSurrogate(w.charAt(i))) return false;
+            if (w.length() > 2) return false;
+            any = true;
+        }
+        return any;
+    }
+
+    /** "Today", "Last night", "Yesterday", "Nov 28": when you last played (tag on Continue playing covers). */
+    static String playedTag(long t) {
+        if (t <= 0) return null;
+        String w = StreamScreens.when(t);
+        int comma = w.lastIndexOf(", ");
+        return comma > 0 ? w.substring(0, comma) : w;
     }
 
     // ---- info tags on covers (from RomM's answer) ---------------------------------------------------
@@ -308,7 +393,7 @@ final class BrowseUi {
                 marks.addView(v, vl);
             }
             if (showConsole && UiPrefs.coverConsole(a) && !g.platform.isEmpty()) {
-                TextView c = ui.text(shortName(g.platform), 14, LibraryUi.TEXT, 700);
+                TextView c = ui.text(shortName(g.platform, g.platformName), 14, LibraryUi.TEXT, 700);
                 c.setLetterSpacing(.06f);
                 c.setSingleLine(true);
                 c.setGravity(Gravity.CENTER);
@@ -444,6 +529,17 @@ final class BrowseUi {
         items.addView(v, lp);
     }
 
+    /** An empty space of a set width inside a text (the 10 px between a genre and its count). */
+    static final class Gap extends android.text.style.ReplacementSpan {
+        final int w;
+
+        Gap(int w) { this.w = w; }
+
+        @Override public int getSize(android.graphics.Paint p, CharSequence t, int s, int e, android.graphics.Paint.FontMetricsInt fm) { return w; }
+
+        @Override public void draw(android.graphics.Canvas c, CharSequence t, int s, int e, float x, int top, int y, int bottom, android.graphics.Paint p) { }
+    }
+
     // ---- title line with a count ----------------------------------------------------------------------
 
     /** "Multiplayer · 6,124 games" (count DIM 400) and an optional LAVENDER note ("· showing your favorites"). */
@@ -472,8 +568,10 @@ final class BrowseUi {
             @Override public void onScrollStateChanged(AbsListView v, int state) { if (more != null) more.onScrollStateChanged(v, state); }
 
             @Override public void onScroll(AbsListView v, int first, int visible, int total) {
-                int off = headerH;
-                if (first == 0 && v.getChildCount() > 0) off = Math.max(0, Math.min(headerH, v.getPaddingTop() - v.getChildAt(0).getTop()));
+                // an empty or still loading grid leaves the header where it is
+                int off = 0;
+                if (first > 0) off = headerH;
+                else if (v.getChildCount() > 0) off = Math.max(0, Math.min(headerH, v.getPaddingTop() - v.getChildAt(0).getTop()));
                 header.setTranslationY(-off);
                 if (slider != null) slider.setTranslationY(-Math.min(off, headerH / 2));
                 if (more != null) more.onScroll(v, first, visible, total);
@@ -563,6 +661,10 @@ final class BrowseUi {
                     break;
                 }
                 return true; // the letters move; focus stays here
+            }
+            if (code == KeyEvent.KEYCODE_DPAD_LEFT) { // back into the list, on what the letter jumped to (as OK)
+                if (done != null) done.run();
+                return true;
             }
             return super.onKeyDown(code, e);
         }
