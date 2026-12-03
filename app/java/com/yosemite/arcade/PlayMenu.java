@@ -280,6 +280,18 @@ final class PlayMenu extends FrameLayout {
     /** Over the game: full screen, Resume focused. */
     void show(FrameLayout root) {
         root.addView(this, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        // Down from the last row goes to the safe button (Save and quit), never to the red Quit without saving
+        // that Android's own search picked when it sat closer below
+        View safe = bottom.getChildCount() > 0 ? bottom.getChildAt(0) : null;
+        View last = null;
+        for (int i = list.getChildCount() - 1; i >= 0 && last == null; i--) {
+            View v = list.getChildAt(i);
+            if (v.isFocusable() && v.getVisibility() == VISIBLE) last = v;
+        }
+        if (safe != null && last != null && safe.isFocusable()) {
+            if (safe.getId() == NO_ID) safe.setId(generateViewId());
+            last.setNextFocusDownId(safe.getId());
+        }
         if (firstRow != null) firstRow.requestFocus();
     }
 
