@@ -755,6 +755,28 @@ final class StreamScreens {
             return col;
         }
 
+        /** Lines of text (who is in the party, its last chat lines) above a sub-view's buttons. */
+        LinearLayout withLines(String[] lines, View below) {
+            LinearLayout col = new LinearLayout(a);
+            col.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout box = new LinearLayout(a);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setPadding(px(28), px(20), px(28), px(20));
+            box.setBackground(round(0xFF1F1033, 26 * k));
+            for (int i = 0; i < lines.length; i++) {
+                TextView l = text(a, k, lines[i], i == 0 ? 22 : 19, i == 0 ? TEXT : SOFT, i == 0);
+                l.setSingleLine(true);
+                l.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                if (i > 0) l.setPadding(0, px(8), 0, 0);
+                box.addView(l);
+            }
+            col.addView(box);
+            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+            bl.topMargin = px(18);
+            col.addView(below, bl);
+            return col;
+        }
+
         /** Invite QR codes side by side (player / viewer) with a line under each. */
         LinearLayout qrRow(Bitmap[] codes, String[] titles, String[] lines) {
             LinearLayout row = new LinearLayout(a);

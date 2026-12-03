@@ -49,7 +49,7 @@ final class Party {
 
     private static void touch() { Runnable r = changed; if (r != null) r.run(); }
 
-    private static void hook(Context c) {
+    static void hook(Context c) {
         app = c.getApplicationContext();
         Hangout.listen(LISTENER);
         Hangout.watch(PEOPLE);
@@ -79,6 +79,7 @@ final class Party {
         reset();
         if (!was) return;
         missedGame = false;
+        PartyCall.end();
         Hangout.release(Party.class);
         Context c = app;
         if (c != null) PartyService.update(c);
@@ -106,7 +107,10 @@ final class Party {
         touch();
     }
 
+    private static boolean synced; // a member: the host's first party-state arrived
+
     private static void reset() {
+        synced = false;
         id = null;
         host = "";
         hosting = false;
@@ -116,6 +120,7 @@ final class Party {
         game = null;
         chat.clear();
         missing.clear();
+        conns.clear();
     }
 
     static void invite(List<String> names) {
@@ -175,9 +180,16 @@ final class Party {
         touch();
     }
 
+    /** This TV is out of the party's game (its game screen went away, which is after the next screen showed): the
+     *  party call takes over again. */
+    static void leftGame() {
+        inGame = false;
+        PartyCall.refresh();
+    }
+
     /** Host: our game ended: everyone back to the party. */
     static void ended() {
-        inGame = false;
+        leftGame();
         if (!hosting || id == null || game == null) return;
         game = null;
         ready.clear();
@@ -208,6 +220,7 @@ final class Party {
         String base = s == null ? null : Library.known(s);
         if (base == null) return;
         inGame = true;
+        PartyCall.refresh(); // the game's room carries voices and cameras now
         if (missedGame) { missedGame = false; PartyService.say(a, ""); }
         PlayingWatch.join(a, p, base, true);
     }
@@ -221,19 +234,26 @@ final class Party {
             if ("party-join".equals(type)) { // that party of ours is over
                 try { Hangout.send("party-end", new JSONObject().put("pid", pid), from); } catch (Exception ignored) { }
             }
+            if ("party-state".equals(type) && listsMe(m)) { // a party we aren't in (any more: Arcade TV restarted) still lists us
+                try { Hangout.send("party-leave", new JSONObject().put("pid", pid), from); } catch (Exception ignored) { }
+            }
             return true;
         }
         switch (type) {
             case "party-join":
                 if (!hosting) return true;
-                if (!has(from)) members.add(from);
-                addChat("", from + " joined the party");
+                if (!has(from)) { members.add(from); shout("", from + " joined the party"); } // (else: back after a drop)
+                if (!m.optString("fromKey").isEmpty()) { // the connection they joined from (see people())
+                    java.util.Set<String> seen = new java.util.HashSet<>();
+                    seen.add(m.optString("fromKey"));
+                    conns.put(from.toLowerCase(java.util.Locale.ROOT), seen);
+                }
                 state();
                 break;
             case "party-leave":
-                if (!hosting) return true;
+                if (!hosting || !has(from)) return true;
                 remove(from);
-                addChat("", from + " left the party");
+                shout("", from + " left the party");
                 state();
                 break;
             case "party-ready":
@@ -242,8 +262,16 @@ final class Party {
                 state();
                 break;
             case "party-chat":
-                addChat(from, m.optString("text"));
+                shout(from, m.optString("text"));
                 break;
+            case "party-call": { // someone's voice / camera call switched on or off
+                boolean on = m.optBoolean("on");
+                PartyCall.heard(m.optString("fromKey"), from, on);
+                if (on && m.optBoolean("ask") && PartyCall.active()) { // they just came: we're on too
+                    try { to(from, "party-call", new JSONObject().put("on", true).put("ask", false)); } catch (Exception ignored) { }
+                }
+                return true; // (nothing to redraw)
+            }
             case "party-end":
                 if (hosting || !from.equalsIgnoreCase(host)) return true;
                 over();
@@ -261,6 +289,12 @@ final class Party {
         return true;
     }
 
+    private static boolean listsMe(JSONObject m) {
+        JSONArray ms = m.optJSONArray("members");
+        for (int i = 0; ms != null && i < ms.length(); i++) if (ms.optString(i).equalsIgnoreCase(Hangout.me())) return true;
+        return false;
+    }
+
     /** A member: the host's party as it is now. */
     private static void read(JSONObject m) {
         JSONArray ms = m.optJSONArray("members");
@@ -272,6 +306,16 @@ final class Party {
             stillIn |= n.equalsIgnoreCase(Hangout.me());
         }
         if (!stillIn) { over(); toast("You're no longer in the party"); return; }
+        if (synced) { // who came and went since the last state (the first one only fills the list)
+            String me = Hangout.me();
+            for (String n : now) if (!has(n) && !n.equalsIgnoreCase(me)) shout("", n + " joined the party");
+            for (String n : members) {
+                boolean still = false;
+                for (String x : now) still |= x.equalsIgnoreCase(n);
+                if (!still) shout("", n + " left the party");
+            }
+        }
+        synced = true;
         members.clear();
         members.addAll(now);
         ready.clear();
@@ -281,7 +325,7 @@ final class Party {
         JSONObject was = game;
         game = m.optJSONObject("game");
         if (game == null && was != null && inGame) { // the host's game ended: our game screen goes too
-            inGame = false;
+            leftGame();
             Runnable r = gameOver;
             if (r != null) r.run();
         }
@@ -312,6 +356,7 @@ final class Party {
     }
 
     private static final java.util.Map<String, Long> missing = new java.util.HashMap<>();
+    private static final java.util.Map<String, java.util.Set<String>> conns = new java.util.HashMap<>(); // host: member -> hangout connections seen
     private static final android.os.Handler MAIN = new android.os.Handler(android.os.Looper.getMainLooper());
     private static final long GRACE_MS = 30_000;
 
@@ -341,7 +386,11 @@ final class Party {
         boolean gone = false, back = false;
         for (String n : new ArrayList<>(members)) {
             String k = n.toLowerCase(java.util.Locale.ROOT);
-            if (n.equalsIgnoreCase(host) || Hangout.online(n)) { back |= missing.remove(k) != null; continue; }
+            if (n.equalsIgnoreCase(host)) continue;
+            java.util.Set<String> seen = conns.get(k); // a new connection = their Arcade TV restarted: the party tells it again
+            if (seen == null) conns.put(k, seen = new java.util.HashSet<>());
+            for (String c : Hangout.keysOf(n)) back |= seen.add(c) && seen.size() > 1;
+            if (Hangout.online(n)) { back |= missing.remove(k) != null; continue; }
             Long since = missing.get(k);
             if (since == null) {
                 missing.put(k, now);
@@ -349,7 +398,7 @@ final class Party {
             } else if (now - since >= GRACE_MS) {
                 missing.remove(k);
                 remove(n);
-                addChat("", n + " left (Arcade TV closed)");
+                shout("", n + " left (Arcade TV closed)");
                 gone = true;
             }
         }
@@ -357,7 +406,13 @@ final class Party {
         if (gone || back) state(); // (someone back from a drop may have missed changes)
     }
 
-    private static boolean has(String n) {
+    /** Our party call on or off (PartyCall), to the others in the party; on = also "who else is on?". */
+    static void callState(boolean on) {
+        if (id == null) return;
+        try { to(others(), "party-call", new JSONObject().put("on", on).put("ask", on)); } catch (Exception ignored) { }
+    }
+
+    static boolean has(String n) {
         for (String m : members) if (m.equalsIgnoreCase(n)) return true;
         return false;
     }
@@ -376,6 +431,20 @@ final class Party {
     private static void addChat(String from, String text) {
         chat.add(new String[]{from, text});
         while (chat.size() > 30) chat.remove(0);
+    }
+
+    /** Shows party lines wherever this TV is (a game screen sets one; main thread). */
+    interface Lines { void line(String from, String text); }
+    static Lines gameLines;
+
+    /** A line for the chat that people should see wherever they are: the party screen shows its log, a game shows a
+     *  notice, any other of our screens a corner card. from "": a line about the party ("Sam joined the party"). */
+    private static void shout(String from, String text) {
+        addChat(from, text);
+        if (changed != null) return; // the party screen is up: its log shows it
+        Lines g = gameLines;
+        if (g != null) g.line(from, text);
+        else PlayingWatch.partyLine(from, text);
     }
 
     private static void to(String who, String type, JSONObject body) {

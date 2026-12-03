@@ -202,6 +202,11 @@ final class Store {
     /** Friends' voices (1) and cameras (2) from the stream room, played on the TV (bits; default both). */
     int roomMedia() { return p.getInt("roomMedia", 3); }
     void setRoomMedia(int m) { p.edit().putInt("roomMedia", m).apply(); }
+    /** This device's own microphone / camera into games and parties (phones; a TV with a USB mic or webcam). */
+    boolean sendMic() { return p.getBoolean("sendMic", false); }
+    void setSendMic(boolean on) { p.edit().putBoolean("sendMic", on).apply(); }
+    boolean sendCam() { return p.getBoolean("sendCam", false); }
+    void setSendCam(boolean on) { p.edit().putBoolean("sendCam", on).apply(); }
     boolean frameRateAuto() { return p.getBoolean("frameRateAuto", true); }
     void setFrameRateAuto(boolean on) { p.edit().putBoolean("frameRateAuto", on).apply(); }
 

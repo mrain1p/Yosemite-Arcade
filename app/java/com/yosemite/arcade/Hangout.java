@@ -272,6 +272,7 @@ final class Hangout {
             String ev = a.optString(0);
             if ("users-updated".equals(ev)) players(a.optJSONObject(1));
             else if ("data-message".equals(ev)) incoming(a.opt(1));
+            else if ("webrtc-signal".equals(ev)) signalIn(a.optJSONObject(1));
         } catch (Exception ignored) { }
     }
 
@@ -360,14 +361,76 @@ final class Hangout {
 
     private static void players(JSONObject p) {
         inRoom.clear();
+        Map<String, String> sids = new HashMap<>();
         for (Iterator<String> it = p == null ? new ArrayList<String>().iterator() : p.keys(); it.hasNext(); ) {
             String k = it.next();
-            if (k.equals(key)) continue;
             JSONObject o = p.optJSONObject(k);
+            String sid = o == null ? "" : RommApi.str(o, "socketId");
+            if (!sid.isEmpty()) sids.put(k, sid);
+            if (k.equals(key)) continue;
             String n = o == null ? "" : RommApi.str(o, "player_name");
             if (!n.isEmpty()) inRoom.put(k, n);
         }
+        boolean newKeys = !sids.keySet().equals(sidByKey.keySet());
+        sidByKey = sids;
+        Map<String, Set<String>> byName = new HashMap<>();
+        for (Map.Entry<String, String> e : inRoom.entrySet()) {
+            String n = e.getValue().toLowerCase(java.util.Locale.ROOT);
+            Set<String> ks = byName.get(n);
+            if (ks == null) byName.put(n, ks = new LinkedHashSet<>());
+            ks.add(e.getKey());
+        }
+        keysByName = byName;
         present();
+        if (newKeys) MAIN.post(() -> { for (Runnable r : watchers) r.run(); }); // (also when only a connection changed)
+    }
+
+    private static volatile Map<String, Set<String>> keysByName = new HashMap<>();
+
+    /** That person's connections in the hangout now (RomM may still list an old one for a while); a new one means
+     *  their Arcade TV restarted. */
+    static Set<String> keysOf(String name) {
+        Set<String> k = name == null ? null : keysByName.get(name.toLowerCase(java.util.Locale.ROOT));
+        return k == null ? new LinkedHashSet<String>() : k;
+    }
+
+    // ---- calls between two TVs / phones (party voice and cameras) --------------------------------
+    // RomM relays "webrtc-signal" from one player of a room to another named by socket id (its netplay uses it for
+    // WebRTC); PartyCall uses it to set up direct calls. Only offer / answer / candidate pass: our message rides in
+    // "offer".
+
+    /** A call signal for us (main thread): from that connection (player key, name). */
+    interface Signals { void signal(String fromKey, String fromName, JSONObject data); }
+    static volatile Signals signals;
+    private static volatile Map<String, String> sidByKey = new HashMap<>();
+
+    /** That connection is in the hangout now. */
+    static boolean present(String key) { return sidByKey.containsKey(key); }
+
+    /** Our own player key in the hangout ("" when not in it). Messages carry it as fromKey. */
+    static String myKey() { return room == null ? "" : key; }
+
+    static boolean signal(final String toKey, final JSONObject data) {
+        final String sid = sidByKey.get(toKey);
+        if (sid == null || room == null) return false;
+        thread().post(() -> {
+            SelkiesSocket s = sock;
+            if (s == null || room == null) return;
+            try { s.sendText("42" + new JSONArray().put("webrtc-signal").put(new JSONObject().put("target", sid).put("offer", data))); } catch (Exception ignored) { }
+        });
+        return true;
+    }
+
+    private static void signalIn(JSONObject d) {
+        if (d == null) return;
+        String sender = d.optString("sender");
+        JSONObject data = d.optJSONObject("offer");
+        if (data == null || sender.isEmpty()) return;
+        String from = null;
+        for (Map.Entry<String, String> e : sidByKey.entrySet()) if (sender.equals(e.getValue())) from = e.getKey();
+        if (from == null) return;
+        final String k = from, n = inRoom.containsKey(from) ? inRoom.get(from) : "";
+        MAIN.post(() -> { Signals s = signals; if (s != null) s.signal(k, n, data); });
     }
 
     private static void present() {
