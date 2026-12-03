@@ -101,6 +101,7 @@ public class JoinActivity extends TvActivity {
         android.graphics.drawable.LayerDrawable face = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
                 ui.round(Look.ACCENT, 24), ui.round(Look.CARD, 24)});
         face.setLayerInset(1, 0, 0, 0, ui.px(3));
+        link.setBackgroundTintList(null); // (Ui.input tints its underline purple: that would paint the whole card)
         link.setBackground(Look.control(this, face, 24));
         link.setPadding(in + ui.px(26), 0, in + ui.px(26), 0);
         link.setGravity(Gravity.CENTER_VERTICAL);

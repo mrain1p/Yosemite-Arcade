@@ -85,6 +85,12 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         // the page scrolls only as far as the focused item needs (Look.scrollIntoView), never by Android's own jump
         sc = new ScrollView(this) {
             @Override protected int computeScrollDeltaToGetChildRectOnScreen(android.graphics.Rect r) { return 0; }
+            @Override protected void dispatchDraw(android.graphics.Canvas c) { // never over the top bar (content doesn't clip)
+                c.save();
+                c.clipRect(getScrollX(), getScrollY(), getScrollX() + getWidth(), getScrollY() + getHeight());
+                super.dispatchDraw(c);
+                c.restore();
+            }
         };
         sc.setVerticalScrollBarEnabled(false);
         sc.setClipToPadding(false);
@@ -169,7 +175,17 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             if (p instanceof HorizontalScrollView) Look.scrollIntoView((View) p, v);
             if (p == sc) inPage = true;
         }
-        if (inPage) Look.scrollIntoView(sc, v);
+        if (!inPage) return;
+        // a row of covers comes into view whole, names under the covers too; its tabs above bring it along
+        View sec = v;
+        while (sec != null && sec.getParent() != col) sec = sec.getParent() instanceof View ? (View) sec.getParent() : null;
+        int at = sec == null ? -1 : col.indexOfChild(sec);
+        if (at >= 0 && !(sec instanceof HorizontalScrollView) && at + 1 < col.getChildCount() && col.getChildAt(at + 1) instanceof HorizontalScrollView
+                && sec.getHeight() + col.getChildAt(at + 1).getHeight() <= ui.px(830)) {
+            Look.scrollIntoView(sc, col.getChildAt(at + 1));
+            return;
+        }
+        Look.scrollIntoView(sc, sec instanceof HorizontalScrollView && sec.getHeight() <= ui.px(830) ? sec : v);
     }
 
     /** PlayingWatch: someone started, stopped, or opened their game. */
@@ -417,7 +433,8 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         v.setPadding(ui.px(22), ui.px(22), ui.px(22), ui.px(22));
         ImageView ic = new ImageView(this);
         ic.setImageDrawable(Icons.draw(icon, Look.WHITE, ui.px(30)));
-        ic.setScaleType(ImageView.ScaleType.CENTER);
+        int ip = (ui.px(60) - ui.px(30)) / 2; // icons have no size of their own: the padding sets it
+        ic.setPadding(ip, ip, ip, ip);
         ic.setBackground(ui.round(0x29FFFFFF, 18));
         v.addView(ic, new LinearLayout.LayoutParams(ui.px(60), ui.px(60)));
         TextView n = ui.text(name, 26, Look.WHITE, 700);
@@ -428,7 +445,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         nl.topMargin = ui.px(16);
         v.addView(n, nl);
         TextView a = ui.text(about, 17, 0xCCFFFFFF, 400);
-        a.setMaxLines(2);
+        a.setMaxLines(3); // Start a party's line takes three, as drawn
         a.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams al = LibraryUi.wrap();
         al.topMargin = ui.px(6);
@@ -547,26 +564,19 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
                 "Controllers and phones on this TV", live, () -> startActivity(new Intent(this, PlayersActivity.class)));
     }
 
-    /** Players 1-4 on this TV: the controller remembered in each seat when it's connected now, then any others. */
+    /** Players 1-4 on this TV as the Players screen has them: the controller kept in each seat (connected or not).
+     *  A controller with no seat yet isn't counted: it takes the next free seat when it's used. */
     private String[] seats() {
         String[] out = new String[PadBridge.SLOTS];
-        java.util.Map<String, String> connected = new java.util.LinkedHashMap<>(); // descriptor -> name
-        for (int id : android.view.InputDevice.getDeviceIds()) {
-            android.view.InputDevice dev = android.view.InputDevice.getDevice(id);
-            if (PadBridge.isController(dev)) connected.put(dev.getDescriptor(), dev.getName());
-        }
         JSONObject all = store.players();
         Iterator<String> it = all.keys();
         while (it.hasNext()) {
             String d = it.next();
             JSONObject o = all.optJSONObject(d);
             int slot = o == null ? -1 : o.optInt("slot", -1);
-            if (slot < 0 || slot >= out.length || !connected.containsKey(d)) continue;
-            out[slot] = o.optString("name", connected.get(d));
-            connected.remove(d);
-        }
-        for (String name : connected.values()) {
-            for (int i = 0; i < out.length; i++) if (out[i] == null) { out[i] = name; break; }
+            if (slot < 0 || slot >= out.length || out[slot] != null) continue;
+            String name = o.optString("name", "");
+            out[slot] = name.isEmpty() ? "Controller" : name;
         }
         return out;
     }
@@ -1043,6 +1053,9 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         gl.leftMargin = ui.px(22) - in;
         head.addView(seg, gl);
         for (int i = 0; i < seg.getChildCount(); i++) ids.put(seg.getChildAt(i), "tab" + i);
+        View lastTab = seg.getChildAt(seg.getChildCount() - 1); // Right past the tabs: stays (it used to drop onto a cover below)
+        if (lastTab.getId() == View.NO_ID) lastTab.setId(View.generateViewId());
+        lastTab.setNextFocusRightId(lastTab.getId());
         TextView hint = TogetherUi.one(ui, "OK starts it open to others", 19, Look.DIM, 400);
         LinearLayout.LayoutParams hl = LibraryUi.wrap();
         hl.leftMargin = ui.px(18);

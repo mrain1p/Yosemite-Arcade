@@ -280,7 +280,8 @@ public class PartyActivity extends TvActivity {
         TextView big = ui.avatar(name, color, 96, 40, 0);
         stage.addView(big, new FrameLayout.LayoutParams(ui.px(96), ui.px(96), Gravity.CENTER));
         ImageView mic = new ImageView(this);
-        mic.setScaleType(ImageView.ScaleType.CENTER);
+        int mp = (ui.px(36) - ui.px(18)) / 2; // icons have no size of their own: the padding sets it
+        mic.setPadding(mp, mp, mp, mp);
         FrameLayout.LayoutParams ml = new FrameLayout.LayoutParams(ui.px(36), ui.px(36), Gravity.TOP | Gravity.END);
         ml.topMargin = ui.px(12);
         ml.rightMargin = ui.px(12);
@@ -443,7 +444,8 @@ public class PartyActivity extends TvActivity {
         col.setPadding(ui.px(24), 0, ui.px(24), 0);
         ImageView plus = new ImageView(this);
         plus.setImageDrawable(Icons.draw(Icons.I.PLUS, Look.LAVENDER, ui.px(34)));
-        plus.setScaleType(ImageView.ScaleType.CENTER);
+        int pp = (ui.px(72) - ui.px(34)) / 2;
+        plus.setPadding(pp, pp, pp, pp);
         plus.setBackground(Look.oval(Look.CARD));
         col.addView(plus, new LinearLayout.LayoutParams(ui.px(72), ui.px(72)));
         TextView t = ui.text("Seat " + n + " is free", 22, Look.LAVENDER, 700);
@@ -616,7 +618,7 @@ public class PartyActivity extends TvActivity {
         else {
             ImageView pad = new ImageView(this);
             pad.setImageDrawable(Icons.draw(Icons.I.PAD, Look.DIM, ui.px(56)));
-            pad.setScaleType(ImageView.ScaleType.CENTER);
+            pad.setPadding(ui.px(62), ui.px(98), ui.px(62), ui.px(98)); // a 56 icon in the 180 x 252 art
             art.addView(pad, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
         TogetherUi.put(ui, page, art, RIGHT_X + 24, TOP_Y + 24, 180, 252, false);
