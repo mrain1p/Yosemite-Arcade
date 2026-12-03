@@ -49,7 +49,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             // a game someone on this server opened to others (the library's "Playing now" row): join it, no picker
             EXTRA_OPEN = "openToOthers", // this launch can be joined, whatever the setting says
             EXTRA_NEWEST = "newest", // continue from the newest save state without asking (after "Open to others")
-            EXTRA_JOIN_PLATFORM = "joinPlatform", EXTRA_JOIN_CONTAINER = "joinContainer", EXTRA_JOIN_HOST = "joinHost";
+            EXTRA_JOIN_PLATFORM = "joinPlatform", EXTRA_JOIN_CONTAINER = "joinContainer", EXTRA_JOIN_HOST = "joinHost",
+            EXTRA_PARTY = "party", // the party's game (Party): the others follow the host in and out
+            EXTRA_LET_IN = "letIn"; // names who asked to join: invited (and let in) once the reopened game runs
 
     final Handler main = new Handler(Looper.getMainLooper());
     private HandlerThread workThread;
@@ -134,6 +136,19 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         session = new StreamSession(apiOrigin, romId);
         startedAt = System.currentTimeMillis();
         inviteLink = getIntent().getStringExtra(EXTRA_INVITE);
+        if (inviteLink == null) Hangout.hold(this, this, apiOrigin); // "can I join?" and messages reach us in the game
+        partyGame = getIntent().getBooleanExtra(EXTRA_PARTY, false) && Party.in();
+        if (partyGame && getIntent().getStringExtra(EXTRA_JOIN_PLATFORM) != null) { // a guest in the party's game
+            Party.inGame = true;
+            Party.gameOver = () -> {
+                if (isFinishing()) return;
+                android.widget.Toast.makeText(getApplicationContext(), "The game ended. Back to the party.", android.widget.Toast.LENGTH_LONG).show();
+                closeMenu();
+                endSession(false, "Party game ended");
+                finish();
+                if (Party.in()) startActivity(Party.screen(this)); // wherever we came from: everyone meets in the party again
+            };
+        }
         if (inviteLink != null) {
             inviteMode = true;
             launch.setSteps("Opening the invite", "Taking a seat in your friend's game", "Connecting picture and sound", "Starting");
@@ -152,10 +167,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         updateWifiLock(true);
         main.removeCallbacks(statsTick);
         main.postDelayed(statsTick, 1000);
+        Hangout.listen(hang);
     }
 
     @Override
     protected void onPause() {
+        Hangout.unlisten(hang);
         pads.releaseAll();
         StreamInput in = input;
         if (in != null) in.releaseRemote();
@@ -175,6 +192,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         main.removeCallbacksAndMessages(null);
         if (!ending) endSession(true, "Closed");
         teardown();
+        for (String n : asking) answer(n, false, "has ended their game");
+        asking.clear();
+        if (partyGame) {
+            if (Party.hosting && !joined) Party.ended(); // everyone in the party goes back to it
+            else { Party.inGame = false; Party.gameOver = null; }
+        }
+        Hangout.unlisten(hang);
+        Hangout.release(this);
         ((InputManager) getSystemService(Context.INPUT_SERVICE)).unregisterInputDeviceListener(deviceListener);
         workThread.quitSafely();
         super.onDestroy();
@@ -374,11 +399,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         final String warning = cont != null && inGame != null && inGame.time > cont.time + 120_000 // quitting writes both at once
                 ? "Your in-game save from " + lower(inGame.when) + " is newer than this state. Continuing from the state may roll that progress back."
                 : null;
+        // started open for this one game (a party, "Open to others"): the pill says so, and the setting isn't touched
+        final boolean forcedOpen = getIntent().getBooleanExtra(EXTRA_OPEN, false);
         main.post(() -> {
             if (isFinishing() || ending) return;
             picker = new StreamScreens.ResumePicker(this, gameName, coverArt, cont, inGame, fresh, others, total, warning,
-                    joinChoice, store.playWithOthers(), c -> {
-                store.setPlayWithOthers(picker.multiplayer);
+                    joinChoice, store.playWithOthers() || forcedOpen, c -> {
+                if (!forcedOpen) store.setPlayWithOthers(picker.multiplayer);
                 root.removeView(picker);
                 picker = null;
                 if (c.joinPlatform != null) {
@@ -526,11 +553,17 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private void joinGame(StreamScreens.Choice c) {
         step(0, null);
         RommApi.Reply r = session.join(c.joinPlatform, c.joinContainer);
+        // the party's game (or a host who just let us in) may still be getting ready to take players: a few tries
+        for (int i = 0; i < 4 && !r.ok() && r.code != 0 && (partyGame || i < 1) && !ending; i++) {
+            try { Thread.sleep(3000); } catch (InterruptedException e) { break; }
+            r = session.join(c.joinPlatform, c.joinContainer);
+        }
+        final RommApi.Reply rr = r;
         String host = r.ok() ? str(r.json(), "host") : "";
         String t = StreamSession.token(host);
         if (t == null) {
-            main.post(() -> fail("Couldn't join", r.code == 0 ? "Arcade TV couldn't reach your server."
-                    : "That game is no longer open to other players (" + r.code + ").", false));
+            main.post(() -> fail("Couldn't join", rr.code == 0 ? "Arcade TV couldn't reach your server."
+                    : "That game is no longer open to other players (" + rr.code + ").", false));
             return;
         }
         joined = true;
@@ -581,6 +614,96 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     }
 
     private volatile boolean openToOthers; // this game was started with joining on
+
+    // ---- other Arcade TVs on the server (the hangout): "can I join?", messages, the party ------------
+
+    boolean partyGame;                                  // the party's game (Party): started for it, or joined from it
+    private final java.util.List<String> asking = new java.util.ArrayList<>(); // asked to join, not answered yet
+
+    private final Hangout.Listener hang = (type, from, m) -> {
+        String who = from.isEmpty() ? "Someone" : from;
+        switch (type) {
+            case "ask":
+                if (joined || inviteMode || !playing || ending) return false; // not ours to open: they hear "not now"
+                if (!asking.contains(from)) asking.add(from);
+                DebugLog.add(this, DebugLog.EVENT, who + " asks to join");
+                Overlays.notice(this, root, who + " asks to join  ·  open the game menu to let them in");
+                return true;
+            case "msg":
+                lastFrom = from;
+                Overlays.notice(this, root, who + ":  " + m.optString("text"));
+                return true;
+            case "answer":
+                Overlays.notice(this, root, who + (m.optBoolean("ok") ? " said yes" : " " + m.optString("text", "can't let you in right now")));
+                return true;
+            case "invite":
+                Overlays.notice(this, root, who + " invites you to " + m.optString("rom_name", "a game") + "  ·  it's waiting for you after this game");
+                return false; // the card comes up again on the next of our screens
+            case "party-invite":
+                Overlays.notice(this, root, who + " invites you to a party  ·  it's waiting for you after this game");
+                return false;
+            case "game-over": // the host of the game we joined ended it: leave now instead of trying to reconnect
+                if (!joined || inviteMode || ending || m.optInt("rom_id") != romId
+                        || !from.equalsIgnoreCase(getIntent().getStringExtra(EXTRA_JOIN_HOST))) return false;
+                android.widget.Toast.makeText(getApplicationContext(), who + " ended the game", android.widget.Toast.LENGTH_LONG).show();
+                closeMenu();
+                endSession(false, "The host ended the game");
+                finish();
+                if (partyGame && Party.in()) startActivity(Party.screen(this));
+                return true;
+            default:
+                return false;
+        }
+    };
+    private String lastFrom; // who wrote last (the menu offers a reply)
+
+    private void answer(String to, boolean ok, String text) {
+        try {
+            JSONObject b = new JSONObject().put("rom_id", romId).put("ok", ok);
+            if (text != null) b.put("text", text);
+            Hangout.send("answer", b, to);
+        } catch (Exception ignored) { }
+    }
+
+    /** An invite to this game; auto: they asked, so their TV joins without asking them again. */
+    private void inviteTo(java.util.List<String> names, boolean auto) {
+        if (names.isEmpty()) return;
+        try {
+            JSONObject b = new JSONObject().put("rom_id", romId).put("rom_name", gameName).put("platform", session.platform)
+                    .put("container", session.container).put("host", Hangout.me()).put("auto", auto);
+            Hangout.send("invite", b, names);
+        } catch (Exception ignored) { }
+    }
+
+    /** Someone asked to join: open the game to others if it isn't yet (a quick save and restart), then let them in. */
+    private void letIn(String name) {
+        asking.remove(name);
+        DebugLog.add(this, DebugLog.EVENT, "Letting " + name + " in");
+        answer(name, true, null);
+        if (openToOthers) {
+            closeMenu();
+            inviteTo(java.util.Collections.singletonList(name), true);
+            Overlays.notice(this, root, "Letting " + name + " in…");
+            return;
+        }
+        java.util.ArrayList<String> in = new java.util.ArrayList<>(asking);
+        in.add(0, name);
+        asking.clear();
+        getIntent().putStringArrayListExtra(EXTRA_LET_IN, in);
+        reopenForOthers();
+    }
+
+    /** The game is up (the loading screen just went away). */
+    private void gameRuns() {
+        if (joined || inviteMode) return;
+        if (partyGame && Party.hosting) Party.started(romId, gameName, session.platform, session.container);
+        java.util.ArrayList<String> waitingIn = getIntent().getStringArrayListExtra(EXTRA_LET_IN);
+        if (waitingIn != null && openToOthers) {
+            getIntent().removeExtra(EXTRA_LET_IN); // once
+            inviteTo(waitingIn, true);
+            Overlays.notice(this, root, "Letting " + android.text.TextUtils.join(", ", waitingIn) + " in…");
+        }
+    }
 
     /**
      * RomM decides "others can join" when a game starts and can't change it afterwards. So opening a running game
@@ -873,6 +996,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (audio.packetsIn > 0 || moving || now - firstFrameAt > 15_000) {
                 playing = true;
                 party.startPhoneHub();
+                gameRuns();
                 launch.setVisibility(View.GONE);
                 root.requestFocus();
                 DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: game running after "
@@ -896,6 +1020,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         teardown();
         final StreamSession s = session;
         if (s.claimedAt == null) return; // never claimed
+        if (openToOthers && !joined && !inviteMode) { // the people who joined leave at once (else they retry a while)
+            try { Hangout.send("game-over", new JSONObject().put("rom_id", romId), (java.util.List<String>) null); } catch (Exception ignored) { }
+        }
         new Thread(() -> {
             RommApi.Reply r = save ? s.saveAndExit(true) : s.release();
             if (save && r.code == 0) {
@@ -975,6 +1102,15 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             m.tile(emuMenuOpen ? "Close emulator menu" : "Emulator menu", emuMenuOpen ? "Back to the game" : "RetroArch's own settings",
                     "M4 6h16M4 12h16M4 18h16", this::emulatorMenu);
         }
+        if (!asking.isEmpty() && !joined && !inviteMode) {
+            final String who = asking.get(0);
+            m.pill("Let " + who + " in" + (asking.size() > 1 ? " (+" + (asking.size() - 1) + ")" : ""), () -> letIn(who));
+            m.pill("Not now", () -> { asking.remove(who); answer(who, false, "can't let you in right now"); closeMenu(); });
+        }
+        if (lastFrom != null) {
+            final String who = lastFrom;
+            m.pill("Reply to " + who, () -> { closeMenu(); Messages.reply(this, apiOrigin, who); });
+        }
         m.pill("Players & invites", party::showInvites);
         final TextView vol = m.pill(volumeLabel(), () -> { });
         vol.setOnClickListener(v -> {
@@ -1013,8 +1149,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (party.roomMedia != null) party.roomMedia.setMode(next);
             fm.setText("Friends on the TV: " + friends[next]);
         });
-        if (!inviteMode && !joined && openToOthers && Presence.canSend(apiOrigin)) {
-            // RomM 5.5+: a notification to chosen people; on their Arcade TV it's a prompt with a Join button
+        final boolean canInvite = Messages.canWrite(apiOrigin);
+        if (!inviteMode && !joined && openToOthers && canInvite) {
+            // to their Arcade TV (the hangout), or a RomM notification: a card with Join on their TV
             m.pill("Invite people", () -> {
                 Messages.Invite v = new Messages.Invite();
                 v.romId = romId;
@@ -1027,7 +1164,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
         if (!inviteMode && !joined) {
             // (with Invite people in the row there's no room for this one too: the status line says it)
-            if (openToOthers && !Presence.canSend(apiOrigin)) m.pill("Open to others: On", () -> Overlays.notice(this, root, "People on your server can join from their Arcade TV"));
+            if (openToOthers && !canInvite) m.pill("Open to others: On", () -> Overlays.notice(this, root, "People on your server can join from their Arcade TV"));
             else if (!openToOthers && session.liveStates) m.pill("Open to others", this::reopenForOthers);
         }
         m.pill("Reconnect", () -> { closeMenu(); reconnectNow(); });

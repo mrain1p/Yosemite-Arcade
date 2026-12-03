@@ -114,13 +114,14 @@ final class Presence {
             p.romId = o.optInt("rom_id");
             p.platform = RommApi.str(o, "platform_slug");
             p.container = "";
+            p.streamed = "streaming".equalsIgnoreCase(RommApi.str(o, "device_type"));
             if (!has(out, p)) out.add(p);
         }
         for (LibraryActivity.Playing j : LibraryActivity.playingNow(base)) { // open to others: can be joined
             LibraryActivity.Playing same = null;
             for (LibraryActivity.Playing p : out) if (p.romId == j.romId && p.host.equalsIgnoreCase(j.host)) same = p;
-            if (same == null) { j.joinable = true; out.add(0, j); }
-            else { same.joinable = true; same.platform = j.platform; same.container = j.container; }
+            if (same == null) { j.joinable = true; j.streamed = true; out.add(0, j); }
+            else { same.joinable = true; same.streamed = true; same.platform = j.platform; same.container = j.container; }
         }
         return out;
     }

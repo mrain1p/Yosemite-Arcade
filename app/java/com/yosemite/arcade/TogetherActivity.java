@@ -11,6 +11,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -139,6 +140,19 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         if (playing.isEmpty()) ((ViewGroup) now.items.getParent()).setFocusable(false); // nothing to pick in it
         section(now.section, 40);
 
+        // ---- the others with Arcade TV open (the hangout) who aren't playing: message them, party with them
+        List<String> idle = new ArrayList<>();
+        for (String who : Hangout.names()) {
+            boolean busy = false;
+            for (LibraryActivity.Playing p : playing) busy |= p.host.equalsIgnoreCase(who);
+            if (!busy) idle.add(who);
+        }
+        if (!idle.isEmpty()) {
+            LibraryUi.Row on = ui.row("On Arcade TV now", "OK: message them or invite them to your party", 22);
+            for (String who : idle) ui.add(on, online(who));
+            section(on.section, 30);
+        }
+
         // ---- start one yourself: your streamed games
         LibraryActivity.Data d = LibraryActivity.lastData();
         if (d != null && d.streamed != null) {
@@ -163,7 +177,12 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         ui.add(more, tile("show", Icons.DISPLAY, "Show games played on this TV", show ? "On" : "Off", show,
                 "Streamed games always show: RomM lists those itself",
                 () -> { store.setShareActivity(!show); render(false); }));
-        if (Presence.canSend(base)) {
+        int inParty = Party.in() ? Party.members.size() : 0;
+        ui.add(more, tile("party", Icons.USER, Party.in() ? (Party.hosting ? "Your party" : Party.host + "'s party") : "Start a party",
+                inParty > 0 ? inParty + " in it" : null, inParty > 0,
+                Party.in() ? "Back to the party: chat, the game up next" : "Meet first, pick a game, start it for everyone",
+                () -> startActivity(Party.screen(this))));
+        if (Messages.canWrite(base)) {
             ui.add(more, tile("msg", "M4 5h16v11H10l-5 4v-4H4z", "Send a message", null, false,
                     "To people on your server. Invites: a game's menu",
                     () -> Messages.compose(this, base, null)));
@@ -289,19 +308,78 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         }
         View gap = new View(this);
         info.addView(gap, new LinearLayout.LayoutParams(1, 0, 1));
-        TextView act = ui.line(p.joinable ? "Join" : "Not open to others  ·  game page", p.joinable ? 19 : 16,
-                p.joinable ? LibraryUi.DARK_TEXT : LibraryUi.MUTED, p.joinable);
+        final boolean ask = PlayingWatch.canAsk(p);
+        TextView act = ui.line(p.joinable ? "Join" : ask ? "Ask to join" : "Not open to others  ·  game page", p.joinable || ask ? 19 : 16,
+                p.joinable ? LibraryUi.DARK_TEXT : ask ? 0xFFFFFFFF : LibraryUi.MUTED, p.joinable || ask);
         act.setGravity(Gravity.CENTER);
         act.setPadding(ui.px(22), 0, ui.px(22), 0);
-        act.setBackground(ui.round(p.joinable ? LibraryUi.GREEN : LibraryUi.CHIP, 22));
+        act.setBackground(ui.round(p.joinable ? LibraryUi.GREEN : ask ? LibraryUi.ACCENT : LibraryUi.CHIP, 22));
         info.addView(act, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(44)));
         card.addView(info, new LinearLayout.LayoutParams(ui.px(360), ui.px(280)));
 
-        ui.clickable(card, () -> { if (p.joinable) PlayingWatch.join(this, p, base); else Library.openPage(this, p.romId); });
+        ui.clickable(card, () -> {
+            if (p.joinable) PlayingWatch.join(this, p, base);
+            else if (ask) PlayingWatch.ask(this, p);
+            else Library.openPage(this, p.romId);
+        });
         ui.lift(card, 1.03f);
         ids.put(card, "p" + p.key());
         card.setLayoutParams(new ViewGroup.MarginLayoutParams(ui.px(560), ui.px(280)));
         return card;
+    }
+
+    /** Someone with Arcade TV open who isn't playing: a message, or an invite to your party. */
+    private View online(final String who) {
+        LinearLayout card = new LinearLayout(this);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(ui.px(22), 0, ui.px(22), 0);
+        card.setBackground(ui.round(LibraryUi.CARD, 20));
+        card.setForeground(ui.ring(20));
+        TextView initial = ui.text(who.substring(0, 1).toUpperCase(java.util.Locale.ROOT), 22, 0xFFFFFFFF, true);
+        initial.setGravity(Gravity.CENTER);
+        GradientDrawable circle = new GradientDrawable();
+        circle.setShape(GradientDrawable.OVAL);
+        circle.setColor(FACES[Math.abs(who.hashCode()) % FACES.length]);
+        initial.setBackground(circle);
+        card.addView(initial, new LinearLayout.LayoutParams(ui.px(52), ui.px(52)));
+        LinearLayout t = new LinearLayout(this);
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.addView(ui.line(who, 22, LibraryUi.TEXT, true));
+        LinearLayout.LayoutParams dl = LibraryUi.wrap();
+        dl.topMargin = ui.px(6);
+        t.addView(ui.line("●  On Arcade TV", 15, LibraryUi.GREEN, false), dl);
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        tl.leftMargin = ui.px(14);
+        card.addView(t, tl);
+        ui.clickable(card, () -> {
+            String[] what = {"Send a message", Party.in() ? "Invite to the party" : "Start a party with " + who};
+            Ui.dialog(this, who).setItems(what, (d, w) -> {
+                if (w == 0) { Messages.reply(this, base, who); return; }
+                if (!Party.in()) { if (!Hangout.on()) return; Party.create(this); }
+                Party.invite(java.util.Collections.singletonList(who));
+                Toast.makeText(getApplicationContext(), "Invited " + who + " to the party", Toast.LENGTH_SHORT).show();
+                startActivity(Party.screen(this));
+            }).show();
+        });
+        ui.lift(card, 1.04f);
+        ids.put(card, "o" + who);
+        card.setLayoutParams(new ViewGroup.MarginLayoutParams(ui.px(330), ui.px(110)));
+        return card;
+    }
+
+    private final Runnable refresh = () -> { if (!isFinishing()) render(false); };
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        Hangout.watch(refresh);
+        render(false); // back from the party or a game: the party tile and who's on may have changed
+    }
+
+    @Override
+    protected void onPause() {
+        Hangout.unwatch(refresh);
+        super.onPause();
     }
 
     /** The empty spot where people would be. */
