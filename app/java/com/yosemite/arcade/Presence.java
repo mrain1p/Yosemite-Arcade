@@ -32,6 +32,12 @@ final class Presence {
     private static volatile int meId;
     private static volatile boolean meAdmin;
 
+    /** Someone else signed in: the next me() asks RomM again. */
+    /** The name me() last had from RomM (null before it asked). */
+    static String knownMe() { return meName; }
+
+    static void forgetMe() { meBase = null; meName = null; meId = 0; meAdmin = false; }
+
     /** The signed-in user's name on this server ("" when unknown). Blocking the first time. */
     static String me(String base) {
         if (base.equals(meBase) && meName != null) return meName;

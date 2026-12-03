@@ -65,7 +65,7 @@ public class SignInActivity extends TvActivity {
         setup = getIntent().getBooleanExtra(EXTRA_SETUP, false);
         t = new ToolsUi(this);
         String back = getIntent().getStringExtra(EXTRA_BACK);
-        FrameLayout content = t.frame("OK", "Choose", "Back", setup ? "Pick another server" : back != null ? back : "Not now");
+        FrameLayout content = t.frame("OK", "Choose", "Back", setup ? (back != null ? back : "Pick another server") : back != null ? back : "Not now");
         sect = new LinearLayout(this);
         sect.setClipChildren(false);
         sect.setClipToPadding(false);
