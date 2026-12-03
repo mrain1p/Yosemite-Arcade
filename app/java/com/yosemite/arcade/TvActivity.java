@@ -35,9 +35,10 @@ public class TvActivity extends Activity {
         })) return true;
         if (keys(e)) return true;
         // Remotes with media keys (Fire TV: ⏪ ⏯ ⏩ and ≡): a screen that didn't use one gets it as the controller
-        // button it stands for, so LB / RB (tabs), Y (Play now) and "More" work without a controller
+        // button it stands for, so LB / RB (tabs), Y (Play now) and "More" work without a controller. Sent through
+        // dispatchKeyEvent: some screens look for those buttons there, before handing keys on to this class
         int as = remoteAlias(e);
-        return as != 0 && keys(new KeyEvent(e.getDownTime(), e.getEventTime(), e.getAction(), as, e.getRepeatCount(), e.getMetaState()));
+        return as != 0 && dispatchKeyEvent(new KeyEvent(e.getDownTime(), e.getEventTime(), e.getAction(), as, e.getRepeatCount(), e.getMetaState()));
     }
 
     /** The controller button a remote's media / menu key stands for on our screens, or 0. */
