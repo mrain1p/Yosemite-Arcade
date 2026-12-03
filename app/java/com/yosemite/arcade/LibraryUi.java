@@ -1316,6 +1316,8 @@ final class LibraryUi {
         ((LinearLayout.LayoutParams) gear.getLayoutParams()).leftMargin = px(16) - 2 * in;
         bar.addView(gear);
         setDot(gear, ready);
+        if (gear.getId() == View.NO_ID) gear.setId(View.generateViewId()); // Right past the last item stays (it dropped onto the page)
+        gear.setNextFocusRightId(gear.getId());
 
         TextClock clock = new TextClock(a);
         clock.setFormat12Hour("h:mm");
