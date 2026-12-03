@@ -51,6 +51,8 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     static final String[] TABS = {"Home", "Consoles", "Collections"};
     /** Set by Search's copy of the top bar: the tab to show when the library comes back to the front (-1: none). */
     static int wantTab = -1;
+    /** Started again after switching profiles (RestartActivity): say who is playing now. */
+    static final String EXTRA_SWITCHED = "switched";
 
     private Store store;
     private LibraryUi ui;
@@ -164,6 +166,8 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         if (last != null && store.active().id.equals(last.serverId)) data = last;
         lookShown = lookSignature();
         build();
+        Profiles.Profile who = getIntent().getBooleanExtra(EXTRA_SWITCHED, false) ? Profiles.active(this) : null;
+        if (who != null) Toasts.show(this, "Playing as " + who.name, Toasts.OK);
         // one listener for the window: the billboard follows the focus, rows scroll to keep it in view
         getWindow().getDecorView().getViewTreeObserver().addOnGlobalFocusChangeListener((was, now) -> focused(now));
         showTab(b != null ? b.getInt("tab", 0) : 0);
@@ -229,8 +233,17 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     private int backdropOn;
     private String backdropPath;
 
+    /** Whose face the top bar shows (the first sign-in becomes a profile only once RomM answered). */
+    private String faceShown;
+
+    private String face() {
+        Profiles.Profile p = Profiles.active(this);
+        return p == null ? "" : p.name;
+    }
+
     private void build() {
         accentShown = UiPrefs.accent(this); // the colour the frame is drawn in
+        faceShown = face();
         root = new FrameLayout(this);
         root.setBackgroundColor(Look.PAGE);
         root.setClipChildren(false); // focus rings and the primary glow may reach past their rows
@@ -1554,6 +1567,8 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
                     });
                 }
                 data = d;
+                // the top bar is built once: the first profile (or someone new signed in) puts their face on it
+                if (!face().equals(faceShown)) { int t = Math.max(0, tab); build(); tab = -1; showTab(t); }
                 last = d;
                 ui.setTogether(d.playing.size());
                 render(had);
@@ -1645,6 +1660,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         d.home = Library.atHome();
         int me = Library.status(base + "/api/users/me");
         if (me == 401 || me == 403) { d.needsSignIn = true; return d; }
+        Profiles.sync(this, s, base); // whoever RomM says is signed in is this TV's current profile
         d.streamed = Library.streamed(base);
         // The game rows (recently played, favorites, new, automatic collections) come from RomM's big games query.
         // Right after a game was played RomM can take minutes over it, and the whole library used to wait

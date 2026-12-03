@@ -714,6 +714,23 @@ final class LibraryUi {
         return b;
     }
 
+    /** The top bar's "who's playing": the person's initial in their colour, the size of an icon button. */
+    FrameLayout faceButton(String name, int colour, Runnable click) {
+        final IconButton b = new IconButton(a);
+        int in = inset();
+        b.setClipChildren(false);
+        b.setBackground(Look.control(a, round(Look.RAISED, PILL), PILL));
+        Look.noShadow(b);
+        TextView av = avatar(name, colour, 40, 21, 0);
+        b.addView(av, new FrameLayout.LayoutParams(px(40), px(40), Gravity.CENTER));
+        b.tooltip = "Who's playing · " + name;
+        b.setLayoutParams(new LinearLayout.LayoutParams(px(52) + 2 * in, px(52) + 2 * in));
+        clickable(b, click);
+        b.setOnFocusChangeListener((v, has) -> { if (has) showTip(b); else b.hideTip(); });
+        lift(b);
+        return b;
+    }
+
     /** The count at the top right (n == 0: hidden). */
     void setBadge(FrameLayout f, int n) {
         if (!(f instanceof IconButton)) return;
@@ -1160,7 +1177,7 @@ final class LibraryUi {
         String[] tabs;
         int open = -1;
         TabPick pick;
-        Runnable search, together, controllers, settings;
+        Runnable search, together, controllers, settings, profiles;
     }
 
     /** Set before topBar(): "Update 0.16.0" shows a chip that opens Settings > Updates (null: none). */
@@ -1310,6 +1327,15 @@ final class LibraryUi {
                 ((IconButton) pads).hideTip();
             }
         });
+
+        // who's playing: this person's face; opens the picker (switch, or "+" to add someone)
+        Profiles.Profile who = Profiles.active(a);
+        if (who != null) {
+            FrameLayout face = faceButton(who.name, Profiles.colour(a, who), b.profiles != null ? b.profiles
+                    : () -> a.startActivity(new android.content.Intent(a, ProfilesActivity.class)));
+            ((LinearLayout.LayoutParams) face.getLayoutParams()).leftMargin = px(16) - 2 * in;
+            bar.addView(face);
+        }
 
         boolean ready = updateLabel != null;
         FrameLayout gear = iconButton(Icons.I.GEAR, ready ? "Settings · update ready" : "Settings", b.settings);
