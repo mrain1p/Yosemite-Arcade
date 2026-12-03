@@ -210,13 +210,23 @@ final class PhoneHub {
             String who = null;
             try { who = host.hostName(); } catch (Exception ignored) { }
             if (who != null && !who.trim().isEmpty()) o.put("host", who.trim());
-            java.util.Map<Integer, String> seats = null;
-            try { seats = host.seats(); } catch (Exception ignored) { }
+            // seat number -> name, sorted; a broken answer from the host (null key, exception) = unknown
+            java.util.TreeMap<Integer, String> seats = null;
+            try {
+                java.util.Map<Integer, String> got = host.seats();
+                if (got != null) {
+                    seats = new java.util.TreeMap<>();
+                    for (java.util.Map.Entry<Integer, String> e : got.entrySet()) {
+                        if (e.getKey() != null && e.getKey() > 0) seats.put(e.getKey(), e.getValue() == null ? "" : e.getValue());
+                    }
+                }
+            } catch (Exception ignored) { seats = null; }
             org.json.JSONArray list = new org.json.JSONArray();
             if (seats != null) {
-                for (java.util.Map.Entry<Integer, String> e : new java.util.TreeMap<>(seats).entrySet()) {
-                    list.put(new JSONObject().put("n", e.getKey()).put("name", e.getValue() == null ? "" : e.getValue())
-                            .put("phone", phones.containsValue(e.getValue())));
+                for (java.util.Map.Entry<Integer, String> e : seats.entrySet()) {
+                    String phone = phones.get(e.getKey() - 1); // phone slots are 0-based
+                    list.put(new JSONObject().put("n", e.getKey()).put("name", e.getValue())
+                            .put("phone", phone != null && phone.equals(e.getValue())));
                 }
             } else {
                 for (java.util.Map.Entry<Integer, String> e : phones.entrySet()) {
