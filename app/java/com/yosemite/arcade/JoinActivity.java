@@ -49,17 +49,17 @@ public class JoinActivity extends TvActivity {
         LinearLayout left = new LinearLayout(this);
         left.setOrientation(LinearLayout.VERTICAL);
         left.addView(ui.eyebrow("Play together"));
-        TextView h1 = ui.text("Join a friend’s game", 56, Look.TEXT, 800);
+        TextView h1 = ui.text("Join a friend’s game", 56, Look.TEXT, 700);
         LinearLayout.LayoutParams hl = LibraryUi.wrap();
-        hl.topMargin = ui.px(8);
+        hl.topMargin = ui.px(10);
         left.addView(h1, hl);
         TextView body = ui.text("Your friend sends an invite link from their game menu. Scan the code with your phone and paste "
                 + "the link there, or type it here.", 22, Look.MUTED, 400);
         Look.lineHeight(body, 1.45f);
         LinearLayout.LayoutParams bl = LibraryUi.wrap();
-        bl.topMargin = ui.px(14);
+        bl.topMargin = ui.px(18);
         left.addView(body, bl);
-        TextView small = ui.text("Works anywhere: the game streams from your friend’s server. Nothing is saved here.", 18, Look.DIM, 400);
+        TextView small = ui.text("Works anywhere: the game streams from your friend’s server. Nothing is saved here.", 19, Look.DIM, 400);
         Look.lineHeight(small, 1.4f);
         LinearLayout.LayoutParams sl = LibraryUi.wrap();
         sl.topMargin = ui.px(18);
@@ -88,21 +88,25 @@ public class JoinActivity extends TvActivity {
             wl.topMargin = ui.px(6);
             cap.addView(how, wl);
             TogetherUi.put(ui, page, cap, 1012, y + 84, 520, 0, false);
-            y += 260 + 48;
+            y += 260 + 28 + 12; // (the board's 28 gap, and 12 above the eyebrow)
         }
         TextView or = ui.eyebrow(url != null ? "Or type the link here" : "Type the link here");
         TogetherUi.put(ui, page, or, 712, y, 0, 0, false);
-        y += 40;
+        y += 20 + 28;
 
+        // the board's field: a card (r24) with a 3 px purple line along its bottom, 24 px words
         final EditText link = Ui.input(this, "https://arcade.example/streaming/?invite=…", "");
-        link.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(26));
+        link.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(24));
         link.setTypeface(Look.font(400));
-        link.setBackground(Look.control(this, Look.fieldDrawable(this), 40));
+        android.graphics.drawable.LayerDrawable face = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
+                ui.round(Look.ACCENT, 24), ui.round(Look.CARD, 24)});
+        face.setLayerInset(1, 0, 0, 0, ui.px(3));
+        link.setBackground(Look.control(this, face, 24));
         link.setPadding(in + ui.px(26), 0, in + ui.px(26), 0);
         link.setGravity(Gravity.CENTER_VERTICAL);
         Look.noShadow(link);
-        TogetherUi.put(ui, page, link, 712, y, 1112, 80, true);
-        y += 80 + 24;
+        TogetherUi.put(ui, page, link, 712, y, 1112, 84, true);
+        y += 84 + 28;
 
         TextView join = ui.button(LibraryUi.PRIMARY, "Join", null, LibraryUi.S_76, () -> join(link.getText().toString()));
         TogetherUi.put(ui, page, join, 712, y, 0, 76, true);

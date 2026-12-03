@@ -46,7 +46,6 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
     private boolean asked;
     private String base;
     private int hostTab;                       // 0 Recent, 1 Good with friends
-    private List<Library.Game> friends;        // null: not asked yet
     private LinearLayout hostRow;              // the covers of Host a game
     private long sinceAt;
     private View firstPerson;                  // where the page starts: the first person playing
@@ -113,18 +112,21 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
                 TogetherData.loadSince(b0);
                 sinceAt = System.currentTimeMillis();
             }
-            final List<Library.Game> good = b0 == null ? null : TogetherData.friends(b0, null);
             runOnUiThread(() -> {
                 if (isFinishing()) return;
                 asked = true;
                 if (b0 != null) base = b0;
                 if (now != null) { playing.clear(); playing.addAll(now); }
-                if (good != null) friends = good;
                 render(false);
                 art();
             });
         });
+        // Host a game's lists come from RomM queries that can take minutes: kept, asked on their own, never in the way
+        TogetherData.FRIENDS.want(s, base, this::slowArrived);
+        if (LibraryActivity.lastData() == null) TogetherData.RECENT.want(s, base, this::slowArrived);
     }
+
+    private void slowArrived() { if (!isFinishing()) fillHost(false); }
 
     /** A library tab from the top bar (or LB / RB): back to the library on that tab. */
     private void toLibrary(int tab) {
@@ -139,6 +141,20 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         if (k == KeyEvent.KEYCODE_BUTTON_L1 || k == KeyEvent.KEYCODE_BUTTON_R1) {
             if (e.getAction() == KeyEvent.ACTION_UP && e.getRepeatCount() == 0)
                 toLibrary(k == KeyEvent.KEYCODE_BUTTON_L1 ? LibraryActivity.TABS.length - 1 : 0);
+            return true;
+        }
+        if (k == KeyEvent.KEYCODE_BUTTON_X) { // More (as hold OK): a person's choices, a cover's quick menu
+            if (e.getAction() == KeyEvent.ACTION_UP && e.getRepeatCount() == 0) {
+                View f = getCurrentFocus();
+                if (f != null && f.isLongClickable()) f.performLongClick();
+            }
+            return true;
+        }
+        if (k == KeyEvent.KEYCODE_BUTTON_Y) { // Play now on a Host a game cover (just you, not open to others)
+            if (e.getAction() == KeyEvent.ACTION_UP && e.getRepeatCount() == 0) {
+                View f = getCurrentFocus();
+                if (f != null && f.getTag() instanceof Runnable) ((Runnable) f.getTag()).run();
+            }
             return true;
         }
         return super.keys(e);
@@ -241,9 +257,9 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
     private void title(Icons.Icon icon, int color, String text, String hint, float top) {
         LinearLayout t = TogetherUi.rowTitle(ui, icon, color, text, hint);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = ui.px(top);
+        lp.topMargin = ui.px(top) - in; // (the row above ends in its ring room)
         lp.leftMargin = in;
-        lp.bottomMargin = ui.px(20) - in;
+        lp.bottomMargin = ui.px(16) - in;
         col.addView(t, lp);
     }
 
@@ -305,7 +321,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         names.setOrientation(LinearLayout.VERTICAL);
         names.addView(TogetherUi.one(ui, me, 30, Look.TEXT, 700));
         String role = TogetherData.roleLabel();
-        TextView sub = TogetherUi.one(ui, "Your profile" + (role.isEmpty() ? "" : "  ·  " + role) + "  ·  " + TogetherData.tvName(this), 19, Look.MUTED, 400);
+        TextView sub = TogetherUi.one(ui, "Your profile" + (role.isEmpty() ? "" : "  ·  " + role) + "  ·  " + TogetherData.tvName(this), 18, Look.MUTED, 400);
         LinearLayout.LayoutParams sl = LibraryUi.wrap();
         sl.topMargin = ui.px(4);
         names.addView(sub, sl);
@@ -349,7 +365,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
     private void showStatus() {
         if (statusPill == null) return;
         boolean visible = !store.hidden(), open = store.playWithOthers();
-        statusPill.setText(!visible ? "Hidden" : open ? "Visible · others can join" : "Visible · games private");
+        statusPill.setText((visible ? "Visible" : "Hidden") + (open ? " · others can join" : ""));
         int color = visible ? Look.GREEN : Look.MUTED;
         statusPill.setTextColor(color);
         statusPill.setBackground(ui.round(visible ? Look.GREEN_BG : Look.RAISED, LibraryUi.PILL));
@@ -366,12 +382,12 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         r.setPadding(in + ui.px(20), in, in + ui.px(18), in);
         r.setBackground(Look.control(this, ui.round(0x8C0C0A10, 18), 18));
         Look.noShadow(r);
-        r.addView(ui.iconView(icon, Look.MUTED, 26), new LinearLayout.LayoutParams(ui.px(26), ui.px(26)));
+        r.addView(ui.iconView(icon, Look.LAVENDER, 26), new LinearLayout.LayoutParams(ui.px(26), ui.px(26)));
         LinearLayout t = new LinearLayout(this);
         t.setOrientation(LinearLayout.VERTICAL);
-        t.addView(ui.text(name, 22, Look.TEXT, 700));
+        t.addView(ui.text(name, 21, Look.TEXT, 700));
         TextView a = ui.text(about, 17, Look.MUTED, 400);
-        a.setMaxLines(2);
+        a.setMaxLines(3); // (the Visibility line is long for the column next to the switch: never cut it)
         a.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams al = LibraryUi.wrap();
         al.topMargin = ui.px(3);
@@ -400,11 +416,11 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         v.setOrientation(LinearLayout.VERTICAL);
         v.setPadding(ui.px(22), ui.px(22), ui.px(22), ui.px(22));
         ImageView ic = new ImageView(this);
-        ic.setImageDrawable(Icons.draw(icon, Look.WHITE, ui.px(28)));
+        ic.setImageDrawable(Icons.draw(icon, Look.WHITE, ui.px(30)));
         ic.setScaleType(ImageView.ScaleType.CENTER);
         ic.setBackground(ui.round(0x29FFFFFF, 18));
         v.addView(ic, new LinearLayout.LayoutParams(ui.px(60), ui.px(60)));
-        TextView n = ui.text(name, 28, Look.WHITE, 800);
+        TextView n = ui.text(name, 26, Look.WHITE, 700);
         n.setMaxLines(2);
         n.setEllipsize(TextUtils.TruncateAt.END);
         Look.lineHeight(n, 1.08f);
@@ -495,7 +511,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             t.setMaxLines(3);
             live.addView(t, tl);
         } else live.addView(liveText(line));
-        return bigCard("party", 0xFFA01CF5, 0xFF51425C, Icons.I.PEOPLE, Party.in() ? Party.members.size() + " in it" : null, name, about,
+        return bigCard("party", 0xFFA01CF5, 0xFF5A0896, Icons.I.PEOPLE, Party.in() ? Party.members.size() + " in it" : null, name, about,
                 live, () -> {
                     if (!Party.in() && !Hangout.on() && Hangout.needsWebSignIn()) {
                         Toasts.show(this, "Parties need the website sign-in once: see “Turn on messages and parties”.", Toasts.WARN, 3500);
@@ -514,15 +530,16 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         for (int i = 0; i < who.length; i++) {
             LinearLayout r = new LinearLayout(this);
             r.setGravity(Gravity.CENTER_VERTICAL);
-            TextView key = ui.text("P" + (i + 1), 15, who[i] == null ? Look.DIM : Look.TEXT, 700);
+            TextView key = ui.text("P" + (i + 1), 14, Look.WHITE, 700);
             key.setGravity(Gravity.CENTER);
             key.setPadding(ui.px(7), 0, ui.px(7), 0);
-            key.setBackground(ui.round(0x24FFFFFF, 8));
+            key.setBackground(ui.round(0x33FFFFFF, 8));
             r.addView(key, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(26)));
-            TextView nm = TogetherUi.one(ui, who[i] == null ? "Empty" : who[i], 17, who[i] == null ? 0x80FFFFFF : Look.WHITE, 400);
+            TextView nm = TogetherUi.one(ui, who[i] == null ? "Empty" : who[i], 17, Look.WHITE, 400);
             LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
             nl.leftMargin = ui.px(10);
             r.addView(nm, nl);
+            if (who[i] == null) r.setAlpha(.5f); // an empty seat: the whole row at half
             LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
             live.addView(r, rl);
         }
@@ -567,7 +584,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             TogetherData.Entry e = msgs.get(i);
             LinearLayout r = new LinearLayout(this);
             r.setGravity(Gravity.CENTER_VERTICAL);
-            r.addView(ui.avatar(e.from, Look.face(e.from), 30, 14, 0));
+            r.addView(ui.avatar(e.from, Look.face(e.from), 34, 15, 0));
             SpannableStringBuilder sb = new SpannableStringBuilder(e.from + ": ");
             sb.setSpan(new Look.FontSpan(Look.font(700), ui.px(16)), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             sb.append(e.text);
@@ -582,7 +599,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             if (i > 0) rl.topMargin = ui.px(12);
             live.addView(r, rl);
         }
-        return bigCard("msg", 0xFFC2457A, 0xFF6B1F44, Icons.I.CHAT, fresh > 0 ? fresh + " new" : null, "Message",
+        return bigCard("msg", 0xFFC2457A, 0xFF6B1F44, Icons.I.SPARKLE, fresh > 0 ? fresh + " new" : null, "Message",
                 "Anyone on your server", live, () -> {
                     if (base == null) { Toasts.show(this, "Still finding your server. Try again in a moment.", Toasts.INFO); return; }
                     Messages.compose(this, base, null);
@@ -620,7 +637,11 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
 
     /** A button's look inside a card (the card is what takes OK). */
     private TextView visualButton(int role, String label, Icons.Icon icon) {
-        TextView b = ui.button(role, label, icon, LibraryUi.S_46, null);
+        return visualButton(role, label, icon, LibraryUi.S_46);
+    }
+
+    private TextView visualButton(int role, String label, Icons.Icon icon, int size) {
+        TextView b = ui.button(role, label, icon, size, null);
         b.setFocusable(false);
         b.setClickable(false);
         b.setOnFocusChangeListener(null);
@@ -634,16 +655,37 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         if (all.isEmpty()) return;
         int fresh = 0;
         for (TogetherData.Entry e : all) if (TogetherData.isNew(this, e)) fresh++;
-        title(Icons.I.BOOKMARKS, Look.PINK, "Inbox", "invites and messages" + (fresh > 0 ? "  ·  " + fresh + " new" : ""), 40);
+        title(Icons.I.BOOKMARKS, Look.PINK, "Inbox", "invites and messages" + (fresh > 0 ? "  ·  " + fresh + " new" : ""), 28);
         List<View> cards = new ArrayList<>();
         for (int i = 0; i < all.size() && i < 3; i++) cards.add(entry(all.get(i), i));
         grid(cards);
+        if (all.size() > 3) { // the rest of the day's invites and messages: a list
+            final List<Inb> rows = new ArrayList<>();
+            List<String> labels = new ArrayList<>();
+            for (TogetherData.Entry e : all) {
+                Inb d = describe(e);
+                rows.add(d);
+                labels.add(d.head + "  ·  " + d.sub);
+            }
+            final String[] items = labels.toArray(new String[0]);
+            TextView more = ui.button(LibraryUi.SECONDARY, "All · " + all.size(), null, LibraryUi.S_46, () ->
+                    Ui.dialog(this, "Inbox").setItems(items, (d, w) -> rows.get(w).go.run()).show());
+            LinearLayout.LayoutParams ml = (LinearLayout.LayoutParams) more.getLayoutParams();
+            ml.topMargin = ui.px(16) - 2 * in;
+            col.addView(more, ml);
+            ids.put(more, "inboxAll");
+        }
     }
 
-    /** An invite or message that reached this TV: Join while the game / party is still on, else Reply / Message. */
-    private View entry(final TogetherData.Entry e, int i) {
+    /** What an inbox entry says and does. */
+    private static final class Inb {
+        String who, head, sub, act;
+        boolean live;
+        Runnable go;
+    }
+
+    private Inb describe(final TogetherData.Entry e) {
         final String who = e.from.isEmpty() ? "Someone" : e.from;
-        boolean fresh = TogetherData.isNew(this, e);
         boolean live = false;
         String head, sub, act;
         final Runnable go;
@@ -677,6 +719,22 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             live = true;
             go = () -> Messages.reply(this, base, who);
         }
+        Inb d = new Inb();
+        d.who = who;
+        d.head = head;
+        d.sub = sub;
+        d.act = act;
+        d.live = live;
+        d.go = go;
+        return d;
+    }
+
+    /** An invite or message that reached this TV: Join while the game / party is still on, else Reply / Message. */
+    private View entry(final TogetherData.Entry e, int i) {
+        Inb d = describe(e);
+        final String who = d.who, act = d.act;
+        final Runnable go = d.go;
+        boolean fresh = TogetherData.isNew(this, e);
         TogetherUi.Card c = TogetherUi.card(ui, 560, 120, 20, TogetherUi.cardFace(ui, 20), go);
         LinearLayout r = new LinearLayout(this);
         r.setGravity(Gravity.CENTER_VERTICAL);
@@ -684,8 +742,8 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         r.addView(ui.avatar(who, Look.face(who), 52, 22, 0));
         LinearLayout t = new LinearLayout(this);
         t.setOrientation(LinearLayout.VERTICAL);
-        t.addView(TogetherUi.one(ui, head, 23, Look.TEXT, 700));
-        TextView s = TogetherUi.one(ui, sub, 18, Look.MUTED, 400);
+        t.addView(TogetherUi.one(ui, d.head, 21, Look.TEXT, 700));
+        TextView s = TogetherUi.one(ui, d.sub, 17, Look.MUTED, 400);
         LinearLayout.LayoutParams sl = LibraryUi.wrap();
         sl.topMargin = ui.px(3);
         t.addView(s, sl);
@@ -701,7 +759,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             stripe.setBackgroundColor(Look.ACCENT);
             c.inner.addView(stripe, new FrameLayout.LayoutParams(ui.px(5), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START));
         }
-        if (!live) c.inner.setAlpha(.6f);
+        if (!d.live) c.inner.setAlpha(.6f);
         c.outer.setOnLongClickListener(x -> {
             List<String> items = new ArrayList<>();
             final List<Runnable> acts = new ArrayList<>();
@@ -709,7 +767,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             acts.add(go);
             if (!act.equals("Reply") && !act.equals("Message")) { items.add("Message " + who); acts.add(() -> Messages.message(this, base, who)); }
             if (e.romId > 0) { items.add("Game page"); acts.add(() -> Library.openPage(this, e.romId)); }
-            Ui.dialog(this, who).setItems(items.toArray(new String[0]), (d, w) -> acts.get(w).run()).show();
+            Ui.dialog(this, who).setItems(items.toArray(new String[0]), (dlg, w) -> acts.get(w).run()).show();
             return true;
         });
         ui.lift(c.outer, 1.02f);
@@ -723,11 +781,11 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         int open = 0;
         for (LibraryActivity.Playing p : playing) if (p.joinable) open++;
         int n = playing.size();
-        String hint = !asked ? "looking who’s on…" : n == 0 ? "nobody right now"
+        String hint = !asked ? "looking who’s on…" : n == 0 ? null
                 : (n == 1 ? "1 person" : n + " people") + (open > 0 ? "  ·  " + open + " open to join" : "");
-        title(Icons.I.PLAYCIRCLE, Look.GREEN, "Playing now", hint, 40);
+        title(Icons.I.PLAYCIRCLE, Look.GREEN, "Playing now", hint, 28);
         if (playing.isEmpty()) {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ui.px(RIGHT_W), ui.px(150));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ui.px(RIGHT_W), ui.px(250));
             lp.leftMargin = in;
             lp.topMargin = in;
             lp.bottomMargin = in;
@@ -780,29 +838,32 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         LinearLayout face = new LinearLayout(this);
         face.setGravity(Gravity.CENTER_VERTICAL);
         face.addView(ui.avatar(who, Look.face(who), 40, 18, 0));
-        TextView nm = TogetherUi.one(ui, who, 24, Look.TEXT, 700);
+        TextView nm = TogetherUi.one(ui, who, 22, Look.TEXT, 700);
         LinearLayout.LayoutParams nml = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
         nml.leftMargin = ui.px(12);
         face.addView(nm, nml);
         info.addView(face);
-        TextView title = ui.text(game, 28, Look.TEXT, 700);
+        TextView title = ui.text(game, 26, Look.TEXT, 700);
         title.setMaxLines(2);
         title.setEllipsize(TextUtils.TruncateAt.END);
         Look.lineHeight(title, 1.1f);
         LinearLayout.LayoutParams tl = LibraryUi.wrap();
-        tl.topMargin = ui.px(12);
+        tl.topMargin = ui.px(6);
         info.addView(title, tl);
         String time = TogetherData.running(p.host, p.romId);
         String console = g != null && !g.platformName.isEmpty() ? g.platformName : "";
         String state = (p.joinable ? "Open" : "Private") + (time.isEmpty() ? "" : "  ·  " + time)
-                + (console.isEmpty() ? "" : "  ·  " + console);
-        TextView st = TogetherUi.one(ui, "●  " + state, 18, p.joinable ? Look.GREEN : Look.LAVENDER, 700);
+                + (console.isEmpty() ? "" : "  ·  " + console); // (the console stays: the card is the only place it shows)
+        TextView st = TogetherUi.one(ui, "", 17, p.joinable ? Look.GREEN : Look.MUTED, 700);
+        SpannableStringBuilder ss = new SpannableStringBuilder("●  " + state);
+        if (!p.joinable) ss.setSpan(new ForegroundColorSpan(Look.DIM), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); // private: a dim dot
+        st.setText(ss);
         LinearLayout.LayoutParams stl = LibraryUi.wrap();
         stl.topMargin = ui.px(8);
         info.addView(st, stl);
         info.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1));
         TextView b = visualButton(p.joinable ? LibraryUi.JOIN : ask ? LibraryUi.ASK : LibraryUi.SECONDARY,
-                p.joinable ? "Join" : ask ? "Ask to join" : "Game page", null);
+                p.joinable ? "Join" : ask ? "Ask to join" : "Game page", null, LibraryUi.S_50);
         LinearLayout.LayoutParams bl = (LinearLayout.LayoutParams) b.getLayoutParams();
         bl.leftMargin = -in;
         bl.bottomMargin = -in;
@@ -843,26 +904,23 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
     private View nobody() {
         LinearLayout card = new LinearLayout(this);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        GradientDrawable bg = ui.round(Look.PAGE, 22);
-        bg.setStroke(Math.max(1, ui.px(2)), Look.KEY, ui.px(10), ui.px(8));
-        card.setBackground(bg);
-        card.setPadding(ui.px(36), 0, ui.px(36), 0);
+        card.setBackground(TogetherUi.cardFace(ui, 24));
+        card.setPadding(ui.px(48), 0, ui.px(48), 0);
         ImageView pad = new ImageView(this);
-        pad.setImageDrawable(Icons.draw(Icons.I.PEOPLE, Look.MUTED, ui.px(34)));
+        pad.setImageDrawable(Icons.draw(Icons.I.PEOPLE, 0xFF463C57, ui.px(90)));
         pad.setScaleType(ImageView.ScaleType.CENTER);
-        pad.setBackground(Look.oval(Look.RAISED));
-        card.addView(pad, new LinearLayout.LayoutParams(ui.px(72), ui.px(72)));
+        card.addView(pad, new LinearLayout.LayoutParams(ui.px(90), ui.px(90)));
         LinearLayout t = new LinearLayout(this);
         t.setOrientation(LinearLayout.VERTICAL);
-        t.addView(ui.text(asked ? "It’s quiet on your server" : "Looking who’s on…", 26, Look.TEXT, 700));
-        TextView s = ui.text("When someone plays, they show up here with their game. If it’s open to others you can join "
-                + "from here, from Home, or from the card that pops up in the corner.", 18, Look.MUTED, 400);
-        Look.lineHeight(s, 1.35f);
-        LinearLayout.LayoutParams sl = LibraryUi.wrap();
-        sl.topMargin = ui.px(6);
+        t.addView(ui.text(asked ? "It’s quiet on your server" : "Looking who’s on…", 30, Look.TEXT, 700));
+        TextView s = ui.text("When someone starts a game, it shows up here and a card slides in wherever you are. "
+                + "Invite others or host a game to get things going.", 22, Look.MUTED, 400);
+        Look.lineHeight(s, 1.45f);
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ui.px(900), ViewGroup.LayoutParams.WRAP_CONTENT);
+        sl.topMargin = ui.px(8);
         t.addView(s, sl);
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        tl.leftMargin = ui.px(26);
+        tl.leftMargin = ui.px(36);
         card.addView(t, tl);
         return card;
     }
@@ -877,7 +935,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             if (!busy) idle.add(who);
         }
         if (idle.isEmpty()) return;
-        title(Icons.I.TV, Look.BLUE, "On Arcade TV now", "OK: message them or invite them to your party", 40);
+        title(Icons.I.TV, Look.BLUE, "On Arcade TV now", "OK: message them or invite them to your party", 28);
         List<View> cards = new ArrayList<>();
         for (String who : idle) cards.add(online(who));
         grid(cards);
@@ -922,7 +980,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
     private void openParties() {
         List<JSONObject> parties = Party.openList();
         if (parties.isEmpty()) return;
-        title(Icons.I.PEOPLE, Look.LAVENDER, "Open parties", "anyone on your server can join", 40);
+        title(Icons.I.PEOPLE, Look.LAVENDER, "Open parties", "anyone on your server can join", 28);
         List<View> cards = new ArrayList<>();
         for (JSONObject p : parties) cards.add(openParty(p));
         grid(cards);
@@ -980,7 +1038,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         LinearLayout.LayoutParams tl = LibraryUi.wrap();
         tl.leftMargin = in;
         head.addView(t, tl);
-        LinearLayout seg = ui.seg(new String[]{"Recent", "Good with friends"}, hostTab, LibraryUi.SEG_TABS, i -> { hostTab = i; fillHost(); });
+        LinearLayout seg = ui.seg(new String[]{"Recent", "Good with friends"}, hostTab, LibraryUi.SEG_TABS, i -> { hostTab = i; fillHost(true); });
         LinearLayout.LayoutParams gl = LibraryUi.wrap();
         gl.leftMargin = ui.px(22) - in;
         head.addView(seg, gl);
@@ -990,13 +1048,14 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         hl.leftMargin = ui.px(18);
         head.addView(hint, hl);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = ui.px(40) - in;
+        lp.topMargin = ui.px(28) - in;
         col.addView(head, lp);
 
         HorizontalScrollView hs = new HorizontalScrollView(this) {
             @Override protected int computeScrollDeltaToGetChildRectOnScreen(android.graphics.Rect r) { return 0; }
         };
         hs.setHorizontalScrollBarEnabled(false);
+        hs.setFocusable(false); // an empty row (only words in it) must not take the focus itself: no ring, OK does nothing
         hs.setClipChildren(false);
         hs.setClipToPadding(false);
         hs.setFadingEdgeLength(0);
@@ -1008,28 +1067,40 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         hsl.rightMargin = -ui.px(96) + in;
         hs.setPadding(ui.px(96), ui.px(20), ui.px(96), ui.px(10));
         col.addView(hs, hsl);
-        fillHost();
+        fillHost(false);
     }
 
-    private void fillHost() {
+    /** ask: the tab was picked (asks RomM again after a lookup that got no answer). */
+    private void fillHost(boolean ask) {
         if (hostRow == null) return;
         View had = getCurrentFocus();
         boolean wasHere = had != null && had.getParent() != null && isIn(had, hostRow);
         hostRow.removeAllViews();
         List<Library.Game> games = new ArrayList<>();
         String empty;
+        TogetherData.Slow slow = hostTab == 0 ? TogetherData.RECENT : TogetherData.FRIENDS;
         if (hostTab == 0) {
             LibraryActivity.Data d = LibraryActivity.lastData();
-            if (d != null) for (Library.Game g : d.played) {
+            List<Library.Game> played = d != null ? d.played : TogetherData.RECENT.games;
+            if (played != null) for (Library.Game g : played) {
                 if (!Library.isStreamed(g.platform)) continue;
                 games.add(g);
                 if (games.size() >= 16) break;
             }
+            if (d != null) slow = null; // (the library's list: nothing to wait for)
             empty = "Play a streamed game and it shows up here, ready to host.";
         } else {
+            List<Library.Game> friends = TogetherData.FRIENDS.games;
             if (friends != null) for (Library.Game g : friends) if (Library.isStreamed(g.platform)) games.add(g);
-            empty = friends == null ? "Looking for games to play with friends…"
-                    : "RomM has no multiplayer games on your streamed consoles yet.";
+            empty = "RomM has no multiplayer games on your streamed consoles yet.";
+        }
+        if (slow != null && slow.games == null) {
+            if (slow.failed && !slow.asking() && !ask) { // RomM didn't answer: picking the tab again asks again
+                empty = "RomM didn’t answer in time. Pick the tab again to try once more.";
+            } else {
+                empty = hostTab == 0 ? "Looking for your recent games…" : "Looking for games to play with friends…";
+                slow.want(store.active(), base, this::slowArrived);
+            }
         }
         if (games.isEmpty()) {
             TextView t = ui.text(empty, 20, Look.MUTED, 400);
@@ -1039,7 +1110,9 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         }
         for (int i = 0; i < games.size(); i++) {
             final Library.Game g = games.get(i);
-            View c = TogetherUi.cover(ui, g, 194, 272, TogetherUi.sub(g), () -> host(g));
+            int max = TogetherData.maxPlayers(g.id);
+            View c = TogetherUi.cover(ui, g, 194, 272, TogetherUi.sub(g), () -> host(g), max >= 2 ? max + "P" : null,
+                    () -> Library.play(this, store, g));
             View box = ((ViewGroup) c).getChildAt(0);
             ids.put(box, "g" + g.id);
             LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) c.getLayoutParams();
