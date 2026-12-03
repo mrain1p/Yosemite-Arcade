@@ -334,22 +334,20 @@ final class StreamParty {
                     @Override public boolean isHost() { return !a.joined; }
                     @Override public boolean padHasKeys() { return StreamParty.this.padHasKeys(); }
                     @Override public java.util.Set<Integer> localSlots() {
-                        java.util.Set<Integer> out = new java.util.HashSet<>();
-                        for (int s = 0; s < PadBridge.SLOTS; s++) {
-                            StreamInput in = a.input;
-                            if (a.pads.present(s) || (in != null && in.isExternal(s))) out.add(s + 1);
-                        }
-                        // player 1 stays the host's while a controller is there; otherwise a phone may take it
-                        // (the TV remote steps aside, as it does for a phone on the TV's own page)
-                        return out;
+                        // the stream slots this TV plays: our seat while a controller or phone is here (else a phone
+                        // may take player 1 and the TV remote steps aside), plus the extra seats of players 2-4 here
+                        StreamInput in = a.input;
+                        return in == null ? new java.util.HashSet<>() : in.heldSlots();
                     }
                     @Override public void mediaPeople(java.util.Map<String, RoomMedia.Person> people) { rm.setPeople(people); }
                     @Override public void mediaFrame(byte[] data, int len) { rm.onFrame(data, len); }
                     @Override public void keyframeWanted() { LocalMedia m = mine; if (m != null) m.keyframe(); }
                     @Override public void roomOpen() { LocalMedia m = mine; if (m != null) m.announce(); }
                     @Override public void guestSlots(java.util.Set<Integer> slots) {
-                        guestHeld = slots;
                         StreamInput in = a.input;
+                        // our own extra seats show up in the room like guests: they're this TV
+                        if (in != null) { slots = new java.util.HashSet<>(slots); slots.removeAll(in.extraSlots()); }
+                        guestHeld = slots;
                         if (in != null) in.setGuestP1(slots.contains(1));
                     }
                 });
