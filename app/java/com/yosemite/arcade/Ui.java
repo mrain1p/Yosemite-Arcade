@@ -104,7 +104,7 @@ final class Ui {
         face.setCornerRadius(dp(c, 11));
         b.setBackground(Look.control(c, face, dp(c, 11) / Look.k(c), gapColor, gap, ring));
         b.setOutlineProvider(null);
-        Look.lift(b, 1f);
+        Look.lift(b, gapColor == Look.CARD ? 1f : Look.FOCUS_SCALE); // (no growing inside a dialog, as its own buttons)
         b.setOnClickListener(click);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -138,19 +138,24 @@ final class Ui {
         }
     }
 
-    private static SideText side(Context c, String label) {
+    private static SideText side(Context c, String label, int gapColor) {
         SideText t = new SideText(c);
         t.setText(label);
         t.setTextSize(14);
         t.setTextColor(TEXT);
-        style(c, t, null, Look.PAGE);
+        style(c, t, null, gapColor);
         return t;
     }
 
     /** Label left, its value right (MUTED); OK cycles through the choices. */
     static TextView choice(Context c, String label, String[] names, int current, ChoiceListener l) {
+        return choice(c, label, names, current, l, Look.PAGE);
+    }
+
+    /** gapColor: what the ring's gap shows (the panel's colour in a panel). */
+    static TextView choice(Context c, String label, String[] names, int current, ChoiceListener l, int gapColor) {
         final int[] idx = {Math.max(0, Math.min(current, names.length - 1))};
-        final SideText b = side(c, label);
+        final SideText b = side(c, label, gapColor);
         b.value = new Look.TextDrawable(names[idx[0]], MUTED, b.getTextSize() * 18f / 22f, Look.font(400));
         b.refresh();
         b.setOnClickListener(v -> {
@@ -166,7 +171,11 @@ final class Ui {
 
     /** Label left, a switch right; OK flips it, then tells l. */
     static TextView toggle(Context c, String label, boolean on, ToggleListener l) {
-        final SideText b = side(c, label);
+        return toggle(c, label, on, l, Look.PAGE);
+    }
+
+    static TextView toggle(Context c, String label, boolean on, ToggleListener l, int gapColor) {
+        final SideText b = side(c, label, gapColor);
         b.sw = Look.switchDrawable(c, on);
         b.refresh();
         b.setOnClickListener(v -> {

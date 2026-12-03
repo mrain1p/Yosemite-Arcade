@@ -196,6 +196,7 @@ public class SearchActivity extends TvActivity {
         k.setGravity(Gravity.CENTER);
         k.setBackground(ui.pill(LibraryUi.CARD, LibraryUi.TEXT, 16));
         k.setOnFocusChangeListener((v, has) -> ((TextView) v).setTextColor(has ? LibraryUi.DARK_TEXT : LibraryUi.TEXT));
+        ui.lift(k); // (after the listener above: it chains to it)
         k.setFocusable(true);
         k.setClickable(true);
         k.setOnClickListener(v -> r.run());

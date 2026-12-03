@@ -648,10 +648,13 @@ final class LibraryUi {
             t.setCompoundDrawablePadding(px(10));
         }
         t.setGravity(Gravity.CENTER_VERTICAL);
-        t.setPadding(px(20), 0, px(20), 0);
+        // the same visible pill as before the 7 px focus inset (it was 6): 40 high, text 14 from its edges
+        int in = inset();
+        t.setPadding(px(14) + in, 0, px(14) + in, 0);
         t.setBackground(pill(CARD, KEY, 24));
-        t.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(52)));
+        t.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(40) + 2 * in));
         clickable(t, click);
+        lift(t);
         return t;
     }
 
@@ -659,9 +662,10 @@ final class LibraryUi {
     TextView option(String label, boolean on, Runnable click) {
         TextView t = text(label, 18, on ? DARK_TEXT : MUTED, true);
         t.setGravity(Gravity.CENTER);
-        t.setPadding(px(20), 0, px(20), 0);
+        t.setPadding(px(14) + inset(), 0, px(14) + inset(), 0); // (text 14 from the pill's edge, as before the 7 px inset)
         t.setBackground(pill(on ? TEXT : CHIP, on ? TEXT : KEY, 22));
         clickable(t, click);
+        lift(t);
         return t;
     }
 
@@ -817,7 +821,7 @@ final class LibraryUi {
             r.setFocusable(false); // dimmed = not focusable
         } else {
             clickable(r, click);
-            lift(r, 1f);
+            lift(r);
         }
         return r;
     }
@@ -976,7 +980,7 @@ final class LibraryUi {
                 for (int j = 0; j < views.length; j++) segStyle(views[j], j == idx);
                 if (l != null) l.onChoice(idx);
             });
-            lift(t, 1f);
+            lift(t);
             views[i] = t;
             segStyle(t, i == on);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(h) + 2 * in);

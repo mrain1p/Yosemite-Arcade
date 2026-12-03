@@ -103,6 +103,7 @@ final class Messages {
                     if (w < READY.length - 1) { out.picked(READY[w]); return; }
                     write(a, out);
                 })
+                .setFooter("Send", "Back")
                 .show();
     }
 

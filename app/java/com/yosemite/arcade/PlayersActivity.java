@@ -76,18 +76,7 @@ public class PlayersActivity extends Activity {
 
     /** One toggle under a player: works in streams and in-browser games (applied in PadBridge). */
     private void option(LinearLayout col, String label, String descriptor, int bit, int opts) {
-        boolean on = (opts & bit) != 0;
-        TextView t = Ui.button(this, "      " + label + ":   " + (on ? "On" : "Off"), v -> {
-            store.setPadOption(descriptor, bit, (store.padOptions(descriptor) & bit) == 0);
-            View f = getCurrentFocus();
-            int at = f == null ? -1 : ((LinearLayout) f.getParent()).indexOfChild(f);
-            render();
-            if (at >= 0) {
-                LinearLayout page = (LinearLayout) rows[0].getParent();
-                View again = page.getChildAt(at);
-                if (again != null) again.requestFocus();
-            }
-        });
+        TextView t = Ui.toggle(this, "      " + label, (opts & bit) != 0, on -> store.setPadOption(descriptor, bit, on));
         t.setTextSize(15);
         col.addView(t);
     }

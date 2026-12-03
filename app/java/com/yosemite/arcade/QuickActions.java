@@ -66,19 +66,41 @@ final class QuickActions {
                 if (a.isFinishing()) return;
                 final List<String> labels = new ArrayList<>();
                 final List<Runnable> runs = new ArrayList<>();
+                final List<Icons.Icon> icons = new ArrayList<>();
+                final List<String> notes = new ArrayList<>();
                 String how = Library.isStreamed(g.platform) ? "Play" : Library.worksOnThisTv(g.platform) ? "Play on this TV" : null;
-                if (how != null) { labels.add(how); runs.add(() -> Library.play(a, store, g)); }
+                if (how != null) {
+                    labels.add(how); runs.add(() -> Library.play(a, store, g)); icons.add(Icons.I.PLAY);
+                    notes.add(null);
+                }
                 if (fFav > 0) {
+                    icons.add(Icons.I.HEART);
+                    notes.add(null);
                     labels.add(isFav ? "Remove from favorites" : "Add to favorites");
                     runs.add(() -> send(a, s, isFav ? "DELETE" : "POST", fFav, g.id, isFav ? "Removed from favorites" : "Added to favorites",
                             () -> { g.favorite = !isFav; if (changed != null) changed.run(); }));
                 }
-                if (cols != null) { labels.add("Add to a collection…"); runs.add(() -> pickCollections(a, s, g, mine, changed)); }
+                if (cols != null) {
+                    labels.add("Add to a collection…"); runs.add(() -> pickCollections(a, s, g, mine, changed)); icons.add(Icons.I.BOOKMARKS);
+                    int inMine = 0;
+                    for (JSONObject c : mine) if (has(c.optJSONArray("rom_ids"), g.id)) inMine++;
+                    notes.add(inMine > 0 ? "in " + inMine + " of yours" : null);
+                }
                 labels.add("Game page");
                 runs.add(() -> Library.openPage(a, g.id));
+                icons.add(Icons.I.INFO);
+                notes.add(null);
                 if (cols == null) labels.set(labels.size() - 1, "Game page  (can't reach your server for the rest)");
+                // the cover header: the game's box art when a list already has it in memory (nothing is fetched)
+                android.graphics.Bitmap art = Library.cached(g.cover, Look.px(a, LibraryUi.COVER_W), Look.px(a, LibraryUi.COVER_H),
+                        Look.px(a, 200), Look.px(a, 280));
+                android.graphics.drawable.Drawable cover = art != null ? new android.graphics.drawable.BitmapDrawable(a.getResources(), art)
+                        : new android.graphics.drawable.ColorDrawable(0);
                 Ui.dialog(a, g.name)
-                        .setItems(labels.toArray(new String[0]), (d, w) -> runs.get(w).run())
+                        .setCover(cover, g.platformName.isEmpty() ? null : g.platformName,
+                                Library.isStreamed(g.platform) ? "Streams from your server" : null)
+                        .setItems(labels.toArray(new String[0]), icons.toArray(new Icons.Icon[0]), (d, w) -> runs.get(w).run())
+                        .setItemNotes(notes.toArray(new String[0]))
                         .show();
             }
         }

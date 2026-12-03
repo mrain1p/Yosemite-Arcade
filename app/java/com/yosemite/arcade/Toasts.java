@@ -69,10 +69,18 @@ final class Toasts {
         place(a, null, text, kind, person, personColor, left);
     }
 
+    /**
+     * The screen to show it on: the caller's, while it is the one in front (or its dialog is); else the screen of ours
+     * in front; else none (Android's toast). A late answer to a screen you already left would land unseen behind.
+     */
     private static Activity activity(Context c) {
-        if (c instanceof Activity && !((Activity) c).isFinishing()) return (Activity) c;
         Activity f = PlayingWatch.front();
-        return f != null && !f.isFinishing() ? f : null;
+        if (f != null && f.isFinishing()) f = null;
+        if (c instanceof Activity) {
+            Activity a = (Activity) c;
+            if (!a.isFinishing() && (a == f || a.hasWindowFocus() || Dlg.topFor(a) != null)) return a;
+        }
+        return f;
     }
 
     private static void system(Context c, CharSequence text, long ms) {
@@ -90,8 +98,8 @@ final class Toasts {
 
     private static void place(Activity a, FrameLayout on, CharSequence t, int k, String who, int whoColor, long ms) {
         FrameLayout root = on;
-        Dlg d = Dlg.top();
-        if (d != null && (d.owner() == null || d.owner() == a)) root = d.root(); // readable above the dialog
+        Dlg d = Dlg.topFor(a);
+        if (d != null) root = d.root(); // readable above the dialog
         else if (root == null && a.getWindow().getDecorView() instanceof FrameLayout) root = (FrameLayout) a.getWindow().getDecorView();
         if (root == null) { system(a, t, ms); return; }
         hide();

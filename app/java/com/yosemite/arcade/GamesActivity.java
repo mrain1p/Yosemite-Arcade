@@ -363,6 +363,7 @@ public class GamesActivity extends TvActivity {
             if (has) {
                 l.setBackground(ui.pill(0x00000000, LibraryUi.KEY, 14));
                 ui.clickable(l, () -> jumpTo(at));
+                ui.lift(l);
             }
             letters.addView(l, new LinearLayout.LayoutParams(ui.px(52), ui.px(29)));
             letterKeys.add(key);

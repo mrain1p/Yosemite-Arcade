@@ -70,14 +70,14 @@ final class Overlays {
         }
 
         Panel toggle(String label, boolean on, Ui.ToggleListener l) {
-            TextView b = Ui.toggle(a, label, on, l);
+            TextView b = Ui.toggle(a, label, on, l, Look.PANEL_OPAQUE);
             b.setTextSize(17);
             add(b);
             return this;
         }
 
         Panel choice(String label, String[] names, int current, Ui.ChoiceListener l) {
-            TextView b = Ui.choice(a, label, names, current, l);
+            TextView b = Ui.choice(a, label, names, current, l, Look.PANEL_OPAQUE);
             b.setTextSize(17);
             add(b);
             return this;
@@ -115,7 +115,7 @@ final class Overlays {
     // ---- notices --------------------------------------------------------------------
 
     /** A short message in the lower-left corner (players joining, settings applied...): the toast pill. */
-    static void notice(Activity a, FrameLayout root, String text) { notice(a, root, text, 3500); }
+    static void notice(Activity a, FrameLayout root, String text) { notice(a, root, text, 3000); }
 
     static void notice(Activity a, FrameLayout root, String text, long ms) {
         Toasts.show(a, root, text, ms, Toasts.INFO);

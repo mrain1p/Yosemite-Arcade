@@ -86,7 +86,8 @@ final class PlayingWatch {
         }, 800);
     }
 
-    private static final Runnable drain = () -> { if (front != null && !cardUp()) Hangout.drain(PlayingWatch::hangout); };
+    // a card that waited for a dialog on this screen first, then the messages that waited for one of our screens
+    private static final Runnable drain = () -> { if (front != null && !cardUp() && !showWaiting()) Hangout.drain(PlayingWatch::hangout); };
 
     /** The screen of ours in front (null: a game, the website, or another app). */
     static Activity front() { return front; }
@@ -100,7 +101,9 @@ final class PlayingWatch {
         Store.Server s = new Store(a).active();
         final String base = s == null ? null : Library.known(s);
         String who = from.isEmpty() ? "Someone" : from;
-        if (Dlg.top() != null) return false; // waits until the dialog is closed
+        // waits until the dialog is closed (we asked to join and they said yes: that one goes straight in)
+        boolean auto = "invite".equals(type) && m.optBoolean("auto") && askedFor(from, m.optInt("rom_id"));
+        if (!auto && Dlg.topFor(a) != null) return false;
         switch (type) {
             case "msg":
                 card(a, "MESSAGE", who, who, m.optString("text"), "Hold OK to reply", null, 20_000,
@@ -159,9 +162,8 @@ final class PlayingWatch {
         if (a == null || a.isFinishing() || a instanceof PartyActivity) return; // (away: the party screen's log keeps it)
         if (cardUp() && cardAction != null && !partyCardUp) return; // an offer (invite, join) is on screen: not over it
         boolean said = !from.isEmpty();
-        card(a, "PARTY", said ? from : null, said ? from : text, said ? text : null, said ? "Hold OK to answer the party" : "Hold OK to open the party",
-                null, 10_000, said ? () -> Messages.pickText(a, "Say what to the party?", Party::say) : () -> a.startActivity(Party.screen(a)));
-        partyCardUp = true;
+        show(a, "PARTY", said ? from : null, null, said ? from : text, said ? text : null, said ? "Hold OK to answer the party" : "Hold OK to open the party",
+                null, 10_000, said ? () -> Messages.pickText(a, "Say what to the party?", Party::say) : () -> a.startActivity(Party.screen(a)), true);
     }
 
     private static boolean partyCardUp; // the card on screen is a party line (the next line may replace it)
@@ -220,20 +222,22 @@ final class PlayingWatch {
             MAIN.post(() -> {
                 if (front != a || a.isFinishing()) return;
                 StringBuilder keys = new StringBuilder();
+                for (LibraryActivity.Playing p : now) keys.append(p.key()).append(';');
+                if (!keys.toString().equals(lastKeys)) {
+                    lastKeys = keys.toString();
+                    if (listener != null) listener.playing(now);
+                }
+                // a dialog is open: the news waits (nothing marked as shown or read) and is asked for again when it closes
+                if (Dlg.topFor(a) != null) { newsWaited = true; return; }
                 Set<String> here = new HashSet<>();
                 LibraryActivity.Playing fresh = null;
                 for (LibraryActivity.Playing p : now) {
-                    keys.append(p.key()).append(';');
                     here.add(p.key());
                     // news: a game you can join first, else someone who just started playing
                     if (!told.contains(p.key()) && (fresh == null || (p.joinable && !fresh.joinable))) fresh = p;
                 }
                 told.retainAll(here); // a game that ended and is started again later is news again
                 told.addAll(here);
-                if (!keys.toString().equals(lastKeys)) {
-                    lastKeys = keys.toString();
-                    if (listener != null) listener.playing(now);
-                }
                 boolean shown = notes != null && incoming(a, notes, base, now);
                 // someone who was already playing when the app started is news only if their game can be joined
                 if (!shown && fresh != null && (fresh.joinable || !first)) playingCard(a, fresh, base, now);
@@ -328,24 +332,51 @@ final class PlayingWatch {
         cardView = null;
         cardAction = null;
         if (v != null && v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
-        if (front != null) { MAIN.postDelayed(again, 800); MAIN.postDelayed(drain, 900); } // a message that waited behind this card
+        if (front != null) { MAIN.postDelayed(next, 700); MAIN.postDelayed(again, 800); MAIN.postDelayed(drain, 900); } // what waited behind this card
     }
+
+    private static final Runnable next = PlayingWatch::showWaiting;
 
     /** eyebrow: small caps line; title: the news; hint: what holding OK does (or more text); more: other activity. */
     private static void card(Activity a, String eyebrow, String title, String hint, String more, long ms, Runnable action) {
         card(a, eyebrow, null, title, null, hint, more, ms, action);
     }
 
-    private static Runnable pending; // a card that waited for a dialog to close
+    /** A card that waited for a dialog to close, for the screen it was meant for. */
+    private static final class Waiting {
+        final Activity a;
+        final Runnable show;
+        final boolean line;
 
-    /** A dialog closed: the card that waited for it, then the messages behind it. */
+        Waiting(Activity a, Runnable show, boolean line) { this.a = a; this.show = show; this.line = line; }
+    }
+
+    private static final List<Waiting> waiting = new ArrayList<>(); // oldest first; a party line only the newest
+    private static boolean newsWaited; // RomM's news came while a dialog was open: ask again when it closes
+
+    /** Shows the oldest card that waited for this screen (when no card and no dialog is up). True: one went up. */
+    private static boolean showWaiting() {
+        Activity f = front;
+        if (f == null || cardUp() || Dlg.topFor(f) != null) return false;
+        for (int i = 0; i < waiting.size(); i++) {
+            Waiting w = waiting.get(i);
+            if (w.a.isFinishing() || w.a.isDestroyed()) { waiting.remove(i--); continue; }
+            if (w.a != f) continue; // (it waits for its own screen)
+            waiting.remove(i);
+            w.show.run();
+            return true;
+        }
+        return false;
+    }
+
+    /** A dialog closed: the card that waited for it, else the messages and news behind it. */
     static void dialogClosed() {
         MAIN.post(() -> {
-            Runnable p = pending;
-            pending = null;
-            if (front == null || Dlg.top() != null) return;
-            if (p != null) p.run();
-            else { MAIN.removeCallbacks(drain); MAIN.postDelayed(drain, 300); }
+            if (front == null || Dlg.topFor(front) != null) return; // (it opened another dialog: everything waits for that one)
+            if (showWaiting()) return; // (the rest follows when this card goes)
+            MAIN.removeCallbacks(drain);
+            MAIN.postDelayed(drain, 300);
+            if (newsWaited) { newsWaited = false; MAIN.removeCallbacks(again); MAIN.postDelayed(again, 400); }
         });
     }
 
@@ -361,13 +392,27 @@ final class PlayingWatch {
      * The corner card (Popups board): the person's initial (who; null: an info disc), the kind of news in its colour,
      * a short title, the game or message under it (sub), what holding OK does, other activity, and a timer line.
      */
-    private static void card(final Activity a, final String eyebrow, final String who, final String title, final String sub,
-                             final String hint, final String more, final long ms, final Runnable action) {
-        if (Dlg.top() != null) { // not over a dialog: it shows when the dialog closes
-            pending = () -> { if (front == a && !a.isFinishing()) card(a, eyebrow, who, title, sub, hint, more, ms, action); };
+    private static void card(Activity a, String eyebrow, String who, String title, String sub,
+                             String hint, String more, long ms, Runnable action) {
+        show(a, eyebrow, who, null, title, sub, hint, more, ms, action, false);
+    }
+
+    /** The board's look for a game (PLAYING NOW, INVITE): its box art with the person's small avatar on the corner. */
+    static void cardWithArt(Activity a, String eyebrow, String who, android.graphics.drawable.Drawable art, String title, String sub,
+                            String hint, String more, long ms, Runnable action) {
+        show(a, eyebrow, who, art, title, sub, hint, more, ms, action, false);
+    }
+
+    /** line: a party chat line (the next line may replace it; it never pushes an offer away). */
+    private static void show(final Activity a, final String eyebrow, final String who, final android.graphics.drawable.Drawable art,
+                             final String title, final String sub, final String hint, final String more, final long ms,
+                             final Runnable action, final boolean line) {
+        if (Dlg.topFor(a) != null) { // not over a dialog: it shows when the dialog closes
+            if (line) for (int i = waiting.size() - 1; i >= 0; i--) if (waiting.get(i).line && waiting.get(i).a == a) waiting.remove(i);
+            if (waiting.size() >= 6) waiting.remove(0);
+            waiting.add(new Waiting(a, () -> show(a, eyebrow, who, art, title, sub, hint, more, ms, action, line), line));
             return;
         }
-        partyCardUp = false;
         if (cardView != null) { View old = cardView; cardView = null; if (old.getParent() instanceof ViewGroup) ((ViewGroup) old.getParent()).removeView(old); }
         MAIN.removeCallbacks(hide);
         if (!(a.getWindow().getDecorView() instanceof FrameLayout)) return;
@@ -384,9 +429,36 @@ final class PlayingWatch {
         c.setElevation(18 * k);
         LinearLayout row = new LinearLayout(a);
         row.setPadding(Math.round(18 * k), Math.round(16 * k), Math.round(18 * k), Math.round(20 * k));
-        // left: the person (avatar), or an info disc
+        // left: the game's art with the person on its corner, the person (avatar), or an info disc
         View left;
-        if (who != null && !who.isEmpty()) {
+        int leftW = 70, leftH = 70;
+        if (art != null) {
+            FrameLayout f = new FrameLayout(a);
+            f.setClipChildren(false);
+            android.widget.ImageView iv = new android.widget.ImageView(a);
+            iv.setImageDrawable(art);
+            iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+            iv.setBackground(Look.round(a, Look.RAISED, 10));
+            iv.setClipToOutline(true);
+            f.addView(iv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            if (who != null && !who.isEmpty()) {
+                int ring = Math.round(4 * k);
+                TextView av = line(a, who.substring(0, 1).toUpperCase(java.util.Locale.ROOT), 18 * k, Look.WHITE, true);
+                av.setGravity(Gravity.CENTER);
+                android.graphics.drawable.LayerDrawable ld = new android.graphics.drawable.LayerDrawable(
+                        new android.graphics.drawable.Drawable[]{Look.oval(Look.CARD), Look.oval(Look.face(who))});
+                ld.setLayerInset(1, ring, ring, ring, ring);
+                av.setBackground(ld);
+                // a 40 px avatar 12 past the art's right edge and 10 below it, in a 4 px card-coloured ring
+                FrameLayout.LayoutParams vl = new FrameLayout.LayoutParams(Math.round(40 * k) + 2 * ring, Math.round(40 * k) + 2 * ring, Gravity.BOTTOM | Gravity.END);
+                vl.rightMargin = -Math.round(12 * k) - ring;
+                vl.bottomMargin = -Math.round(10 * k) - ring;
+                f.addView(av, vl);
+            }
+            left = f;
+            leftH = 98;
+            row.setClipChildren(false);
+        } else if (who != null && !who.isEmpty()) {
             TextView av = line(a, who.substring(0, 1).toUpperCase(java.util.Locale.ROOT), 30 * k, Look.WHITE, true);
             av.setGravity(Gravity.CENTER);
             av.setBackground(Look.oval(Look.face(who)));
@@ -399,7 +471,7 @@ final class PlayingWatch {
             iv.setBackground(Look.oval(Look.KEY));
             left = iv;
         }
-        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(Math.round(70 * k), Math.round(70 * k));
+        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(Math.round(leftW * k), Math.round(leftH * k));
         al.topMargin = Math.round(4 * k);
         row.addView(left, al);
         LinearLayout col = new LinearLayout(a);
@@ -428,7 +500,7 @@ final class PlayingWatch {
         }
         if (hint != null) {
             if (hint.startsWith("Hold OK to ")) {
-                int actColor = "MESSAGE".equals(eyebrow) ? Look.BLUE : Look.GREEN;
+                int actColor = ac; // the card's accent: green, lavender (invites, parties), blue (messages)
                 String rest = hint.substring("Hold OK to ".length()), or = null;
                 int dotAt = rest.indexOf("  \u00b7  ");
                 if (dotAt >= 0) { or = rest.substring(dotAt + 5).trim(); rest = rest.substring(0, dotAt); }
@@ -489,6 +561,7 @@ final class PlayingWatch {
         fill.animate().scaleX(0f).setDuration(ms).setInterpolator(new android.view.animation.LinearInterpolator()).start();
         cardView = c;
         cardAction = action;
+        partyCardUp = line;
         MAIN.postDelayed(hide, ms);
     }
 

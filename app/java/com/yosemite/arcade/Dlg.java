@@ -42,8 +42,19 @@ final class Dlg extends Dialog {
     private static final List<Dlg> SHOWING = new ArrayList<>();
 
     /** The newest dialog on screen, or null. */
-    static Dlg top() {
-        for (int i = SHOWING.size() - 1; i >= 0; i--) if (SHOWING.get(i).isShowing()) return SHOWING.get(i);
+    static Dlg top() { return topFor(null); }
+
+    /**
+     * The newest dialog on screen over this screen (null: over any of ours), or null. A dialog left open on a screen
+     * further back doesn't count, and one whose screen was closed under it (Android removes its window without
+     * telling it) is forgotten.
+     */
+    static Dlg topFor(Activity a) {
+        for (int i = SHOWING.size() - 1; i >= 0; i--) {
+            Dlg d = SHOWING.get(i);
+            if (d.owner != null && (d.owner.isFinishing() || d.owner.isDestroyed())) { SHOWING.remove(i); continue; }
+            if (d.isShowing() && (a == null || d.owner == null || d.owner == a)) return d;
+        }
         return null;
     }
 
@@ -102,7 +113,8 @@ final class Dlg extends Dialog {
         // the first focus now, so a caller's requestFocus() right after show() still wins
         if (first != null) first.requestFocus();
         root.post(() -> { if (first != null && root.findFocus() == null) first.requestFocus(); });
-        Toasts.reattach(owner); // a toast that is up stays readable above the dialog
+        // a toast that is up stays readable above the dialog (once show() has finished: until then it isn't "showing")
+        root.post(() -> Toasts.reattach(owner));
     }
 
     @Override protected void onStop() {
@@ -141,7 +153,7 @@ final class Dlg extends Dialog {
         private final Context c;
         private CharSequence title, subtitle, message, coverSub, coverPill, retryText, retryCount;
         private View view;
-        private CharSequence[] items;
+        private CharSequence[] items, notes;
         private Icons.Icon[] icons;
         private DialogInterface.OnClickListener itemsListener;
         private int mode; // 0 plain, 1 radio, 2 tick
@@ -173,6 +185,9 @@ final class Dlg extends Dialog {
         Builder setItems(CharSequence[] items, Icons.Icon[] icons, DialogInterface.OnClickListener l) {
             this.items = items; this.icons = icons; itemsListener = l; mode = 0; return this;
         }
+
+        /** Plain rows: a quiet note at each row's right end ("in 2 of yours"); null entries have none. */
+        Builder setItemNotes(CharSequence[] notes) { this.notes = notes; return this; }
 
         /** A radio list: the dialog stays open (the listener closes it if it wants). */
         Builder setSingleChoiceItems(CharSequence[] items, int checked, DialogInterface.OnClickListener l) {
@@ -368,10 +383,13 @@ final class Dlg extends Dialog {
             sv.setFadingEdgeLength(0);
             sv.setClipChildren(false);
             sv.setFillViewport(false);
+            sv.setFocusable(false); // (a ScrollView takes focus itself when it holds nothing focusable: Up from Cancel went nowhere)
             sv.addView(col, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             // weight: the middle shrinks (and scrolls) when the dialog would be taller than the screen
             LinearLayout.LayoutParams svl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
             box.addView(sv, svl);
+
+            int width = view != null ? 800 : wide ? 720 : 560;
 
             // ---- buttons, or the footer
             View primary = null, firstButton = null;
@@ -381,11 +399,23 @@ final class Dlg extends Dialog {
                 bar.setClipToPadding(false);
                 bar.setPadding(0, px(20) - in, 0, 0);
                 int[] order = primaryFirst ? new int[]{0, 2, 1} : new int[]{1, 2, 0};
+                // side by side when every label fits its share of the width, else one under the other
+                int n = 0;
+                for (int i : order) if (labels[i] != null) n++;
+                float room = (px(width) - 2 * px(24) - (n - 1) * (px(14) - 2 * in)) / (float) n - 2 * (px(10) + in);
+                android.graphics.Paint pt = new android.graphics.Paint();
+                pt.setTypeface(Look.font(700));
+                pt.setTextSize(px(20));
+                boolean stack = false;
+                for (int i : order) if (labels[i] != null && pt.measureText(labels[i].toString()) > room) stack = true;
+                if (stack) bar.setOrientation(LinearLayout.VERTICAL);
                 for (int i : order) {
                     if (labels[i] == null) continue;
                     TextView b = button(d, i);
-                    LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, px(60) + 2 * in, 1);
-                    if (bar.getChildCount() > 0) bl.leftMargin = px(14) - 2 * in;
+                    LinearLayout.LayoutParams bl = stack
+                            ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(60) + 2 * in)
+                            : new LinearLayout.LayoutParams(0, px(60) + 2 * in, 1);
+                    if (bar.getChildCount() > 0) { if (stack) bl.topMargin = px(14) - 2 * in; else bl.leftMargin = px(14) - 2 * in; }
                     bar.addView(b, bl);
                     d.buttons[i] = b;
                     if (firstButton == null) firstButton = b;
@@ -419,7 +449,6 @@ final class Dlg extends Dialog {
             View firstRow = rows.isEmpty() ? null : rows.get(mode == 1 && checked >= 0 && checked < rows.size() ? checked : 0);
             d.first = firstField != null ? firstField : firstRow != null ? firstRow : firstButton;
 
-            int width = view != null ? 800 : wide ? 720 : 560;
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(px(width), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
             lp.topMargin = px(60);
             lp.bottomMargin = px(60);
@@ -527,6 +556,13 @@ final class Dlg extends Dialog {
             LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
             if (r.getChildCount() > 0) tl.leftMargin = px(wide ? 22 : 16);
             r.addView(t, tl);
+            if (mode == 0 && notes != null && i < notes.length && notes[i] != null && notes[i].length() > 0) {
+                TextView note = text(notes[i], 17, Look.DIM, 400);
+                note.setSingleLine(true);
+                LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                nl.leftMargin = px(16);
+                r.addView(note, nl);
+            }
             // focused: raised fill, ring, no scale; the icon tile turns purple with a white icon
             r.setOnFocusChangeListener((v, has) -> {
                 if (tile == null) return;

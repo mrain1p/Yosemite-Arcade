@@ -200,14 +200,21 @@ public class CollectionsActivity extends TvActivity {
                         ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
                 ll.setMargins(ui.px(22), 0, ui.px(18), ui.px(18));
                 t.addView(lines, ll);
+                // the ring sits outside the tile (as on the game grids): the tile clips to its rounded corners, so both
+                // go in an unclipped cell
+                FrameLayout cell = new FrameLayout(CollectionsActivity.this);
+                cell.setClipChildren(false);
+                cell.addView(t, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                 View ring = new View(CollectionsActivity.this);
-                ring.setBackground(ui.ringShape(20)); // inside the tile's rounded clip: outer edge on the tile's own
+                ring.setBackground(ui.ringShape(24)); // white ring with a page-coloured gap, outside the tile
                 ring.setElevation(ui.px(11));
                 ring.setVisibility(View.INVISIBLE);
-                t.addView(ring, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-                t.setLayoutParams(new AbsListView.LayoutParams(ui.px(300), ui.px(250)));
-                t.setTag(new Object[]{covers, name, n, ring});
-                convert = t;
+                FrameLayout.LayoutParams rl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+                rl.setMargins(-ui.inset(), -ui.inset(), -ui.inset(), -ui.inset());
+                cell.addView(ring, rl);
+                cell.setLayoutParams(new AbsListView.LayoutParams(ui.px(300), ui.px(250)));
+                cell.setTag(new Object[]{covers, name, n, ring});
+                convert = cell;
             }
             Object[] c = (Object[]) convert.getTag();
             JSONObject o = shown.get(pos);
