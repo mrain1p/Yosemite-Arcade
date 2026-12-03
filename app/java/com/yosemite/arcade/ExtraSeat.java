@@ -33,7 +33,7 @@ final class ExtraSeat implements SelkiesSocket.Listener {
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile SelkiesSocket socket;
     private RoomLink room;
-    private volatile String token;
+    private volatile String token, station = "/streaming";
     private volatile boolean stopped, triedDirect;
     private int retries;
     /** The stream's gamepad index this seat drives, -1 until the room seats it. */
@@ -51,11 +51,12 @@ final class ExtraSeat implements SelkiesSocket.Listener {
         String link = owner.invite();
         String inv = link == null ? null : Uri.parse(link).getQueryParameter("invite");
         if (inv == null || inv.isEmpty()) { owner.seatFailed(this, "no invite"); return; }
+        station = StreamSession.station(link); // the invite is on the game's own stream seat
         int code = 0;
         String body = null;
         java.net.HttpURLConnection c = null;
         try {
-            c = (java.net.HttpURLConnection) new java.net.URL(origin + "/streaming/api/session/context?invite="
+            c = (java.net.HttpURLConnection) new java.net.URL(origin + station + "/api/session/context?invite="
                     + java.net.URLEncoder.encode(inv, "UTF-8")).openConnection();
             c.setConnectTimeout(8000);
             c.setReadTimeout(15000);
@@ -72,7 +73,7 @@ final class ExtraSeat implements SelkiesSocket.Listener {
         token = t;
         main.post(() -> {
             if (stopped) return;
-            room = new RoomLink(origin, directHost, token, new RoomLink.Events() {
+            room = new RoomLink(origin, station, directHost, token, new RoomLink.Events() {
                 @Override public void onPeople(String text) { }
                 @Override public void onChat(String from, String text) { }
                 @Override public void roomOpen() {
@@ -101,7 +102,7 @@ final class ExtraSeat implements SelkiesSocket.Listener {
         SelkiesSocket s = new SelkiesSocket(this);
         socket = s;
         s.connect(tcpHost, port, tls ? host : null, host + (u.getPort() > 0 ? ":" + u.getPort() : ""),
-                "/streaming/stream/api/websockets", new String[]{"selkies", "selkies.token." + b64}, origin);
+                station + "/stream/api/websockets", new String[]{"selkies", "selkies.token." + b64}, origin);
     }
 
     /** A message for this seat's pad (already carrying this seat's gamepad index). */
