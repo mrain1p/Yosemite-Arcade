@@ -33,7 +33,22 @@ public class TvActivity extends Activity {
             keys(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, k, 0));
             keys(new KeyEvent(t, t, KeyEvent.ACTION_UP, k, 0));
         })) return true;
-        return keys(e);
+        if (keys(e)) return true;
+        // Remotes with media keys (Fire TV: ⏪ ⏯ ⏩ and ≡): a screen that didn't use one gets it as the controller
+        // button it stands for, so LB / RB (tabs), Y (Play now) and "More" work without a controller
+        int as = remoteAlias(e);
+        return as != 0 && keys(new KeyEvent(e.getDownTime(), e.getEventTime(), e.getAction(), as, e.getRepeatCount(), e.getMetaState()));
+    }
+
+    /** The controller button a remote's media / menu key stands for on our screens, or 0. */
+    static int remoteAlias(KeyEvent e) {
+        switch (e.getKeyCode()) {
+            case KeyEvent.KEYCODE_MEDIA_REWIND: return KeyEvent.KEYCODE_BUTTON_L1;
+            case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD: return KeyEvent.KEYCODE_BUTTON_R1;
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE: case KeyEvent.KEYCODE_MEDIA_PLAY: return KeyEvent.KEYCODE_BUTTON_Y;
+            case KeyEvent.KEYCODE_MENU: return KeyEvent.KEYCODE_BUTTON_X;
+            default: return 0;
+        }
     }
 
     /** The screen's own key handling (subclasses' included). */
