@@ -947,7 +947,10 @@ public class SearchActivity extends TvActivity {
         if (!query.toString().trim().isEmpty() || title == null) return;
         int n = SearchFilters.libraryTotal();
         setTitle(n > 0 ? "Type to search " + String.format(java.util.Locale.getDefault(), "%,d", n) + " games" : "Type to search your library", hintLine());
-        body.setText("Results appear as you type. A real keyboard or the remote’s voice button works too.");
+        boolean voice = !getPackageManager().queryIntentActivities(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH), 0).isEmpty();
+        // Fire TV has no speech screen for apps (its voice button goes to Alexa): don't promise voice there
+        body.setText(voice ? "Results appear as you type. A real keyboard or the remote’s voice button works too."
+                : "Results appear as you type. A real keyboard works too.");
         body.setVisibility(View.VISIBLE);
     }
 
