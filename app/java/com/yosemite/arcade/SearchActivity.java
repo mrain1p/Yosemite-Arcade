@@ -58,6 +58,11 @@ public class SearchActivity extends TvActivity {
     private LinearLayout recent, controls;
     private TextView filtersCount;
     private View mic, firstKey;
+    // the on-screen keyboard's 36 character keys: letters and digits, or punctuation and accented letters
+    private static final String LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    private static final String SYMBOLS = "':-&.,!?/+()#$%*\";=_@~[]éèàüöñçôîßøå";
+    private final TextView[] charKeys = new TextView[36];
+    private boolean symbols;
     private GridView grid;
     private ResultAdapter adapter;
 
@@ -163,21 +168,33 @@ public class SearchActivity extends TvActivity {
         fl.topMargin = ui.px(14);
         left.addView(field(), fl);
 
-        // keyboard: A-Z, 0-9 in rows of six, then Space (3 wide), delete, Clear (2 wide)
-        String keys = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+        // keyboard: A-Z, 0-9 in rows of six (or punctuation and accented letters: the "&?é" key switches), then
+        // Space, the switch, delete, Clear
         LinearLayout row = null;
-        for (int i = 0; i < keys.length(); i++) {
+        for (int i = 0; i < LETTERS.length(); i++) {
             if (i % COLS == 0) {
                 row = keyRow(left, i == 0);
             }
-            final String c = String.valueOf(Character.toLowerCase(keys.charAt(i)));
-            TextView k = key(String.valueOf(keys.charAt(i)), 70, 24, () -> type(c));
+            final int at = i;
+            TextView k = key(String.valueOf(LETTERS.charAt(i)), 70, 24, () -> type(String.valueOf(
+                    Character.toLowerCase((symbols ? SYMBOLS : LETTERS).charAt(at)))));
+            charKeys[i] = k;
             addKey(row, k);
             if (i < COLS && mic != null) k.setNextFocusUpId(mic.getId());
             if (firstKey == null) firstKey = k;
         }
         row = keyRow(left, false);
-        addKey(row, key("Space", 230, 20, () -> type(" ")));
+        addKey(row, key("Space", 150, 20, () -> type(" ")));
+        final TextView sw = key("&?é", 70, 20, null);
+        ui.clickable(sw, () -> {
+            symbols = !symbols;
+            String set = symbols ? SYMBOLS : LETTERS;
+            for (int i = 0; i < charKeys.length; i++) charKeys[i].setText(String.valueOf(set.charAt(i)));
+            sw.setText(symbols ? "ABC" : "&?é");
+            sw.setContentDescription(symbols ? "Letters" : "Symbols and accents");
+        });
+        sw.setContentDescription("Symbols and accents");
+        addKey(row, sw);
         addKey(row, key("⌫", 70, 24, this::backspace));
         addKey(row, key("Clear", 150, 20, this::clear));
 
@@ -347,7 +364,7 @@ public class SearchActivity extends TvActivity {
         k.setSingleLine(true);
         k.setBackground(Look.control(this, ui.round(Look.RAISED, 13), 13));
         Look.noShadow(k);
-        ui.clickable(k, r);
+        if (r != null) ui.clickable(k, r);
         ui.lift(k);
         if ("⌫".equals(label)) k.setContentDescription("Delete a letter");
         k.setLayoutParams(new LinearLayout.LayoutParams(ui.px(w) + 2 * in, ui.px(62) + 2 * in));
@@ -965,9 +982,9 @@ public class SearchActivity extends TvActivity {
         body.setVisibility(View.VISIBLE);
     }
 
-    /** Lower case, letters and digits only, single spaces: "Link's Awakening" -> "links awakening". */
+    /** Lower case, letters (accented too) and digits only, single spaces: "Link's Awakening" -> "links awakening". */
     private static String plain(String s) {
-        return s == null ? "" : s.toLowerCase(java.util.Locale.ROOT).replaceAll("['’`]", "").replaceAll("[^a-z0-9]+", " ").trim();
+        return s == null ? "" : s.toLowerCase(java.util.Locale.ROOT).replaceAll("['’`]", "").replaceAll("[^\\p{L}\\p{Nd}]+", " ").trim();
     }
 
     /** RomM's own relevance order stays; only names that are just an ID (or unmatched files) go after the rest. */
@@ -1139,7 +1156,7 @@ public class SearchActivity extends TvActivity {
         if (e.getAction() == KeyEvent.ACTION_DOWN) {
             // a real keyboard (or a phone remote's keyboard) types straight in
             int ch = e.getUnicodeChar();
-            if (ch > 0 && !e.isCtrlPressed() && (Character.isLetterOrDigit(ch) || ch == ' ' || ch == '-' || ch == '\'' || ch == ':')
+            if (ch > 0 && !e.isCtrlPressed() && !Character.isISOControl(ch)
                     && e.getDevice() != null && e.getDevice().getKeyboardType() == android.view.InputDevice.KEYBOARD_TYPE_ALPHABETIC) {
                 type(String.valueOf((char) ch).toLowerCase(java.util.Locale.getDefault()));
                 return true;
