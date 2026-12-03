@@ -51,6 +51,8 @@ public class DeviceCheckActivity extends TvActivity {
         sv.setVerticalScrollBarEnabled(false);
         sv.setFillViewport(true);
         sv.setFocusable(true);
+        // no grey focus wash over the whole page (Android 8+ draws one on a focused view without a focus look)
+        if (Build.VERSION.SDK_INT >= 26) sv.setDefaultFocusHighlightEnabled(false);
         sv.setOverScrollMode(ScrollView.OVER_SCROLL_NEVER);
         content.addView(sv, ToolsUi.fill());
         LinearLayout col = t.column(80);
@@ -66,7 +68,8 @@ public class DeviceCheckActivity extends TvActivity {
         screen = t.fact(Icons.I.PICTURE, "Screen");
         web = t.fact(Icons.I.WEB, "Web view");
         speed = t.fact(Icons.I.SPARKLE, "Speed");
-        network = t.fact(Icons.I.WIFI, "Network");
+        final ConnectionTestActivity.Net net = ConnectionTestActivity.network(this);
+        network = t.fact(net.wifi || !"Ethernet".equals(net.label) ? Icons.I.WIFI : ToolsUi.ETHERNET, "Network");
         col.addView(t.row3(device, cpu, screen), ToolsUi.top(t.px(22)));
         col.addView(t.row3(web, speed, network), ToolsUi.top(t.px(18)));
 
@@ -79,7 +82,7 @@ public class DeviceCheckActivity extends TvActivity {
         fillScreen();
         fillWebVersion();
         t.set(speed, "…", "Testing animation and script speed", ToolsUi.PLAIN);
-        fillNetwork();
+        fillNetwork(net);
         settingsAdvice();
         showDetails();
         showAdvice();
@@ -163,15 +166,29 @@ public class DeviceCheckActivity extends TvActivity {
                     : "The web view is old (" + webMajor + "). Update \"Android System WebView\" in the Play Store on the TV.");
         }
         webDetail = "Web view " + v + " (" + p.packageName + ")";
-        String label = webMajor > 0 ? "Chrome " + webMajor : v;
-        t.set(web, label, (hardwareH264() ? "Hardware H.264 · " : "") + "testing graphics…",
-                webMajor > 0 && webMajor < 120 ? ToolsUi.WARN : ToolsUi.PLAIN);
+        webLabel = webMajor > 0 ? "Chrome " + webMajor : v;
+        webTone = webMajor > 0 && webMajor < 120 ? ToolsUi.WARN : ToolsUi.PLAIN;
+        showWeb();
+        // the decoder list takes a moment on TVs: looked up off the main thread, the card fills in when it's known
+        if (h264 == null) Library.WORK.execute(() -> {
+            hardwareH264();
+            runOnUiThread(() -> { if (!isFinishing()) showWeb(); });
+        });
     }
 
-    /** A hardware H.264 decoder (streams need it for a smooth picture). */
-    private static Boolean h264;
+    private String webLabel, gfx;
+    private int webTone = ToolsUi.PLAIN;
 
-    private static boolean hardwareH264() {
+    /** The Web view card: version, then hardware H.264 (once known) and the graphics (once the test ran). */
+    private void showWeb() {
+        if (webLabel == null) return;
+        t.set(web, webLabel, (Boolean.TRUE.equals(h264) ? "Hardware H.264 · " : "") + (gfx == null ? "testing graphics…" : gfx), webTone);
+    }
+
+    /** A hardware H.264 decoder (streams need it for a smooth picture). Looked up once per app run. */
+    private static volatile Boolean h264;
+
+    private static synchronized boolean hardwareH264() {
         if (h264 == null) h264 = findHardwareH264();
         return h264;
     }
@@ -192,8 +209,7 @@ public class DeviceCheckActivity extends TvActivity {
     }
 
     /** The network card: how the TV is connected and the delay to the server (a few quick requests). */
-    private void fillNetwork() {
-        final ConnectionTestActivity.Net net = ConnectionTestActivity.network(this);
+    private void fillNetwork(final ConnectionTestActivity.Net net) {
         t.set(network, net.label, net.detail, net.tone == ToolsUi.PLAIN ? ToolsUi.PLAIN : net.tone);
         final Store.Server s = store.active();
         if (s == null) return;
@@ -292,10 +308,10 @@ public class DeviceCheckActivity extends TvActivity {
         boolean software = !webgl || r.contains("swiftshader") || r.contains("llvmpipe") || r.contains("software");
         int fps = o.optInt("fps"), loop = o.optInt("loopMs");
 
-        String hw = hardwareH264() ? "Hardware H.264 · " : "";
-        String gfx = !webgl ? "no WebGL (3D off)" : software ? "WebGL in software" : (o.optBoolean("webgl2") ? "WebGL 2 on" : "WebGL on");
-        int webTone = !webgl ? ToolsUi.BAD : software || (webMajor > 0 && webMajor < 120) ? ToolsUi.WARN : ToolsUi.GOOD;
-        t.set(web, web.value.getText().toString(), hw + gfx, webTone);
+        gfx = !webgl ? "no WebGL (3D off)" : software ? "WebGL in software" : (o.optBoolean("webgl2") ? "WebGL 2 on" : "WebGL on");
+        webTone = !webgl ? ToolsUi.BAD : software || (webMajor > 0 && webMajor < 120) ? ToolsUi.WARN : ToolsUi.GOOD;
+        if (webLabel == null) webLabel = web.value.getText().toString();
+        showWeb();
         webDetail = webDetail + (renderer.isEmpty() ? "" : "  ·  drawing on " + (software ? "software (" + renderer + ")" : "the graphics chip (" + renderer + ")"));
         multiThreading = "Multi-threading for heavy in-browser cores (PSP, DOS, 3DS):  "
                 + (o.optBoolean("sab") ? "available" : "not here (needs an https address)");

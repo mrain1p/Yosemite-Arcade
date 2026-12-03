@@ -12,6 +12,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -57,14 +58,18 @@ public class DebugActivity extends TvActivity {
                 18, Look.DIM, 400);
         left.addView(note, ToolsUi.top(t.px(4)));
         head.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        int errors = DebugLog.errorCount(this);
-        final TextView only = ui.chipI(null, "Show errors only · " + errors, () -> { errorsOnly = !errorsOnly; render(true); });
+        final int errors = DebugLog.errorCount(this);
+        final TextView only = ui.chipI(null, "Show errors only · " + errors, () -> {
+            errorsOnly = !errorsOnly;
+            render(true);
+            Toasts.show(this, errorsOnly ? (errors == 1 ? "Showing 1 error" : "Showing " + errors + " errors") : "Showing everything");
+        });
         ui.chipOn(only, errorsOnly);
         LinearLayout.LayoutParams ol = (LinearLayout.LayoutParams) only.getLayoutParams();
         ol.bottomMargin = -in;
         head.addView(only, ol);
+        // a plain chip, as on the board: the confirm dialog says what it removes
         final TextView clear = ui.chipI(null, "Clear", this::askClear);
-        clear.setTextColor(Look.RED);
         LinearLayout.LayoutParams cl = (LinearLayout.LayoutParams) clear.getLayoutParams();
         cl.leftMargin = t.px(14) - 2 * in;
         cl.rightMargin = -in;
@@ -72,9 +77,9 @@ public class DebugActivity extends TvActivity {
         head.addView(clear, cl);
         col.addView(head);
 
-        // the log in a card
-        FrameLayout card = new FrameLayout(this);
-        card.setBackground(t.card(22, false));
+        // the log in a card: as tall as its lines, up to the room left on the page (then it scrolls inside)
+        FrameLayout card = new ToolsUi.CapFrame(this);
+        card.setBackground(t.card(24, false));
         int pad = Math.max(0, t.px(20) - in);
         card.setPadding(pad, pad, pad, pad);
         LinearLayout.LayoutParams kl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
@@ -92,21 +97,35 @@ public class DebugActivity extends TvActivity {
         sv.addView(list, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         List<String> lines = DebugLog.entries(this);
-        int shown = 0;
+        final List<String> show = new ArrayList<>();
         for (int i = lines.size() - 1; i >= 0; i--) {
             String l = lines.get(i);
-            if (errorsOnly && !isError(l)) continue;
-            LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (shown > 0) rl.topMargin = t.px(4) - 2 * in;
-            list.addView(row(l), rl);
-            shown++;
+            if (!errorsOnly || isError(l)) show.add(l);
         }
-        if (shown == 0) {
+        if (show.isEmpty()) {
             TextView none = t.body(lines.isEmpty() ? "Nothing recorded yet." : "No errors recorded. Every line is an event.");
             none.setPadding(t.px(20), t.px(14), t.px(20), t.px(14));
             list.addView(none);
         }
+        // a full log is 600 rows: the first screenful now, the rest a batch per frame (no freeze on the TV)
+        final int gen = ++generation;
+        addRows(list, show, 0, gen);
         if (focusChip) only.requestFocus();
+    }
+
+    private static final int BATCH = 60;
+    private int generation;
+
+    private void addRows(final LinearLayout list, final List<String> show, final int from, final int gen) {
+        if (gen != generation || isFinishing()) return; // re-rendered meanwhile (toggle, Clear)
+        int in = t.ui.inset();
+        int to = Math.min(show.size(), from + BATCH);
+        for (int i = from; i < to; i++) {
+            LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (i > 0) rl.topMargin = t.px(4) - 2 * in;
+            list.addView(row(show.get(i)), rl);
+        }
+        if (to < show.size()) list.post(() -> addRows(list, show, to, gen));
     }
 
     /** One log line: time (90 wide, DIM), kind (80 wide), the message; red row for errors. */
