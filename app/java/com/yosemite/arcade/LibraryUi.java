@@ -632,6 +632,10 @@ final class LibraryUi {
 
     private void chipFace(TextView t, int fill, int color, int weight) {
         t.setBackground(Look.control(a, round(fill, PILL), PILL));
+        // a restyled chip (the tabs after LB / RB) starts in its state at once: the focus fade of the fresh
+        // drawable never got drawn on the TV, so the newly opened tab stayed invisible until focus passed over it
+        t.getBackground().jumpToCurrentState();
+        t.invalidate();
         t.setTextColor(color);
         t.setTypeface(Look.font(weight));
         for (Drawable d : t.getCompoundDrawables()) if (d != null) d.setColorFilter(tintFilter(color));

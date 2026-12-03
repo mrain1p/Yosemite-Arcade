@@ -317,6 +317,10 @@ final class HomeFeed {
         }
         final Map<Integer, Extra> x = got;
         Collections.sort(out, (a, b) -> Long.compare(x.get(a.id).released, x.get(b.id).released));
+        // one tile per title: a game ported to many consoles (1942 on MSX, C64, CPC...) would fill the row with copies
+        java.util.Set<String> names = new java.util.HashSet<>();
+        for (java.util.Iterator<Library.Game> it = out.iterator(); it.hasNext(); )
+            if (!names.add(it.next().name.trim().toLowerCase(java.util.Locale.ROOT))) it.remove();
         Found f = new Found();
         f.games.addAll(out);
         f.extras.putAll(got);

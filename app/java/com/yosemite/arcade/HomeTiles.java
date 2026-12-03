@@ -465,7 +465,11 @@ final class HomeTiles {
         LinearLayout lines = new LinearLayout(a);
         lines.setOrientation(LinearLayout.VERTICAL);
         lines.addView(line(c.name, 20, Look.TEXT, 700), lp(MATCH, WRAP));
-        TextView n = line(join(" · ", LibraryUi.games(c.count), how(c.slug)), 17, Look.MUTED, 400);
+        // wraps onto a second line as on the board ("2,266 games ·" / "Streamed") instead of being cut
+        TextView n = ui.text(join(" · ", LibraryUi.games(c.count), how(c.slug)), 17, Look.MUTED, 400);
+        n.setMaxLines(2);
+        n.setEllipsize(TextUtils.TruncateAt.END);
+        n.setLineSpacing(0, 0.95f);
         LinearLayout.LayoutParams nl = lp(MATCH, WRAP);
         nl.topMargin = px(2);
         lines.addView(n, nl);
@@ -680,7 +684,10 @@ final class HomeTiles {
         LinearLayout.LayoutParams nl = lp(MATCH, WRAP);
         nl.topMargin = px(8);
         right.addView(n, nl);
-        TextView s = line(join("  ·  ", g.platformName, how(g.platform)), 17, Look.MUTED, 400);
+        // two lines like the board's wrapping text, so long console names ("Nintendo Entertainment System") aren't cut
+        TextView s = ui.text(join("  ·  ", g.platformName, how(g.platform)), 17, Look.MUTED, 400);
+        s.setMaxLines(2);
+        s.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams sl = lp(MATCH, WRAP);
         sl.topMargin = px(6);
         right.addView(s, sl);

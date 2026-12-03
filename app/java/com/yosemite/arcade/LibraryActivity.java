@@ -381,7 +381,8 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         col.setOrientation(LinearLayout.VERTICAL);
         col.setClipChildren(false);
         col.setClipToPadding(false);
-        col.setPadding(0, ui.px(tab == 0 ? 0 : 16), 0, ui.px(60));
+        // the boards' pages start right under the top bar (150): Consoles' control bar, Collections' first title
+        col.setPadding(0, 0, 0, ui.px(60));
         sc.addView(col);
         body.addView(sc);
         scroll = sc; column = col;
