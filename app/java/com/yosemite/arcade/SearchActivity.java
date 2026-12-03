@@ -306,7 +306,10 @@ public class SearchActivity extends TvActivity {
             ImageView m = new ImageView(this);
             m.setId(View.generateViewId());
             m.setImageDrawable(Icons.draw(Icons.I.MIC, LibraryUi.TEXT, ui.px(26)));
-            m.setScaleType(ImageView.ScaleType.CENTER);
+            // the icon has no size of its own: padding keeps it at the board's 26 px inside the 62 px circle
+            m.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            int pad = (ui.px(62) + 2 * in - ui.px(26)) / 2;
+            m.setPadding(pad, pad, pad, pad);
             m.setBackground(Look.control(this, ui.round(Look.RAISED, LibraryUi.PILL), LibraryUi.PILL));
             Look.noShadow(m);
             ui.clickable(m, this::voice);
