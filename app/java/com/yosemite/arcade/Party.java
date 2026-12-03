@@ -36,6 +36,9 @@ final class Party {
     static boolean inGame;         // this TV is in the party's game right now
     static Runnable gameOver;      // a guest's game screen: the host's game ended
     static boolean missedGame;     // the host started the game while Arcade TV was in the background
+    static boolean open;           // an open party: listed for everyone on Arcade TV, anyone may join (else invited only)
+    /** Open parties of others: lower-case host -> {pid, host, count, next, at}. Main thread. */
+    static final java.util.Map<String, JSONObject> openParties = new java.util.LinkedHashMap<>();
     private static Runnable changed;
     private static Context app;
 
@@ -43,6 +46,9 @@ final class Party {
     private static final Runnable PEOPLE = Party::people;
 
     static boolean in() { return id != null; }
+
+    /** Play together, told when the list of open parties changed (main thread). */
+    static Runnable openChanged;
 
     /** The party screen, told when anything changed (main thread). */
     static void onChange(Runnable r) { changed = r; }
@@ -99,8 +105,62 @@ final class Party {
         DebugLog.add(c, DebugLog.EVENT, "Party: joined " + from + "'s party");
     }
 
+    /** Host: open the party to everyone on Arcade TV, or back to invited people only. */
+    static void setOpen(boolean on) {
+        if (!hosting || id == null) return;
+        if (!on && open) closedAd();
+        open = on;
+        lastAd = 0;
+        advertise();
+        state();
+        touch();
+    }
+
+    private static long lastAd;
+    private static final Runnable AD = Party::advertise;
+
+    /** Host of an open party: tells everyone in the hangout it's there (now, then every minute). */
+    private static void advertise() {
+        MAIN.removeCallbacks(AD);
+        if (!hosting || id == null || !open) return;
+        long now = System.currentTimeMillis();
+        if (now - lastAd < 10_000) { MAIN.postDelayed(AD, 10_000 - (now - lastAd)); return; }
+        lastAd = now;
+        try {
+            JSONObject m = new JSONObject().put("pid", id).put("host", host).put("count", members.size());
+            if (next != null) m.put("next", next.optString("rom_name"));
+            if (game != null) m.put("playing", game.optString("rom_name"));
+            Hangout.send("party-open", m, (List<String>) null);
+        } catch (Exception ignored) { }
+        MAIN.postDelayed(AD, 60_000);
+    }
+
+    private static void closedAd() {
+        try { Hangout.send("party-closed", new JSONObject().put("pid", id), (List<String>) null); } catch (Exception ignored) { }
+    }
+
+    /** Open parties others are hosting (not ours, not hidden people's), newest first. */
+    static List<JSONObject> openList() {
+        List<JSONObject> out = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        for (java.util.Iterator<JSONObject> it = openParties.values().iterator(); it.hasNext(); ) {
+            JSONObject p = it.next();
+            if (now - p.optLong("at") > 150_000 || !Hangout.online(p.optString("host"))) { it.remove(); continue; }
+            if (p.optString("pid").equals(id) || Hangout.hidden(p.optString("host"))) continue;
+            out.add(0, p);
+        }
+        return out;
+    }
+
+    /** Join an open party (no invite needed). */
+    static void joinOpen(Context c, JSONObject p) {
+        if (in()) leave();
+        join(c, p.optString("pid"), p.optString("host"));
+    }
+
     static void leave() {
         if (id == null) return;
+        if (hosting && open) closedAd();
         if (hosting) { to(others(), "party-end", null); }
         else to(host, "party-leave", null);
         over();
@@ -121,6 +181,8 @@ final class Party {
         chat.clear();
         missing.clear();
         conns.clear();
+        open = false;
+        MAIN.removeCallbacks(AD);
     }
 
     static void invite(List<String> names) {
@@ -230,6 +292,18 @@ final class Party {
     private static boolean message(String type, String from, JSONObject m) {
         if (!type.startsWith("party-") || "party-invite".equals(type)) return false;
         String pid = m.optString("pid");
+        if ("party-open".equals(type) || "party-closed".equals(type)) { // open parties, listed for everyone
+            String k = from.toLowerCase(java.util.Locale.ROOT);
+            if ("party-open".equals(type)) {
+                try { openParties.put(k, new JSONObject(m.toString()).put("host", from).put("at", System.currentTimeMillis())); } catch (Exception ignored) { }
+            } else {
+                JSONObject was = openParties.get(k);
+                if (was != null && was.optString("pid").equals(pid)) openParties.remove(k);
+            }
+            Runnable r = openChanged;
+            if (r != null) r.run();
+            return true;
+        }
         if (id == null || !id.equals(pid)) {
             if ("party-join".equals(type)) { // that party of ours is over
                 try { Hangout.send("party-end", new JSONObject().put("pid", pid), from); } catch (Exception ignored) { }
@@ -321,6 +395,7 @@ final class Party {
         ready.clear();
         JSONArray rd = m.optJSONArray("ready");
         for (int i = 0; rd != null && i < rd.length(); i++) ready.add(rd.optString(i).toLowerCase(java.util.Locale.ROOT));
+        open = m.optBoolean("open");
         next = m.optJSONObject("next");
         JSONObject was = game;
         game = m.optJSONObject("game");
@@ -349,10 +424,12 @@ final class Party {
             JSONObject m = new JSONObject();
             m.put("members", new JSONArray(members));
             m.put("ready", new JSONArray(ready));
+            m.put("open", open);
             if (next != null) m.put("next", next);
             if (game != null) m.put("game", game);
             to(others(), "party-state", m);
         } catch (Exception ignored) { }
+        advertise(); // (an open party's listing follows: who's in, the game)
     }
 
     private static final java.util.Map<String, Long> missing = new java.util.HashMap<>();
@@ -383,6 +460,7 @@ final class Party {
             }
             return;
         }
+        advertise(); // someone may have just come: they see an open party at once (at most every 10 s)
         boolean gone = false, back = false;
         for (String n : new ArrayList<>(members)) {
             String k = n.toLowerCase(java.util.Locale.ROOT);

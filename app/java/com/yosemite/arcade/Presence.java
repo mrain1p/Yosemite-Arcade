@@ -108,6 +108,7 @@ final class Presence {
             if (o == null || o.optInt("rom_id") <= 0) continue;
             String who = RommApi.str(o, "username");
             if (who.equalsIgnoreCase(me)) continue; // that's us (this TV, or our own phone or handheld)
+            if (Hangout.hidden(who)) continue;      // they chose to be hidden (their Arcade TV said so)
             LibraryActivity.Playing p = new LibraryActivity.Playing();
             p.host = who;
             p.game = RommApi.str(o, "rom_name");

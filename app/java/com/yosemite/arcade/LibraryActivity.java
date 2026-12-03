@@ -104,6 +104,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             p.platform = RommApi.str(o, "platform");
             p.container = RommApi.str(o, "container");
             p.romId = o.optInt("rom_id");
+            if (Hangout.hidden(p.host)) continue; // hidden: only the people they invite see their game
             out.add(p);
         }
         return out;
@@ -888,7 +889,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         View f = getCurrentFocus();
         if (f != null && !isTab(f)) { tabViews[tab].requestFocus(); return; } // first Back: up to the tabs
         Ui.dialog(this, "Exit Arcade TV?")
-                .setMessage("You'll stay signed in to RomM.")
+                .setMessage(Party.in() ? "Your party stays open, and you'll stay signed in to RomM." : "You'll stay signed in to RomM.")
                 .setPositiveButton("Exit", (d, w) -> finishAffinity())
                 .setNegativeButton("Stay", null)
                 .show();

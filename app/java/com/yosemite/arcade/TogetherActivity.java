@@ -153,6 +153,14 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             section(on.section, 30);
         }
 
+        // ---- open parties: anyone may join
+        List<org.json.JSONObject> parties = Party.openList();
+        if (!parties.isEmpty()) {
+            LibraryUi.Row op = ui.row("Open parties", "OK joins the party", 22);
+            for (org.json.JSONObject p : parties) ui.add(op, openParty(p));
+            section(op.section, 30);
+        }
+
         // ---- start one yourself: your streamed games
         LibraryActivity.Data d = LibraryActivity.lastData();
         if (d != null && d.streamed != null) {
@@ -170,13 +178,19 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
 
         // ---- settings and the other ways in, as tiles
         LibraryUi.Row more = ui.row("You and others", "", 20);
-        final boolean join = store.playWithOthers(), show = store.shareActivity();
+        final boolean join = store.playWithOthers(), show = !store.hidden();
         ui.add(more, tile("join", Icons.USER, "Others can join my games", join ? "On" : "Off", join,
                 join ? "Every game you start is open to your server" : "Only games you open from their menu",
                 () -> { store.setPlayWithOthers(!join); render(false); }));
-        ui.add(more, tile("show", Icons.DISPLAY, "Show games played on this TV", show ? "On" : "Off", show,
-                "Streamed games always show: RomM lists those itself",
-                () -> { store.setShareActivity(!show); render(false); }));
+        ui.add(more, tile("show", Icons.DISPLAY, "Visibility", show ? "Visible" : "Hidden", show,
+                show ? "Others on Arcade TV see you and your games" : "Arcade TVs don't show you; RomM's website still lists your streams",
+                () -> { store.setHidden(show); Hangout.visibilityChanged(); render(false); }));
+        if (Hangout.needsWebSignIn()) {
+            // RomM opens the rooms our messages and parties use only for its website sign-in, not a code sign-in
+            ui.add(more, tile("web", Icons.USER, "Turn on messages and parties", null, false,
+                    "Sign in once on RomM's website (scan with your phone); a code sign-in can't start them",
+                    () -> startActivity(new Intent(this, MainActivity.class))));
+        }
         int inParty = Party.in() ? Party.members.size() : 0;
         ui.add(more, tile("party", Icons.USER, Party.in() ? (Party.hosting ? "Your party" : Party.host + "'s party") : "Start a party",
                 inParty > 0 ? inParty + " in it" : null, inParty > 0,
@@ -354,7 +368,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         ui.clickable(card, () -> {
             String[] what = {"Send a message", Party.in() ? "Invite to the party" : "Start a party with " + who};
             Ui.dialog(this, who).setItems(what, (d, w) -> {
-                if (w == 0) { Messages.reply(this, base, who); return; }
+                if (w == 0) { Messages.message(this, base, who); return; }
                 if (!Party.in()) { if (!Hangout.on()) return; Party.create(this); }
                 Party.invite(java.util.Collections.singletonList(who));
                 Toast.makeText(getApplicationContext(), "Invited " + who + " to the party", Toast.LENGTH_SHORT).show();
@@ -367,18 +381,41 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         return card;
     }
 
+    /** An open party someone else hosts: OK joins it. */
+    private View openParty(final org.json.JSONObject p) {
+        final String host = p.optString("host");
+        int n = p.optInt("count", 1);
+        String what = p.optString("playing").isEmpty() ? (p.optString("next").isEmpty() ? "picking a game" : "up next: " + p.optString("next"))
+                : "playing " + p.optString("playing");
+        View card = tile("p" + host, Icons.USER, host + "'s party", n + " in it", true, what, () -> {
+            if (Party.in() && !Party.hosting && Party.host.equalsIgnoreCase(host)) { startActivity(Party.screen(this)); return; }
+            Runnable go = () -> {
+                Party.joinOpen(this, p);
+                Toast.makeText(getApplicationContext(), "Joining " + host + "'s party", Toast.LENGTH_SHORT).show();
+                startActivity(Party.screen(this));
+            };
+            if (!Party.in()) { go.run(); return; }
+            Ui.dialog(this, Party.hosting ? "End your party and join " + host + "'s?" : "Leave your party and join " + host + "'s?")
+                    .setPositiveButton("Join", (d, w) -> go.run()).setNegativeButton("Stay", null).show();
+        });
+        return card;
+    }
+
     private final Runnable refresh = () -> { if (!isFinishing()) render(false); };
 
     @Override
     protected void onResume() {
         super.onResume();
         Hangout.watch(refresh);
+        Party.openChanged = refresh;
+        Hangout.retry(); // (back from a website sign-in: now this TV can open the hangout)
         render(false); // back from the party or a game: the party tile and who's on may have changed
     }
 
     @Override
     protected void onPause() {
         Hangout.unwatch(refresh);
+        if (Party.openChanged == refresh) Party.openChanged = null;
         super.onPause();
     }
 

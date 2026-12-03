@@ -74,7 +74,7 @@ final class QuickActions {
                     runs.add(() -> send(a, s, isFav ? "DELETE" : "POST", fFav, g.id, isFav ? "Removed from favorites" : "Added to favorites",
                             () -> { g.favorite = !isFav; if (changed != null) changed.run(); }));
                 }
-                if (!mine.isEmpty()) { labels.add("Add to a collection…"); runs.add(() -> pickCollections(a, s, g, mine, changed)); }
+                if (cols != null) { labels.add("Add to a collection…"); runs.add(() -> pickCollections(a, s, g, mine, changed)); }
                 labels.add("Game page");
                 runs.add(() -> Library.openPage(a, g.id));
                 if (cols == null) labels.set(labels.size() - 1, "Game page  (can't reach your server for the rest)");
@@ -93,6 +93,7 @@ final class QuickActions {
             names[i] = RommApi.str(mine.get(i), "name");
             in[i] = was[i] = has(mine.get(i).optJSONArray("rom_ids"), g.id);
         }
+        if (names.length == 0) { newCollection(a, s, g.id, changed); return; } // none yet: make the first one
         Ui.dialog(a, "Collections")
                 .setMultiChoiceItems(names, in, (d, w, on) -> in[w] = on)
                 .setPositiveButton("Done", (d, w) -> {
@@ -102,6 +103,7 @@ final class QuickActions {
                                 (in[i] ? "Added to " : "Removed from ") + names[i], changed);
                     }
                 })
+                .setNeutralButton("New collection…", (d, w) -> newCollection(a, s, g.id, changed))
                 .setNegativeButton("Cancel", null)
                 .show();
     }
@@ -117,6 +119,41 @@ final class QuickActions {
                 if (ok && then != null && !a.isFinishing()) then.run();
             });
         });
+    }
+
+    /**
+     * New collection from the TV: a name, then RomM makes it (POST /api/collections, a form) and this game goes in.
+     * then: on the main thread once both worked.
+     */
+    static void newCollection(final Activity a, final Store.Server s, final int romId, final Runnable then) {
+        final android.widget.EditText in = Ui.input(a, "Name, like Couch co-op", "");
+        android.widget.LinearLayout box = Ui.dialogBox(a);
+        box.addView(in);
+        Ui.dialog(a, "New collection").setView(box)
+                .setPositiveButton("Make it", (d, w) -> {
+                    final String name = in.getText().toString().trim();
+                    if (name.isEmpty()) return;
+                    Library.WORK.execute(() -> {
+                        String b = Library.base(s);
+                        java.util.Map<String, String> f = new java.util.LinkedHashMap<>();
+                        f.put("name", name.length() > 100 ? name.substring(0, 100) : name);
+                        f.put("description", "");
+                        RommApi.Reply r = b == null ? null : RommApi.form(b + "/api/collections", f);
+                        JSONObject made = r != null && r.ok() ? r.json() : null;
+                        int id = made == null ? 0 : made.optInt("id");
+                        RommApi.Reply add = id > 0 ? Library.send(s, "POST", "/api/collections/" + id + "/roms", "{\"rom_ids\":[" + romId + "]}") : null;
+                        final boolean ok = add != null && add.ok();
+                        final String why = r == null ? "Can't reach your server" : r.code == 409 ? "You already have a collection called " + name
+                                : id <= 0 ? "RomM didn't make it (" + r.code + ")" : "Made " + name + ", but the game didn't go in";
+                        a.runOnUiThread(() -> {
+                            Toast.makeText(a.getApplicationContext(), ok ? "Added to your new collection " + name : why, Toast.LENGTH_LONG).show();
+                            if (ok) refresh(s);
+                            if (ok && then != null && !a.isFinishing()) then.run();
+                        });
+                    });
+                })
+                .setNegativeButton("Cancel", null).show();
+        in.requestFocus();
     }
 
     private static boolean has(JSONArray ids, int id) {
