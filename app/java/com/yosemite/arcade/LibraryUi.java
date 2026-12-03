@@ -36,8 +36,9 @@ final class LibraryUi {
 
     // the old names, now the redesign's palette (Look)
     static final int BG = Look.PAGE, CARD = Look.CARD, CHIP = Look.RAISED, KEY = Look.KEY, TEXT = Look.TEXT,
-            SOFT = Look.SOFT, MUTED = Look.MUTED, DIM = Look.DIM, EYEBROW = Look.LAVENDER, GREEN = Look.GREEN,
-            ACCENT = Look.ACCENT, DARK_TEXT = Look.PAGE_DARK_TEXT;
+            SOFT = Look.SOFT, MUTED = Look.MUTED, DIM = Look.DIM, GREEN = Look.GREEN, DARK_TEXT = Look.PAGE_DARK_TEXT;
+    // follow the accent colour setting (Look.applyAccent keeps them in step)
+    static int EYEBROW = Look.LAVENDER, ACCENT = Look.ACCENT;
 
     /** A radius that makes any rectangle a pill (drawables clamp it to half the height). */
     static final float PILL = 999;
