@@ -99,6 +99,11 @@ final class TogetherUi {
             tl.leftMargin = ui.px(10);
             tl.topMargin = ui.px(10);
             box.addView(t, tl);
+            for (int i = 0; i < marks.getChildCount(); i++) { // "3 versions" (top left too) moves under the tag
+                ViewGroup.LayoutParams p = marks.getChildAt(i).getLayoutParams();
+                if (p instanceof FrameLayout.LayoutParams && ((FrameLayout.LayoutParams) p).gravity == (Gravity.TOP | Gravity.START))
+                    ((FrameLayout.LayoutParams) p).topMargin += ui.px(28 + 6);
+            }
         }
         ui.clickable(box, open);
         box.setOnLongClickListener(x -> { QuickActions.show(ui.a, new Store(ui.a), g, null); return true; });
@@ -148,7 +153,8 @@ final class TogetherUi {
     static ImageView iconTile(LibraryUi ui, Icons.Icon icon, int color, float size, float radius, float iconSize) {
         ImageView iv = new ImageView(ui.a);
         iv.setImageDrawable(Icons.draw(icon, color, ui.px(iconSize)));
-        iv.setScaleType(ImageView.ScaleType.CENTER);
+        int p = (ui.px(size) - ui.px(iconSize)) / 2; // icons have no size of their own: the padding sets it
+        iv.setPadding(p, p, p, p);
         iv.setBackground(ui.round(Look.tint(color), radius));
         iv.setLayoutParams(new LinearLayout.LayoutParams(ui.px(size), ui.px(size)));
         return iv;
