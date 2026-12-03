@@ -135,6 +135,8 @@ public class HomeActivity extends TvActivity {
             startActivity(new Intent(this, LibraryActivity.class));
             if (start == 2) startActivity(new Intent(this, SettingsActivity.class));
         }
+        // more than one person uses this TV: "Who's playing?" first (Back keeps the one from last time)
+        if (Profiles.askAtStart(this)) startActivity(new Intent(this, ProfilesActivity.class).putExtra(ProfilesActivity.EXTRA_AT_START, true));
         // For testing over adb, in debug mode only: `am start -n com.yosemite.arcade/.HomeActivity --ei rom 123`
         // opens that game's page (the other screens can't be started from outside the app).
         // test hook (debug mode only): --es playing "Name|Game|romId|platform|container" shows that entry in the
