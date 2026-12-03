@@ -136,7 +136,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         workThread = new HandlerThread("arcade-session");
         workThread.start();
         work = new Handler(workThread.getLooper());
-        video = new VideoPipe(this, store.smoothPacing());
+        pacedNow = store.smoothPacing();
+        video = new VideoPipe(this, pacedNow);
         video.autoRate = store.frameRateAuto();
         volumePct = UiPrefs.streamVolume(this); // the menu's volume, remembered across games (never muted at the start)
         if (volumePct <= 0) volumePct = 100;
@@ -269,6 +270,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         lp.setMargins(Math.round(32 * k), Math.round(28 * k), 0, 0);
         root.addView(statsView, lp);
         statsView.setLevel(store.statsLevel());
+        statsView.setAlpha(0f); // not over the loading screen (its own status pill sits there): the tick shows it
         root.requestFocus();
         if (Build.VERSION.SDK_INT >= 30) {
             root.requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_JOYSTICK | InputDevice.SOURCE_CLASS_BUTTON);
@@ -328,7 +330,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         serverName = sn.isEmpty() || sn.matches("[0-9.:]+") ? "your server" : sn; // an address isn't a name
         main.post(() -> {
             launch.setGame(gameName, platformName, emulator.isEmpty() ? null : emulator + " · streamed from " + serverName, null);
-            launch.rename(0, "Reserving a " + (platformName.isEmpty() ? "game" : platformName) + " console on " + serverName);
+            // as drawn: "Reserving a GameCube console" (the chips above already say where it streams from)
+            launch.rename(0, platformName.isEmpty() ? "Reserving a console on " + serverName : "Reserving a " + platformName + " console");
             if (!emulator.isEmpty()) launch.rename(1, "Starting " + emulator);
         });
         coverArt = HomeData.image(this, apiOrigin, str(rom, "path_cover_large"), 400, 600);
@@ -1294,6 +1297,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (held != null) held.releaseRemote(); // the menu takes the remote's key-ups from here
         final PlayMenu m = new PlayMenu(this);
         panel = m;
+        statsShown();
         final boolean host = !joined && !inviteMode;
         String other = getIntent().getStringExtra(EXTRA_JOIN_HOST);
         if (other == null || other.isEmpty()) other = inviteHost;
@@ -1386,7 +1390,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             m.quietDanger("Quit without saving", this::quitWithoutSaving);
             m.hints("OK", "Choose", "Back", "Resume", "Hold Select", "Opens this menu in a game");
         }
-        m.onClose = () -> { if (panel == m) panel = null; soundRow = null; pads.setSuspended(false); root.requestFocus(); };
+        m.onClose = () -> { if (panel == m) panel = null; statsShown(); soundRow = null; pads.setSuspended(false); root.requestFocus(); };
         pads.setSuspended(true);
         m.show(root);
     }
@@ -1458,7 +1462,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         final PlayMenu.Row pic = p.row(Icons.I.PICTURE, "Picture", store.smoothPacing() ? "Smooth" : "Lowest delay", false, LibraryUi.ROW_PLAIN, null);
         pic.view.setOnClickListener(v -> {
             store.setSmoothPacing(!store.smoothPacing());
-            pic.value.setText((store.smoothPacing() ? "Smooth" : "Lowest delay") + " · next game");
+            // the picture's pacing is set when the stream starts: a change shows from the next game on
+            pic.value.setText((store.smoothPacing() ? "Smooth" : "Lowest delay") + (store.smoothPacing() != pacedNow ? " · next game" : ""));
             summary();
         });
         p.note("Lowest delay shows each frame as it arrives. Smooth holds one frame to even out Wi-Fi bumps.");
@@ -1494,6 +1499,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     }
 
     private int unmutedPct; // the volume before OK muted it
+    private boolean pacedNow; // the picture pacing this stream started with (VideoPipe keeps it until the next game)
 
     private void setVolume(int pct, PlayMenu.Row row) {
         pct = Math.max(0, Math.min(100, pct));
@@ -1809,9 +1815,16 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             int gameFps = (int) Math.round((fresh - sFramesNew) / secs);
             sFramesNew = fresh;
             if (statsView.level() > 0) showStats(fpsShown, fpsIn, gameFps, mbps, dec, sound);
+            statsShown();
             main.postDelayed(this, 1000);
         }
     };
+
+    /** The stats pill only sits over the game itself (as drawn): not over the loading screen, which has its own
+     *  status pill, and not behind the game menu, where it showed through faintly next to the game's header. */
+    private void statsShown() {
+        statsView.setAlpha(launch.getVisibility() == View.VISIBLE || panel != null ? 0f : 1f);
+    }
 
     private long sFramesNew;
     private Boolean wired;
