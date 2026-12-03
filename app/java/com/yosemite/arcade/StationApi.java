@@ -38,14 +38,14 @@ final class StationApi {
     }
 
     /** A link that lets someone join: permission "participant" (plays) or "readonly" (watches). Null when refused. */
-    static String invite(String streamOrigin, String token, String permission) {
-        String r = call(streamOrigin, token, "POST", "/streaming/api/session/invite", "{\"permission\":\"" + permission + "\"}");
+    static String invite(String streamOrigin, String station, String token, String permission) {
+        String r = call(streamOrigin, token, "POST", station + "/api/session/invite", "{\"permission\":\"" + permission + "\"}");
         if (r == null) return null;
         try {
             String u = RommApi.str(new JSONObject(r), "url");
             if (u.isEmpty()) return null;
             if (u.startsWith("http")) return u;
-            return streamOrigin + (u.startsWith("/") ? u : "/streaming/" + u);
+            return streamOrigin + (u.startsWith("/") ? u : station + "/" + u);
         } catch (Exception e) {
             return null;
         }
