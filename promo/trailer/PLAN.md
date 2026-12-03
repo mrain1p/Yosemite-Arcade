@@ -56,7 +56,7 @@ captures, same music, no extra work beyond the edit.
 
 - **Well-known games, not old ones.** Real covers and gameplay of popular titles from your own RomM library
   (it already has the covers), dropped into `media/` (see README). No Atari or SNES up front: the library,
-  the console wall and the "Continue playing" hero lead with GameCube, Wii, PS2 and newer.
+  the console wall and the "Continue playing" hero lead with N64, PlayStation, GameCube, Wii, PS2 and newer.
   The drawn game scene loses the 16-bit pixel look.
 - **Couch co-op, locally or remotely from friends' homes, made obvious.** After P1–P4 fill in, cut to the same
   game on three TVs in three homes at once: *Your couch* (P1 controller, P2 phone), *Riley's place* (P3 phone),
