@@ -19,12 +19,12 @@ final class GameData {
     boolean streamed;
     final List<JSONObject> states = new ArrayList<>(); // pickable for a stream, newest first
     int autosaveSlot = -1;          // the stream emulator's quick-save slot (RomM keeps that one), -1 unknown
+    boolean savePicker;             // the stream's start screen can boot from an in-game save (N64 yes, GameCube no)
     String emulatorLabel = "";      // "Dolphin", "RetroArch" ... from the stream config
     int favoritesId = -1;
     boolean favorite;
     final List<JSONObject> mine = new ArrayList<>(); // your own collections (not automatic, not smart)
     final List<Library.Game> similar = new ArrayList<>();
-    long playedMs = -1;             // total play time from RomM's play sessions, -1 unknown
 
     private GameData() { }
 
@@ -50,11 +50,14 @@ final class GameData {
                 if (st != null && ok.contains(st.optInt("id"))) d.states.add(st);
             }
             java.util.Collections.sort(d.states, (x, y) -> Long.compare(when(y), when(x)));
-            try {
-                ss.loadConfig(slug);
-                d.autosaveSlot = ss.autosaveSlot;
-                d.emulatorLabel = ss.label == null ? "" : ss.label;
-            } catch (Exception ignored) { }
+            JSONObject c = container(b, slug);
+            if (c != null) {
+                JSONObject cap = c.optJSONObject("capabilities");
+                // -1 when the server doesn't say: then no state is called the quick save
+                d.autosaveSlot = cap != null && cap.has("autosave_slot") ? cap.optInt("autosave_slot", -1) : -1;
+                d.savePicker = c.optBoolean("supports_save_picker", false);
+                d.emulatorLabel = c.optString("label", "");
+            }
         }
         JSONArray cols = Library.array(b + "/api/collections");
         if (cols != null) for (int i = 0; i < cols.length(); i++) {
@@ -64,8 +67,30 @@ final class GameData {
             else if (!c.optBoolean("is_virtual") && !c.optBoolean("is_smart")) d.mine.add(c);
         }
         if (withSimilar) d.similar.addAll(parseList(Library.get(b + "/api/roms/" + romId + "/similar?limit=24"), romId, 24));
-        d.playedMs = playTime(b, romId);
         return d;
+    }
+
+    // the stream config (labels, capabilities) changes only when the server's admin edits it: asked once a few minutes
+    private static volatile JSONObject config;
+    private static volatile String configBase;
+    private static volatile long configAt;
+
+    /** The stream config's container for this console, or null. */
+    static JSONObject container(String base, String slug) {
+        JSONObject c = config;
+        if (c == null || !base.equals(configBase) || System.currentTimeMillis() - configAt > 180_000L) {
+            c = Library.json(base + "/api/streaming/config");
+            if (c == null) return null;
+            config = c;
+            configBase = base;
+            configAt = System.currentTimeMillis();
+        }
+        JSONArray cs = c.optJSONArray("containers");
+        for (int i = 0; cs != null && i < cs.length(); i++) {
+            JSONObject o = cs.optJSONObject(i);
+            if (o != null && slug.equals(o.optString("platform"))) return o;
+        }
+        return null;
     }
 
     static boolean has(JSONArray ids, int id) {
@@ -152,13 +177,13 @@ final class GameData {
         }
     }
 
-    /** Other versions with their own details (regions, size, languages); at most max. */
-    static List<JSONObject> versions(String base, JSONArray siblings, int max) {
+    /** Every other version; the first `detailed` with their own details (regions, size, languages), the rest as RomM lists them. */
+    static List<JSONObject> versions(String base, JSONArray siblings, int detailed) {
         List<JSONObject> out = new ArrayList<>();
-        for (int i = 0; siblings != null && i < siblings.length() && out.size() < max; i++) {
+        for (int i = 0; siblings != null && i < siblings.length(); i++) {
             JSONObject o = siblings.optJSONObject(i);
             if (o == null || o.optInt("id") <= 0) continue;
-            JSONObject full = Library.json(base + "/api/roms/" + o.optInt("id"));
+            JSONObject full = out.size() < detailed ? Library.json(base + "/api/roms/" + o.optInt("id")) : null;
             out.add(full != null ? full : o);
         }
         return out;

@@ -38,6 +38,8 @@ final class TrailerPlayer {
     private TextView fullLabel;
     private boolean fullScreen;
     private final LibraryUi ui;
+    private View before;      // what had focus on the page: it gets it back when the pop-up closes
+    private Runnable onClose;
 
     TrailerPlayer(Activity a, FrameLayout host, String videoId) { this(a, host, videoId, null); }
 
@@ -51,8 +53,12 @@ final class TrailerPlayer {
 
     boolean showing() { return layer != null; }
 
+    /** Runs after the pop-up has closed (any way: a row, Back, Open in YouTube, the page leaving). */
+    void setOnClose(Runnable r) { onClose = r; }
+
     void show() {
         if (layer != null) return;
+        before = a.getCurrentFocus();
         int in = ui.inset();
         layer = new FrameLayout(a);
         layer.setBackgroundColor(0xCC0C0B0F);
@@ -65,7 +71,7 @@ final class TrailerPlayer {
         card.setBackground(ui.round(LibraryUi.CARD, 28));
         card.setElevation(ui.px(24));
         card.setPadding(ui.px(36), ui.px(32), ui.px(36), ui.px(26));
-        TextView t = ui.text(title, 28, LibraryUi.TEXT, 700);
+        TextView t = ui.text(title, 30, LibraryUi.TEXT, 700);
         t.setSingleLine(true);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         card.addView(t);
@@ -77,22 +83,23 @@ final class TrailerPlayer {
         sl.bottomMargin = ui.px(14);
         card.addView(slot, sl);
 
-        full = row(Icons.I.PICTURE, "Full screen", this::toggleFull);
+        // plain rows, as the board's dialog has them
+        full = row(null, "Full screen", this::toggleFull);
         fullLabel = labelOf(full);
         addRow(full, in);
-        addRow(row(Icons.I.PLAYCIRCLE, "Open in YouTube", this::openApp), in);
-        addRow(row(Icons.I.LEAVE, "Close", this::close), in);
+        addRow(row(null, "Open in YouTube", this::openApp), in);
+        addRow(row(null, "Close", this::close), in);
 
         // footer: the keys
         LinearLayout keys = new LinearLayout(a);
         keys.setGravity(Gravity.CENTER_VERTICAL);
-        keys.addView(ui.key("OK", 32, 17));
+        keys.addView(ui.key("OK", 32, 18));
         keys.addView(ui.text("Choose", 18, LibraryUi.MUTED, 400));
-        TextView x = ui.key("X", 32, 17);
+        TextView x = ui.key("X", 32, 18);
         ((LinearLayout.LayoutParams) x.getLayoutParams()).leftMargin = ui.px(26);
         keys.addView(x);
         keys.addView(ui.text("Play / pause", 18, LibraryUi.MUTED, 400));
-        TextView b = ui.key("Back", 32, 17);
+        TextView b = ui.key("Back", 32, 18);
         ((LinearLayout.LayoutParams) b.getLayoutParams()).leftMargin = ui.px(26);
         keys.addView(b);
         keys.addView(ui.text("Close", 18, LibraryUi.MUTED, 400));
@@ -191,6 +198,11 @@ final class TrailerPlayer {
         try { web.loadUrl("about:blank"); web.destroy(); } catch (Exception ignored) { }
         host.removeView(layer);
         layer = null;
+        if (before != null && before.isAttachedToWindow() && before.isShown()) before.requestFocus();
+        before = null;
+        Runnable r = onClose;
+        onClose = null;
+        if (r != null) r.run();
     }
 
     private void js(String code) { if (web != null) web.evaluateJavascript("(function(){var v=document.querySelector('video');if(!v)return;" + code + "})()", null); }
