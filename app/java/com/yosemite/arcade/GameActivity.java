@@ -310,22 +310,23 @@ public class GameActivity extends TvActivity {
         FrameLayout hero = new FrameLayout(this);
         hero.setClipChildren(false);
         hero.setClipToPadding(false);
-        hero.setMinimumHeight(ui.px(560));
+        hero.setMinimumHeight(ui.px(560)); // the board's banner: its backdrop is exactly this high (a taller one pushed the rows down)
         ImageView back = new ImageView(this);
         back.setScaleType(ImageView.ScaleType.CENTER_CROP);
         back.setAlpha(0.6f);
+        back.setCropToPadding(true); // CENTER_CROP draws past the view's own bounds when nothing above clips (the page doesn't)
         JSONArray shots = rom.optJSONArray("merged_screenshots");
         String bg = shots != null && shots.length() > 0 ? shots.optString(0) : rom.optString("path_cover_large");
         Library.picture(this, back, bg, ui.px(960), ui.px(540));
-        hero.addView(back, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(620)));
+        hero.addView(back, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(560)));
         View side = new View(this);
         side.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
                 new int[]{0xF50C0B0F, 0xEB0C0B0F, 0x990C0B0F, 0x330C0B0F}));
-        hero.addView(side, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(620)));
+        hero.addView(side, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(560)));
         View fade = new View(this);
         fade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{0x000C0B0F, 0x000C0B0F, 0x990C0B0F, Look.PAGE}));
-        hero.addView(fade, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(620)));
+        hero.addView(fade, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(560)));
 
         LinearLayout row = new LinearLayout(this);
         row.setPadding(ui.px(96), ui.px(96), ui.px(96), ui.px(16)); // the banner: 96 + 448 + 16 = 560
@@ -434,7 +435,7 @@ public class GameActivity extends TvActivity {
         if (favoritesId > 0) {
             ImageView heart = new ImageView(this);
             heart.setImageDrawable(favorite ? Icons.drawFilled(Icons.I.HEART, Look.RED, ui.px(26)) : Icons.draw(Icons.I.HEART, LibraryUi.TEXT, ui.px(26)));
-            heart.setScaleType(ImageView.ScaleType.CENTER);
+            heart.setScaleType(ImageView.ScaleType.FIT_CENTER);
             heart.setBackground(Look.control(this, ui.round(Look.RAISED, LibraryUi.PILL), LibraryUi.PILL));
             Look.noShadow(heart);
             ui.lift(heart);
@@ -442,7 +443,8 @@ public class GameActivity extends TvActivity {
             ui.clickable(heart, this::toggleFavorite);
             name(heart, "favorite");
             holdForMore(heart);
-            int hs = ui.px(76) + 2 * in;
+            int hs = ui.px(76) + 2 * in, hp = (hs - ui.px(26)) / 2; // icons have no size of their own: the padding sets it
+            heart.setPadding(hp, hp, hp, hp);
             heart.setLayoutParams(new LinearLayout.LayoutParams(hs, hs));
             addAction(buttons, heart);
         }
@@ -741,15 +743,14 @@ public class GameActivity extends TvActivity {
         final List<Runnable> runs = new ArrayList<>();
         boolean st = streamed(), tv = onTv();
         if (st) {
-            labels.add("Pick a save to start from"); icons.add(Icons.I.LOAD);
-            notes.add(pickableStates.isEmpty() ? "or start fresh" : pickableStates.size() + (pickableStates.size() == 1 ? " save state" : " save states")
-                    + " · or start fresh");
+            labels.add("Pick a save or start fresh"); icons.add(Icons.I.LOAD); // one line in the 560 card
+            notes.add(pickableStates.isEmpty() ? null : pickableStates.size() + (pickableStates.size() == 1 ? " save state" : " save states"));
             runs.add(() -> Library.playStream(this, store, romId, 0));
             // "Start fresh" (board) needs the stream screen to take a "no save" start: until StreamActivity has
             // one, the start screen above offers it (a row here would only open that same screen)
         }
         if (st && tv) {
-            labels.add("Play on this TV instead"); icons.add(Icons.I.TV); notes.add("runs here, nothing streamed");
+            labels.add("Play on this TV instead"); icons.add(Icons.I.TV); notes.add("nothing streamed"); // one line in the 560 card
             runs.add(() -> Library.playOnTv(this, romId));
         }
         labels.add("Add to a collection"); icons.add(Icons.I.BOOKMARKS);
@@ -842,7 +843,11 @@ public class GameActivity extends TvActivity {
         final ImageView iv = new ImageView(this);
         iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
         box.addView(iv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        // plain centred text over the picture, 40 from the bottom (as on the board)
+        // plain centred text over the picture, 40 from the bottom (as on the board), on a soft dark fade so a bright
+        // screenshot doesn't swallow it
+        View scrim = new View(this);
+        scrim.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[]{0xB3000000, 0x00000000}));
+        box.addView(scrim, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(200), Gravity.BOTTOM));
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.addView(ui.key("Left Right"));
@@ -1038,7 +1043,8 @@ public class GameActivity extends TvActivity {
             TextView a = ui.text(akaLine, 18, LibraryUi.DIM, 400);
             a.setSingleLine(true);
             a.setEllipsize(TextUtils.TruncateAt.END);
-            footRow.addView(a, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1)); // gives way to the others
+            a.setMaxWidth(ui.px(900)); // the board's line: left to right, 40 apart; a long list of names is cut, not the rest
+            footRow.addView(a, LibraryUi.wrap());
         }
         for (String s : foot) {
             TextView t = ui.text(s, 18, LibraryUi.DIM, 400);
@@ -1454,6 +1460,9 @@ public class GameActivity extends TvActivity {
 
     private void fillMore() {
         if (moreItems == null || moreTab >= moreTabs.size()) return;
+        // the row keeps its height while another tab loads: the page (at its end) would otherwise shrink and jump up,
+        // leaving the new covers under the hints bar
+        moreItems.setMinimumHeight(Math.max(moreItems.getMinimumHeight(), moreItems.getHeight()));
         moreItems.removeAllViews();
         final String[] tab = moreTabs.get(moreTab);
         if (tab[1] == null) {
@@ -1543,7 +1552,8 @@ public class GameActivity extends TvActivity {
     private View iconTile(Icons.Icon icon, int color) {
         ImageView iv = new ImageView(this);
         iv.setImageDrawable(Icons.draw(icon, color, ui.px(24)));
-        iv.setScaleType(ImageView.ScaleType.CENTER);
+        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        iv.setPadding(ui.px(10), ui.px(10), ui.px(10), ui.px(10)); // 24 in 44: icons have no size of their own
         iv.setBackground(ui.round(Look.tint(color), 14));
         iv.setLayoutParams(new LinearLayout.LayoutParams(ui.px(44), ui.px(44)));
         return iv;
@@ -1551,7 +1561,11 @@ public class GameActivity extends TvActivity {
 
     /** The sideways row under a section's head (items laid out with the ring's room; scrolls to the screen's edges). */
     private LinearLayout strip(LinearLayout sec) {
-        HorizontalScrollView hs = new HorizontalScrollView(this);
+        HorizontalScrollView hs = new HorizontalScrollView(this) {
+            // follow() scrolls the row (eased, 96 from the screen's edges); the view's own scroll would race it and
+            // leave the last item at the very edge, its ring cut
+            @Override protected int computeScrollDeltaToGetChildRectOnScreen(Rect r) { return 0; }
+        };
         hs.setHorizontalScrollBarEnabled(false);
         hs.setClipChildren(false);
         hs.setClipToPadding(false);
@@ -1856,6 +1870,8 @@ public class GameActivity extends TvActivity {
         if (refilling || scroll == null || n == null || !isInside(n, scroll)) return;
         View sec = sectionOf(n);
         if (sec != null && "row".equals(sec.getTag())) rowMemory.put(sec, n);
+        for (android.view.ViewParent p = n.getParent(); p instanceof View && p != page; p = p.getParent())
+            if (p instanceof HorizontalScrollView) { Look.scrollIntoView((View) p, n); break; } // 96 from the screen's edges
         if (sec == null || "hero".equals(sec.getTag())) {
             if (scroll.getScrollY() != 0) android.animation.ObjectAnimator.ofInt(scroll, "scrollY", 0).setDuration(180).start();
             return;

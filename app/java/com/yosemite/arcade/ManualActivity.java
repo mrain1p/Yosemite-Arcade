@@ -120,7 +120,9 @@ public class ManualActivity extends TvActivity {
         Look.noShadow(f);
         ImageView iv = new ImageView(this);
         iv.setImageDrawable(Icons.draw(Icons.I.CHEV, LibraryUi.TEXT, ui.px(30)));
-        iv.setScaleType(ImageView.ScaleType.CENTER);
+        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        int ip = (ui.px(76) + 2 * in - ui.px(30)) / 2; // icons have no size of their own: the padding sets it
+        iv.setPadding(ip, ip, ip, ip);
         if (left) iv.setRotation(180);
         f.addView(iv, new FrameLayout.LayoutParams(ui.px(76) + 2 * in, ui.px(76) + 2 * in));
         f.setFocusable(false);
@@ -266,6 +268,10 @@ public class ManualActivity extends TvActivity {
         String where = p[0] == p[1] ? "page " + (p[0] + 1) : "pages " + (p[0] + 1) + "–" + (p[1] + 1);
         String z = tZoom > 1.01f ? "  ·  " + Math.round(tZoom * 100) + "%" : "";
         top.setText((title == null || title.isEmpty() ? "Manual" : title) + "  ·  " + where + " of " + pages() + z);
+        // over a zoomed page the line sits on the picture: a dark pill keeps it readable
+        top.setBackground(z.isEmpty() ? null : ui.round(Look.BADGE_BG, LibraryUi.PILL));
+        top.setPadding(z.isEmpty() ? 0 : ui.px(16), z.isEmpty() ? 0 : ui.px(6), z.isEmpty() ? 0 : ui.px(16), z.isEmpty() ? 0 : ui.px(6));
+        top.setTextColor(z.isEmpty() ? LibraryUi.MUTED : LibraryUi.TEXT);
     }
 
     /** The arrows: the way you last turned shows the ring, dimmed at the ends, hidden while zoomed. */
