@@ -87,9 +87,16 @@ public class SettingsActivity extends TvActivity {
         if (section == ABOUT && !store.updateFound().isEmpty() && Updates.compare(store.updateFound(), BuildInfo.VERSION) > 0) checkUpdates();
     }
 
+    private String signInSeen; // active server + its code sign-in, as last shown
+
     @Override
     protected void onResume() {
         super.onResume();
+        // signed in or out, or another server, elsewhere: the server card asks again instead of showing old answers
+        Store.Server act = store.active();
+        String now = act == null ? "" : act.id + "|" + store.token(act.id);
+        if (signInSeen != null && !signInSeen.equals(now)) SettingsKit.forget();
+        signInSeen = now;
         // reflect changes made on other screens (server edited, signed in, Play together switches)
         renderBody(built ? focusedKey() : null, !built || getCurrentFocus() == null);
         built = true;
@@ -145,9 +152,9 @@ public class SettingsActivity extends TvActivity {
             LinearLayout.LayoutParams tl = LibraryUi.wrap();
             tl.leftMargin = kit.px(18);
             item.addView(t, tl);
-            ui.clickable(item, () -> focusStart());
-            item.setOnFocusChangeListener((v, has) -> { if (has && idx != section) show(idx, false); });
-            ui.lift(item, 1f);
+            // a section opens on OK (or Right), not on focus: as the board and the library's tabs do
+            ui.clickable(item, () -> show(idx, true));
+            ui.lift(item);
             Look.noShadow(item);
             LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, kit.px(72) + 2 * in);
             il.leftMargin = -in;
@@ -190,7 +197,8 @@ public class SettingsActivity extends TvActivity {
     private String[] hintPairs() {
         String ok = section == SERVER ? "Open" : section == ABOUT ? "Choose" : section == PLAYERS
                 ? (players.waiting() ? "Pick a seat · A on a controller takes it" : "Pick a seat · + adds a player") : "Change";
-        return new String[]{"OK", ok, "LB RB", "Sections", "Back", players.waiting() ? "Cancel" : "Your library"};
+        // Back goes to whatever opened Settings (the library, the website view, Play together): say so plainly
+        return new String[]{"OK", ok, "LB RB", "Sections", "Back", players.waiting() ? "Cancel" : isTaskRoot() ? "Your library" : "Leave Settings"};
     }
 
     private void updateHints() {
@@ -263,15 +271,20 @@ public class SettingsActivity extends TvActivity {
             case WEB: buildWeb(col); break;
             default: buildAbout(col); break;
         }
-        int sy = scroll.getScrollY();
+        // no scrollTo here: the new content has no height yet, so ScrollView would clamp to 0 (jump to the top).
+        // Its own layout keeps the old scroll position, clamped to the new content.
         scroll.removeAllViews();
         scroll.addView(col.v, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        scroll.scrollTo(0, sy);
         updateHints();
         View want = focusKey == null ? null : keyed.get(focusKey);
         if (want != null) want.requestFocus();
-        else if (focusStart) focusStart();
+        else if (focusStart || focusKey != null) focusStart(); // the item that had focus is gone (a server removed)
         else if (getCurrentFocus() == null || !getCurrentFocus().isAttachedToWindow()) railItems[section].requestFocus();
+        // once laid out, keep the focused item in the band (scrollIntoView does nothing before layout)
+        scroll.post(() -> {
+            View f = getCurrentFocus();
+            if (f != null && SettingsKit.inside(f, scroll)) Look.scrollIntoView(scroll, f);
+        });
     }
 
     private static String intro(int s) {
@@ -302,7 +315,7 @@ public class SettingsActivity extends TvActivity {
             if (inRail) {
                 int at = -1;
                 for (int i = 0; i < railItems.length; i++) if (railItems[i] == f) at = i;
-                if (k == KeyEvent.KEYCODE_DPAD_RIGHT) { focusStart(); return true; }
+                if (k == KeyEvent.KEYCODE_DPAD_RIGHT) { show(at >= 0 ? at : section, true); return true; }
                 if (k == KeyEvent.KEYCODE_DPAD_UP && at == 0) return true;
                 if (k == KeyEvent.KEYCODE_DPAD_DOWN && at == railItems.length - 1) return true;
             } else if (k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN) {
@@ -343,13 +356,15 @@ public class SettingsActivity extends TvActivity {
 
         View signIn = active == null ? null : key("signin", ui.button(LibraryUi.SECONDARY, "Sign in with a code", null, LibraryUi.S_64,
                 () -> startActivity(new Intent(this, SignInActivity.class))));
-        View add = key("srv_add", ui.button(LibraryUi.SECONDARY, "Add a server", null, LibraryUi.S_64,
+        // with no server yet the "No server yet" card above already adds one: no second control for the same thing
+        View add = all.isEmpty() ? null : key("srv_add", ui.button(LibraryUi.SECONDARY, "Add a server", null, LibraryUi.S_64,
                 () -> startActivity(new Intent(this, ServersActivity.class).putExtra(ServersActivity.EXTRA_ADD, true))));
         View out = active == null ? null : key("signout", ui.button(LibraryUi.DANGER, "Sign out", null, LibraryUi.S_64, () ->
                 Dlg.confirm(this, "Sign out of RomM?", "The server stays; you sign in again with a code from your phone. "
-                        + "This also forgets this TV's code sign-in.", "Cancel", "Sign out", true, () -> {
+                        + "The sign-in screen opens next.", "Cancel", "Sign out", true, () -> {
                     Auth.signOut(this); // RomM's web sign-in and this TV's code sign-in
                     store.touch(); // the website view reloads on return
+                    SettingsKit.forget(); // the server card asks who is signed in again
                     Toasts.show(this, "Signed out", Toasts.OK);
                     startActivity(new Intent(this, SignInActivity.class));
                 })));
@@ -385,16 +400,16 @@ public class SettingsActivity extends TvActivity {
     }
 
     private View serverCard(final Store.Server s, final boolean isActive) {
+        // OK on the server in use edits it; OK on another switches to it (gaps.md §9), then OK again edits it
         LinearLayout c = kit.card(28, 30, () -> {
             if (isActive) { startActivity(new Intent(this, ServersActivity.class).putExtra(ServersActivity.EXTRA_EDIT, s.id)); return; }
-            Ui.dialog(this, s.displayName()).setSubtitle(s.summary())
-                    .setItems(new CharSequence[]{"Use this server", "Edit"}, new Icons.Icon[]{Icons.I.SERVER, Icons.I.SLIDERS}, (d, w) -> {
-                        if (w == 0) {
-                            store.setActive(s.id);
-                            Toasts.show(this, "Using " + s.displayName(), Toasts.OK);
-                            renderBody("srv_" + s.id, false);
-                        } else startActivity(new Intent(this, ServersActivity.class).putExtra(ServersActivity.EXTRA_EDIT, s.id));
-                    }).show();
+            store.setActive(s.id);
+            Auth.load(this); // that server's own code sign-in, before the card asks who is signed in
+            SettingsKit.forget();
+            Store.Server act = store.active();
+            signInSeen = act == null ? "" : act.id + "|" + store.token(act.id);
+            Toasts.show(this, "Using " + s.displayName() + " · OK again to edit it", Toasts.OK);
+            renderBody("srv_" + s.id, false);
         });
         c.setOrientation(LinearLayout.HORIZONTAL);
         c.setGravity(Gravity.TOP);
@@ -587,7 +602,11 @@ public class SettingsActivity extends TvActivity {
             Look.noShadow(sw);
             ui.clickable(sw, () -> {
                 UiPrefs.setAccent(this, idx);
-                styleSwatches();
+                // Ui.applyDisplayMode also applies the accent setting (Look.applyAccent on main); then the whole frame is
+                // built again so the rail, eyebrow and buttons show the new colour at once
+                Ui.applyDisplayMode(this);
+                buildFrame();
+                renderBody("acc_" + idx, false);
                 Toasts.show(this, "Accent colour: " + UiPrefs.ACCENT_NAMES[idx].toLowerCase(java.util.Locale.ROOT) + " (buttons, selected tabs)");
             });
             ui.lift(sw);
@@ -630,8 +649,7 @@ public class SettingsActivity extends TvActivity {
         final boolean shown = UiPrefs.homeRowShown(this, id);
         final String name = UiPrefs.homeRowName(id);
         Ui.dialog(this, name).setMessage("Rows show on Home in the order of this list.")
-                .setItems(new CharSequence[]{shown ? "Hide from Home" : "Show on Home", "Move up", "Move down"},
-                        new Icons.Icon[]{shown ? Icons.I.LOCK : Icons.I.PLUS, Icons.I.SORT, Icons.I.SORT}, (d, w) -> {
+                .setItems(new CharSequence[]{shown ? "Hide from Home" : "Show on Home", "Move up", "Move down"}, (d, w) -> {
                             if (w == 0) {
                                 UiPrefs.setHomeRowShown(this, id, !shown);
                                 Toasts.show(this, name + (shown ? " is hidden from Home" : " is back on Home"), Toasts.OK);
@@ -685,8 +703,8 @@ public class SettingsActivity extends TvActivity {
             Ui.applyDisplayMode(this);
         });
         keySeg("mode", mode);
-        kit.add(col, kit.sideCard(is4k() ? "Picture on this 4K TV" : "Picture on 4K TVs", "Streams arrive at 1080p either way. 1080p keeps menus and "
-                + "games on this TV smooth; the TV may go dark for a moment when it switches.", mode), false);
+        kit.add(col, kit.sideCard(is4k() ? "Picture on this 4K TV" : "Picture on 4K TVs", "Streams arrive at 1080p either way. "
+                + "1080p keeps the menus at 60 fps.", mode), false);
 
         LinearLayout stats = ui.seg(new String[]{"Off", "Simple", "Detailed"}, Math.max(0, Math.min(2, store.statsLevel())), i -> store.setStatsLevel(i));
         keySeg("stats", stats);
@@ -760,8 +778,8 @@ public class SettingsActivity extends TvActivity {
         open.setGravity(Gravity.CENTER_VERTICAL);
         open.addView(kit.iconTile(Icons.I.WEB, 96, 48));
         LinearLayout tt = kit.titled("Open the " + (sv == null ? "RomM" : sv.displayName()) + " website", 26,
-                "Admin, uploads, scanning, editing game info. Games on the TV itself also run in this view. "
-                        + "Come back with Hold Back on the remote, or Hold Select on a controller.", 18, 6);
+                "Admin, uploads, metadata editing. Games on the TV itself also run in this view. "
+                        + "Hold Back there (Hold Select on a controller) for the Arcade TV menu.", 18, 6);
         LinearLayout.LayoutParams tl = SettingsKit.weight();
         tl.leftMargin = kit.px(28);
         open.addView(tt, tl);
@@ -774,10 +792,11 @@ public class SettingsActivity extends TvActivity {
         LinearLayout size = ui.seg(new String[]{"Extra large", "Large", "Standard", "Small"},
                 Store.indexOf(Store.LAYOUTS, store.layoutWidth(), 2), i -> store.setLayoutWidth(Store.LAYOUTS[i]));
         keySeg("size", size);
-        kit.add(col, kit.sideCard("Page size", "Standard fits 8 covers a row. Large and Extra large have bigger text; Small fits the most", size), false);
+        kit.add(col, kit.sideCard("Page size", "Standard fits 8 covers a row", size), false);
 
         String music = store.musicUrl();
-        LinearLayout musicRow = kit.tog("Background music", music.isEmpty() ? "Internet radio while you browse" : Romm.shortForm(music),
+        // the sub-line names the stream only when one is set (the board has none)
+        LinearLayout musicRow = kit.tog("Background music", music.isEmpty() ? null : Romm.shortForm(music),
                 !music.isEmpty(), 80, null);
         musicRow.setOnClickListener(x -> editMusic());
         View gameSound = PageAudio.supported() ? key("gamesound", kit.tog("Game sound through Arcade TV", "Lower delay on the TV, no crackle",
@@ -818,7 +837,10 @@ public class SettingsActivity extends TvActivity {
 
     // ---- Updates & about -----------------------------------------------------------------------------------------
 
-    private Updates.Result upd;
+    private Updates.Result upd;     // the last check made on this screen (null: none yet, or it failed)
+    private String updError;        // that check failed: why
+    private boolean checking;
+    private static volatile boolean downloading; // one download at a time, also across screens
     private String updStatus = "";
     private TextView updStatusView, cacheSub;
     private View cacheBar;
@@ -826,23 +848,31 @@ public class SettingsActivity extends TvActivity {
 
     private void buildAbout(SettingsKit.Col col) {
         Store.Server active = store.active();
-        if (upd != null && upd.newer) {
+        // an update is known from this screen's check, or from the daily check (the library's Update chip)
+        String found = store.updateFound();
+        boolean knownNewer = upd == null && !found.isEmpty() && Updates.compare(found, BuildInfo.VERSION) > 0;
+        if (knownNewer && !checking && updError == null) scroll.post(() -> { if (section == ABOUT && !isFinishing()) checkUpdates(); });
+        if (upd != null && upd.newer || knownNewer) {
+            String latest = upd != null ? upd.latest : found;
             LinearLayout c = kit.card(28, 30, null);
             c.setBackground(kit.striped(Look.GREEN, 6, 24));
             c.setPadding(kit.px(36), kit.px(28), kit.px(30), kit.px(28));
             c.setOrientation(LinearLayout.HORIZONTAL);
             c.setGravity(Gravity.CENTER_VERTICAL);
             LinearLayout left = kit.vcol();
-            TextView eye = ui.eyebrow("Update ready · " + upd.latest);
+            TextView eye = ui.eyebrow("Update ready · " + latest);
             eye.setTextColor(Look.GREEN);
             left.addView(eye);
-            String[] notes = splitNotes(upd.notes);
-            TextView t = ui.text(notes[0].isEmpty() ? "Arcade TV " + upd.latest + " is ready" : notes[0], 26, Look.TEXT, 700);
+            String[] notes = splitNotes(upd != null ? upd.notes : null);
+            TextView t = ui.text(notes[0].isEmpty() ? "Arcade TV " + latest + " is ready" : notes[0], 26, Look.TEXT, 700);
             Look.lineHeight(t, 1.25f);
             LinearLayout.LayoutParams l1 = LibraryUi.wrap();
             l1.topMargin = kit.px(6);
             left.addView(t, l1);
-            updStatusView = kit.sub(updStatus.isEmpty() ? "You have " + BuildInfo.VERSION + " · the TV asks once to allow the install" : updStatus, 18);
+            // (the release doesn't say the download's size, so the board's "9 MB · about 20 seconds" is left out)
+            String plain = upd != null ? "You have " + BuildInfo.VERSION + " · the TV asks once to allow it"
+                    : updError != null ? updError : "You have " + BuildInfo.VERSION + " · getting the download…";
+            updStatusView = kit.sub(updStatus.isEmpty() ? plain : updStatus, 18);
             LinearLayout.LayoutParams l2 = LibraryUi.wrap();
             l2.topMargin = kit.px(6);
             left.addView(updStatusView, l2);
@@ -856,10 +886,22 @@ public class SettingsActivity extends TvActivity {
                 left.addView(more, l3);
             }
             c.addView(left, SettingsKit.weight());
-            if (upd.apkUrl != null) {
+            if (upd == null) {
+                // known from the daily check: this screen asks GitHub for the notes and the download by itself
+                installButton = null;
+                if (updError != null) {
+                    TextView again = key("install", ui.button(LibraryUi.PRIMARY, "Try again", null, this::checkUpdates));
+                    LinearLayout.LayoutParams bl = (LinearLayout.LayoutParams) again.getLayoutParams();
+                    bl.leftMargin = kit.px(28);
+                    bl.rightMargin = -kit.in;
+                    c.addView(again, bl);
+                    startKey = "install";
+                }
+            } else if (upd.apkUrl != null) {
                 final Updates.Result r = upd;
-                installButton = key("install", ui.button(LibraryUi.PRIMARY, readyApk != null && upd.latest.equals(readyFor)
+                installButton = key("install", ui.button(LibraryUi.PRIMARY, downloading ? "Downloading…" : readyApk != null && upd.latest.equals(readyFor)
                         ? "Install " + upd.latest : "Download and install", null, () -> install(r)));
+                installButton.setEnabled(!downloading);
                 LinearLayout.LayoutParams bl = (LinearLayout.LayoutParams) installButton.getLayoutParams();
                 bl.leftMargin = kit.px(28);
                 bl.rightMargin = -kit.in;
@@ -878,9 +920,12 @@ public class SettingsActivity extends TvActivity {
         } else {
             LinearLayout c = kit.card(28, 30, null);
             long last = store.lastUpdateCheck();
-            boolean newest = upd != null && upd.error == null || upd == null && last > 0 && store.updateFound().isEmpty();
-            c.addView(kit.title(newest ? "You have the newest version" : "Arcade TV " + BuildInfo.VERSION, 26));
-            String sub = !updStatus.isEmpty() ? updStatus : newest ? "Arcade TV " + BuildInfo.VERSION + (last > 0 ? " · checked " + SettingsKit.time(this, last) : "")
+            // "newest" only from a check that worked (this one, or an earlier one that found nothing newer)
+            boolean failed = updError != null;
+            boolean newest = !failed && (upd != null ? !upd.newer : last > 0 && found.isEmpty());
+            c.addView(kit.title(failed ? "Couldn't check for updates" : newest ? "You have the newest version" : "Arcade TV " + BuildInfo.VERSION, 26));
+            String sub = !updStatus.isEmpty() ? updStatus : failed ? updError
+                    : newest ? "Arcade TV " + BuildInfo.VERSION + (last > 0 ? " · checked " + SettingsKit.time(this, last) : "")
                     : "Not checked yet: Check for updates asks GitHub for a newer version";
             updStatusView = kit.sub(sub, 18);
             LinearLayout.LayoutParams l2 = LibraryUi.wrap();
@@ -998,7 +1043,7 @@ public class SettingsActivity extends TvActivity {
         final TextView sub = cacheSub;
         final View bar = cacheBar;
         final int maxMb = store.pictureCacheMb();
-        Library.WORK.execute(() -> {
+        SettingsKit.BG.execute(() -> {
             final long mb = ImageCache.shared(this).usedBytes() / (1024 * 1024);
             runOnUiThread(() -> {
                 String max = maxMb == 0 ? "off" : Store.PICTURE_CACHE_NAMES[Store.indexOf(Store.PICTURE_CACHE, maxMb, 3)];
@@ -1009,10 +1054,10 @@ public class SettingsActivity extends TvActivity {
     }
 
     private void clearCache() {
-        Library.WORK.execute(() -> {
+        SettingsKit.BG.execute(() -> {
             final long mb = ImageCache.shared(this).usedBytes() / (1024 * 1024);
             runOnUiThread(() -> Dlg.confirm(this, "Clear the picture cache?", mb + " MB of box art and screenshots. They load again as you browse.",
-                    "Cancel", "Clear", false, () -> Library.WORK.execute(() -> {
+                    "Cancel", "Clear", false, () -> SettingsKit.BG.execute(() -> {
                         ImageCache.shared(this).clear();
                         runOnUiThread(() -> { Toasts.show(this, "Picture cache cleared", Toasts.OK); showCacheUse(); });
                     })));
@@ -1026,12 +1071,22 @@ public class SettingsActivity extends TvActivity {
 
     private void checkUpdates() {
         if (section != ABOUT) show(ABOUT, false);
+        if (checking) return;
+        checking = true;
         setUpdStatus("Checking…");
         new Thread(() -> {
             Updates.Result r = Updates.check();
             store.setLastUpdateCheck(System.currentTimeMillis());
             runOnUiThread(() -> {
-                if (r.error != null) { upd = null; setUpdStatus(r.error); if (section == ABOUT) renderBody(focusedKey(), false); return; }
+                checking = false;
+                if (r.error != null) {
+                    upd = null;
+                    updError = r.error;
+                    updStatus = "";
+                    if (section == ABOUT) renderBody(focusedKey(), false);
+                    return;
+                }
+                updError = null;
                 upd = r;
                 if (!r.newer) {
                     store.setUpdateFound("");
@@ -1053,20 +1108,30 @@ public class SettingsActivity extends TvActivity {
 
     private void install(Updates.Result r) {
         if (readyApk != null && readyApk.exists() && r.latest.equals(readyFor)) { openInstaller(r, readyApk); return; }
-        if (installButton != null) installButton.setEnabled(false);
+        if (downloading) return; // a rebuilt screen's button, or another Settings screen, is already downloading it
+        downloading = true;
+        if (installButton != null) { installButton.setEnabled(false); installButton.setText("Downloading…"); }
         setUpdStatus("Downloading " + r.latest + "…");
         new Thread(() -> {
-            java.io.File apk = Updates.download(r.apkUrl, new java.io.File(getCacheDir(), "updates"),
-                    pct -> runOnUiThread(() -> setUpdStatus("Downloading " + r.latest + "…  " + pct + "%")));
-            String problem = apk == null ? null : Updates.verify(this, apk, r.sumUrl);
-            if (problem != null) apk.delete();
+            java.io.File apk;
+            String problem;
+            try {
+                apk = Updates.download(r.apkUrl, new java.io.File(getCacheDir(), "updates"),
+                        pct -> runOnUiThread(() -> setUpdStatus("Downloading " + r.latest + "…  " + pct + "%")));
+                problem = apk == null ? null : Updates.verify(this, apk, r.sumUrl);
+                if (problem != null) apk.delete();
+            } finally {
+                downloading = false;
+            }
+            final java.io.File got = apk;
+            final String bad = problem;
             runOnUiThread(() -> {
-                if (installButton != null) installButton.setEnabled(true);
-                if (apk == null) { setUpdStatus("The download didn't finish. Try again."); return; }
-                if (problem != null) { setUpdStatus(problem); return; }
-                readyApk = apk; readyFor = r.latest;
+                if (installButton != null) { installButton.setEnabled(true); installButton.setText("Download and install"); }
+                if (got == null) { setUpdStatus("The download didn't finish. Try again."); return; }
+                if (bad != null) { setUpdStatus(bad); return; }
+                readyApk = got; readyFor = r.latest;
                 if (installButton != null) installButton.setText("Install " + r.latest);
-                openInstaller(r, apk);
+                openInstaller(r, got);
             });
         }, "arcade-update-dl").start();
     }

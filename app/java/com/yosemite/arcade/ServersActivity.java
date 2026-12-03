@@ -111,6 +111,16 @@ public class ServersActivity extends TvActivity {
     @Override
     protected boolean keys(KeyEvent e) {
         if (e.getAction() == KeyEvent.ACTION_DOWN) touched = true;
+        // Right on an address field goes to its http / https switch (the field would only move its text cursor)
+        if (e.getAction() == KeyEvent.ACTION_DOWN && e.getKeyCode() == KeyEvent.KEYCODE_DPAD_RIGHT && home != null) {
+            View f = getCurrentFocus();
+            for (Field fl : new Field[]{home, away}) {
+                if (f == fl.edit && fl.seg != null) {
+                    fl.seg.getChildAt(Math.max(0, Math.min(fl.seg.getChildCount() - 1, fl.scheme))).requestFocus();
+                    return true;
+                }
+            }
+        }
         return super.keys(e);
     }
 
@@ -205,9 +215,64 @@ public class ServersActivity extends TvActivity {
         showChecks();
 
         scroll.addView(col.v, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        ui.mountHints(root, content, "OK", "Edit a field", "Back", firstRun ? "Leave setup" : "Server & sign-in, nothing saved");
+        this.root = root;
+        this.remove = remove;
+        ui.mountHints(root, content, hintPairs(null));
+        hints = root.getChildAt(root.getChildCount() - 1);
+        root.getViewTreeObserver().addOnGlobalFocusChangeListener((old, now) -> showHints(now));
+        // the http / https switch sits inside its field's row: Up / Down from it go to the fields, as from the field
+        linkSwitch(home, name.edit, away.edit);
+        linkSwitch(away, home.edit, save);
         setContentView(root);
         (target != null ? name : home).edit.requestFocus(); // adding: a server found on the network takes focus when it shows up
+    }
+
+    private FrameLayout root;
+    private View hints, remove;
+    private String hintsFor = "";
+
+    private static int idOf(View v) {
+        if (v.getId() == View.NO_ID) v.setId(View.generateViewId());
+        return v.getId();
+    }
+
+    private static void linkSwitch(Field f, View up, View down) {
+        if (f.seg == null) return;
+        for (int i = 0; i < f.seg.getChildCount(); i++) {
+            f.seg.getChildAt(i).setNextFocusUpId(idOf(up));
+            f.seg.getChildAt(i).setNextFocusDownId(idOf(down));
+        }
+    }
+
+    /** The hints bar says what OK does on the focused item. */
+    private String[] hintPairs(View f) {
+        String back = firstRun ? "Leave setup" : "Server & sign-in, nothing saved";
+        String ok = "Edit a field";
+        if (f != null) {
+            if (f == save) ok = "Save";
+            else if (remove != null && f == remove) ok = "Remove this server";
+            else if (isSwitch(f)) ok = "Switch http / https";
+            else if (found != null && SettingsKit.inside(f, found.v)) ok = "Use this server";
+            else if (f == home.edit || f == away.edit) return new String[]{"OK", ok, "Right", "http / https", "Back", back};
+        }
+        return new String[]{"OK", ok, "Back", back};
+    }
+
+    private boolean isSwitch(View f) {
+        for (Field fl : new Field[]{home, away}) if (fl != null && fl.seg != null && SettingsKit.inside(f, fl.seg)) return true;
+        return false;
+    }
+
+    private void showHints(View f) {
+        if (root == null) return;
+        String[] pairs = hintPairs(f);
+        String key = android.text.TextUtils.join("|", pairs);
+        if (key.equals(hintsFor)) return;
+        hintsFor = key;
+        int at = root.indexOfChild(hints);
+        if (at >= 0) root.removeViewAt(at);
+        hints = ui.hints(pairs);
+        root.addView(hints, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, kit.px(85), Gravity.BOTTOM));
     }
 
     // ---- fields ----------------------------------------------------------------------------------------------
@@ -284,7 +349,7 @@ public class ServersActivity extends TvActivity {
 
             edit.setOnFocusChangeListener((v, has) -> {
                 row.light(has);
-                row.animate().scaleX(has ? 1.02f : 1f).scaleY(has ? 1.02f : 1f).setDuration(Look.FOCUS_MS).setInterpolator(Look.EASE).start();
+                row.animate().scaleX(has ? Look.FOCUS_SCALE : 1f).scaleY(has ? Look.FOCUS_SCALE : 1f).setDuration(Look.FOCUS_MS).setInterpolator(Look.EASE).start();
                 row.setTranslationZ(has ? kit.px(3) : 0);
                 if (!has && scheme >= 0) { takeTypedScheme(); scheduleCheck(200); }
             });
@@ -357,6 +422,7 @@ public class ServersActivity extends TvActivity {
 
     private void scheduleCheck(long delayMs) {
         main.removeCallbacks(recheck);
+        if (saving) return; // Save's own check is running: a newer one would drop its answer and leave Save on "Checking…"
         if (!addresses().equals(lastFor) || last == null) main.postDelayed(recheck, delayMs);
     }
 
@@ -367,12 +433,13 @@ public class ServersActivity extends TvActivity {
     /** Asks both addresses (in the background); then shows the answers, and hands them to then (main thread). */
     private void runCheck(final Checked then) {
         main.removeCallbacks(recheck);
+        if (saving && then == null) return; // (see scheduleCheck)
         final int my = ++gen;
         final String h = home.value(), a = away.value();
         lastFor = h + "|" + a;
         last = null;
         showChecks();
-        Library.WORK.execute(() -> {
+        SettingsKit.BG.execute(() -> {
             final Result hr = h == null ? null : ask(h);
             final Result ar = a == null ? null : ask(a);
             runOnUiThread(() -> {
@@ -588,8 +655,9 @@ public class ServersActivity extends TvActivity {
     private void remove() {
         final Store.Server s = target;
         if (s == null) return;
-        Dlg.confirm(this, "Remove " + s.displayName() + "?", "Only removes it from this TV. Your games and your RomM account stay on the server.",
+        Dlg.confirm(this, "Remove this server?", "Arcade TV forgets its addresses and your sign-in there.",
                 "Cancel", "Remove", true, () -> {
+                    store.setToken(s.id, null); // "your sign-in there": this TV's code sign-in for it
                     store.remove(s.id);
                     SettingsKit.forget();
                     if (store.active() == null && !store.servers().isEmpty()) store.setActive(store.servers().get(0).id);

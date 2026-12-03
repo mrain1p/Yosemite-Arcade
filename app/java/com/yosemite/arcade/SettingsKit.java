@@ -281,7 +281,7 @@ final class SettingsKit {
         LinearLayout r = rowBase(h, 20, 20, 16, Look.CARD);
         r.addView(labels(label, 21, 500, sub, 17), weight());
         if (value != null) {
-            TextView v = ui.text("", 18, Look.MUTED, 400);
+            TextView v = ui.text("", 19, Look.MUTED, 700); // the board's value: 19 / 700
             v.setText(value);
             v.setSingleLine(true);
             LinearLayout.LayoutParams vl = LibraryUi.wrap();
@@ -431,9 +431,16 @@ final class SettingsKit {
         return st != null && s != null && s.id.equals(st.serverId) ? st : null;
     }
 
+    // who hears when a check ends: always the screen that asked last (a check started by a screen that has since
+    // closed still reaches the one showing now)
+    private static volatile java.lang.ref.WeakReference<Activity> doneAt;
+    private static volatile Runnable doneRun;
+
     /** Checks the server again in the background (at most every 20 s); done runs on the main thread. */
     static void refresh(final Activity a, final Store.Server s, final Runnable done) {
         if (s == null) return;
+        doneAt = new java.lang.ref.WeakReference<>(a);
+        doneRun = done;
         ServerStatus had = status(s);
         if (had != null && (had.running || System.currentTimeMillis() - had.checkedAt < 20_000)) return;
         final ServerStatus st = new ServerStatus();
@@ -444,31 +451,49 @@ final class SettingsKit {
             st.meKnown = had.meKnown; st.consoles = had.consoles; st.games = had.games; st.checkedAt = had.checkedAt;
         }
         last = st;
-        Library.WORK.execute(() -> {
-            String[] version = {""};
-            int home = s.local == null ? -1 : timed(s.local, version);
-            int away = s.remote == null ? -1 : timed(s.remote, version);
-            st.homeMs = home;
-            st.awayMs = away;
-            if (!version[0].isEmpty()) st.version = version[0];
-            String base = home >= 0 || away >= 0 ? Library.base(s) : null;
-            if (base != null) {
-                RommApi.Reply me = RommApi.get(base + "/api/users/me");
-                st.meKnown = me.code > 0;
-                JSONObject o = me.code == 200 ? me.json() : null;
-                st.user = o == null ? null : o.optString("username", null);
-                st.role = o == null ? null : o.optString("role", null);
-                JSONObject stats = Library.json(base + "/api/stats");
-                if (stats != null) {
-                    st.consoles = stats.optInt("PLATFORMS", -1);
-                    st.games = stats.optInt("ROMS", -1);
+        BG.execute(() -> {
+            try {
+                String[] version = {""};
+                int home = s.local == null ? -1 : timed(s.local, version);
+                int away = s.remote == null ? -1 : timed(s.remote, version);
+                st.homeMs = home;
+                st.awayMs = away;
+                if (!version[0].isEmpty()) st.version = version[0];
+                String base = home >= 0 || away >= 0 ? Library.base(s) : null;
+                if (base != null) {
+                    RommApi.Reply me = RommApi.get(base + "/api/users/me");
+                    st.meKnown = me.code > 0;
+                    JSONObject o = me.code == 200 ? me.json() : null;
+                    st.user = o == null ? null : o.optString("username", null);
+                    st.role = o == null ? null : o.optString("role", null);
+                    JSONObject stats = Library.json(base + "/api/stats");
+                    if (stats != null) {
+                        st.consoles = stats.optInt("PLATFORMS", -1);
+                        st.games = stats.optInt("ROMS", -1);
+                    }
                 }
+            } catch (Exception ignored) {
+                // what was learned stays; the card shows the rest as unknown
+            } finally {
+                st.checkedAt = System.currentTimeMillis();
+                st.running = false; // never stuck "running": the next look can ask again
             }
-            st.checkedAt = System.currentTimeMillis();
-            st.running = false;
-            a.runOnUiThread(() -> { if (!a.isFinishing() && done != null) done.run(); });
+            java.lang.ref.WeakReference<Activity> ref = doneAt;
+            final Activity to = ref == null ? null : ref.get();
+            final Runnable run = doneRun;
+            if (to != null && run != null) to.runOnUiThread(() -> { if (!to.isFinishing()) run.run(); });
         });
     }
+
+    /**
+     * The Settings screens' own background thread pool: their checks must not wait behind the library's slow RomM
+     * queries on Library.WORK (those can take minutes).
+     */
+    static final java.util.concurrent.ExecutorService BG = java.util.concurrent.Executors.newCachedThreadPool(r -> {
+        Thread t = new Thread(r, "arcade-settings");
+        t.setDaemon(true);
+        return t;
+    });
 
     /** How long the address takes to answer RomM's heartbeat (after a first call that opens the connection), or -1. */
     static int timed(String base, String[] version) {
