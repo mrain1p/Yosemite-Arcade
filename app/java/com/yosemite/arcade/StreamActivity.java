@@ -1953,6 +1953,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 .append(keyReasons).append("; ").append(audio.output)
                 .append("; decoder ").append(video.decoderName());
         DebugLog.add(this, DebugLog.EVENT, summary.toString());
+        SetupTips.afterStream(this, secs, audio.outputMs, audio.underruns(), video.framesIn, video.framesDropped);
     }
 
     // ---- helpers ----------------------------------------------------------------------------------

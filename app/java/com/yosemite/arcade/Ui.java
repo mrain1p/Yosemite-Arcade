@@ -251,21 +251,26 @@ final class Ui {
         android.view.Window w = a.getWindow();
         android.view.WindowManager.LayoutParams lp = w.getAttributes();
         int want = 0;
+        android.view.Display d = a.getWindowManager().getDefaultDisplay();
+        android.view.Display.Mode cur = d.getMode();
+        int w0 = cur.getPhysicalWidth(), h0 = cur.getPhysicalHeight();
         if (new Store(a).hd1080()) {
-            android.view.Display d = a.getWindowManager().getDefaultDisplay();
-            android.view.Display.Mode cur = d.getMode();
             int widest = 0;
             for (android.view.Display.Mode m : d.getSupportedModes()) widest = Math.max(widest, m.getPhysicalWidth());
-            if (widest > 1920) { // a 4K TV (also when it's already showing our 1080p mode)
-                android.view.Display.Mode best = null;
-                for (android.view.Display.Mode m : d.getSupportedModes()) {
-                    if (m.getPhysicalWidth() != 1920 || m.getPhysicalHeight() != 1080) continue;
-                    if (best == null || Math.abs(m.getRefreshRate() - cur.getRefreshRate())
-                            < Math.abs(best.getRefreshRate() - cur.getRefreshRate())) best = m;
-                }
-                if (best != null && Math.abs(best.getRefreshRate() - cur.getRefreshRate()) < 1f) want = best.getModeId();
-            }
+            if (widest > 1920) { w0 = 1920; h0 = 1080; } // a 4K TV (also when it's already showing our 1080p mode)
         }
+        // Same refresh family as now, but 60.000 rather than 59.94 when the TV has both (Fire TV runs 59.94): games
+        // stream at 60, and at 59.94 one frame in a thousand has to be shown twice.
+        float goal = Math.abs(cur.getRefreshRate() - 60f) < 0.1f ? 60f : cur.getRefreshRate();
+        android.view.Display.Mode best = null;
+        for (android.view.Display.Mode m : d.getSupportedModes()) {
+            if (m.getPhysicalWidth() != w0 || m.getPhysicalHeight() != h0) continue;
+            if (Math.abs(m.getRefreshRate() - cur.getRefreshRate()) >= 1f) continue;
+            if (best == null || Math.abs(m.getRefreshRate() - goal) < Math.abs(best.getRefreshRate() - goal)) best = m;
+        }
+        // the TV's own mode needs no request (0 = no preference: nothing switches when we leave)
+        if (best != null && (best.getModeId() != cur.getModeId() || lp.preferredDisplayModeId == best.getModeId()))
+            want = best.getModeId();
         if (lp.preferredDisplayModeId != want) {
             lp.preferredDisplayModeId = want;
             w.setAttributes(lp);
