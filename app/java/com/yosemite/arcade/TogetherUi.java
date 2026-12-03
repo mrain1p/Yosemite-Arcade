@@ -63,6 +63,11 @@ final class TogetherUi {
 
     /** tag: a green "4P" in the top left corner (how many can play), or null. */
     static View cover(final LibraryUi ui, final Library.Game g, float w, float h, String sub, Runnable open, String tag) {
+        return cover(ui, g, w, h, sub, open, tag, null);
+    }
+
+    /** quickPlay: what Y on a controller does on this cover (the box's tag, as LibraryUi.cover), or null. */
+    static View cover(final LibraryUi ui, final Library.Game g, float w, float h, String sub, Runnable open, String tag, Runnable quickPlay) {
         LinearLayout col = new LinearLayout(ui.a);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setClipChildren(false);
@@ -86,27 +91,28 @@ final class TogetherUi {
         box.addView(marks, new FrameLayout.LayoutParams(ui.px(w), ui.px(h)));
         ui.badges(marks, g);
         if (tag != null) {
-            TextView t = ui.text(tag, 16, Look.GREEN_TEXT, 800);
+            TextView t = ui.text(tag, 14, Look.GREEN_TEXT, 700);
             t.setGravity(Gravity.CENTER);
             t.setPadding(ui.px(10), 0, ui.px(10), 0);
             t.setBackground(ui.round(Look.GREEN, 8));
-            FrameLayout.LayoutParams tl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(30), Gravity.TOP | Gravity.START);
-            tl.leftMargin = ui.px(12);
-            tl.topMargin = ui.px(12);
+            FrameLayout.LayoutParams tl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(28), Gravity.TOP | Gravity.START);
+            tl.leftMargin = ui.px(10);
+            tl.topMargin = ui.px(10);
             box.addView(t, tl);
         }
         ui.clickable(box, open);
         box.setOnLongClickListener(x -> { QuickActions.show(ui.a, new Store(ui.a), g, null); return true; });
+        box.setTag(quickPlay); // Y on a controller (the screens read it)
         ui.lift(box);
         col.addView(box, new LinearLayout.LayoutParams(ui.px(w), ui.px(h)));
         TextView n = one(ui, g.name, 20, Look.TEXT, 500);
         LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(ui.px(w), ViewGroup.LayoutParams.WRAP_CONTENT);
-        nl.topMargin = ui.px(12);
+        nl.topMargin = ui.px(10);
         col.addView(n, nl);
         if (sub != null && !sub.isEmpty()) {
             TextView s = one(ui, sub, 18, Look.MUTED, 400);
             LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ui.px(w), ViewGroup.LayoutParams.WRAP_CONTENT);
-            sl.topMargin = ui.px(6);
+            sl.topMargin = ui.px(4);
             col.addView(s, sl);
         }
         col.setLayoutParams(new LinearLayout.LayoutParams(ui.px(w), ViewGroup.LayoutParams.WRAP_CONTENT));

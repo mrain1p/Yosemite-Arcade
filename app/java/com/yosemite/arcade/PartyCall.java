@@ -66,6 +66,7 @@ final class PartyCall {
      * {x, y, w, h, c: avatar colour, i: initial, m: mic on}); null: back to the floating tiles of the other screens.
      */
     static void cards(Activity a, JSONObject layout) {
+        boolean was = cardMode();
         if (layout == null) {
             if (cardsFor != a) return;
             cards = null;
@@ -75,7 +76,8 @@ final class PartyCall {
             cardsFor = a;
         }
         WebView w = web;
-        if (w != null && on == a && w.getParent() != null) {
+        // only a switch between floating and in-the-cards moves the live call view (re-attaching it can flicker)
+        if (w != null && on == a && w.getParent() != null && was != cardMode()) {
             ((ViewGroup) w.getParent()).removeView(w);
             place(a);
         }

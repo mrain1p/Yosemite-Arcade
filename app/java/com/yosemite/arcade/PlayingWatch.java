@@ -162,7 +162,7 @@ final class PlayingWatch {
                 e.host = partyHost;
                 TogetherData.record(a, e);
                 card(a, "PARTY", who, who + " invites you to", partyHost.equalsIgnoreCase(from) ? "a party" : partyHost + "'s party",
-                        "Hold OK to join the party  ·  Select on a controller", null, 30_000, () -> {
+                        "Hold OK to join the party  ·  or hold Select on a controller", null, 30_000, () -> {
                     if (Party.in()) Party.leave();
                     Party.join(a, pid, partyHost);
                     a.startActivity(Party.screen(a));
@@ -320,7 +320,7 @@ final class PlayingWatch {
                 e.at = age > 0 && age < 24 * 3600_000L ? System.currentTimeMillis() - age : 0;
                 TogetherData.record(a, e);
                 card(a, "MESSAGE", from.isEmpty() ? null : from, from.isEmpty() ? title : from, from.isEmpty() ? null : title,
-                        body.isEmpty() ? null : body, others(now, null), 15_000, null);
+                        body.isEmpty() ? null : "“" + body + "”", others(now, null), 15_000, null);
             }
             return true;
         }
@@ -576,8 +576,9 @@ final class PlayingWatch {
         }
         if (hint != null) {
             if (hint.startsWith("Hold OK to ")) {
-                int actColor = ac; // the card's accent: green, lavender (invites, parties), blue (messages)
                 String rest = hint.substring("Hold OK to ".length()), or = null;
+                // joining people is green on every card (the board's .act); other actions (reply, open) the card's colour
+                int actColor = rest.startsWith("join") ? Look.GREEN : ac;
                 int dotAt = rest.indexOf("  \u00b7  ");
                 if (dotAt >= 0) { or = rest.substring(dotAt + 5).trim(); rest = rest.substring(0, dotAt); }
                 if (!rest.isEmpty()) rest = Character.toUpperCase(rest.charAt(0)) + rest.substring(1);

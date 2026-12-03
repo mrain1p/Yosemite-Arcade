@@ -42,9 +42,9 @@ public class PartyActivity extends TvActivity {
     private int in;
     private FrameLayout root, page;
     private Map<View, String> ids = new HashMap<>();
-    private final Runnable refresh = () -> { if (!isFinishing()) render(); };
+    private boolean resumed;                  // in front: only then is the page built (onResume builds it anyway)
+    private final Runnable refresh = () -> { if (!isFinishing() && resumed) render(); };
     private int pickTab;                      // 0 good for N, 1 your recent, 2 search
-    private List<Library.Game> friends;       // null: not asked yet
     private List<Library.Game> found;         // the last search (null: none yet)
     private String query = "";
     private HorizontalScrollView picks;
@@ -84,17 +84,18 @@ public class PartyActivity extends TvActivity {
         root = new FrameLayout(this);
         root.setBackgroundColor(Look.PAGE);
         setContentView(root);
+        // Good for N and Your recent: RomM queries that can take minutes, kept and asked once at a time
         Store.Server s = new Store(this).active();
-        final String base = s == null ? null : Library.known(s);
-        if (base != null) Library.WORK.execute(() -> {
-            final List<Library.Game> good = TogetherData.friends(base, null);
-            runOnUiThread(() -> { if (!isFinishing()) { friends = good; fillPicks(); } });
-        });
+        TogetherData.FRIENDS.want(s, base(), this::slowArrived);
+        if (LibraryActivity.lastData() == null) TogetherData.RECENT.want(s, base(), this::slowArrived);
     }
+
+    private void slowArrived() { if (!isFinishing()) fillPicks(false); }
 
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
         if (!Party.in() || ui == null) { finish(); return; }
         Party.onChange(refresh);
         Hangout.watch(refresh);
@@ -104,6 +105,7 @@ public class PartyActivity extends TvActivity {
 
     @Override
     protected void onPause() {
+        resumed = false;
         if (ui != null) {
             Party.onChange(null);
             Hangout.unwatch(refresh);
@@ -167,9 +169,9 @@ public class PartyActivity extends TvActivity {
 
     private void header() {
         int n = Party.members.size();
-        String eb = "Party  ·  " + (n <= 4 ? n + " of 4 here" : n + " here") + (Party.open ? "  ·  open" : "");
+        String eb = "Party  ·  " + (n <= 4 ? n + " of 4 here" : n + " here") + (Party.open ? "  ·  open" : "  ·  invited people only");
         TogetherUi.put(ui, page, ui.eyebrow(eb), LEFT_X, 52, 0, 0, false);
-        TextView h1 = ui.text(Party.hosting ? "Your party" : Party.host + "’s party", 56, Look.TEXT, 800);
+        TextView h1 = ui.text(Party.hosting ? "Your party" : Party.host + "’s party", 56, Look.TEXT, 700);
         h1.setSingleLine(true);
         h1.setEllipsize(TextUtils.TruncateAt.END);
         TogetherUi.put(ui, page, h1, LEFT_X, 76, 1000, 0, false);
@@ -188,7 +190,14 @@ public class PartyActivity extends TvActivity {
             ids.put(o, "open");
             btns.addView(o);
         }
-        TextView inv = ui.button(LibraryUi.PRIMARY, "Invite", Icons.I.PLUS, LibraryUi.S_56, () -> pickInvite(this));
+        // the board's accent chip: flat purple, 20/700 (Start for everyone stays the one big call to action)
+        TextView inv = ui.button(LibraryUi.SECONDARY, "Invite", Icons.I.PLUS, LibraryUi.S_56, () -> pickInvite(this));
+        inv.setTextColor(Look.WHITE);
+        inv.setCompoundDrawables(Icons.draw(Icons.I.PLUS, Look.WHITE, ui.px(20)), null, null, null);
+        inv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(20));
+        inv.setPadding(ui.px(22) + in, 0, ui.px(22) + in, 0);
+        inv.setBackground(Look.control(this, ui.round(Look.ACCENT, LibraryUi.PILL), LibraryUi.PILL));
+        Look.noShadow(inv);
         ids.put(inv, "invite");
         addGap(btns, inv, 14);
         TextView leave = ui.button(LibraryUi.SECONDARY, Party.hosting ? "End party" : "Leave party", null, LibraryUi.S_56, () ->
@@ -350,6 +359,8 @@ public class PartyActivity extends TvActivity {
         else if (cam) bits.add("Camera on");
         else if (mic) bits.add("Mic on");
         if (Party.game != null && t.name.equalsIgnoreCase(Party.host)) bits.add("playing");
+        // the camera switch lives in your tile's menu (Y is the mic): say so where you look for it
+        if (t.me && !cam && !talk && LocalMedia.hasCamera(this)) bits.add("OK: camera");
         t.sub.setText(TextUtils.join("  ·  ", bits));
     }
 
@@ -361,6 +372,7 @@ public class PartyActivity extends TvActivity {
 
     /** The camera pictures go into the tiles' top part (only resent when something they show changed). */
     private void sendCards() {
+        if (!resumed || isFinishing()) return; // (PartyCall keeps the screen it lays into: only the one in front)
         JSONObject l = new JSONObject();
         try {
             for (Map.Entry<String, Tile> e : tiles.entrySet()) {
@@ -644,6 +656,7 @@ public class PartyActivity extends TvActivity {
         if (running) {
             if (!Party.inGame) {
                 TextView b = ui.button(LibraryUi.JOIN, "Join the game", Icons.I.PLAY, LibraryUi.S_64, () -> Party.follow(this));
+                startSize(b);
                 ids.put(b, "follow");
                 go.addView(b);
                 go.addView(note("You join as another player", Look.MUTED), noteLp());
@@ -651,6 +664,7 @@ public class PartyActivity extends TvActivity {
         } else if (Party.hosting) {
             if (Party.next != null) {
                 TextView b = ui.button(LibraryUi.JOIN, "Start for everyone", Icons.I.PLAY, LibraryUi.S_64, () -> Party.start(this));
+                startSize(b);
                 ids.put(b, "start");
                 go.addView(b);
                 go.addView(readyLine(), noteLp());
@@ -659,6 +673,7 @@ public class PartyActivity extends TvActivity {
             final boolean r = Party.isReady(Hangout.me());
             TextView b = ui.button(r ? LibraryUi.SECONDARY : LibraryUi.JOIN, r ? "Not ready after all" : "I’m ready", r ? null : Icons.I.PLAY,
                     LibraryUi.S_64, () -> Party.setReady(!r));
+            startSize(b);
             ids.put(b, "ready");
             go.addView(b);
             go.addView(note(r ? "The host starts it for everyone" : "Tell the host you’re set", Look.MUTED), noteLp());
@@ -672,6 +687,12 @@ public class PartyActivity extends TvActivity {
         }
         float tx0 = RIGHT_X + 24 + 180 + 30;
         TogetherUi.put(ui, page, tx, tx0, TOP_Y + 24, RIGHT_X + RIGHT_W - 24 - tx0, 252, false);
+    }
+
+    /** The board's .startall: 64 high, 22 px words, 30 at the sides. */
+    private void startSize(TextView b) {
+        b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(22));
+        b.setPadding(ui.px(30) + in, 0, ui.px(30) + in, 0);
     }
 
     private LinearLayout.LayoutParams padded(float top) {
@@ -759,7 +780,7 @@ public class PartyActivity extends TvActivity {
         int n = Math.max(2, Party.members.size());
         LinearLayout seg = ui.seg(new String[]{"Good for " + n, "Your recent", "Search"}, pickTab, LibraryUi.SEG_TABS, i -> {
             pickTab = i;
-            if (i == 2) askSearch(); else fillPicks();
+            if (i == 2) askSearch(); else fillPicks(true);
         });
         for (int i = 0; i < seg.getChildCount(); i++) ids.put(seg.getChildAt(i), "tab" + i);
         LinearLayout.LayoutParams gl = LibraryUi.wrap();
@@ -777,6 +798,7 @@ public class PartyActivity extends TvActivity {
 
         picks = new HorizontalScrollView(this);
         picks.setHorizontalScrollBarEnabled(false);
+        picks.setFocusable(false); // an empty row (only words in it) must not take the focus itself: no ring, OK does nothing
         picks.setFadingEdgeLength(0);
         picks.setClipToPadding(false);
         picks.setPadding(in, ui.px(18), ui.px(96), ui.px(10));
@@ -787,10 +809,11 @@ public class PartyActivity extends TvActivity {
         pl.leftMargin = ui.px(RIGHT_X) - in;
         pl.topMargin = ui.px(590);
         page.addView(picks, pl);
-        fillPicks();
+        fillPicks(false);
     }
 
-    private void fillPicks() {
+    /** ask: the tab was picked (asks RomM again after a lookup that got no answer). */
+    private void fillPicks(boolean ask) {
         if (picks == null) return;
         LinearLayout row = (LinearLayout) picks.getChildAt(0);
         View had = getCurrentFocus();
@@ -800,8 +823,11 @@ public class PartyActivity extends TvActivity {
         int n = Math.max(2, Party.members.size());
         List<Library.Game> games = new ArrayList<>();
         String empty;
+        TogetherData.Slow slow = null;
         if (pickTab == 0) {
+            slow = TogetherData.FRIENDS;
             List<Library.Game> fit = new ArrayList<>(), unknown = new ArrayList<>();
+            List<Library.Game> friends = TogetherData.FRIENDS.games;
             if (friends != null) for (Library.Game g : friends) {
                 if (!Library.isStreamed(g.platform)) continue;
                 int max = TogetherData.maxPlayers(g.id);
@@ -809,24 +835,36 @@ public class PartyActivity extends TvActivity {
             }
             games.addAll(fit);
             if (games.size() < 5) games.addAll(unknown);
-            empty = friends == null ? "Looking for games to play together…" : "No multiplayer games for " + n + " on your streamed consoles. Try Your recent.";
+            empty = "No multiplayer games for " + n + " on your streamed consoles. Try Your recent.";
         } else if (pickTab == 1) {
             LibraryActivity.Data d = LibraryActivity.lastData();
+            List<Library.Game> all = new ArrayList<>();
             if (d != null) {
-                List<Library.Game> all = new ArrayList<>(d.played);
+                all.addAll(d.played);
                 all.addAll(d.favorites);
-                for (Library.Game g : all) {
-                    if (!Library.isStreamed(g.platform)) continue;
-                    boolean dup = false;
-                    for (Library.Game x : games) dup |= x.id == g.id;
-                    if (!dup) games.add(g);
-                    if (games.size() >= 25) break;
-                }
+            } else {
+                slow = TogetherData.RECENT; // the library hasn't loaded its rows: ask RomM here
+                if (TogetherData.RECENT.games != null) all.addAll(TogetherData.RECENT.games);
+            }
+            for (Library.Game g : all) {
+                if (!Library.isStreamed(g.platform)) continue;
+                boolean dup = false;
+                for (Library.Game x : games) dup |= x.id == g.id;
+                if (!dup) games.add(g);
+                if (games.size() >= 25) break;
             }
             empty = "Play a streamed game once (or mark one as a favourite) and it shows up here.";
         } else {
             if (found != null) games.addAll(found);
             empty = found == null ? "OK on Search to look for a game by name." : "Nothing streamed matches “" + query + "”.";
+        }
+        if (slow != null && slow.games == null) {
+            if (slow.failed && !slow.asking() && !ask) { // RomM didn't answer: picking the tab again asks again
+                empty = "RomM didn’t answer in time. Pick the tab again to try once more.";
+            } else {
+                empty = pickTab == 0 ? "Looking for games to play together…" : "Looking for your recent games…";
+                slow.want(new Store(this).active(), base(), this::slowArrived);
+            }
         }
         if (games.isEmpty()) {
             TextView t = ui.text(empty, 20, Look.MUTED, 400);
@@ -845,7 +883,21 @@ public class PartyActivity extends TvActivity {
             row.addView(c, lp);
             if (i == 0) firstPick = box;
         }
+        linkPicks();
         if (wasHere && firstPick != null) firstPick.requestFocus();
+    }
+
+    /**
+     * The board's third focus row is the quick lines, then the covers: Left from the first cover goes to GG and
+     * Right from GG to the first cover (Android's own search would pick the Seat 4 tile, which overlaps more).
+     */
+    private void linkPicks() {
+        View gg = find(page, "q3");
+        if (gg == null || firstPick == null) return;
+        if (firstPick.getId() == View.NO_ID) firstPick.setId(View.generateViewId());
+        if (gg.getId() == View.NO_ID) gg.setId(View.generateViewId());
+        firstPick.setNextFocusLeftId(gg.getId());
+        gg.setNextFocusRightId(firstPick.getId());
     }
 
     private View firstPick;
@@ -877,13 +929,13 @@ public class PartyActivity extends TvActivity {
                         runOnUiThread(() -> {
                             if (isFinishing()) return;
                             found = got;
-                            if (pickTab == 2) fillPicks();
+                            if (pickTab == 2) fillPicks(false);
                         });
                     });
                 })
                 .setNegativeButton("Cancel", null).show();
         field.requestFocus();
-        fillPicks();
+        fillPicks(false);
     }
 
     // ---- helpers -----------------------------------------------------------------------------------------

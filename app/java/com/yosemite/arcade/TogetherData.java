@@ -91,9 +91,16 @@ final class TogetherData {
 
     /** Like Library.games, keeping each game's player count. Blocking. */
     static List<Library.Game> games(String url) {
-        List<Library.Game> out = new ArrayList<>();
+        List<Library.Game> out = gamesOrNull(url);
+        return out == null ? new ArrayList<Library.Game>() : out;
+    }
+
+    /** The same, null when RomM didn't answer (a timeout isn't "none"). Blocking. */
+    static List<Library.Game> gamesOrNull(String url) {
         JSONArray a = Library.array(url);
-        for (int i = 0; a != null && i < a.length(); i++) {
+        if (a == null) return null;
+        List<Library.Game> out = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) {
             JSONObject o = a.optJSONObject(i);
             if (o == null) continue;
             Library.Game g = Library.Game.from(o);
@@ -177,13 +184,15 @@ final class TogetherData {
     // ---- good with friends -------------------------------------------------------------------------------------
 
     /**
-     * Streamed games from RomM's "multiplayer" play-mode collection (the biggest play-mode collection when none is
-     * called that), most recently played first. Blocking; empty when RomM has none.
+     * Games from RomM's "multiplayer" play-mode collection (the biggest play-mode collection when none is called
+     * that), most recently played first. Blocking; empty when RomM has none, null when it didn't answer.
+     * These queries can take minutes on RomM: screens use FRIENDS (kept, asked once at a time) instead.
      */
     static List<Library.Game> friends(String base, Set<String> streamed) {
-        List<Library.Game> out = new ArrayList<>();
-        if (base == null) return out;
+        if (base == null) return null;
         JSONArray a = Library.array(base + "/api/collections/virtual?type=mode&limit=10000");
+        if (a == null) return null;
+        List<Library.Game> out = new ArrayList<>();
         JSONObject best = null;
         for (int i = 0; a != null && i < a.length(); i++) {
             JSONObject o = a.optJSONObject(i);
@@ -196,12 +205,73 @@ final class TogetherData {
         }
         if (best == null) return out;
         String q = "virtual_collection_id=" + Library.enc(best.optString("id"));
-        for (Library.Game g : games(base + "/api/roms?" + q + "&" + Library.GROUPED + "&order_by=last_played&order_dir=desc&limit=80")) {
+        List<Library.Game> all = gamesOrNull(base + "/api/roms?" + q + "&" + Library.GROUPED + "&order_by=last_played&order_dir=desc&limit=80");
+        if (all == null) return null;
+        for (Library.Game g : all) {
             if (streamed != null && !streamed.contains(g.platform)) continue;
             out.add(g);
             if (out.size() >= 24) break;
         }
         return out;
+    }
+
+    /** Your recently played games (as the library's row), null when RomM didn't answer. Blocking. */
+    static List<Library.Game> recent(String base) {
+        if (base == null) return null;
+        List<Library.Game> all = gamesOrNull(base + "/api/roms?order_by=last_played&order_dir=desc&limit=30");
+        if (all == null) return null;
+        List<Library.Game> out = Library.oneEach(all);
+        for (int i = out.size() - 1; i >= 0; i--) if (out.get(i).lastPlayed == 0) out.remove(i);
+        return out;
+    }
+
+    /** Good with friends (Play together's Host a game, the party's Good for N): kept 10 min, asked once at a time. */
+    static final Slow FRIENDS = new Slow(false);
+    /** Recently played, for when the library hasn't loaded its rows yet. */
+    static final Slow RECENT = new Slow(true);
+
+    /** Slow lookups get their own thread, so they never hold up Library.WORK (messages, who's playing, box art). */
+    private static final java.util.concurrent.ExecutorService SLOW = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static final android.os.Handler MAIN = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    /**
+     * A RomM list behind a query that can take minutes: kept for 10 minutes, one lookup at a time, and "RomM didn't
+     * answer" told apart from "none". Main thread only (the lookup itself runs on SLOW).
+     */
+    static final class Slow {
+        private static final long KEEP_MS = 10 * 60_000L;
+        private final boolean recent;
+        /** The last answer (null: none yet). */
+        List<Library.Game> games;
+        /** The last lookup got no answer and there's nothing older to show. */
+        boolean failed;
+        private long at;
+        private boolean asking;
+        private final List<Runnable> waiting = new ArrayList<>();
+
+        Slow(boolean recent) { this.recent = recent; }
+
+        boolean asking() { return asking; }
+
+        /** Asks RomM when there's no fresh answer (base null: found from the server first); done runs after it. */
+        void want(final Store.Server s, final String base, Runnable done) {
+            if (games != null && System.currentTimeMillis() - at < KEEP_MS) return;
+            if (done != null) waiting.add(done);
+            if (asking) return;
+            asking = true;
+            SLOW.execute(() -> {
+                String b = base != null ? base : s == null ? null : Library.base(s);
+                final List<Library.Game> got = b == null ? null : recent ? recent(b) : friends(b, null);
+                MAIN.post(() -> {
+                    asking = false;
+                    if (got != null) { games = got; at = System.currentTimeMillis(); failed = false; }
+                    else failed = games == null; // (an older answer stays; the next screen asks again)
+                    List<Runnable> w = new ArrayList<>(waiting);
+                    waiting.clear();
+                    for (Runnable r : w) r.run();
+                });
+            });
+        }
     }
 
     // ---- the inbox -----------------------------------------------------------------------------------------------
@@ -260,6 +330,12 @@ final class TogetherData {
         if (c == null || e == null) return;
         if (e.at <= 0) e.at = System.currentTimeMillis();
         List<Entry> all = inbox(c);
+        // the same invite can come twice (the hangout and a RomM notification): keep one, the newest
+        for (int i = all.size() - 1; i >= 0; i--) {
+            Entry o = all.get(i);
+            if (o.kind.equals(e.kind) && o.from.equalsIgnoreCase(e.from) && o.romId == e.romId && o.pid.equals(e.pid)
+                    && o.text.equals(e.text) && Math.abs(o.at - e.at) < 10 * 60_000L) all.remove(i);
+        }
         all.add(0, e);
         JSONArray out = new JSONArray();
         for (int i = 0; i < all.size() && i < 12; i++) out.put(all.get(i).json());
