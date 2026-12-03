@@ -3,6 +3,11 @@ package com.yosemite.arcade;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PorterDuff;
+import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.pdf.PdfRenderer;
 import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
@@ -39,6 +44,7 @@ public class ManualActivity extends TvActivity {
     private static final int PAPER = 0xFFF6F1E8;
     // the booklet's box on the board (design px): x 328-1592, y 90-950; the arrows' centres at x 266 / 1654, y 520
     private static final float BOX_L = 328, BOX_T = 90, BOX_W = 1264, BOX_H = 860, GAP = 24;
+    private static final float SHADOW = 40; // room around the pages for their shadow (design px)
 
     private LibraryUi ui;
     private ImageView page;
@@ -49,6 +55,7 @@ public class ManualActivity extends TvActivity {
     private int spread; // 0 = the cover alone, then pages 2-3, 4-5 ... (1-based)
     private boolean lastNext = true;
     private Bitmap shown;
+    private int margin; // the shadow room around the pages in `shown` (its pixels)
 
     // view state: zoom (1 = the spread fits its box) and the point at the box's centre (0..1), eased toward targets
     private float zoom = 1f, cx = .5f, cy = .5f, tZoom = 1f, tCx = .5f, tCy = .5f;
@@ -183,12 +190,14 @@ public class ManualActivity extends TvActivity {
         if (pdf == null) return;
         spread = Math.max(0, Math.min(s, spreads() - 1));
         int[] p = pagesOf(spread);
+        // the old spread goes first: two full spreads at once could run a 32-bit TV out of memory
+        page.setImageDrawable(null);
+        if (shown != null) shown.recycle();
+        shown = null;
         try {
-            Bitmap bm = render(p[0], p[1]);
-            page.setImageBitmap(bm);
-            if (shown != null) shown.recycle();
-            shown = bm;
-        } catch (Exception e) {
+            shown = render(p[0], p[1]);
+            page.setImageBitmap(shown);
+        } catch (Throwable e) { // OutOfMemoryError too
             Toasts.show(this, "Couldn't draw " + pagesLabel(spread, false), Toasts.WARN);
         }
         zoom = tZoom = 1f;
@@ -200,31 +209,52 @@ public class ManualActivity extends TvActivity {
         if (say) Toasts.show(this, pagesLabel(spread, true), Toasts.INFO, 1200);
     }
 
-    /** One bitmap of the page (or both pages side by side, GAP apart), at RENDER x the box's height, under ~24 MB. */
+    /**
+     * One bitmap of the page (or both pages side by side, GAP apart), at RENDER x the box's height, under ~24 MB.
+     * Each page is its own sheet as on the board: 6 px corners and a soft shadow (room for it: `margin` around).
+     * Pages are drawn straight into it (no bitmap per page).
+     */
     private Bitmap render(int a, int b) {
         float[] ratio = new float[2];
         int n = a == b ? 1 : 2;
         for (int i = 0; i < n; i++) {
             try (PdfRenderer.Page pg = pdf.openPage(i == 0 ? a : b)) { ratio[i] = pg.getWidth() / (float) Math.max(1, pg.getHeight()); }
         }
-        float h = ui.px(BOX_H) * RENDER, gap = n == 2 ? ui.px(GAP) * RENDER : 0;
+        float h = ui.px(BOX_H) * RENDER, gap = n == 2 ? ui.px(GAP) * RENDER : 0, m = ui.px(SHADOW) * RENDER;
         float w = h * ratio[0] + (n == 2 ? gap + h * ratio[1] : 0);
-        double over = Math.sqrt((double) w * h * 4 / (24 << 20)); // a wide fold-out (or a 4K screen) stays under ~24 MB
+        double over = Math.sqrt((double) (w + 2 * m) * (h + 2 * m) * 4 / (24 << 20)); // a wide fold-out (or a 4K screen) stays under ~24 MB
         float k = over > 1 ? (float) (1 / over) : 1f;
-        int H = Math.max(1, Math.round(h * k)), G = Math.round(gap * k);
+        int H = Math.max(1, Math.round(h * k)), G = Math.round(gap * k), M = Math.round(m * k);
         int w0 = Math.max(1, Math.round(H * ratio[0])), w1 = n == 2 ? Math.max(1, Math.round(H * ratio[1])) : 0;
-        Bitmap out = Bitmap.createBitmap(w0 + (n == 2 ? G + w1 : 0), H, Bitmap.Config.ARGB_8888);
+        Bitmap out = Bitmap.createBitmap(2 * M + w0 + (n == 2 ? G + w1 : 0), 2 * M + H, Bitmap.Config.ARGB_8888);
         out.eraseColor(0);
+        margin = M;
         Canvas c = new Canvas(out);
+        float r = ui.px(6) * RENDER * k;
+        Paint sheet = new Paint(Paint.ANTI_ALIAS_FLAG);
+        sheet.setColor(PAPER);
+        sheet.setShadowLayer(M * .7f, 0, M * .3f, 0x99000000); // ~ 0 30px 80px rgba(0,0,0,.6)
         for (int i = 0; i < n; i++) {
-            int pw = i == 0 ? w0 : w1;
-            Bitmap one = Bitmap.createBitmap(pw, H, Bitmap.Config.ARGB_8888);
-            one.eraseColor(PAPER);
+            int pw = i == 0 ? w0 : w1, x = M + (i == 0 ? 0 : w0 + G);
+            RectF rr = new RectF(x, M, x + pw, M + H);
+            c.drawRoundRect(rr, r, r, sheet); // the sheet and its shadow
             try (PdfRenderer.Page pg = pdf.openPage(i == 0 ? a : b)) {
-                pg.render(one, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+                Matrix mx = new Matrix();
+                mx.setScale(pw / (float) Math.max(1, pg.getWidth()), H / (float) Math.max(1, pg.getHeight()));
+                mx.postTranslate(x, M);
+                pg.render(out, new Rect(x, M, x + pw, M + H), mx, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
             }
-            c.drawBitmap(one, i == 0 ? 0 : w0 + G, 0, null);
-            one.recycle();
+            // round the corners: whatever the page drew there goes, the shadow comes back
+            Path corners = new Path();
+            corners.addRect(rr, Path.Direction.CW);
+            Path round = new Path();
+            round.addRoundRect(rr, r, r, Path.Direction.CW);
+            corners.op(round, Path.Op.DIFFERENCE);
+            c.save();
+            c.clipPath(corners);
+            c.drawColor(0, PorterDuff.Mode.CLEAR);
+            c.drawRoundRect(rr, r, r, sheet);
+            c.restore();
         }
         return out;
     }
@@ -255,7 +285,8 @@ public class ManualActivity extends TvActivity {
         if (shown == null || page.getWidth() == 0) return;
         float vw = page.getWidth(), vh = page.getHeight(), bw = shown.getWidth(), bh = shown.getHeight();
         float ax = ui.px(BOX_L + BOX_W / 2f), ay = ui.px(BOX_T + BOX_H / 2f);
-        float fit = Math.min(ui.px(BOX_W) / bw, ui.px(BOX_H) / bh), s = fit * zoom;
+        // the pages (not their shadow room) fit the box; the room is the same on every side, so the centre holds
+        float fit = Math.min(ui.px(BOX_W) / Math.max(1f, bw - 2 * margin), ui.px(BOX_H) / Math.max(1f, bh - 2 * margin)), s = fit * zoom;
         // keep the spread covering the screen where it can; centred where it's smaller than the screen
         float halfW = vw / 2f / (bw * s), halfH = vh / 2f / (bh * s);
         cx = halfW >= .5f ? .5f : Math.max(halfW, Math.min(1 - halfW, cx));
