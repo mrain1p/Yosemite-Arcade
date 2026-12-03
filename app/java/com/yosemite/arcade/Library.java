@@ -386,6 +386,16 @@ final class Library {
      * Sets a RomM picture into an ImageView, from memory or fetched in the background (the view's tag
      * guards against a recycled view getting an older picture). path: an API cover path or /assets/... path.
      */
+    /** A cover already decoded at one of these sizes (w, h pairs), or null: nothing is fetched. */
+    static Bitmap cached(String path, int... sizes) {
+        if (path == null || path.isEmpty()) return null;
+        for (int i = 0; i + 1 < sizes.length; i += 2) {
+            Bitmap b = MEM.get(path + "@" + sizes[i] + "x" + sizes[i + 1]);
+            if (b != null) return b;
+        }
+        return null;
+    }
+
     static void picture(final Context c, final ImageView v, final String path, final int w, final int h) {
         final String key = path + "@" + w + "x" + h;
         v.setTag(key);

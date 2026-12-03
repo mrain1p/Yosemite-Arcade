@@ -1232,6 +1232,12 @@ public class MainActivity extends Activity implements PadBridge.Listener {
 
     // ---- "hold Back" hint ----------------------------------------------------------------
 
+    private TextView hintKey(LibraryUi ui, String label) {
+        TextView k = ui.key(label);
+        ((LinearLayout.LayoutParams) k.getLayoutParams()).rightMargin = Look.px(this, 10 + 4);
+        return k;
+    }
+
     /** Top-right reminder of how to reach the Arcade TV menu: when RomM opens and when you come back. */
     private void showMenuHint() {
         hintDue = false;
@@ -1242,14 +1248,15 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(Look.px(this, 10), 0, Look.px(this, 20), 0);
-        row.addView(ui.key(DeviceCheckActivity.isFireTv(this) ? "Menu ☰ / Hold Back" : "Hold Back"));
-        row.addView(ui.text("Arcade TV menu", 19, Look.TEXT, 500));
+        // (the board: keys 38 high with 10 after them, 4 between all the parts, 19 px text)
+        row.addView(hintKey(ui, DeviceCheckActivity.isFireTv(this) ? "Menu ☰ / Hold Back" : "Hold Back"));
+        row.addView(ui.text("Arcade TV menu", 19, Look.TEXT, 400));
         if (hasController()) {
             TextView dot = ui.text("·", 19, Look.FAINT, 400);
-            dot.setPadding(Look.px(this, 12), 0, Look.px(this, 12), 0);
+            dot.setPadding(Look.px(this, 12 + 4), 0, Look.px(this, 12 + 4), 0);
             row.addView(dot);
-            row.addView(ui.key("Hold Select"));
-            row.addView(ui.text("on a controller", 19, Look.MUTED, 400));
+            row.addView(hintKey(ui, "Hold Select"));
+            row.addView(ui.text("on a controller", 19, Look.TEXT, 400));
         }
         menuHint = new FrameLayout(this);
         GradientDrawable bg = new GradientDrawable();
