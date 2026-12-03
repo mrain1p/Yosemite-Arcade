@@ -373,20 +373,26 @@ public class SettingsActivity extends TvActivity {
         View people = active == null ? null : key("profiles", ui.button(LibraryUi.SECONDARY, "Who's playing", null, LibraryUi.S_64,
                 () -> startActivity(new Intent(this, ProfilesActivity.class))));
         View signIn = active == null ? null : key("signin", ui.button(LibraryUi.SECONDARY, "Sign in", null, LibraryUi.S_64,
-                () -> startActivity(new Intent(this, SignInActivity.class).putExtra(SignInActivity.EXTRA_BACK, "Server & sign-in"))));
+                () -> Party.askFirst(this, "Signing in as someone else", "sign in",
+                        () -> startActivity(new Intent(this, SignInActivity.class).putExtra(SignInActivity.EXTRA_BACK, "Server & sign-in")))));
         // with no server yet the "No server yet" card above already adds one: no second control for the same thing
+        // a new server becomes the one in use: a party on this one can't come along
         View add = all.isEmpty() ? null : key("srv_add", ui.button(LibraryUi.SECONDARY, "Add a server", null, LibraryUi.S_64,
-                () -> startActivity(new Intent(this, ServersActivity.class).putExtra(ServersActivity.EXTRA_ADD, true))));
+                () -> Party.askFirst(this, "Adding a server switches this TV to it, which", "add a server", () -> {
+                    if (Party.in()) Party.leave();
+                    startActivity(new Intent(this, ServersActivity.class).putExtra(ServersActivity.EXTRA_ADD, true));
+                })));
         View out = active == null ? null : key("signout", ui.button(LibraryUi.DANGER, "Sign out", null, LibraryUi.S_64, () ->
-                Dlg.confirm(this, "Sign out of RomM?", "The server stays; you sign in again with your phone. "
+                Party.askFirst(this, "Signing out", "sign out", () -> Dlg.confirm(this, "Sign out of RomM?", "The server stays; you sign in again with your phone. "
                         + "The sign-in screen opens next.", "Cancel", "Sign out", true, () -> {
+                    if (Party.in()) Party.leave();
                     Auth.signOut(this); // RomM's web sign-in and this TV's code sign-in
                     Profiles.forgetActive(this); // and that person's profile on this TV
                     store.touch(); // the website view reloads on return
                     SettingsKit.forget(); // the server card asks who is signed in again
                     Toasts.show(this, "Signed out", Toasts.OK);
                     startActivity(new Intent(this, SignInActivity.class));
-                })));
+                }))));
         // "Forget this TV's code sign-in" is folded into Sign out (gaps.md §9): it ends both sign-ins
         kit.add(col, kit.controls(16, people, signIn, add, out), true);
         // Down from the wide card lands on the row's first button, as on the board: Android's own pick is the button
@@ -413,10 +419,12 @@ public class SettingsActivity extends TvActivity {
         ((TextView) rt.getChildAt(1)).setMaxWidth(kit.px(760));
         reset.addView(rt, SettingsKit.weight());
         TextView rbtn = key("reset", ui.button(LibraryUi.DANGER, "Reset…", null, LibraryUi.S_56, () -> {
-            Dlg d = Dlg.confirm(this, "Reset Yosemite Arcade?", "Forgets your servers, players and settings on this TV. Nothing on your server changes.",
-                    "Cancel", "Reset", true, this::reset);
-            View cancel = d.getButton(android.content.DialogInterface.BUTTON_NEGATIVE);
-            if (cancel != null) cancel.requestFocus(); // a stray OK must not wipe the TV
+            Party.askFirst(this, "Resetting Yosemite Arcade", "reset", () -> {
+                Dlg d = Dlg.confirm(this, "Reset Yosemite Arcade?", "Forgets your servers, players and settings on this TV. Nothing on your server changes.",
+                        "Cancel", "Reset", true, this::reset);
+                View cancel = d.getButton(android.content.DialogInterface.BUTTON_NEGATIVE);
+                if (cancel != null) cancel.requestFocus(); // a stray OK must not wipe the TV
+            });
         }));
         LinearLayout.LayoutParams rbl = (LinearLayout.LayoutParams) rbtn.getLayoutParams();
         rbl.rightMargin = -kit.in;
@@ -429,15 +437,25 @@ public class SettingsActivity extends TvActivity {
         // OK on the server in use edits it; OK on another switches to it (gaps.md §9), then OK again edits it
         LinearLayout c = kit.card(28, 30, () -> {
             if (isActive) { startActivity(new Intent(this, ServersActivity.class).putExtra(ServersActivity.EXTRA_EDIT, s.id)); return; }
-            store.setActive(s.id);
-            Auth.load(this); // that server's own code sign-in, before the card asks who is signed in
-            SettingsKit.forget();
-            Store.Server act = store.active();
-            signInSeen = act == null ? "" : act.id + "|" + store.token(act.id);
-            Toasts.show(this, "Using " + s.displayName() + " · OK again to edit it", Toasts.OK);
-            renderBody("srv_" + s.id, false);
+            Party.askFirst(this, "Using " + s.displayName() + " instead", "switch servers", () -> useServer(s));
         });
         c.setOrientation(LinearLayout.HORIZONTAL);
+        return serverCardBody(c, s, isActive);
+    }
+
+    /** Switches this TV to another of its servers (a party on the last one can't come along). */
+    private void useServer(Store.Server s) {
+        if (Party.in()) Party.leave();
+        store.setActive(s.id);
+        Auth.load(this); // that server's own code sign-in, before the card asks who is signed in
+        SettingsKit.forget();
+        Store.Server act = store.active();
+        signInSeen = act == null ? "" : act.id + "|" + store.token(act.id);
+        Toasts.show(this, "Using " + s.displayName() + " · OK again to edit it", Toasts.OK);
+        renderBody("srv_" + s.id, false);
+    }
+
+    private View serverCardBody(LinearLayout c, final Store.Server s, final boolean isActive) {
         c.setGravity(Gravity.TOP);
         c.addView(kit.iconTile(Icons.I.SERVER, 96, 48));
 
@@ -519,6 +537,7 @@ public class SettingsActivity extends TvActivity {
     }
 
     private void reset() {
+        if (Party.in()) Party.leave();
         store.resetAll();
         CookieManager.getInstance().removeAllCookies(null);
         CookieManager.getInstance().flush();

@@ -187,23 +187,7 @@ public class ProfilesActivity extends TvActivity {
                 });
     }
 
-    /**
-     * Changing who uses the TV can't take a party along. The host is told it ends the party for everyone, a member
-     * that they leave it; nothing happens unless they say so. Not in a party: then runs straight away.
-     */
-    private void partyFirst(String doing, String verb, final Runnable then) {
-        if (!Party.in()) { then.run(); return; }
-        if (Party.hosting) {
-            Dlg.confirm(this, "End the party for everyone?",
-                    "You're hosting a party. " + doing + " ends it for everyone in it: they go back to their own "
-                            + "screens and the party is gone.",
-                    "Stay in the party", "End the party and " + verb, true, then);
-        } else {
-            Dlg.confirm(this, "Leave the party?",
-                    "You're in a party. " + doing + " takes you out of it; it goes on without you.",
-                    "Stay in the party", "Leave and " + verb, true, then);
-        }
-    }
+    private void partyFirst(String doing, String verb, Runnable then) { Party.askFirst(this, doing, verb, then); }
 
     @Override
     protected boolean keys(KeyEvent e) {

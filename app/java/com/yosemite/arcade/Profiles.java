@@ -165,8 +165,10 @@ final class Profiles {
             write(c, s.id, l, f.id);
         }
         if (someoneElse) {
-            // signed in as someone else without the picker (Settings): forget what the app knew of the last person
+            // signed in as someone else without the picker (Settings): forget what the app knew of the last person;
+            // the last person's party can't carry on as the new one (Settings asked before the sign-in opened)
             Presence.forgetMe();
+            MAIN.post(() -> { if (Party.in()) Party.leave(); });
             Hangout.retry();
         }
     }

@@ -161,6 +161,26 @@ final class Party {
         join(c, p.optString("pid"), p.optString("host"));
     }
 
+    /**
+     * Before something that changes who this TV is (profile switch, sign out, another server, reset): a party can't
+     * come along. The host is told it ends the party for everyone, a member that they leave it; then runs only when
+     * they say so (leaving is the caller's job, or happens by itself: see Profiles.sync). Not in a party: runs now.
+     * doing: "Switching to Sam" (the sentence's subject), verb: "switch" (the button: "End the party and switch").
+     */
+    static void askFirst(Activity a, String doing, String verb, final Runnable then) {
+        if (!in()) { then.run(); return; }
+        if (hosting) {
+            Dlg.confirm(a, "End the party for everyone?",
+                    "You're hosting a party. " + doing + " ends it for everyone in it: they go back to their own "
+                            + "screens and the party is gone.",
+                    "Stay in the party", "End the party and " + verb, true, then);
+        } else {
+            Dlg.confirm(a, "Leave the party?",
+                    "You're in a party. " + doing + " takes you out of it; it goes on without you.",
+                    "Stay in the party", "Leave and " + verb, true, then);
+        }
+    }
+
     static void leave() {
         if (id == null) return;
         if (hosting && open) closedAd();
