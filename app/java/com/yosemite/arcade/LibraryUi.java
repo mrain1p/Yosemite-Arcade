@@ -196,14 +196,16 @@ final class LibraryUi {
             over.addView(badge(g.marks), ml);
         }
         if (showConsole && !g.platform.isEmpty()) {
-            ImageView icon = new ImageView(a);
-            icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            icon.setBackground(round(Look.BADGE_BG, 10));
-            icon.setPadding(px(5), px(5), px(5), px(5));
-            Library.picture(a, icon, Library.consoleArt(g.platform), px(64), px(64));
-            FrameLayout.LayoutParams il = new FrameLayout.LayoutParams(px(44), px(44), Gravity.TOP | Gravity.END);
-            il.setMargins(px(8), px(8), px(8), px(8));
-            over.addView(icon, il);
+            // the boards' console tag ("GC", "N64"), the same as the library rows and grids (BrowseUi.Cover)
+            TextView c = text(BrowseUi.shortName(g.platform, g.platformName), 14, TEXT, 700);
+            c.setLetterSpacing(.06f);
+            c.setSingleLine(true);
+            c.setGravity(Gravity.CENTER);
+            c.setPadding(px(9), 0, px(9), 0);
+            c.setBackground(round(Look.CONSOLE_TAG, 8));
+            FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(28), Gravity.TOP | Gravity.END);
+            cl.setMargins(px(10), px(10), px(10), px(10));
+            over.addView(c, cl);
         }
     }
 
