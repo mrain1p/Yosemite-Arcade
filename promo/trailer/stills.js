@@ -2,6 +2,7 @@ const { chromium } = require('playwright');
 (async () => {
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });
+  await p.addInitScript(`window.MEDIA = ${JSON.stringify(require('./media.js')())}`);
   p.on('pageerror', e => console.log('ERR', e.message));
   await p.goto('file://' + __dirname + '/' + (process.env.PAGE || 'trailer.html'));
   await p.evaluate(() => document.fonts.ready);
