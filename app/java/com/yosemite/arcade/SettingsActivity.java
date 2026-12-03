@@ -826,7 +826,7 @@ public class SettingsActivity extends TvActivity {
                 store.nativeGameSound(), 80, store::setNativeGameSound)) : null;
         kit.add(col, kit.grid(12, 3,
                 key("effects", kit.tog("Lighter effects", "Fewer blurs and animations", store.perf(), 80, store::setPerf)),
-                key("sounds", kit.tog("Navigation sounds", null, store.sounds(), 80, store::setSounds)),
+                key("sounds", kit.tog("Sounds", "Moving, pressing and pop-ups, on every screen", store.sounds(), 80, store::setSounds)),
                 key("music", musicRow),
                 gameSound,
                 key("pads", kit.tog("Controllers in the website", "Arcade TV's bridge: in-browser games and RomM's player", store.bridge(), 80, store::setBridge))), true);

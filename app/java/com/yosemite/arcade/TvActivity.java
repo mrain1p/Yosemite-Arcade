@@ -21,6 +21,7 @@ public class TvActivity extends Activity {
         super.onResume();
         Look.applyAccent(this);
         IdleScreen.resume(this);
+        UiSounds.warm(this);
         Auth.load(this); // this TV's own sign-in token for the active server
         Ui.applyDisplayMode(this); // same picture mode on every Arcade TV screen: no switching between them
         Toasts.reattach(this); // a toast shown just before the screen changed stays up here
@@ -38,6 +39,7 @@ public class TvActivity extends Activity {
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         if (IdleScreen.key(e)) return true; // the idle screen was up: this press only takes it away
+        UiSounds.key(this, getWindow(), e);
         // a card in the corner offers something (join a game): holding OK or Select takes it; a short OK stays an OK
         if (PlayingWatch.key(this, e, k -> {
             long t = android.os.SystemClock.uptimeMillis();

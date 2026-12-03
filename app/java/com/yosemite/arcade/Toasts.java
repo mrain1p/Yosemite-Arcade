@@ -42,6 +42,7 @@ final class Toasts {
         if (Looper.myLooper() != Looper.getMainLooper()) { MAIN.post(() -> show(c, text, kind, ms)); return; }
         Activity a = activity(c);
         if (a == null) { system(c, text, ms); return; }
+        UiSounds.popup(a, false);
         place(a, null, text, kind, null, 0, ms);
     }
 
@@ -50,12 +51,14 @@ final class Toasts {
         if (Looper.myLooper() != Looper.getMainLooper()) { MAIN.post(() -> person(c, text, name, color)); return; }
         Activity a = activity(c);
         if (a == null) { system(c, text, 3000); return; }
+        UiSounds.popup(a, false);
         place(a, null, text, INFO, name, color, 3000);
     }
 
     /** On a given layer of a screen (Overlays.notice: the website and stream screens). */
     static void show(Activity a, FrameLayout root, CharSequence text, long ms, int kind) {
         if (a == null || a.isFinishing()) { system(a, text, ms); return; }
+        UiSounds.popup(a, false);
         place(a, root, text, kind, null, 0, ms);
     }
 

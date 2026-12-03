@@ -491,6 +491,7 @@ final class PlayingWatch {
         if (cardView != null) { View old = cardView; cardView = null; if (old.getParent() instanceof ViewGroup) ((ViewGroup) old.getParent()).removeView(old); }
         MAIN.removeCallbacks(hide);
         if (!(a.getWindow().getDecorView() instanceof FrameLayout)) return;
+        UiSounds.popup(a, true);
         FrameLayout root = (FrameLayout) a.getWindow().getDecorView();
         final float k = a.getResources().getDisplayMetrics().widthPixels / 1920f;
         int ac = accent(eyebrow);

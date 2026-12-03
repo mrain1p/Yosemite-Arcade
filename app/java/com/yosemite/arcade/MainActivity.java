@@ -851,6 +851,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
             return true;
         }
         boolean fromPad = PadBridge.isFromController(e.getDevice(), e.getSource());
+        if (menuOpen()) UiSounds.key(this, getWindow(), e); // Arcade TV's menus over the website / an in-browser game
         if (fromPad && pageEditing && e.getKeyCode() == KeyEvent.KEYCODE_BUTTON_A && !menuOpen() && banner == null
                 && web != null && customView == null) {
             // A on a text field in RomM (sign-in...): press it like the remote's OK, which
