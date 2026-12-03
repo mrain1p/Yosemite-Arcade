@@ -15,6 +15,9 @@ import java.util.Set;
 final class BrowseData {
     private BrowseData() { }
 
+    /** Asked between requests of a long job: true = the screen is gone, stop asking RomM. */
+    interface Stop { boolean now(); }
+
     /** A game and RomM's answer for it (for the tags: score, players, when it was added). */
     static final class Hit {
         final Library.Game g;
@@ -30,17 +33,23 @@ final class BrowseData {
         boolean ok;
     }
 
+    /** One request: RomM's paged answer (or a plain list from an older server). */
     static Page page(String url) {
         Page p = new Page();
-        JSONObject r = Library.json(url);
+        String body = RommApi.text(url);
         JSONArray a = null;
-        if (r != null) {
-            p.ok = true;
-            a = r.optJSONArray("items");
-            p.total = r.optInt("total", -1);
-        } else {
-            a = Library.array(url);
-            p.ok = a != null;
+        if (body != null) {
+            try {
+                Object v = new org.json.JSONTokener(body).nextValue();
+                if (v instanceof JSONObject) {
+                    a = ((JSONObject) v).optJSONArray("items");
+                    p.total = ((JSONObject) v).optInt("total", -1);
+                    p.ok = true;
+                } else if (v instanceof JSONArray) {
+                    a = (JSONArray) v;
+                    p.ok = true;
+                }
+            } catch (Exception ignored) { }
         }
         if (a != null) for (int i = 0; i < a.length(); i++) {
             JSONObject o = a.optJSONObject(i);
@@ -75,11 +84,15 @@ final class BrowseData {
         return null;
     }
 
-    /** The values RomM lists for one filter of these games (with_filter_values): genres, player_counts, ... */
-    static List<String[]> filterValues(String base, String query, String key) {
-        List<String[]> out = new ArrayList<>();
+    /** RomM's filter values of these games (with_filter_values: genres, player_counts, ...), asked once; null on failure. */
+    static JSONObject filterValues(String base, String query) {
         JSONObject r = Library.json(base + "/api/roms?" + query + "&limit=1&with_filter_values=true");
-        JSONObject fv = r == null ? null : r.optJSONObject("filter_values");
+        return r == null ? null : r.optJSONObject("filter_values");
+    }
+
+    /** One list of those values: {name, count (-1 when RomM gives none)}. */
+    static List<String[]> values(JSONObject fv, String key) {
+        List<String[]> out = new ArrayList<>();
         JSONArray a = fv == null ? null : fv.optJSONArray(key);
         if (a != null) for (int i = 0; i < a.length(); i++) {
             Object v = a.opt(i);
@@ -97,11 +110,10 @@ final class BrowseData {
         return out;
     }
 
-    /** RomM's player counts of these games: the ones for 2 or more players (multi) or for one (solo). */
-    static String playersQuery(String base, String query, boolean multi) {
-        List<String[]> vals = filterValues(base, query, "player_counts");
+    /** The player-count part of a query: games for 2 or more players (multi) or for one. */
+    static String playersQuery(JSONObject fv, boolean multi) {
         StringBuilder q = new StringBuilder();
-        for (String[] v : vals) {
+        for (String[] v : values(fv, "player_counts")) {
             boolean one = v[0].equals("1");
             if (multi != one) q.append("&player_counts=").append(Library.enc(v[0]));
         }
@@ -112,23 +124,29 @@ final class BrowseData {
         return q.append("&player_counts_logic=any").toString();
     }
 
-    /** Genres of these games, biggest first: {name, count}. Asks RomM for the counts it doesn't give (up to `max`). */
-    static List<String[]> genres(String base, String query, int max) {
-        List<String[]> g = filterValues(base, query, "genres");
+    /** Asks RomM for the values first. */
+    static String playersQuery(String base, String query, boolean multi) {
+        return playersQuery(filterValues(base, query), multi);
+    }
+
+    /** How many genres to count at most (each one RomM doesn't count itself costs a request). */
+    private static final int GENRES_COUNTED = 40;
+
+    /** Genres of these games, biggest first, the top `max`: {name, count}. Counts every genre before cutting. */
+    static List<String[]> genres(String base, String query, JSONObject fv, int max, Stop stop) {
         List<String[]> out = new ArrayList<>();
-        for (String[] v : g) {
-            if (out.size() >= max) break;
+        int asked = 0;
+        for (String[] v : values(fv, "genres")) {
+            if (stop != null && stop.now()) return new ArrayList<>();
             int n = Integer.parseInt(v[1]);
-            if (n < 0) n = total(base + "/api/roms?" + query + "&genres=" + Library.enc(v[0]));
+            if (n < 0) {
+                if (asked++ >= GENRES_COUNTED) continue;
+                n = total(base + "/api/roms?" + query + "&genres=" + Library.enc(v[0]));
+            }
             if (n > 0) out.add(new String[]{v[0], String.valueOf(n)});
         }
         Collections.sort(out, (x, y) -> Integer.parseInt(y[1]) - Integer.parseInt(x[1]));
-        return out;
-    }
-
-    /** All the genres RomM knows for these games (for "18 genres on this console"). */
-    static int genreCount(String base, String query) {
-        return filterValues(base, query, "genres").size();
+        return out.size() > max ? new ArrayList<>(out.subList(0, max)) : out;
     }
 
     /** Hours you played these games (RomM's play sessions), or -1 when RomM doesn't say. */

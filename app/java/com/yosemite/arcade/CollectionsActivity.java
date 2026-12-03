@@ -110,7 +110,7 @@ public class CollectionsActivity extends TvActivity {
         grid.setClipChildren(false);
         grid.setVerticalScrollBarEnabled(false);
         grid.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        grid.setPadding(0, ui.px(HEAD_H), 0, ui.px(40));
+        grid.setPadding(0, ui.px(HEAD_H) - in, 0, ui.px(40)); // banners' top at 300 (cells carry the ring's room)
         adapter = new Adapter();
         grid.setAdapter(adapter);
         grid.setOnItemClickListener((p, v, pos, id) -> open(shown.get(pos)));
@@ -158,7 +158,7 @@ public class CollectionsActivity extends TvActivity {
     /** "franchises", "play modes", ... for the eyebrow and the title. */
     private static String kindName(String type, String title) {
         if (type != null) switch (type) {
-            case "mode": return "play modes";
+            case "mode": return "game modes"; // gaps.md: "Play together" (play modes) is now "Game modes"
             case "franchise": return "franchises";
             case "genre": return "genres";
             case "collection": return "series";
@@ -234,7 +234,7 @@ public class CollectionsActivity extends TvActivity {
             if (letterAt[l] < 0) { letterAt[l] = i; have[l] = true; any = true; }
         }
         slider.setHave(have);
-        slider.setVisibility(any && shown.size() > COLS * 3 ? View.VISIBLE : View.GONE);
+        slider.setVisibility(any ? View.VISIBLE : View.GONE); // the board always shows it
         markLetter(Math.max(0, grid.getSelectedItemPosition()));
     }
 
@@ -285,7 +285,7 @@ public class CollectionsActivity extends TvActivity {
 
         private GradientDrawable banner(int h) {
             GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                    new int[]{BrowseUi.hsl(h, .55f, .30f), BrowseUi.hsl((h + 120) % 360, .60f, .18f)});
+                    new int[]{BrowseUi.hsl(h, 55, 30), BrowseUi.hsl((h + 120) % 360, 60, 18)});
             g.setCornerRadius(ui.px(20));
             return g;
         }
@@ -311,25 +311,28 @@ public class CollectionsActivity extends TvActivity {
                 covers[i] = iv;
             }
             View shade = new View(CollectionsActivity.this);
-            shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                    new int[]{0xD90C0A10, 0x800C0A10, 0x000C0A10}));
+            // the board's shade over the whole banner: .92 at the left, .55 at 55%, .05 at the right
+            shade.setBackground(BrowseUi.linear(90, new int[]{BrowseUi.shade(.92f), BrowseUi.shade(.55f), BrowseUi.shade(.05f)},
+                    new float[]{0, .55f, 1}));
             shade.setElevation(ui.px(9));
-            t.addView(shade, new FrameLayout.LayoutParams(ui.px(300), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START));
+            t.addView(shade, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             LinearLayout lines = new LinearLayout(CollectionsActivity.this);
             lines.setOrientation(LinearLayout.VERTICAL);
             lines.setElevation(ui.px(10));
             TextView name = ui.text("", 32, LibraryUi.TEXT, 800);
-            name.setMaxLines(2);
+            name.setSingleLine(true); // one line across the covers, as on the board
             name.setEllipsize(TextUtils.TruncateAt.END);
+            name.setLetterSpacing(-.01f);
             name.setIncludeFontPadding(false);
-            lines.addView(name, new LinearLayout.LayoutParams(ui.px(250), ViewGroup.LayoutParams.WRAP_CONTENT));
+            name.setMaxWidth(ui.px(BW - 48));
+            lines.addView(name, LibraryUi.wrap());
             TextView n = ui.text("", 18, 0xFFCDC8D4, 400);
             LinearLayout.LayoutParams cnl = LibraryUi.wrap();
             cnl.topMargin = ui.px(6);
             lines.addView(n, cnl);
             FrameLayout.LayoutParams ll = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.START);
-            ll.setMargins(ui.px(26), 0, 0, ui.px(22));
+            ll.setMargins(ui.px(24), 0, ui.px(24), ui.px(20));
             t.addView(lines, ll);
             // the ring sits outside the banner (as on the game grids): the banner clips to its rounded corners,
             // so both go in an unclipped cell with the ring's room around the banner

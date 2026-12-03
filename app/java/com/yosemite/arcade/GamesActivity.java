@@ -45,7 +45,8 @@ import java.util.WeakHashMap;
 public class GamesActivity extends TvActivity {
 
     private static final String X_TITLE = "title", X_SUB = "sub", X_FILTER = "filter", X_SORT = "sort", X_SLUG = "slug",
-            X_PLATFORM = "platform", X_COUNT = "count", X_STREAMED = "streamed", X_ROWS = "rows", X_GFILTER = "gfilter";
+            X_PLATFORM = "platform", X_COUNT = "count", X_STREAMED = "streamed", X_ROWS = "rows", X_GFILTER = "gfilter",
+            X_REMEMBER = "remember";
     private static final int PAGE = 64, COLS = 8;
     private static final String SORT_RATING = "average_rating";
 
@@ -201,7 +202,6 @@ public class GamesActivity extends TvActivity {
         eyebrowV = ui.eyebrow("Console");
         info.addView(eyebrowV);
         TextView name = ui.line(title, 72, LibraryUi.TEXT, true);
-        name.setLetterSpacing(-.01f);
         LinearLayout.LayoutParams nl = LibraryUi.wrap();
         nl.topMargin = ui.px(16);
         info.addView(name, nl);
@@ -249,19 +249,19 @@ public class GamesActivity extends TvActivity {
 
     /** The banner behind the hero: the console's colour, a glow at the top right, fading into the page left and down. */
     private Drawable backdrop(int h) {
-        GradientDrawable base = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{BrowseUi.hsl(h, 50, 16), BrowseUi.hsl(h, 60, 32), BrowseUi.hsl(h + 40, 70, 50)});
+        Drawable base = BrowseUi.linear(120, new int[]{BrowseUi.hsl(h, 50, 16), BrowseUi.hsl(h, 60, 32), BrowseUi.hsl(h + 40, 70, 50)},
+                new float[]{0, .55f, 1});
         GradientDrawable glow = new GradientDrawable();
         glow.setGradientType(GradientDrawable.RADIAL_GRADIENT);
         int gc = BrowseUi.hsl(h + 30, 85, 64);
         glow.setColors(new int[]{(gc & 0x00FFFFFF) | 0xB3000000, gc & 0x00FFFFFF});
         glow.setGradientCenter(1505f / 1920f, 195f / 500f);
         glow.setGradientRadius(ui.px(560));
-        int p = LibraryUi.BG & 0x00FFFFFF;
-        GradientDrawable left = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{p | 0xFF000000, p | 0xC4000000, p | 0x1A000000});
-        GradientDrawable bottom = new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
-                new int[]{p | 0xFF000000, p | 0x60000000, p});
+        // the board's shades: left 0% solid, 40% .92, 70% .45, 100% .10; bottom 0% solid, 20% .75, 55% clear
+        Drawable left = BrowseUi.linear(90, new int[]{BrowseUi.shade(1), BrowseUi.shade(.92f), BrowseUi.shade(.45f), BrowseUi.shade(.10f)},
+                new float[]{0, .4f, .7f, 1});
+        Drawable bottom = BrowseUi.linear(0, new int[]{BrowseUi.shade(1), BrowseUi.shade(.75f), BrowseUi.shade(0)},
+                new float[]{0, .2f, .55f});
         return new LayerDrawable(new Drawable[]{base, glow, left, bottom});
     }
 
@@ -297,7 +297,7 @@ public class GamesActivity extends TvActivity {
             strip.addView(iv, il);
         }
         strip.addView(ui.text(bold, 18, LibraryUi.TEXT, 700));
-        TextView l = ui.text(label, 17, LibraryUi.MUTED, 400);
+        TextView l = ui.text(label, 16, LibraryUi.MUTED, 400);
         l.setSingleLine(true);
         LinearLayout.LayoutParams ll = LibraryUi.wrap();
         ll.leftMargin = ui.px(7);
@@ -327,32 +327,57 @@ public class GamesActivity extends TvActivity {
         return "platform_ids=" + platformId + "&" + Library.GROUPED;
     }
 
+    /** "GameCube" for "Nintendo GameCube" (the boards' hints and grid titles). */
+    private String shortTitle() {
+        return BrowseUi.plainConsoleName(title);
+    }
+
     private void allGames() {
-        startActivity(grid(this, title + " · all games", count > 0 ? LibraryUi.games(count) : null,
-                "platform_ids=" + platformId, "name", -1).putExtra(X_PLATFORM, platformId));
+        startActivity(grid(this, shortTitle() + " · all games", count > 0 ? LibraryUi.games(count) : null,
+                "platform_ids=" + platformId, "name", -1).putExtra(X_PLATFORM, platformId).putExtra(X_REMEMBER, true));
     }
 
     private void openGrid(String what, String extraFilter, String sortBy, int gfilter) {
-        startActivity(grid(this, title + " · " + what, null, "platform_ids=" + platformId + extraFilter, sortBy, gfilter)
+        startActivity(grid(this, shortTitle() + " · " + what, null, "platform_ids=" + platformId + extraFilter, sortBy, gfilter)
                 .putExtra(X_PLATFORM, platformId));
+    }
+
+    /** The screen was left: long jobs stop asking RomM (they share the app's few worker threads). */
+    private boolean gone() {
+        return isFinishing() || isDestroyed();
+    }
+
+    private boolean consoleLoaded;
+    private String playedKey;
+    private Library.Game resumeGame;
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // back from a game: Resume and Continue playing follow what you just played
+        if (rowsView && consoleLoaded) {
+            final String known = baseOrNull();
+            Library.WORK.execute(() -> {
+                String b = known != null ? known : Library.base(store.active());
+                if (b != null && !gone()) loadPlayed(b);
+            });
+        }
     }
 
     private void loadConsole() {
         final String known = baseOrNull();
         Library.WORK.execute(() -> {
             String b = known != null ? known : Library.base(store.active());
-            if (b == null) { runOnUiThread(() -> { if (!isFinishing()) descV.setText("Can't reach your server right now"); }); return; }
+            if (b == null) { ui(() -> descV.setText("Can't reach your server right now")); return; }
             Library.streamed(b); // so "Streamed" / "On this TV" are known
             final String q = platformQuery(), r = b + "/api/roms?" + q;
-            BrowseData.Page pl = BrowseData.page(r + "&order_by=last_played&order_dir=desc&limit=20");
-            for (Iterator<BrowseData.Hit> it = pl.hits.iterator(); it.hasNext(); ) if (it.next().g.lastPlayed == 0) it.remove();
-            final List<BrowseData.Hit> played = pl.hits;
-            final int nPlayed = BrowseData.total(r + "&last_played=true");
+            final int nPlayed = loadPlayed(b);
+            ui(() -> consoleLoaded = true);
+            if (gone()) return;
             final JSONObject plat = BrowseData.platform(b, platformId);
             final JSONObject cont = Library.isStreamed(slug) ? BrowseData.container(b, slug) : null;
             ui(() -> {
                 container = cont;
-                playedCount = nPlayed >= 0 ? nPlayed : played.size();
                 if (plat != null) {
                     int c = plat.optInt("rom_count", -1);
                     if (c > 0 && count <= 0) { count = c; allBtn.setText("All games"); ui.buttonSuffix(allBtn, "· " + String.format(Locale.US, "%,d", count)); }
@@ -360,46 +385,102 @@ public class GamesActivity extends TvActivity {
                 }
                 fillStrip();
                 descV.setText(describe());
-                if (!played.isEmpty()) addResume(played.get(0).g);
-                List<BrowseData.Hit> cp = played.size() > 7 ? played.subList(0, 7) : played;
-                coverRow(slotCont, Icons.I.HISTORY, Look.GREEN, "Continue playing", "your " + title + " games, last played first",
-                        cp, null, playedCount > cp.size() ? playedCount : -1,
-                        () -> openGrid("played", "&last_played=true", "last_played", -1));
             });
+            if (gone()) return;
 
-            final int genreTotal = BrowseData.genreCount(b, q);
-            final List<String[]> genres = genreTotal > 0 ? BrowseData.genres(b, q, 12) : new ArrayList<>();
+            // RomM's filter values (genres, player counts) once for the rows that need them
+            final JSONObject fv = BrowseData.filterValues(b, q);
+            final int genreTotal = BrowseData.values(fv, "genres").size();
+            final List<String[]> genres = genreTotal > 0 ? BrowseData.genres(b, q, fv, 12, this::gone) : new ArrayList<>();
             ui(() -> genreRow(genres, genreTotal));
+            if (gone()) return;
 
             BrowseData.Page top = BrowseData.page(r + "&order_by=" + SORT_RATING + "&order_dir=desc&limit=7");
             final boolean rated = top.ok;
             ui(() -> coverRow(slotTop, Icons.I.STAR, Look.AMBER, "Top rated", "best score first", top.hits, "score", top.total,
                     () -> openGrid("top rated", "", SORT_RATING, -1)));
+            if (gone()) return;
 
-            String mq = BrowseData.playersQuery(b, q, true);
+            String mq = BrowseData.playersQuery(fv, true);
             BrowseData.Page multi = ranked(r + mq, rated, 7);
             ui(() -> coverRow(slotMulti, Icons.I.PEOPLE, Look.GREEN, "Multiplayer", "on the couch, or with friends on your server",
                     multi.hits, "players", multi.total, () -> openGrid("multiplayer", "", "name", UiPrefs.GFILTER_MULTI)));
+            if (gone()) return;
 
             BrowseData.Page fav = BrowseData.page(r + "&favorite=true&order_by=name&order_dir=asc&limit=7");
-            ui(() -> coverRow(slotFav, Icons.I.HEART, Look.PINK, "Favorites", LibraryUi.games(fav.total), fav.hits, null,
-                    fav.total > fav.hits.size() ? fav.total : -1, () -> openGrid("favorites", "&favorite=true", "name", -1)));
+            ui(() -> {
+                if (fav.ok && fav.hits.isEmpty()) { emptyFavorites(); return; }
+                coverRow(slotFav, Icons.I.HEART, Look.PINK, "Favorites", LibraryUi.games(fav.total), fav.hits, null,
+                        fav.total > fav.hits.size() ? fav.total : -1, () -> openGrid("favorites", "&favorite=true", "name", -1));
+            });
+            if (gone()) return;
 
             BrowseData.Page added = BrowseData.page(r + "&order_by=created_at&order_dir=desc&limit=7");
             ui(() -> coverRow(slotRecent, Icons.I.SPARKLE, Look.BLUE, "Recently added", null, added.hits, "added", added.total,
                     () -> openGrid("recently added", "", "created_at", -1)));
+            if (gone()) return;
 
             BrowseData.Page never = ranked(r + "&last_played=false", rated, 7);
             for (Iterator<BrowseData.Hit> it = never.hits.iterator(); it.hasNext(); ) if (it.next().g.lastPlayed != 0) it.remove();
             ui(() -> coverRow(slotNever, Icons.I.DICE, Look.AMBER, "Never played",
                     never.total > 0 ? String.format(Locale.US, "%,d game%s you haven't started", never.total, never.total == 1 ? "" : "s") : null,
                     never.hits, null, never.total, () -> openGrid("never played", "&last_played=false", "name", -1)));
+            if (gone()) return;
 
             if (nPlayed != 0) {
                 double hrs = BrowseData.hours(b, BrowseData.playedIds(b, q));
                 ui(() -> { hoursPlayed = hrs; fillStrip(); });
             }
         });
+    }
+
+    /**
+     * Blocking: the console's played games -> Resume, Continue playing and the played count (only redrawn when
+     * they changed). Returns how many games you played (-1 when RomM didn't say).
+     */
+    private int loadPlayed(String b) {
+        final String r = b + "/api/roms?" + platformQuery();
+        BrowseData.Page pl = BrowseData.page(r + "&order_by=last_played&order_dir=desc&limit=20");
+        for (Iterator<BrowseData.Hit> it = pl.hits.iterator(); it.hasNext(); ) if (it.next().g.lastPlayed == 0) it.remove();
+        final List<BrowseData.Hit> played = pl.hits;
+        final int nPlayed = BrowseData.total(r + "&last_played=true");
+        StringBuilder key = new StringBuilder().append(nPlayed);
+        for (BrowseData.Hit h : played) key.append(',').append(h.g.id).append(':').append(h.g.lastPlayed);
+        final String k = key.toString();
+        ui(() -> {
+            if (k.equals(playedKey)) return;
+            playedKey = k;
+            playedCount = nPlayed >= 0 ? nPlayed : played.size();
+            fillStrip();
+            if (!played.isEmpty()) setResume(played.get(0).g);
+            // keep the place when the row is redrawn under the focus
+            int at = -1;
+            View f = getCurrentFocus();
+            ArrayList<View> old = new ArrayList<>();
+            int sec = sectionSlots.indexOf(slotCont);
+            if (sec >= 0 && f != null) { sectionItems.get(sec).addFocusables(old, View.FOCUS_DOWN); at = old.indexOf(f); }
+            List<BrowseData.Hit> cp = played.size() > 7 ? played.subList(0, 7) : played;
+            coverRow(slotCont, Icons.I.HISTORY, Look.GREEN, "Continue playing", "your " + shortTitle() + " games, last played first",
+                    cp, "played", playedCount > cp.size() ? playedCount : -1,
+                    () -> openGrid("played", "&last_played=true", "last_played", -1));
+            if (at >= 0) {
+                ArrayList<View> now = new ArrayList<>();
+                int s2 = sectionSlots.indexOf(slotCont);
+                if (s2 >= 0) sectionItems.get(s2).addFocusables(now, View.FOCUS_DOWN);
+                if (!now.isEmpty()) now.get(Math.min(at, now.size() - 1)).requestFocus();
+                else if (resumeBtn != null) resumeBtn.requestFocus();
+            }
+        });
+        return nPlayed;
+    }
+
+    /** No favorites on this console yet: the row's title says how to add some (nothing to focus). */
+    private void emptyFavorites() {
+        slotFav.removeAllViews();
+        slotFav.addView(bu.rowTitle(Icons.I.HEART, Look.PINK, "Favorites", "none here yet: open a game and pick the heart"),
+                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(46)));
+        slotFav.setPadding(ui.px(96), 0, ui.px(96), ui.px(34));
+        slotFav.setVisibility(View.VISIBLE);
     }
 
     /** Best score first when RomM can sort by it, else by name. */
@@ -425,10 +506,17 @@ public class GamesActivity extends TvActivity {
         return parts.isEmpty() ? "Console" : TextUtils.join(" · ", parts);
     }
 
-    private void addResume(final Library.Game g) {
-        if (resumeBtn != null) return;
+    /** Resume (purple, first in the hero) with the game you played last; later calls change its game. */
+    private void setResume(final Library.Game g) {
+        resumeGame = g;
+        if (resumeBtn != null) {
+            ((TextView) resumeBtn).setText("Resume");
+            ui.buttonSuffix((TextView) resumeBtn, "· " + g.name);
+            return;
+        }
         int in = ui.inset();
-        TextView b = ui.button(LibraryUi.PRIMARY, "Resume", Icons.I.PLAY, LibraryUi.S_76, () -> Library.play(this, store, g));
+        TextView b = ui.button(LibraryUi.PRIMARY, "Resume", Icons.I.PLAY, LibraryUi.S_76,
+                () -> { if (resumeGame != null) Library.play(this, store, resumeGame); });
         ui.buttonSuffix(b, "· " + g.name);
         b.setMaxWidth(ui.px(620));
         resumeBtn = b;
@@ -438,7 +526,7 @@ public class GamesActivity extends TvActivity {
         if (!userMoved) b.requestFocus(); // the board starts on Resume
     }
 
-    /** tag: "score", "players", "added" or null. allCount < 0: no All tile. */
+    /** tag: "score", "players", "added", "played" or null. allCount < 0: no All tile. */
     private void coverRow(LinearLayout slot, Icons.Icon icon, int color, String name, String hint, List<BrowseData.Hit> hits,
                           String tag, int allCount, Runnable all) {
         slot.removeAllViews();
@@ -448,7 +536,7 @@ public class GamesActivity extends TvActivity {
         for (BrowseData.Hit h : hits) {
             final Library.Game g = h.g;
             String t = "score".equals(tag) ? BrowseUi.scoreTag(h.o) : "players".equals(tag) ? BrowseUi.playersTag(h.o)
-                    : "added".equals(tag) ? BrowseUi.addedTag(h.o) : null;
+                    : "added".equals(tag) ? BrowseUi.addedTag(h.o) : "played".equals(tag) ? BrowseUi.playedTag(g.lastPlayed) : null;
             bu.add(items, bu.rowCover(g, t, true, () -> Library.openPage(this, g.id), () -> Library.play(this, store, g)));
         }
         if (allCount >= 0 && all != null) bu.add(items, bu.allTile(allCount > 0 ? String.format(Locale.US, "%,d", allCount) : null, all));
@@ -466,7 +554,8 @@ public class GamesActivity extends TvActivity {
         LinearLayout items = bu.rowItems(slotGenres, 12);
         for (final String[] gn : genres) {
             TextView c = ui.chipI(null, gn[0], LibraryUi.C_52, () -> openGrid(gn[0], "&genres=" + Library.enc(gn[0]), "name", -1));
-            SpannableStringBuilder sb = new SpannableStringBuilder(gn[0] + "  ");
+            SpannableStringBuilder sb = new SpannableStringBuilder(gn[0] + " ");
+            sb.setSpan(new BrowseUi.Gap(ui.px(10)), sb.length() - 1, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             int st = sb.length();
             sb.append(String.format(Locale.US, "%,d", Integer.parseInt(gn[1])));
             sb.setSpan(new ForegroundColorSpan(LibraryUi.DIM), st, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -491,14 +580,30 @@ public class GamesActivity extends TvActivity {
         sectionItems.add(pos, items);
     }
 
-    /** Up / Down between rows: back to the item you last used in a row, else the same place, clamped. */
-    private boolean moveVertically(boolean down) {
-        View f = getCurrentFocus();
-        if (f == null) return false;
+    /** The focus row (index in sectionItems) holding the focus, or -1. */
+    private int focusRow(View f) {
         int sec = -1;
         for (View v = f; v != null && sec < 0; v = v.getParent() instanceof View ? (View) v.getParent() : null) {
             sec = sectionItems.indexOf(v);
         }
+        return sec;
+    }
+
+    /** Left / Right stop at a row's ends (Android would jump into another row, maybe off screen). */
+    private boolean atRowEnd(boolean right) {
+        View f = getCurrentFocus();
+        if (f == null) return false;
+        int sec = focusRow(f);
+        if (sec < 0) return false;
+        return android.view.FocusFinder.getInstance().findNextFocus(sectionItems.get(sec), f,
+                right ? View.FOCUS_RIGHT : View.FOCUS_LEFT) == null;
+    }
+
+    /** Up / Down between rows: back to the item you last used in a row, else the same place, clamped. */
+    private boolean moveVertically(boolean down) {
+        View f = getCurrentFocus();
+        if (f == null) return false;
+        int sec = focusRow(f);
         if (sec < 0) return false;
         LinearLayout from = sectionItems.get(sec);
         ArrayList<View> mine = new ArrayList<>();
@@ -539,15 +644,25 @@ public class GamesActivity extends TvActivity {
     private GameAdapter adapter;
     private BrowseUi.Slider slider;
     private int sortIdx, filterIdx;
-    private volatile String playersQ; // RomM's player counts for the Multiplayer / 1 player filter
-    private boolean favoritesInFilter;
+    // RomM's player counts for the Multiplayer / 1 player filters (one each: a quick switch can't mix them up)
+    private volatile String playersMulti, playersSolo;
+    private boolean favoritesInFilter, remember, quietSort;
+    private String[] sortNames, sortBy; // the Sort control's options (UiPrefs' plus "Best score" when opened that way)
 
     private void buildGrid(int gfilter) {
         favoritesInFilter = filter != null && filter.contains("favorite=true");
-        boolean generic = "name".equals(sort) && gfilter < 0;
-        sortIdx = indexOf(UiPrefs.GSORT_ORDER_BY, sort);
-        if (generic) { sortIdx = UiPrefs.gridSort(this); sort = UiPrefs.GSORT_ORDER_BY[sortIdx]; }
-        filterIdx = gfilter >= 0 ? gfilter : favoritesInFilter ? UiPrefs.GFILTER_FAVORITES : generic ? UiPrefs.gridFilter(this) : UiPrefs.GFILTER_ALL;
+        // the last Sort / Filter come back on "All games" lists only; rows' All tiles, genres and collections open as asked
+        remember = getIntent().getBooleanExtra(X_REMEMBER, false)
+                || ((filter == null || filter.isEmpty()) && "name".equals(sort) && gfilter < 0);
+        sortNames = UiPrefs.GSORT_NAMES;
+        sortBy = UiPrefs.GSORT_ORDER_BY;
+        if (indexOf(sortBy, sort) < 0) { // e.g. best score first, from a console's Top rated row
+            sortNames = append(sortNames, SORT_RATING.equals(sort) ? "Best score" : sort);
+            sortBy = append(sortBy, sort);
+        }
+        sortIdx = indexOf(sortBy, sort);
+        if (remember) { sortIdx = UiPrefs.gridSort(this); sort = sortBy[sortIdx]; }
+        filterIdx = gfilter >= 0 ? gfilter : favoritesInFilter ? UiPrefs.GFILTER_FAVORITES : remember ? UiPrefs.gridFilter(this) : UiPrefs.GFILTER_ALL;
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(LibraryUi.BG);
@@ -572,17 +687,18 @@ public class GamesActivity extends TvActivity {
         controls.setGravity(Gravity.CENTER_VERTICAL);
         controls.setClipChildren(false);
         controls.setClipToPadding(false);
-        sortSeg = ui.seg(UiPrefs.GSORT_NAMES, sortIdx, LibraryUi.SEG_BOX, i -> {
+        sortSeg = ui.seg(sortNames, sortIdx, LibraryUi.SEG_BOX, i -> {
             sortIdx = i;
-            sort = UiPrefs.GSORT_ORDER_BY[i];
-            UiPrefs.setGridSort(this, i);
+            sort = sortBy[i];
+            upFromGrid();
+            if (quietSort) return; // set by the screen itself (RomM couldn't sort that way)
+            if (remember && i < UiPrefs.GSORT_ORDER_BY.length) UiPrefs.setGridSort(this, i);
             reload();
         });
         controls.addView(ui.labelBox(Icons.I.SORT, "Sort", sortSeg));
         filterSeg = ui.seg(UiPrefs.GFILTER_NAMES, filterIdx, LibraryUi.SEG_BOX, i -> {
             filterIdx = i;
-            playersQ = null;
-            UiPrefs.setGridFilter(this, i);
+            if (remember) UiPrefs.setGridFilter(this, i);
             reload();
         });
         LinearLayout.LayoutParams fl = LibraryUi.wrap();
@@ -610,7 +726,7 @@ public class GamesActivity extends TvActivity {
         gridView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         gridView.setClipToPadding(false);
         gridView.setClipChildren(false);
-        gridView.setPadding(0, ui.px(300), 0, ui.px(40));
+        gridView.setPadding(0, ui.px(300) - in, 0, ui.px(40)); // the art's top at 300 (cells carry the ring's room)
         gridView.setSelector(new android.graphics.drawable.ColorDrawable(0));
         gridView.setDrawSelectorOnTop(false);
         gridView.setFocusable(true);
@@ -654,6 +770,7 @@ public class GamesActivity extends TvActivity {
             for (int i = 0; i < seg.getChildCount(); i++) seg.getChildAt(i).setNextFocusDownId(gridView.getId());
         }
         random.setNextFocusDownId(gridView.getId());
+        upFromGrid();
 
         ui.mountHints(root, content, "OK", "Game page", "Hold OK", "More", "Y", "Play now", "Back", "Up one level");
         showTitle(sub);
@@ -663,16 +780,39 @@ public class GamesActivity extends TvActivity {
         loadPage(0, true);
     }
 
+    /** Up from the grid's first row goes to the chosen sort (the header lies over the grid). */
+    private void upFromGrid() {
+        if (gridView == null || sortSeg == null) return;
+        View o = sortSeg.getChildAt(Math.max(0, sortIdx));
+        if (o == null) return;
+        if (o.getId() == View.NO_ID) o.setId(View.generateViewId());
+        gridView.setNextFocusUpId(o.getId());
+    }
+
     private static int indexOf(String[] a, String s) {
         for (int i = 0; i < a.length; i++) if (a[i].equals(s)) return i;
         return -1;
+    }
+
+    private static String[] append(String[] a, String s) {
+        String[] out = java.util.Arrays.copyOf(a, a.length + 1);
+        out[a.length] = s;
+        return out;
     }
 
     private void showTitle(String countText) {
         String note = filterIdx == UiPrefs.GFILTER_FAVORITES ? "  · showing your favorites"
                 : filterIdx == UiPrefs.GFILTER_MULTI ? "  · showing multiplayer games"
                 : filterIdx == UiPrefs.GFILTER_SOLO ? "  · showing 1-player games" : null;
-        titleV.setText(bu.titleLine(title, countText, note));
+        titleV.setText(bu.titleLine(shownTitle(), countText, note));
+    }
+
+    /** A favorites list with the Filter on All shows every game: its title says so. */
+    private String shownTitle() {
+        if (!favoritesInFilter || filterIdx == UiPrefs.GFILTER_FAVORITES) return title;
+        if (title.endsWith(" · favorites")) return title.substring(0, title.length() - " · favorites".length()) + " · all games";
+        if (title.equalsIgnoreCase("Favorites")) return "All games";
+        return title;
     }
 
     /** The intent's filter (minus favorites, which the Filter control decides) plus the Filter control. */
@@ -683,17 +823,16 @@ public class GamesActivity extends TvActivity {
         return q.toString().replace("&&", "&").replaceFirst("^&", "");
     }
 
-    /** Runs on a worker (it may ask RomM for the player counts once). */
-    private String query() {
+    /** The query for Filter `fi` (read on the UI thread). Runs on a worker: it may ask RomM for the player counts once. */
+    private String query(String base, int fi) {
         String q = baseQuery();
-        if (filterIdx == UiPrefs.GFILTER_FAVORITES) q += "&favorite=true";
-        else if (filterIdx == UiPrefs.GFILTER_MULTI || filterIdx == UiPrefs.GFILTER_SOLO) {
-            String pq = playersQ;
+        if (fi == UiPrefs.GFILTER_FAVORITES) q += "&favorite=true";
+        else if (fi == UiPrefs.GFILTER_MULTI || fi == UiPrefs.GFILTER_SOLO) {
+            boolean multi = fi == UiPrefs.GFILTER_MULTI;
+            String pq = multi ? playersMulti : playersSolo;
             if (pq == null) {
-                String b = baseOrNull();
-                if (b == null) b = Library.base(store.active());
-                pq = b == null ? "" : BrowseData.playersQuery(b, q, filterIdx == UiPrefs.GFILTER_MULTI);
-                playersQ = pq;
+                pq = BrowseData.playersQuery(base, q, multi);
+                if (multi) playersMulti = pq; else playersSolo = pq;
             }
             q += pq;
         }
@@ -711,36 +850,48 @@ public class GamesActivity extends TvActivity {
         loadPage(0, true);
     }
 
-    private String gridUrl(String base, String q, int offset, boolean first) {
-        String dir = "name".equals(sort) ? "asc" : "desc";
-        return base + "/api/roms?" + q + "&order_by=" + sort + "&order_dir=" + dir + "&limit=" + PAGE + "&offset=" + offset
-                + (first ? "&with_char_index=" + "name".equals(sort) : "");
+    private static String gridUrl(String base, String q, String by, int offset, boolean first) {
+        String dir = "name".equals(by) ? "asc" : "desc";
+        return base + "/api/roms?" + q + "&order_by=" + by + "&order_dir=" + dir + "&limit=" + PAGE + "&offset=" + offset
+                + (first ? "&with_char_index=" + "name".equals(by) : "");
     }
 
-    private final Set<Integer> pagesAsked = new HashSet<>();
+    private final Set<Integer> pagesAsked = new HashSet<>(); // UI thread only
     private int sortGen;
 
     private void loadPage(final int page, final boolean first) {
         if (!pagesAsked.add(page) && !first) return;
         if (first) { pagesAsked.clear(); pagesAsked.add(page); sortGen++; }
-        final int gen = sortGen;
+        final int gen = sortGen, fi = filterIdx;
+        final String by = sort;
         final String known = baseOrNull();
         Library.WORK.execute(() -> {
             String b = known != null ? known : Library.base(store.active());
             if (b == null) {
-                if (first) ui(() -> { if (gen == sortGen) { empty.setText("Can't reach your server right now"); empty.setVisibility(View.VISIBLE); } });
+                ui(() -> {
+                    if (gen != sortGen) return;
+                    pagesAsked.remove(page);
+                    if (first) { empty.setText("Can't reach your server right now"); empty.setVisibility(View.VISIBLE); }
+                });
                 return;
             }
             Library.streamed(b);
-            JSONObject r = Library.json(gridUrl(b, query(), page * PAGE, first));
-            if (r == null && !"name".equals(sort) && first && indexOf(UiPrefs.GSORT_ORDER_BY, sort) < 0) {
+            String q = query(b, fi);
+            JSONObject r0 = Library.json(gridUrl(b, q, by, page * PAGE, first));
+            boolean byName0 = false;
+            if (r0 == null && first && indexOf(UiPrefs.GSORT_ORDER_BY, by) < 0) {
                 // RomM can't sort this way (an older server): by name instead
-                sort = "name";
-                r = Library.json(gridUrl(b, query(), page * PAGE, true));
+                r0 = Library.json(gridUrl(b, q, "name", page * PAGE, true));
+                byName0 = r0 != null;
             }
+            final JSONObject r = r0;
+            final boolean byName = byName0;
             if (r == null) {
-                pagesAsked.remove(page);
-                if (first) ui(() -> { if (gen == sortGen) { empty.setText("Couldn't load these games from your server"); empty.setVisibility(View.VISIBLE); } });
+                ui(() -> {
+                    if (gen != sortGen) return;
+                    pagesAsked.remove(page);
+                    if (first) { empty.setText("Couldn't load these games from your server"); empty.setVisibility(View.VISIBLE); }
+                });
                 return;
             }
             final List<Library.Game> got = new ArrayList<>();
@@ -753,6 +904,12 @@ public class GamesActivity extends TvActivity {
             final JSONObject idx = r.optJSONObject("char_index");
             ui(() -> {
                 if (gen != sortGen || adapter == null) return;
+                if (byName) { // show "Name A–Z" as the chosen sort, without loading again
+                    quietSort = true;
+                    View o = sortSeg.getChildAt(0);
+                    if (o != null) o.performClick(); else { sortIdx = 0; sort = "name"; }
+                    quietSort = false;
+                }
                 if (first) {
                     adapter.total = total;
                     showTitle(LibraryUi.games(total));
@@ -849,16 +1006,17 @@ public class GamesActivity extends TvActivity {
     private void randomGame(final String q0) {
         final String known = baseOrNull();
         final boolean gridMode = !rowsView;
+        final int fi = filterIdx;
         Library.WORK.execute(() -> {
             String b = known != null ? known : Library.base(store.active());
             if (b == null) return;
-            String q = gridMode ? query() : q0;
+            String q = gridMode ? query(b, fi) : q0;
             int total = BrowseData.total(b + "/api/roms?" + q);
             if (total <= 0) return;
             int pick = new java.util.Random().nextInt(total);
             List<Library.Game> g = Library.games(b + "/api/roms?" + q + "&order_by=name&order_dir=asc&limit=1&offset=" + pick);
             if (g.isEmpty()) return;
-            runOnUiThread(() -> Library.openPage(this, g.get(0).id));
+            ui(() -> Library.openPage(this, g.get(0).id));
         });
     }
 
@@ -868,6 +1026,9 @@ public class GamesActivity extends TvActivity {
         if (e.getAction() == KeyEvent.ACTION_DOWN) userMoved = true;
         if (rowsView && (k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN)) {
             if (e.getAction() == KeyEvent.ACTION_DOWN && moveVertically(k == KeyEvent.KEYCODE_DPAD_DOWN)) return true;
+        }
+        if (rowsView && (k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN && atRowEnd(k == KeyEvent.KEYCODE_DPAD_RIGHT)) return true;
         }
         if (k == KeyEvent.KEYCODE_BUTTON_X) { // the quick menu: favorite, collections, play
             if (e.getAction() == KeyEvent.ACTION_UP) {
