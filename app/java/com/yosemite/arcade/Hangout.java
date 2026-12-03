@@ -28,9 +28,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
  *     "Arcade TV hangout · <password>": TVs signed in with a code can't open rooms (RomM wants its website
  *     sign-in for that) but anyone with the password can join, so the password travels in the name;
  *   - the first TV that finds no hangout opens one; the oldest one wins when two were opened at once;
- *   - everything sent goes to everyone in the room and each TV keeps what is addressed to it.
- * So it is a friendly channel, not a private one (the same as RomM itself between people on one server), and a
- * name in a message is what the sending TV says it is.
+ *   - a message for named people goes only to their connections: RomM relays a "webrtc-signal" to one socket of
+ *     the room and to nobody else (its netplay uses it to set up WebRTC), and our message rides in it. Only the
+ *     "here" beacon (who is around, hidden or not) and open parties go to everyone (a "data-message").
+ * A name in a message is what the sending TV says it is (RomM lets each connection pick its player name).
  */
 final class Hangout {
 
@@ -59,6 +60,8 @@ final class Hangout {
     private static String key = "";
     private static int gameId, retries, seq;
     private static boolean tried; // opening a room was refused (code sign-in): only join from now on
+    // the same, but kept across a retry until a room is reached: screens offer the website sign-in while it's set
+    private static volatile boolean refused;
     private static final Map<Integer, Ack> acks = new HashMap<>();
     private static volatile List<String> people = new ArrayList<>(); // names of everyone else in the room
     private static final Set<String> seen = new LinkedHashSet<>();
@@ -110,12 +113,25 @@ final class Hangout {
     /** In the hangout right now. */
     static boolean on() { return room != null; }
 
-    /** The other people with Arcade TV open on this server (each name once). */
+    /** No hangout to join and this TV can't open one (signed in with a code only): it needs RomM's website sign-in. */
+    static boolean needsWebSignIn() { return room == null && refused; }
+
+    /** After a website sign-in: connect again with it and try to open the hangout. */
+    static void retry() {
+        thread().post(() -> {
+            if (room != null || !tried || base == null) return;
+            String b = base;
+            stop();
+            start(b);
+        });
+    }
+
+    /** The other people with Arcade TV open on this server (each name once), not those who chose to be hidden. */
     static List<String> names() {
         List<String> out = new ArrayList<>();
         String m = me;
         for (String n : people) {
-            boolean dup = n.equalsIgnoreCase(m);
+            boolean dup = n.equalsIgnoreCase(m) || hidden(n);
             for (String o : out) dup |= o.equalsIgnoreCase(n);
             if (!dup) out.add(n);
         }
@@ -129,6 +145,41 @@ final class Hangout {
     }
 
     static String me() { return me; }
+
+    // ---- Visibility: a TV set to hidden says so in its "here" beacon; the others leave that person out of their
+    // lists ("On Arcade TV now", who is playing, the corner cards). Remembered across restarts, so a missed beacon
+    // doesn't bring them back.
+    private static volatile Set<String> hiddenNames;
+
+    static boolean hidden(String name) {
+        Set<String> h = hiddenNames;
+        if (h == null) {
+            Context c = app;
+            if (c == null) return false;
+            hiddenNames = h = new Store(c).hiddenPeople();
+        }
+        return name != null && h.contains(name.toLowerCase(java.util.Locale.ROOT));
+    }
+
+    private static void heardHidden(String name, boolean isHidden) {
+        if (name == null || name.isEmpty()) return;
+        hidden(name); // (loads the list)
+        Set<String> h = hiddenNames;
+        if (h == null) return;
+        String k = name.toLowerCase(java.util.Locale.ROOT);
+        if (isHidden == h.contains(k)) return;
+        Set<String> next = new java.util.HashSet<>(h);
+        if (isHidden) next.add(k); else next.remove(k);
+        hiddenNames = next;
+        Context c = app;
+        if (c != null) new Store(c).setHiddenPeople(next);
+        MAIN.post(() -> { for (Runnable r : watchers) r.run(); });
+    }
+
+    /** Our Visibility changed: tell everyone now. */
+    static void visibilityChanged() {
+        thread().post(() -> { if (room != null) here(false); });
+    }
 
     /**
      * Sends a message of this type to these people (null: everyone in the hangout). False when we aren't in the
@@ -145,9 +196,19 @@ final class Hangout {
             m.put("fromKey", key);
             m.put("at", System.currentTimeMillis());
             m.put("to", to == null ? "*" : new JSONArray(to));
+            final List<String> names = to == null ? null : new ArrayList<>(to);
             thread().post(() -> {
                 SelkiesSocket s = sock;
-                if (s != null && room != null) s.sendText("42" + new JSONArray().put("data-message").put(m));
+                if (s == null || room == null) return;
+                if (names == null) { s.sendText("42" + new JSONArray().put("data-message").put(m)); return; }
+                // addressed: only those people's connections get it (RomM relays a signal to one socket only)
+                for (Map.Entry<String, String> e : inRoom.entrySet()) {
+                    boolean addressed = false;
+                    for (String n : names) addressed |= n.equalsIgnoreCase(e.getValue());
+                    String sid = addressed ? sidByKey.get(e.getKey()) : null;
+                    if (sid == null) continue;
+                    try { s.sendText("42" + new JSONArray().put("webrtc-signal").put(new JSONObject().put("target", sid).put("offer", m))); } catch (Exception ignored) { }
+                }
             });
             return true;
         } catch (Exception e) {
@@ -320,6 +381,7 @@ final class Hangout {
                 }
                 boolean was = room != null;
                 room = id;
+                refused = false;
                 players(args.optJSONObject(1));
                 here(true);
                 if (!was) log("Hangout: in (" + inRoom.size() + " other" + (inRoom.size() == 1 ? "" : "s") + " listed)");
@@ -337,12 +399,14 @@ final class Hangout {
                 Object err = args.opt(0);
                 if (err instanceof String) { // RomM opens rooms only for its website sign-in: wait for a TV that has it
                     tried = true;
+                    if (!refused) { refused = true; MAIN.post(() -> { for (Runnable r : watchers) r.run(); }); }
                     log("Hangout: can't open one from this TV (" + err + "); waiting for one to join");
                     work.removeCallbacks(recheck);
                     work.postDelayed(recheck, 20_000);
                     return;
                 }
                 room = id;
+                refused = false;
                 inRoom.clear();
                 setPeople(new ArrayList<>());
                 here(true);
@@ -429,6 +493,11 @@ final class Hangout {
         String from = null;
         for (Map.Entry<String, String> e : sidByKey.entrySet()) if (sender.equals(e.getValue())) from = e.getKey();
         if (from == null) return;
+        if (data.optInt("arcade") == 1) { // a message for us alone (send() to named people), not a call signal
+            try { data.put("fromKey", from); } catch (Exception ignored) { } // the connection RomM says it came from
+            incoming(data);
+            return;
+        }
         final String k = from, n = inRoom.containsKey(from) ? inRoom.get(from) : "";
         MAIN.post(() -> { Signals s = signals; if (s != null) s.signal(k, n, data); });
     }
@@ -444,12 +513,17 @@ final class Hangout {
     }
 
     private static void here(boolean ask) {
-        try { send("here", new JSONObject().put("ask", ask), (List<String>) null); } catch (Exception ignored) { }
+        try { send("here", new JSONObject().put("ask", ask).put("hidden", isHidden()), (List<String>) null); } catch (Exception ignored) { }
         work.removeCallbacks(beacon);
         work.postDelayed(beacon, HERE_MS);
     }
 
     private static final Runnable beacon = () -> { if (room != null) { here(false); present(); } };
+
+    private static boolean isHidden() {
+        Context c = app;
+        return c != null && new Store(c).hidden();
+    }
 
     private static void setPeople(List<String> now) {
         if (now.equals(people)) return;
@@ -474,7 +548,8 @@ final class Hangout {
             boolean fresh = !heard.containsKey(k);
             heard.put(k, System.currentTimeMillis());
             if (!inRoom.containsKey(k) && !from.isEmpty()) inRoom.put(k, from); // (its users-updated may come after)
-            if (m.optBoolean("ask") && fresh) try { send("here", new JSONObject().put("ask", false), from); } catch (Exception ignored) { }
+            heardHidden(from, m.optBoolean("hidden"));
+            if (m.optBoolean("ask") && fresh) try { send("here", new JSONObject().put("ask", false).put("hidden", isHidden()), from); } catch (Exception ignored) { }
             present();
             return;
         }

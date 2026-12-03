@@ -605,8 +605,9 @@ public class GameActivity extends TvActivity {
     }
 
     private void pickCollections() {
-        if (myCollections.isEmpty()) {
-            Toast.makeText(this, "Make a collection in full RomM first; it shows up here.", Toast.LENGTH_LONG).show();
+        final Store.Server sv = new Store(this).active();
+        if (myCollections.isEmpty()) { // none yet: make the first one, with this game in it
+            if (sv != null) QuickActions.newCollection(this, sv, romId, () -> load(false));
             return;
         }
         final String[] names = new String[myCollections.size()];
@@ -626,6 +627,7 @@ public class GameActivity extends TvActivity {
                                 "{\"rom_ids\":[" + romId + "]}", (in[i] ? "Added to " : "Removed from ") + names[i]);
                     }
                 })
+                .setNeutralButton("New collection…", (d, w) -> { if (sv != null) QuickActions.newCollection(this, sv, romId, () -> load(false)); })
                 .setNegativeButton("Cancel", null)
                 .show();
     }

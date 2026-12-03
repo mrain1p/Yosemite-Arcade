@@ -1139,6 +1139,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             m.pill("Reply to " + who, () -> { closeMenu(); Messages.reply(this, apiOrigin, who); });
         }
         if (Party.in()) m.pill("Party · " + Party.members.size(), this::showParty);
+        if (Messages.canWrite(apiOrigin)) m.pill("Send a message", () -> { closeMenu(); Messages.compose(this, apiOrigin, null); });
         m.pill("Players & invites", party::showInvites);
         final TextView vol = m.pill(volumeLabel(), () -> { });
         vol.setOnClickListener(v -> {
@@ -1202,9 +1203,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (!inviteMode && !joined) {
             // (with Invite people in the row there's no room for this one too: the status line says it)
             if (openToOthers && !canInvite) m.pill("Open to others: On", () -> Overlays.notice(this, root, "People on your server can join from their Arcade TV"));
-            else if (!openToOthers && session.liveStates) m.pill("Open to others", this::reopenForOthers);
+            else if (!openToOthers && session.liveStates) m.pill("Open to others · restarts the game", this::reopenForOthers);
         }
-        m.pill("Reconnect", () -> { closeMenu(); reconnectNow(); });
+        // (no Reconnect here: a dropped connection reconnects by itself, then offers Reconnect / Save and quit)
         String p1 = pads.present(0) ? pads.name(0) : party.guestHeld.contains(1) ? "a guest" : input != null && input.isExternal(0) ? "a phone" : "TV remote";
         m.status((session.label == null || session.label.isEmpty() ? "" : session.label + " · ") + "Player 1: " + p1
                 + (openToOthers && !joined ? " · open to others" : ""));

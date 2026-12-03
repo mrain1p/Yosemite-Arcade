@@ -85,11 +85,16 @@ final class Messages {
     }
 
     /** An answer to someone's message (their Arcade TV is open: the message came from it). */
-    static void reply(final Activity a, final String base, final String name) {
+    static void reply(final Activity a, final String base, final String name) { one(a, base, name, "Reply to "); }
+
+    /** A new message to one person who is on Arcade TV now. */
+    static void message(final Activity a, final String base, final String name) { one(a, base, name, "Message to "); }
+
+    private static void one(final Activity a, final String base, final String name, String how) {
         if (a.isFinishing() || name == null || name.isEmpty()) return;
         final List<Object[]> to = new ArrayList<>();
         to.add(new Object[]{name, null, true});
-        pickText(a, "Reply to " + name, t -> send(a, base, to, t, null, null, null, null));
+        pickText(a, how + name, t -> send(a, base, to, t, null, null, null, null));
     }
 
     interface Text { void picked(String text); }

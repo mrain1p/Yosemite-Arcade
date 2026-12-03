@@ -95,7 +95,8 @@ public class PartyActivity extends TvActivity {
         names.setOrientation(LinearLayout.VERTICAL);
         names.addView(ui.text(Party.hosting ? "Your party" : Party.host + "'s party", 44, LibraryUi.TEXT, true));
         int n = Party.members.size();
-        String sub = (n == 1 ? "Just you so far: invite people" : n + " people") + (Hangout.on() ? "" : "  ·  reconnecting…");
+        String sub = (n == 1 ? "Just you so far: invite people" : n + " people") + (Party.open ? "  ·  open party" : "  ·  invited people only")
+                + (Hangout.on() ? "" : "  ·  reconnecting…");
         TextView s = ui.text(sub, 20, Hangout.on() ? LibraryUi.GREEN : LibraryUi.MUTED, false);
         LinearLayout.LayoutParams sl = LibraryUi.wrap();
         sl.topMargin = ui.px(6);
@@ -156,6 +157,12 @@ public class PartyActivity extends TvActivity {
 
         // ---- leave
         LibraryUi.Row out = ui.row("", "", 22);
+        if (Party.hosting) {
+            final boolean open = Party.open;
+            ui.add(out, tile("open", Icons.USER, open ? "Party: Open" : "Party: Private",
+                    open ? "Anyone on Arcade TV sees it and can join" : "Only people you invite", open,
+                    () -> Party.setOpen(!Party.open)));
+        }
         ui.add(out, tile("leave", "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h11", Party.hosting ? "End the party" : "Leave the party",
                 Party.hosting ? "Everyone goes back to their own screens" : "You can be invited again", false, () ->
                         Ui.dialog(this, Party.hosting ? "End the party for everyone?" : "Leave the party?")
@@ -206,7 +213,7 @@ public class PartyActivity extends TvActivity {
         card.addView(t, tl);
         ui.clickable(card, () -> {
             if (seat) invite();
-            else if (!me) Messages.reply(this, base(), name);
+            else if (!me) Messages.message(this, base(), name);
         });
         ui.lift(card, 1.04f);
         ids.put(card, seat ? "invite" : "m" + name);

@@ -56,6 +56,33 @@ final class RommApi {
         }
     }
 
+    /** POST of plain form fields as multipart/form-data (RomM endpoints that take a form, like a new collection). */
+    static Reply form(String url, java.util.Map<String, String> fields) {
+        HttpURLConnection c = null;
+        try {
+            String b = "arcadetv" + Long.toHexString(System.nanoTime());
+            StringBuilder sb = new StringBuilder();
+            for (java.util.Map.Entry<String, String> e : fields.entrySet()) {
+                sb.append("--").append(b).append("\r\nContent-Disposition: form-data; name=\"").append(e.getKey())
+                        .append("\"\r\n\r\n").append(e.getValue()).append("\r\n");
+            }
+            sb.append("--").append(b).append("--\r\n");
+            c = open(url, 5000, 15_000);
+            c.setRequestMethod("POST");
+            c.setRequestProperty("Accept", "application/json");
+            c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + b);
+            try (OutputStream o = c.getOutputStream()) { o.write(sb.toString().getBytes(StandardCharsets.UTF_8)); }
+            int code = c.getResponseCode();
+            InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+            return new Reply(code, in == null ? "" : Romm.read(in));
+        } catch (Exception e) {
+            return new Reply(0, e.getMessage());
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
     /** A connection with this TV's sign-in on it (for downloads: pictures, manuals). */
     static HttpURLConnection open(String url, int connectMs, int readMs) throws java.io.IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
