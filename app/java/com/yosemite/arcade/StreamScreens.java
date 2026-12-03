@@ -495,7 +495,9 @@ final class StreamScreens {
                 Look.lineHeight(w, 1.4f);
                 w.setPadding(px(18), px(6), 0, px(6));
                 note.addView(w, new LinearLayout.LayoutParams(px(530), LayoutParams.WRAP_CONTENT));
-                head.addView(note, new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+                LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+                nl.gravity = Gravity.BOTTOM; // the board lines the note up with the cover's foot
+                head.addView(note, nl);
             }
             page.addView(head, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, px(154)));
 
@@ -526,7 +528,8 @@ final class StreamScreens {
                 titleRow.setGravity(Gravity.CENTER_VERTICAL);
                 ImageView tile = new ImageView(a);
                 tile.setImageDrawable(Icons.draw(Icons.I.SAVE, Look.GREEN, px(24)));
-                tile.setScaleType(ImageView.ScaleType.CENTER);
+                tile.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                tile.setPadding(px(10), px(10), px(10), px(10)); // 24 in 44: icons have no size of their own
                 tile.setBackground(round(Look.GREEN_BG, px(12)));
                 titleRow.addView(tile, new LinearLayout.LayoutParams(px(44), px(44)));
                 TextView h = ui.text("Other save states", 30, TEXT, 700);
@@ -552,6 +555,9 @@ final class StreamScreens {
                     if (strip.getChildCount() > 0) thl.leftMargin = px(24) - 2 * in;
                     strip.addView(th, thl);
                 }
+                View last = strip.getChildAt(strip.getChildCount() - 1); // Right at the row's end stays (it jumped up to the cards)
+                last.setId(View.generateViewId());
+                last.setNextFocusRightId(last.getId());
                 hs.addView(strip);
                 LinearLayout.LayoutParams hsl = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
                 hsl.topMargin = px(24) - in;
@@ -629,11 +635,13 @@ final class StreamScreens {
             f.setPadding(px(30) + in, in, px(30) + in, in);
             ImageView plus = new ImageView(a);
             plus.setImageDrawable(Icons.draw(Icons.I.PLUS, TEXT, px(40)));
-            plus.setScaleType(ImageView.ScaleType.CENTER);
+            plus.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            plus.setPadding(px(22), px(22), px(22), px(22)); // 40 in 84: icons have no size of their own
             plus.setBackground(Look.oval(Look.RAISED));
             f.addView(plus, new LinearLayout.LayoutParams(px(84), px(84)));
             TextView t = ui.text(c.title == null ? "Start fresh" : c.title, 28, TEXT, 700);
-            t.setPadding(0, px(26), 0, 0);
+            t.setGravity(Gravity.CENTER); // the card centres its words (the text view spans the card)
+            t.setPadding(0, px(16), 0, 0);
             f.addView(t);
             TextView b = ui.text(c.line == null ? "" : c.line, 19, MUTED, 400);
             b.setGravity(Gravity.CENTER);
@@ -650,6 +658,7 @@ final class StreamScreens {
             f.setGravity(Gravity.CENTER);
             f.setPadding(px(36) + in, in, px(30) + in, in);
             TextView t = ui.text("Load in-game save", 28, TEXT, 700);
+            t.setGravity(Gravity.CENTER);
             f.addView(t);
             TextView b = ui.text(c.line == null ? "" : c.line, 19, MUTED, 400);
             b.setGravity(Gravity.CENTER);
@@ -820,7 +829,7 @@ final class StreamScreens {
 
     /** "12 min", "1 h 12 min". */
     static String duration(long ms) {
-        long min = Math.max(0, ms / 60_000);
+        long min = Math.max(1, ms / 60_000); // a game just started reads "1 min", not "0 min"
         return min < 60 ? min + " min" : (min / 60) + " h " + (min % 60) + " min";
     }
 
