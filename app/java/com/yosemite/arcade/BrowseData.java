@@ -84,9 +84,16 @@ final class BrowseData {
         return null;
     }
 
-    /** RomM's filter values of these games (with_filter_values: genres, player_counts, ...), asked once; null on failure. */
+    /**
+     * RomM's filter values of these games (genres, player_counts, ...: plain names, no counts), asked once; null on
+     * failure. RomM 5.5 answers them at /api/roms/filter-values (same filters as /api/roms); /api/roms itself ignores
+     * with_filter_values, so the console page had no genre row and an empty Multiplayer row. The old form stays as
+     * a fallback for a RomM that only knows that.
+     */
     static JSONObject filterValues(String base, String query) {
-        JSONObject r = Library.json(base + "/api/roms?" + query + "&limit=1&with_filter_values=true");
+        JSONObject r = Library.json(base + "/api/roms/filter-values?" + query);
+        if (r != null && (r.has("genres") || r.has("player_counts"))) return r;
+        r = Library.json(base + "/api/roms?" + query + "&limit=1&with_filter_values=true");
         return r == null ? null : r.optJSONObject("filter_values");
     }
 
