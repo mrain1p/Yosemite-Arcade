@@ -1731,7 +1731,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     public boolean dispatchKeyEvent(KeyEvent e) {
         boolean fromPad = PadBridge.isFromController(e.getDevice(), e.getSource());
         if (!playing && panel == null) { // picker, loading steps or a problem: A presses, B / Back goes back
-            UiSounds.key(this, getWindow(), e);
             int k = e.getKeyCode();
             boolean up = e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled();
             if (fromPad && (k == KeyEvent.KEYCODE_BUTTON_A || k == KeyEvent.KEYCODE_BUTTON_B)) {
@@ -1742,7 +1741,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             return super.dispatchKeyEvent(e);
         }
         if (panel != null) {
-            UiSounds.key(this, getWindow(), e); // the game menu (not the game itself)
             if (fromPad) { // A presses, B closes; D-pad and sticks move focus natively
                 int k = e.getKeyCode();
                 if (k == KeyEvent.KEYCODE_BUTTON_A || k == KeyEvent.KEYCODE_BUTTON_B) {
