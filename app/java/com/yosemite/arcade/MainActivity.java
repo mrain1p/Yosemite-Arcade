@@ -918,7 +918,11 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         if (web != null) { web.clearFocus(); web.setFocusable(false); }
         if (menuHint != null) menuHint.setVisibility(View.GONE);
         pads.setSuspended(true);
-        showBadge(0);
+        // the game menu shows who plays in its own header: the badge there only for controllers (battery), never
+        // a bare "No controllers connected" over the game (not on the board)
+        boolean anyPad = false;
+        for (String n : pads.playerNames()) if (n != null) anyPad = true;
+        if (gameMenu == null || anyPad) showBadge(0);
     }
 
     /** The menu closed: the page gets focus back, a paused game runs on, and waiting rebuilds happen. */
@@ -1000,9 +1004,12 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         });
     }
 
-    /** EmulatorJS's own settings button in its menu bar (shown ones only), or null. */
+    /**
+     * EmulatorJS's own settings button in its menu bar (shown ones only), or null. By textContent: while its menu
+     * is open the button's label is hidden, so innerText is "" and Back couldn't find the button to close it.
+     */
     private static final String EMU_MENU_JS = "(function(){var l=document.querySelectorAll('.ejs_menu_bar .ejs_menu_button, .ejs_menu_bar button');"
-            + "for(var i=0;i<l.length;i++){var b=l[i];var t=(b.getAttribute('aria-label')||b.title||(b.innerText||'').trim()).toLowerCase();"
+            + "for(var i=0;i<l.length;i++){var b=l[i];var t=(b.getAttribute('aria-label')||b.title||(b.textContent||'').trim()).toLowerCase();"
             + "if(t==='settings'&&b.style.display!=='none'&&getComputedStyle(b).display!=='none')return b;}return null;})()";
     /** What the game menu can offer: tv.js's controls, plus whether EmulatorJS's own menu is there. */
     private static final String MENU_CONTROLS_JS = "(function(){var c={};try{c=JSON.parse(window.__arcadeStreamControls?__arcadeStreamControls():'{}')||{};}catch(e){}"
