@@ -144,6 +144,27 @@ final class PlayMenu extends FrameLayout {
         // and Resume fit without scrolling, as drawn
         bl.topMargin = -2 * Look.inset(a);
         side.addView(bottom, bl);
+        // more rows than fit (a party's People rows): the list scrolls, so its edge is a real cut. Then the buttons
+        // don't overlap it (a cut row showed through behind Quit without saving) and the cut fades out.
+        sv.setFadingEdgeLength(px(48));
+        // clipToPadding alone doesn't clip a view without padding, and the sidebar doesn't clip its children: rows past
+        // the list's top or bottom were drawn over the faces and the buttons. Clip above and below; the sides keep
+        // room for the lifted rows' rings.
+        sv.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override public void getOutline(View v, android.graphics.Outline o) {
+                o.setRect(-px(40), 0, v.getWidth() + px(40), v.getHeight());
+            }
+        });
+        sv.setClipToOutline(true);
+        list.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            boolean scrolls = list.getHeight() > sv.getHeight();
+            int want = scrolls ? 0 : -2 * Look.inset(a);
+            sv.setVerticalFadingEdgeEnabled(scrolls);
+            if (bl.topMargin != want) {
+                bl.topMargin = want;
+                bottom.post(() -> bottom.setLayoutParams(bl));
+            }
+        });
 
         hintsHolder = new FrameLayout(a);
         hintsHolder.setFocusable(false);
