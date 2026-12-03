@@ -15,7 +15,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Arcade TV's picture cache for RomM library images (covers, screenshots,
+ * Yosemite Arcade's picture cache for RomM library images (covers, screenshots,
  * manual thumbnails, badges) under /assets/romm/resources/.
  *
  * - Keyed by path + query, not by address, so the home and away addresses of a

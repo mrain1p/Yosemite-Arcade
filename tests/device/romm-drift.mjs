@@ -1,4 +1,4 @@
-// What changed in RomM since Arcade TV last looked? Compares RomM's API (the parts the native player and
+// What changed in RomM since Yosemite Arcade last looked? Compares RomM's API (the parts the native player and
 // screens use), the stream config's capability fields and RomM's version against a saved snapshot, and
 // lists what's new, changed or gone. Run after each RomM update.
 //
@@ -18,7 +18,7 @@ const update = args.includes('--update');
 if (!base) { console.error('usage: node tests/device/romm-drift.mjs <romm url> [--update]'); process.exit(2); }
 const snapFile = fileURLToPath(new URL('./romm-drift.json', import.meta.url));
 
-// API areas Arcade TV uses or will use (native player + native screens)
+// API areas Yosemite Arcade uses or will use (native player + native screens)
 const AREAS = /^\/api\/(streaming|roms|platforms|collections|states|saves|memory-cards|search|users\/me|auth\/device|heartbeat|recommendations|play-sessions)/;
 
 const api = await (await fetch(base + '/openapi.json')).json();

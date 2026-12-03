@@ -5,7 +5,7 @@ import android.view.KeyEvent;
 import android.view.View;
 
 /**
- * Base for Arcade TV's own screens: a controller works like the remote.
+ * Base for Yosemite Arcade's own screens: a controller works like the remote.
  * A presses the selected item, B goes back; the D-pad and sticks move focus
  * (Android does that natively).
  */
@@ -23,7 +23,7 @@ public class TvActivity extends Activity {
         IdleScreen.resume(this);
         UiSounds.warm(this);
         Auth.load(this); // this TV's own sign-in token for the active server
-        Ui.applyDisplayMode(this); // same picture mode on every Arcade TV screen: no switching between them
+        Ui.applyDisplayMode(this); // same picture mode on every Yosemite Arcade screen: no switching between them
         Toasts.reattach(this); // a toast shown just before the screen changed stays up here
         SetupTips.show(this);  // a setup tip picked when the last stream ended (2.4 GHz Wi-Fi, surround sound, game mode)
         // someone on the server opened a game to others: offered here, wherever you are in the app

@@ -51,7 +51,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 
 /**
- * Arcade TV: a TV window onto a RomM server.
+ * Yosemite Arcade: a TV window onto a RomM server.
  *
  * Everything runs inside RomM. The app adds what a TV needs:
  *  - setup and saved servers (ServersActivity); each server may have a home and
@@ -74,12 +74,12 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     private static final Pattern PLAYER_PATH = Pattern.compile("^/rom/(\\d+)/(ejs|jsdos)/?$");
     private static final Pattern GAME_STREAM_PATH = Pattern.compile("^/rom/(\\d+)/stream/?$");
     /** StreamActivity hands a game back to RomM's web player (it couldn't play it natively). */
-    /** A RomM page to open (a route such as /rom/12 or /search), asked for by Arcade TV's library. */
+    /** A RomM page to open (a route such as /rom/12 or /search), asked for by Yosemite Arcade's library. */
     static final String EXTRA_ROUTE = "route";
     private String pendingRoute;
     private String libraryPage; // the RomM page the library opened: Back there returns to the library
     /**
-     * The in-browser game Arcade TV's own screens started (its rom id, 0: none). When it ends, however RomM
+     * The in-browser game Yosemite Arcade's own screens started (its rom id, 0: none). When it ends, however RomM
      * leaves its player, the app goes back to its own game page and this web screen closes: it must never sit
      * in the back stack, where Back from the game page (or after a stream) would uncover RomM's website.
      */
@@ -178,7 +178,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         pictures = ImageCache.shared(this);
         tvJsTemplate = readAsset("tv.js");
         ((InputManager) getSystemService(Context.INPUT_SERVICE)).registerInputDeviceListener(deviceListener, main);
-        if (store.active() == null) { goHome(); finish(); return; } // setup lives on the Arcade TV home screen
+        if (store.active() == null) { goHome(); finish(); return; } // setup lives on the Yosemite Arcade home screen
         pendingRoute = getIntent().getStringExtra(EXTRA_ROUTE);
         if (pendingRoute != null) libraryPage = pendingRoute.replaceAll("\\?.*$", "").replaceAll("/(ejs|stream)/?$", "").replaceAll("/+$", "");
         libraryGame = ejsRom(pendingRoute);
@@ -273,18 +273,18 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         if (hasFocus) hideSystemUi();
     }
 
-    /** Settings live on the Arcade TV home screen. */
+    /** Settings live on the Yosemite Arcade home screen. */
     private void openSettings() {
         goHome();
     }
 
-    /** Back to the Arcade TV home screen; RomM stays alive here so coming back is instant. */
-    /** Arcade TV's library (its home). */
+    /** Back to the Yosemite Arcade home screen; RomM stays alive here so coming back is instant. */
+    /** Yosemite Arcade's library (its home). */
     private void goHome() {
         startActivity(new Intent(this, LibraryActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
     }
 
-    /** Arcade TV's settings home screen. */
+    /** Yosemite Arcade's settings home screen. */
     private void goSettings() {
         startActivity(new Intent(this, SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
     }
@@ -435,7 +435,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         s.setUseWideViewPort(true);
         s.setSupportZoom(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
-        s.setUserAgentString(s.getUserAgentString() + " ArcadeTV/" + BuildInfo.VERSION);
+        s.setUserAgentString(s.getUserAgentString() + " YosemiteArcade/" + BuildInfo.VERSION);
 
         CookieManager cookies = CookieManager.getInstance();
         cookies.setAcceptCookie(true);
@@ -482,7 +482,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
                         "The server answered with an error (" + res.getStatusCode() + "). RomM may be restarting.");
             }
 
-            /** RomM library pictures come from Arcade TV's picture cache (shared by home and away). */
+            /** RomM library pictures come from Yosemite Arcade's picture cache (shared by home and away). */
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
                 Uri u = req.getUrl();
@@ -501,7 +501,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
                 // a link out of RomM (IGDB, a game's website...): on a TV there's no way back from a
                 // random site, and it's not the app's business to browse there
                 DebugLog.add(MainActivity.this, DebugLog.EVENT, "Blocked a link out of RomM: " + u.getHost());
-                Overlays.notice(MainActivity.this, root, "Arcade TV only opens your RomM server (" + u.getHost() + " is elsewhere).");
+                Overlays.notice(MainActivity.this, root, "Yosemite Arcade only opens your RomM server (" + u.getHost() + " is elsewhere).");
                 return true;
             }
 
@@ -548,7 +548,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
                 leaveFullscreen();
             }
 
-            /** Page errors (and, in debug mode, Arcade TV's own event lines) go to the on-TV log. */
+            /** Page errors (and, in debug mode, Yosemite Arcade's own event lines) go to the on-TV log. */
             @Override
             public boolean onConsoleMessage(android.webkit.ConsoleMessage m) {
                 String msg = m.message();
@@ -601,7 +601,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
                     public void onPostMessage(WebView view, WebMessageCompat message, Uri sourceOrigin,
                                               boolean isMainFrame, JavaScriptReplyProxy reply) {
                         if (message.getType() == WebMessageCompat.TYPE_ARRAY_BUFFER) {
-                            // an in-browser game's sound, for Arcade TV's own output (see PageAudio)
+                            // an in-browser game's sound, for Yosemite Arcade's own output (see PageAudio)
                             if (isMainFrame && !pageAudio.write(message.getArrayBuffer()) && web != null) {
                                 web.evaluateJavascript("window.__arcadeNativeAudio&&__arcadeNativeAudio(false)", null);
                             }
@@ -744,7 +744,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
             card.addView(Ui.button(this, label + "  (" + Romm.shortForm(other) + ")", v -> connect(other)));
         }
         card.addView(Ui.button(this, "Servers", v -> startActivity(new Intent(this, ServersActivity.class))));
-        card.addView(Ui.button(this, "Arcade TV home", v -> goHome()));
+        card.addView(Ui.button(this, "Yosemite Arcade home", v -> goHome()));
         banner = card;
         root.addView(card, new FrameLayout.LayoutParams(Ui.dp(this, 560), ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.CENTER));
@@ -857,7 +857,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
             return true;
         }
         boolean fromPad = PadBridge.isFromController(e.getDevice(), e.getSource());
-        if (menuOpen()) UiSounds.key(this, getWindow(), e); // Arcade TV's menus over the website / an in-browser game
+        if (menuOpen()) UiSounds.key(this, getWindow(), e); // Yosemite Arcade's menus over the website / an in-browser game
         if (fromPad && pageEditing && e.getKeyCode() == KeyEvent.KEYCODE_BUTTON_A && !menuOpen() && banner == null
                 && web != null && customView == null) {
             // A on a text field in RomM (sign-in...): press it like the remote's OK, which
@@ -965,15 +965,15 @@ public class MainActivity extends Activity implements PadBridge.Listener {
      */
     private void openQuickMenu() {
         if (web == null) return;
-        Overlays.Panel p = newPanel("Arcade TV", "B or Back closes", Gravity.START);
-        p.button("⌂  Arcade TV library", () -> { closePanel(); goHome(); });
-        p.button("Arcade TV settings", () -> { closePanel(); goSettings(); });
+        Overlays.Panel p = newPanel("Yosemite Arcade", "B or Back closes", Gravity.START);
+        p.button("⌂  Yosemite Arcade library", () -> { closePanel(); goHome(); });
+        p.button("Yosemite Arcade settings", () -> { closePanel(); goSettings(); });
         p.button("Quick settings  ›", this::openQuickSettings);
         p.button("Players", () -> { closePanel(); startActivity(new Intent(this, PlayersActivity.class)); });
         p.show();
     }
 
-    /** R3: the few settings you change while browsing. Everything else is on the Arcade TV home screen. */
+    /** R3: the few settings you change while browsing. Everything else is on the Yosemite Arcade home screen. */
     private void openQuickSettings() {
         Overlays.Panel p = newPanel("Quick settings", "B or Back closes", Gravity.END);
         p.choice("Layout", Store.LAYOUT_NAMES, Store.indexOf(Store.LAYOUTS, store.layoutWidth(), 2), i -> {
@@ -1195,7 +1195,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
                 if (st[0].sw != null) st[0].sw.show(store.stats(), true);
             });
             p.row(Icons.I.SLIDERS, "Stream player settings", "Gaming Mode, reload, invites", true, LibraryUi.ROW_PLAIN, this::openStreamSettings);
-            p.note("Arcade TV's own stream player has more: Settings > Streaming.");
+            p.note("Yosemite Arcade's own stream player has more: Settings > Streaming.");
         }
         m.push(p);
     }
@@ -1478,7 +1478,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
                             + "web view doesn't offer it. " + (DeviceCheckActivity.isFireTv(this)
                             ? "On Fire TV it updates with the system: Settings › My Fire TV › About › Check for updates. "
                             : "Updating \"Android System WebView\" in the Play Store can fix it. ")
-                            + "Streaming isn't affected. Arcade TV home › Updates › This TV shows more.")
+                            + "Streaming isn't affected. Yosemite Arcade home › Updates › This TV shows more.")
                     .setPositiveButton("OK", null).show();
         });
     }
@@ -1491,19 +1491,19 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         return k;
     }
 
-    /** Top-right reminder of how to reach the Arcade TV menu: when RomM opens and when you come back. */
+    /** Top-right reminder of how to reach the Yosemite Arcade menu: when RomM opens and when you come back. */
     private void showMenuHint() {
         hintDue = false;
         if (isGameUrl(currentUrl) || menuOpen() || banner != null) return;
         if (menuHint != null) root.removeView(menuHint); // rebuilt: the controller part comes and goes
-        // [Hold Back] Arcade TV menu · [Hold Select] on a controller, with a bar that runs out with the 7 s
+        // [Hold Back] Yosemite Arcade menu · [Hold Select] on a controller, with a bar that runs out with the 7 s
         LibraryUi ui = new LibraryUi(this);
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(Look.px(this, 10), 0, Look.px(this, 20), 0);
         // (the board: keys 38 high with 10 after them, 4 between all the parts, 19 px text)
         row.addView(hintKey(ui, DeviceCheckActivity.isFireTv(this) ? "Menu ☰ / Hold Back" : "Hold Back"));
-        row.addView(ui.text("Arcade TV menu", 19, Look.TEXT, 400));
+        row.addView(ui.text("Yosemite Arcade menu", 19, Look.TEXT, 400));
         if (hasController()) {
             TextView dot = ui.text("·", 19, Look.FAINT, 400);
             dot.setPadding(Look.px(this, 12 + 4), 0, Look.px(this, 12 + 4), 0);
@@ -1679,7 +1679,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
 
     /**
      * Remote: Menu, or holding Back (Google TV remotes have no Menu button),
-     * opens the in-game menu during a game and the Arcade TV menu elsewhere.
+     * opens the in-game menu during a game and the Yosemite Arcade menu elsewhere.
      */
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent e) {
@@ -1753,7 +1753,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     /**
      * 2. Step back through RomM's pages, but never into a sign-in page (going
      *    back there looked like being signed out). 3. At RomM's home, offer to
-     *    go to the Arcade TV home screen.
+     *    go to the Yosemite Arcade home screen.
      */
     private void stepBack() {
         if (web == null) return;
@@ -1815,7 +1815,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     }
 
     /**
-     * A stream in Arcade TV's own player. RomM's stream page hasn't claimed anything yet (it waits
+     * A stream in Yosemite Arcade's own player. RomM's stream page hasn't claimed anything yet (it waits
      * for its "Stream on ..." button), so the page goes back to the game and StreamActivity runs the
      * session through RomM's API. At home the player reaches the https name straight on the NAS.
      */
@@ -1832,7 +1832,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
                 + ".config.globalProperties.$router;r.replace('/rom/" + rom + "');})()", null);
         if (again) return;
         Intent stream = Library.streamIntent(this, server, rom, Romm.origin(currentUrl));
-        DebugLog.add(this, DebugLog.EVENT, "Stream in Arcade TV's player: game " + rom
+        DebugLog.add(this, DebugLog.EVENT, "Stream in Yosemite Arcade's player: game " + rom
                 + (stream.getStringExtra(StreamActivity.EXTRA_DIRECT) != null ? " (home route)" : ""));
         startActivity(stream);
         main.removeCallbacks(parkPage);
@@ -1919,7 +1919,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
             Overlays.notice(this, root, "Games that run on this TV use RomM's website: sign in to it once");
         }
         if (isPlayerUrl(previous) && !inGame && !toSignIn && libraryGame > 0) {
-            // The game Arcade TV started ended (wherever RomM went next): Arcade TV's own game page again, and
+            // The game Yosemite Arcade started ended (wherever RomM went next): Yosemite Arcade's own game page again, and
             // this web screen leaves the back stack a few seconds later (RomM first sends its play time).
             int rom = libraryGame;
             libraryGame = 0;

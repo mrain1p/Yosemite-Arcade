@@ -5,7 +5,7 @@ import android.content.Intent;
 import android.os.Bundle;
 
 /**
- * Starts Arcade TV again from scratch (after switching profiles): runs in a process of its own, ends the app's
+ * Starts Yosemite Arcade again from scratch (after switching profiles): runs in a process of its own, ends the app's
  * main process, opens the library in a new one and ends itself. Nothing of the last person stays in memory.
  */
 public class RestartActivity extends Activity {

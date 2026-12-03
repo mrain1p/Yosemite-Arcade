@@ -22,7 +22,7 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Settings > Home & library > Idle screen: after 5 or 15 minutes without a press on one of Arcade TV's own
+ * Settings > Home & library > Idle screen: after 5 or 15 minutes without a press on one of Yosemite Arcade's own
  * screens, the library's art fades in and slowly changes (a game every 10 s, the picture drifting), with the
  * clock. Any press only takes it away. Off by default. Not over games (streams and in-browser games are not
  * TvActivity screens), not while a dialog has the window.
@@ -136,7 +136,7 @@ final class IdleScreen {
         cl.rightMargin = px(a, 96);
         f.addView(clock, cl);
 
-        TextView hint = text(a, "Arcade TV  ·  press any button", 20, Look.DIM, 500);
+        TextView hint = text(a, "Yosemite Arcade  ·  press any button", 20, Look.DIM, 500);
         FrameLayout.LayoutParams hl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
         hl.bottomMargin = px(a, 64);
         hl.rightMargin = px(a, 96);

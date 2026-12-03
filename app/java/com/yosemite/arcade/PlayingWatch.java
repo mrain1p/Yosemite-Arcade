@@ -18,13 +18,13 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * What the other people on this server are doing, while any of Arcade TV's own screens is in front: who started
+ * What the other people on this server are doing, while any of Yosemite Arcade's own screens is in front: who started
  * playing, whose game can be joined, invites and messages. RomM is asked every 40 seconds (and at once when its live
  * feed says something changed). News shows as a card in the bottom right corner, the way game consoles do it: it
  * doesn't take the remote away, and goes by itself. Holding OK (Select on a controller) while the card is up takes
  * its offer: join the game, or open the game's page. The library's Home row and the Play together screen list the
  * same people the whole time.
- * Nothing is asked while a game is on screen, and nothing can reach a TV that isn't showing Arcade TV.
+ * Nothing is asked while a game is on screen, and nothing can reach a TV that isn't showing Yosemite Arcade.
  */
 final class PlayingWatch {
 
@@ -68,14 +68,14 @@ final class PlayingWatch {
         String base = s == null ? null : Library.known(s);
         // (and once more a few seconds later: RomM says "started playing" just before the game can be joined)
         if (base != null) Presence.listen(base, () -> { askedAt = 0; ask(); MAIN.removeCallbacks(again); MAIN.postDelayed(again, 7000); });
-        // the hangout: messages, invites and parties from the other Arcade TVs on this server
+        // the hangout: messages, invites and parties from the other Yosemite Arcade devices on this server
         Hangout.listen(HANG);
         Party.hook(a); // (also when not in a party: a party that still lists this TV hears that it isn't in it)
         Hangout.hold(a, PlayingWatch.class, base);
         PartyCall.attach(a); // in a party: its voices and camera tiles follow you to this screen
         MAIN.removeCallbacks(drain);
         MAIN.postDelayed(drain, 1500);
-        // the party's game started while Arcade TV was in the background: offer it (the party screen has its own button)
+        // the party's game started while Yosemite Arcade was in the background: offer it (the party screen has its own button)
         if (Party.missedGame && !(a instanceof PartyActivity)) MAIN.postDelayed(() -> {
             org.json.JSONObject g = Party.game;
             if (front != a || !Party.missedGame || Party.inGame || g == null) return;
@@ -95,7 +95,7 @@ final class PlayingWatch {
 
     private static final Hangout.Listener HANG = PlayingWatch::hangout;
 
-    /** Messages from other Arcade TVs (the hangout), shown as the corner card on our screens. */
+    /** Messages from other Yosemite Arcade devices (the hangout), shown as the corner card on our screens. */
     private static boolean hangout(String type, final String from, org.json.JSONObject m) {
         final Activity a = front;
         if (a == null || a.isFinishing()) return false; // waits for the next of our screens
@@ -195,7 +195,7 @@ final class PlayingWatch {
         return w != null && System.currentTimeMillis() - w[1] < 10 * 60_000L;
     }
 
-    /** Can we ask this person to let us into their game? (a streamed game, and their Arcade TV is in the hangout) */
+    /** Can we ask this person to let us into their game? (a streamed game, and their Yosemite Arcade is in the hangout) */
     static boolean canAsk(LibraryActivity.Playing p) {
         return p != null && !p.joinable && p.streamed && Hangout.online(p.host);
     }
@@ -207,7 +207,7 @@ final class PlayingWatch {
             if (sent) asked.put(p.host.toLowerCase(java.util.Locale.ROOT), new long[]{p.romId, System.currentTimeMillis()});
             Toasts.show(a, sent
                     ? "Asked " + p.host + ". You join by yourself as soon as they say yes."
-                    : "Couldn't ask: " + p.host + "'s Arcade TV isn't reachable right now.", sent ? Toasts.INFO : Toasts.WARN, 3500);
+                    : "Couldn't ask: " + p.host + "'s Yosemite Arcade isn't reachable right now.", sent ? Toasts.INFO : Toasts.WARN, 3500);
             DebugLog.add(a, DebugLog.EVENT, "Asked " + p.host + " to join " + p.romId + (sent ? "" : " (not sent)"));
         } catch (Exception ignored) { }
     }

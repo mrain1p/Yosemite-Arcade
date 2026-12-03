@@ -136,7 +136,7 @@ final class SelkiesSocket {
                 .append("Upgrade: websocket\r\nConnection: Upgrade\r\n")
                 .append("Sec-WebSocket-Key: ").append(key).append("\r\n")
                 .append("Sec-WebSocket-Version: 13\r\n")
-                .append("User-Agent: ArcadeTV/").append(BuildInfo.VERSION).append("\r\n");
+                .append("User-Agent: YosemiteArcade/").append(BuildInfo.VERSION).append("\r\n");
         if (origin != null) req.append("Origin: ").append(origin).append("\r\n");
         String more = extraHeaders;
         if (more != null && !more.isEmpty()) req.append(more);

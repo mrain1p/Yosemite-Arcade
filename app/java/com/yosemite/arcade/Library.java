@@ -310,7 +310,7 @@ final class Library {
         return out;
     }
 
-    /** Arcade TV's own game page. */
+    /** Yosemite Arcade's own game page. */
     static void openPage(Activity a, int romId) {
         a.startActivity(new Intent(a, GameActivity.class).putExtra(GameActivity.EXTRA_ROM, romId));
     }
@@ -322,7 +322,7 @@ final class Library {
     }
 
     /**
-     * Play: a streamed console starts Arcade TV's own stream player straight away (its resume picker
+     * Play: a streamed console starts Yosemite Arcade's own stream player straight away (its resume picker
      * asks where to start); others open RomM's in-browser player.
      */
     static void play(Activity a, Store store, Game g) {
@@ -331,7 +331,7 @@ final class Library {
         else openPage(a, g.id);
     }
 
-    /** Arcade TV's own stream player (its resume picker asks where to start, unless stateId is given). */
+    /** Yosemite Arcade's own stream player (its resume picker asks where to start, unless stateId is given). */
     static void playStream(Activity a, Store store, int romId, int stateId) {
         Store.Server s = store.active();
         String b;

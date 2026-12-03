@@ -1,4 +1,4 @@
-// Run JavaScript inside Arcade TV's WebView on a device/emulator, over the DevTools protocol.
+// Run JavaScript inside Yosemite Arcade's WebView on a device/emulator, over the DevTools protocol.
 // Needs: debug mode on in the app, and the WebView's DevTools socket forwarded to 9222
 // (.\tests\device\loop.ps1 connect does that).
 // From PowerShell 5.1, pass scripts containing double quotes with --file: it strips them from arguments.

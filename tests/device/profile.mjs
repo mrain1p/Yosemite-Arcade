@@ -1,4 +1,4 @@
-// Profile the page in Arcade TV's WebView for N seconds: where JavaScript time goes (by script),
+// Profile the page in Yosemite Arcade's WebView for N seconds: where JavaScript time goes (by script),
 // plus the browser's own task/layout/style/paint totals. Drive the TV (adb keys) while it runs.
 //   node tests/device/profile.mjs 15
 const secs = Number(process.argv[2] || 15);

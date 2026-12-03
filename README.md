@@ -1,11 +1,11 @@
-# Arcade TV
+# Yosemite Arcade
 
 [![Buy me a coffee on Ko-fi](https://img.shields.io/badge/Ko--fi-Buy%20me%20a%20coffee-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/mrain1p)
 
 An unofficial community TV player for [RomM](https://github.com/rommapp/romm), the self-hosted
 game library. For Android TV and Google TV (Fire TV later). Not affiliated with the RomM project.
 
-Arcade TV puts your own RomM server on the big screen, made for a remote or a game controller.
+Yosemite Arcade puts your own RomM server on the big screen, made for a remote or a game controller.
 Nothing is downloaded to the TV: you browse RomM and play through RomM's own stream player or its
 in-browser emulator. It ships with no server, no games and no catalogue.
 
@@ -28,10 +28,10 @@ in-browser emulator. It ships with no server, no games and no catalogue.
 
 ## Install
 
-1. Download `ArcadeTV.apk` from [Releases](../../releases/latest).
+1. Download `YosemiteArcade.apk` from [Releases](../../releases/latest).
 2. Install it on the TV: with the **Downloader** app (enter the release link), or from a computer
-   with `adb install ArcadeTV.apk`.
-3. Open Arcade TV, find your RomM server on the network or enter its address, and sign in.
+   with `adb install YosemiteArcade.apk`.
+3. Open Yosemite Arcade, find your RomM server on the network or enter its address, and sign in.
 
 Later versions install from inside the app: **Updates & about › Check for updates**.
 
@@ -41,14 +41,14 @@ Later versions install from inside the app: **Updates & about › Check for upda
   in). Links that lead elsewhere are blocked rather than leaving you stranded on a website.
 - Web pages get no access to the TV's files or to other apps' data.
 - No backups of app data leave the TV (`allowBackup` is off).
-- An update is installed only if the download is Arcade TV, newer than the installed version,
+- An update is installed only if the download is Yosemite Arcade, newer than the installed version,
   **signed with the same key** as the installed app, and matches the SHA-256 checksum published
   with the release. Android's own installer then checks the signature again and asks you to
   confirm.
 
 ## Privacy
 
-Arcade TV collects nothing and sends nothing to its developer. See [PRIVACY.md](PRIVACY.md).
+Yosemite Arcade collects nothing and sends nothing to its developer. See [PRIVACY.md](PRIVACY.md).
 
 ## Build
 
@@ -66,14 +66,14 @@ downloads its few libraries (androidx webkit/core, zxing) from Google's and Mave
 repositories into `libs/`. Signing uses a keystore you provide (`arcadetv-test.keystore` +
 `.keystore-pass`, both git-ignored).
 
-Releasing: `.\release.ps1` builds, writes `ArcadeTV.apk.sha256`, and publishes a GitHub release
+Releasing: `.\release.ps1` builds, writes `YosemiteArcade.apk.sha256`, and publishes a GitHub release
 for the version in `app/AndroidManifest.xml` (needs the GitHub CLI, `gh`).
 
 ## License
 
-MIT. See [LICENSE](LICENSE). RomM is a separate project with its own license; Arcade TV contains none of its code.
+MIT. See [LICENSE](LICENSE). RomM is a separate project with its own license; Yosemite Arcade contains none of its code.
 
 ## Support
 
-Arcade TV is free. If it's useful to you, you can
+Yosemite Arcade is free. If it's useful to you, you can
 [buy me a coffee on Ko-fi](https://ko-fi.com/mrain1p) ☕

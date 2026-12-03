@@ -1,4 +1,4 @@
-/* Arcade TV — RomM page layer (RomM's main frame only).
+/* Yosemite Arcade — RomM page layer (RomM's main frame only).
  *
  * Loaded at document start, before RomM draws. The shell prepends
  * window.__arcadeCfg = { width: <css px or 0>, perf: <bool> }.
@@ -57,10 +57,10 @@
     WebSocket.prototype.__arcadeQuiet = true;
   }
 
-  /* ---- 0. in-browser games: sound through Arcade TV's own output ----------------------
+  /* ---- 0. in-browser games: sound through Yosemite Arcade's own output ----------------------
    * A TV's web view plays sound late and unevenly (0.7 s behind on the Google TV Streamer). The
    * emulator (RetroArch's rwebaudio) queues its sound as 10 ms AudioBuffers: each one is copied to
-   * Arcade TV as it's queued (PageAudio plays it through the low-delay output), and the page itself
+   * Yosemite Arcade as it's queued (PageAudio plays it through the low-delay output), and the page itself
    * is silenced. Only on the player page (/rom/ID/ejs); the page's own timing isn't touched. */
   (function () {
     var Base = window.BaseAudioContext || window.AudioContext;
@@ -89,7 +89,7 @@
     // The emulator keeps its sound queue by the audio clock (which chunks have finished playing). On a TV
     // that clock moves in big steps (171 ms on the Google TV Streamer: the output's block size), so the
     // emulator's bookkeeping can end up that far off and it stalls its own sound in bursts. The page is
-    // silent and Arcade TV plays the chunks, so the tapped page gets a smooth clock instead.
+    // silent and Yosemite Arcade plays the chunks, so the tapped page gets a smooth clock instead.
     var clock = Object.getOwnPropertyDescriptor(Base.prototype, 'currentTime');
     if (clock && clock.get) Object.defineProperty(Base.prototype, 'currentTime', {
       configurable: true, enumerable: true,
@@ -139,7 +139,7 @@
       } catch (e) { }
       return start.apply(this, arguments);
     };
-    // Arcade TV couldn't open its output on this TV: the page plays its own sound again.
+    // Yosemite Arcade couldn't open its output on this TV: the page plays its own sound again.
     window.__arcadeNativeAudio = function (want) {
       on = !!want;
       for (var i = 0; i < taps.length; i++) try { taps[i].gain.value = on ? 0 : 1; } catch (e) { }
@@ -586,7 +586,7 @@
     e.stopImmediatePropagation();
   }, true);
 
-  /* ---- 6c. Arcade TV's game page starts the game itself ----------------------------
+  /* ---- 6c. Yosemite Arcade's game page starts the game itself ----------------------------
      Library.playOnTv opens /rom/ID/ejs?arcadeplay=1: RomM's launch screen (states, Play) is skipped by pressing
      its Play as soon as it shows (newest state, as RomM picks). The marker is removed at once, so RomM's own
      Quit reload doesn't start the game again. On the launch screen a controller's Start also means Play. */

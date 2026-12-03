@@ -7,7 +7,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 /**
- * Checks GitHub releases for a newer Arcade TV. Sideloaded TVs have no store
+ * Checks GitHub releases for a newer Yosemite Arcade. Sideloaded TVs have no store
  * to update them, so the app tells the user and shows where to get it.
  * Blocking: run off the main thread.
  */
@@ -16,7 +16,7 @@ final class Updates {
     private static final long CHECK_EVERY_MS = 24L * 60 * 60 * 1000;
 
     /**
-     * Once a day, from whichever screen the app starts on: says when a newer Arcade TV is out.
+     * Once a day, from whichever screen the app starts on: says when a newer Yosemite Arcade is out.
      * (It used to run only from the RomM web view, which library-only users never open.)
      */
     static void autoCheck(final android.app.Activity a) { autoCheck(a, null); }
@@ -45,14 +45,14 @@ final class Updates {
         }, "arcade-updates").start();
     }
 
-    static final String REPO = "mrain1p/arcade-tv";
+    static final String REPO = "mrain1p/yosemite-arcade";
 
     static final class Result {
         boolean newer;
         String latest;      // e.g. "0.5.0"
         String pageUrl;     // release page
         String apkUrl;      // direct APK download, if attached
-        String sumUrl;      // its SHA-256 file (ArcadeTV.apk.sha256), if attached
+        String sumUrl;      // its SHA-256 file (YosemiteArcade.apk.sha256), if attached
         String notes;       // what's new since the installed version, plain text ("" when the releases say nothing)
         String error;       // plain words, when the check couldn't complete
     }
@@ -156,8 +156,8 @@ final class Updates {
         try {
             downloading = true;
             dir.mkdirs();
-            java.io.File out = new java.io.File(dir, "ArcadeTV-update.apk");
-            java.io.File part = new java.io.File(dir, "ArcadeTV-update.apk.part");
+            java.io.File out = new java.io.File(dir, "YosemiteArcade-update.apk");
+            java.io.File part = new java.io.File(dir, "YosemiteArcade-update.apk.part");
             URL u = new URL(url);
             for (int hop = 0; hop < 5; hop++) { // GitHub redirects to its file host
                 c = (HttpURLConnection) u.openConnection();
@@ -193,7 +193,7 @@ final class Updates {
     }
 
     /**
-     * Safety check before anything reaches Android's installer. The download must be Arcade TV
+     * Safety check before anything reaches Android's installer. The download must be Yosemite Arcade
      * (same package), newer than what's installed, signed with the same key as the installed app
      * (so only builds from the same signer can ever update it), and match the release's published
      * SHA-256 checksum when one is attached. Returns null when it's fine, else plain words.
@@ -206,7 +206,7 @@ final class Updates {
                     : android.content.pm.PackageManager.GET_SIGNATURES;
             android.content.pm.PackageInfo got = pm.getPackageArchiveInfo(apk.getPath(), flags);
             if (got == null) return "The download isn't a valid app.";
-            if (!c.getPackageName().equals(got.packageName)) return "The download isn't Arcade TV.";
+            if (!c.getPackageName().equals(got.packageName)) return "The download isn't Yosemite Arcade.";
             android.content.pm.PackageInfo mine = pm.getPackageInfo(c.getPackageName(), flags);
             if (androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(got)
                     <= androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(mine)) {

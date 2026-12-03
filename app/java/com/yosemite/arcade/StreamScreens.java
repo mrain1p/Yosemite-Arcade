@@ -23,7 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The native player's screens around the picture (canvas "Arcade TV redesign review"): Launch (board Loading:
+ * The native player's screens around the picture (canvas "Yosemite Arcade redesign review"): Launch (board Loading:
  * the steps while the server starts the game; board Problem: what went wrong, with buttons), ResumePicker
  * (board Picker: where to start, only when there is a real choice) and StatsOverlay (board Playing).
  * Sizes are the boards' 1920 x 1080 design pixels, scaled to the screen. The game menu is PlayMenu.

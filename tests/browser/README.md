@@ -7,7 +7,7 @@ JSON results to compare by eye.
     pip install playwright
     python tvtest.py        # TV layout width, performance mode, card actions (X/Y/long-press)
     python shim2.py         # rumble, stream stats, in-game controls on a mock stream toolbar
-    python pilltest.py      # the ⌂ Arcade TV button (visible, focusable, hidden on stream pages)
+    python pilltest.py      # the ⌂ Yosemite Arcade button (visible, focusable, hidden on stream pages)
     python dbgtest.py       # debug-mode event logging
     python remotetest.py    # first-arrow focus, Back on sign-in, wrong-password sign-in (one failed login on the server)
     python routertest.py    # Quick Menu jumps through RomM's router

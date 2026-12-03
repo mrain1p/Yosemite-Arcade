@@ -72,7 +72,7 @@ public class PartyActivity extends TvActivity {
         super.onCreate(b);
         if (!Party.in()) {
             if (!Hangout.on()) { // nobody to have a party with until this TV is in the hangout
-                Toasts.show(this, "Still connecting to the other Arcade TVs on your server. Try again in a moment.", Toasts.WARN, 3500);
+                Toasts.show(this, "Still connecting to the other Yosemite Arcade devices on your server. Try again in a moment.", Toasts.WARN, 3500);
                 finish();
                 return;
             }
@@ -187,7 +187,7 @@ public class PartyActivity extends TvActivity {
         // who may do what: the host picks the game, starts it for everyone and can end the party; everyone suggests
         String roles = Party.hosting ? "You’re the host: you pick the game and start it for everyone. Anyone can suggest one."
                 : Party.host + " is the host: picks the game and starts it for everyone. You can suggest one.";
-        TextView sub = ui.text(on ? roles : "Reconnecting to the other Arcade TVs…", 21, on ? Look.MUTED : Look.AMBER, 400);
+        TextView sub = ui.text(on ? roles : "Reconnecting to the other Yosemite Arcade devices…", 21, on ? Look.MUTED : Look.AMBER, 400);
         TogetherUi.put(ui, page, sub, LEFT_X, 150, 1100, 0, false);
 
         LinearLayout btns = new LinearLayout(this);
@@ -467,7 +467,7 @@ public class PartyActivity extends TvActivity {
         LinearLayout.LayoutParams tl = LibraryUi.wrap();
         tl.topMargin = ui.px(12);
         col.addView(t, tl);
-        TextView s = ui.text("Invite someone who has Arcade TV open", 16, Look.MUTED, 400);
+        TextView s = ui.text("Invite someone who has Yosemite Arcade open", 16, Look.MUTED, 400);
         s.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams sl = LibraryUi.wrap();
         sl.topMargin = ui.px(6);
@@ -1021,7 +1021,7 @@ public class PartyActivity extends TvActivity {
         else Toasts.show(this, "Without that, the party can't " + (code == 42 ? "see" : "hear") + " you", Toasts.WARN, 3500);
     }
 
-    /** Anyone with Arcade TV open on the server, not in the party yet (also from the game menu). */
+    /** Anyone with Yosemite Arcade open on the server, not in the party yet (also from the game menu). */
     static void pickInvite(final android.app.Activity a) {
         final List<String> can = new ArrayList<>();
         for (String n : Hangout.names()) {
@@ -1030,7 +1030,7 @@ public class PartyActivity extends TvActivity {
             if (!in) can.add(n);
         }
         if (can.isEmpty()) {
-            Toasts.show(a, "Nobody else has Arcade TV open on your server right now.", Toasts.INFO, 3500);
+            Toasts.show(a, "Nobody else has Yosemite Arcade open on your server right now.", Toasts.INFO, 3500);
             return;
         }
         final String[] names = can.toArray(new String[0]);

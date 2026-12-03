@@ -4,7 +4,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
 /**
- * Sound of in-browser games (EmulatorJS), played by Arcade TV instead of the web view.
+ * Sound of in-browser games (EmulatorJS), played by Yosemite Arcade instead of the web view.
  *
  * A TV's web view plays sound through Android's slow "deep buffer" output: on the Google TV Streamer the
  * page reported its sound 0.74 s behind the picture, with chunks arriving late (crackle). The emulator

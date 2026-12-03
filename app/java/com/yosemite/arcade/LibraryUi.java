@@ -26,7 +26,7 @@ import android.widget.TextClock;
 import android.widget.TextView;
 
 /**
- * Building blocks of the native screens (design canvas "Arcade TV redesign review"): cover cards, console and
+ * Building blocks of the native screens (design canvas "Yosemite Arcade redesign review"): cover cards, console and
  * collection tiles, View all tiles, titled rows, the top bar, and the shared controls (buttons, chips, switches,
  * segmented controls, rows, avatars, seats, key glyphs, the hints bar). Sizes are the boards' 1920x1080 design
  * pixels scaled to the screen. Focusable controls are laid out 7 px larger on each side than they look: the focus

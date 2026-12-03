@@ -51,7 +51,7 @@ public class ProfilesActivity extends TvActivity {
         col.setClipChildren(false);
         col.setClipToPadding(false);
 
-        TextView eyebrow = ui.eyebrow((s == null ? "RomM" : s.displayName()) + " · Arcade TV");
+        TextView eyebrow = ui.eyebrow((s == null ? "RomM" : s.displayName()) + " · Yosemite Arcade");
         eyebrow.setGravity(Gravity.CENTER);
         col.addView(eyebrow, LibraryUi.wrap());
         TextView h = ui.line("Who's playing?", 64, LibraryUi.TEXT, true);

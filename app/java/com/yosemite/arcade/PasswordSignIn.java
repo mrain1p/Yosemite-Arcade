@@ -32,7 +32,7 @@ final class PasswordSignIn {
         JSONObject o = new JSONObject();
         String id = Settings.Secure.getString(c.getContentResolver(), Settings.Secure.ANDROID_ID);
         o.put("client_device_identifier", "arcade-tv-" + (id == null ? "tv" : id));
-        o.put("name", "Arcade TV (" + Build.MODEL + ")");
+        o.put("name", "Yosemite Arcade (" + Build.MODEL + ")");
         o.put("client", "arcade-tv");
         o.put("platform", "android-tv");
         o.put("client_version", BuildInfo.VERSION);

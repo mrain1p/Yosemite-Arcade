@@ -261,7 +261,7 @@ final class PartyCall {
         });
         w.setWebChromeClient(new WebChromeClient() {
             @Override public void onPermissionRequest(PermissionRequest r) {
-                // only our own page, and only what Android already lets Arcade TV use
+                // only our own page, and only what Android already lets Yosemite Arcade use
                 if (!r.getOrigin().toString().startsWith("https://appassets.androidplatform.net")) { r.deny(); return; }
                 java.util.List<String> ok = new java.util.ArrayList<>();
                 for (String res : r.getResources()) {

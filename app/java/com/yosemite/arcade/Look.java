@@ -24,7 +24,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 /**
- * The redesign's shared look (canvas "Arcade TV redesign review"): colours, type, motion and the focus ring.
+ * The redesign's shared look (canvas "Yosemite Arcade redesign review"): colours, type, motion and the focus ring.
  * Static and Context-based, so the dp screens (Ui), the overlays and the stream screens use it without a LibraryUi.
  * Sizes are design px at 1920 wide: px(v) = round(v * widthPixels / 1920).
  */

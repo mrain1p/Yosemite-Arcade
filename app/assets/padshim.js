@@ -1,4 +1,4 @@
-/* Arcade TV — controller shim (+ rumble, + stream stats).
+/* Yosemite Arcade — controller shim (+ rumble, + stream stats).
  *
  * Injected by the Android shell at document start into EVERY frame: RomM's
  * own page and the cross-origin stream player RomM embeds in an iframe.
