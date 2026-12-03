@@ -38,8 +38,10 @@ final class Look {
             FAINT = 0xFF5C536B, RADIO_RING = 0xFF6A5A88, WHITE = 0xFFFFFFFF;
 
     // ---- accents
-    static final int ACCENT = 0xFF9205F2, LAVENDER = 0xFFC08CFF, PRIMARY_A = 0xFFB13BFF, PRIMARY_B = 0xFF9205F2,
-            PRIMARY_C = 0xFF7A03CF, PRIMARY_GLOW = 0x739205F2, PRIMARY_HILITE = 0x38FFFFFF, GREEN = 0xFF3DDC97,
+    // the accent family follows Settings > Home & library > Accent colour (applyAccent): not final on purpose
+    static int ACCENT = 0xFF9205F2, LAVENDER = 0xFFC08CFF, PRIMARY_A = 0xFFB13BFF, PRIMARY_B = 0xFF9205F2,
+            PRIMARY_C = 0xFF7A03CF, PRIMARY_GLOW = 0x739205F2;
+    static final int PRIMARY_HILITE = 0x38FFFFFF, GREEN = 0xFF3DDC97,
             GREEN_TEXT = 0xFF06251A, GREEN_BG = 0xFF1C3A2E, GREEN_GLOW = 0x473DDC97, RED = 0xFFFF6B81, RED_BG = 0xFF3A1422,
             RED_LINE = 0xFF4A1A2C, ERROR_ROW = 0xFF2A1420, LIVE_DOT = 0xFFFF5C7A, AMBER = 0xFFFFB86B, AMBER_BG = 0xFF3A2A12,
             BLUE = 0xFF6FB6FF, PINK = 0xFFFF8FB1;
@@ -66,6 +68,32 @@ final class Look {
     static float k(Context c) { return c.getResources().getDisplayMetrics().widthPixels / 1920f; }
 
     static int px(Context c, float v) { return Math.round(v * k(c)); }
+
+    /**
+     * Sets the accent family from the stored accent colour (purple keeps the board's exact values; the others
+     * get the same lighter / darker steps). Called when a screen is made and on resume: screens built before a
+     * change keep their colours until they are made again.
+     */
+    static void applyAccent(Context c) {
+        int a = UiPrefs.accentColor(c);
+        if (a == ACCENT) return;
+        if (a == 0xFF9205F2) {
+            ACCENT = PRIMARY_B = a; LAVENDER = 0xFFC08CFF; PRIMARY_A = 0xFFB13BFF; PRIMARY_C = 0xFF7A03CF; PRIMARY_GLOW = 0x739205F2;
+            copies();
+            return;
+        }
+        ACCENT = PRIMARY_B = a;
+        PRIMARY_A = blend(a, WHITE, .2f);
+        PRIMARY_C = blend(a, 0xFF000000, .16f);
+        PRIMARY_GLOW = 0x73000000 | (a & 0xFFFFFF);
+        LAVENDER = blend(a, WHITE, .5f);
+        copies();
+    }
+
+    private static void copies() {
+        LibraryUi.ACCENT = Ui.ACCENT = ACCENT;
+        LibraryUi.EYEBROW = LAVENDER;
+    }
 
     /** 400 regular, 500 medium, 700 bold, 800 extra bold (bold before Android 9). */
     static Typeface font(int weight) {

@@ -1,0 +1,275 @@
+package com.yosemite.arcade;
+
+import android.app.Activity;
+import android.graphics.Bitmap;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextClock;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * Settings > Home & library > Idle screen: after 5 or 15 minutes without a press on one of Arcade TV's own
+ * screens, the library's art fades in and slowly changes (a game every 10 s, the picture drifting), with the
+ * clock. Any press only takes it away. Off by default. Not over games (streams and in-browser games are not
+ * TvActivity screens), not while a dialog has the window.
+ */
+final class IdleScreen {
+    private IdleScreen() { }
+
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final long SLIDE_MS = 10_000, CHECK_MS = 15_000, LIST_MS = 30 * 60_000L;
+
+    private static long lastPress = SystemClock.uptimeMillis();
+    private static Activity host;
+    private static FrameLayout shown;
+    private static final List<Library.Game> games = new ArrayList<>();
+    private static long gamesAt;
+    private static String gamesBase;
+    private static boolean loading;
+    private static int next;
+
+    private static final Runnable CHECK = new Runnable() {
+        @Override public void run() {
+            Activity a = host;
+            if (a == null) return;
+            MAIN.postDelayed(this, CHECK_MS);
+            int min = UiPrefs.idleMinutes(a);
+            if (min <= 0 || shown != null || !a.hasWindowFocus() || a.isFinishing()) return;
+            if (SystemClock.uptimeMillis() - lastPress >= min * 60_000L) show(a);
+        }
+    };
+
+    /** A screen came to the front: start watching for no presses. */
+    static void resume(Activity a) {
+        host = a;
+        lastPress = SystemClock.uptimeMillis();
+        MAIN.removeCallbacks(CHECK);
+        MAIN.postDelayed(CHECK, CHECK_MS);
+    }
+
+    /** The screen left the front. */
+    static void pause(Activity a) {
+        if (host != a) return;
+        MAIN.removeCallbacks(CHECK);
+        hide(false);
+        host = null;
+    }
+
+    /** Every key on our screens: true when it only took the idle screen away (the press is used up). */
+    static boolean key(KeyEvent e) {
+        lastPress = SystemClock.uptimeMillis();
+        if (shown == null) return false;
+        if (e.getAction() == KeyEvent.ACTION_UP) hide(true);
+        return true;
+    }
+
+    // ---- showing ---------------------------------------------------------------------------------
+
+    private static int px(Activity a, float v) { return Look.px(a, v); }
+
+    private static void show(Activity a) {
+        ViewGroup root = (ViewGroup) a.getWindow().getDecorView();
+        FrameLayout f = new FrameLayout(a);
+        f.setBackgroundColor(Look.PAGE);
+        f.setClickable(true);
+        f.setFocusable(false);
+
+        ImageView back = new ImageView(a);
+        back.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        back.setAlpha(0f);
+        if (Build.VERSION.SDK_INT >= 31) {
+            back.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(px(a, 56), px(a, 56), android.graphics.Shader.TileMode.CLAMP));
+        }
+        f.addView(back, new FrameLayout.LayoutParams(-1, -1));
+        View scrim = new View(a);
+        scrim.setBackgroundColor(0x990C0A10);
+        f.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
+
+        // the game: cover on the left, its name and console beside it, drifting a little each time (burn-in)
+        LinearLayout game = new LinearLayout(a);
+        game.setGravity(Gravity.CENTER_VERTICAL);
+        game.setAlpha(0f);
+        ImageView cover = new ImageView(a);
+        cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        cover.setBackground(Look.round(a, Look.CARD, 16));
+        cover.setClipToOutline(true);
+        game.addView(cover, new LinearLayout.LayoutParams(px(a, 360), px(a, 480)));
+        LinearLayout words = new LinearLayout(a);
+        words.setOrientation(LinearLayout.VERTICAL);
+        TextView console = text(a, "", 22, Look.LAVENDER, 700);
+        Look.caps(console, .12f);
+        TextView title = text(a, "", 56, Look.TEXT, 700);
+        title.setMaxLines(3);
+        title.setPadding(0, px(a, 12), 0, 0);
+        words.addView(console);
+        words.addView(title, new LinearLayout.LayoutParams(px(a, 900), -2));
+        LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(-2, -2);
+        wl.leftMargin = px(a, 64);
+        game.addView(words, wl);
+        FrameLayout.LayoutParams gl = new FrameLayout.LayoutParams(-2, -2, Gravity.START | Gravity.CENTER_VERTICAL);
+        gl.leftMargin = px(a, 200);
+        f.addView(game, gl);
+
+        TextClock clock = new TextClock(a);
+        clock.setFormat12Hour("h:mm");
+        clock.setFormat24Hour("H:mm");
+        clock.setTextColor(Look.SOFT);
+        clock.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(a, 64));
+        clock.setTypeface(Look.font(500));
+        clock.setIncludeFontPadding(false);
+        FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+        cl.topMargin = px(a, 72);
+        cl.rightMargin = px(a, 96);
+        f.addView(clock, cl);
+
+        TextView hint = text(a, "Arcade TV  ·  press any button", 20, Look.DIM, 500);
+        FrameLayout.LayoutParams hl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
+        hl.bottomMargin = px(a, 64);
+        hl.rightMargin = px(a, 96);
+        f.addView(hint, hl);
+
+        f.setAlpha(0f);
+        root.addView(f, new FrameLayout.LayoutParams(-1, -1));
+        f.animate().alpha(1f).setDuration(1200).setInterpolator(Look.EASE).start();
+        shown = f;
+        Slides s = new Slides(a, f, back, game, cover, console, title);
+        f.setTag(s);
+        load(a, s);
+    }
+
+    private static TextView text(Activity a, String s, float size, int color, int weight) {
+        TextView t = new TextView(a);
+        t.setText(s);
+        t.setTextColor(color);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(a, size));
+        t.setTypeface(Look.font(weight));
+        t.setIncludeFontPadding(false);
+        return t;
+    }
+
+    private static void hide(boolean fade) {
+        final FrameLayout f = shown;
+        shown = null;
+        if (f == null) return;
+        Object s = f.getTag();
+        if (s instanceof Slides) ((Slides) s).stop();
+        final ViewGroup p = (ViewGroup) f.getParent();
+        if (p == null) return;
+        if (!fade) { p.removeView(f); return; }
+        f.animate().alpha(0f).setDuration(250).withEndAction(() -> p.removeView(f)).start();
+    }
+
+    /** Recently played and recently added games with covers, kept 30 min. */
+    private static void load(Activity a, Slides s) {
+        Store.Server srv = new Store(a).active();
+        final String base = Library.known(srv);
+        if (base == null) return; // not connected yet: clock only
+        if (base.equals(gamesBase) && SystemClock.uptimeMillis() - gamesAt < LIST_MS && !games.isEmpty()) { s.start(); return; }
+        if (loading) return;
+        loading = true;
+        final android.content.Context app = a.getApplicationContext();
+        Library.WORK.execute(() -> {
+            List<Library.Game> got = new ArrayList<>();
+            String r = base + "/api/roms?";
+            try {
+                got.addAll(Library.games(r + "order_by=last_played&order_dir=desc&limit=40&" + Library.GROUPED));
+                got.addAll(Library.games(r + "order_by=created_at&order_dir=desc&limit=40&" + Library.GROUPED));
+            } catch (Exception ignored) { }
+            List<Library.Game> keep = new ArrayList<>();
+            java.util.Set<Integer> ids = new java.util.HashSet<>();
+            for (Library.Game g : got) if (!g.cover.isEmpty() && ids.add(g.id)) keep.add(g);
+            Collections.shuffle(keep);
+            MAIN.post(() -> {
+                loading = false;
+                if (keep.isEmpty()) return;
+                games.clear();
+                games.addAll(keep);
+                gamesAt = SystemClock.uptimeMillis();
+                gamesBase = base;
+                next = 0;
+                if (shown != null && shown.getTag() == s) s.start();
+            });
+        });
+    }
+
+    /** One game after another, the backdrop drifting. */
+    private static final class Slides implements Runnable {
+        final Activity a;
+        final FrameLayout f;
+        final ImageView back, cover;
+        final LinearLayout game;
+        final TextView console, title;
+        boolean stopped, started;
+        int step;
+
+        Slides(Activity a, FrameLayout f, ImageView back, LinearLayout game, ImageView cover, TextView console, TextView title) {
+            this.a = a; this.f = f; this.back = back; this.game = game; this.cover = cover; this.console = console; this.title = title;
+        }
+
+        void start() {
+            if (started || stopped) return;
+            started = true;
+            run();
+        }
+
+        void stop() {
+            stopped = true;
+            MAIN.removeCallbacks(this);
+        }
+
+        @Override public void run() {
+            if (stopped || games.isEmpty()) return;
+            final Library.Game g = games.get(next++ % games.size());
+            final String base = gamesBase;
+            final int w = px(a, 360), h = px(a, 480);
+            final android.content.Context app = a.getApplicationContext();
+            Library.WORK.execute(() -> {
+                Bitmap bm = HomeData.image(app, base, g.cover, w, h);
+                MAIN.post(() -> {
+                    if (stopped) return;
+                    if (bm == null) { MAIN.postDelayed(this, 500); return; } // try the next game
+                    show(g, bm);
+                    MAIN.postDelayed(this, SLIDE_MS);
+                });
+            });
+        }
+
+        private void show(Library.Game g, Bitmap bm) {
+            step++;
+            Runnable swap = () -> {
+                cover.setImageBitmap(bm);
+                back.setImageBitmap(bm);
+                console.setText(g.platformName);
+                title.setText(g.name);
+                // move the block a little each time so nothing sits in one place for long
+                FrameLayout.LayoutParams gl = (FrameLayout.LayoutParams) game.getLayoutParams();
+                gl.leftMargin = px(a, 160 + (step % 4) * 30);
+                gl.topMargin = px(a, ((step % 3) - 1) * 40);
+                game.setLayoutParams(gl);
+                game.animate().alpha(1f).setDuration(900).setInterpolator(Look.EASE).start();
+                back.setScaleX(1.08f); back.setScaleY(1.08f);
+                back.setTranslationX(step % 2 == 0 ? -px(a, 40) : px(a, 40));
+                back.animate().alpha(.55f).setDuration(1200).start();
+                back.animate().translationX(step % 2 == 0 ? px(a, 40) : -px(a, 40)).scaleX(1.16f).scaleY(1.16f)
+                        .alpha(.55f).setDuration(SLIDE_MS + 1500).setInterpolator(new android.view.animation.LinearInterpolator()).start();
+            };
+            if (game.getAlpha() == 0f) { swap.run(); return; }
+            game.animate().alpha(0f).setDuration(600).withEndAction(swap).start();
+            back.animate().alpha(0f).setDuration(600).start();
+        }
+    }
+}
