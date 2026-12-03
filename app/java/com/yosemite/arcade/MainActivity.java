@@ -1879,7 +1879,15 @@ public class MainActivity extends Activity implements PadBridge.Listener {
             updateWifiLock(inStream);
         }
         boolean backToApp = false;
-        if (isPlayerUrl(previous) && !inGame && libraryGame > 0) {
+        // RomM's player sent us to its sign-in page (a TV signed in with a code has no website sign-in yet): the game
+        // never ran, so it hasn't ended. Stay for the sign-in; RomM goes on to the game after it (?next=).
+        String nowPath = Uri.parse(currentUrl).getPath();
+        boolean toSignIn = isPlayerUrl(previous) && !inGame && nowPath != null && isSignedOutPage(nowPath);
+        if (toSignIn) {
+            DebugLog.add(this, DebugLog.EVENT, "In-browser game: RomM's website asks to sign in first");
+            Overlays.notice(this, root, "Games that run on this TV use RomM's website: sign in to it once");
+        }
+        if (isPlayerUrl(previous) && !inGame && !toSignIn && libraryGame > 0) {
             // The game Arcade TV started ended (wherever RomM went next): Arcade TV's own game page again, and
             // this web screen leaves the back stack a few seconds later (RomM first sends its play time).
             int rom = libraryGame;
@@ -1891,7 +1899,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
             main.removeCallbacks(leaveStack);
             main.postDelayed(leaveStack, 5000);
         }
-        if (isPlayerUrl(previous) && !inGame) { // an in-browser game ended
+        if (isPlayerUrl(previous) && !inGame && !toSignIn) { // an in-browser game ended
             stopPhoneHub();
             String sound = pageAudio.summary();
             if (sound != null) DebugLog.add(this, DebugLog.EVENT, "In-browser game: " + sound);

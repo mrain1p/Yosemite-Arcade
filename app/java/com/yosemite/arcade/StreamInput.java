@@ -216,6 +216,10 @@ final class StreamInput implements PadBridge.Direct {
             case KeyEvent.KEYCODE_DPAD_LEFT: i = 14; break;
             case KeyEvent.KEYCODE_DPAD_RIGHT: i = 15; break;
             case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: i = 0; break;
+            // remotes with media keys (Fire TV): ⏪ = B, ⏯ = Start, ⏩ = Select
+            case KeyEvent.KEYCODE_MEDIA_REWIND: i = 1; break;
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE: case KeyEvent.KEYCODE_MEDIA_PLAY: i = 9; break;
+            case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD: i = 8; break;
             default: return false;
         }
         if (e.getRepeatCount() > 0) return true;

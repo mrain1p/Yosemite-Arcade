@@ -81,7 +81,7 @@ final class DebugLog {
         lines = new ArrayList<>();
         try {
             if (file.isFile()) {
-                for (String l : new String(java.nio.file.Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8).split("\n")) {
+                for (String l : new String(ImageCache.readFile(file), StandardCharsets.UTF_8).split("\n")) {
                     if (l.length() > 10) lines.add(l); // a line cut short by a kill mid-write is dropped
                 }
             }
@@ -113,7 +113,7 @@ final class DebugLog {
         File f, s;
         synchronized (DebugLog.class) {
             writeQueued = false;
-            text = String.join("\n", lines);
+            text = android.text.TextUtils.join("\n", lines); // (String.join is Android 8+)
             f = file;
             s = shared;
         }
