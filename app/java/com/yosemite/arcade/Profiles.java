@@ -290,6 +290,7 @@ final class Profiles {
         adding = activeId(a, s.id);
         synchronized (LOCK) { write(a, s.id, list(a, s.id), null); } // nobody until the new person signs in
         DebugLog.add(a, DebugLog.EVENT, "Profiles: adding someone");
+        if (Party.in()) Party.leave(); // the picker asked first: signing this person out takes them out of it
         putPrefs(a, null);
         putSignIn(a, s, null, () -> { });
     }

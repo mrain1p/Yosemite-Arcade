@@ -40,8 +40,8 @@ final class Hangout {
     /** A message for us (main thread). false: not handled here, so it waits for the next of our screens. */
     interface Listener { boolean message(String type, String from, JSONObject m); }
 
-    // the app's old name, kept on purpose: every version finds the hangout by it (a new name would split people up)
-    static final String NAME = "Arcade TV hangout · ";
+    // every TV finds the hangout by this name (older versions used "Arcade TV hangout · ": nobody runs those now)
+    static final String NAME = "Yosemite Arcade hangout · ";
     private static final int MAX = 200;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static Handler work;      // everything below the line lives on this thread

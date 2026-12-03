@@ -69,7 +69,10 @@ public class ProfilesActivity extends TvActivity {
         for (final Profiles.Profile p : people) {
             boolean isNow = now != null && now.id.equals(p.id);
             View tile = tile(ui.avatar(p.name, Profiles.colour(this, p), 200, 88, 0), p.name, isNow ? "Using the TV now" : "",
-                    () -> Profiles.switchTo(this, p.id));
+                    () -> {
+                        if (isNow) { finish(); return; }
+                        partyFirst("Switching to " + p.name, "switch", () -> Profiles.switchTo(this, p.id));
+                    });
             tile.setOnLongClickListener(v -> { remove(p); return true; });
             row.addView(tile);
             if (isNow || first == null) first = tile;
@@ -149,7 +152,9 @@ public class ProfilesActivity extends TvActivity {
         return t;
     }
 
-    private void add() {
+    private void add() { partyFirst("Adding someone signs you out, which", "add someone", this::startAdd); }
+
+    private void startAdd() {
         Profiles.startAdding(this);
         startActivityForResult(new Intent(this, SignInActivity.class)
                 .putExtra(SignInActivity.EXTRA_SETUP, true)
@@ -177,9 +182,27 @@ public class ProfilesActivity extends TvActivity {
                 "Their account on " + server + " stays as it is; to use this TV again they sign in again."
                         + (isNow ? " They're using the TV now: it switches to someone else." : ""),
                 "Cancel", "Remove " + p.name, true, () -> {
-                    Profiles.remove(this, p.id);
-                    if (!isNow) build();
+                    if (!isNow) { Profiles.remove(this, p.id); build(); return; }
+                    partyFirst("Removing " + p.name, "remove them", () -> Profiles.remove(this, p.id));
                 });
+    }
+
+    /**
+     * Changing who uses the TV can't take a party along. The host is told it ends the party for everyone, a member
+     * that they leave it; nothing happens unless they say so. Not in a party: then runs straight away.
+     */
+    private void partyFirst(String doing, String verb, final Runnable then) {
+        if (!Party.in()) { then.run(); return; }
+        if (Party.hosting) {
+            Dlg.confirm(this, "End the party for everyone?",
+                    "You're hosting a party. " + doing + " ends it for everyone in it: they go back to their own "
+                            + "screens and the party is gone.",
+                    "Stay in the party", "End the party and " + verb, true, then);
+        } else {
+            Dlg.confirm(this, "Leave the party?",
+                    "You're in a party. " + doing + " takes you out of it; it goes on without you.",
+                    "Stay in the party", "Leave and " + verb, true, then);
+        }
     }
 
     @Override

@@ -297,7 +297,7 @@ final class Ui {
                 if (wm == null) return null;
                 int mode = android.os.Build.VERSION.SDK_INT >= 29 ? android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY
                         : android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF;
-                android.net.wifi.WifiManager.WifiLock l = wm.createWifiLock(mode, "arcade-tv-stream");
+                android.net.wifi.WifiManager.WifiLock l = wm.createWifiLock(mode, "yosemite-arcade-stream");
                 l.setReferenceCounted(false);
                 l.acquire();
                 return l;
