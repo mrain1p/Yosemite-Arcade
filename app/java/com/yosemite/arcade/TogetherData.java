@@ -41,6 +41,7 @@ final class TogetherData {
                 asking.remove(id);
                 if (o == null) continue;
                 GAMES.put(id, Library.Game.from(o));
+                players(o);
                 got = true;
             }
             if (got && done != null) a.runOnUiThread(() -> { if (!a.isFinishing()) done.run(); });
@@ -58,6 +59,60 @@ final class TogetherData {
             Library.Game got = GAMES.get(romId);
             if (got != null && !got.cover.isEmpty() && iv.isAttachedToWindow()) Library.picture(a, iv, got.cover, w, h);
         });
+    }
+
+    // ---- how many can play (the "4P" tags, "up to 4 players") ----------------------------------------------
+
+    /** rom id -> most players (LaunchBox's max_players, else the top of the metadata's player_count "1-4"). */
+    static final Map<Integer, Integer> MAXP = new ConcurrentHashMap<>();
+
+    /** Reads and keeps a rom's player count; 0 when RomM doesn't know it. */
+    static int players(JSONObject rom) {
+        if (rom == null) return 0;
+        int max = 0;
+        JSONObject lb = rom.optJSONObject("launchbox_metadata");
+        if (lb != null) max = lb.optInt("max_players");
+        if (max <= 0) {
+            JSONObject m = rom.optJSONObject("metadatum");
+            String pc = m == null || m.isNull("player_count") ? "" : m.optString("player_count", "");
+            java.util.regex.Matcher x = java.util.regex.Pattern.compile("(\\d+)\\D*$").matcher(pc.trim());
+            if (x.find()) { try { max = Integer.parseInt(x.group(1)); } catch (Exception ignored) { } }
+        }
+        int id = rom.optInt("id");
+        if (max > 0 && id > 0) MAXP.put(id, max);
+        return max;
+    }
+
+    /** A game's player count when known (0: not known). */
+    static int maxPlayers(int romId) {
+        Integer n = MAXP.get(romId);
+        return n == null ? 0 : n;
+    }
+
+    /** Like Library.games, keeping each game's player count. Blocking. */
+    static List<Library.Game> games(String url) {
+        List<Library.Game> out = new ArrayList<>();
+        JSONArray a = Library.array(url);
+        for (int i = 0; a != null && i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            if (o == null) continue;
+            Library.Game g = Library.Game.from(o);
+            if (g.name.regionMatches(true, 0, "[BIOS]", 0, 6)) continue;
+            players(o);
+            out.add(g);
+        }
+        return out;
+    }
+
+    /** Streamed games whose name matches (RomM ranks a search by relevance: no order). Blocking. */
+    static List<Library.Game> search(String base, String q) {
+        List<Library.Game> out = new ArrayList<>();
+        if (base == null || q == null || q.trim().isEmpty()) return out;
+        for (Library.Game g : games(base + "/api/roms?search_term=" + Library.enc(q.trim()) + "&" + Library.GROUPED + "&limit=60")) {
+            if (Library.isStreamed(g.platform)) out.add(g);
+            if (out.size() >= 24) break;
+        }
+        return out;
     }
 
     // ---- you ---------------------------------------------------------------------------------------------
@@ -141,7 +196,7 @@ final class TogetherData {
         }
         if (best == null) return out;
         String q = "virtual_collection_id=" + Library.enc(best.optString("id"));
-        for (Library.Game g : Library.games(base + "/api/roms?" + q + "&" + Library.GROUPED + "&order_by=last_played&order_dir=desc&limit=80")) {
+        for (Library.Game g : games(base + "/api/roms?" + q + "&" + Library.GROUPED + "&order_by=last_played&order_dir=desc&limit=80")) {
             if (streamed != null && !streamed.contains(g.platform)) continue;
             out.add(g);
             if (out.size() >= 24) break;
@@ -209,7 +264,12 @@ final class TogetherData {
         JSONArray out = new JSONArray();
         for (int i = 0; i < all.size() && i < 12; i++) out.put(all.get(i).json());
         prefs(c).edit().putString(KEY, out.toString()).apply();
+        Runnable r = changed;
+        if (r != null) r.run();
     }
+
+    /** Play together, told when something new reached the inbox (main thread). */
+    static Runnable changed;
 
     /** Newest first, the last day's only. */
     static List<Entry> inbox(Context c) {
