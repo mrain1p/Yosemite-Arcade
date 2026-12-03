@@ -190,14 +190,18 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         // back from Settings > Home & library (rows, cover titles, languages, backdrop, accent...): draw it anew
         String look = lookSignature();
         if (!look.equals(lookShown)) {
+            // a new accent colour: the top bar (logo, tabs) is built once, so the whole frame is built again
+            boolean recolour = accentShown != UiPrefs.accent(this);
             lookShown = look;
-            if (data != null && !needSignIn) render(true);
+            if (recolour) { int t = Math.max(0, tab); build(); tab = -1; showTab(t); }
+            else if (data != null && !needSignIn) render(true);
         }
         if (data != null && System.currentTimeMillis() - loadedAt > 30_000) load(); // played something: refresh rows
         else if (data == null && !loading) load(); // couldn't reach the server last time: try again
     }
 
     private String lookShown = "";
+    private int accentShown = -1; // set by build()
 
     /** The settings the library's tiles are drawn from: when this changes, the page is built again. */
     private String lookSignature() {
@@ -226,6 +230,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     private String backdropPath;
 
     private void build() {
+        accentShown = UiPrefs.accent(this); // the colour the frame is drawn in
         root = new FrameLayout(this);
         root.setBackgroundColor(Look.PAGE);
         root.setClipChildren(false); // focus rings and the primary glow may reach past their rows
@@ -238,14 +243,14 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         // a newer Arcade TV was found (the once-a-day check): say so here until it's installed
         String found = store.updateFound();
         ui.updateLabel = found.isEmpty() || Updates.compare(found, BuildInfo.VERSION) <= 0 ? null : "Update " + found;
-        ui.updateClick = () -> startActivity(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_SECTION, "about"));
+        ui.updateClick = () -> startActivity(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_SECTION, "about").putExtra(SettingsActivity.EXTRA_BACK, SettingsActivity.backFrom(this)));
         ui.togetherCount = data == null ? 0 : data.playing.size();
         LibraryUi.Bar b = new LibraryUi.Bar();
         b.tabs = TABS;
         b.open = -1; // showTab() marks the open one
         b.pick = i -> { showTab(i); enterTab(); };
         b.search = () -> startActivity(new Intent(this, SearchActivity.class));
-        b.settings = () -> startActivity(new Intent(this, SettingsActivity.class));
+        b.settings = () -> startActivity(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_BACK, SettingsActivity.backFrom(this)));
         topBar = ui.topBar(b, tabViews);
         content.addView(topBar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(150), Gravity.TOP));
         body = new FrameLayout(this);

@@ -1288,7 +1288,7 @@ final class LibraryUi {
         bar.addView(togetherChip, tgl);
         setTogether(togetherCount);
 
-        final Runnable players = b.controllers != null ? b.controllers : () -> a.startActivity(new android.content.Intent(a, PlayersActivity.class));
+        final Runnable players = b.controllers != null ? b.controllers : () -> a.startActivity(new android.content.Intent(a, PlayersActivity.class).putExtra(SettingsActivity.EXTRA_BACK, SettingsActivity.backFrom(a)));
         final FrameLayout pads = iconButton(Icons.I.PAD, "", players);
         ((LinearLayout.LayoutParams) pads.getLayoutParams()).leftMargin = px(16) - 2 * in;
         bar.addView(pads);

@@ -137,7 +137,7 @@ public class SearchActivity extends TvActivity {
         // the library's own top bar, with Search as the open tab: Home / Consoles / Collections go back there
         String found = store.updateFound();
         ui.updateLabel = found.isEmpty() || Updates.compare(found, BuildInfo.VERSION) <= 0 ? null : "Update " + found;
-        ui.updateClick = () -> startActivity(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_SECTION, "about"));
+        ui.updateClick = () -> startActivity(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_SECTION, "about").putExtra(SettingsActivity.EXTRA_BACK, SettingsActivity.backFrom(this)));
         LibraryActivity.Data lib = LibraryActivity.lastData();
         ui.togetherCount = lib == null ? 0 : lib.playing.size();
         TextView[] tabs = new TextView[LibraryActivity.TABS.length];
@@ -146,7 +146,7 @@ public class SearchActivity extends TvActivity {
         bar.open = 3;
         bar.pick = i -> { LibraryActivity.wantTab = i; finish(); };
         bar.search = () -> { };
-        bar.settings = () -> startActivity(new Intent(this, SettingsActivity.class));
+        bar.settings = () -> startActivity(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_BACK, SettingsActivity.backFrom(this)));
         topBar = ui.topBar(bar, tabs);
         content.addView(topBar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(150), Gravity.TOP));
 
