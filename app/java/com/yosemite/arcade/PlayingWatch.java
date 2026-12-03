@@ -70,7 +70,9 @@ final class PlayingWatch {
         if (base != null) Presence.listen(base, () -> { askedAt = 0; ask(); MAIN.removeCallbacks(again); MAIN.postDelayed(again, 7000); });
         // the hangout: messages, invites and parties from the other Arcade TVs on this server
         Hangout.listen(HANG);
+        Party.hook(a); // (also when not in a party: a party that still lists this TV hears that it isn't in it)
         Hangout.hold(a, PlayingWatch.class, base);
+        PartyCall.attach(a); // in a party: its voices and camera tiles follow you to this screen
         MAIN.removeCallbacks(drain);
         MAIN.postDelayed(drain, 1500);
         // the party's game started while Arcade TV was in the background: offer it (the party screen has its own button)
@@ -150,6 +152,19 @@ final class PlayingWatch {
 
     private static final java.util.Map<String, long[]> asked = new java.util.HashMap<>(); // host -> {rom, when}
 
+    /** A party chat line (or "Sam joined the party") while one of our screens other than the party is in front. */
+    static void partyLine(final String from, String text) {
+        final Activity a = front;
+        if (a == null || a.isFinishing() || a instanceof PartyActivity) return; // (away: the party screen's log keeps it)
+        if (cardUp() && cardAction != null && !partyCardUp) return; // an offer (invite, join) is on screen: not over it
+        boolean said = !from.isEmpty();
+        card(a, "PARTY", said ? from + ":  " + text : text, said ? "Hold OK to answer the party" : "Hold OK to open the party",
+                null, 10_000, said ? () -> Messages.pickText(a, "Say what to the party?", Party::say) : () -> a.startActivity(Party.screen(a)));
+        partyCardUp = true;
+    }
+
+    private static boolean partyCardUp; // the card on screen is a party line (the next line may replace it)
+
     private static boolean askedFor(String host, int romId) {
         long[] w = asked.get(host.toLowerCase(java.util.Locale.ROOT));
         return w != null && System.currentTimeMillis() - w[1] < 10 * 60_000L;
@@ -184,6 +199,7 @@ final class PlayingWatch {
         MAIN.removeCallbacks(again);
         MAIN.removeCallbacks(drain);
         MAIN.postDelayed(quiet, 5000); // moving to another of our screens keeps the feed; leaving the app closes it
+        PartyCall.detach(a);
         Hangout.release(PlayingWatch.class);
     }
 
@@ -315,6 +331,7 @@ final class PlayingWatch {
 
     /** eyebrow: small caps line; title: the news; hint: what holding OK does (or more text); more: other activity. */
     private static void card(Activity a, String eyebrow, String title, String hint, String more, long ms, Runnable action) {
+        partyCardUp = false;
         if (cardView != null) { View old = cardView; cardView = null; if (old.getParent() instanceof ViewGroup) ((ViewGroup) old.getParent()).removeView(old); }
         MAIN.removeCallbacks(hide);
         FrameLayout root = a.findViewById(android.R.id.content);

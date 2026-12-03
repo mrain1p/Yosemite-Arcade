@@ -306,6 +306,7 @@ final class StreamParty {
     /** The stream server's session context: our token for its own calls (invites, menu), our role, the emulator. */
     RoomLink room;
     RoomMedia roomMedia; // friends' voices + cameras on the TV
+    volatile LocalMedia mine; // our own microphone / camera to them
 
     void loadRoomContext() {
         String r = roomCall("GET", "/streaming/api/session/context", null);
@@ -344,6 +345,8 @@ final class StreamParty {
                     }
                     @Override public void mediaPeople(java.util.Map<String, RoomMedia.Person> people) { rm.setPeople(people); }
                     @Override public void mediaFrame(byte[] data, int len) { rm.onFrame(data, len); }
+                    @Override public void keyframeWanted() { LocalMedia m = mine; if (m != null) m.keyframe(); }
+                    @Override public void roomOpen() { LocalMedia m = mine; if (m != null) m.announce(); }
                     @Override public void guestSlots(java.util.Set<Integer> slots) {
                         guestHeld = slots;
                         StreamInput in = a.input;
@@ -351,6 +354,16 @@ final class StreamParty {
                     }
                 });
                 room.start();
+                // this device's own microphone / camera (a phone with Arcade TV, a TV with a USB mic or webcam)
+                final RoomLink r2 = room;
+                mine = new LocalMedia(a, new LocalMedia.Sink() {
+                    @Override public boolean frame(byte[] f) { return r2.sendMedia(f); }
+                    @Override public void state(String kind, boolean on) {
+                        try { r2.action(new JSONObject().put("action", kind + "_state").put("state", on ? 1 : 0)); } catch (Exception ignored) { }
+                    }
+                });
+                if (a.store.sendMic() && LocalMedia.allowed(a, android.Manifest.permission.RECORD_AUDIO)) mine.setMic(true);
+                if (a.store.sendCam() && LocalMedia.allowed(a, android.Manifest.permission.CAMERA)) mine.setCam(true);
             });
             if (a.store.debug()) DebugLog.add(a, DebugLog.EVENT, "Native stream: room context role " + RommApi.str(o, "userRole")
                     + ", emulator " + RommApi.str(o, "emulator"));

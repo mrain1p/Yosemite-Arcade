@@ -168,10 +168,35 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         main.removeCallbacks(statsTick);
         main.postDelayed(statsTick, 1000);
         Hangout.listen(hang);
+        Party.gameLines = partyLines;
+    }
+
+    /** Party chat during the game: a notice over the picture (the game menu's Party button answers). */
+    private final Party.Lines partyLines = (from, text) ->
+            Overlays.notice(this, root, from.isEmpty() ? "Party: " + text : from + ":  " + text, 8000); // (long enough to read)
+
+    /** The game menu's Party view: who is in it, its last lines, Say something, Invite people. */
+    private void showParty() {
+        if (panel == null || !Party.in()) return;
+        java.util.List<String> lines = new java.util.ArrayList<>();
+        lines.add((Party.hosting ? "Your party" : Party.host + "'s party") + ":  " + android.text.TextUtils.join(", ", Party.members));
+        java.util.List<String[]> chat = Party.chat;
+        for (int i = Math.max(0, chat.size() - 4); i < chat.size(); i++) {
+            String[] c = chat.get(i);
+            lines.add(c[0].isEmpty() ? c[1] : c[0] + ":  " + c[1]);
+        }
+        if (chat.isEmpty()) lines.add("Nothing said yet");
+        String[] labels = {"Say something to the party", "Invite people to the party"};
+        Runnable[] actions = {
+                () -> { closeMenu(); Messages.pickText(this, "Say what to the party?", Party::say); },
+                () -> { closeMenu(); PartyActivity.pickInvite(this); }
+        };
+        panel.showSub("Party · the game keeps running", panel.withLines(lines.toArray(new String[0]), panel.choiceRow(labels, actions)));
     }
 
     @Override
     protected void onPause() {
+        if (Party.gameLines == partyLines) Party.gameLines = null;
         Hangout.unlisten(hang);
         pads.releaseAll();
         StreamInput in = input;
@@ -196,7 +221,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         asking.clear();
         if (partyGame) {
             if (Party.hosting && !joined) Party.ended(); // everyone in the party goes back to it
-            else { Party.inGame = false; Party.gameOver = null; }
+            else { Party.gameOver = null; Party.leftGame(); }
         }
         Hangout.unlisten(hang);
         Hangout.release(this);
@@ -211,6 +236,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (socket != null) socket.close();
         if (party.room != null) party.room.stop();
         if (party.roomMedia != null) party.roomMedia.stop();
+        LocalMedia mine = party.mine;
+        if (mine != null) mine.stop();
         if (party.hub != null) { party.hub.stop(); party.hub = null; }
         video.stop();
         audio.stop();
@@ -1111,6 +1138,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             final String who = lastFrom;
             m.pill("Reply to " + who, () -> { closeMenu(); Messages.reply(this, apiOrigin, who); });
         }
+        if (Party.in()) m.pill("Party · " + Party.members.size(), this::showParty);
         m.pill("Players & invites", party::showInvites);
         final TextView vol = m.pill(volumeLabel(), () -> { });
         vol.setOnClickListener(v -> {
@@ -1149,6 +1177,15 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (party.roomMedia != null) party.roomMedia.setMode(next);
             fm.setText("Friends on the TV: " + friends[next]);
         });
+        // this device's own microphone / camera (phones with Arcade TV; a TV with a USB mic or webcam)
+        if (LocalMedia.hasMic(this)) {
+            final TextView mic = m.pill(mineLabel(false), () -> { });
+            mic.setOnClickListener(v -> toggleMine(false, mic));
+        }
+        if (LocalMedia.hasCamera(this)) {
+            final TextView cam = m.pill(mineLabel(true), () -> { });
+            cam.setOnClickListener(v -> toggleMine(true, cam));
+        }
         final boolean canInvite = Messages.canWrite(apiOrigin);
         if (!inviteMode && !joined && openToOthers && canInvite) {
             // to their Arcade TV (the hangout), or a RomM notification: a card with Join on their TV
@@ -1178,6 +1215,49 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         panel = m;
         root.addView(m, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         m.focusFirst();
+    }
+
+    private String mineLabel(boolean cam) {
+        LocalMedia mine = party.mine;
+        boolean on = mine != null && (cam ? mine.camOn() : mine.micOn());
+        return (cam ? "Your camera: " : "Your mic: ") + (on ? "On" : "Off");
+    }
+
+    private TextView askingFor; // the pill waiting for Android's "allow the microphone / camera?"
+
+    private void toggleMine(boolean cam, TextView pill) {
+        LocalMedia mine = party.mine;
+        if (mine == null) { Overlays.notice(this, root, "Your " + (cam ? "camera" : "mic") + " can go on once the game's room is connected"); return; }
+        boolean on = !(cam ? mine.camOn() : mine.micOn());
+        String perm = cam ? android.Manifest.permission.CAMERA : android.Manifest.permission.RECORD_AUDIO;
+        if (on && !LocalMedia.allowed(this, perm)) {
+            askingFor = pill;
+            requestPermissions(new String[]{perm}, cam ? 42 : 41);
+            return;
+        }
+        setMine(cam, on, pill);
+    }
+
+    private void setMine(boolean cam, boolean on, TextView pill) {
+        LocalMedia mine = party.mine;
+        if (mine == null) return;
+        boolean ok = cam ? mine.setCam(on) : mine.setMic(on);
+        if (cam) store.setSendCam(on && ok); else store.setSendMic(on && ok);
+        if (on && !ok) Overlays.notice(this, root, mine.problem);
+        else if (on) Overlays.notice(this, root, cam ? "Your camera is on: the others see you" : "Your mic is on: the others hear you");
+        if (pill != null) pill.setText(mineLabel(cam));
+        DebugLog.add(this, DebugLog.EVENT, (cam ? "Your camera " : "Your mic ") + (on && ok ? "on" : "off"));
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        if (code != 41 && code != 42) return;
+        boolean granted = results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        TextView pill = askingFor;
+        askingFor = null;
+        if (granted) setMine(code == 42, true, pill);
+        else Overlays.notice(this, root, "Without that, the others can't " + (code == 42 ? "see" : "hear") + " you");
     }
 
     private String volumeLabel() {

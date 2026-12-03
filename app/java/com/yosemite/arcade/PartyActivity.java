@@ -139,6 +139,18 @@ public class PartyActivity extends TvActivity {
         LibraryUi.Row chat = ui.row("Chat", "", 22);
         ui.add(chat, tile("say", "M4 5h16v11H10l-5 4v-4H4z", "Say something", "Quick lines or your own words", false,
                 () -> Messages.pickText(this, "Say what?", Party::say)));
+        // talk and show yourself (phones; a TV with a USB mic or webcam): the same switches as in games
+        Store st = new Store(this);
+        if (LocalMedia.hasMic(this)) {
+            boolean m = st.sendMic() && LocalMedia.allowed(this, android.Manifest.permission.RECORD_AUDIO);
+            ui.add(chat, tile("mic", "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3",
+                    m ? "Your mic: On" : "Your mic: Off", m ? "The party hears you" : "Talk to the party", m, () -> toggleMedia(false)));
+        }
+        if (LocalMedia.hasCamera(this)) {
+            boolean c = st.sendCam() && LocalMedia.allowed(this, android.Manifest.permission.CAMERA);
+            ui.add(chat, tile("cam", "M3 7h4l2-3h6l2 3h4v12H3zM12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
+                    c ? "Your camera: On" : "Your camera: Off", c ? "The party sees you" : "Show yourself to the party", c, () -> toggleMedia(true)));
+        }
         ui.add(chat, chatLog());
         section(chat.section, 30);
 
@@ -326,8 +338,33 @@ public class PartyActivity extends TvActivity {
 
     // ---- actions ---------------------------------------------------------------------------------
 
-    /** Anyone with Arcade TV open on the server, not in the party yet. */
-    private void invite() {
+    private void invite() { pickInvite(this); }
+
+    /** Your mic / camera to the party (and in games): asks Android the first time. */
+    private void toggleMedia(boolean cam) {
+        Store st = new Store(this);
+        String perm = cam ? android.Manifest.permission.CAMERA : android.Manifest.permission.RECORD_AUDIO;
+        boolean on = !((cam ? st.sendCam() : st.sendMic()) && LocalMedia.allowed(this, perm));
+        if (on && !LocalMedia.allowed(this, perm)) { requestPermissions(new String[]{perm}, cam ? 42 : 41); return; }
+        if (cam) st.setSendCam(on); else st.setSendMic(on);
+        DebugLog.add(this, DebugLog.EVENT, (cam ? "Your camera " : "Your mic ") + (on ? "on" : "off") + " (party)");
+        PartyCall.refresh();
+        render();
+    }
+
+    /** The call couldn't start your mic or camera: show the switch as it really is. */
+    void mediaChanged() { render(); }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        if (code != 41 && code != 42) return;
+        if (results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) toggleMedia(code == 42);
+        else Toast.makeText(getApplicationContext(), "Without that, the party can't " + (code == 42 ? "see" : "hear") + " you", Toast.LENGTH_LONG).show();
+    }
+
+    /** Anyone with Arcade TV open on the server, not in the party yet (also from the game menu). */
+    static void pickInvite(final android.app.Activity a) {
         final List<String> can = new ArrayList<>();
         for (String n : Hangout.names()) {
             boolean in = false;
@@ -335,19 +372,19 @@ public class PartyActivity extends TvActivity {
             if (!in) can.add(n);
         }
         if (can.isEmpty()) {
-            Toast.makeText(getApplicationContext(), "Nobody else has Arcade TV open on your server right now.", Toast.LENGTH_LONG).show();
+            Toast.makeText(a.getApplicationContext(), "Nobody else has Arcade TV open on your server right now.", Toast.LENGTH_LONG).show();
             return;
         }
         final String[] names = can.toArray(new String[0]);
         final boolean[] on = new boolean[names.length];
-        android.app.AlertDialog dlg = Ui.dialog(this, "Invite who to the party?")
+        android.app.AlertDialog dlg = Ui.dialog(a, "Invite who to the party?")
                 .setMultiChoiceItems(names, on, (d, w, c) -> on[w] = c)
                 .setPositiveButton("Invite", (d, w) -> {
                     List<String> to = new ArrayList<>();
                     for (int i = 0; i < on.length; i++) if (on[i]) to.add(names[i]);
                     if (to.isEmpty()) return;
                     Party.invite(to);
-                    Toast.makeText(getApplicationContext(), "Invited " + android.text.TextUtils.join(", ", to), Toast.LENGTH_SHORT).show();
+                    Toast.makeText(a.getApplicationContext(), "Invited " + android.text.TextUtils.join(", ", to), Toast.LENGTH_SHORT).show();
                 })
                 .setNegativeButton("Cancel", null).show();
         if (dlg.getListView() != null) dlg.getListView().setNextFocusDownId(android.R.id.button1);

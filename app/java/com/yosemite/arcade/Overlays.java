@@ -124,7 +124,9 @@ final class Overlays {
     };
 
     /** A short message in the lower-left corner (players joining, settings applied...). */
-    static void notice(Activity a, FrameLayout root, String text) {
+    static void notice(Activity a, FrameLayout root, String text) { notice(a, root, text, 3500); }
+
+    static void notice(Activity a, FrameLayout root, String text, long ms) {
         main.removeCallbacks(hideNotice);
         if (notice == null || notice.getParent() != root) {
             hideNotice.run();
@@ -140,7 +142,7 @@ final class Overlays {
             root.addView(notice, lp);
         }
         notice.setText(text);
-        main.postDelayed(hideNotice, 3500);
+        main.postDelayed(hideNotice, ms);
     }
 
     // ---- controller status badge --------------------------------------------------------
