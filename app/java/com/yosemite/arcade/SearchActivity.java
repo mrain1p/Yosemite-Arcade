@@ -73,7 +73,17 @@ public class SearchActivity extends TvActivity {
     private int total, fetched;
     private boolean loading, wholeList, unreachable;
     private String shownQuery = "";
-    private int textGen, resGen;
+    private volatile int textGen, resGen;
+    /** The Console control as shown: its options' console ids (0 = All) and the control itself. */
+    private final List<Integer> segIds = new ArrayList<>();
+    private LinearLayout seg;
+    /**
+     * When the last search needed the word-by-word fallback (RomM found nothing for the whole text): every match,
+     * all consoles. Picking a console then filters this list here; RomM would find nothing for the text again.
+     */
+    private List<Library.Game> fallbackAll;
+    /** Counting per console: its own thread, so slow counts never hold up the next search or the library's rows. */
+    private static final java.util.concurrent.ExecutorService COUNTS = java.util.concurrent.Executors.newSingleThreadExecutor();
 
     private static final class ConsoleCount {
         String slug, name;
@@ -102,6 +112,14 @@ public class SearchActivity extends TvActivity {
     protected void onResume() {
         super.onResume();
         if (recent != null) showRecent();
+    }
+
+    @Override
+    protected void onDestroy() {
+        main.removeCallbacksAndMessages(null); // no search after the screen has closed
+        textGen++;
+        resGen++;
+        super.onDestroy();
     }
 
     // ---- layout ------------------------------------------------------------------------------------
@@ -216,7 +234,7 @@ public class SearchActivity extends TvActivity {
         Look.lineHeight(body, 1.45f);
         body.setMaxWidth(ui.px(900));
         LinearLayout.LayoutParams bl = LibraryUi.wrap();
-        bl.topMargin = ui.px(16);
+        bl.topMargin = ui.px(14 + 16); // the title line's 14 below, then the text's own 16
         right.addView(body, bl);
 
         grid = new GridView(this);
@@ -254,7 +272,7 @@ public class SearchActivity extends TvActivity {
         gl.leftMargin = -ui.px(10);
         right.addView(grid, gl);
 
-        ui.mountHints(root, content, "OK", "Type / open", "X", "Delete", "Keyboard", "Types straight in", "LB RB", "Tabs", "Back", "Home");
+        ui.mountHints(root, content, "OK", "Type / open", "X", "Delete", "Keyboard", "Types straight in", "LB RB", "Tabs", "Back", "Library");
         showQuery();
         showEmpty();
         if (firstKey != null) firstKey.requestFocus();
@@ -349,7 +367,7 @@ public class SearchActivity extends TvActivity {
         LinearLayout.LayoutParams tl = LibraryUi.wrap();
         tl.leftMargin = ui.px(10);
         f.addView(t, tl);
-        filtersCount = ui.text("", 16, Look.WHITE, 700);
+        filtersCount = ui.text("", 17, Look.WHITE, 700);
         filtersCount.setGravity(Gravity.CENTER);
         filtersCount.setMinWidth(ui.px(28));
         filtersCount.setPadding(ui.px(8), 0, ui.px(8), 0);
@@ -406,6 +424,11 @@ public class SearchActivity extends TvActivity {
     /** The Console box (.ctl): All, then the consoles with matches, each with its count; as many as fit. */
     private void buildConsoles() {
         boolean hadFocus = controls.getChildAt(0).hasFocus();
+        // the option that has focus now (by console id): it keeps the focus when the control is redrawn
+        int focusedId = -1;
+        if (hadFocus && seg != null) {
+            for (int i = 0; i < seg.getChildCount() && i < segIds.size(); i++) if (seg.getChildAt(i).hasFocus()) focusedId = segIds.get(i);
+        }
         boolean typed = !shownQuery.isEmpty();
         List<ConsoleCount> shown = new ArrayList<>();
         // what fits beside Filters: the box's own parts, then each option's text + padding
@@ -432,20 +455,44 @@ public class SearchActivity extends TvActivity {
             if (shown.get(i).id == consoleId) on = i + 1;
         }
         if (on == 0) consoleId = 0;
+        List<Integer> ids = new ArrayList<>();
+        ids.add(0);
+        for (ConsoleCount c : shown) ids.add(c.id);
+        if (seg != null && ids.equals(segIds) && seg.getChildCount() == names.length) {
+            // the same options (counts arrived, say): new numbers in place, focus and choice untouched
+            for (int i = 0; i < names.length; i++) {
+                TextView t = (TextView) seg.getChildAt(i);
+                t.setText(names[i]);
+                int n = i == 0 ? (typed ? allTotal : -1) : shown.get(i - 1).count;
+                if (n >= 0) ui.segCount(t, n);
+            }
+            return;
+        }
         final List<ConsoleCount> opts = shown;
-        LinearLayout seg = ui.seg(names, on, LibraryUi.SEG_BOX, i -> pickConsole(i == 0 ? 0 : opts.get(i - 1).id));
-        if (typed && allTotal >= 0) ui.segCount((TextView) seg.getChildAt(0), allTotal);
-        for (int i = 0; i < shown.size(); i++) if (shown.get(i).count >= 0) ui.segCount((TextView) seg.getChildAt(i + 1), shown.get(i).count);
-        View box = ui.labelBox(Icons.I.PAD, "Console", seg);
-        controls.removeViewAt(0);
+        LinearLayout next = ui.seg(names, on, LibraryUi.SEG_BOX, i -> pickConsole(i == 0 ? 0 : opts.get(i - 1).id));
+        if (typed && allTotal >= 0) ui.segCount((TextView) next.getChildAt(0), allTotal);
+        for (int i = 0; i < shown.size(); i++) if (shown.get(i).count >= 0) ui.segCount((TextView) next.getChildAt(i + 1), shown.get(i).count);
+        View box = ui.labelBox(Icons.I.PAD, "Console", next);
+        // the new control goes in first and takes the focus before the old one leaves (else Android hands the
+        // focus to the top bar for a moment)
         controls.addView(box, 0, LibraryUi.wrap());
-        if (hadFocus) seg.getChildAt(on).requestFocus();
+        if (hadFocus) {
+            int at = ids.indexOf(focusedId);
+            next.getChildAt(at >= 0 ? at : on).requestFocus();
+        }
+        controls.removeViewAt(1);
+        seg = next;
+        segIds.clear();
+        segIds.addAll(ids);
     }
 
     private void pickConsole(int id) {
         if (id == consoleId) return;
         consoleId = id;
-        if (shownQuery.isEmpty()) return;
+        String q = query.toString().trim();
+        if (q.isEmpty()) return;
+        // text typed since the last answer (a search waiting or on its way): search it with this console
+        if (!q.equals(shownQuery)) { search(); return; }
         loadResults(shownQuery);
     }
 
@@ -589,11 +636,14 @@ public class SearchActivity extends TvActivity {
     private void search() {
         main.removeCallbacks(searchNow);
         final String q = query.toString().trim();
-        final int tg = ++textGen, rg = ++resGen;
+        final int tg = ++textGen;
+        ++resGen; // a console page asked for earlier is for the old text: dropped
         if (q.isEmpty()) {
+            boolean inGrid = grid.hasFocus();
             shownQuery = "";
-            resetResults();
-            keepFocus();
+            fallbackAll = null;
+            resetResults(true);
+            keepFocus(inGrid);
             consoles.clear();
             allTotal = -1;
             buildConsoles();
@@ -601,65 +651,111 @@ public class SearchActivity extends TvActivity {
             return;
         }
         loading = true;
-        setTitle("Searching for “" + q + "”…", "");
-        body.setVisibility(View.GONE);
+        // the last answer stays up until the new one is in (no blink per letter); the very first says it's busy
+        if (shownQuery.isEmpty()) {
+            setTitle("Searching for “" + q + "”…", hintLine());
+            body.setVisibility(View.GONE);
+        }
         final SearchFilters f = snapshot();
-        final int wantConsole = consoleId;
         final Store.Server s = store.active();
         Library.WORK.execute(() -> {
             String b = Library.base(s);
             if (b == null) { runOnUiThread(() -> { if (tg == textGen) showUnreachable(q); }); return; }
             Library.streamed(b); // which consoles play here (Playable here)
-            Map<String, Integer> ids = SearchFilters.platforms(b);
+            final Map<String, Integer> ids = SearchFilters.platforms(b);
             Page all = fetch(b, q, f, 0, ids, PAGE, 0);
-            boolean whole = false;
+            boolean whole = false, fallback = false;
             if (!all.failed && all.games.isEmpty() && q.contains(" ")) {
-                // nothing: ask for the longest word and keep names holding every word, punctuation ignored
-                String longest = "";
-                for (String w : q.split("\\s+")) if (w.length() > longest.length()) longest = w;
-                Page wide = fetch(b, longest, f, 0, ids, 120, 0);
-                String[] words = plain(q).split(" ");
-                for (Library.Game g : wide.games) {
-                    String n = plain(g.name);
-                    boolean every = true;
-                    for (String w : words) if (!w.isEmpty() && !n.contains(w)) { every = false; break; }
-                    if (every) all.games.add(g);
-                }
-                all.total = all.games.size();
+                all.games.addAll(wordByWord(b, q, f, ids));
+                fallback = true;
                 whole = true;
             }
             if (all.failed) { runOnUiThread(() -> { if (tg == textGen) showUnreachable(q); }); return; }
             rank(all.games);
             if (all.raw >= all.total) whole = true;
+            if (whole) {
+                // every match is here: count what's shown (other versions folded, system files left out)
+                List<Library.Game> once = once(all.games);
+                all.games.clear();
+                all.games.addAll(once);
+                all.total = once.size();
+                all.raw = Math.max(all.raw, all.total);
+            }
             // the consoles in these matches, most matches first (exact when the page holds every match)
             final List<ConsoleCount> found = countIn(all.games, ids);
             final boolean exact = whole;
             final boolean wholeFinal = whole;
+            final List<Library.Game> fb = fallback ? new ArrayList<>(all.games) : null;
             final Page first = all;
             runOnUiThread(() -> {
                 if (tg != textGen || isFinishing()) return;
                 shownQuery = q;
+                fallbackAll = fb;
                 allTotal = first.total;
                 consoles.clear();
                 consoles.addAll(found);
                 if (!exact) for (ConsoleCount c : consoles) c.count = -1; // counts follow
+                // the console picked now (maybe while this search was on its way) stays when it has matches
                 boolean keep = false;
-                for (ConsoleCount c : consoles) if (c.id == wantConsole) keep = true;
+                for (ConsoleCount c : consoles) if (c.id == consoleId) keep = true;
                 if (!keep) consoleId = 0;
                 buildConsoles();
                 if (consoleId == 0) {
+                    ++resGen; // anything asked for meanwhile is older than this
                     showResults(first, wholeFinal, true);
                 } else {
                     loadResults(q);
                 }
+                if (!exact) countConsoles(tg, b, q, f, ids, found);
             });
-            if (exact) return;
-            // more matches than one page: ask RomM how many each console holds (the biggest few)
+        });
+    }
+
+    /**
+     * RomM found nothing for the whole text: ask for its longest word and keep names holding every word,
+     * punctuation ignored ("links awakening" finds "Link's Awakening"). Not on the main thread.
+     */
+    private static List<Library.Game> wordByWord(String b, String q, SearchFilters f, Map<String, Integer> ids) {
+        List<Library.Game> out = new ArrayList<>();
+        String longest = "";
+        for (String w : q.split("\\s+")) if (w.length() > longest.length()) longest = w;
+        Page wide = fetch(b, longest, f, 0, ids, 120, 0);
+        String[] words = plain(q).split(" ");
+        for (Library.Game g : wide.games) {
+            String n = plain(g.name);
+            boolean every = true;
+            for (String w : words) if (!w.isEmpty() && !n.contains(w)) { every = false; break; }
+            if (every) out.add(g);
+        }
+        return out;
+    }
+
+    /** These games without tiles that are only another version of one before them. */
+    private static List<Library.Game> once(List<Library.Game> games) {
+        List<Library.Game> out = new ArrayList<>();
+        Set<Integer> seen = new HashSet<>();
+        for (Library.Game g : games) {
+            if (seen.contains(g.id)) continue;
+            out.add(g);
+            seen.add(g.id);
+            for (int id : g.others) seen.add(id);
+        }
+        return out;
+    }
+
+    /**
+     * More matches than one page: ask RomM how many each console holds (the biggest 8, plus the picked one). On
+     * its own thread; a newer search stops it between requests.
+     */
+    private void countConsoles(final int tg, final String b, final String q, final SearchFilters f,
+                               final Map<String, Integer> ids, final List<ConsoleCount> found) {
+        final int picked = consoleId;
+        COUNTS.execute(() -> {
             final List<ConsoleCount> counted = new ArrayList<>();
             for (int i = 0; i < found.size(); i++) {
                 if (tg != textGen) return;
                 ConsoleCount c = found.get(i);
-                if (i >= 8 && c.id != wantConsole) continue;
+                if (i >= 8 && c.id != picked) continue;
                 Page one = fetch(b, q, f, c.id, ids, 1, 0);
                 if (one.failed) continue;
                 ConsoleCount n = new ConsoleCount();
@@ -710,10 +806,19 @@ public class SearchActivity extends TvActivity {
     private void loadResults(final String q) {
         final int rg = ++resGen;
         final int console = consoleId;
+        if (fallbackAll != null && q.equals(shownQuery)) {
+            // the matches came word by word (RomM has none for the whole text): pick this console's out of them
+            String slug = null;
+            for (ConsoleCount c : consoles) if (c.id == console) slug = c.slug;
+            Page p = new Page();
+            for (Library.Game g : fallbackAll) if (console == 0 || g.platform.equals(slug)) p.games.add(g);
+            p.total = p.raw = p.games.size();
+            showResults(p, true, true);
+            return;
+        }
         final SearchFilters f = snapshot();
         final Store.Server s = store.active();
         loading = true;
-        setTitle("Searching for “" + q + "”…", "");
         Library.WORK.execute(() -> {
             String b = Library.base(s);
             if (b == null) { runOnUiThread(() -> { if (rg == resGen) showUnreachable(q); }); return; }
@@ -751,37 +856,51 @@ public class SearchActivity extends TvActivity {
         });
     }
 
-    private void resetResults() {
+    /**
+     * Forgets the results. notify: tell the grid now (it goes empty); a new page that follows at once passes
+     * false and tells it once, so a grid with the focus never sits empty in between (it would lose the focus).
+     */
+    private void resetResults(boolean notify) {
         results.clear();
         covered.clear();
         total = fetched = 0;
         loading = false;
         wholeList = false;
         unreachable = false;
-        adapter.notifyDataSetChanged();
+        if (notify) adapter.notifyDataSetChanged();
     }
 
-    /** The grid emptied under the focus: back to the keyboard. */
-    private void keepFocus() {
-        if (results.isEmpty() && firstKey != null && (grid.hasFocus() || getCurrentFocus() == null)) firstKey.requestFocus();
+    /** The grid had the focus and is now empty: back to the keyboard (not wherever Android put it). */
+    private void keepFocus(boolean wasInGrid) {
+        if (!results.isEmpty() || firstKey == null) return;
+        if (wasInGrid || grid.hasFocus() || getCurrentFocus() == null) firstKey.requestFocus();
     }
 
     /** Shows a page: fresh (replaces) or the next one (appended, versions already shown left out). */
     private void showResults(Page p, boolean whole, boolean fresh) {
-        if (fresh) resetResults(); // (keepFocus below, once the new page is in)
+        boolean inGrid = grid.hasFocus();
+        if (fresh) resetResults(false);
         loading = false;
         fetched += p.raw;
         total = p.total;
-        wholeList = whole;
+        wholeList = whole || (!fresh && p.raw == 0); // RomM sent nothing more: that was all
         for (Library.Game g : p.games) {
             if (covered.contains(g.id)) continue;
             results.add(g);
             covered.add(g.id);
             for (int id : g.others) covered.add(id);
         }
-        if (wholeList) total = results.size();
+        if (fetched >= total) wholeList = true;
+        if (wholeList) {
+            total = results.size(); // the last page is in: count what's shown
+            // and the Console control says the same number
+            boolean changed = false;
+            if (consoleId == 0) { changed = allTotal != total; allTotal = total; }
+            else for (ConsoleCount c : consoles) if (c.id == consoleId && c.count != total) { c.count = total; changed = true; }
+            if (changed && !shownQuery.isEmpty()) buildConsoles();
+        }
         adapter.notifyDataSetChanged();
-        keepFocus();
+        keepFocus(inGrid);
         if (fresh && !results.isEmpty()) grid.setSelection(0);
         showTitle();
     }
@@ -804,10 +923,15 @@ public class SearchActivity extends TvActivity {
             return;
         }
         body.setVisibility(View.GONE);
-        StringBuilder h = new StringBuilder("best match first");
-        for (String s : parts) h.append(" · ").append(s);
         setTitle("Games matching “" + q + "” · " + String.format(java.util.Locale.getDefault(), "%,d", total)
-                + (on != null ? " on " + on : ""), h.toString());
+                + (on != null ? " on " + on : ""), hintLine());
+    }
+
+    /** "best match first · playable here · …": the order, then what the filters do. */
+    private String hintLine() {
+        StringBuilder h = new StringBuilder("best match first");
+        for (String s : filters.parts()) h.append(" · ").append(s);
+        return h.toString();
     }
 
     private void setTitle(String t, String h) {
@@ -819,15 +943,16 @@ public class SearchActivity extends TvActivity {
     private void showEmpty() {
         if (!query.toString().trim().isEmpty() || title == null) return;
         int n = SearchFilters.libraryTotal();
-        setTitle(n > 0 ? "Type to search " + String.format(java.util.Locale.getDefault(), "%,d", n) + " games" : "Type to search your library", "");
+        setTitle(n > 0 ? "Type to search " + String.format(java.util.Locale.getDefault(), "%,d", n) + " games" : "Type to search your library", hintLine());
         body.setText("Results appear as you type. A real keyboard or the remote’s voice button works too.");
         body.setVisibility(View.VISIBLE);
     }
 
     private void showUnreachable(String q) {
+        boolean inGrid = grid.hasFocus();
         loading = false;
-        resetResults();
-        keepFocus();
+        resetResults(true);
+        keepFocus(inGrid);
         unreachable = true;
         setTitle("Can't reach your server", "");
         body.setText("Searching for “" + q + "” needs your server. Check the connection, then type again.");
@@ -856,14 +981,40 @@ public class SearchActivity extends TvActivity {
 
     // ---- results grid ------------------------------------------------------------------------------
 
-    /** Region / language marks for the line under a cover, as Settings asks (flag + language, language, off). */
+    /**
+     * Region / language for the line under a cover, short as on the board: one flag, one language, "+N" for the
+     * other languages ("🇺🇸 EN", "EN +1"). Settings picks flag + language, language only, or nothing.
+     * Library.marks writes up to 3 regions, " · ", up to 3 languages (and " +K" past those).
+     */
     private String marks(String m) {
         int mode = UiPrefs.coverLanguage(this);
         if (m == null || m.isEmpty() || mode == UiPrefs.LANG_OFF) return "";
-        if (mode == UiPrefs.LANG_FLAG) return m;
+        String regions = "", langs = "";
         int dot = m.indexOf(" · ");
-        if (dot >= 0) return m.substring(dot + 3);
-        return !m.isEmpty() && m.codePointAt(0) >= 0x1F000 ? "" : m; // only flags: nothing left
+        if (dot >= 0) { regions = m.substring(0, dot); langs = m.substring(dot + 3); }
+        else if (looksLikeLanguages(m)) langs = m;
+        else regions = m;
+        String flag = regions.trim().isEmpty() ? "" : regions.trim().split(" ")[0];
+        String lang = "";
+        int more = 0;
+        for (String t : langs.trim().split(" ")) {
+            if (t.isEmpty()) continue;
+            if (t.startsWith("+")) { try { more += Integer.parseInt(t.substring(1)); } catch (NumberFormatException ignored) { } continue; }
+            if (lang.isEmpty()) lang = t.toUpperCase(java.util.Locale.ROOT);
+            else more++;
+        }
+        if (more > 0 && !lang.isEmpty()) lang += " +" + more;
+        if (mode != UiPrefs.LANG_FLAG) return lang;
+        return (flag + " " + lang).trim();
+    }
+
+    /** No " · " in the marks: languages when every part is a two-letter code ("En Ja") or "+N". */
+    private static boolean looksLikeLanguages(String m) {
+        for (String t : m.trim().split(" ")) {
+            if (t.isEmpty() || t.startsWith("+")) continue;
+            if (t.length() != 2 || !Character.isLetter(t.charAt(0)) || !Character.isLetter(t.charAt(1))) return false;
+        }
+        return true;
     }
 
     /** The game without its region marks: on this board they sit under the cover, not on it. */
@@ -933,19 +1084,21 @@ public class SearchActivity extends TvActivity {
             Library.Game g = results.get(pos);
             TextView name = (TextView) c[4], sub = (TextView) c[5];
             name.setText(g.name);
-            name.setVisibility(titles ? View.VISIBLE : View.GONE);
-            sub.setVisibility(titles ? View.VISIBLE : View.GONE);
+            // titles off: the space stays (rows keep their height, as on the board)
+            name.setVisibility(titles ? View.VISIBLE : View.INVISIBLE);
+            sub.setVisibility(titles ? View.VISIBLE : View.INVISIBLE);
             ui.badges((FrameLayout) c[6], withoutMarks(g));
             boolean streamed = Library.isStreamed(g.platform);
             boolean tv = Library.worksOnThisTv(g.platform);
-            // "🇺🇸 En · Streamed": region and language, then how it plays (the cover shows the console)
+            // "🇺🇸 EN · Streamed": region and language (short), then how it plays; the console name (when the
+            // cover doesn't show it) goes last so it's what gets cut on a narrow line, not how it plays
             List<String> line = new ArrayList<>();
             String m = marks(g.marks);
             if (!m.isEmpty()) line.add(m);
-            if (!ui.showConsole && !g.platformName.isEmpty()) line.add(g.platformName);
             if (streamed) line.add("Streamed");
             else if (tv) line.add("On this TV");
             else if (Library.streamsKnown()) line.add("Can't play here");
+            if (!ui.showConsole && !g.platformName.isEmpty()) line.add(g.platformName);
             sub.setText(TextUtils.join(" · ", line));
             ((TextView) c[2]).setText(g.cover.isEmpty() ? g.name : "");
             Library.picture(SearchActivity.this, (ImageView) c[1], g.cover, ui.px(CW), ui.px(CH));
@@ -975,12 +1128,6 @@ public class SearchActivity extends TvActivity {
     }
 
     @Override
-    public void onBackPressed() {
-        LibraryActivity.wantTab = 0; // Back: Home (hints bar)
-        super.onBackPressed();
-    }
-
-    @Override
     protected boolean keys(KeyEvent e) {
         int k = e.getKeyCode();
         if (e.getAction() == KeyEvent.ACTION_DOWN) {
@@ -997,7 +1144,10 @@ public class SearchActivity extends TvActivity {
                 if (!inBar(next)) return true;
             }
             if (k == KeyEvent.KEYCODE_DEL) { backspace(); return true; }
-            if (k == KeyEvent.KEYCODE_SEARCH && mic != null) { voice(); return true; } // the remote's voice / search button
+            if (k == KeyEvent.KEYCODE_SEARCH && mic != null) { // the remote's voice / search button
+                if (e.getRepeatCount() == 0) voice(); // (held: once)
+                return true;
+            }
             // Search is the last stop of the library's LB / RB bar: either one goes back to the tabs
             if (k == KeyEvent.KEYCODE_BUTTON_L1 || k == KeyEvent.KEYCODE_BUTTON_R1) {
                 // LB steps back to Collections, RB wraps round to Home
@@ -1018,7 +1168,7 @@ public class SearchActivity extends TvActivity {
             if (e.getAction() == KeyEvent.ACTION_UP && pos >= 0) Library.play(this, store, results.get(pos));
             return true;
         }
-        if (k == KeyEvent.KEYCODE_SEARCH) return true;
+        if (k == KeyEvent.KEYCODE_SEARCH && mic != null) return true; // (its key-up; without voice it passes on)
         return super.keys(e);
     }
 }
