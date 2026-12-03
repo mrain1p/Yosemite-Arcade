@@ -1,0 +1,570 @@
+package com.yosemite.arcade;
+
+import android.app.Activity;
+import android.graphics.Color;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.TextUtils;
+import android.text.style.ForegroundColorSpan;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.AbsListView;
+import android.widget.FrameLayout;
+import android.widget.GridView;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import org.json.JSONObject;
+
+import java.util.Locale;
+
+/**
+ * Pieces of the browse screens (boards "Console page", "Games grid", "All collections of one kind"): the board's
+ * cover (194 x 272, console tag, info tag, title, flag + language + how it plays), the All tile at a row's end,
+ * row titles with a coloured icon tile, the letter slider down the right edge, and the header that scrolls away
+ * with a grid. Sizes are design px (LibraryUi.px).
+ */
+final class BrowseUi {
+
+    static final float CW = 194, CH = 272;
+    /** One grid / row line: cover, title and the line under it. */
+    static final float CELL_H = 350;
+
+    final Activity a;
+    final LibraryUi ui;
+
+    BrowseUi(Activity a, LibraryUi ui) {
+        this.a = a;
+        this.ui = ui;
+    }
+
+    int px(float v) { return ui.px(v); }
+
+    // ---- colours -----------------------------------------------------------------------------------
+
+    /** CSS hsl(): h 0-360, s and l 0-100. */
+    static int hsl(float h, float s, float l) {
+        return Color.HSVToColor(hsv(((h % 360) + 360) % 360, s / 100f, l / 100f));
+    }
+
+    private static float[] hsv(float h, float s, float l) {
+        float v = l + s * Math.min(l, 1 - l);
+        float sv = v == 0 ? 0 : 2 * (1 - l / v);
+        return new float[]{h, sv, v};
+    }
+
+    /** A console's colour on the boards (others: from the name). */
+    static int hue(String slug) {
+        String[][] k = {{"ngc", "265"}, {"wii", "190"}, {"wiiu", "185"}, {"n64", "110"}, {"snes", "275"}, {"nes", "0"},
+                {"nds", "200"}, {"3ds", "350"}, {"gba", "250"}, {"gbc", "285"}, {"gb", "95"}, {"psx", "215"}, {"ps2", "220"},
+                {"psp", "230"}, {"genesis", "5"}, {"dc", "25"}, {"saturn", "240"}, {"segacd", "205"}, {"sms", "355"},
+                {"sega-pico", "320"}, {"arcade", "300"}, {"neogeoaes", "45"}, {"c64", "35"}, {"amiga", "15"},
+                {"atari2600", "25"}, {"vectrex", "160"}};
+        for (String[] e : k) if (e[0].equals(slug)) return Integer.parseInt(e[1]);
+        return nameHue(slug);
+    }
+
+    static int nameHue(String s) {
+        return Math.abs((s == null ? "" : s.toLowerCase(Locale.ROOT)).hashCode() % 360);
+    }
+
+    /** The boards' stand-in for a missing cover: hsl(h 55% 42%) to hsl(h+30 60% 22%). */
+    static GradientDrawable grad(int h, float radiusPx) {
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{hsl(h, 55, 42), hsl(h + 30, 60, 22)});
+        g.setCornerRadius(radiusPx);
+        return g;
+    }
+
+    /** A short console name for the tag on covers ("GC", "N64"). */
+    static String shortName(String slug) {
+        String[][] k = {{"ngc", "GC"}, {"wii", "Wii"}, {"wiiu", "Wii U"}, {"n64", "N64"}, {"snes", "SNES"}, {"nes", "NES"},
+                {"nds", "DS"}, {"3ds", "3DS"}, {"gba", "GBA"}, {"gbc", "GBC"}, {"gb", "GB"}, {"psx", "PS1"}, {"ps2", "PS2"},
+                {"psp", "PSP"}, {"genesis", "GEN"}, {"dc", "DC"}, {"saturn", "SAT"}, {"segacd", "SCD"}, {"sms", "SMS"},
+                {"sega-pico", "PICO"}, {"arcade", "ARC"}, {"neogeoaes", "NEO"}, {"c64", "C64"}, {"amiga", "AMI"},
+                {"atari2600", "2600"}, {"vectrex", "VEC"}, {"pokemon-mini", "PM"}, {"gamegear", "GG"}, {"sega32", "32X"},
+                {"tg16", "PCE"}, {"turbografx16--1", "PCE"}, {"ps3", "PS3"}, {"xbox", "XBOX"}, {"switch", "NSW"},
+                {"virtualboy", "VB"}, {"atari7800", "7800"}, {"atari5200", "5200"}, {"lynx", "LYNX"}, {"jaguar", "JAG"},
+                {"ngp", "NGP"}, {"ngpc", "NGPC"}, {"wonderswan", "WS"}, {"wonderswan-color", "WSC"}, {"colecovision", "CV"},
+                {"msx", "MSX"}, {"msx2", "MSX2"}, {"dos", "DOS"}, {"zxs", "ZX"}, {"3do", "3DO"}};
+        for (String[] e : k) if (e[0].equals(slug)) return e[1];
+        String s = slug == null ? "" : slug.replaceAll("[^A-Za-z0-9]", "").toUpperCase(Locale.ROOT);
+        return s.length() > 5 ? s.substring(0, 5) : s;
+    }
+
+    // ---- the line under a cover ---------------------------------------------------------------------
+
+    /** "🇺🇸 EN · Streamed": first region flag, first language (+ how many more), how it plays. Settings decide the first part. */
+    static String metaLine(Activity a, Library.Game g) {
+        int mode = UiPrefs.coverLanguage(a);
+        String flag = "", lang = "";
+        if (g.marks != null && !g.marks.isEmpty() && mode != UiPrefs.LANG_OFF) {
+            String[] p = g.marks.split(" · ", 2);
+            String f = null, l = null;
+            if (p.length == 2) { f = p[0]; l = p[1]; }
+            else if (hasEmoji(p[0])) f = p[0];
+            else l = p[0];
+            if (f != null && !f.trim().isEmpty()) flag = f.trim().split(" ")[0];
+            if (l != null && !l.trim().isEmpty()) {
+                String[] ls = l.trim().split(" ");
+                int n = 0, extra = 0;
+                for (String s : ls) {
+                    if (s.startsWith("+")) { try { extra += Integer.parseInt(s.substring(1)); } catch (NumberFormatException ignored) { } }
+                    else if (!s.isEmpty()) n++;
+                }
+                lang = ls[0].toUpperCase(Locale.ROOT) + (n - 1 + extra > 0 ? " +" + (n - 1 + extra) : "");
+            }
+        }
+        StringBuilder sb = new StringBuilder();
+        if (mode == UiPrefs.LANG_FLAG && !flag.isEmpty()) sb.append(flag);
+        if (!lang.isEmpty()) sb.append(sb.length() > 0 ? " " : "").append(lang);
+        String how = Library.isStreamed(g.platform) ? "Streamed" : Library.worksOnThisTv(g.platform) ? "On this TV" : "";
+        if (!how.isEmpty()) sb.append(sb.length() > 0 ? "  ·  " : "").append(how);
+        return sb.toString();
+    }
+
+    private static boolean hasEmoji(String s) {
+        for (int i = 0; i < s.length(); i++) if (Character.isSurrogate(s.charAt(i))) return true;
+        return false;
+    }
+
+    // ---- info tags on covers (from RomM's answer) ---------------------------------------------------
+
+    /** The score as on the boards ("97"), or null. */
+    static String scoreTag(JSONObject o) {
+        if (o == null) return null;
+        JSONObject m = o.optJSONObject("metadatum");
+        double v = m == null || m.isNull("average_rating") ? 0 : m.optDouble("average_rating", 0);
+        if (!(v > 0)) {
+            JSONObject igdb = o.optJSONObject("igdb_metadata");
+            v = igdb == null ? 0 : igdb.optDouble("total_rating", 0);
+        }
+        if (!(v > 0)) return null;
+        return String.valueOf(Math.round(v <= 10 ? v * 10 : v));
+    }
+
+    /** "4P" for a game for up to four players (null for one player or not known). */
+    static String playersTag(JSONObject o) {
+        JSONObject m = o == null ? null : o.optJSONObject("metadatum");
+        String pc = m == null || m.isNull("player_count") ? "" : m.optString("player_count", "");
+        int max = 0;
+        for (String part : pc.split("[^0-9]+")) {
+            if (part.isEmpty()) continue;
+            try { max = Math.max(max, Integer.parseInt(part)); } catch (NumberFormatException ignored) { }
+        }
+        return max > 1 ? max + "P" : null;
+    }
+
+    /** "Today", "Yesterday", "Nov 30" for games added in the last two weeks (null otherwise). */
+    static String addedTag(JSONObject o) {
+        long t = o == null ? 0 : StreamScreens.isoTime(o.optString("created_at", ""));
+        if (t <= 0) return null;
+        java.util.Calendar now = java.util.Calendar.getInstance(), then = java.util.Calendar.getInstance();
+        then.setTimeInMillis(t);
+        long days = (startOfDay(now) - startOfDay(then)) / 86_400_000L;
+        if (days <= 0) return "Today";
+        if (days == 1) return "Yesterday";
+        if (days < 14) return new java.text.SimpleDateFormat("MMM d", Locale.getDefault()).format(new java.util.Date(t));
+        return null;
+    }
+
+    private static long startOfDay(java.util.Calendar c) {
+        java.util.Calendar d = (java.util.Calendar) c.clone();
+        d.set(java.util.Calendar.HOUR_OF_DAY, 0);
+        d.set(java.util.Calendar.MINUTE, 0);
+        d.set(java.util.Calendar.SECOND, 0);
+        d.set(java.util.Calendar.MILLISECOND, 0);
+        return d.getTimeInMillis();
+    }
+
+    // ---- a cover ------------------------------------------------------------------------------------
+
+    /**
+     * A board cover: the art sits 7 px inside its box (the ring is drawn in that margin), title and line under it.
+     * Rows make the box focusable; grids leave focus to the GridView and show `ring` on the selected cell.
+     */
+    final class Cover {
+        final LinearLayout col;
+        final FrameLayout box, art, marks;
+        final ImageView img;
+        final TextView noArt, title, meta;
+        View ring;
+        Library.Game game;
+
+        Cover(boolean grid) {
+            int in = ui.inset();
+            col = new LinearLayout(a);
+            col.setOrientation(LinearLayout.VERTICAL);
+            col.setClipChildren(false);
+            col.setClipToPadding(false);
+            box = new FrameLayout(a);
+            box.setClipChildren(false);
+            box.setPadding(in, in, in, in);
+            art = new FrameLayout(a);
+            art.setClipToOutline(true);
+            art.setOutlineProvider(ui.outline(14));
+            img = new ImageView(a);
+            img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            art.addView(img, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            noArt = ui.text("", 20, LibraryUi.TEXT, 700);
+            noArt.setShadowLayer(px(8), 0, px(2), 0xB3000000);
+            noArt.setMaxLines(3);
+            noArt.setEllipsize(TextUtils.TruncateAt.END);
+            noArt.setGravity(Gravity.BOTTOM | Gravity.START);
+            noArt.setPadding(px(14), px(14), px(14), px(14));
+            art.addView(noArt, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            marks = new FrameLayout(a);
+            art.addView(marks, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            box.addView(art, new FrameLayout.LayoutParams(px(CW), px(CH)));
+            if (grid) {
+                ring = new View(a);
+                ring.setBackground(ui.ringShape(14));
+                ring.setVisibility(View.INVISIBLE);
+                box.addView(ring, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            } else {
+                box.setBackground(Look.control(a, new GradientDrawable(), 14));
+                Look.noShadow(box);
+            }
+            col.addView(box, new LinearLayout.LayoutParams(px(CW) + 2 * in, px(CH) + 2 * in));
+            title = ui.line("", 20, LibraryUi.TEXT, false);
+            title.setTypeface(Look.font(500));
+            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(px(CW), px(26));
+            tl.leftMargin = in;
+            tl.topMargin = px(10) - in;
+            col.addView(title, tl);
+            meta = ui.line("", 18, LibraryUi.MUTED, false);
+            LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(px(CW), px(24));
+            ml.leftMargin = in;
+            ml.topMargin = px(4);
+            col.addView(meta, ml);
+        }
+
+        /** tag: the info tag top left ("97", "4P", "Today"), or null. */
+        void bind(Library.Game g, String tag, boolean showConsole) {
+            game = g;
+            marks.removeAllViews();
+            marks.setBackground(null);
+            boolean titles = UiPrefs.coverTitles(a);
+            title.setVisibility(titles ? View.VISIBLE : View.INVISIBLE);
+            meta.setVisibility(titles ? View.VISIBLE : View.INVISIBLE);
+            if (g == null) {
+                title.setText("");
+                meta.setText("");
+                noArt.setText("");
+                img.setTag(null);
+                img.setImageDrawable(null);
+                img.setAlpha(1f);
+                img.clearColorFilter();
+                art.setBackground(ui.round(LibraryUi.CHIP, 14));
+                return;
+            }
+            title.setText(g.name);
+            meta.setText(metaLine(a, g));
+            boolean hasArt = !g.cover.isEmpty();
+            art.setBackground(hasArt ? ui.round(LibraryUi.CHIP, 14) : grad(nameHue(g.name), px(14)));
+            noArt.setText(hasArt ? "" : g.name);
+            if (hasArt) Library.picture(a, img, g.cover, px(CW), px(CH));
+            else { img.setTag(null); img.setImageDrawable(null); }
+            boolean veil = !Library.isStreamed(g.platform) && !Library.worksOnThisTv(g.platform) && Library.streamsKnown();
+            img.setAlpha(veil ? .38f : 1f);
+            noArt.setAlpha(veil ? .45f : 1f);
+            if (veil) {
+                ColorMatrix m = new ColorMatrix();
+                m.setSaturation(.4f);
+                img.setColorFilter(new ColorMatrixColorFilter(m));
+                GradientDrawable edge = new GradientDrawable();
+                edge.setColor(0);
+                edge.setCornerRadius(px(14));
+                edge.setStroke(Math.max(1, px(1)), LibraryUi.KEY);
+                marks.setBackground(edge);
+                TextView label = ui.text("Can't play here yet", 12.5f, Look.AMBER, true);
+                label.setSingleLine(true);
+                label.setEllipsize(TextUtils.TruncateAt.END);
+                label.setGravity(Gravity.CENTER);
+                label.setCompoundDrawables(Icons.draw(Icons.I.LOCK, Look.AMBER, px(14)), null, null, null);
+                label.setCompoundDrawablePadding(px(5));
+                label.setPadding(px(6), 0, px(6), 0);
+                label.setBackground(ui.round(Look.VEIL_LABEL, 8));
+                FrameLayout.LayoutParams ll = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(28), Gravity.BOTTOM);
+                ll.setMargins(px(8), px(8), px(8), px(8));
+                marks.addView(label, ll);
+            } else {
+                img.clearColorFilter();
+            }
+            if (tag != null) marks.addView(infoTag(tag), at(Gravity.TOP | Gravity.START));
+            if (g.versions > 1) {
+                // how many versions this tile stands for: top left, or above the bottom edge when a tag is there
+                TextView v = infoTag(g.versions + (g.disks ? " disks" : " versions"));
+                FrameLayout.LayoutParams vl = at(tag != null ? Gravity.BOTTOM | Gravity.START : Gravity.TOP | Gravity.START);
+                if (tag != null && veil) vl.bottomMargin = px(8 + 28 + 6);
+                marks.addView(v, vl);
+            }
+            if (showConsole && UiPrefs.coverConsole(a) && !g.platform.isEmpty()) {
+                TextView c = ui.text(shortName(g.platform), 14, LibraryUi.TEXT, 700);
+                c.setLetterSpacing(.06f);
+                c.setSingleLine(true);
+                c.setGravity(Gravity.CENTER);
+                c.setPadding(px(9), 0, px(9), 0);
+                c.setBackground(ui.round(Look.CONSOLE_TAG, 8));
+                FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(28), Gravity.TOP | Gravity.END);
+                cl.setMargins(px(10), px(10), px(10), px(10));
+                marks.addView(c, cl);
+            }
+        }
+
+        /** Grids: the selected cell shows its ring and grows a little. */
+        void mark(boolean on) {
+            if (ring != null) ring.setVisibility(on ? View.VISIBLE : View.INVISIBLE);
+            float s = on ? Look.FOCUS_SCALE : 1f;
+            box.animate().scaleX(s).scaleY(s).setDuration(Look.FOCUS_MS).setInterpolator(Look.EASE).start();
+        }
+    }
+
+    private TextView infoTag(String s) {
+        TextView t = ui.text(s, 14, LibraryUi.TEXT, 700);
+        t.setSingleLine(true);
+        t.setGravity(Gravity.CENTER);
+        t.setMaxWidth(px(CW - 70));
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        t.setPadding(px(9), 0, px(9), 0);
+        GradientDrawable g = ui.round(Look.BADGE_BG, 8);
+        g.setStroke(Math.max(1, px(1)), Look.WHITE_14);
+        t.setBackground(g);
+        return t;
+    }
+
+    private FrameLayout.LayoutParams at(int gravity) {
+        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(28), gravity);
+        l.setMargins(px(10), px(10), px(10), px(10));
+        return l;
+    }
+
+    /** A focusable cover for a row: OK opens, hold OK = the quick menu, Y (the tag) plays. */
+    View rowCover(final Library.Game g, String tag, boolean showConsole, Runnable open, Runnable play) {
+        Cover c = new Cover(false);
+        c.bind(g, tag, showConsole);
+        ui.clickable(c.box, open);
+        c.box.setOnLongClickListener(x -> { QuickActions.show(a, new Store(a), g, null); return true; });
+        c.box.setTag(play); // Y on a controller: play now
+        ui.lift(c.box);
+        return c.col;
+    }
+
+    /** The tile at a row's end: chevron, "All", how many. */
+    View allTile(String count, Runnable open) {
+        int in = ui.inset();
+        LinearLayout t = new LinearLayout(a);
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.setGravity(Gravity.CENTER);
+        t.setBackground(Look.control(a, ui.round(LibraryUi.CARD, 14), 14));
+        Look.noShadow(t);
+        ImageView arrow = new ImageView(a);
+        arrow.setImageDrawable(Icons.draw(Icons.I.CHEV, LibraryUi.TEXT));
+        t.addView(arrow, new LinearLayout.LayoutParams(px(36), px(36)));
+        TextView l = ui.text("All", 18, LibraryUi.MUTED, 400);
+        LinearLayout.LayoutParams ll = LibraryUi.wrap();
+        ll.topMargin = px(10);
+        t.addView(l, ll);
+        if (count != null && !count.isEmpty()) {
+            TextView n = ui.text(count, 17, LibraryUi.MUTED, 400);
+            LinearLayout.LayoutParams nl = LibraryUi.wrap();
+            nl.topMargin = px(6);
+            t.addView(n, nl);
+        }
+        ui.clickable(t, open);
+        ui.lift(t);
+        LinearLayout col = new LinearLayout(a);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.addView(t, new LinearLayout.LayoutParams(px(202) + 2 * in, px(CH) + 2 * in));
+        return col;
+    }
+
+    // ---- rows ---------------------------------------------------------------------------------------
+
+    /** A row's title: icon tile (its colour at low alpha), title 30/700, hint 19 DIM. */
+    View rowTitle(Icons.Icon icon, int color, String title, String hint) {
+        LinearLayout h = new LinearLayout(a);
+        h.setGravity(Gravity.CENTER_VERTICAL);
+        if (icon != null) {
+            ImageView iv = new ImageView(a);
+            iv.setImageDrawable(Icons.draw(icon, color));
+            iv.setPadding(px(10), px(10), px(10), px(10));
+            iv.setBackground(ui.round(Look.tint(color), 14));
+            LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(px(44), px(44));
+            il.rightMargin = px(18);
+            h.addView(iv, il);
+        }
+        h.addView(ui.text(title, 30, LibraryUi.TEXT, 700));
+        if (hint != null && !hint.isEmpty()) {
+            TextView t = ui.text(hint, 19, LibraryUi.DIM, 400);
+            t.setSingleLine(true);
+            LinearLayout.LayoutParams tl = LibraryUi.wrap();
+            tl.leftMargin = px(18);
+            tl.topMargin = px(6);
+            h.addView(t, tl);
+        }
+        return h;
+    }
+
+    /** A sideways row: items 24 apart (designed), the first art at x = 96. */
+    LinearLayout rowItems(LinearLayout section, float gap) {
+        int in = ui.inset();
+        HorizontalScrollView sc = new HorizontalScrollView(a);
+        sc.setHorizontalScrollBarEnabled(false);
+        sc.setClipChildren(false);
+        sc.setClipToPadding(false);
+        sc.setFadingEdgeLength(0);
+        sc.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        sc.setPadding(px(96) - in, 0, px(96) - in, 0);
+        LinearLayout items = new LinearLayout(a);
+        items.setClipChildren(false);
+        items.setClipToPadding(false);
+        items.setTag(gap);
+        sc.addView(items);
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sl.leftMargin = -px(96);
+        sl.rightMargin = -px(96);
+        sl.topMargin = px(16) - in;
+        section.addView(sc, sl);
+        return items;
+    }
+
+    void add(LinearLayout items, View v) {
+        float gap = items.getTag() instanceof Float ? (Float) items.getTag() : 24f;
+        LinearLayout.LayoutParams lp = LibraryUi.wrap();
+        if (items.getChildCount() > 0) lp.leftMargin = px(gap) - 2 * ui.inset();
+        items.addView(v, lp);
+    }
+
+    // ---- title line with a count ----------------------------------------------------------------------
+
+    /** "Multiplayer · 6,124 games" (count DIM 400) and an optional LAVENDER note ("· showing your favorites"). */
+    CharSequence titleLine(String title, String count, String note) {
+        SpannableStringBuilder sb = new SpannableStringBuilder(title == null ? "" : title);
+        if (count != null && !count.isEmpty()) {
+            int st = sb.length();
+            sb.append(" · ").append(count);
+            sb.setSpan(new ForegroundColorSpan(LibraryUi.DIM), st, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            sb.setSpan(new Look.FontSpan(Look.font(400), px(56)), st, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        if (note != null && !note.isEmpty()) {
+            int st = sb.length();
+            sb.append(note);
+            sb.setSpan(new ForegroundColorSpan(Look.LAVENDER), st, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            sb.setSpan(new Look.FontSpan(Look.font(500), px(24)), st, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        return sb;
+    }
+
+    // ---- the header that scrolls away with a grid ------------------------------------------------------
+
+    /** The header moves up as the grid's first row does, and is gone once the first row has left. */
+    static void follow(final GridView grid, final View header, final View slider, final int headerH, final AbsListView.OnScrollListener more) {
+        grid.setOnScrollListener(new AbsListView.OnScrollListener() {
+            @Override public void onScrollStateChanged(AbsListView v, int state) { if (more != null) more.onScrollStateChanged(v, state); }
+
+            @Override public void onScroll(AbsListView v, int first, int visible, int total) {
+                int off = headerH;
+                if (first == 0 && v.getChildCount() > 0) off = Math.max(0, Math.min(headerH, v.getPaddingTop() - v.getChildAt(0).getTop()));
+                header.setTranslationY(-off);
+                if (slider != null) slider.setTranslationY(-Math.min(off, headerH / 2));
+                if (more != null) more.onScroll(v, first, visible, total);
+            }
+        });
+    }
+
+    // ---- the letter slider ---------------------------------------------------------------------------
+
+    static final String LETTERS = "#ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+    /** The letter of a name on the slider: 0 = "#" (digits and signs), 1-26 = A-Z. */
+    static int letterOf(String name) {
+        if (name == null || name.isEmpty()) return 0;
+        char c = Character.toUpperCase(java.text.Normalizer.normalize(name.substring(0, 1), java.text.Normalizer.Form.NFD).charAt(0));
+        return c >= 'A' && c <= 'Z' ? c - 'A' + 1 : 0;
+    }
+
+    interface LetterPick { void pick(int letter); }
+
+    /**
+     * Down the right edge (.azslider.sm): one focusable control. Up / Down move to the next letter that has
+     * something and jump the list there; OK or Left goes back into the list.
+     */
+    final class Slider extends LinearLayout {
+        final TextView[] cells = new TextView[LETTERS.length()];
+        final boolean[] have = new boolean[LETTERS.length()];
+        int cur = -1;
+        LetterPick pick;
+        Runnable done;
+
+        Slider() {
+            super(BrowseUi.this.a);
+            setOrientation(VERTICAL);
+            setGravity(Gravity.CENTER_HORIZONTAL);
+            int in = ui.inset();
+            setPadding(in, in + px(10), in, in + px(10));
+            GradientDrawable face = ui.round(LibraryUi.CARD, 26);
+            face.setStroke(Math.max(1, px(1)), LibraryUi.KEY);
+            setBackground(Look.control(a, face, 26));
+            Look.noShadow(this);
+            setFocusable(true);
+            setClickable(true);
+            for (int i = 0; i < cells.length; i++) {
+                TextView t = ui.text(String.valueOf(LETTERS.charAt(i)), 14, LibraryUi.DIM, 700);
+                t.setGravity(Gravity.CENTER);
+                LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(px(38), px(24));
+                if (i > 0) l.topMargin = px(1);
+                addView(t, l);
+                cells[i] = t;
+            }
+            setOnClickListener(v -> { if (done != null) done.run(); });
+            ui.lift(this);
+        }
+
+        /** The slider's size on screen (design px 52 wide, 694 high, plus the ring's room). */
+        FrameLayout.LayoutParams params() {
+            int in = ui.inset();
+            FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(px(52) + 2 * in, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+            l.rightMargin = px(36) - in;
+            return l;
+        }
+
+        void setHave(boolean[] h) {
+            for (int i = 0; i < have.length; i++) have[i] = h != null && i < h.length && h[i];
+            show(cur);
+        }
+
+        void show(int letter) {
+            cur = letter;
+            for (int i = 0; i < cells.length; i++) {
+                boolean on = i == letter;
+                TextView t = cells[i];
+                t.setTextColor(on ? Look.WHITE : have[i] ? LibraryUi.DIM : Look.FAINT);
+                t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px(on ? 17 : 14));
+                t.setBackground(on ? ui.round(LibraryUi.ACCENT, 16) : null);
+            }
+        }
+
+        @Override public boolean onKeyDown(int code, KeyEvent e) {
+            if (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN) {
+                int step = code == KeyEvent.KEYCODE_DPAD_UP ? -1 : 1;
+                for (int i = (cur < 0 ? (step > 0 ? -1 : cells.length) : cur) + step; i >= 0 && i < cells.length; i += step) {
+                    if (!have[i]) continue;
+                    show(i);
+                    if (pick != null) pick.pick(i);
+                    break;
+                }
+                return true; // the letters move; focus stays here
+            }
+            return super.onKeyDown(code, e);
+        }
+    }
+}
