@@ -490,12 +490,19 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         step(0, null);
         openToOthers = getIntent().getBooleanExtra(EXTRA_OPEN, false)
                 || (store.playWithOthers() && !getIntent().getBooleanExtra(EXTRA_CLOSED, false));
-        if (stateId != null && pickedSave == null) {
+        // only where RomM lets a game boot from a chosen save: elsewhere (GameCube) it refuses save_id with a 400
+        if (stateId != null && pickedSave == null && session.savePicker) {
             pickedSave = pairedSave(stateId);
             if (pickedSave != null) DebugLog.add(this, DebugLog.EVENT, "Native stream: state " + stateId + " starts with the in-game save " + pickedSave + " from the same quit");
         }
         final Integer saveId = pickedSave;
-        RommApi.Reply r = session.claim(stateId, saveId, cardImport, openToOthers);
+        RommApi.Reply first = session.claim(stateId, saveId, cardImport, openToOthers);
+        if (first.code == 400 && saveId != null && stateId != null) {
+            // "This emulator always restores the newest save": start from the state alone, as before 0.24.4
+            DebugLog.add(this, DebugLog.EVENT, "Native stream: RomM refused the in-game save with the state (" + first.code + "), starting from the state alone");
+            first = session.claim(stateId, null, cardImport, openToOthers);
+        }
+        final RommApi.Reply r = first;
         if (r.code == 409) {
             JSONObject b = r.json();
             JSONObject d = b.optJSONObject("detail") != null ? b.optJSONObject("detail") : b;
