@@ -10,7 +10,6 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import org.json.JSONObject;
 
@@ -36,7 +35,7 @@ public class PartyActivity extends TvActivity {
         super.onCreate(b);
         if (!Party.in()) {
             if (!Hangout.on()) { // nobody to have a party with until this TV is in the hangout
-                Toast.makeText(getApplicationContext(), "Still connecting to the other Arcade TVs on your server. Try again in a moment.", Toast.LENGTH_LONG).show();
+                Toasts.show(this, "Still connecting to the other Arcade TVs on your server. Try again in a moment.", Toasts.WARN, 3500);
                 finish();
                 return;
             }
@@ -138,18 +137,18 @@ public class PartyActivity extends TvActivity {
 
         // ---- chat
         LibraryUi.Row chat = ui.row("Chat", "", 22);
-        ui.add(chat, tile("say", "M4 5h16v11H10l-5 4v-4H4z", "Say something", "Quick lines or your own words", false,
+        ui.add(chat, tile("say", Icons.I.CHAT.stroke, "Say something", "Quick lines or your own words", false,
                 () -> Messages.pickText(this, "Say what?", Party::say)));
         // talk and show yourself (phones; a TV with a USB mic or webcam): the same switches as in games
         Store st = new Store(this);
         if (LocalMedia.hasMic(this)) {
             boolean m = st.sendMic() && LocalMedia.allowed(this, android.Manifest.permission.RECORD_AUDIO);
-            ui.add(chat, tile("mic", "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3",
+            ui.add(chat, tile("mic", Icons.I.MIC.stroke,
                     m ? "Your mic: On" : "Your mic: Off", m ? "The party hears you" : "Talk to the party", m, () -> toggleMedia(false)));
         }
         if (LocalMedia.hasCamera(this)) {
             boolean c = st.sendCam() && LocalMedia.allowed(this, android.Manifest.permission.CAMERA);
-            ui.add(chat, tile("cam", "M3 7h4l2-3h6l2 3h4v12H3zM12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
+            ui.add(chat, tile("cam", Icons.I.CAMERA.stroke,
                     c ? "Your camera: On" : "Your camera: Off", c ? "The party sees you" : "Show yourself to the party", c, () -> toggleMedia(true)));
         }
         ui.add(chat, chatLog());
@@ -163,10 +162,11 @@ public class PartyActivity extends TvActivity {
                     open ? "Anyone on Arcade TV sees it and can join" : "Only people you invite", open,
                     () -> Party.setOpen(!Party.open)));
         }
-        ui.add(out, tile("leave", "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h11", Party.hosting ? "End the party" : "Leave the party",
+        ui.add(out, tile("leave", Icons.I.LEAVE.stroke, Party.hosting ? "End the party" : "Leave the party",
                 Party.hosting ? "Everyone goes back to their own screens" : "You can be invited again", false, () ->
                         Ui.dialog(this, Party.hosting ? "End the party for everyone?" : "Leave the party?")
                                 .setPositiveButton(Party.hosting ? "End it" : "Leave", (d, w) -> { Party.leave(); finish(); })
+                                .setDanger(Party.hosting ? android.content.DialogInterface.BUTTON_POSITIVE : 0) // ending it sends everyone home (0 = none)
                                 .setNegativeButton("Stay", null).show()));
         section(out.section, 20);
 
@@ -178,7 +178,7 @@ public class PartyActivity extends TvActivity {
 
     // ---- pieces ----------------------------------------------------------------------------------
 
-    private static final int[] FACES = {0xFF9205F2, 0xFF2F7BF6, 0xFFE0457B, 0xFF1FA97A, 0xFFE38B1E, 0xFF6C5CE7};
+    private static final int[] FACES = Look.FACES;
 
     /** A person in the party; name null: the empty seat that invites more people. */
     private View member(final String name, boolean host, boolean me) {
@@ -186,7 +186,7 @@ public class PartyActivity extends TvActivity {
         LinearLayout card = new LinearLayout(this);
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setPadding(ui.px(22), 0, ui.px(22), 0);
-        GradientDrawable bg = ui.round(seat ? 0xFF120920 : LibraryUi.CARD, 20);
+        GradientDrawable bg = ui.round(seat ? Look.PAGE : LibraryUi.CARD, 20);
         if (seat) bg.setStroke(ui.px(2), LibraryUi.KEY, ui.px(10), ui.px(8));
         card.setBackground(bg);
         card.setForeground(ui.ring(20));
@@ -215,7 +215,7 @@ public class PartyActivity extends TvActivity {
             if (seat) invite();
             else if (!me) Messages.message(this, base(), name);
         });
-        ui.lift(card, 1.04f);
+        ui.lift(card);
         ids.put(card, seat ? "invite" : "m" + name);
         card.setLayoutParams(new ViewGroup.MarginLayoutParams(ui.px(330), ui.px(120)));
         return card;
@@ -256,7 +256,7 @@ public class PartyActivity extends TvActivity {
         card.addView(info, new LinearLayout.LayoutParams(ui.px(380), ui.px(210)));
         final int rom = g.optInt("rom_id");
         ui.clickable(card, () -> { if (rom > 0) Library.openPage(this, rom); });
-        ui.lift(card, 1.03f);
+        ui.lift(card);
         ids.put(card, "game");
         card.setLayoutParams(new ViewGroup.MarginLayoutParams(ui.px(530), ui.px(210)));
         return card;
@@ -264,13 +264,13 @@ public class PartyActivity extends TvActivity {
 
     private View tile(String tag, String icon, String name, String about, boolean on, Runnable click) {
         FrameLayout box = new FrameLayout(this);
-        box.setBackground(ui.round(on ? 0xFF1E3A2E : LibraryUi.CARD, 20));
+        box.setBackground(ui.round(on ? Look.GREEN_BG : LibraryUi.CARD, 20));
         box.setForeground(ui.ring(20));
         LinearLayout t = new LinearLayout(this);
         t.setOrientation(LinearLayout.VERTICAL);
         t.setPadding(ui.px(24), ui.px(22), ui.px(24), ui.px(18));
         ImageView iv = new ImageView(this);
-        iv.setImageDrawable(Icons.line(icon, on ? LibraryUi.DARK_TEXT : 0xFFE2CCFF, 2f));
+        iv.setImageDrawable(Icons.line(icon, on ? LibraryUi.DARK_TEXT : Look.LAVENDER, 2f));
         iv.setBackground(ui.round(on ? LibraryUi.GREEN : LibraryUi.KEY, 16));
         iv.setPadding(ui.px(12), ui.px(12), ui.px(12), ui.px(12));
         t.addView(iv, new LinearLayout.LayoutParams(ui.px(52), ui.px(52)));
@@ -286,7 +286,7 @@ public class PartyActivity extends TvActivity {
         t.addView(a, al);
         box.addView(t, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         ui.clickable(box, click);
-        ui.lift(box, 1.04f);
+        ui.lift(box);
         ids.put(box, tag);
         box.setLayoutParams(new ViewGroup.MarginLayoutParams(ui.px(300), ui.px(210)));
         return box;
@@ -303,7 +303,7 @@ public class PartyActivity extends TvActivity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(ui.px(26), ui.px(20), ui.px(26), ui.px(20));
-        box.setBackground(ui.round(0xFF120920, 20));
+        box.setBackground(ui.round(Look.PAGE, 20));
         List<String[]> all = Party.chat;
         if (all.isEmpty()) box.addView(ui.text("Nothing said yet.", 17, LibraryUi.DIM, false));
         for (int i = Math.max(0, all.size() - 6); i < all.size(); i++) {
@@ -367,7 +367,7 @@ public class PartyActivity extends TvActivity {
         super.onRequestPermissionsResult(code, permissions, results);
         if (code != 41 && code != 42) return;
         if (results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) toggleMedia(code == 42);
-        else Toast.makeText(getApplicationContext(), "Without that, the party can't " + (code == 42 ? "see" : "hear") + " you", Toast.LENGTH_LONG).show();
+        else Toasts.show(this, "Without that, the party can't " + (code == 42 ? "see" : "hear") + " you", Toasts.WARN, 3500);
     }
 
     /** Anyone with Arcade TV open on the server, not in the party yet (also from the game menu). */
@@ -379,12 +379,12 @@ public class PartyActivity extends TvActivity {
             if (!in) can.add(n);
         }
         if (can.isEmpty()) {
-            Toast.makeText(a.getApplicationContext(), "Nobody else has Arcade TV open on your server right now.", Toast.LENGTH_LONG).show();
+            Toasts.show(a, "Nobody else has Arcade TV open on your server right now.", Toasts.INFO, 3500);
             return;
         }
         final String[] names = can.toArray(new String[0]);
         final boolean[] on = new boolean[names.length];
-        android.app.AlertDialog dlg = Ui.dialog(a, "Invite who to the party?")
+        Ui.dialog(a, "Invite who to the party?")
                 .setMultiChoiceItems(names, on, (d, w, c) -> on[w] = c)
                 .setPositiveButton("Invite", (d, w) -> {
                     List<String> to = new ArrayList<>();
@@ -395,11 +395,9 @@ public class PartyActivity extends TvActivity {
                     to.removeAll(old);
                     if (!to.isEmpty()) Party.invite(to);
                     String said = to.isEmpty() ? "" : "Invited " + android.text.TextUtils.join(", ", to) + ". ";
-                    Toast.makeText(a.getApplicationContext(), old.isEmpty() ? said.trim() : said + Messages.needsUpdate(old),
-                            old.isEmpty() ? Toast.LENGTH_SHORT : Toast.LENGTH_LONG).show();
+                    Toasts.show(a, old.isEmpty() ? said.trim() : said + Messages.needsUpdate(old), Toasts.INFO, old.isEmpty() ? 3000 : 3500);
                 })
                 .setNegativeButton("Cancel", null).show();
-        if (dlg.getListView() != null) dlg.getListView().setNextFocusDownId(android.R.id.button1);
     }
 
     /** Host: the game up next, from the streamed games you played or marked as favourites. */
@@ -418,7 +416,7 @@ public class PartyActivity extends TvActivity {
             }
         }
         if (games.isEmpty()) {
-            Toast.makeText(getApplicationContext(), "Play a streamed game once (or mark one as a favourite) and it shows up here.", Toast.LENGTH_LONG).show();
+            Toasts.show(this, "Play a streamed game once (or mark one as a favourite) and it shows up here.", Toasts.INFO, 3500);
             return;
         }
         String[] names = new String[games.size()];

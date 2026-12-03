@@ -1,14 +1,12 @@
 package com.yosemite.arcade;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import java.util.List;
 
@@ -127,7 +125,7 @@ public class ServersActivity extends TvActivity {
 
     /** Resolve what the user typed in the background; report in plain words. */
     private void check(final String input, final Found then) {
-        final AlertDialog wait = Ui.dialog(this, "Checking…").setMessage(Romm.clean(input)).setCancelable(false).show();
+        final Dlg wait = Ui.dialog(this, "Checking…").setMessage(Romm.clean(input)).setCancelable(false).show();
         new Thread(() -> {
             final Romm.Probe p = Romm.resolve(input);
             runOnUiThread(() -> {
@@ -196,7 +194,7 @@ public class ServersActivity extends TvActivity {
             which = current.startsWith("https://") ? 1 : 0;
             rest = current.replaceFirst("^https?://", "");
         }
-        final TextView scheme = Ui.button(this, SCHEMES[which], null);
+        final TextView scheme = Ui.button(this, SCHEMES[which], null, Look.CARD); // (inside the form dialog)
         scheme.setTextSize(16);
         scheme.setGravity(android.view.Gravity.CENTER);
         final EditText in = Ui.input(this, hint, rest);
@@ -228,7 +226,7 @@ public class ServersActivity extends TvActivity {
         final AddressField h = addressRow(box, "Home-network address (used whenever it answers)", home, 0, "192.168.1.20:8080");
         final AddressField a = addressRow(box, "Away address (used outside your home network)", away, 1, "romm.example.com");
         box.addView(Ui.text(this, "Fill in one or both. The app uses the home address whenever it answers.", 13, Ui.MUTED));
-        AlertDialog.Builder b = Ui.dialog(this, target == null ? "Add a server" : "Edit " + target.name)
+        Dlg.Builder b = Ui.dialog(this, target == null ? "Add a server" : "Edit " + target.name)
                 .setView(box)
                 .setPositiveButton("Save", (d, w) -> saveForm(target, name.getText().toString(), h.value(), a.value()))
                 .setNegativeButton("Cancel", null);
@@ -245,7 +243,7 @@ public class ServersActivity extends TvActivity {
 
     /** Check each address (with the scheme picked), then save; say plainly what didn't work. */
     private void saveForm(final Store.Server target, final String name, final String home, final String away) {
-        final AlertDialog wait = Ui.dialog(this, "Checking…").setCancelable(false).show();
+        final Dlg wait = Ui.dialog(this, "Checking…").setCancelable(false).show();
         new Thread(() -> {
             String err = null;
             Romm.Probe hp = null, ap = null;
@@ -279,7 +277,7 @@ public class ServersActivity extends TvActivity {
                 Romm.Probe any = h != null ? h : a;
                 s.fingerprint = any.fingerprint;
                 store.save(s);
-                Toast.makeText(this, "Saved " + n, Toast.LENGTH_SHORT).show();
+                Toasts.show(this, "Saved " + n, Toasts.OK);
                 if (target == null) choose(s); else render();
             });
         }, "arcade-save").start();

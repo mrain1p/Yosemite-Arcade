@@ -241,6 +241,7 @@ final class StreamParty {
         buttons.addView(links, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Math.round(64 * k)));
         if (!phones.isEmpty()) {
             TextView remove = StreamScreens.pill(a, k, "Remove a phone player", false, this::removePhonePlayer);
+            remove.setTextColor(Look.RED); // it takes someone out of the game
             LinearLayout.LayoutParams rml = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Math.round(64 * k));
             rml.leftMargin = Math.round(14 * k);
             buttons.addView(remove, rml);

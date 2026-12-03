@@ -10,7 +10,6 @@ import android.webkit.WebStorage;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 /**
  * The app's settings. Changes are saved as they're made; the player rebuilds
@@ -123,7 +122,7 @@ public class SettingsActivity extends TvActivity {
             card.setOrientation(LinearLayout.VERTICAL);
             card.setPadding(ui.px(32), ui.px(30), ui.px(32), ui.px(30));
             android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(
-                    android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[]{0xFF24123D, 0xFF140A22});
+                    android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[]{Look.CARD, Look.CARD});
             bg.setCornerRadius(ui.px(24));
             card.setBackground(bg);
             card.setForeground(ui.ring(24));
@@ -140,7 +139,7 @@ public class SettingsActivity extends TvActivity {
             dl.topMargin = ui.px(8);
             card.addView(d, dl);
             ui.clickable(card, () -> { homeFocus = idx; startActivity(new Intent(this, SettingsActivity.class).putExtra(EXTRA_SECTION, sec)); });
-            ui.lift(card, 1.03f);
+            ui.lift(card);
             LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, ui.px(236), 1);
             if (i % 3 > 0) cl.leftMargin = ui.px(24);
             row.addView(card, cl);
@@ -168,7 +167,7 @@ public class SettingsActivity extends TvActivity {
                     .setPositiveButton("Sign out", (d, w) -> {
                         Auth.signOut(this); // RomM's web sign-in and this TV's code sign-in
                         store.touch(); // the player reloads on return
-                        Toast.makeText(this, "Signed out", Toast.LENGTH_SHORT).show();
+                        Toasts.show(this, "Signed out", Toasts.OK);
                     })
                     .setNegativeButton("Cancel", null).show()));
             col.addView(Ui.button(this, "Sign in with a code (approve this TV from your phone)",
@@ -177,7 +176,7 @@ public class SettingsActivity extends TvActivity {
                 col.addView(Ui.button(this, "Forget this TV's code sign-in", v -> {
                     store.setToken(s.id, null);
                     Auth.load(this);
-                    Toast.makeText(this, "This TV's code sign-in was removed", Toast.LENGTH_SHORT).show();
+                    Toasts.show(this, "This TV's code sign-in was removed", Toasts.OK);
                 }));
             }
             col.addView(Ui.choice(this, "When Arcade TV starts", new String[]{"Your library", "The RomM website", "Settings"},
@@ -185,11 +184,11 @@ public class SettingsActivity extends TvActivity {
             col.addView(Ui.note(this, "The library is Arcade TV's home: your consoles, collections and games."));
             col.addView(Ui.heading(this, "Start over"));
             col.addView(Ui.button(this, "Reset Arcade TV", v -> {
-                android.app.AlertDialog d = Ui.dialog(this, "Reset everything?")
+                Dlg d = Ui.dialog(this, "Reset everything?")
                         .setMessage("Removes all servers, settings and sign-ins from this TV, and starts setup again.")
                         .setPositiveButton("Reset", (dd, w) -> reset())
                         .setNegativeButton("Cancel", null).show();
-                android.widget.Button cancel = d.getButton(android.content.DialogInterface.BUTTON_NEGATIVE);
+                android.view.View cancel = d.getButton(android.content.DialogInterface.BUTTON_NEGATIVE);
                 if (cancel != null) cancel.requestFocus(); // a stray OK must not wipe the TV
             }));
         }

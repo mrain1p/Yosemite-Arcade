@@ -59,7 +59,7 @@ public class ManualActivity extends TvActivity {
         page.addOnLayoutChangeListener((v, l, t, r, bb, ol, ot, or, ob) -> apply());
         root.addView(page, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         status = ui.text("Loading the manual…", 20, Color.WHITE, false);
-        status.setBackground(ui.round(0xCC0B0612, 22));
+        status.setBackground(ui.round(0xCC0C0B0F, 22));
         status.setPadding(ui.px(22), ui.px(10), ui.px(22), ui.px(10));
         FrameLayout.LayoutParams sl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);

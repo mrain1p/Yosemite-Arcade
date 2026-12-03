@@ -54,36 +54,33 @@ public class SearchActivity extends TvActivity {
     private void build() {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(LibraryUi.BG);
+        root.setClipChildren(false);
         setContentView(root);
 
         // the library's own top bar, with Search as the open tab: Home / Consoles / Collections go back there
-        Store.Server srv = store.active();
         String found = store.updateFound();
         ui.updateLabel = found.isEmpty() || Updates.compare(found, BuildInfo.VERSION) <= 0 ? null : "Update " + found;
         ui.updateClick = () -> startActivity(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_SECTION, "about"));
         LibraryActivity.Data lib = LibraryActivity.lastData();
         ui.togetherCount = lib == null ? 0 : lib.playing.size();
         TextView[] tabs = new TextView[LibraryActivity.TABS.length];
-        View bar = ui.topBar(srv == null || srv.name == null || srv.name.trim().isEmpty() || srv.name.matches("[0-9.:]+") ? "RomM" : srv.name.trim(), false, LibraryActivity.TABS, tabs,
-                i -> { LibraryActivity.wantTab = i; finish(); },
-                () -> { },
-                () -> startActivity(new Intent(this, SettingsActivity.class)));
+        LibraryUi.Bar b = new LibraryUi.Bar();
+        b.tabs = LibraryActivity.TABS;
+        b.open = 3;
+        b.pick = i -> { LibraryActivity.wantTab = i; finish(); };
+        b.search = () -> { };
+        b.settings = () -> startActivity(new Intent(this, SettingsActivity.class));
+        View bar = ui.topBar(b, tabs);
         for (TextView t : tabs) ui.styleTab(t, false);
         View here = bar.findViewWithTag("search");
-        if (here instanceof TextView) {
-            ui.styleTab((TextView) here, true);
-            ((TextView) here).setCompoundDrawables(null, null, null, null); // the open tab is plain text, like the others
-            ((TextView) here).setPadding(ui.px(28), 0, ui.px(28), 0);
-        }
-        FrameLayout.LayoutParams barl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(64), Gravity.TOP);
-        barl.setMargins(ui.px(96), ui.px(36), ui.px(96), 0);
-        root.addView(bar, barl);
+        if (here instanceof TextView) ui.styleTab((TextView) here, true);
+        root.addView(bar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(150), Gravity.TOP));
         topBar = bar;
 
         LinearLayout left = new LinearLayout(this);
         left.setOrientation(LinearLayout.VERTICAL);
         FrameLayout.LayoutParams ll = new FrameLayout.LayoutParams(ui.px(600), ViewGroup.LayoutParams.MATCH_PARENT);
-        ll.setMargins(ui.px(96), ui.px(132), 0, 0);
+        ll.setMargins(ui.px(96), ui.px(170), 0, 0);
         root.addView(left, ll);
         TextView eye = ui.text("SEARCH YOUR LIBRARY", 17, LibraryUi.EYEBROW, true);
         eye.setLetterSpacing(0.16f);
@@ -91,7 +88,7 @@ public class SearchActivity extends TvActivity {
         field = ui.text("", 36, LibraryUi.TEXT, true);
         field.setGravity(Gravity.CENTER_VERTICAL);
         field.setSingleLine(true);
-        android.graphics.drawable.Drawable mag = Icons.line(Icons.SEARCH, 0xFFE2CCFF, 2f);
+        android.graphics.drawable.Drawable mag = Icons.line(Icons.SEARCH, Look.MUTED, 2f);
         mag.setBounds(0, 0, ui.px(30), ui.px(30));
         field.setCompoundDrawables(mag, null, null, null);
         field.setCompoundDrawablePadding(ui.px(16));
@@ -154,7 +151,7 @@ public class SearchActivity extends TvActivity {
         LinearLayout right = new LinearLayout(this);
         right.setOrientation(LinearLayout.VERTICAL);
         FrameLayout.LayoutParams rpl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-        rpl.setMargins(ui.px(780), ui.px(132), ui.px(96), 0);
+        rpl.setMargins(ui.px(780), ui.px(170), ui.px(96), 0);
         root.addView(right, rpl);
         chips = new LinearLayout(this);
         right.addView(chips, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(50)));
@@ -292,7 +289,7 @@ public class SearchActivity extends TvActivity {
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                     .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say a game's name"), REQ_VOICE);
         } catch (Exception e) {
-            android.widget.Toast.makeText(this, "Voice search isn't available on this TV", android.widget.Toast.LENGTH_SHORT).show();
+            Toasts.show(this, "Voice search isn't available on this TV");
         }
     }
 
@@ -398,12 +395,12 @@ public class SearchActivity extends TvActivity {
                 FrameLayout marks = new FrameLayout(SearchActivity.this);
                 box.addView(marks, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                 View ring = new View(SearchActivity.this);
-                android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
-                g.setCornerRadius(ui.px(18));
-                g.setStroke(ui.px(4), 0xFFFFFFFF);
-                ring.setBackground(g);
+                ring.setBackground(ui.ringShape(14)); // white ring with a page-coloured gap, outside the cover
                 ring.setVisibility(View.INVISIBLE);
-                box.addView(ring, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                FrameLayout.LayoutParams rl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+                rl.setMargins(-ui.inset(), -ui.inset(), -ui.inset(), -ui.inset());
+                box.setClipChildren(false);
+                box.addView(ring, rl);
                 col.addView(box, new LinearLayout.LayoutParams(ui.px(180), ui.px(252)));
                 TextView name = ui.line("", 17, LibraryUi.TEXT, false);
                 LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(ui.px(180), ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -442,7 +439,8 @@ public class SearchActivity extends TvActivity {
             if (v == null || !(v.getTag() instanceof Object[])) return;
             Object[] c = (Object[]) v.getTag();
             ((View) c[3]).setVisibility(on ? View.VISIBLE : View.INVISIBLE);
-            ((View) c[0]).animate().scaleX(on ? 1.06f : 1f).scaleY(on ? 1.06f : 1f).setDuration(110).start();
+            float s = on ? Look.FOCUS_SCALE : 1f;
+            ((View) c[0]).animate().scaleX(s).scaleY(s).setDuration(Look.FOCUS_MS).setInterpolator(Look.EASE).start();
         }
     }
 

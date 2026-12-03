@@ -1,16 +1,13 @@
 package com.yosemite.arcade;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.StateListDrawable;
 import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
@@ -21,14 +18,14 @@ import android.widget.TextView;
 /** Shared look for the app's own TV screens: big, D-pad friendly, clear focus. */
 final class Ui {
 
-    // One palette for the whole app: the library's (LibraryUi). These names stay for the settings screens.
-    static final int BG = LibraryUi.BG;
-    static final int PANEL = LibraryUi.CARD;
-    static final int ACCENT = LibraryUi.ACCENT;
-    static final int TEXT = LibraryUi.TEXT;
-    static final int MUTED = LibraryUi.MUTED;
-    static final int OK = 0xFF7BE3A8;
-    static final int BAD = 0xFFFF8A9A;
+    // One palette for the whole app (Look). These names stay for the settings screens.
+    static final int BG = Look.PAGE;
+    static final int PANEL = Look.CARD;
+    static final int ACCENT = Look.ACCENT;
+    static final int TEXT = Look.TEXT;
+    static final int MUTED = Look.MUTED;
+    static final int OK = Look.GREEN;
+    static final int BAD = Look.RED;
 
     private Ui() { }
 
@@ -85,31 +82,81 @@ final class Ui {
         return t;
     }
 
-    /** A full-width, focusable row that highlights when selected. */
+    /** A full-width, focusable row: the white focus ring around it when selected. */
     static TextView button(Context c, String label, View.OnClickListener click) {
-        TextView b = text(c, label, 14, TEXT);
+        return button(c, label, click, Look.PAGE);
+    }
+
+    /** gapColor: what the ring's gap shows (Look.CARD inside dialogs, the panel's colour in a panel). */
+    static TextView button(Context c, String label, View.OnClickListener click, int gapColor) {
+        return style(c, text(c, label, 14, TEXT), click, gapColor);
+    }
+
+    private static TextView style(Context c, TextView b, View.OnClickListener click, int gapColor) {
         b.setFocusable(true);
         b.setFocusableInTouchMode(false);
         b.setClickable(true);
         b.setGravity(Gravity.CENTER_VERTICAL);
-        b.setPadding(dp(c, 18), dp(c, 13), dp(c, 18), dp(c, 13));
-        b.setBackground(states(c));
+        int gap = Look.px(c, 3), ring = Look.px(c, gapColor == Look.PAGE ? 4 : 3), in = gap + ring;
+        b.setPadding(dp(c, 18) + in, dp(c, 13) + in, dp(c, 18) + in, dp(c, 13) + in);
+        GradientDrawable face = new GradientDrawable();
+        face.setColor(PANEL);
+        face.setCornerRadius(dp(c, 11));
+        b.setBackground(Look.control(c, face, dp(c, 11) / Look.k(c), gapColor, gap, ring));
+        b.setOutlineProvider(null);
+        Look.lift(b, 1f);
         b.setOnClickListener(click);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dp(c, 8);
+        lp.bottomMargin = dp(c, 8) - 2 * in; // the ring's room on both rows is part of the gap
         b.setLayoutParams(lp);
         return b;
     }
 
-    /** A row showing "Label: value" that cycles through choices when pressed. */
+    /**
+     * A row with something drawn at its right end (a value, a switch). Keeps that drawing the row's size when a
+     * caller changes the text size afterwards (the overlay panels do).
+     */
+    static final class SideText extends TextView {
+        Look.TextDrawable value;
+        Look.SwitchDrawable sw;
+
+        SideText(Context c) { super(c); }
+
+        @Override public void setTextSize(float sp) {
+            super.setTextSize(sp);
+            refresh();
+        }
+
+        void refresh() {
+            android.graphics.drawable.Drawable d = sw;
+            if (value != null) { value.setTextSize(getTextSize() * 18f / 22f); d = value; }
+            if (d == null) return;
+            d.setBounds(0, 0, d.getIntrinsicWidth(), d.getIntrinsicHeight());
+            setCompoundDrawablesRelative(null, null, d, null);
+            setCompoundDrawablePadding(dp(getContext(), 12));
+        }
+    }
+
+    private static SideText side(Context c, String label) {
+        SideText t = new SideText(c);
+        t.setText(label);
+        t.setTextSize(14);
+        t.setTextColor(TEXT);
+        style(c, t, null, Look.PAGE);
+        return t;
+    }
+
+    /** Label left, its value right (MUTED); OK cycles through the choices. */
     static TextView choice(Context c, String label, String[] names, int current, ChoiceListener l) {
         final int[] idx = {Math.max(0, Math.min(current, names.length - 1))};
-        final TextView b = button(c, "", null);
-        b.setText(label + ":  " + names[idx[0]]);
+        final SideText b = side(c, label);
+        b.value = new Look.TextDrawable(names[idx[0]], MUTED, b.getTextSize() * 18f / 22f, Look.font(400));
+        b.refresh();
         b.setOnClickListener(v -> {
             idx[0] = (idx[0] + 1) % names.length;
-            b.setText(label + ":  " + names[idx[0]]);
+            b.value.setText(names[idx[0]]);
+            b.refresh();
             l.onChoice(idx[0]);
         });
         return b;
@@ -117,14 +164,14 @@ final class Ui {
 
     interface ChoiceListener { void onChoice(int index); }
 
+    /** Label left, a switch right; OK flips it, then tells l. */
     static TextView toggle(Context c, String label, boolean on, ToggleListener l) {
-        final boolean[] state = {on};
-        final TextView b = button(c, "", null);
-        b.setText(label + ":  " + (on ? "On" : "Off"));
+        final SideText b = side(c, label);
+        b.sw = Look.switchDrawable(c, on);
+        b.refresh();
         b.setOnClickListener(v -> {
-            state[0] = !state[0];
-            b.setText(label + ":  " + (state[0] ? "On" : "Off"));
-            l.onToggle(state[0]);
+            b.sw.setOn(!b.sw.isOn(), true);
+            l.onToggle(b.sw.isOn());
         });
         return b;
     }
@@ -138,7 +185,7 @@ final class Ui {
         e.setText(value == null ? "" : value);
         e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         e.setTextColor(TEXT);
-        e.setHintTextColor(0xFF7E6A9E);
+        e.setHintTextColor(Look.DIM);
         e.setBackgroundTintList(ColorStateList.valueOf(ACCENT));
         return e;
     }
@@ -147,8 +194,8 @@ final class Ui {
      * Show a form with filled-in fields without the on-screen keyboard: on a TV it pops up
      * over the other fields and the Save button. OK on a field opens it when you want to type.
      */
-    static AlertDialog showForm(AlertDialog.Builder b) {
-        AlertDialog d = b.create();
+    static Dlg showForm(Dlg.Builder b) {
+        Dlg d = b.create();
         if (d.getWindow() != null) d.getWindow().setSoftInputMode(
                 android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
                         | android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
@@ -156,32 +203,9 @@ final class Ui {
         return d;
     }
 
-    static AlertDialog.Builder dialog(Context c, String title) {
-        return new AlertDialog.Builder(c, android.R.style.Theme_Material_Dialog_Alert) {
-            // the app's own card instead of Android's grey box: same colour and corners as the library's cards
-            @Override public AlertDialog create() {
-                AlertDialog d = super.create();
-                if (d.getWindow() != null) {
-                    GradientDrawable bg = new GradientDrawable();
-                    bg.setColor(LibraryUi.CARD);
-                    bg.setCornerRadius(dp(c, 14));
-                    bg.setStroke(dp(c, 1), LibraryUi.KEY);
-                    d.getWindow().setBackgroundDrawable(new android.graphics.drawable.InsetDrawable(bg, dp(c, 16)));
-                    d.getWindow().setDimAmount(0.6f);
-                }
-                return d;
-            }
-        }.setTitle(title)
-                // a controller works in dialogs like the remote: A presses (or types in a field), B cancels
-                .setOnKeyListener((d, k, e) -> {
-                    if (!PadBridge.isFromController(e.getDevice(), e.getSource())) return false;
-                    if (k != KeyEvent.KEYCODE_BUTTON_A && k != KeyEvent.KEYCODE_BUTTON_B) return false;
-                    if (e.getAction() == KeyEvent.ACTION_UP) {
-                        if (k == KeyEvent.KEYCODE_BUTTON_B) d.cancel();
-                        else press(((android.app.Dialog) d).getCurrentFocus());
-                    }
-                    return true;
-                });
+    /** The app's dialog (Dlg): same builder calls as Android's AlertDialog, the redesign's look. */
+    static Dlg.Builder dialog(Context c, String title) {
+        return new Dlg.Builder(c, title);
     }
 
     /**
@@ -203,7 +227,7 @@ final class Ui {
     static LinearLayout dialogBox(Context c) {
         LinearLayout box = new LinearLayout(c);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(c, 24), dp(c, 8), dp(c, 24), 0);
+        box.setPadding(0, Look.px(c, 8), 0, 0); // the dialog has its own padding
         return box;
     }
 
@@ -285,22 +309,5 @@ final class Ui {
         } catch (Exception e) {
             return android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888);
         }
-    }
-
-    private static StateListDrawable states(Context c) {
-        StateListDrawable s = new StateListDrawable();
-        // the library's focus: a white ring on a lifted card (not a block of purple)
-        s.addState(new int[]{android.R.attr.state_focused}, rounded(c, LibraryUi.KEY, 0xFFFFFFFF));
-        s.addState(new int[]{android.R.attr.state_pressed}, rounded(c, LibraryUi.KEY, 0));
-        s.addState(new int[]{}, rounded(c, PANEL, 0));
-        return s;
-    }
-
-    private static GradientDrawable rounded(Context c, int fill, int stroke) {
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(fill);
-        g.setCornerRadius(dp(c, 11));
-        if (stroke != 0) g.setStroke(dp(c, 2), stroke);
-        return g;
     }
 }

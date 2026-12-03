@@ -339,7 +339,7 @@ final class RoomMedia {
                 for (String id : tiles.keySet().toArray(new String[0])) {
                     Tile t = tiles.get(id);
                     if (now - t.lastFrame > 3000) { dropTile(id); continue; }
-                    t.ring.setStroke(Math.round(4 * k), now - t.spoke < 600 ? 0xFF4ADE80 : 0x00000000);
+                    t.ring.setStroke(Math.round(4 * k), now - t.spoke < 600 ? Look.GREEN : 0x00000000);
                 }
             }
             if (!stopped) main.postDelayed(this, 300);

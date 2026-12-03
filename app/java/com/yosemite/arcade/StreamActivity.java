@@ -142,7 +142,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             Party.inGame = true;
             Party.gameOver = () -> {
                 if (isFinishing()) return;
-                android.widget.Toast.makeText(getApplicationContext(), "The game ended. Back to the party.", android.widget.Toast.LENGTH_LONG).show();
+                Toasts.show(this, "The game ended. Back to the party.", Toasts.INFO, 3500);
                 closeMenu();
                 endSession(false, "Party game ended");
                 finish();
@@ -161,6 +161,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     @Override
     protected void onResume() {
         super.onResume();
+        Toasts.reattach(this); // a toast from the screen before stays up here
         if (pads != null) pads.reloadOptions();
         hideSystemUi();
         Ui.applyDisplayMode(this);
@@ -672,7 +673,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             case "game-over": // the host of the game we joined ended it: leave now instead of trying to reconnect
                 if (!joined || inviteMode || ending || m.optInt("rom_id") != romId
                         || !from.equalsIgnoreCase(getIntent().getStringExtra(EXTRA_JOIN_HOST))) return false;
-                android.widget.Toast.makeText(getApplicationContext(), who + " ended the game", android.widget.Toast.LENGTH_LONG).show();
+                Toasts.person(this, who + " ended the game", who, Look.face(who));
                 closeMenu();
                 endSession(false, "The host ended the game");
                 finish();
@@ -742,7 +743,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         ending = true;
         logSummary("Reopening for others, saved");
         teardown();
-        android.widget.Toast.makeText(getApplicationContext(), "Saving, then opening your game to others…", android.widget.Toast.LENGTH_LONG).show();
+        Toasts.show(this, "Saving, then opening your game to others…", Toasts.INFO, 3500);
         final StreamSession s = session;
         new Thread(() -> {
             RommApi.Reply r = s.saveAndExit(true);
@@ -1060,8 +1061,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             }
             if (save && r.code >= 400) s.release(); // RomM refused the save: at least free the console
             if (save && r.ok() && !r.json().optBoolean("saved", true)) {
-                main.post(() -> android.widget.Toast.makeText(getApplicationContext(),
-                        "The emulator didn't confirm the save. Your latest progress may not be stored.", android.widget.Toast.LENGTH_LONG).show());
+                main.post(() -> Toasts.show(this,
+                        "The emulator didn't confirm the save. Your latest progress may not be stored.", Toasts.WARN, 3500));
                 DebugLog.add(this, DebugLog.ERROR, "Native stream: the emulator didn't confirm the save on quit");
             }
             if (!r.ok()) DebugLog.add(this, DebugLog.ERROR, "Native stream: " + (save ? "save and quit" : "release")
@@ -1113,21 +1114,21 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 "Game menu · the game keeps running", "B or Back resumes");
         m.tile("Resume", "Back to the game", Icons.PLAY, this::closeMenu);
         if (playing && session.liveStates && !joined) {
-            m.tile("Save state", "Quick save, like RomM's own", "M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8 3v5h7V3M7 14h10v7H7z",
+            m.tile("Save state", "Quick save, like RomM's own", Icons.I.SAVE.stroke,
                     () -> stateAction(true));
-            m.tile("Load state", "Back to your quick save", "M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 8v4l3 2", () -> stateAction(false));
+            m.tile("Load state", "Back to your quick save", Icons.I.LOAD.stroke, () -> stateAction(false));
         }
         org.json.JSONArray discs = discFiles();
         if (session.discSwap && discs.length() > 1) {
-            m.tile("Swap disc", discs.length() + " discs", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4z", () -> showDiscs(discs));
+            m.tile("Swap disc", discs.length() + " discs", Icons.I.DISC.stroke, () -> showDiscs(discs));
         } else if (session.manualDiscSwap && discs.length() > 1) {
-            m.tile("Swap disc", "From the emulator's menu", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4z",
+            m.tile("Swap disc", "From the emulator's menu", Icons.I.DISC.stroke,
                     () -> Overlays.notice(this, root, "This emulator changes discs from its own menu"));
         }
         boolean retroarch = "retroarch".equalsIgnoreCase(session.emulator);
         if (retroarch && roomUserToken != null && !inviteMode && !joined) { // the host's emulator: not a guest's to open
             m.tile(emuMenuOpen ? "Close emulator menu" : "Emulator menu", emuMenuOpen ? "Back to the game" : "RetroArch's own settings",
-                    "M4 6h16M4 12h16M4 18h16", this::emulatorMenu);
+                    Icons.I.MENU.stroke, this::emulatorMenu);
         }
         if (!asking.isEmpty() && !joined && !inviteMode) {
             final String who = asking.get(0);

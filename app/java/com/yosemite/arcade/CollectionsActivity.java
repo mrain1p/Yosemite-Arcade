@@ -165,9 +165,7 @@ public class CollectionsActivity extends TvActivity {
         @Override public View getView(int pos, View convert, ViewGroup parent) {
             if (convert == null) {
                 FrameLayout t = new FrameLayout(CollectionsActivity.this);
-                GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF24123D, 0xFF140A22});
-                bg.setCornerRadius(ui.px(24));
-                t.setBackground(bg);
+                t.setBackground(ui.round(Look.CARD, 24));
                 t.setClipToOutline(true);
                 t.setOutlineProvider(ui.outline(24));
                 ImageView[] covers = new ImageView[3];
@@ -186,7 +184,7 @@ public class CollectionsActivity extends TvActivity {
                     covers[i] = iv;
                 }
                 View shade = new View(CollectionsActivity.this);
-                shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x000B0612, 0xF20B0612}));
+                shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x000C0B0F, 0xF20C0B0F}));
                 shade.setElevation(ui.px(9));
                 t.addView(shade, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(110), Gravity.BOTTOM));
                 LinearLayout lines = new LinearLayout(CollectionsActivity.this);
@@ -203,10 +201,7 @@ public class CollectionsActivity extends TvActivity {
                 ll.setMargins(ui.px(22), 0, ui.px(18), ui.px(18));
                 t.addView(lines, ll);
                 View ring = new View(CollectionsActivity.this);
-                GradientDrawable g = new GradientDrawable();
-                g.setCornerRadius(ui.px(24));
-                g.setStroke(ui.px(4), 0xFFFFFFFF);
-                ring.setBackground(g);
+                ring.setBackground(ui.ringShape(20)); // inside the tile's rounded clip: outer edge on the tile's own
                 ring.setElevation(ui.px(11));
                 ring.setVisibility(View.INVISIBLE);
                 t.addView(ring, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -238,7 +233,8 @@ public class CollectionsActivity extends TvActivity {
             if (v == null || !(v.getTag() instanceof Object[])) return;
             Object[] c = (Object[]) v.getTag();
             ((View) c[3]).setVisibility(on ? View.VISIBLE : View.INVISIBLE);
-            v.animate().scaleX(on ? 1.04f : 1f).scaleY(on ? 1.04f : 1f).setDuration(110).start();
+            float s = on ? Look.FOCUS_SCALE : 1f;
+            v.animate().scaleX(s).scaleY(s).setDuration(Look.FOCUS_MS).setInterpolator(Look.EASE).start();
         }
     }
 }

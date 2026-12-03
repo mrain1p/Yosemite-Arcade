@@ -3,7 +3,6 @@ package com.yosemite.arcade;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
-import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -542,7 +541,7 @@ final class Party {
 
     private static void toast(String s) {
         Context c = app;
-        if (c != null) Toast.makeText(c, s, Toast.LENGTH_LONG).show();
+        if (c != null) Toasts.show(c, s, Toasts.INFO, 3500); // (Android's own toast when none of our screens is in front)
     }
 
     static Intent screen(Context c) { return new Intent(c, PartyActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT); }

@@ -29,9 +29,10 @@ import java.util.List;
  * Sizes are the boards' 1920x1080 design pixels, scaled to the screen like the Home screen.
  */
 final class StreamScreens {
-    static final int BG = 0xFF0B0612, CARD = 0xFF160B26, CHIP = 0xFF24123D, KEY = 0xFF2A1846, TEXT = 0xFFF4EEFF,
-            SOFT = 0xFFE9DFFF, MUTED = 0xFFB7A8D1, DIM = 0xFF8F7EAD, EYEBROW = 0xFFC08CFF, OK = 0xFF3DDC97,
-            RING_OFF = 0xFF4A3868, WARN_BG = 0xFF2B1A0A, WARN = 0xFFFFD7A8;
+    // the redesign's palette (Look)
+    static final int BG = Look.PAGE, CARD = Look.CARD, CHIP = Look.RAISED, KEY = Look.KEY, TEXT = Look.TEXT,
+            SOFT = Look.SOFT, MUTED = Look.MUTED, DIM = Look.DIM, EYEBROW = Look.LAVENDER, OK = Look.GREEN,
+            RING_OFF = Look.DEEP, WARN_BG = Look.AMBER_BG, WARN = Look.AMBER;
 
     private StreamScreens() { }
 
@@ -125,7 +126,7 @@ final class StreamScreens {
             blur(backdrop, k);
             addView(backdrop, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
             View dim = new View(a);
-            dim.setBackgroundColor(0xB80B0612);
+            dim.setBackgroundColor(0xB80C0B0F);
             addView(dim, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
             LinearLayout page = new LinearLayout(a);
@@ -491,7 +492,7 @@ final class StreamScreens {
             LinearLayout r = new LinearLayout(a);
             r.setGravity(Gravity.CENTER_VERTICAL);
             r.setPadding(px(36), 0, px(36), 0);
-            Drawable d = Icons.line(iconPath, 0xFFE2CCFF, 1.8f);
+            Drawable d = Icons.line(iconPath, Look.LAVENDER, 1.8f);
             d.setBounds(0, 0, px(32), px(32));
             TextView icon = new TextView(a);
             icon.setCompoundDrawables(d, null, null, null);
@@ -554,11 +555,11 @@ final class StreamScreens {
             k = scale(a);
             this.eyebrow = eyebrow;
             this.backHint = backHint;
-            setBackgroundColor(0xBD08040E);
+            setBackgroundColor(0xBD0C0B0F);
             setClickable(true); // nothing behind it gets touched
             card = new LinearLayout(a);
             card.setOrientation(LinearLayout.VERTICAL);
-            card.setBackground(round(0xFF140A22, 36 * k));
+            card.setBackground(round(Look.CARD, 36 * k));
             card.setPadding(px(56), px(48), px(56), px(48));
             addView(card, new LayoutParams(px(1400), LayoutParams.WRAP_CONTENT, Gravity.CENTER));
 
@@ -607,7 +608,7 @@ final class StreamScreens {
             on.setStroke(px(5), Color.WHITE);
             StateListDrawable s = new StateListDrawable();
             s.addState(new int[]{android.R.attr.state_focused}, on);
-            s.addState(new int[0], round(0xFF1F1033, 26 * k));
+            s.addState(new int[0], round(Look.CARD, 26 * k));
             t.setBackground(s);
             t.setFocusable(true);
             t.setClickable(true);
@@ -661,7 +662,7 @@ final class StreamScreens {
             q.setGravity(Gravity.CENTER);
             q.setPadding(px(32), 0, px(32), 0);
             GradientDrawable off = round(Color.TRANSPARENT, 38 * k);
-            off.setStroke(px(2), 0xFF3A2A55);
+            off.setStroke(px(2), Look.KEY);
             GradientDrawable on = round(Color.TRANSPARENT, 38 * k);
             on.setStroke(px(5), Color.WHITE);
             q.setBackground(states(on, off));
@@ -669,7 +670,7 @@ final class StreamScreens {
             q.setClickable(true);
             q.setOnClickListener(v -> quit.run());
             bottom.addView(q, new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT));
-            TextView sq = text(a, k, "Save and quit", 22, 0xFF140A22, true);
+            TextView sq = text(a, k, "Save and quit", 22, Look.PAGE_DARK_TEXT, true);
             sq.setGravity(Gravity.CENTER);
             sq.setPadding(px(36), 0, px(36), 0);
             GradientDrawable w = round(TEXT, 38 * k);
@@ -687,7 +688,7 @@ final class StreamScreens {
 
         /** For someone who joined another player's game: one "Leave session" button (the host keeps playing). */
         GameMenu leaveButton(Runnable leave) {
-            TextView q = text(a, k, "Leave session", 22, 0xFF140A22, true);
+            TextView q = text(a, k, "Leave session", 22, Look.PAGE_DARK_TEXT, true);
             q.setGravity(Gravity.CENTER);
             q.setPadding(px(36), 0, px(36), 0);
             GradientDrawable w = round(TEXT, 38 * k), wf = round(TEXT, 38 * k);
@@ -762,7 +763,7 @@ final class StreamScreens {
             LinearLayout box = new LinearLayout(a);
             box.setOrientation(LinearLayout.VERTICAL);
             box.setPadding(px(28), px(20), px(28), px(20));
-            box.setBackground(round(0xFF1F1033, 26 * k));
+            box.setBackground(round(Look.CARD, 26 * k));
             for (int i = 0; i < lines.length; i++) {
                 TextView l = text(a, k, lines[i], i == 0 ? 22 : 19, i == 0 ? TEXT : SOFT, i == 0);
                 l.setSingleLine(true);
@@ -786,7 +787,7 @@ final class StreamScreens {
                 col.setOrientation(LinearLayout.VERTICAL);
                 col.setGravity(Gravity.CENTER_HORIZONTAL);
                 col.setPadding(px(30), px(24), px(30), px(24));
-                col.setBackground(round(0xFF1F1033, 26 * k));
+                col.setBackground(round(Look.CARD, 26 * k));
                 ImageView q = new ImageView(a);
                 q.setImageBitmap(codes[i]);
                 q.setBackground(round(Color.WHITE, 16 * k));
@@ -873,12 +874,12 @@ final class StreamScreens {
             heading.setVisibility(detailed ? VISIBLE : GONE);
             rows.setVisibility(detailed ? VISIBLE : GONE);
             if (detailed) {
-                setBackground(round(0xD60B0612, 26 * k));
+                setBackground(round(0xD60C0B0F, 26 * k));
                 setPadding(px(28), px(24), px(28), px(24));
                 setMinimumWidth(px(560));
                 head.setMinimumHeight(0);
             } else {
-                setBackground(round(0xC70B0612, 26 * k));
+                setBackground(round(0xC70C0B0F, 26 * k));
                 setPadding(px(22), 0, px(22), 0);
                 setMinimumWidth(0);
                 head.setMinimumHeight(px(52));
@@ -889,7 +890,7 @@ final class StreamScreens {
 
         /** quality: 0 good, 1 uneven, 2 poor. detail = {value, sub} for Picture, Game, Sound, Network. */
         void show(int quality, String simple, String[][] detail) {
-            dot.setBackground(round(quality == 0 ? OK : quality == 1 ? 0xFFFFB86B : 0xFFFF6B81, 7 * k));
+            dot.setBackground(round(quality == 0 ? OK : quality == 1 ? Look.AMBER : Look.RED, 7 * k));
             if (level == 1) {
                 line.setText(simple + "  ·  " + (quality == 0 ? "Connection good" : quality == 1 ? "Connection uneven" : "Connection poor"));
             } else if (level == 2) {

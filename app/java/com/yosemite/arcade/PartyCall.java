@@ -254,7 +254,7 @@ final class PartyCall {
                 if (!mic && !"cam-failed".equals(s)) return;
                 // the switch goes back to Off, so it never claims the party hears / sees you when it doesn't
                 if (mic) new Store(a).setSendMic(false); else new Store(a).setSendCam(false);
-                android.widget.Toast.makeText(a, mic ? "Your mic didn't start" : "Your camera didn't start", android.widget.Toast.LENGTH_SHORT).show();
+                Toasts.show(a, mic ? "Your mic didn't start" : "Your camera didn't start", Toasts.WARN);
                 media();
                 if (a instanceof PartyActivity) ((PartyActivity) a).mediaChanged();
             });

@@ -29,7 +29,6 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import androidx.webkit.JavaScriptReplyProxy;
 import androidx.webkit.WebMessageCompat;
@@ -145,7 +144,8 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     private ImageCache pictures;
     private final BackgroundMusic music = new BackgroundMusic(() -> isGameUrl(currentUrl));
     private final Runnable hideBadge = () -> { if (badge != null && panel == null) badge.setVisibility(View.GONE); };
-    private TextView menuHint;
+    private FrameLayout menuHint;
+    private View menuHintBar;
     private boolean hintDue = true;
     private final Runnable hideMenuHint = () -> { if (menuHint != null) menuHint.setVisibility(View.GONE); };
 
@@ -192,6 +192,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     @Override
     protected void onResume() {
         super.onResume();
+        Toasts.reattach(this); // a toast from the screen before stays up here
         inFront = true;
         pageAudio.resume();
         main.removeCallbacks(leaveStack);
@@ -586,8 +587,8 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         if (!store.bridge()) return;
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
                 || !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-            Toast.makeText(this, "This TV's WebView is too old for the controller bridge;"
-                    + " using its built-in controller support.", Toast.LENGTH_LONG).show();
+            Toasts.show(this, "This TV's WebView is too old for the controller bridge;"
+                    + " using its built-in controller support.", Toasts.WARN, 3500);
             return;
         }
         Set<String> anyOrigin = Collections.singleton("*");
@@ -758,8 +759,9 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         c.setOrientation(LinearLayout.VERTICAL);
         c.setPadding(Ui.dp(this, 28), Ui.dp(this, 24), Ui.dp(this, 28), Ui.dp(this, 20));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xF21F0838);
+        bg.setColor(Look.CARD_96);
         bg.setCornerRadius(Ui.dp(this, 18));
+        bg.setStroke(Math.max(1, Look.px(this, 1)), Look.KEY);
         c.setBackground(bg);
         return c;
     }
@@ -1234,20 +1236,40 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     private void showMenuHint() {
         hintDue = false;
         if (isGameUrl(currentUrl) || panel != null || banner != null) return;
-        if (menuHint == null) {
-            menuHint = Ui.text(this, "", 15, Ui.TEXT);
-            menuHint.setPadding(Ui.dp(this, 16), Ui.dp(this, 10), Ui.dp(this, 16), Ui.dp(this, 10));
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(0xE61F0838);
-            bg.setCornerRadius(Ui.dp(this, 14));
-            menuHint.setBackground(bg);
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
-            lp.setMargins(0, Ui.dp(this, 56), Ui.dp(this, 24), 0); // under RomM's account button
-            root.addView(menuHint, lp);
+        if (menuHint != null) root.removeView(menuHint); // rebuilt: the controller part comes and goes
+        // [Hold Back] Arcade TV menu · [Hold Select] on a controller, with a bar that runs out with the 7 s
+        LibraryUi ui = new LibraryUi(this);
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(Look.px(this, 10), 0, Look.px(this, 20), 0);
+        row.addView(ui.key(DeviceCheckActivity.isFireTv(this) ? "Menu ☰ / Hold Back" : "Hold Back"));
+        row.addView(ui.text("Arcade TV menu", 19, Look.TEXT, 500));
+        if (hasController()) {
+            TextView dot = ui.text("·", 19, Look.FAINT, 400);
+            dot.setPadding(Look.px(this, 12), 0, Look.px(this, 12), 0);
+            row.addView(dot);
+            row.addView(ui.key("Hold Select"));
+            row.addView(ui.text("on a controller", 19, Look.MUTED, 400));
         }
-        menuHint.setText((DeviceCheckActivity.isFireTv(this) ? "Menu ☰ or hold Back" : "Hold Back") + ": Arcade TV menu"
-                + (hasController() ? "   ·   hold Select on a controller" : ""));
+        menuHint = new FrameLayout(this);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Look.CARD_92);
+        bg.setCornerRadius(Look.px(this, 16));
+        bg.setStroke(Math.max(1, Look.px(this, 1)), Look.KEY);
+        menuHint.setBackground(bg);
+        menuHint.setClipToOutline(true);
+        menuHint.addView(row, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Look.px(this, 56)));
+        menuHintBar = new View(this);
+        menuHintBar.setBackgroundColor(Look.LAVENDER);
+        menuHintBar.setPivotX(0);
+        menuHint.addView(menuHintBar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                Look.px(this, 3), Gravity.BOTTOM));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+        lp.setMargins(0, Look.px(this, 24), Look.px(this, 48), 0);
+        root.addView(menuHint, lp);
+        menuHintBar.setScaleX(1f);
+        menuHintBar.animate().scaleX(0f).setDuration(7000).setInterpolator(new android.view.animation.LinearInterpolator()).start();
         menuHint.setVisibility(View.VISIBLE);
         menuHint.bringToFront();
         main.removeCallbacks(hideMenuHint);
