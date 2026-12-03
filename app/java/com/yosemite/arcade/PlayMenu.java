@@ -39,7 +39,8 @@ final class PlayMenu extends FrameLayout {
     /** Row looks besides LibraryUi's ROW_PLAIN / ROW_ON / ROW_DANGER / ROW_DIM: green = joining people. */
     static final int ROW_GREEN = 4;
     // the sidebar's colour (rgba(11,6,18,.96)) and the panel's (rgba(20,10,34,.97)); rings use them as their gap
-    static final int SIDE_GAP = 0xFF0B0612, PANEL_BG = 0xF7140A22, PANEL_GAP = 0xFF140A22, LINK_CARD = 0xFF1E1230;
+    static final int SIDE_GAP = 0xFF0B0612, PANEL_BG = 0xF7140A22, PANEL_GAP = 0xFF140A22, LINK_CARD = 0xFF160B26,
+            SUB = 0xFFB7A8D1; // a panel's line under its title
 
     private final Activity a;
     final LibraryUi ui;
@@ -315,9 +316,9 @@ final class PlayMenu extends FrameLayout {
             crumb.setGravity(Gravity.CENTER_VERTICAL);
             headBox.addView(crumb);
             TextView t = ui.text(titleText, 30, Look.TEXT, 700);
-            t.setPadding(0, px(18), 0, 0);
+            t.setPadding(0, px(6), 0, 0);
             headBox.addView(t);
-            sub = ui.text(subText == null ? "" : subText, 17, Look.SOFT, 400);
+            sub = ui.text(subText == null ? "" : subText, 17, SUB, 400);
             Look.lineHeight(sub, 1.4f);
             sub.setPadding(0, px(12), 0, 0);
             sub.setVisibility(subText == null || subText.isEmpty() ? GONE : VISIBLE);
@@ -570,7 +571,7 @@ final class PlayMenu extends FrameLayout {
         LinearLayout words = new LinearLayout(a);
         words.setOrientation(LinearLayout.VERTICAL);
         words.addView(ui.text(titleText, 22, Look.TEXT, 700));
-        TextView b = ui.text(body, 17, Look.SOFT, 400);
+        TextView b = ui.text(body, 16, SUB, 400);
         Look.lineHeight(b, 1.4f);
         b.setPadding(0, px(6), 0, 0);
         words.addView(b);
@@ -586,15 +587,17 @@ final class PlayMenu extends FrameLayout {
     }
 
     /** QR code with "ON THIS TV / Scan to join on a phone / ..." beside it (board MenuPlayers). */
-    View qrBlock(Bitmap code, String eyebrowText, String titleText, String body) {
+    View qrBlock(Bitmap code, String eyebrowText, String titleText, String body) { return qrBlock(code, eyebrowText, titleText, body, null); }
+
+    /** The same; with click the code itself takes focus (OK = show it bigger). */
+    View qrBlock(Bitmap code, String eyebrowText, String titleText, String body, Runnable click) {
         LinearLayout r = new LinearLayout(a);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(px(25), px(20), px(25), px(20));
-        ImageView q = new ImageView(a);
-        q.setImageBitmap(code);
-        q.setBackground(ui.round(Look.WHITE, 12));
-        q.setPadding(px(10), px(10), px(10), px(10));
-        r.addView(q, new LinearLayout.LayoutParams(px(160), px(160)));
+        r.setClipChildren(false);
+        r.setClipToPadding(false);
+        int in = click == null ? 0 : Look.inset(a);
+        r.setPadding(px(25) - in, px(20) - in, px(25), px(20) - in);
+        r.addView(qrView(code, 12, 10, click), new LinearLayout.LayoutParams(px(160) + 2 * in, px(160) + 2 * in));
         LinearLayout words = new LinearLayout(a);
         words.setOrientation(LinearLayout.VERTICAL);
         TextView e = ui.text(eyebrowText, 15, Look.LAVENDER, 700);
@@ -603,31 +606,51 @@ final class PlayMenu extends FrameLayout {
         TextView t = ui.text(titleText, 19, Look.TEXT, 700);
         t.setPadding(0, px(8), 0, 0);
         words.addView(t);
-        TextView b = ui.text(body, 17, Look.SOFT, 400);
+        TextView b = ui.text(body, 17, SUB, 400);
         Look.lineHeight(b, 1.4f);
         b.setPadding(0, px(4), 0, 0);
         words.addView(b);
         LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        wl.leftMargin = px(22);
+        wl.leftMargin = px(22) - in;
         r.addView(words, wl);
         return r;
     }
 
+    /** A QR code on white; with click it is focusable with the white focus ring around it. */
+    private ImageView qrView(Bitmap code, int radius, int pad, Runnable click) {
+        ImageView q = new ImageView(a);
+        q.setImageBitmap(code);
+        if (click == null) {
+            q.setBackground(ui.round(Look.WHITE, radius));
+            q.setPadding(px(pad), px(pad), px(pad), px(pad));
+            return q;
+        }
+        int in = Look.inset(a);
+        q.setBackground(Look.control(a, ui.round(Look.WHITE, radius), radius, PANEL_GAP, px(3), px(4)));
+        Look.noShadow(q);
+        q.setPadding(px(pad) + in, px(pad) + in, px(pad) + in, px(pad) + in);
+        ui.clickable(q, click);
+        Look.lift(q, 1f);
+        return q;
+    }
+
     /** The QR centred (board MenuPhones), 260 px, with a line under it. */
-    View qrCentred(Bitmap code, String line) {
+    View qrCentred(Bitmap code, String line) { return qrCentred(code, line, null); }
+
+    /** The same; with click the code takes focus (OK = show it bigger). */
+    View qrCentred(Bitmap code, String line, Runnable click) {
         LinearLayout c = new LinearLayout(a);
         c.setOrientation(LinearLayout.VERTICAL);
         c.setGravity(Gravity.CENTER_HORIZONTAL);
-        c.setPadding(px(25), px(16), px(25), px(16));
-        ImageView q = new ImageView(a);
-        q.setImageBitmap(code);
-        q.setBackground(ui.round(Look.WHITE, 16));
-        q.setPadding(px(16), px(16), px(16), px(16));
-        c.addView(q, new LinearLayout.LayoutParams(px(260), px(260)));
-        TextView t = ui.text(line, 17, Look.SOFT, 400);
+        c.setClipChildren(false);
+        c.setClipToPadding(false);
+        int in = click == null ? 0 : Look.inset(a);
+        c.setPadding(px(25), px(16) - in, px(25), px(16));
+        c.addView(qrView(code, 16, 16, click), new LinearLayout.LayoutParams(px(260) + 2 * in, px(260) + 2 * in));
+        TextView t = ui.text(line, 17, SUB, 400);
         t.setGravity(Gravity.CENTER);
         Look.lineHeight(t, 1.4f);
-        t.setPadding(0, px(18), 0, 0);
+        t.setPadding(0, px(18) - in, 0, 0);
         c.addView(t);
         return c;
     }

@@ -35,7 +35,7 @@ final class StreamScreens {
             RING_OFF = Look.DEEP, WARN_BG = Look.AMBER_BG, WARN = Look.AMBER;
     // the boards' dark purple surfaces over the blurred art
     private static final int STEPS_CARD = 0xE6170B26, PROBLEM_CARD = 0xF2150C22, CHIP_BG = 0xCC23143A,
-            PILL_BG = 0xD1120420, PICK_CARD = 0xFF1A1026, BAR_TRACK = 0xFF2A1F3A;
+            PILL_BG = 0xD1120420, PICK_CARD = 0xFF1A1026, BAR_TRACK = 0xFF2A1F3A, STAT_KEY = 0xFFB7A8D1;
 
     private StreamScreens() { }
 
@@ -131,7 +131,7 @@ final class StreamScreens {
             stl.leftMargin = px(12);
             pill.addView(statusText, stl);
             statusPill = pill;
-            load.addView(pill, at(LayoutParams.WRAP_CONTENT, px(60), 96, 40));
+            load.addView(pill, at(LayoutParams.WRAP_CONTENT, px(62), 96, 40));
 
             FrameLayout coverBox = new FrameLayout(a);
             coverBox.setBackground(round(CARD, px(18)));
@@ -182,7 +182,8 @@ final class StreamScreens {
             sl.topMargin = px(36);
             col.addView(steps, sl);
 
-            loadHints = hintsBar(ui, "Back", "Cancel, nothing saved", "Hold Select", "Game menu");
+            // (no "Hold Select · Game menu" here: the game menu opens once the game runs)
+            loadHints = hintsBar(ui, "Back", "Cancel, nothing saved");
             load.addView(loadHints, new LayoutParams(LayoutParams.MATCH_PARENT, px(100), Gravity.BOTTOM));
 
             // ---- problem
@@ -371,7 +372,7 @@ final class StreamScreens {
                     long[] t = times.get(i);
                     if (t[0] > 0 && t[1] >= t[0]) n = String.format(java.util.Locale.ROOT, "%.1f s", (t[1] - t[0]) / 1000.0);
                 } else if (now && lastNote != null) n = lastNote;
-                TextView tn = ui.text(n, 18, DIM, 400);
+                TextView tn = ui.text(n, 19, DIM, 400);
                 tn.setSingleLine(true);
                 LinearLayout.LayoutParams tl = LibraryUi.wrap();
                 tl.leftMargin = px(16);
@@ -712,7 +713,7 @@ final class StreamScreens {
             head = new LinearLayout(a);
             head.setGravity(Gravity.CENTER_VERTICAL);
             dot = new View(a);
-            head.addView(dot, new LayoutParams(px(12), px(12)));
+            head.addView(dot, new LayoutParams(px(14), px(14)));
             line = ui.text("", 21, TEXT, 400);
             line.setSingleLine(true);
             heading = ui.text("", 24, TEXT, 700);
@@ -724,23 +725,28 @@ final class StreamScreens {
             rows = new LinearLayout(a);
             rows.setOrientation(VERTICAL);
             String[] keys = { "Picture", "Game", "Sound", "Network" };
+            // as drawn: the key on the left, the value on the right, one line each; the finer detail (Detailed
+            // is the level for it) follows small under the value
             for (int i = 0; i < 4; i++) {
                 LinearLayout r = new LinearLayout(a);
-                TextView kv = ui.text(keys[i], 15, EYEBROW, 700);
-                Look.caps(kv, .1f);
-                kv.setPadding(0, px(3), 0, 0);
-                r.addView(kv, new LayoutParams(px(126), LayoutParams.WRAP_CONTENT));
+                TextView kv = ui.text(keys[i], 20, STAT_KEY, 400);
+                r.addView(kv, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
                 LinearLayout col = new LinearLayout(a);
                 col.setOrientation(VERTICAL);
-                values[i] = ui.text("", 19, TEXT, 400);
+                col.setGravity(Gravity.END);
+                values[i] = ui.text("", 20, TEXT, 400);
+                values[i].setGravity(Gravity.END);
                 subs[i] = ui.text("", 16, DIM, 400);
+                subs[i].setGravity(Gravity.END);
                 col.addView(values[i]);
                 LayoutParams sl = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
-                sl.topMargin = px(4);
+                sl.topMargin = px(2);
                 col.addView(subs[i], sl);
-                r.addView(col);
+                LayoutParams cl = new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1);
+                cl.leftMargin = px(20);
+                r.addView(col, cl);
                 LayoutParams rl = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-                rl.topMargin = px(16);
+                rl.topMargin = px(14);
                 rows.addView(r, rl);
             }
             addView(rows);
