@@ -1,7 +1,7 @@
 package com.yosemite.arcade;
 
 import android.graphics.Bitmap;
-import android.graphics.Color;
+import android.graphics.Canvas;
 import android.graphics.Matrix;
 import android.graphics.pdf.PdfRenderer;
 import android.os.Bundle;
@@ -11,6 +11,7 @@ import android.view.Gravity;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -23,27 +24,33 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 /**
- * A game's manual (RomM keeps it as a PDF): fetched once into the app's cache and shown a page at a time with
- * Android's own PDF renderer, at twice the screen's resolution so zoomed text stays sharp.
+ * A game's manual (board "Manual"; RomM keeps it as a PDF): fetched once into the app's cache and shown as an
+ * open booklet: the cover alone, then two pages side by side, with Android's own PDF renderer at twice the
+ * screen's resolution so zoomed text stays sharp. Round arrows left and right show which way you last turned.
  *
- * Controller: right stick up/down zooms smoothly, left stick moves around the page, A steps fit / 2x / 3x,
- * LB / RB turn pages. Remote: OK zooms in a step, the D-pad moves around while zoomed (turns pages at fit size),
- * Back zooms out first, then closes.
+ * Remote: Left / Right turn the pages, OK steps 2x / 3x / fit, the D-pad moves around while zoomed, Back zooms
+ * out first, then goes back to the game page. Controller: LB / RB turn, A steps the zoom, right stick up/down or
+ * the triggers zoom smoothly, left stick moves around.
  */
 public class ManualActivity extends TvActivity {
 
     static final String EXTRA_URL = "url", EXTRA_TITLE = "title";
     private static final float MAX_ZOOM = 4f, RENDER = 2f;
+    private static final int PAPER = 0xFFF6F1E8;
+    // the booklet's box on the board (design px): x 328-1592, y 90-950; the arrows' centres at x 266 / 1654, y 520
+    private static final float BOX_L = 328, BOX_T = 90, BOX_W = 1264, BOX_H = 860, GAP = 24;
 
     private LibraryUi ui;
     private ImageView page;
-    private TextView status;
+    private TextView status, top;
+    private FrameLayout prev, next;
     private PdfRenderer pdf;
     private ParcelFileDescriptor fd;
-    private int at;
+    private int spread; // 0 = the cover alone, then pages 2-3, 4-5 ... (1-based)
+    private boolean lastNext = true;
     private Bitmap shown;
 
-    // view state: zoom (1 = whole page fits) and the page point at the centre of the screen (0..1), eased toward targets
+    // view state: zoom (1 = the spread fits its box) and the point at the box's centre (0..1), eased toward targets
     private float zoom = 1f, cx = .5f, cy = .5f, tZoom = 1f, tCx = .5f, tCy = .5f;
     private float stickX, stickY, stickZoom; // live controller input
     private boolean ticking;
@@ -53,34 +60,72 @@ public class ManualActivity extends TvActivity {
         super.onCreate(b);
         ui = new LibraryUi(this);
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(0xFF000000);
+        root.setBackgroundColor(Look.PAGE);
+        FrameLayout content = new FrameLayout(this);
+        content.setClipChildren(false);
         page = new ImageView(this);
         page.setScaleType(ImageView.ScaleType.MATRIX);
         page.addOnLayoutChangeListener((v, l, t, r, bb, ol, ot, or, ob) -> apply());
-        root.addView(page, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        status = ui.text("Loading the manual…", 20, Color.WHITE, false);
-        status.setBackground(ui.round(0xCC0C0B0F, 22));
-        status.setPadding(ui.px(22), ui.px(10), ui.px(22), ui.px(10));
-        FrameLayout.LayoutParams sl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        sl.bottomMargin = ui.px(28);
-        root.addView(status, sl);
+        content.addView(page, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        top = ui.text("", 19, LibraryUi.MUTED, 400);
+        top.setSingleLine(true);
+        FrameLayout.LayoutParams tl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        tl.topMargin = ui.px(40);
+        content.addView(top, tl);
+
+        prev = arrow(true);
+        next = arrow(false);
+        content.addView(prev, arrowAt(266));
+        content.addView(next, arrowAt(1654));
+
+        status = ui.text("Loading the manual…", 22, LibraryUi.MUTED, 400);
+        content.addView(status, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+
+        ui.mountHints(root, content, "Left Right", "Pages", "OK", "Zoom 2x · 3x · fit", "Stick", "Pan", "Back", "Game page");
         setContentView(root);
+        arrows();
+
         final String url = getIntent().getStringExtra(EXTRA_URL);
         Library.WORK.execute(() -> {
-            File f = fetch(url);
+            File f = url == null ? null : fetch(url);
             runOnUiThread(() -> {
                 if (isFinishing()) return;
                 if (f == null) { status.setText("Couldn't get the manual from your server"); return; }
                 try {
                     fd = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
                     pdf = new PdfRenderer(fd);
-                    show(0);
+                    status.setVisibility(View.GONE);
+                    show(0, false);
                 } catch (Exception e) {
                     status.setText("This manual can't be shown on the TV");
                 }
             });
         });
+    }
+
+    /** A round 76 button with a chevron (not focusable: it shows the way you last turned). */
+    private FrameLayout arrow(boolean left) {
+        FrameLayout f = new FrameLayout(this);
+        int in = ui.inset();
+        f.setBackground(Look.control(this, ui.round(Look.RAISED, LibraryUi.PILL), LibraryUi.PILL));
+        Look.noShadow(f);
+        ImageView iv = new ImageView(this);
+        iv.setImageDrawable(Icons.draw(Icons.I.CHEV, LibraryUi.TEXT, ui.px(30)));
+        iv.setScaleType(ImageView.ScaleType.CENTER);
+        if (left) iv.setRotation(180);
+        f.addView(iv, new FrameLayout.LayoutParams(ui.px(76) + 2 * in, ui.px(76) + 2 * in));
+        f.setFocusable(false);
+        return f;
+    }
+
+    private FrameLayout.LayoutParams arrowAt(float centreX) {
+        int in = ui.inset(), s = ui.px(76) + 2 * in;
+        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(s, s, Gravity.TOP | Gravity.START);
+        l.leftMargin = ui.px(centreX) - s / 2;
+        l.topMargin = ui.px(520) - s / 2;
+        return l;
     }
 
     private File fetch(String url) {
@@ -107,48 +152,118 @@ public class ManualActivity extends TvActivity {
         }
     }
 
-    private void show(int i) {
+    // ---- spreads -----------------------------------------------------------------------------------------
+
+    private int pages() { return pdf == null ? 0 : pdf.getPageCount(); }
+
+    private int spreads() { return pages() <= 1 ? 1 : 1 + pages() / 2; }
+
+    /** The spread's pages, 0-based: {first, last} (the same when it's one page). */
+    private int[] pagesOf(int s) {
+        if (s <= 0) return new int[]{0, 0};
+        int first = 2 * s - 1;
+        return new int[]{first, Math.min(first + 1, pages() - 1)};
+    }
+
+    private String pagesLabel(int s, boolean capital) {
+        int[] p = pagesOf(s);
+        if (p[0] == p[1]) return (capital ? "Page " : "page ") + (p[0] + 1);
+        return (capital ? "Pages " : "pages ") + (p[0] + 1) + " and " + (p[1] + 1);
+    }
+
+    private void turn(int step) {
         if (pdf == null) return;
-        at = Math.max(0, Math.min(i, pdf.getPageCount() - 1));
-        try (PdfRenderer.Page p = pdf.openPage(at)) {
-            int h = Math.round(getResources().getDisplayMetrics().heightPixels * RENDER);
-            int w = Math.round(h * p.getWidth() / (float) p.getHeight());
-            // a wide fold-out page (or a 4K screen) would need a huge bitmap: stay under ~24 MB
-            double over = Math.sqrt((double) w * h * 4 / (24 << 20));
-            if (over > 1) { w = (int) (w / over); h = (int) (h / over); }
-            Bitmap bm = Bitmap.createBitmap(Math.max(1, w), Math.max(1, h), Bitmap.Config.ARGB_8888);
-            bm.eraseColor(Color.WHITE);
-            p.render(bm, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+        int to = Math.max(0, Math.min(spread + step, spreads() - 1));
+        lastNext = step > 0;
+        if (to == spread) { arrows(); return; }
+        show(to, true);
+    }
+
+    private void show(int s, boolean say) {
+        if (pdf == null) return;
+        spread = Math.max(0, Math.min(s, spreads() - 1));
+        int[] p = pagesOf(spread);
+        try {
+            Bitmap bm = render(p[0], p[1]);
             page.setImageBitmap(bm);
             if (shown != null) shown.recycle();
             shown = bm;
+        } catch (Exception e) {
+            Toasts.show(this, "Couldn't draw " + pagesLabel(spread, false), Toasts.WARN);
         }
         zoom = tZoom = 1f;
         cx = tCx = .5f;
         cy = tCy = .5f;
         apply();
         hint();
+        arrows();
+        if (say) Toasts.show(this, pagesLabel(spread, true), Toasts.INFO, 1200);
+    }
+
+    /** One bitmap of the page (or both pages side by side, GAP apart), at RENDER x the box's height, under ~24 MB. */
+    private Bitmap render(int a, int b) {
+        float[] ratio = new float[2];
+        int n = a == b ? 1 : 2;
+        for (int i = 0; i < n; i++) {
+            try (PdfRenderer.Page pg = pdf.openPage(i == 0 ? a : b)) { ratio[i] = pg.getWidth() / (float) Math.max(1, pg.getHeight()); }
+        }
+        float h = ui.px(BOX_H) * RENDER, gap = n == 2 ? ui.px(GAP) * RENDER : 0;
+        float w = h * ratio[0] + (n == 2 ? gap + h * ratio[1] : 0);
+        double over = Math.sqrt((double) w * h * 4 / (24 << 20)); // a wide fold-out (or a 4K screen) stays under ~24 MB
+        float k = over > 1 ? (float) (1 / over) : 1f;
+        int H = Math.max(1, Math.round(h * k)), G = Math.round(gap * k);
+        int w0 = Math.max(1, Math.round(H * ratio[0])), w1 = n == 2 ? Math.max(1, Math.round(H * ratio[1])) : 0;
+        Bitmap out = Bitmap.createBitmap(w0 + (n == 2 ? G + w1 : 0), H, Bitmap.Config.ARGB_8888);
+        out.eraseColor(0);
+        Canvas c = new Canvas(out);
+        for (int i = 0; i < n; i++) {
+            int pw = i == 0 ? w0 : w1;
+            Bitmap one = Bitmap.createBitmap(pw, H, Bitmap.Config.ARGB_8888);
+            one.eraseColor(PAPER);
+            try (PdfRenderer.Page pg = pdf.openPage(i == 0 ? a : b)) {
+                pg.render(one, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+            }
+            c.drawBitmap(one, i == 0 ? 0 : w0 + G, 0, null);
+            one.recycle();
+        }
+        return out;
     }
 
     private void hint() {
-        if (pdf == null) return;
+        String title = getIntent().getStringExtra(EXTRA_TITLE);
+        if (pdf == null) { top.setText(title == null ? "" : title); return; }
+        int[] p = pagesOf(spread);
+        String where = p[0] == p[1] ? "page " + (p[0] + 1) : "pages " + (p[0] + 1) + "–" + (p[1] + 1);
         String z = tZoom > 1.01f ? "  ·  " + Math.round(tZoom * 100) + "%" : "";
-        status.setText(getIntent().getStringExtra(EXTRA_TITLE) + " manual  ·  page " + (at + 1) + " of " + pdf.getPageCount() + z
-                + (tZoom > 1.01f ? "  ·  move with ◀ ▶ ▲ ▼ or the left stick" : "  ·  ◀ ▶ to turn  ·  OK or right stick to zoom"));
+        top.setText((title == null || title.isEmpty() ? "Manual" : title) + "  ·  " + where + " of " + pages() + z);
     }
 
-    /** Puts the page on screen for the current zoom and centre point. */
+    /** The arrows: the way you last turned shows the ring, dimmed at the ends, hidden while zoomed. */
+    private void arrows() {
+        boolean zoomed = tZoom > 1.01f;
+        prev.setVisibility(zoomed ? View.INVISIBLE : View.VISIBLE);
+        next.setVisibility(zoomed ? View.INVISIBLE : View.VISIBLE);
+        boolean first = spread <= 0, last = pdf == null || spread >= spreads() - 1;
+        prev.setAlpha(first ? .35f : 1f);
+        next.setAlpha(last ? .35f : 1f);
+        prev.setPressed(!lastNext);
+        next.setPressed(lastNext);
+    }
+
+    /** Puts the spread on screen for the current zoom and centre point (centred on the board's box). */
     private void apply() {
         if (shown == null || page.getWidth() == 0) return;
         float vw = page.getWidth(), vh = page.getHeight(), bw = shown.getWidth(), bh = shown.getHeight();
-        float fit = Math.min(vw / bw, vh / bh), s = fit * zoom;
-        // keep the page covering the screen where it can; centred where it's smaller than the screen
+        float ax = ui.px(BOX_L + BOX_W / 2f), ay = ui.px(BOX_T + BOX_H / 2f);
+        float fit = Math.min(ui.px(BOX_W) / bw, ui.px(BOX_H) / bh), s = fit * zoom;
+        // keep the spread covering the screen where it can; centred where it's smaller than the screen
         float halfW = vw / 2f / (bw * s), halfH = vh / 2f / (bh * s);
         cx = halfW >= .5f ? .5f : Math.max(halfW, Math.min(1 - halfW, cx));
         cy = halfH >= .5f ? .5f : Math.max(halfH, Math.min(1 - halfH, cy));
+        float px = zoom > 1.001f ? vw / 2f : ax, py = zoom > 1.001f ? vh / 2f : ay;
         Matrix m = new Matrix();
         m.setScale(s, s);
-        m.postTranslate(vw / 2f - cx * bw * s, vh / 2f - cy * bh * s);
+        m.postTranslate(px - cx * bw * s, py - cy * bh * s);
         page.setImageMatrix(m);
     }
 
@@ -169,11 +284,12 @@ public class ManualActivity extends TvActivity {
             boolean moving = Math.abs(tZoom - zoom) > .002f || Math.abs(tCx - cx) > .0005f || Math.abs(tCy - cy) > .0005f
                     || stickX != 0 || stickY != 0 || stickZoom != 0;
             if (moving) Choreographer.getInstance().postFrameCallback(this);
-            else { zoom = tZoom; ticking = false; apply(); hint(); }
+            else { zoom = tZoom; ticking = false; apply(); hint(); arrows(); }
         }
     };
 
     private void kick() {
+        arrows();
         if (ticking) return;
         ticking = true;
         Choreographer.getInstance().postFrameCallback(frame);
@@ -216,26 +332,26 @@ public class ManualActivity extends TvActivity {
     private static float dead(float v) { return Math.abs(v) < .15f ? 0f : (v - Math.signum(v) * .15f) / .85f; }
 
     @Override
-    public boolean dispatchKeyEvent(KeyEvent e) {
-        if (pdf == null) return super.dispatchKeyEvent(e);
+    protected boolean keys(KeyEvent e) {
+        if (pdf == null) return super.keys(e);
         int k = e.getKeyCode();
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
         boolean zoomed = tZoom > 1.01f;
         switch (k) {
-            case KeyEvent.KEYCODE_BUTTON_R1: if (down) show(at + 1); return true;
-            case KeyEvent.KEYCODE_BUTTON_L1: if (down) show(at - 1); return true;
+            case KeyEvent.KEYCODE_BUTTON_R1: if (down) turn(1); return true;
+            case KeyEvent.KEYCODE_BUTTON_L1: if (down) turn(-1); return true;
             case KeyEvent.KEYCODE_BUTTON_A: case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER:
                 if (down && e.getRepeatCount() == 0) zoomStep(true);
                 return true;
             case KeyEvent.KEYCODE_BACK: case KeyEvent.KEYCODE_BUTTON_B:
                 if (zoomed) { if (down) zoomStep(false); return true; }
                 break;
-            case KeyEvent.KEYCODE_DPAD_RIGHT: if (down) { if (zoomed) pan(1, 0); else show(at + 1); } return true;
-            case KeyEvent.KEYCODE_DPAD_LEFT: if (down) { if (zoomed) pan(-1, 0); else show(at - 1); } return true;
-            case KeyEvent.KEYCODE_DPAD_DOWN: if (down) { if (zoomed) pan(0, 1); else show(at + 1); } return true;
-            case KeyEvent.KEYCODE_DPAD_UP: if (down) { if (zoomed) pan(0, -1); else show(at - 1); } return true;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: if (down) { if (zoomed) pan(1, 0); else turn(1); } return true;
+            case KeyEvent.KEYCODE_DPAD_LEFT: if (down) { if (zoomed) pan(-1, 0); else turn(-1); } return true;
+            case KeyEvent.KEYCODE_DPAD_DOWN: if (down) { if (zoomed) pan(0, 1); else turn(1); } return true;
+            case KeyEvent.KEYCODE_DPAD_UP: if (down) { if (zoomed) pan(0, -1); else turn(-1); } return true;
         }
-        return super.dispatchKeyEvent(e);
+        return super.keys(e);
     }
 
     @Override
