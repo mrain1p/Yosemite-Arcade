@@ -1036,7 +1036,20 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             View f = key(c, "rec:" + r.game.id);
             if (first == null) first = f;
         }
+        // every game RomM recommends (up to 50) as a grid
+        if (data.side.recs.size() > recs.size()) {
+            final List<HomeFeed.Rec> every = new ArrayList<>(data.side.recs);
+            View a = tiles.all(num(every.size()), 204, 200, 16, () -> allRecs(every));
+            tiles.add(st, a);
+            key(a, "rec:all");
+        }
         return first;
+    }
+
+    private void allRecs(List<HomeFeed.Rec> recs) {
+        StringBuilder q = new StringBuilder();
+        for (HomeFeed.Rec r : recs) q.append(q.length() == 0 ? "" : "&").append("rom_ids=").append(r.game.id);
+        startActivity(GamesActivity.all(this, "Recommended for you", LibraryUi.games(recs.size()), q.toString(), "name"));
     }
 
     private String addedHint() {
@@ -1438,7 +1451,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         final android.widget.EditText in = Ui.input(this, "Name, like Couch co-op", "");
         LinearLayout box = Ui.dialogBox(this);
         box.addView(in);
-        Ui.dialog(this, "New collection").setView(box)
+        Ui.showForm(Ui.dialog(this, "New collection").setView(box)
                 .setPositiveButton("Make it", (d, w) -> {
                     final String name = in.getText().toString().trim();
                     if (name.isEmpty()) { Toasts.show(this, "Give it a name first.", Toasts.WARN); return; }
@@ -1454,8 +1467,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
                         });
                     });
                 })
-                .setNegativeButton("Cancel", null)
-                .show();
+                .setNegativeButton("Cancel", null)); // the keyboard waits for OK on the field
     }
 
     /** Counts and the biggest few for "More ways to browse" (big lists: asked once, when Collections first opens). */
@@ -1579,7 +1591,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         final HomeFeed.Detail keepRandom = d.side == null ? null : d.side.random;
         new Thread(() -> {
             final Side s = new Side();
-            Future<List<HomeFeed.Rec>> recs = HomeFeed.POOL.submit(() -> HomeFeed.recommendations(base, 12));
+            Future<List<HomeFeed.Rec>> recs = HomeFeed.POOL.submit(() -> HomeFeed.recommendations(base, 50));
             Future<HomeFeed.Found> ann = HomeFeed.POOL.submit(() -> HomeFeed.anniversaries(base));
             Future<HomeFeed.Detail> rnd = keepRandom != null ? null : HomeFeed.POOL.submit(() -> HomeFeed.random(base, null));
             Future<int[]> stats = HomeFeed.POOL.submit(() -> HomeFeed.stats(base));
@@ -1658,6 +1670,13 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             c.streamed = d.streamed.contains(c.slug);
             all.add(c);
         }
+        // games, not files (RomM counts each version and disk): kept numbers now, the rest follow on the side
+        final String sid = s.id;
+        GameCounts.fill(this, sid, base, all, got -> {
+            if (isFinishing() || data == null || !sid.equals(data.serverId)) return;
+            for (Console c : data.byCount) { Integer n = got.get(c.id); if (n != null) c.count = n; }
+            render(true);
+        });
         Collections.sort(all, (a, b) -> b.count - a.count);
         d.byCount.addAll(all);
         d.consoles.addAll(all);
