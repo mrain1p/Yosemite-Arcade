@@ -589,6 +589,9 @@ final class HomeTiles {
         right.addView(st, sl);
         right.addView(new View(a), new LinearLayout.LayoutParams(1, 0, 1));
         LinearLayout.LayoutParams bl = LibraryUi.wrap();
+        // keep the button's own height (50 + ring room): with wrap it shrank to its text, a thin pill
+        ViewGroup.LayoutParams had = button.getLayoutParams();
+        if (had != null && had.height > 0) bl.height = had.height;
         bl.leftMargin = -ui.inset();
         bl.bottomMargin = -ui.inset();
         right.addView(button, bl);
