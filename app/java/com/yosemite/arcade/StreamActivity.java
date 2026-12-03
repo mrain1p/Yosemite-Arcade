@@ -218,7 +218,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         for (String n : asking) answer(n, false, "has ended their game");
         asking.clear();
         if (partyGame) {
-            if (Party.hosting && !joined) Party.ended(); // everyone in the party goes back to it
+            if (Party.hosting && !joined) { // everyone in the party goes back to it, the host too (also when started from the library)
+                Party.ended();
+                if (isFinishing() && !restarting && Party.in()) startActivity(Party.screen(this));
+            }
             else { Party.gameOver = null; Party.leftGame(); }
         }
         Hangout.unlisten(hang);
@@ -710,6 +713,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     // ---- other Arcade TVs on the server (the hangout): "can I join?", messages, the party ------------
 
     boolean partyGame;                                  // the party's game (Party): started for it, or joined from it
+    private boolean restarting;                         // finishing to start this same game again (Try again, open / close it)
     private final java.util.List<String> asking = new java.util.ArrayList<>(); // asked to join, not answered yet
 
     private final Hangout.Listener hang = (type, from, m) -> {
@@ -835,6 +839,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 again.removeExtra(EXTRA_FRESH);
                 again.removeExtra(EXTRA_PICK);
                 if (!open) again.removeExtra(EXTRA_LET_IN);
+                restarting = true;
                 finish();
                 startActivity(again);
             });
@@ -845,6 +850,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private void retry() {
         endSession(false, "Try again");
         Intent again = getIntent();
+        restarting = true;
         finish(); // first: a singleTop screen that isn't finishing would just get the intent itself
         startActivity(again);
     }

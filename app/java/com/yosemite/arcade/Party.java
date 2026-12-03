@@ -251,6 +251,24 @@ final class Party {
         return isSuggested(g.id) ? "Suggest to the party (me too)" : "Suggest to the party";
     }
 
+    /** Host, from the library: this game can start for the whole party right now (no party game running). */
+    static boolean canStartNow(Library.Game g) {
+        return id != null && hosting && game == null && g != null && Library.isStreamed(g.platform);
+    }
+
+    /** Host: put it up next and start it for everyone at once (the others follow by themselves). */
+    static void startNow(android.app.Activity a, Library.Game g) {
+        if (!canStartNow(g)) return;
+        pick(g);
+        start(a);
+    }
+
+    /** "everyone in the party joins" / "just you so far": what starting now means. */
+    static String startNote() {
+        int others = members.size() - 1;
+        return others <= 0 ? "just you in the party so far" : others == 1 ? "1 other joins by themselves" : others + " others join by themselves";
+    }
+
     /** The library's "Suggest to the party" / "Up next for the party". */
     static void fromLibrary(android.app.Activity a, Library.Game g) {
         if (libraryLabel(g) == null) return;

@@ -420,9 +420,11 @@ public class GameActivity extends TvActivity {
         buttons.addView(play);
         firstFocus = play;
         final Library.Game asGame = Library.Game.from(rom);
-        String party = Party.libraryLabel(asGame);
-        if (party != null) { // in a party: this game for the party's next one, right beside Play
-            TextView t = ui.button(LibraryUi.SECONDARY, party, Icons.I.SPARKLE, LibraryUi.S_76, () -> {
+        String party = Party.canStartNow(asGame) ? "Start for the party" : Party.libraryLabel(asGame);
+        if (party != null) { // in a party: the host starts it for everyone (queueing is in ···), others suggest it
+            final boolean start = Party.canStartNow(asGame);
+            TextView t = ui.button(LibraryUi.SECONDARY, party, start ? Icons.I.PEOPLE : Icons.I.SPARKLE, LibraryUi.S_76, () -> {
+                if (start) { Party.startNow(this, asGame); return; }
                 Party.fromLibrary(this, asGame);
                 partyDone();
             });
@@ -754,9 +756,13 @@ public class GameActivity extends TvActivity {
         final List<Runnable> runs = new ArrayList<>();
         boolean st = streamed(), tv = onTv();
         final Library.Game asGame = Library.Game.from(rom);
+        if (Party.canStartNow(asGame)) {
+            labels.add("Start for the party now"); icons.add(Icons.I.PEOPLE); notes.add(Party.startNote());
+            runs.add(() -> Party.startNow(this, asGame));
+        }
         String party = Party.libraryLabel(asGame);
         if (party != null) {
-            labels.add(party); icons.add(Icons.I.SPARKLE); notes.add(Party.hosting ? "you start it for everyone" : Party.host + " picks");
+            labels.add(party); icons.add(Icons.I.SPARKLE); notes.add(Party.hosting ? "start it later from the party" : Party.host + " picks");
             runs.add(() -> { Party.fromLibrary(this, asGame); partyDone(); });
         }
         if (st) {
