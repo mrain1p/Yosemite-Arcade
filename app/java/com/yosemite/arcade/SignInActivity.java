@@ -93,7 +93,7 @@ public class SignInActivity extends TvActivity {
         LinearLayout st = new LinearLayout(this);
         st.setGravity(Gravity.CENTER_VERTICAL);
         statusDot = new View(this);
-        statusDot.setBackground(ui.round(0xFFFFB86B, 7));
+        statusDot.setBackground(ui.round(Look.AMBER, 7));
         st.addView(statusDot, new LinearLayout.LayoutParams(ui.px(14), ui.px(14)));
         status = ui.text("Getting a code…", 19, LibraryUi.MUTED, false);
         LinearLayout.LayoutParams sl = LibraryUi.wrap();
@@ -102,13 +102,13 @@ public class SignInActivity extends TvActivity {
         left.addView(st, stepLp(26));
         LinearLayout buttons = new LinearLayout(this);
         TextView again = button("New code", this::newCode);
-        buttons.addView(again, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(68)));
+        buttons.addView(again);
         TextView other = button("Sign in another way", () -> {
             startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
             finish();
         });
-        LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(68));
-        ol.leftMargin = ui.px(16);
+        LinearLayout.LayoutParams ol = (LinearLayout.LayoutParams) other.getLayoutParams();
+        ol.leftMargin = ui.px(16) - 2 * ui.inset();
         buttons.addView(other, ol);
         LinearLayout.LayoutParams bl = LibraryUi.wrap();
         bl.topMargin = ui.px(28);
@@ -140,12 +140,7 @@ public class SignInActivity extends TvActivity {
     }
 
     private TextView button(String label, Runnable r) {
-        TextView t = ui.text(label, 21, LibraryUi.TEXT, true);
-        t.setGravity(Gravity.CENTER_VERTICAL);
-        t.setPadding(ui.px(30), 0, ui.px(30), 0);
-        t.setBackground(ui.pill(LibraryUi.KEY, LibraryUi.KEY, 34));
-        ui.clickable(t, r);
-        return t;
+        return ui.button(LibraryUi.SECONDARY, label, null, LibraryUi.S_56, r);
     }
 
     private void setStatus(String s, int color) {
@@ -159,7 +154,7 @@ public class SignInActivity extends TvActivity {
         main.removeCallbacksAndMessages(null);
         deviceCode = null;
         code.setText("····-····");
-        setStatus("Getting a code…", 0xFFFFB86B);
+        setStatus("Getting a code…", Look.AMBER);
         final Store.Server s = store.active();
         Library.WORK.execute(() -> {
             String b = s == null ? null : Library.base(s);
@@ -185,7 +180,7 @@ public class SignInActivity extends TvActivity {
                 if (isFinishing()) return;
                 if (got == null || !got.ok()) {
                     setStatus(base == null ? "Can't reach your server right now" : "Your server didn't give a code ("
-                            + (got == null ? "no answer" : got.code) + "). RomM 5.4 or newer is needed.", 0xFFFF6B81);
+                            + (got == null ? "no answer" : got.code) + "). RomM 5.4 or newer is needed.", Look.RED);
                     return;
                 }
                 JSONObject j = got.json();
@@ -210,7 +205,7 @@ public class SignInActivity extends TvActivity {
     private void tick() {
         if (done || deviceCode == null) return;
         long left = Math.max(0, expiresAt - System.currentTimeMillis()) / 1000;
-        setStatus(String.format(java.util.Locale.US, "Waiting for your phone · code good for %d:%02d", left / 60, left % 60), 0xFFFFB86B);
+        setStatus(String.format(java.util.Locale.US, "Waiting for your phone · code good for %d:%02d", left / 60, left % 60), Look.AMBER);
         main.removeCallbacks(ticker);
         main.postDelayed(ticker, 1000);
     }
@@ -234,7 +229,7 @@ public class SignInActivity extends TvActivity {
                 if (why.contains("expired")) { newCode(); return; }
                 if (why.contains("denied")) {
                     main.removeCallbacks(ticker);
-                    setStatus("Not approved on the phone. Press New code to try again.", 0xFFFF6B81);
+                    setStatus("Not approved on the phone. Press New code to try again.", Look.RED);
                     return;
                 }
                 if (why.contains("slow_down")) intervalMs += 2000;

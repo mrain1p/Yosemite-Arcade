@@ -3,7 +3,6 @@ package com.yosemite.arcade;
 import android.app.Activity;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.Toast;
 
 import org.json.JSONObject;
 
@@ -58,7 +57,7 @@ final class Messages {
             a.runOnUiThread(() -> {
                 if (a.isFinishing()) return;
                 if (users.isEmpty()) {
-                    Toast.makeText(a.getApplicationContext(), "Nobody else has Arcade TV open on your server right now.", Toast.LENGTH_LONG).show();
+                    Toasts.show(a, "Nobody else has Arcade TV open on your server right now.", Toasts.INFO, 3500);
                     return;
                 }
                 final String[] names = new String[users.size()];
@@ -67,19 +66,17 @@ final class Messages {
                     Object[] u = users.get(i);
                     names[i] = u[0] + ((Boolean) u[2] ? "   ·  on Arcade TV now" : "");
                 }
-                android.app.AlertDialog dlg = Ui.dialog(a, invite == null ? "Message who?" : "Invite who to " + invite.game + "?")
+                Ui.dialog(a, invite == null ? "Message who?" : "Invite who to " + invite.game + "?")
                         .setMultiChoiceItems(names, on, (d, w, checked) -> on[w] = checked)
                         .setPositiveButton(invite == null ? "Next" : "Send invite", (d, w) -> {
                             List<Object[]> to = new ArrayList<>();
                             for (int i = 0; i < on.length; i++) if (on[i]) to.add(users.get(i));
-                            if (to.isEmpty()) { Toast.makeText(a.getApplicationContext(), "Nobody picked.", Toast.LENGTH_SHORT).show(); return; }
+                            if (to.isEmpty()) { Toasts.show(a, "Nobody picked."); return; }
                             if (invite != null) sendInvite(a, base, to, invite);
                             else pickText(a, "Say what?", t -> send(a, base, to, t, null, null, null, null));
                         })
                         .setNegativeButton("Cancel", null)
-                        .show();
-                // Down from the names goes to Next / Send (it went to Cancel, the nearer button)
-                if (dlg.getListView() != null) dlg.getListView().setNextFocusDownId(android.R.id.button1);
+                        .show(); // (Down from the names goes to Next / Send: the dialog does that)
             });
         });
     }
@@ -172,7 +169,7 @@ final class Messages {
                     ? (code == 403 ? "RomM only lets an administrator message people whose Arcade TV is closed." : "That didn't go through. Try again.")
                     : missed.isEmpty() ? "Sent to " + android.text.TextUtils.join(", ", names)
                     : android.text.TextUtils.join(", ", missed) + " closed Arcade TV. Sent to the others.";
-            a.runOnUiThread(() -> Toast.makeText(a.getApplicationContext(), say, Toast.LENGTH_LONG).show());
+            a.runOnUiThread(() -> Toasts.show(a, say, say.startsWith("Sent") ? Toasts.OK : Toasts.INFO, 3500));
         });
     }
 }

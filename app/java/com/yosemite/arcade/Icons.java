@@ -12,6 +12,7 @@ import android.graphics.drawable.Drawable;
 final class Icons {
     private Icons() { }
 
+    // the first icon set: callers move to I.* screen by screen
     static final String GAMEPAD = "M6 10h4M8 8v4M15 9h.01M18 11h.01M7.5 5h9a5 5 0 0 1 4.9 6l-.9 4.6a2.6 2.6 0 0 1-4.6 1.1L14 15h-4l-1.9 1.7a2.6 2.6 0 0 1-4.6-1.1L2.6 11A5 5 0 0 1 7.5 5z";
     static final String SERVER = "M5 4h14a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM5 13h14a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2zM7 7.5h.01M7 16.5h.01";
     static final String DISPLAY = "M5 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8 20h8M12 16v4";
@@ -23,34 +24,151 @@ final class Icons {
     static final String SETTINGS = "M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4";
     static final String SHUFFLE = "M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3";
 
+    /** An icon of the redesign: a stroked path and a filled one (filled paths inherit the stroke, as in the SVGs). */
+    static final class Icon {
+        final String stroke, fill;
+        final float sw;
+        final boolean butt, miter;
+        private Path strokePath, fillPath;
+
+        Icon(String stroke, String fill, float sw, boolean butt, boolean miter) {
+            this.stroke = stroke;
+            this.fill = fill;
+            this.sw = sw;
+            this.butt = butt;
+            this.miter = miter;
+        }
+
+        Path strokePath() { if (strokePath == null) strokePath = parse(stroke); return strokePath; }
+        Path fillPath() { if (fillPath == null) fillPath = parse(fill); return fillPath; }
+    }
+
+    private static Path parse(String data) {
+        if (data == null) return null;
+        try { return androidx.core.graphics.PathParser.createPathFromPathData(data); }
+        catch (Exception e) { return new Path(); }
+    }
+
+    private static Icon ic(String stroke, String fill, float sw, boolean butt, boolean miter) { return new Icon(stroke, fill, sw, butt, miter); }
+    private static Icon ic(String stroke, String fill, float sw) { return new Icon(stroke, fill, sw, false, false); }
+
+    /** The redesign's icon set (40 from the boards, 8 the app keeps). Default cap / join: round / round. */
+    static final class I {
+        private I() { }
+        static final Icon PLAY = ic(null, "M7 4l13 8-13 8z", 0);
+        static final Icon HEART = ic("M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.6-7 10-7 10z", null, 2, true, false);
+        static final Icon GEAR = ic("M8.8 12a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0 -6.4 0zM12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1", null, 2, false, true);
+        static final Icon PEOPLE = ic("M5.5 8a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0zM2.5 20a6.5 6.5 0 0 1 13 0M14.4 9a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0zM15.5 14.2a5.3 5.3 0 0 1 6 5.3", null, 2, false, true);
+        static final Icon SEARCH = ic("M4.5 11a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0 -13 0zM16 16l5 5", null, 2.2f, false, true);
+        static final Icon PAD = ic("M6.5 7h11a4.5 4.5 0 0 1 4.4 5.4l-.9 4.2A2.5 2.5 0 0 1 16.8 18L14 15h-4l-2.8 3a2.5 2.5 0 0 1-4.2-1.4l-.9-4.2A4.5 4.5 0 0 1 6.5 7zM8 10v4M6 12h4",
+                "M15.1 11a0.9 0.9 0 1 0 1.8 0a0.9 0.9 0 1 0 -1.8 0zM17.6 13a0.9 0.9 0 1 0 1.8 0a0.9 0.9 0 1 0 -1.8 0z", 1.9f);
+        static final Icon SERVER = ic("M5 4h14a2 2 0 0 1 2 2v2a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-2a2 2 0 0 1 2 -2zM5 14h14a2 2 0 0 1 2 2v2a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-2a2 2 0 0 1 2 -2zM7 7h.01M7 17h.01", null, 1.9f, false, true);
+        static final Icon STREAM = ic("M7 19a4.5 4.5 0 0 1-.7-8.95A6 6 0 0 1 17.6 9.1 5 5 0 0 1 17 19z", "M10.6 11.6v4.8l4-2.4z", 1.9f);
+        static final Icon LOCK = ic("M6.5 11h11a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1 -2.5 2.5h-11a2.5 2.5 0 0 1 -2.5 -2.5v-5a2.5 2.5 0 0 1 2.5 -2.5zM8 11V7.5a4 4 0 0 1 7.6-1.7",
+                "M10.7 16a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0 -2.6 0z", 1.9f);
+        static final Icon SLIDERS = ic("M4 7h9M17 7h3M4 17h3M11 17h9M12.8 7a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0zM6.8 17a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0z", null, 1.9f);
+        static final Icon GAUGE = ic("M4.5 17a8.5 8.5 0 1 1 15 0M12 13.5l4-4.5", "M10.6 14a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0 -2.8 0z", 1.9f);
+        static final Icon PICTURE = ic("M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2zM8 21h8M3 14l5-4 4 3 3-2 6 4", null, 1.9f);
+        static final Icon WEB = ic("M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0zM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18", null, 1.9f, true, true);
+        static final Icon INFO = ic("M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0zM12 11v5M12 8h.01", null, 2, false, true);
+        static final Icon SAVE = ic("M5 3h11l3 3v15H5zM8 3v6h8V3M8 21v-7h8v7", null, 1.8f, true, false);
+        static final Icon LOAD = ic("M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 8v5l3 2", null, 1.8f);
+        static final Icon MENU = ic("M4 7h16M4 12h16M4 17h16", null, 1.8f, false, true);
+        static final Icon DISC = ic("M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0zM9.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0z", null, 1.8f, true, true);
+        static final Icon MUTE = ic("M4 9v6h4l5 4V5L8 9zM17 9l4 6M21 9l-4 6", null, 1.8f);
+        static final Icon PHONE = ic("M9 2.5h6a2 2 0 0 1 2 2v15a2 2 0 0 1 -2 2h-6a2 2 0 0 1 -2 -2v-15a2 2 0 0 1 2 -2zM11 18h2", null, 1.8f, true, true);
+        static final Icon PLUS = ic("M12 5v14M5 12h14", null, 2.2f, false, true);
+        static final Icon CHEV = ic("M9 6l6 6-6 6", null, 2.2f);
+        static final Icon MIC = ic("M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1 -6 0v-5a3 3 0 0 1 3 -3zM5 11a7 7 0 0 0 14 0M12 18v3", null, 2, false, true);
+        static final Icon HOME = ic("M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z", null, 2, true, false);
+        static final Icon BOOKMARKS = ic("M8 6h10v15l-5-3.5L8 21zM5 3h10", null, 2);
+        static final Icon SPARKLE = ic("M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2zM19 17l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z", null, 2, true, false);
+        static final Icon STAR = ic("M12 3l2.8 5.8 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 3 1.1-6.2L3 9.7l6.2-.9z", null, 2, true, false);
+        static final Icon PLAYCIRCLE = ic("M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0z", "M10 8.5l5 3.5-5 3.5z", 2, true, false);
+        static final Icon BOOK = ic("M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2zM22 5h-6a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h7z", null, 2);
+        static final Icon DICE = ic("M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1 -3 3h-10a3 3 0 0 1 -3 -3v-10a3 3 0 0 1 3 -3z",
+                "M7.2 8.5a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0 -2.6 0zM14.2 8.5a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0 -2.6 0zM10.7 12a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0 -2.6 0zM7.2 15.5a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0 -2.6 0zM14.2 15.5a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0 -2.6 0z", 2, true, false);
+        static final Icon CAKE = ic("M4 20h16M5 20v-7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7M5 15c1.5 1.4 3 1.4 4.5 0s3 1.4 4.5 0 3 1.4 4.5 0M12 11V7M12 4v.5", null, 2);
+        static final Icon CLOCK = ic("M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0zM12 7v5l3 2", null, 2);
+        static final Icon SORT = ic("M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4", null, 2);
+        static final Icon FILTER = ic("M4 5h16l-6 8v5l-4 2v-7z", null, 2);
+        static final Icon TV = ic("M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2zM8 21h8M12 17v4", null, 2);
+        static final Icon GRID = ic("M5.5 4h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5zM14.5 4h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5zM5.5 13h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5zM14.5 13h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z", null, 2);
+        static final Icon HISTORY = ic("M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 8v4l3 2", null, 2);
+        static final Icon WIFI = ic("M2.5 9a14 14 0 0 1 19 0M6 12.5a9 9 0 0 1 12 0M9.5 16a4 4 0 0 1 5 0", "M10.8 19a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0z", 2, false, true);
+        // kept from the app, no counterpart on the boards
+        static final Icon UPDATE = ic(Icons.UPDATE, null, 2);
+        static final Icon SHUFFLE = ic(Icons.SHUFFLE, null, 2);
+        static final Icon USER = ic(Icons.USER, null, 2);
+        static final Icon CHAT = ic("M4 5h16v11H10l-5 4v-4H4z", null, 2);
+        static final Icon CAMERA = ic("M3 7h4l2-3h6l2 3h4v12H3zM12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6z", null, 2);
+        static final Icon LEAVE = ic("M15 4h4v16h-4M10 8l-4 4 4 4M6 12h11", null, 2);
+        static final Icon LINK = ic("M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1", null, 2);
+        static final Icon ARROW = ic("M5 12h14M13 6l6 6-6 6", null, 2);
+
+        static final Icon[] ALL = {PLAY, HEART, GEAR, PEOPLE, SEARCH, PAD, SERVER, STREAM, LOCK, SLIDERS, GAUGE, PICTURE, WEB, INFO,
+                SAVE, LOAD, MENU, DISC, MUTE, PHONE, PLUS, CHEV, MIC, HOME, BOOKMARKS, SPARKLE, STAR, PLAYCIRCLE, BOOK, DICE, CAKE,
+                CLOCK, SORT, FILTER, TV, GRID, HISTORY, WIFI, UPDATE, SHUFFLE, USER, CHAT, CAMERA, LEAVE, LINK, ARROW};
+    }
+
+    private static boolean checked;
+
+    /** Debug mode: every icon's path must parse (a bad one draws nothing). Logged once per app run. */
+    static void check(android.content.Context c) {
+        if (checked) return;
+        checked = true;
+        if (!new Store(c).debug()) return;
+        StringBuilder bad = new StringBuilder();
+        for (int i = 0; i < I.ALL.length; i++) {
+            Icon x = I.ALL[i];
+            if ((x.stroke != null && x.strokePath().isEmpty()) || (x.fill != null && x.fillPath().isEmpty())) bad.append(' ').append(i);
+        }
+        if (bad.length() > 0) DebugLog.add(c, DebugLog.ERROR, "Icons that don't parse (index in Icons.I.ALL):" + bad);
+    }
+
+    /** The icon in a colour at a size (bounds set). */
+    static Drawable draw(Icon i, int color, int sizePx) {
+        Drawable d = draw(i, color);
+        d.setBounds(0, 0, sizePx, sizePx);
+        return d;
+    }
+
+    /** The icon in a colour; the caller sets the bounds. */
+    static Drawable draw(Icon i, int color) {
+        return new IconDrawable(i.strokePath(), i.fillPath(), i.sw, i.butt, i.miter, color, false);
+    }
+
+    /** The stroke path filled in (the favourite heart). */
+    static Drawable drawFilled(Icon i, int color, int sizePx) {
+        Drawable d = new IconDrawable(i.strokePath(), i.fillPath(), i.sw, i.butt, i.miter, color, true);
+        d.setBounds(0, 0, sizePx, sizePx);
+        return d;
+    }
+
     static Drawable line(String pathData, int color, float strokeWidth) {
-        return new IconDrawable(pathData, color, strokeWidth, false);
+        return new IconDrawable(parse(pathData), null, strokeWidth, false, false, color, false);
     }
 
     static Drawable filled(String pathData, int color) {
-        return new IconDrawable(pathData, color, 0, true);
+        return new IconDrawable(null, parse(pathData), 0, false, false, color, false);
     }
 
     private static final class IconDrawable extends Drawable {
-        private final Path path;
+        private final Path stroke, fill;
+        private final float sw;
+        private final boolean solid; // the stroke path filled in too
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path scaled = new Path();
         private final android.graphics.Matrix m = new android.graphics.Matrix();
 
-        IconDrawable(String data, int color, float stroke, boolean fill) {
-            Path p;
-            try { p = androidx.core.graphics.PathParser.createPathFromPathData(data); }
-            catch (Exception e) { p = new Path(); }
-            path = p;
+        IconDrawable(Path stroke, Path fill, float sw, boolean butt, boolean miter, int color, boolean solid) {
+            this.stroke = stroke;
+            this.fill = fill;
+            this.sw = sw;
+            this.solid = solid;
             paint.setColor(color);
-            if (fill) {
-                paint.setStyle(Paint.Style.FILL);
-            } else {
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(stroke);
-                paint.setStrokeCap(Paint.Cap.ROUND);
-                paint.setStrokeJoin(Paint.Join.ROUND);
-            }
+            paint.setStrokeCap(butt ? Paint.Cap.BUTT : Paint.Cap.ROUND);
+            paint.setStrokeJoin(miter ? Paint.Join.MITER : Paint.Join.ROUND);
         }
 
         @Override
@@ -60,11 +178,18 @@ final class Icons {
             m.reset();
             m.setScale(s, s);
             m.postTranslate(b.left + (b.width() - 24 * s) / 2f, b.top + (b.height() - 24 * s) / 2f);
-            path.transform(m, scaled);
-            float w = paint.getStrokeWidth();
-            if (paint.getStyle() == Paint.Style.STROKE) paint.setStrokeWidth(w * s);
-            c.drawPath(scaled, paint);
-            paint.setStrokeWidth(w);
+            paint.setStrokeWidth(sw * s);
+            if (stroke != null) {
+                stroke.transform(m, scaled);
+                paint.setStyle(solid ? Paint.Style.FILL_AND_STROKE : Paint.Style.STROKE);
+                c.drawPath(scaled, paint);
+            }
+            if (fill != null) {
+                // fills sit inside a stroked SVG and inherit its stroke (only PLAY has none: sw 0)
+                fill.transform(m, scaled);
+                paint.setStyle(sw > 0 ? Paint.Style.FILL_AND_STROKE : Paint.Style.FILL);
+                c.drawPath(scaled, paint);
+            }
         }
 
         @Override public void setAlpha(int a) { paint.setAlpha(a); }

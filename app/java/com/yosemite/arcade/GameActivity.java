@@ -1,6 +1,5 @@
 package com.yosemite.arcade;
 
-import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.Intent;
 import android.graphics.drawable.GradientDrawable;
@@ -16,7 +15,6 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -273,10 +271,10 @@ public class GameActivity extends TvActivity {
         Library.picture(this, back, bg, ui.px(960), ui.px(540));
         hero.addView(back, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(720))); // blur spills a little: stays under the fade
         View side = new View(this);
-        side.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xF50B0612, 0xF50B0612, 0x8C0B0612, 0x4D0B0612}));
+        side.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xF50C0B0F, 0xF50C0B0F, 0x8C0C0B0F, 0x4D0C0B0F}));
         hero.addView(side, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(760)));
         View fade = new View(this);
-        fade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x000B0612, 0x000B0612, 0xFF0B0612, 0xFF0B0612}));
+        fade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x000C0B0F, 0x000C0B0F, Look.PAGE, Look.PAGE}));
         hero.addView(fade, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(760)));
 
         LinearLayout row = new LinearLayout(this);
@@ -365,11 +363,11 @@ public class GameActivity extends TvActivity {
         } else {
             label = "Can't play here";
             sub = "see below";
-            go = () -> Toast.makeText(this, howLine(), Toast.LENGTH_LONG).show();
+            go = () -> Toasts.show(this, howLine(), Toasts.INFO, 3500);
         }
         View play = playButton(label, sub, st || tv, go);
         play.setTag("play");
-        buttons.addView(play, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(84)));
+        buttons.addView(play);
         firstFocus = play;
         if (st && tv) {
             TextView alt = button("Play on this TV instead", () -> Library.playOnTv(this, romId));
@@ -378,14 +376,17 @@ public class GameActivity extends TvActivity {
         }
         if (favoritesId > 0) {
             ImageView heart = new ImageView(this);
-            heart.setImageDrawable(favorite ? Icons.filled(HEART, 0xFFFF6B81) : Icons.line(HEART, LibraryUi.TEXT, 2f));
-            heart.setPadding(ui.px(25), ui.px(25), ui.px(25), ui.px(25));
-            heart.setBackground(ui.pill(LibraryUi.KEY, LibraryUi.KEY, 42));
+            heart.setImageDrawable(favorite ? Icons.drawFilled(Icons.I.HEART, Look.RED, ui.px(28)) : Icons.draw(Icons.I.HEART, LibraryUi.TEXT, ui.px(28)));
+            heart.setScaleType(ImageView.ScaleType.CENTER);
+            heart.setBackground(Look.control(this, ui.round(Look.RAISED, LibraryUi.PILL), LibraryUi.PILL));
+            Look.noShadow(heart);
+            ui.lift(heart);
             heart.setContentDescription(favorite ? "Remove from favorites" : "Add to favorites");
             ui.clickable(heart, this::toggleFavorite);
             heart.setTag("favorite");
-            LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(ui.px(84), ui.px(84));
-            hl.leftMargin = ui.px(16);
+            int hs = ui.px(76) + 2 * ui.inset(); // 76 round, inside the focus ring's room
+            LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(hs, hs);
+            hl.leftMargin = ui.px(16) - 2 * ui.inset();
             buttons.addView(heart, hl);
         }
         LinearLayout.LayoutParams bl = LibraryUi.wrap();
@@ -397,9 +398,9 @@ public class GameActivity extends TvActivity {
         LinearLayout how = new LinearLayout(this);
         how.setGravity(Gravity.CENTER_VERTICAL);
         View dot = new View(this);
-        dot.setBackground(ui.round(st ? LibraryUi.EYEBROW : tv ? LibraryUi.GREEN : 0xFFFF6B81, 6));
+        dot.setBackground(ui.round(st ? LibraryUi.EYEBROW : tv ? LibraryUi.GREEN : Look.RED, 6));
         how.addView(dot, new LinearLayout.LayoutParams(ui.px(12), ui.px(12)));
-        TextView hl2 = ui.text(howLine(), 19, 0xFFD9CCF0, false);
+        TextView hl2 = ui.text(howLine(), 19, Look.SOFT, false);
         LinearLayout.LayoutParams hll = LibraryUi.wrap();
         hll.leftMargin = ui.px(12);
         how.addView(hl2, hll);
@@ -409,7 +410,7 @@ public class GameActivity extends TvActivity {
 
         String summary = rom.optString("summary", "");
         if (!summary.isEmpty() && !"null".equals(summary)) {
-            TextView sm = ui.text(summary, 21, 0xFFD9CCF0, false);
+            TextView sm = ui.text(summary, 21, Look.SOFT, false);
             sm.setLineSpacing(0, 1.35f);
             sm.setMaxLines(3);
             sm.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -432,52 +433,35 @@ public class GameActivity extends TvActivity {
         return "This console doesn't play on a TV yet: your server doesn't stream it and there's no browser player for it.";
     }
 
-    private static final String HEART = "M12 20s-7-4.4-9-9a4.6 4.6 0 0 1 9-3 4.6 4.6 0 0 1 9 3c-2 4.6-9 9-9 9z";
-
+    /** The one primary button: "Play" with how it plays as the inline small part ("· streams from Yosemite"). */
     private View playButton(String label, String sub, boolean enabled, Runnable go) {
-        LinearLayout b = new LinearLayout(this);
-        b.setGravity(Gravity.CENTER_VERTICAL);
-        b.setPadding(ui.px(30), 0, ui.px(36), 0);
-        b.setBackground(ui.pill(enabled ? LibraryUi.ACCENT : LibraryUi.KEY, enabled ? LibraryUi.ACCENT : LibraryUi.KEY, 42));
-        ImageView p = new ImageView(this);
-        p.setImageDrawable(Icons.filled(Icons.PLAY, 0xFFFFFFFF));
-        b.addView(p, new LinearLayout.LayoutParams(ui.px(26), ui.px(26)));
-        LinearLayout t = new LinearLayout(this);
-        t.setOrientation(LinearLayout.VERTICAL);
-        TextView lt = ui.text(label, 26, 0xFFFFFFFF, true);
-        lt.setSingleLine(true);
-        t.addView(lt, LibraryUi.wrap()); // its own width (it was stretched to the shorter line under it: "Play on t")
-        TextView s = ui.text(sub, 15, 0xD9FFFFFF, false);
-        LinearLayout.LayoutParams sl = LibraryUi.wrap();
-        sl.topMargin = ui.px(4);
-        t.addView(s, sl);
-        LinearLayout.LayoutParams tl = LibraryUi.wrap();
-        tl.leftMargin = ui.px(14);
-        b.addView(t, tl);
-        ui.clickable(b, go);
+        TextView b = ui.button(enabled ? LibraryUi.PRIMARY : LibraryUi.SECONDARY, label, Icons.I.PLAY, LibraryUi.S_76, go);
+        ui.buttonSuffix(b, "· " + sub);
         return b;
     }
 
     private TextView button(String label, Runnable r) {
-        TextView t = ui.text(label, 21, LibraryUi.TEXT, true);
-        t.setGravity(Gravity.CENTER_VERTICAL);
-        t.setPadding(ui.px(28), 0, ui.px(28), 0);
-        t.setBackground(ui.pill(LibraryUi.KEY, LibraryUi.KEY, 42));
-        ui.clickable(t, r);
-        return t;
+        return ui.button(LibraryUi.SECONDARY, label, null, LibraryUi.S_76, r);
     }
 
     private void addButton(LinearLayout row, View v) {
-        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(84));
-        l.leftMargin = ui.px(16);
+        LinearLayout.LayoutParams l = (LinearLayout.LayoutParams) v.getLayoutParams();
+        l.leftMargin = ui.px(16) - 2 * ui.inset(); // 16 between the buttons themselves
         row.addView(v, l);
+    }
+
+    /** Chips over the hero picture: see-through dark with a faint white edge. */
+    private GradientDrawable chipFace() {
+        GradientDrawable g = ui.round(Look.HERO_CHIP, 20);
+        g.setStroke(Math.max(1, ui.px(1)), Look.WHITE_14);
+        return g;
     }
 
     private TextView chip(String s) {
         TextView t = ui.text(s, 18, LibraryUi.TEXT, false);
         t.setGravity(Gravity.CENTER_VERTICAL);
         t.setPadding(ui.px(16), ui.px(9), ui.px(16), ui.px(9));
-        t.setBackground(ui.round(0xE624123D, 20));
+        t.setBackground(chipFace());
         return t;
     }
 
@@ -590,7 +574,7 @@ public class GameActivity extends TvActivity {
     interface Picked { void at(int i); }
 
     private void pick(String title, String[] items, int current, Picked p) {
-        AlertDialog d = Ui.dialog(this, title)
+        Dlg d = Ui.dialog(this, title)
                 .setSingleChoiceItems(items, Math.max(0, Math.min(current, items.length - 1)), (dlg, which) -> { dlg.dismiss(); p.at(which); })
                 .setNegativeButton("Cancel", null)
                 .create();
@@ -663,7 +647,7 @@ public class GameActivity extends TvActivity {
             boolean ok = r != null && r.ok();
             DebugLog.add(this, ok ? DebugLog.EVENT : DebugLog.ERROR, "Game page: " + method + " " + path + " -> " + (r == null ? "no server" : r.code));
             runOnUiThread(() -> {
-                Toast.makeText(this, ok ? done : "Couldn't save that to your server", Toast.LENGTH_SHORT).show();
+                Toasts.show(this, ok ? done : "Couldn't save that to your server", ok ? Toasts.OK : Toasts.WARN);
                 load(false);
             });
         });
@@ -745,7 +729,7 @@ public class GameActivity extends TvActivity {
             Library.picture(this, iv, shot == null ? "" : shot.optString("download_path"), ui.px(240), ui.px(180));
             box.addView(iv, new FrameLayout.LayoutParams(ui.px(240), ui.px(180)));
             ui.clickable(box, () -> Library.playStream(this, store, romId, id));
-            ui.lift(box, 1.05f);
+            ui.lift(box);
             box.setTag("state" + id);
             col.addView(box, new LinearLayout.LayoutParams(ui.px(240), ui.px(180)));
             TextView w = ui.text(StreamScreens.when(when(st)), 17, LibraryUi.TEXT, false);
@@ -776,7 +760,7 @@ public class GameActivity extends TvActivity {
             Library.picture(this, iv, shots.optString(i), ui.px(320), ui.px(240));
             box.addView(iv, new FrameLayout.LayoutParams(ui.px(320), ui.px(240)));
             ui.clickable(box, () -> showShots(shots, idx));
-            ui.lift(box, 1.04f);
+            ui.lift(box);
             box.setTag("shot" + i);
             box.setLayoutParams(new ViewGroup.MarginLayoutParams(ui.px(320), ui.px(240)));
             ui.add(r, box);

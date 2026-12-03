@@ -11,7 +11,6 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -197,11 +196,11 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
                 Party.in() ? "Back to the party: chat, the game up next" : "Meet first, pick a game, start it for everyone",
                 () -> startActivity(Party.screen(this))));
         if (Messages.canWrite(base)) {
-            ui.add(more, tile("msg", "M4 5h16v11H10l-5 4v-4H4z", "Send a message", null, false,
+            ui.add(more, tile("msg", Icons.I.CHAT.stroke, "Send a message", null, false,
                     "To people on your server. Invites: a game's menu",
                     () -> Messages.compose(this, base, null)));
         }
-        ui.add(more, tile("link", "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
+        ui.add(more, tile("link", Icons.I.LINK.stroke,
                 "Join with a link", null, false, "A friend on another server sent you one",
                 () -> startActivity(new Intent(this, JoinActivity.class))));
         ui.add(more, tile("players", Icons.GAMEPAD, "Players on this TV", null, false, "Who is player 1 to 4, controller options",
@@ -255,7 +254,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         col.addView(v, lp);
     }
 
-    private static final int[] FACES = {0xFF9205F2, 0xFF2F7BF6, 0xFFE0457B, 0xFF1FA97A, 0xFFE38B1E, 0xFF6C5CE7};
+    private static final int[] FACES = Look.FACES;
 
     /** Someone who is playing: their game's box art, who they are, and whether you can join. */
     private View person(final LibraryActivity.Playing p) {
@@ -336,7 +335,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             else if (ask) PlayingWatch.ask(this, p);
             else Library.openPage(this, p.romId);
         });
-        ui.lift(card, 1.03f);
+        ui.lift(card);
         ids.put(card, "p" + p.key());
         card.setLayoutParams(new ViewGroup.MarginLayoutParams(ui.px(560), ui.px(280)));
         return card;
@@ -371,11 +370,11 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
                 if (w == 0) { Messages.message(this, base, who); return; }
                 if (!Party.in()) { if (!Hangout.on()) return; Party.create(this); }
                 Party.invite(java.util.Collections.singletonList(who));
-                Toast.makeText(getApplicationContext(), "Invited " + who + " to the party", Toast.LENGTH_SHORT).show();
+                Toasts.person(this, "Invited " + who + " to the party", who, Look.face(who));
                 startActivity(Party.screen(this));
             }).show();
         });
-        ui.lift(card, 1.04f);
+        ui.lift(card);
         ids.put(card, "o" + who);
         card.setLayoutParams(new ViewGroup.MarginLayoutParams(ui.px(330), ui.px(110)));
         return card;
@@ -391,7 +390,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             if (Party.in() && !Party.hosting && Party.host.equalsIgnoreCase(host)) { startActivity(Party.screen(this)); return; }
             Runnable go = () -> {
                 Party.joinOpen(this, p);
-                Toast.makeText(getApplicationContext(), "Joining " + host + "'s party", Toast.LENGTH_SHORT).show();
+                Toasts.person(this, "Joining " + host + "'s party", host, Look.face(host));
                 startActivity(Party.screen(this));
             };
             if (!Party.in()) { go.run(); return; }
@@ -423,7 +422,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
     private View nobody() {
         LinearLayout card = new LinearLayout(this);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        GradientDrawable bg = ui.round(0xFF120920, 20);
+        GradientDrawable bg = ui.round(Look.PAGE, 20);
         bg.setStroke(ui.px(2), LibraryUi.KEY);
         card.setBackground(bg);
         card.setPadding(ui.px(36), 0, ui.px(36), 0);
@@ -457,7 +456,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         t.setOrientation(LinearLayout.VERTICAL);
         t.setPadding(ui.px(24), ui.px(24), ui.px(24), ui.px(20));
         ImageView iv = new ImageView(this);
-        iv.setImageDrawable(Icons.line(icon, on ? LibraryUi.DARK_TEXT : 0xFFE2CCFF, 2f));
+        iv.setImageDrawable(Icons.line(icon, on ? LibraryUi.DARK_TEXT : Look.LAVENDER, 2f));
         iv.setBackground(ui.round(on ? LibraryUi.GREEN : LibraryUi.KEY, 16));
         iv.setPadding(ui.px(13), ui.px(13), ui.px(13), ui.px(13));
         t.addView(iv, new LinearLayout.LayoutParams(ui.px(56), ui.px(56)));
@@ -486,7 +485,9 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         ui.clickable(box, () -> { PlayingWatch.now(); click.run(); });
         // the last row: scroll right to the end, so its focus ring isn't cut by the screen edge
         box.setOnFocusChangeListener((x, has) -> {
-            x.animate().scaleX(has ? 1.04f : 1f).scaleY(has ? 1.04f : 1f).setDuration(120).start();
+            float s = has ? Look.FOCUS_SCALE : 1f;
+            x.animate().scaleX(s).scaleY(s).setDuration(Look.FOCUS_MS).setInterpolator(Look.EASE).start();
+            x.setTranslationZ(has ? ui.px(3) : 0);
             if (has) sc.post(() -> sc.smoothScrollTo(0, col.getHeight()));
         });
         ids.put(box, tag);

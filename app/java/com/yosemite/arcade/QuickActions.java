@@ -1,7 +1,6 @@
 package com.yosemite.arcade;
 
 import android.app.Activity;
-import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -114,7 +113,7 @@ final class QuickActions {
             final RommApi.Reply r = Library.send(s, method, "/api/collections/" + collection + "/roms", "{\"rom_ids\":[" + rom + "]}");
             a.runOnUiThread(() -> {
                 boolean ok = r != null && r.ok();
-                Toast.makeText(a.getApplicationContext(), ok ? done : "RomM didn't save that. Try again.", Toast.LENGTH_SHORT).show();
+                Toasts.show(a, ok ? done : "RomM didn't save that. Try again.", ok ? Toasts.OK : Toasts.WARN);
                 if (ok) refresh(s);
                 if (ok && then != null && !a.isFinishing()) then.run();
             });
@@ -146,7 +145,7 @@ final class QuickActions {
                         final String why = r == null ? "Can't reach your server" : r.code == 409 ? "You already have a collection called " + name
                                 : id <= 0 ? "RomM didn't make it (" + r.code + ")" : "Made " + name + ", but the game didn't go in";
                         a.runOnUiThread(() -> {
-                            Toast.makeText(a.getApplicationContext(), ok ? "Added to your new collection " + name : why, Toast.LENGTH_LONG).show();
+                            Toasts.show(a, ok ? "Added to your new collection " + name : why, ok ? Toasts.OK : Toasts.WARN, 3500);
                             if (ok) refresh(s);
                             if (ok && then != null && !a.isFinishing()) then.run();
                         });

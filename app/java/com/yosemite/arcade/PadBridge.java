@@ -125,6 +125,16 @@ final class PadBridge {
                 && isController(dev);
     }
 
+    /** How many controllers are connected (one pad can show up as several input devices: counted once). */
+    static int connectedControllers() {
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (int id : InputDevice.getDeviceIds()) {
+            InputDevice d = InputDevice.getDevice(id);
+            if (isController(d)) seen.add(d.getDescriptor());
+        }
+        return seen.size();
+    }
+
     /**
      * A real game controller. Declaring the "gamepad" source isn't enough: TVs have
      * built-in devices that do (e.g. "virtual-search"), and so do some remotes. A pad

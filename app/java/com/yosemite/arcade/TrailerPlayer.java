@@ -47,7 +47,7 @@ final class TrailerPlayer {
     void show() {
         if (layer != null) return;
         layer = new FrameLayout(a);
-        layer.setBackgroundColor(0xCC05020A);
+        layer.setBackgroundColor(0xCC0C0B0F);
         layer.setClickable(true);
 
         LinearLayout box = new LinearLayout(a);
@@ -102,18 +102,13 @@ final class TrailerPlayer {
     }
 
     private LinearLayout.LayoutParams wrapButton(int left) {
-        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(64));
-        l.leftMargin = ui.px(left);
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(50) + 2 * ui.inset());
+        l.leftMargin = left == 0 ? 0 : ui.px(left) - 2 * ui.inset(); // gap between the buttons themselves
         return l;
     }
 
     private TextView button(String label, Runnable r) {
-        TextView t = ui.text(label, 20, LibraryUi.TEXT, true);
-        t.setGravity(Gravity.CENTER_VERTICAL);
-        t.setPadding(ui.px(26), 0, ui.px(26), 0);
-        t.setBackground(ui.pill(LibraryUi.KEY, LibraryUi.KEY, 32));
-        ui.clickable(t, r);
-        return t;
+        return ui.button(LibraryUi.SECONDARY, label, null, LibraryUi.S_50, r);
     }
 
     /** Full screen: the player fills the screen and the buttons hide; OK / Back / Full screen still work. */
@@ -125,7 +120,7 @@ final class TrailerPlayer {
         frame.setBackground(fullScreen ? null : ui.round(Color.BLACK, 18));
         buttons.setAlpha(fullScreen ? 0f : 1f);
         keys.setVisibility(fullScreen ? View.GONE : View.VISIBLE);
-        layer.setBackgroundColor(fullScreen ? Color.BLACK : 0xCC05020A);
+        layer.setBackgroundColor(fullScreen ? Color.BLACK : 0xCC0C0B0F);
         full.setText(fullScreen ? "Leave full screen" : "Full screen");
         full.requestFocus();
     }
@@ -135,7 +130,7 @@ final class TrailerPlayer {
             a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=" + video)));
             close();
         } catch (Exception e) {
-            android.widget.Toast.makeText(a, "No YouTube app on this TV", android.widget.Toast.LENGTH_SHORT).show();
+            Toasts.show(a, "No YouTube app on this TV", Toasts.WARN);
         }
     }
 

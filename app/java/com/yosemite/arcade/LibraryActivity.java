@@ -126,6 +126,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         store = new Store(this);
         if (store.active() == null) { startActivity(new Intent(this, HomeActivity.class)); finish(); return; }
         ui = new LibraryUi(this);
+        Icons.check(this); // debug mode: logs any icon path that doesn't parse
         build();
         if (last != null && store.active().id.equals(last.serverId)) data = last;
         showTab(b != null ? b.getInt("tab", 0) : 0);
@@ -159,23 +160,24 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     private void build() {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(LibraryUi.BG);
+        root.setClipChildren(false); // focus rings and the primary glow may reach past their rows
         setContentView(root);
-        Store.Server s = store.active();
-        String name = s.name == null || s.name.trim().isEmpty() || s.name.matches("[0-9.:]+") ? "RomM" : s.name.trim();
         // a newer Arcade TV was found (the once-a-day check): say so here until it's installed
         String found = store.updateFound();
         ui.updateLabel = found.isEmpty() || Updates.compare(found, BuildInfo.VERSION) <= 0 ? null : "Update " + found;
         ui.updateClick = () -> startActivity(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_SECTION, "about"));
         ui.togetherCount = data == null ? 0 : data.playing.size();
-        View bar = ui.topBar(name, false, TABS, tabViews, this::showTab,
-                () -> startActivity(new Intent(this, SearchActivity.class)),
-                () -> startActivity(new Intent(this, SettingsActivity.class)));
-        FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(64), Gravity.TOP);
-        bl.setMargins(ui.px(96), ui.px(36), ui.px(96), 0);
-        root.addView(bar, bl);
+        LibraryUi.Bar b = new LibraryUi.Bar();
+        b.tabs = TABS;
+        b.open = -1; // showTab() marks the open one
+        b.pick = this::showTab;
+        b.search = () -> startActivity(new Intent(this, SearchActivity.class));
+        b.settings = () -> startActivity(new Intent(this, SettingsActivity.class));
+        View bar = ui.topBar(b, tabViews);
+        root.addView(bar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(150), Gravity.TOP));
         body = new FrameLayout(this);
         FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-        cl.topMargin = ui.px(112);
+        cl.topMargin = ui.px(150);
         root.addView(body, cl);
     }
 
@@ -395,7 +397,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         Library.picture(this, back, g.cover, ui.px(300), ui.px(420));
         card.addView(back, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         View shade = new View(this);
-        shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xF2160B26, 0xF2160B26, 0x8C160B26}));
+        shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xF218151D, 0xF218151D, 0x8C18151D}));
         card.addView(shade, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         LinearLayout row = new LinearLayout(this);
@@ -673,14 +675,6 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
                 data = d;
                 last = d;
                 ui.setTogether(d.playing.size());
-                View bar = getWindow().getDecorView().findViewWithTag("server");
-                if (bar instanceof TextView) {
-                    GradientDrawable dot = new GradientDrawable();
-                    dot.setShape(GradientDrawable.OVAL);
-                    dot.setColor(LibraryUi.GREEN);
-                    dot.setSize(ui.px(12), ui.px(12));
-                    ((TextView) bar).setCompoundDrawablesWithIntrinsicBounds(dot, null, null, null);
-                }
                 render(had);
                 firstData = false;
             });

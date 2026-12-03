@@ -358,7 +358,7 @@ public class GamesActivity extends TvActivity {
             String key = String.valueOf(all.charAt(i));
             final boolean has = idx.has(key);
             final int at = idx.optInt(key, -1);
-            TextView l = ui.text(key.equals("0") ? "#" : key.toUpperCase(java.util.Locale.US), 16, has ? LibraryUi.MUTED : 0xFF4A3868, true);
+            TextView l = ui.text(key.equals("0") ? "#" : key.toUpperCase(java.util.Locale.US), 16, has ? LibraryUi.MUTED : Look.FAINT, true);
             l.setGravity(Gravity.CENTER);
             if (has) {
                 l.setBackground(ui.pill(0x00000000, LibraryUi.KEY, 14));
@@ -385,7 +385,7 @@ public class GamesActivity extends TvActivity {
             TextView l = (TextView) letters.getChildAt(i);
             boolean has = letterAt.get(i) >= 0;
             boolean on = i == cur;
-            l.setTextColor(on ? LibraryUi.DARK_TEXT : has ? LibraryUi.MUTED : 0xFF4A3868);
+            l.setTextColor(on ? LibraryUi.DARK_TEXT : has ? LibraryUi.MUTED : Look.FAINT);
             if (has) l.setBackground(ui.pill(on ? LibraryUi.TEXT : 0x00000000, on ? LibraryUi.TEXT : LibraryUi.KEY, 14));
         }
     }
@@ -422,12 +422,11 @@ public class GamesActivity extends TvActivity {
                 c.marks = new FrameLayout(GamesActivity.this);
                 c.box.addView(c.marks, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                 c.ring = new View(GamesActivity.this);
-                android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
-                g.setCornerRadius(ui.px(18));
-                g.setStroke(ui.px(4), 0xFFFFFFFF);
-                c.ring.setBackground(g);
+                c.ring.setBackground(ui.ringShape(14)); // white ring with a page-coloured gap, outside the cover
                 c.ring.setVisibility(View.INVISIBLE);
                 FrameLayout.LayoutParams rl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+                rl.setMargins(-ui.inset(), -ui.inset(), -ui.inset(), -ui.inset());
+                c.box.setClipChildren(false);
                 c.box.addView(c.ring, rl);
                 col.addView(c.box, new LinearLayout.LayoutParams(ui.px(200), ui.px(280)));
                 c.name = ui.line("", 17, LibraryUi.TEXT, false);
@@ -462,7 +461,8 @@ public class GamesActivity extends TvActivity {
             if (v == null || !(v.getTag() instanceof Cell)) return;
             Cell c = (Cell) v.getTag();
             c.ring.setVisibility(on ? View.VISIBLE : View.INVISIBLE);
-            c.box.animate().scaleX(on ? 1.06f : 1f).scaleY(on ? 1.06f : 1f).setDuration(110).start();
+            float s = on ? Look.FOCUS_SCALE : 1f;
+            c.box.animate().scaleX(s).scaleY(s).setDuration(Look.FOCUS_MS).setInterpolator(Look.EASE).start();
         }
     }
 

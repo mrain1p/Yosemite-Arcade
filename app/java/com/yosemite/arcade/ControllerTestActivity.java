@@ -124,7 +124,7 @@ public class ControllerTestActivity extends Activity implements PadBridge.Listen
         GradientDrawable g = new GradientDrawable();
         g.setColor(on ? Ui.ACCENT : Ui.PANEL);
         g.setCornerRadius(Ui.dp(this, 10));
-        if (on) g.setStroke(Ui.dp(this, 2), 0xFFE3C6FF);
+        if (on) g.setStroke(Ui.dp(this, 2), Look.LAVENDER);
         return g;
     }
 }
