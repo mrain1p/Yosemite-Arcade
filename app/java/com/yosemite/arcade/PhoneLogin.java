@@ -44,12 +44,16 @@ final class PhoneLogin {
     private volatile boolean running;
     private int attempts;
     private long startedAt;
+    private volatile String serverName;
 
     PhoneLogin(android.content.Context context, Handler handler) {
         this.context = context.getApplicationContext();
         this.handler = handler;
         secret = Lan.secret(16);
     }
+
+    /** The server's name for the page's heading ("Sign in to Yosemite"). */
+    void setServerName(String name) { serverName = name; }
 
     /** Starts the server; returns the phone URL, or null when there is no home-network address. */
     String start() {
@@ -190,14 +194,14 @@ final class PhoneLogin {
     // ---- pages --------------------------------------------------------------
 
     private String form(String error) {
-        return page("Sign in to Arcade TV",
+        return page(serverName == null ? "Sign in to Arcade TV" : "Sign in to " + serverName,
                 (error == null ? "" : "<p class=err>" + esc(error) + "</p>")
                         + "<form method=post action=\"/" + secret + "\" autocomplete=on>"
                         + "<label>Username<input name=u autocomplete=username autocapitalize=none required></label>"
                         + "<label>Password<input name=p type=password autocomplete=current-password required></label>"
                         + "<button type=submit>Sign in on the TV</button></form>"
-                        + "<p class=note>Your login goes straight from this page to your TV, which signs in to RomM. "
-                        + "It isn't saved anywhere.</p>");
+                        + "<p class=note>Your RomM username and password. They go straight from this page to your TV, "
+                        + "which signs in to RomM with them. They aren't saved anywhere.</p>");
     }
 
     private static String page(String title, String body) {

@@ -59,7 +59,7 @@ final class VideoPipe {
     volatile long framesLost, olderRefs; // olderRefs: frames built on an older frame than the last (normal)
     private Thread outThread;
     private volatile boolean running = true;
-    private boolean firstShown;
+    private final java.util.concurrent.atomic.AtomicBoolean firstShown = new java.util.concurrent.atomic.AtomicBoolean();
     // stats
     volatile long framesIn, framesShown, framesDropped, inputFull, keyframes, bytesIn;
     volatile long decodeUsSum, decodeCount, decodeUsMax;
@@ -224,9 +224,13 @@ final class VideoPipe {
         vsyncThread.quitSafely();
     }
 
-    /** First frame handed to the screen (also when a TV never reports rendered frames). */
-    private synchronized void firstOut() {
-        if (!firstShown) { firstShown = true; listener.onFirstFrame(width, height); }
+    /**
+     * First frame handed to the screen (also when a TV never reports rendered frames). No lock on this pipe: it is
+     * called from the decoder's frame-rendered callback, which on Android 7 holds the decoder's own lock, while
+     * stop() holds this pipe and waits for that decoder lock in MediaCodec.stop(): a deadlock (Fire TV froze on quit).
+     */
+    private void firstOut() {
+        if (firstShown.compareAndSet(false, true)) listener.onFirstFrame(width, height);
     }
 
     String pacing() { return paced ? "smooth" : "lowest latency"; }

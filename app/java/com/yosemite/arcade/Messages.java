@@ -3,7 +3,6 @@ package com.yosemite.arcade;
 import android.app.Activity;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.Toast;
 
 import org.json.JSONObject;
 
@@ -58,7 +57,7 @@ final class Messages {
             a.runOnUiThread(() -> {
                 if (a.isFinishing()) return;
                 if (users.isEmpty()) {
-                    Toast.makeText(a.getApplicationContext(), "Nobody else has Arcade TV open on your server right now.", Toast.LENGTH_LONG).show();
+                    Toasts.show(a, "Nobody else has Arcade TV open on your server right now.", Toasts.INFO, 3500);
                     return;
                 }
                 final String[] names = new String[users.size()];
@@ -67,29 +66,32 @@ final class Messages {
                     Object[] u = users.get(i);
                     names[i] = u[0] + ((Boolean) u[2] ? "   ·  on Arcade TV now" : "");
                 }
-                android.app.AlertDialog dlg = Ui.dialog(a, invite == null ? "Message who?" : "Invite who to " + invite.game + "?")
+                Ui.dialog(a, invite == null ? "Message who?" : "Invite who to " + invite.game + "?")
                         .setMultiChoiceItems(names, on, (d, w, checked) -> on[w] = checked)
                         .setPositiveButton(invite == null ? "Next" : "Send invite", (d, w) -> {
                             List<Object[]> to = new ArrayList<>();
                             for (int i = 0; i < on.length; i++) if (on[i]) to.add(users.get(i));
-                            if (to.isEmpty()) { Toast.makeText(a.getApplicationContext(), "Nobody picked.", Toast.LENGTH_SHORT).show(); return; }
+                            if (to.isEmpty()) { Toasts.show(a, "Nobody picked."); return; }
                             if (invite != null) sendInvite(a, base, to, invite);
                             else pickText(a, "Say what?", t -> send(a, base, to, t, null, null, null, null));
                         })
                         .setNegativeButton("Cancel", null)
-                        .show();
-                // Down from the names goes to Next / Send (it went to Cancel, the nearer button)
-                if (dlg.getListView() != null) dlg.getListView().setNextFocusDownId(android.R.id.button1);
+                        .show(); // (Down from the names goes to Next / Send: the dialog does that)
             });
         });
     }
 
     /** An answer to someone's message (their Arcade TV is open: the message came from it). */
-    static void reply(final Activity a, final String base, final String name) {
+    static void reply(final Activity a, final String base, final String name) { one(a, base, name, "Reply to "); }
+
+    /** A new message to one person who is on Arcade TV now. */
+    static void message(final Activity a, final String base, final String name) { one(a, base, name, "Message to "); }
+
+    private static void one(final Activity a, final String base, final String name, String how) {
         if (a.isFinishing() || name == null || name.isEmpty()) return;
         final List<Object[]> to = new ArrayList<>();
         to.add(new Object[]{name, null, true});
-        pickText(a, "Reply to " + name, t -> send(a, base, to, t, null, null, null, null));
+        pickText(a, how + name, t -> send(a, base, to, t, null, null, null, null));
     }
 
     interface Text { void picked(String text); }
@@ -101,6 +103,7 @@ final class Messages {
                     if (w < READY.length - 1) { out.picked(READY[w]); return; }
                     write(a, out);
                 })
+                .setFooter("Send", "Back")
                 .show();
     }
 
@@ -134,16 +137,23 @@ final class Messages {
         } catch (Exception ignored) { }
     }
 
+    /** "Sam needs a newer Arcade TV (0.24.0 or later) to get messages." */
+    static String needsUpdate(List<String> who) {
+        return android.text.TextUtils.join(", ", who) + (who.size() == 1 ? " needs" : " need")
+                + " a newer Arcade TV (" + Hangout.PRIVATE_SINCE + " or later) to get messages.";
+    }
+
     /** Hangout first (their TV is open), else a RomM notification (administrators only). hangout null: a message. */
     private static void send(final Activity a, final String base, final List<Object[]> to, final String title,
                              final String body, final String link, final JSONObject data, final JSONObject hangout) {
         Library.WORK.execute(() -> {
-            List<String> direct = new ArrayList<>(), names = new ArrayList<>(), missed = new ArrayList<>();
+            List<String> direct = new ArrayList<>(), names = new ArrayList<>(), missed = new ArrayList<>(), old = new ArrayList<>();
             List<Integer> notify = new ArrayList<>();
             for (Object[] u : to) {
                 String n = (String) u[0];
                 names.add(n);
-                if (Hangout.online(n)) direct.add(n);
+                if (Hangout.online(n) && Hangout.tooOld(n)) old.add(n); // their Arcade TV can't receive it
+                else if (Hangout.online(n)) direct.add(n);
                 else if (u[1] != null) { try { notify.add(Integer.parseInt((String) u[1])); } catch (Exception ignored) { } }
                 else missed.add(n);
             }
@@ -154,11 +164,13 @@ final class Messages {
                 } catch (Exception e) { ok = false; }
             }
             int code = notify.isEmpty() ? 200 : Presence.send(base, notify, title, body, link, data);
-            final String say = !ok || code < 200 || code >= 300
+            names.removeAll(old);
+            final String say = !old.isEmpty() ? needsUpdate(old) + (direct.isEmpty() && notify.isEmpty() ? "" : " Sent to the others.")
+                    : !ok || code < 200 || code >= 300
                     ? (code == 403 ? "RomM only lets an administrator message people whose Arcade TV is closed." : "That didn't go through. Try again.")
                     : missed.isEmpty() ? "Sent to " + android.text.TextUtils.join(", ", names)
                     : android.text.TextUtils.join(", ", missed) + " closed Arcade TV. Sent to the others.";
-            a.runOnUiThread(() -> Toast.makeText(a.getApplicationContext(), say, Toast.LENGTH_LONG).show());
+            a.runOnUiThread(() -> Toasts.show(a, say, say.startsWith("Sent") ? Toasts.OK : Toasts.INFO, 3500));
         });
     }
 }

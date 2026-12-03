@@ -1,5 +1,7 @@
 # Arcade TV
 
+[![Buy me a coffee on Ko-fi](https://img.shields.io/badge/Ko--fi-Buy%20me%20a%20coffee-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/mrain1p)
+
 An unofficial community TV player for [RomM](https://github.com/rommapp/romm), the self-hosted
 game library. For Android TV and Google TV (Fire TV later). Not affiliated with the RomM project.
 
@@ -70,3 +72,8 @@ for the version in `app/AndroidManifest.xml` (needs the GitHub CLI, `gh`).
 ## License
 
 MIT. See [LICENSE](LICENSE). RomM is a separate project with its own license; Arcade TV contains none of its code.
+
+## Support
+
+Arcade TV is free. If it's useful to you, you can
+[buy me a coffee on Ko-fi](https://ko-fi.com/mrain1p) ☕

@@ -1,204 +1,356 @@
 package com.yosemite.arcade;
 
 import android.content.Intent;
-import android.graphics.drawable.GradientDrawable;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.Settings;
+import android.text.InputType;
+import android.text.TextUtils;
 import android.view.Gravity;
-import android.view.View;
 import android.view.ViewGroup;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Sign in with a code (board "Sign in with a code"): RomM's device pairing. The TV asks RomM for a short
- * code, you approve it on a phone that's signed in to RomM (scan the QR or type the code at /pair/device),
- * and the TV gets its own token. No password is typed on the TV. RomM's web pages (in-browser games, full
- * RomM) still use RomM's own web sign-in the first time one is opened.
+ * Signing this TV in to RomM (board "SignIn"), three ways, best first:
+ *
+ * - **With your phone** (default when the server takes passwords): a QR code opens a small page this TV serves on
+ *   the home network; you type your RomM username and password there and the TV signs in by itself
+ *   (PasswordSignIn: RomM's web sign-in, so live updates, messages and parties work, plus this TV's own device
+ *   sign-in approved with it). Nothing is typed on the TV.
+ * - **Approve with a code**: RomM's device pairing. The TV shows a short code; you approve it on a phone or computer
+ *   that's already signed in to RomM. Works from anywhere, but gives only the device sign-in.
+ * - **Type it on the TV**: the same password sign-in with the remote.
+ *
+ * Servers that turned passwords off (OIDC only) get the code, and RomM's own website sign-in as the other way.
+ * Started by the first-run screen with EXTRA_SETUP: then it answers RESULT_OK when signed in, RESULT_WEB for the
+ * website sign-in, and the first-run screen goes on from there.
  */
 public class SignInActivity extends TvActivity {
 
-    private static final String[] SCOPES = {"me.read", "me.write", "roms.read", "platforms.read", "assets.read", "roms.user.read",
-            "roms.user.write", "collections.read", "collections.write", "devices.read"};
+    static final String EXTRA_SETUP = "setup";
+    /** What Back goes back to, for the hints bar ("Server & sign-in" from Settings); "Not now" when not given. */
+    static final String EXTRA_BACK = "back";
+    /** Open on the code (e.g. from a screen that can't use the phone page). */
+    static final String EXTRA_CODE = "code";
+    static final int RESULT_WEB = RESULT_FIRST_USER + 1;
 
     private Store store;
-    private LibraryUi ui;
+    private ToolsUi t;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private TextView code, status, url;
+    private LinearLayout sect;
+    private TextView code, status, step2, note;
     private ImageView qr;
-    private View statusDot;
     private String deviceCode;
     private long expiresAt;
     private int intervalMs = 5000;
-    private boolean done;
+    private boolean done, setup;
+    /** New code was pressed: say the new code in a toast once it's here. */
+    private boolean announce;
+    /** What the server allows: passwords (phone page, typing on the TV), its own single sign-on. */
+    private boolean passwords = true, oidc;
+    private PhoneLogin phone;
+    /** "phone" or "code": the screen showing. */
+    private String mode;
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         store = new Store(this);
-        ui = new LibraryUi(this);
-        build();
-        newCode();
+        setup = getIntent().getBooleanExtra(EXTRA_SETUP, false);
+        t = new ToolsUi(this);
+        String back = getIntent().getStringExtra(EXTRA_BACK);
+        FrameLayout content = t.frame("OK", "Choose", "Back", setup ? "Pick another server" : back != null ? back : "Not now");
+        sect = new LinearLayout(this);
+        sect.setClipChildren(false);
+        sect.setClipToPadding(false);
+        sect.setPadding(t.px(96), t.px(96), t.px(96), 0);
+        // as tall as the left column: the QR sits centred beside the steps, as on the board
+        content.addView(sect, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        final boolean wantCode = getIntent().getBooleanExtra(EXTRA_CODE, false);
+        final Store.Server s = store.active();
+        // what the server allows decides the first screen; the code is the fallback for everything
+        Library.WORK.execute(() -> {
+            String base = s == null ? null : Library.base(s);
+            Romm.Probe p = base == null ? null : Romm.probe(base, 4000);
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                if (p != null && p.isRomm) { passwords = p.passwordLogin; oidc = p.oidc; }
+                if (!wantCode && passwords && showPhone()) return;
+                showCode();
+            });
+        });
     }
 
     @Override
     protected void onDestroy() {
         main.removeCallbacksAndMessages(null);
+        stopPhone();
         super.onDestroy();
     }
 
     private String serverName() {
         Store.Server s = store.active();
-        return s == null || s.name == null || s.name.trim().isEmpty() || s.name.matches("[0-9.:]+") ? "RomM" : s.name.trim();
+        return s == null ? "RomM" : s.displayName();
     }
 
-    private void build() {
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(LibraryUi.BG);
-        setContentView(root);
-        LinearLayout card = new LinearLayout(this);
-        card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setBackground(ui.round(LibraryUi.CARD, 40));
-        card.setPadding(ui.px(96), 0, ui.px(96), 0);
-        FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-        cl.setMargins(ui.px(160), ui.px(120), ui.px(160), ui.px(120));
-        root.addView(card, cl);
-
+    /** Left column (heading + steps) and right column (QR on white + a line under it); returns the left one. */
+    private LinearLayout columns(String heading, String... steps) {
+        sect.removeAllViews();
+        LibraryUi ui = t.ui;
         LinearLayout left = new LinearLayout(this);
         left.setOrientation(LinearLayout.VERTICAL);
-        card.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        TextView eye = ui.text("SIGN IN TO " + serverName().toUpperCase(java.util.Locale.US), 18, LibraryUi.EYEBROW, true);
-        eye.setLetterSpacing(0.16f);
-        left.addView(eye);
-        TextView h = ui.text("Approve this TV\nfrom your phone", 64, LibraryUi.TEXT, true);
-        h.setLineSpacing(0, 1.05f);
-        LinearLayout.LayoutParams hl = LibraryUi.wrap();
-        hl.topMargin = ui.px(24);
-        left.addView(h, hl);
-        left.addView(step("1. Scan the code with your phone (signed in to RomM)"), stepLp(30));
-        url = ui.text("2. Or open your RomM address /pair/device and enter", 24, LibraryUi.SOFT, false);
-        left.addView(url, stepLp(16));
-        code = ui.text("····-····", 96, 0xFFFFFFFF, true);
-        code.setLetterSpacing(0.08f);
-        left.addView(code, stepLp(10));
-        left.addView(step("3. Tap Approve. This TV signs in by itself."), stepLp(10));
-        LinearLayout st = new LinearLayout(this);
-        st.setGravity(Gravity.CENTER_VERTICAL);
-        statusDot = new View(this);
-        statusDot.setBackground(ui.round(0xFFFFB86B, 7));
-        st.addView(statusDot, new LinearLayout.LayoutParams(ui.px(14), ui.px(14)));
-        status = ui.text("Getting a code…", 19, LibraryUi.MUTED, false);
-        LinearLayout.LayoutParams sl = LibraryUi.wrap();
-        sl.leftMargin = ui.px(14);
-        st.addView(status, sl);
-        left.addView(st, stepLp(26));
-        LinearLayout buttons = new LinearLayout(this);
-        TextView again = button("New code", this::newCode);
-        buttons.addView(again, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(68)));
-        TextView other = button("Sign in another way", () -> {
-            startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
-            finish();
-        });
-        LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(68));
-        ol.leftMargin = ui.px(16);
-        buttons.addView(other, ol);
-        LinearLayout.LayoutParams bl = LibraryUi.wrap();
-        bl.topMargin = ui.px(28);
-        left.addView(buttons, bl);
-        again.requestFocus();
+        left.setClipChildren(false);
+        left.setClipToPadding(false);
+        sect.addView(left, new LinearLayout.LayoutParams(t.px(880), ViewGroup.LayoutParams.WRAP_CONTENT));
+        left.addView(ui.eyebrow("Sign in to " + serverName()));
+        TextView h = ui.text(heading, 56, Look.TEXT, 700);
+        Look.lineHeight(h, 1.05f);
+        left.addView(h, ToolsUi.top(t.px(10)));
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        step2 = null;
+        for (int i = 0; i < steps.length; i++) list.addView(step(i + 1, steps[i]), ToolsUi.top(i == 0 ? 0 : t.px(10)));
+        left.addView(list, ToolsUi.top(t.px(28)));
 
         LinearLayout right = new LinearLayout(this);
         right.setOrientation(LinearLayout.VERTICAL);
-        right.setGravity(Gravity.CENTER_HORIZONTAL);
+        right.setGravity(Gravity.CENTER);
         qr = new ImageView(this);
-        qr.setBackground(ui.round(0xFFFFFFFF, 28));
-        qr.setPadding(ui.px(22), ui.px(22), ui.px(22), ui.px(22));
-        right.addView(qr, new LinearLayout.LayoutParams(ui.px(440), ui.px(440)));
-        TextView note = ui.text("Opens RomM's approve page with the code filled in", 18, LibraryUi.DIM, false);
-        LinearLayout.LayoutParams nl = LibraryUi.wrap();
-        nl.topMargin = ui.px(18);
+        qr.setBackground(ui.round(Look.WHITE, 27));
+        int qp = t.px(27);
+        qr.setPadding(qp, qp, qp, qp);
+        right.addView(qr, new LinearLayout.LayoutParams(t.px(390), t.px(390)));
+        note = ui.text("", 19, Look.DIM, 400);
+        note.setGravity(Gravity.CENTER);
+        note.setMaxLines(2);
+        note.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        nl.topMargin = t.px(40);
         right.addView(note, nl);
-        LinearLayout.LayoutParams rl = LibraryUi.wrap();
-        rl.leftMargin = ui.px(96);
-        card.addView(right, rl);
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
+        rl.leftMargin = t.px(56);
+        sect.addView(right, rl);
+        return left;
     }
 
-    private TextView step(String s) { return ui.text(s, 24, LibraryUi.SOFT, false); }
-
-    private LinearLayout.LayoutParams stepLp(float top) {
-        LinearLayout.LayoutParams l = LibraryUi.wrap();
-        l.topMargin = ui.px(top);
-        return l;
+    /** The row of buttons under the left column; the first one takes focus. */
+    private void buttons(LinearLayout left, Object... labelsAndActions) {
+        LibraryUi ui = t.ui;
+        int in = ui.inset();
+        LinearLayout row = new LinearLayout(this);
+        row.setClipChildren(false);
+        TextView first = null;
+        for (int i = 0; i + 1 < labelsAndActions.length; i += 2) {
+            TextView b = ui.button(LibraryUi.SECONDARY, (String) labelsAndActions[i], null, (Runnable) labelsAndActions[i + 1]);
+            if (first == null) { first = b; row.addView(b); continue; }
+            LinearLayout.LayoutParams ol = (LinearLayout.LayoutParams) b.getLayoutParams();
+            ol.leftMargin = t.px(16) - 2 * in;
+            row.addView(b, ol);
+        }
+        LinearLayout.LayoutParams bl = ToolsUi.top(t.px(30) - in);
+        bl.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+        bl.leftMargin = -in;
+        left.addView(row, bl);
+        if (first != null) first.requestFocus();
     }
 
-    private TextView button(String label, Runnable r) {
-        TextView t = ui.text(label, 21, LibraryUi.TEXT, true);
-        t.setGravity(Gravity.CENTER_VERTICAL);
-        t.setPadding(ui.px(30), 0, ui.px(30), 0);
-        t.setBackground(ui.pill(LibraryUi.KEY, LibraryUi.KEY, 34));
-        ui.clickable(t, r);
-        return t;
+    private TextView statusLine(LinearLayout left, String s, int topPx) {
+        status = t.ui.text(s, 20, Look.MUTED, 400);
+        Look.lineHeight(status, 1.4f);
+        left.addView(status, ToolsUi.top(t.px(topPx)));
+        return status;
+    }
+
+    /** A numbered step (.step): number in a 30 px circle, text 22 SOFT, 48 high. */
+    private LinearLayout step(int n, String s) {
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setMinimumHeight(t.px(48));
+        TextView b = t.ui.text(String.valueOf(n), 16, Look.MUTED, 700);
+        b.setGravity(Gravity.CENTER);
+        b.setBackground(Look.oval(Look.KEY));
+        r.addView(b, new LinearLayout.LayoutParams(t.px(30), t.px(30)));
+        TextView x = t.ui.text(s, 22, Look.SOFT, 400);
+        LinearLayout.LayoutParams xl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        xl.leftMargin = t.px(18);
+        r.addView(x, xl);
+        if (n == 2) step2 = x;
+        return r;
     }
 
     private void setStatus(String s, int color) {
+        if (status == null) return;
         status.setText(s);
-        statusDot.setBackground(ui.round(color, 7));
+        status.setTextColor(color);
     }
 
-    // ---- pairing ----------------------------------------------------------------------------------
+    private void otherWay() {
+        if (setup) { setResult(RESULT_WEB); finish(); return; }
+        // RomM's own web sign-in (its single sign-on) in the website view
+        startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+        finish();
+    }
+
+    // ---- with your phone ------------------------------------------------------------------------------
+
+    /** The phone page and its QR; false when this TV has no home-network address to serve it on. */
+    private boolean showPhone() {
+        stopCode();
+        stopPhone();
+        final PhoneLogin[] self = new PhoneLogin[1];
+        phone = self[0] = new PhoneLogin(this, new PhoneLogin.Handler() {
+            @Override public String signIn(String user, String pass) {
+                return PasswordSignIn.signIn(SignInActivity.this, store.active(), user, pass);
+            }
+            @Override public void onSignedIn() {
+                main.post(() -> { if (phone == self[0]) signedIn(store.active(), null); });
+            }
+            @Override public void onExpired(boolean timedOut) {
+                main.post(() -> {
+                    if (phone != self[0] || isFinishing() || done) return;
+                    showPhone(); // a fresh link, never a dead QR on screen
+                    if (!timedOut) setStatus("Too many tries with the wrong password. Scan the new code to try again.", Look.RED);
+                });
+            }
+        });
+        phone.setServerName(serverName());
+        String link = phone.start();
+        if (link == null) { phone = null; return false; }
+        mode = "phone";
+        LinearLayout left = columns("Sign in with your phone",
+                "Scan this code with your phone's camera",
+                "Type your RomM username and password there",
+                "This TV signs in by itself");
+        statusLine(left, "Your phone needs to be on the same Wi-Fi as this TV. Nothing is typed or kept on the TV.", 40);
+        buttons(left, "Approve with a code", (Runnable) this::showCode,
+                "Type it on the TV", (Runnable) this::typeOnTv);
+        qr.setImageBitmap(Ui.qr(link, t.px(336)));
+        note.setText("Same Wi-Fi only · " + Romm.shortForm(link.substring(0, link.lastIndexOf('/'))));
+        return true;
+    }
+
+    private void stopPhone() {
+        if (phone != null) phone.stop();
+        phone = null;
+    }
+
+    /** Username and password with the remote (Ui.showForm: the keyboard waits for OK on a field). */
+    private void typeOnTv() {
+        final EditText user = Ui.input(this, "Username", "");
+        user.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        final EditText pass = Ui.input(this, "Password", "");
+        pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        LinearLayout box = Ui.dialogBox(this);
+        box.addView(Ui.text(this, "Your RomM username and password. They go to " + serverName()
+                + " and aren't kept on the TV.", 15, Ui.MUTED));
+        LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        fl.topMargin = Look.px(this, 14);
+        box.addView(user, fl);
+        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        pl.topMargin = Look.px(this, 10);
+        box.addView(pass, pl);
+        Ui.showForm(Ui.dialog(this, "Sign in to " + serverName()).setView(box)
+                .setPositiveButton("Sign in", (d, w) -> typed(user.getText().toString().trim(), pass.getText().toString()))
+                .setNegativeButton("Cancel", null));
+        user.requestFocus();
+    }
+
+    private void typed(final String user, final String pass) {
+        if (user.isEmpty() || pass.isEmpty()) { Toasts.show(this, "Type both your username and password", Toasts.WARN); return; }
+        final Store.Server s = store.active();
+        setStatus("Signing in…", Look.MUTED);
+        Library.WORK.execute(() -> {
+            final String r = PasswordSignIn.signIn(this, s, user, pass);
+            runOnUiThread(() -> {
+                if (isFinishing() || done) return;
+                if ("ok".equals(r)) { stopPhone(); signedIn(s, null); return; }
+                String why = "denied".equals(r) ? "Wrong username or password." : "Couldn't sign in (" + r.substring(r.indexOf(':') + 1) + ").";
+                setStatus(why, Look.RED);
+                Toasts.show(this, why, Toasts.WARN, 3500);
+            });
+        });
+    }
+
+    // ---- approve with a code ----------------------------------------------------------------------------
+
+    private void showCode() {
+        stopPhone();
+        mode = "code";
+        LinearLayout left = columns("Approve this TV from your phone",
+                "Open RomM on a phone or computer where you're signed in",
+                "Scan this code, or go to /pair/device",
+                "Type the code and approve this TV");
+        left.addView(t.ui.eyebrow("Your code"), ToolsUi.top(t.px(40)));
+        code = t.ui.text("····-····", 96, Look.TEXT, 700);
+        code.setLetterSpacing(0.12f);
+        code.setSingleLine(true);
+        Look.lineHeight(code, 1f);
+        left.addView(code, ToolsUi.top(t.px(8)));
+        statusLine(left, "Getting a code…", 14);
+        if (passwords) {
+            buttons(left, "New code", (Runnable) () -> { announce = true; newCode(); },
+                    "Use your phone", (Runnable) () -> { if (!showPhone()) Toasts.show(this, "This TV isn't on a home network right now", Toasts.WARN); },
+                    "Type it on the TV", (Runnable) this::typeOnTv);
+        } else {
+            buttons(left, "New code", (Runnable) () -> { announce = true; newCode(); },
+                    oidc ? "Sign in on RomM's website" : "Sign in another way", (Runnable) this::otherWay);
+        }
+        newCode();
+    }
+
+    private void stopCode() {
+        main.removeCallbacksAndMessages(null);
+        deviceCode = null;
+        code = null;
+    }
 
     private void newCode() {
         main.removeCallbacksAndMessages(null);
         deviceCode = null;
+        if (code == null) return;
         code.setText("····-····");
-        setStatus("Getting a code…", 0xFFFFB86B);
+        setStatus("Getting a code…", Look.MUTED);
         final Store.Server s = store.active();
         Library.WORK.execute(() -> {
             String b = s == null ? null : Library.base(s);
             RommApi.Reply r = null;
             if (b != null) {
-                try {
-                    JSONObject o = new JSONObject();
-                    String id = Settings.Secure.getString(getContentResolver(), Settings.Secure.ANDROID_ID);
-                    o.put("client_device_identifier", "arcade-tv-" + (id == null ? "tv" : id));
-                    o.put("name", "Arcade TV (" + Build.MODEL + ")");
-                    o.put("client", "arcade-tv");
-                    o.put("platform", "android-tv");
-                    o.put("client_version", BuildInfo.VERSION);
-                    JSONArray sc = new JSONArray();
-                    for (String x : SCOPES) sc.put(x);
-                    o.put("requested_scopes", sc);
-                    r = RommApi.call("POST", b + "/api/auth/device/init", o.toString());
-                } catch (Exception ignored) { }
+                try { r = RommApi.call("POST", b + "/api/auth/device/init", PasswordSignIn.deviceRequest(this).toString()); }
+                catch (Exception ignored) { }
             }
             final RommApi.Reply got = r;
             final String base = b;
             runOnUiThread(() -> {
-                if (isFinishing()) return;
+                if (isFinishing() || !"code".equals(mode) || code == null) return;
+                boolean say = announce;
+                announce = false;
                 if (got == null || !got.ok()) {
-                    setStatus(base == null ? "Can't reach your server right now" : "Your server didn't give a code ("
-                            + (got == null ? "no answer" : got.code) + "). RomM 5.4 or newer is needed.", 0xFFFF6B81);
+                    setStatus(base == null ? "Can't reach your server right now. Press New code to try again."
+                            : "Your server didn't give a code (" + (got == null ? "no answer" : got.code)
+                            + "). It needs RomM 5.4 or newer.", Look.RED);
                     return;
                 }
                 JSONObject j = got.json();
                 deviceCode = j.optString("device_code");
                 String uc = j.optString("user_code");
-                code.setText(uc.length() == 8 ? uc.substring(0, 4) + "-" + uc.substring(4) : uc);
+                String shown = uc.length() == 8 ? uc.substring(0, 4) + "-" + uc.substring(4) : uc;
+                code.setText(shown);
+                if (say) Toasts.show(SignInActivity.this, "New code: " + shown);
                 expiresAt = System.currentTimeMillis() + j.optInt("expires_in", 600) * 1000L;
                 intervalMs = Math.max(3, j.optInt("interval", 5)) * 1000;
                 // the phone is best sent to the https (away) address: it works at home and away
-                String phone = s.remote != null ? Romm.origin(s.remote) : base;
+                String phoneBase = s.remote != null ? Romm.origin(s.remote) : base;
                 String path = j.optString("verification_path_complete", "/pair/device?user_code=" + uc);
-                qr.setImageBitmap(Ui.qr(phone + path, ui.px(396)));
-                url.setText("2. Or open " + Romm.shortForm(phone) + j.optString("verification_path", "/pair/device") + " and enter");
+                qr.setImageBitmap(Ui.qr(phoneBase + path, t.px(336)));
+                String host = Romm.shortForm(phoneBase);
+                if (step2 != null) step2.setText("Scan this code, or go to " + host + j.optString("verification_path", "/pair/device"));
+                note.setText("Opens " + host + path);
                 tick();
                 main.postDelayed(this::poll, intervalMs);
             });
@@ -210,7 +362,8 @@ public class SignInActivity extends TvActivity {
     private void tick() {
         if (done || deviceCode == null) return;
         long left = Math.max(0, expiresAt - System.currentTimeMillis()) / 1000;
-        setStatus(String.format(java.util.Locale.US, "Waiting for your phone · code good for %d:%02d", left / 60, left % 60), 0xFFFFB86B);
+        setStatus(String.format(java.util.Locale.US, "Good for %d:%02d more. Arcade TV signs in by itself once you approve.",
+                left / 60, left % 60), Look.MUTED);
         main.removeCallbacks(ticker);
         main.postDelayed(ticker, 1000);
     }
@@ -234,7 +387,7 @@ public class SignInActivity extends TvActivity {
                 if (why.contains("expired")) { newCode(); return; }
                 if (why.contains("denied")) {
                     main.removeCallbacks(ticker);
-                    setStatus("Not approved on the phone. Press New code to try again.", 0xFFFF6B81);
+                    setStatus("Not approved on the phone. Press New code to try again.", Look.RED);
                     return;
                 }
                 if (why.contains("slow_down")) intervalMs += 2000;
@@ -243,20 +396,32 @@ public class SignInActivity extends TvActivity {
         });
     }
 
+    // ---- signed in --------------------------------------------------------------------------------------
+
+    /** token: from the code; null after a password sign-in (PasswordSignIn already kept what RomM gave). */
     private void signedIn(Store.Server s, String token) {
+        if (done || s == null) return;
         done = true;
-        main.removeCallbacks(ticker);
-        store.setToken(s.id, token);
-        Auth.load(this);
-        DebugLog.add(this, DebugLog.EVENT, "Signed in with a code (device pairing)");
-        setStatus("Signed in · opening your library", LibraryUi.GREEN);
+        main.removeCallbacksAndMessages(null);
+        if (token != null) {
+            store.setToken(s.id, token);
+            Auth.load(this);
+            DebugLog.add(this, DebugLog.EVENT, "Signed in with a code (device pairing)");
+        }
+        setStatus("Signed in · opening your library", Look.GREEN);
         Library.WORK.execute(() -> {
             String b = Library.base(s);
             JSONObject me = b == null ? null : Library.json(b + "/api/users/me");
             String who = me == null ? null : me.optString("username", null);
             runOnUiThread(() -> {
-                if (who != null) setStatus("Signed in as " + who + " · opening your library", LibraryUi.GREEN);
+                if (who != null) setStatus("Signed in as " + who + " · opening your library", Look.GREEN);
+                Toasts.show(this, who != null ? "Signed in as " + who : "Signed in", Toasts.OK);
+                // a password sign-in brings RomM's web sign-in: messages and parties can start now
+                if (token == null) { Hangout.retry(); PlayingWatch.now(); }
                 main.postDelayed(() -> {
+                    if (setup) { setResult(RESULT_OK); finish(); return; }
+                    // opened from a screen (Settings, Play together): back to it
+                    if (getIntent().getStringExtra(EXTRA_BACK) != null) { finish(); return; }
                     startActivity(new Intent(this, LibraryActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP));
                     finish();
                 }, 1500);

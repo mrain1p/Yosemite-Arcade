@@ -105,6 +105,14 @@ final class SelkiesSocket {
         if (!closed) outbox.offer(text);
     }
 
+    /** A binary message (voice / camera frames). Dropped when the connection is backed up: live media can't wait. */
+    boolean sendBinary(byte[] data) {
+        if (closed || outbox.size() > 40) return false;
+        return outbox.offer(new Binary(data));
+    }
+
+    private static final class Binary { final byte[] data; Binary(byte[] d) { data = d; } }
+
     void close() {
         if (closed) return;
         closed = true;
@@ -219,6 +227,8 @@ final class SelkiesSocket {
                     Object m = outbox.take();
                     if (m instanceof String) {
                         writeFrame(out, 0x81, ((String) m).getBytes(StandardCharsets.UTF_8), maskKey);
+                    } else if (m instanceof Binary) {
+                        writeFrame(out, 0x82, ((Binary) m).data, maskKey);
                     } else {
                         byte[] f = (byte[]) m; // control frame prepared unmasked: opcode + payload
                         byte[] payload = new byte[f[1] & 0x7F];

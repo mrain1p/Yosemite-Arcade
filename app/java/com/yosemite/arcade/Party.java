@@ -3,7 +3,6 @@ package com.yosemite.arcade;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
-import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -32,10 +31,17 @@ final class Party {
     static final Set<String> ready = new HashSet<>();       // lower-case names
     static JSONObject next;        // the game up next: {rom_id, rom_name, platform}
     static JSONObject game;        // the game running: {rom_id, rom_name, platform, container, host}
+    /** Games people in the party suggested (the host's TV keeps the list and sends it round), newest first:
+     *  {rom_id, rom_name, platform, console, cover, by: [names]}. The host picks one to put it up next. */
+    static final List<JSONObject> suggested = new ArrayList<>();
+    private static final int MAX_SUGGESTED = 12;
     static final List<String[]> chat = new ArrayList<>();   // {from, text}
     static boolean inGame;         // this TV is in the party's game right now
     static Runnable gameOver;      // a guest's game screen: the host's game ended
     static boolean missedGame;     // the host started the game while Arcade TV was in the background
+    static boolean open;           // an open party: listed for everyone on Arcade TV, anyone may join (else invited only)
+    /** Open parties of others: lower-case host -> {pid, host, count, next, at}. Main thread. */
+    static final java.util.Map<String, JSONObject> openParties = new java.util.LinkedHashMap<>();
     private static Runnable changed;
     private static Context app;
 
@@ -44,12 +50,15 @@ final class Party {
 
     static boolean in() { return id != null; }
 
+    /** Play together, told when the list of open parties changed (main thread). */
+    static Runnable openChanged;
+
     /** The party screen, told when anything changed (main thread). */
     static void onChange(Runnable r) { changed = r; }
 
     private static void touch() { Runnable r = changed; if (r != null) r.run(); }
 
-    private static void hook(Context c) {
+    static void hook(Context c) {
         app = c.getApplicationContext();
         Hangout.listen(LISTENER);
         Hangout.watch(PEOPLE);
@@ -79,6 +88,7 @@ final class Party {
         reset();
         if (!was) return;
         missedGame = false;
+        PartyCall.end();
         Hangout.release(Party.class);
         Context c = app;
         if (c != null) PartyService.update(c);
@@ -98,15 +108,73 @@ final class Party {
         DebugLog.add(c, DebugLog.EVENT, "Party: joined " + from + "'s party");
     }
 
+    /** Host: open the party to everyone on Arcade TV, or back to invited people only. */
+    static void setOpen(boolean on) {
+        if (!hosting || id == null) return;
+        if (!on && open) closedAd();
+        open = on;
+        lastAd = 0;
+        advertise();
+        state();
+        touch();
+    }
+
+    private static long lastAd;
+    private static final Runnable AD = Party::advertise;
+
+    /** Host of an open party: tells everyone in the hangout it's there (now, then every minute). */
+    private static void advertise() {
+        MAIN.removeCallbacks(AD);
+        if (!hosting || id == null || !open) return;
+        long now = System.currentTimeMillis();
+        if (now - lastAd < 10_000) { MAIN.postDelayed(AD, 10_000 - (now - lastAd)); return; }
+        lastAd = now;
+        try {
+            JSONObject m = new JSONObject().put("pid", id).put("host", host).put("count", members.size());
+            if (next != null) m.put("next", next.optString("rom_name"));
+            if (game != null) m.put("playing", game.optString("rom_name"));
+            Hangout.send("party-open", m, (List<String>) null);
+        } catch (Exception ignored) { }
+        MAIN.postDelayed(AD, 60_000);
+    }
+
+    private static void closedAd() {
+        try { Hangout.send("party-closed", new JSONObject().put("pid", id), (List<String>) null); } catch (Exception ignored) { }
+    }
+
+    /** Open parties others are hosting (not ours, not hidden people's), newest first. */
+    static List<JSONObject> openList() {
+        List<JSONObject> out = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        for (java.util.Iterator<JSONObject> it = openParties.values().iterator(); it.hasNext(); ) {
+            JSONObject p = it.next();
+            if (now - p.optLong("at") > 150_000 || !Hangout.online(p.optString("host"))) { it.remove(); continue; }
+            if (p.optString("pid").equals(id) || Hangout.hidden(p.optString("host"))) continue;
+            out.add(0, p);
+        }
+        return out;
+    }
+
+    /** Join an open party (no invite needed). */
+    static void joinOpen(Context c, JSONObject p) {
+        if (in()) leave();
+        join(c, p.optString("pid"), p.optString("host"));
+    }
+
     static void leave() {
         if (id == null) return;
+        if (hosting && open) closedAd();
         if (hosting) { to(others(), "party-end", null); }
         else to(host, "party-leave", null);
+        if (app != null) DebugLog.add(app, DebugLog.EVENT, hosting ? "Party: ended by us" : "Party: left");
         over();
         touch();
     }
 
+    private static boolean synced; // a member: the host's first party-state arrived
+
     private static void reset() {
+        synced = false;
         id = null;
         host = "";
         hosting = false;
@@ -114,8 +182,12 @@ final class Party {
         ready.clear();
         next = null;
         game = null;
+        suggested.clear();
         chat.clear();
         missing.clear();
+        conns.clear();
+        open = false;
+        MAIN.removeCallbacks(AD);
     }
 
     static void invite(List<String> names) {
@@ -141,16 +213,119 @@ final class Party {
         touch();
     }
 
-    /** Host: the game up next. */
+    /** Host: the game up next (it leaves the suggestions). */
     static void pick(Library.Game g) {
         if (!hosting) return;
         try {
             next = new JSONObject().put("rom_id", g.id).put("rom_name", g.name).put("platform", g.platform)
                     .put("console", g.platformName).put("cover", g.cover);
+            JSONObject was = suggestion(g.id);
+            if (was != null && was.optJSONArray("by") != null) next.put("by", was.optJSONArray("by")); // whose idea it was
         } catch (Exception ignored) { }
+        for (java.util.Iterator<JSONObject> it = suggested.iterator(); it.hasNext(); ) if (it.next().optInt("rom_id") == g.id) it.remove();
         ready.clear(); // a new game: everyone says again whether they're ready
         state();
         touch();
+    }
+
+    /** Anyone: suggest a game. It goes on the party's Suggested list (and in the chat); the host picks from it. */
+    static void suggest(Library.Game g) {
+        if (id == null) return;
+        if (hosting) { addSuggestion(g.id, g.name, g.platform, g.platformName, g.cover, Hangout.me()); state(); touch(); return; }
+        boolean again = suggestedBy(g.id, Hangout.me());
+        try {
+            to(host, "party-suggest", new JSONObject().put("rom_id", g.id).put("rom_name", g.name).put("platform", g.platform)
+                    .put("console", g.platformName).put("cover", g.cover));
+        } catch (Exception ignored) { }
+        if (!again && !isSuggested(g.id)) say("How about " + g.name + "?"); // (a game already on the list: just one more for it)
+        else if (!again) say("I'm in for " + g.name + " too");
+    }
+
+    /** From the library (a cover's menu, the game page): what choosing this game for the party says, or null when
+     *  there's nothing to do (not in a party, not streamed, already up next, already suggested by us). */
+    static String libraryLabel(Library.Game g) {
+        if (id == null || g == null || !Library.isStreamed(g.platform)) return null;
+        if (next != null && next.optInt("rom_id") == g.id) return null;
+        if (hosting) return "Up next for the party";
+        if (suggestedBy(g.id, Hangout.me())) return null;
+        return isSuggested(g.id) ? "Suggest to the party (me too)" : "Suggest to the party";
+    }
+
+    /** Host, from the library: this game can start for the whole party right now (no party game running). */
+    static boolean canStartNow(Library.Game g) {
+        return id != null && hosting && game == null && g != null && Library.isStreamed(g.platform);
+    }
+
+    /** Host: put it up next and start it for everyone at once (the others follow by themselves). */
+    static void startNow(android.app.Activity a, Library.Game g) {
+        if (!canStartNow(g)) return;
+        pick(g);
+        start(a);
+    }
+
+    /** "everyone in the party joins" / "just you so far": what starting now means. */
+    static String startNote() {
+        int others = members.size() - 1;
+        return others <= 0 ? "just you in the party so far" : others == 1 ? "1 other joins by themselves" : others + " others join by themselves";
+    }
+
+    /** The library's "Suggest to the party" / "Up next for the party". */
+    static void fromLibrary(android.app.Activity a, Library.Game g) {
+        if (libraryLabel(g) == null) return;
+        if (hosting) { pick(g); Toasts.show(a, g.name + " is up next for the party", Toasts.OK, 3000); }
+        else { suggest(g); Toasts.show(a, "Suggested " + g.name + " to " + host + ": they pick the next game", Toasts.OK, 3500); }
+    }
+
+    /** The suggestion for this game, or null. */
+    static JSONObject suggestion(int romId) {
+        for (JSONObject o : suggested) if (o.optInt("rom_id") == romId) return o;
+        return null;
+    }
+
+    static boolean isSuggested(int romId) { return suggestion(romId) != null; }
+
+    static boolean suggestedBy(int romId, String name) {
+        JSONObject o = suggestion(romId);
+        JSONArray by = o == null ? null : o.optJSONArray("by");
+        for (int i = 0; by != null && i < by.length(); i++) if (by.optString(i).equalsIgnoreCase(name)) return true;
+        return false;
+    }
+
+    /** Host: one more name for a game on the list (it moves to the front), or a new entry. */
+    private static void addSuggestion(int romId, String name, String platform, String console, String cover, String who) {
+        if (romId <= 0 || (next != null && next.optInt("rom_id") == romId)) return; // (already up next)
+        try {
+            JSONObject o = suggestion(romId);
+            if (o == null) {
+                o = new JSONObject().put("rom_id", romId).put("rom_name", name).put("platform", platform)
+                        .put("console", console).put("cover", cover).put("by", new JSONArray());
+            } else suggested.remove(o);
+            suggested.add(0, o); // (first: suggestedBy reads the list)
+            if (!suggestedBy(romId, who)) o.optJSONArray("by").put(who);
+            while (suggested.size() > MAX_SUGGESTED) suggested.remove(suggested.size() - 1);
+        } catch (Exception ignored) { }
+    }
+
+    /** "Alex" / "Alex and Sam" / "Alex, Sam and 2 more": who suggested it. */
+    static String byLine(JSONObject o) {
+        JSONArray by = o == null ? null : o.optJSONArray("by");
+        List<String> n = new ArrayList<>();
+        for (int i = 0; by != null && i < by.length(); i++) n.add(by.optString(i).equalsIgnoreCase(Hangout.me()) ? "you" : by.optString(i));
+        if (n.isEmpty()) return "";
+        if (n.size() == 1) return n.get(0);
+        if (n.size() == 2) return n.get(0) + " and " + n.get(1);
+        return n.get(0) + ", " + n.get(1) + " and " + (n.size() - 2) + " more";
+    }
+
+    /** A suggestion as a game for the covers. */
+    static Library.Game gameOf(JSONObject o) {
+        Library.Game g = new Library.Game();
+        g.id = o.optInt("rom_id");
+        g.name = o.optString("rom_name");
+        g.platform = o.optString("platform");
+        g.platformName = o.optString("console");
+        g.cover = o.optString("cover");
+        return g;
     }
 
     /** Host: start the game up next, open to others; the others follow once it runs (StreamActivity calls started()). */
@@ -175,9 +350,16 @@ final class Party {
         touch();
     }
 
+    /** This TV is out of the party's game (its game screen went away, which is after the next screen showed): the
+     *  party call takes over again. */
+    static void leftGame() {
+        inGame = false;
+        PartyCall.refresh();
+    }
+
     /** Host: our game ended: everyone back to the party. */
     static void ended() {
-        inGame = false;
+        leftGame();
         if (!hosting || id == null || game == null) return;
         game = null;
         ready.clear();
@@ -208,6 +390,7 @@ final class Party {
         String base = s == null ? null : Library.known(s);
         if (base == null) return;
         inGame = true;
+        PartyCall.refresh(); // the game's room carries voices and cameras now
         if (missedGame) { missedGame = false; PartyService.say(a, ""); }
         PlayingWatch.join(a, p, base, true);
     }
@@ -217,23 +400,48 @@ final class Party {
     private static boolean message(String type, String from, JSONObject m) {
         if (!type.startsWith("party-") || "party-invite".equals(type)) return false;
         String pid = m.optString("pid");
+        if ("party-open".equals(type) || "party-closed".equals(type)) { // open parties, listed for everyone
+            String k = from.toLowerCase(java.util.Locale.ROOT);
+            if ("party-open".equals(type)) {
+                try { openParties.put(k, new JSONObject(m.toString()).put("host", from).put("at", System.currentTimeMillis())); } catch (Exception ignored) { }
+            } else {
+                JSONObject was = openParties.get(k);
+                if (was != null && was.optString("pid").equals(pid)) openParties.remove(k);
+            }
+            Runnable r = openChanged;
+            if (r != null) r.run();
+            return true;
+        }
         if (id == null || !id.equals(pid)) {
             if ("party-join".equals(type)) { // that party of ours is over
                 try { Hangout.send("party-end", new JSONObject().put("pid", pid), from); } catch (Exception ignored) { }
+            }
+            if ("party-state".equals(type) && listsMe(m)) { // a party we aren't in (any more: Arcade TV restarted) still lists us
+                try { Hangout.send("party-leave", new JSONObject().put("pid", pid), from); } catch (Exception ignored) { }
             }
             return true;
         }
         switch (type) {
             case "party-join":
                 if (!hosting) return true;
-                if (!has(from)) members.add(from);
-                addChat("", from + " joined the party");
+                if (!has(from)) { members.add(from); shout("", from + " joined the party"); } // (else: back after a drop)
+                if (!m.optString("fromKey").isEmpty()) { // the connection they joined from (see people())
+                    java.util.Set<String> seen = new java.util.HashSet<>();
+                    seen.add(m.optString("fromKey"));
+                    conns.put(from.toLowerCase(java.util.Locale.ROOT), seen);
+                }
                 state();
                 break;
             case "party-leave":
-                if (!hosting) return true;
+                if (!hosting || !has(from)) return true;
                 remove(from);
-                addChat("", from + " left the party");
+                shout("", from + " left the party");
+                state();
+                break;
+            case "party-suggest":
+                if (!hosting || !has(from)) return true;
+                addSuggestion(m.optInt("rom_id"), m.optString("rom_name"), m.optString("platform"), m.optString("console"),
+                        m.optString("cover"), from);
                 state();
                 break;
             case "party-ready":
@@ -242,8 +450,16 @@ final class Party {
                 state();
                 break;
             case "party-chat":
-                addChat(from, m.optString("text"));
+                shout(from, m.optString("text"));
                 break;
+            case "party-call": { // someone's voice / camera call switched on or off
+                boolean on = m.optBoolean("on");
+                PartyCall.heard(m.optString("fromKey"), from, on);
+                if (on && m.optBoolean("ask") && PartyCall.active()) { // they just came: we're on too
+                    try { to(from, "party-call", new JSONObject().put("on", true).put("ask", false)); } catch (Exception ignored) { }
+                }
+                return true; // (nothing to redraw)
+            }
             case "party-end":
                 if (hosting || !from.equalsIgnoreCase(host)) return true;
                 over();
@@ -261,6 +477,12 @@ final class Party {
         return true;
     }
 
+    private static boolean listsMe(JSONObject m) {
+        JSONArray ms = m.optJSONArray("members");
+        for (int i = 0; ms != null && i < ms.length(); i++) if (ms.optString(i).equalsIgnoreCase(Hangout.me())) return true;
+        return false;
+    }
+
     /** A member: the host's party as it is now. */
     private static void read(JSONObject m) {
         JSONArray ms = m.optJSONArray("members");
@@ -272,16 +494,30 @@ final class Party {
             stillIn |= n.equalsIgnoreCase(Hangout.me());
         }
         if (!stillIn) { over(); toast("You're no longer in the party"); return; }
+        if (synced) { // who came and went since the last state (the first one only fills the list)
+            String me = Hangout.me();
+            for (String n : now) if (!has(n) && !n.equalsIgnoreCase(me)) shout("", n + " joined the party");
+            for (String n : members) {
+                boolean still = false;
+                for (String x : now) still |= x.equalsIgnoreCase(n);
+                if (!still) shout("", n + " left the party");
+            }
+        }
+        synced = true;
         members.clear();
         members.addAll(now);
         ready.clear();
         JSONArray rd = m.optJSONArray("ready");
         for (int i = 0; rd != null && i < rd.length(); i++) ready.add(rd.optString(i).toLowerCase(java.util.Locale.ROOT));
+        open = m.optBoolean("open");
         next = m.optJSONObject("next");
+        suggested.clear();
+        JSONArray sg = m.optJSONArray("suggested");
+        for (int i = 0; sg != null && i < sg.length(); i++) if (sg.optJSONObject(i) != null) suggested.add(sg.optJSONObject(i));
         JSONObject was = game;
         game = m.optJSONObject("game");
         if (game == null && was != null && inGame) { // the host's game ended: our game screen goes too
-            inGame = false;
+            leftGame();
             Runnable r = gameOver;
             if (r != null) r.run();
         }
@@ -305,13 +541,17 @@ final class Party {
             JSONObject m = new JSONObject();
             m.put("members", new JSONArray(members));
             m.put("ready", new JSONArray(ready));
+            m.put("open", open);
             if (next != null) m.put("next", next);
             if (game != null) m.put("game", game);
+            if (!suggested.isEmpty()) m.put("suggested", new JSONArray(suggested));
             to(others(), "party-state", m);
         } catch (Exception ignored) { }
+        advertise(); // (an open party's listing follows: who's in, the game)
     }
 
     private static final java.util.Map<String, Long> missing = new java.util.HashMap<>();
+    private static final java.util.Map<String, java.util.Set<String>> conns = new java.util.HashMap<>(); // host: member -> hangout connections seen
     private static final android.os.Handler MAIN = new android.os.Handler(android.os.Looper.getMainLooper());
     private static final long GRACE_MS = 30_000;
 
@@ -338,10 +578,15 @@ final class Party {
             }
             return;
         }
+        advertise(); // someone may have just come: they see an open party at once (at most every 10 s)
         boolean gone = false, back = false;
         for (String n : new ArrayList<>(members)) {
             String k = n.toLowerCase(java.util.Locale.ROOT);
-            if (n.equalsIgnoreCase(host) || Hangout.online(n)) { back |= missing.remove(k) != null; continue; }
+            if (n.equalsIgnoreCase(host)) continue;
+            java.util.Set<String> seen = conns.get(k); // a new connection = their Arcade TV restarted: the party tells it again
+            if (seen == null) conns.put(k, seen = new java.util.HashSet<>());
+            for (String c : Hangout.keysOf(n)) back |= seen.add(c) && seen.size() > 1;
+            if (Hangout.online(n)) { back |= missing.remove(k) != null; continue; }
             Long since = missing.get(k);
             if (since == null) {
                 missing.put(k, now);
@@ -349,7 +594,7 @@ final class Party {
             } else if (now - since >= GRACE_MS) {
                 missing.remove(k);
                 remove(n);
-                addChat("", n + " left (Arcade TV closed)");
+                shout("", n + " left (Arcade TV closed)");
                 gone = true;
             }
         }
@@ -357,7 +602,13 @@ final class Party {
         if (gone || back) state(); // (someone back from a drop may have missed changes)
     }
 
-    private static boolean has(String n) {
+    /** Our party call on or off (PartyCall), to the others in the party; on = also "who else is on?". */
+    static void callState(boolean on) {
+        if (id == null) return;
+        try { to(others(), "party-call", new JSONObject().put("on", on).put("ask", on)); } catch (Exception ignored) { }
+    }
+
+    static boolean has(String n) {
         for (String m : members) if (m.equalsIgnoreCase(n)) return true;
         return false;
     }
@@ -378,6 +629,20 @@ final class Party {
         while (chat.size() > 30) chat.remove(0);
     }
 
+    /** Shows party lines wherever this TV is (a game screen sets one; main thread). */
+    interface Lines { void line(String from, String text); }
+    static Lines gameLines;
+
+    /** A line for the chat that people should see wherever they are: the party screen shows its log, a game shows a
+     *  notice, any other of our screens a corner card. from "": a line about the party ("Sam joined the party"). */
+    private static void shout(String from, String text) {
+        addChat(from, text);
+        if (changed != null) return; // the party screen is up: its log shows it
+        Lines g = gameLines;
+        if (g != null) g.line(from, text);
+        else PlayingWatch.partyLine(from, text);
+    }
+
     private static void to(String who, String type, JSONObject body) {
         List<String> l = new ArrayList<>();
         l.add(who);
@@ -395,7 +660,8 @@ final class Party {
 
     private static void toast(String s) {
         Context c = app;
-        if (c != null) Toast.makeText(c, s, Toast.LENGTH_LONG).show();
+        if (c != null) Toasts.show(c, s, Toasts.INFO, 3500); // (Android's own toast when none of our screens is in front)
+        if (c != null) DebugLog.add(c, DebugLog.EVENT, "Party: " + s);
     }
 
     static Intent screen(Context c) { return new Intent(c, PartyActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT); }

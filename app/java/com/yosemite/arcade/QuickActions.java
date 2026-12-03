@@ -1,7 +1,6 @@
 package com.yosemite.arcade;
 
 import android.app.Activity;
-import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -67,19 +66,50 @@ final class QuickActions {
                 if (a.isFinishing()) return;
                 final List<String> labels = new ArrayList<>();
                 final List<Runnable> runs = new ArrayList<>();
+                final List<Icons.Icon> icons = new ArrayList<>();
+                final List<String> notes = new ArrayList<>();
                 String how = Library.isStreamed(g.platform) ? "Play" : Library.worksOnThisTv(g.platform) ? "Play on this TV" : null;
-                if (how != null) { labels.add(how); runs.add(() -> Library.play(a, store, g)); }
+                if (how != null) {
+                    labels.add(how); runs.add(() -> Library.play(a, store, g)); icons.add(Icons.I.PLAY);
+                    notes.add(null);
+                }
+                if (Party.canStartNow(g)) { // the host: start it for the whole party, or queue it
+                    labels.add("Start for the party now"); runs.add(() -> Party.startNow(a, g)); icons.add(Icons.I.PEOPLE);
+                    notes.add(Party.startNote());
+                }
+                final String party = Party.libraryLabel(g);
+                if (party != null) {
+                    labels.add(party); runs.add(() -> Party.fromLibrary(a, g)); icons.add(Icons.I.SPARKLE);
+                    notes.add(Party.hosting ? "start it later from the party" : Party.host + " picks");
+                }
                 if (fFav > 0) {
+                    icons.add(Icons.I.HEART);
+                    notes.add(null);
                     labels.add(isFav ? "Remove from favorites" : "Add to favorites");
                     runs.add(() -> send(a, s, isFav ? "DELETE" : "POST", fFav, g.id, isFav ? "Removed from favorites" : "Added to favorites",
                             () -> { g.favorite = !isFav; if (changed != null) changed.run(); }));
                 }
-                if (!mine.isEmpty()) { labels.add("Add to a collection…"); runs.add(() -> pickCollections(a, s, g, mine, changed)); }
+                if (cols != null) {
+                    labels.add("Add to a collection…"); runs.add(() -> pickCollections(a, s, g, mine, changed)); icons.add(Icons.I.BOOKMARKS);
+                    int inMine = 0;
+                    for (JSONObject c : mine) if (has(c.optJSONArray("rom_ids"), g.id)) inMine++;
+                    notes.add(inMine > 0 ? "in " + inMine + " of yours" : null);
+                }
                 labels.add("Game page");
                 runs.add(() -> Library.openPage(a, g.id));
+                icons.add(Icons.I.INFO);
+                notes.add(null);
                 if (cols == null) labels.set(labels.size() - 1, "Game page  (can't reach your server for the rest)");
+                // the cover header: the game's box art when a list already has it in memory (nothing is fetched)
+                android.graphics.Bitmap art = Library.cached(g.cover, Look.px(a, LibraryUi.COVER_W), Look.px(a, LibraryUi.COVER_H),
+                        Look.px(a, 200), Look.px(a, 280));
+                android.graphics.drawable.Drawable cover = art != null ? new android.graphics.drawable.BitmapDrawable(a.getResources(), art)
+                        : new android.graphics.drawable.ColorDrawable(0);
                 Ui.dialog(a, g.name)
-                        .setItems(labels.toArray(new String[0]), (d, w) -> runs.get(w).run())
+                        .setCover(cover, g.platformName.isEmpty() ? null : g.platformName,
+                                Library.isStreamed(g.platform) ? "Streams from your server" : null)
+                        .setItems(labels.toArray(new String[0]), icons.toArray(new Icons.Icon[0]), (d, w) -> runs.get(w).run())
+                        .setItemNotes(notes.toArray(new String[0]))
                         .show();
             }
         }
@@ -93,6 +123,7 @@ final class QuickActions {
             names[i] = RommApi.str(mine.get(i), "name");
             in[i] = was[i] = has(mine.get(i).optJSONArray("rom_ids"), g.id);
         }
+        if (names.length == 0) { newCollection(a, s, g.id, changed); return; } // none yet: make the first one
         Ui.dialog(a, "Collections")
                 .setMultiChoiceItems(names, in, (d, w, on) -> in[w] = on)
                 .setPositiveButton("Done", (d, w) -> {
@@ -102,6 +133,7 @@ final class QuickActions {
                                 (in[i] ? "Added to " : "Removed from ") + names[i], changed);
                     }
                 })
+                .setNeutralButton("New collection…", (d, w) -> newCollection(a, s, g.id, changed))
                 .setNegativeButton("Cancel", null)
                 .show();
     }
@@ -112,11 +144,46 @@ final class QuickActions {
             final RommApi.Reply r = Library.send(s, method, "/api/collections/" + collection + "/roms", "{\"rom_ids\":[" + rom + "]}");
             a.runOnUiThread(() -> {
                 boolean ok = r != null && r.ok();
-                Toast.makeText(a.getApplicationContext(), ok ? done : "RomM didn't save that. Try again.", Toast.LENGTH_SHORT).show();
+                Toasts.show(a, ok ? done : "RomM didn't save that. Try again.", ok ? Toasts.OK : Toasts.WARN);
                 if (ok) refresh(s);
                 if (ok && then != null && !a.isFinishing()) then.run();
             });
         });
+    }
+
+    /**
+     * New collection from the TV: a name, then RomM makes it (POST /api/collections, a form) and this game goes in.
+     * then: on the main thread once both worked.
+     */
+    static void newCollection(final Activity a, final Store.Server s, final int romId, final Runnable then) {
+        final android.widget.EditText in = Ui.input(a, "Name, like Couch co-op", "");
+        android.widget.LinearLayout box = Ui.dialogBox(a);
+        box.addView(in);
+        Ui.showForm(Ui.dialog(a, "New collection").setView(box)
+                .setPositiveButton("Make it", (d, w) -> {
+                    final String name = in.getText().toString().trim();
+                    if (name.isEmpty()) return;
+                    Library.WORK.execute(() -> {
+                        String b = Library.base(s);
+                        java.util.Map<String, String> f = new java.util.LinkedHashMap<>();
+                        f.put("name", name.length() > 100 ? name.substring(0, 100) : name);
+                        f.put("description", "");
+                        RommApi.Reply r = b == null ? null : RommApi.form(b + "/api/collections", f);
+                        JSONObject made = r != null && r.ok() ? r.json() : null;
+                        int id = made == null ? 0 : made.optInt("id");
+                        RommApi.Reply add = id > 0 ? Library.send(s, "POST", "/api/collections/" + id + "/roms", "{\"rom_ids\":[" + romId + "]}") : null;
+                        final boolean ok = add != null && add.ok();
+                        final String why = r == null ? "Can't reach your server" : r.code == 409 ? "You already have a collection called " + name
+                                : id <= 0 ? "RomM didn't make it (" + r.code + ")" : "Made " + name + ", but the game didn't go in";
+                        a.runOnUiThread(() -> {
+                            Toasts.show(a, ok ? "Added to your new collection " + name : why, ok ? Toasts.OK : Toasts.WARN, 3500);
+                            if (ok) refresh(s);
+                            if (ok && then != null && !a.isFinishing()) then.run();
+                        });
+                    });
+                })
+                .setNegativeButton("Cancel", null)); // the keyboard waits for OK on the field
+        in.requestFocus();
     }
 
     private static boolean has(JSONArray ids, int id) {

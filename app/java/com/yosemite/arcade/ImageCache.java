@@ -173,11 +173,18 @@ final class ImageCache {
         try {
             body.setLastModified(System.currentTimeMillis()); // LRU: recently seen stays
             if (!immutable) { /* meta's timestamp is the freshness clock: leave it */ }
-            byte[] m = java.nio.file.Files.readAllBytes(meta.toPath());
+            byte[] m = readFile(meta);
             return new Hit(new String(m, "UTF-8"), new FileInputStream(body), immutable);
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /** A whole file (java.nio.file is Android 8+: Fire OS 6 is Android 7.1). */
+    static byte[] readFile(File f) throws java.io.IOException {
+        byte[] b = new byte[(int) f.length()];
+        try (java.io.DataInputStream in = new java.io.DataInputStream(new FileInputStream(f))) { in.readFully(b); }
+        return b;
     }
 
     /** Drop least-recently-used pictures until under 90% of the limit. */

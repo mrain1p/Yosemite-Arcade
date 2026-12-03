@@ -3,8 +3,6 @@ package com.yosemite.arcade;
 import android.app.Activity;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Handler;
-import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -41,9 +39,9 @@ final class Overlays {
             card.setOrientation(LinearLayout.VERTICAL);
             card.setPadding(Ui.dp(a, 24), Ui.dp(a, 22), Ui.dp(a, 24), Ui.dp(a, 14));
             GradientDrawable bg = new GradientDrawable();
-            bg.setColor(0xF4180630);
+            bg.setColor(Look.PANEL_97);
             bg.setCornerRadius(Ui.dp(a, 20));
-            bg.setStroke(Ui.dp(a, 1), 0x553F1F66);
+            bg.setStroke(Math.max(1, Look.px(a, 1)), Look.KEY);
             card.setBackground(bg);
             TextView t = Ui.text(a, title, 22, Ui.TEXT);
             t.setTypeface(Typeface.DEFAULT_BOLD);
@@ -65,21 +63,21 @@ final class Overlays {
         }
 
         Panel button(String label, Runnable r) {
-            TextView b = Ui.button(a, label, v -> r.run());
+            TextView b = Ui.button(a, label, v -> r.run(), Look.PANEL_OPAQUE);
             b.setTextSize(17);
             add(b);
             return this;
         }
 
         Panel toggle(String label, boolean on, Ui.ToggleListener l) {
-            TextView b = Ui.toggle(a, label, on, l);
+            TextView b = Ui.toggle(a, label, on, l, Look.PANEL_OPAQUE);
             b.setTextSize(17);
             add(b);
             return this;
         }
 
         Panel choice(String label, String[] names, int current, Ui.ChoiceListener l) {
-            TextView b = Ui.choice(a, label, names, current, l);
+            TextView b = Ui.choice(a, label, names, current, l, Look.PANEL_OPAQUE);
             b.setTextSize(17);
             add(b);
             return this;
@@ -116,31 +114,11 @@ final class Overlays {
 
     // ---- notices --------------------------------------------------------------------
 
-    private static TextView notice;
-    private static final Handler main = new Handler(Looper.getMainLooper());
-    private static final Runnable hideNotice = () -> {
-        if (notice != null && notice.getParent() != null) ((ViewGroup) notice.getParent()).removeView(notice);
-        notice = null;
-    };
+    /** A short message in the lower-left corner (players joining, settings applied...): the toast pill. */
+    static void notice(Activity a, FrameLayout root, String text) { notice(a, root, text, 3000); }
 
-    /** A short message in the lower-left corner (players joining, settings applied...). */
-    static void notice(Activity a, FrameLayout root, String text) {
-        main.removeCallbacks(hideNotice);
-        if (notice == null || notice.getParent() != root) {
-            hideNotice.run();
-            notice = Ui.text(a, "", 16, Ui.TEXT);
-            notice.setPadding(Ui.dp(a, 18), Ui.dp(a, 12), Ui.dp(a, 18), Ui.dp(a, 12));
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(0xEE1F0838);
-            bg.setCornerRadius(Ui.dp(a, 14));
-            notice.setBackground(bg);
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.START);
-            lp.setMargins(Ui.dp(a, 32), 0, 0, Ui.dp(a, 32));
-            root.addView(notice, lp);
-        }
-        notice.setText(text);
-        main.postDelayed(hideNotice, 3500);
+    static void notice(Activity a, FrameLayout root, String text, long ms) {
+        Toasts.show(a, root, text, ms, Toasts.INFO);
     }
 
     // ---- controller status badge --------------------------------------------------------
@@ -152,7 +130,7 @@ final class Overlays {
             b = Ui.text(a, "", 13, Ui.TEXT);
             b.setPadding(Ui.dp(a, 14), Ui.dp(a, 8), Ui.dp(a, 14), Ui.dp(a, 8));
             GradientDrawable bg = new GradientDrawable();
-            bg.setColor(0xCC120420);
+            bg.setColor(Look.BADGE_BG);
             bg.setCornerRadius(Ui.dp(a, 12));
             b.setBackground(bg);
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,

@@ -3,149 +3,246 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#0B0612">
+<meta name="theme-color" content="#0C0B0F">
 <meta name="referrer" content="no-referrer">
 <title>Arcade TV</title>
 <style>
-  :root { --bg:#0B0612; --card:#160B26; --chip:#24123D; --key:#2A1846; --text:#F4EEFF; --muted:#B7A8D1; --dim:#8F7EAD; --accent:#9205F2; --eyebrow:#C08CFF; --green:#3DDC97; --red:#FF5C7A; }
+  /* Look of the redesign (boards PhoneJoin + PhonePad): near-neutral surfaces, one purple primary, green = live /
+     on, red = alerts, seat colours P1-P4, white focus ring. */
+  :root { --page:#0C0B0F; --card:#18151D; --raised:#2A2534; --key:#342E3F; --deep:#463E55; --text:#F5F3F8; --soft:#ECE8F3; --muted:#ADA5BB; --dim:#8C8499; --faint:#5C536B;
+    --accent:#9205F2; --lav:#C08CFF; --green:#3DDC97; --greenText:#06251A; --greenBg:#1C3A2E; --red:#FF6B81; --redBg:#3A1422; --live:#FF5C7A; --blue:#6FB6FF; --blueBg:#14263F;
+    --primary:linear-gradient(135deg,#B13BFF 0%,#9205F2 55%,#7A03CF 100%); --primaryShadow:0 10px 28px rgba(146,5,242,.45),inset 0 1px 0 rgba(255,255,255,.22); }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, Roboto, sans-serif; }
+  html, body { margin: 0; height: 100%; background: var(--page); color: var(--text); font-family: Roboto, system-ui, -apple-system, sans-serif; }
   body { overscroll-behavior: none; }
   .view { display: none; min-height: 100%; }
   .view.on { display: block; }
-  button { font: inherit; color: inherit; border: 0; cursor: pointer; }
-  /* ---- join ---- */
-  #join { padding: 40px 22px 28px; max-width: 520px; margin: 0 auto; }
-  .eyebrow { font-size: 12px; letter-spacing: 2.4px; font-weight: 700; color: var(--eyebrow); }
-  h1 { font-size: 28px; margin: 10px 0 4px; line-height: 1.1; }
-  .sub { color: var(--muted); font-size: 14px; }
-  label { display: block; margin: 26px 0 8px; font-size: 12px; letter-spacing: 1px; font-weight: 700; color: var(--dim); }
-  input[type=text] { width: 100%; height: 52px; border-radius: 14px; border: 0; background: var(--card); color: var(--text); padding: 0 16px; font-size: 18px; outline: none; }
-  .opt { width: 100%; min-height: 72px; border-radius: 18px; background: var(--card); display: flex; align-items: center; gap: 14px; padding: 12px 18px; margin-top: 12px; text-align: left; }
-  .opt.primary { background: var(--accent); color: #fff; }
-  .opt .ic { font-size: 26px; width: 34px; text-align: center; }
-  .opt b { display: block; font-size: 18px; }
-  .opt span span { font-size: 13px; opacity: .8; }
-  .opt[hidden] { display: none; }
-  .note { margin-top: 18px; font-size: 13px; color: var(--dim); line-height: 1.45; }
-  /* ---- share ---- */
-  #share { padding: 34px 22px; max-width: 520px; margin: 0 auto; }
-  .link { background: var(--card); border-radius: 16px; padding: 14px 16px; margin-top: 14px; }
-  .link b { display: block; margin-bottom: 6px; }
-  .link code { display: block; font-size: 12px; color: var(--muted); word-break: break-all; margin-bottom: 10px; user-select: all; }
+  button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; padding: 0; }
+  button, .name { transition: transform .12s ease, box-shadow .12s ease, background-color .12s ease; }
+  button:active { transform: scale(.98); }
+  button:focus { outline: none; }
+  button:focus-visible, .name:focus-within { box-shadow: 0 0 0 3px var(--page), 0 0 0 7px #FFFFFF !important; position: relative; z-index: 3; }
+  button:focus-visible { transform: scale(1.03); }
+  [hidden] { display: none !important; }
+  svg { flex: none; display: block; }
+
+  /* ---- join (board PhoneJoin) ---- */
+  #join { position: relative; overflow: hidden; }
+  #join .glow { position: absolute; left: -60px; right: -60px; top: -80px; height: 420px; filter: blur(50px); opacity: .55; background-size: cover; background-position: center; }
+  #join .fade { position: absolute; left: 0; right: 0; top: 0; height: 460px; background: linear-gradient(180deg, rgba(12,10,16,0) 0%, rgba(12,10,16,.6) 55%, var(--page) 100%); }
+  #join .in { position: relative; max-width: 480px; margin: 0 auto; min-height: 100vh; min-height: 100dvh; padding: 52px 22px calc(22px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; }
+  .hero { display: flex; gap: 16px; align-items: flex-end; }
+  .art { position: relative; width: 104px; height: 146px; flex: 0 0 104px; border-radius: 12px; overflow: hidden; box-shadow: 0 16px 36px rgba(0,0,0,.6); display: flex; align-items: flex-end; padding: 8px; font-size: 13px; font-weight: 700; line-height: 1.1; text-shadow: 0 1px 6px rgba(0,0,0,.8); background: var(--raised); }
+  .art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .heroText { display: flex; flex-direction: column; gap: 8px; padding-bottom: 4px; min-width: 0; }
+  .live { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; color: var(--green); letter-spacing: .08em; text-transform: uppercase; }
+  .live i { width: 8px; height: 8px; border-radius: 4px; background: var(--green); box-shadow: 0 0 0 4px rgba(61,220,151,.2); }
+  .live.off { color: var(--dim); }
+  .live.off i { background: var(--dim); box-shadow: none; }
+  .gt { font-size: 27px; font-weight: 800; line-height: 1.08; margin: 0; overflow-wrap: anywhere; }
+  .hsub { font-size: 13.5px; color: #CCC7D5; }
+  .room { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: rgba(23,19,31,.85); box-shadow: inset 0 0 0 1px var(--key); }
+  .avs { display: flex; flex: none; }
+  .avs b { width: 34px; height: 34px; border-radius: 17px; display: flex; align-items: center; justify-content: center; font-size: 14px; color: #fff; box-shadow: 0 0 0 3px var(--card); margin-right: -8px; }
+  .avs b.p4 { color: #141118; }
+  .avs b.free { background: transparent; box-shadow: 0 0 0 3px var(--card); border: 2px dashed var(--faint); color: var(--muted); }
+  .room .t { font-size: 17px; font-weight: 700; padding-left: 8px; min-width: 0; }
+  .room .t i { display: block; font-style: normal; font-weight: 400; font-size: 13px; color: var(--muted); padding-top: 2px; }
+  .lab { font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); padding-top: 4px; }
+  .name { height: 54px; border-radius: 14px; background: var(--card); box-shadow: inset 0 0 0 1px var(--key); display: flex; align-items: center; gap: 10px; padding: 0 16px; cursor: text; }
+  .name input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; color: var(--text); font: 400 19px Roboto, system-ui, sans-serif; outline: none; padding: 0; }
+  .name input::placeholder { color: var(--dim); }
+  .name span { margin-left: auto; font-size: 13px; color: var(--dim); white-space: nowrap; }
+  .opts { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
+  .opt { width: 100%; border-radius: 18px; background: var(--card); box-shadow: inset 0 0 0 1px var(--key); display: flex; align-items: center; gap: 14px; padding: 14px 16px; color: var(--text); text-align: left; }
+  .opt .ic { width: 48px; height: 48px; flex: 0 0 48px; border-radius: 14px; display: flex; align-items: center; justify-content: center; }
+  .opt .t { font-size: 19px; font-weight: 700; min-width: 0; }
+  .opt .t i { display: block; font-style: normal; font-weight: 400; font-size: 13.5px; color: var(--muted); padding-top: 3px; }
+  .opt .go { margin-left: auto; color: var(--dim); display: flex; }
+  .opt.main { background: var(--primary); color: #fff; box-shadow: var(--primaryShadow); }
+  .opt.main .ic { background: rgba(255,255,255,.18); color: #fff; }
+  .opt.main .t i, .opt.main .go { color: #fff; }
+  .opt.watch .ic { background: var(--blueBg); color: var(--blue); }
+  .opt.talk .ic { background: var(--greenBg); color: var(--green); }
+  .share { margin-top: auto; display: flex; align-items: center; justify-content: center; gap: 8px; height: 44px; border-radius: 22px; color: var(--lav); font-weight: 700; font-size: 17px; }
+  .foot { font-size: 12.5px; color: var(--dim); text-align: center; line-height: 1.5; }
+
+  /* ---- share (same look; not on a board) ---- */
+  #share .in { max-width: 480px; margin: 0 auto; padding: 30px 22px calc(28px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; }
+  .back { align-self: flex-start; height: 40px; padding: 0 16px 0 8px; border-radius: 20px; background: var(--raised); display: inline-flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 700; }
+  .back svg { transform: rotate(180deg); }
+  .eyebrow { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; color: var(--lav); padding-top: 10px; }
+  h1 { font-size: 27px; font-weight: 800; margin: 0; line-height: 1.1; }
+  .sub { color: var(--muted); font-size: 14px; line-height: 1.45; }
+  .link { background: var(--card); box-shadow: inset 0 0 0 1px var(--key); border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .link b { display: flex; align-items: center; gap: 10px; font-size: 17px; }
+  .link b .ic { width: 36px; height: 36px; border-radius: 11px; display: flex; align-items: center; justify-content: center; }
+  .link code { display: block; font-size: 12px; color: var(--muted); word-break: break-all; user-select: all; font-family: ui-monospace, monospace; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; }
-  .pill { height: 40px; padding: 0 16px; border-radius: 20px; background: var(--key); font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; color: var(--text); }
-  .pill.off { background: #3A1B2A; color: #FFB3C1; }
-  .pill.go { background: var(--accent); color: #fff; }
-  .back { margin-top: 22px; }
-  /* ---- talk (voice, cameras, chat) ---- */
-  #talk { position: fixed; inset: 0; display: none; flex-direction: column; }
+  .pill { height: 40px; padding: 0 16px; border-radius: 20px; background: var(--raised); font-size: 14px; font-weight: 700; display: inline-flex; align-items: center; gap: 7px; text-decoration: none; color: var(--text); }
+  .pill.go { background: var(--primary); color: #fff; box-shadow: 0 6px 18px rgba(146,5,242,.35), inset 0 1px 0 rgba(255,255,255,.22); }
+  .pill.on { background: var(--green); color: var(--greenText); }
+  .pill.off { background: var(--raised); color: var(--muted); }
+  .pill.plain { background: transparent; color: var(--muted); }
+
+  /* ---- talk (voice, cameras, chat; only on the stream server's https copy of this page) ---- */
+  #talk { position: fixed; inset: 0; display: none; flex-direction: column; background: var(--page); }
   #talk.on { display: flex; }
-  #talkHead { padding: 16px 18px 8px; }
-  #talkHead h1 { font-size: 22px; margin: 6px 0 0; }
+  #talkHead { padding: 18px 18px 8px; display: flex; flex-direction: column; gap: 6px; }
+  #talkHead .eyebrow { padding-top: 0; color: var(--green); }
+  #talkHead h1 { font-size: 22px; }
   #tiles { flex: none; max-height: 45vh; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; padding: 8px 18px; }
-  .tile { position: relative; aspect-ratio: 4 / 3; border-radius: 16px; background: var(--card); overflow: hidden; display: flex; align-items: center; justify-content: center; }
+  .tile { position: relative; aspect-ratio: 4 / 3; border-radius: 16px; background: var(--card); box-shadow: inset 0 0 0 1px var(--key); overflow: hidden; display: flex; align-items: center; justify-content: center; }
   .tile canvas, .tile video { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .tile .ini { font-size: 40px; font-weight: 800; color: var(--eyebrow); position: absolute; }
+  .tile .ini { width: 56px; height: 56px; border-radius: 28px; background: var(--accent); color: #fff; font-size: 24px; font-weight: 800; position: absolute; display: flex; align-items: center; justify-content: center; }
   .tile .nm { position: absolute; left: 8px; bottom: 8px; right: 8px; font-size: 13px; font-weight: 700; text-shadow: 0 1px 3px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tile.speaking { box-shadow: 0 0 0 3px var(--green); }
   #talkChat { flex: 1; min-height: 120px; display: flex; flex-direction: column; padding: 8px 18px 0; overflow: hidden; }
-  #talkMsgs { flex: 1; min-height: 0; overflow-y: auto; font-size: 15px; display: flex; flex-direction: column; gap: 6px; }
-  #talkMsgs b, #msgs b { color: var(--eyebrow); }
+  #talkMsgs, #msgs { flex: 1; min-height: 0; overflow-y: auto; font-size: 15px; display: flex; flex-direction: column; gap: 6px; line-height: 1.35; }
+  #talkMsgs b, #msgs b { color: var(--lav); }
   #talkMsgs i, #msgs i { color: var(--dim); font-style: normal; }
   #talkBar { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 18px calc(14px + env(safe-area-inset-bottom)); }
-  #talkForm { display: flex; gap: 8px; padding: 8px 0; }
-  #talkForm input, #chatbox input { flex: 1; height: 42px; border-radius: 21px; border: 0; background: var(--card); color: var(--text); padding: 0 14px; font-size: 15px; outline: none; }
-  /* ---- pad ---- */
+  #talkForm, #chatForm { display: flex; gap: 8px; padding: 8px 0; }
+  #talkForm input, #chatForm input { flex: 1; min-width: 0; height: 42px; border-radius: 21px; border: 0; background: var(--card); box-shadow: inset 0 0 0 1px var(--key); color: var(--text); padding: 0 16px; font-size: 15px; outline: none; }
+  #talkForm input:focus, #chatForm input:focus { box-shadow: inset 0 0 0 2px var(--lav); }
+
+  /* ---- pad (board PhonePad) ---- */
   #pad { position: fixed; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; overflow: hidden; background: #1E1A27; }
-  #stage { position: absolute; left: 0; top: 0; width: 844px; height: 390px; transform-origin: 0 0; overflow: hidden; pointer-events: none; font-family: "Space Grotesk", Inter, system-ui, sans-serif; }
+  #stage { position: absolute; left: 0; top: 0; width: 844px; height: 390px; transform-origin: 0 0; overflow: hidden; pointer-events: none; font-family: Roboto, system-ui, sans-serif; }
   #stage button { pointer-events: none; transition: transform .05s, filter .05s; }
   #stage [data-c].on { transform: translateY(3px) !important; filter: brightness(.82); }
   #stage svg[data-kid].on { filter: brightness(.82) drop-shadow(0 2px 3px rgba(0,0,0,.35)) !important; }
   #stage [data-cap], #stage svg[data-dpad] { transition: transform .03s; }
-  #bar { position: absolute; left: 0; right: 0; top: 0; height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: rgba(20,10,34,.94); font-size: 14px; z-index: 5; box-shadow: 0 1px 0 rgba(255,255,255,.06), 0 4px 12px rgba(0,0,0,.35); }
-  #bar .slot { width: 28px; height: 28px; border-radius: 14px; background: var(--eyebrow); color: #140A22; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; flex: none; }
-  #bar #who { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
-  #bar .sp { margin-left: auto; }
-  #bar button { height: 30px; padding: 0 11px; border-radius: 15px; background: #2A1846; font-size: 13px; font-weight: 600; flex: none; }
-  #bar button.off { background: #3A1B2A; color: #FFB3C1; }
-  #bar button[hidden] { display: none; }
-  #menu { position: absolute; right: 12px; top: 54px; width: min(340px, 70vw); background: rgba(20,10,34,.97); border-radius: 16px; padding: 10px; display: none; flex-direction: column; gap: 8px; z-index: 7; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
-  #menu.on { display: flex; }
-  #menu button { min-height: 46px; border-radius: 12px; background: #2A1846; text-align: left; padding: 0 14px; font-size: 14px; font-weight: 600; }
-  #menu button[hidden] { display: none; }
-  #portrait { display: none; position: absolute; inset: 44px 0 0 0; align-items: center; justify-content: center; text-align: center; padding: 30px; color: var(--muted); font-size: 16px; background: var(--bg); z-index: 4; }
+  #bar { position: absolute; left: 0; right: 0; top: 0; height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 10px 0 12px; background: rgba(12,10,16,.72); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); font-size: 14px; color: var(--text); z-index: 5; white-space: nowrap; }
+  #bar .ppchip { height: 28px; padding: 0 10px; border-radius: 9px; background: var(--raised); color: #fff; font-weight: 800; display: inline-flex; align-items: center; gap: 6px; flex: none; }
+  #bar .who { font-weight: 700; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+  #bar .con { color: var(--muted); overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+  #bar .sp { flex: 1; }
+  #bar button { height: 30px; border-radius: 15px; background: rgba(255,255,255,.1); color: var(--text); display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; font-weight: 700; font-size: 13px; flex: none; }
+  #bar button.on { background: var(--green); color: var(--greenText); }
+  #bar button.icon { width: 30px; padding: 0; justify-content: center; }
+  #bar button.plain { background: transparent; color: var(--muted); }
+  #bar button.open { background: rgba(255,255,255,.22); }
+  /* narrow bar (phone held upright on the https copy: Mic + camera too): icons only, tighter gaps */
+  #bar #chatBtn .ci { display: none; }
+  #bar.narrow { gap: 6px; }
+  #bar.narrow #micBtn .lbl, #bar.narrow #chatBtn .lbl { display: none; }
+  #bar.narrow #micBtn, #bar.narrow #chatBtn { padding: 0 8px; min-width: 30px; justify-content: center; }
+  #bar.narrow #chatBtn .ci { display: inline-flex; }
+  #bar .badge { min-width: 18px; height: 18px; border-radius: 9px; background: var(--live); color: #fff; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; padding: 0 5px; }
+  .panel { position: absolute; right: 10px; top: 52px; background: rgba(24,21,29,.97); box-shadow: inset 0 0 0 1px var(--key), 0 14px 36px rgba(0,0,0,.55); border-radius: 18px; padding: 10px; display: none; flex-direction: column; gap: 6px; }
+  .panel.on { display: flex; }
+  #menu { width: min(360px, 72vw); z-index: 7; max-height: calc(100% - 62px); overflow-y: auto; }
+  .mrow { min-height: 50px; border-radius: 14px; background: transparent; display: flex; align-items: center; gap: 12px; padding: 6px 12px; text-align: left; font-size: 15px; font-weight: 500; }
+  .mrow:active, .mrow:hover { background: var(--raised); }
+  .mrow .l { flex: 1; min-width: 0; }
+  .mrow .l i { display: block; font-style: normal; font-size: 12.5px; color: var(--dim); padding-top: 2px; white-space: normal; }
+  .mrow .v { color: var(--muted); font-size: 14px; display: inline-flex; align-items: center; gap: 4px; }
+  .mrow:disabled { cursor: default; }
+  .mrow:disabled:active { transform: none; background: transparent; }
+  .mrow.quiet { justify-content: center; color: var(--muted); font-weight: 700; min-height: 42px; }
+  .sw { width: 52px; height: 30px; border-radius: 15px; background: var(--deep); position: relative; flex: none; transition: background-color .15s; }
+  .sw::after { content: ''; position: absolute; top: 4px; left: 4px; width: 22px; height: 22px; border-radius: 11px; background: var(--muted); transition: left .15s, background-color .15s; }
+  .sw.on { background: var(--accent); }
+  .sw.on::after { left: 26px; background: #fff; }
+  #chatbox { width: min(380px, 62vw); max-height: calc(100% - 62px); z-index: 6; padding: 12px; }
+  #chatbox .head { display: flex; align-items: center; justify-content: space-between; font-weight: 700; font-size: 15px; padding: 0 2px 4px; }
+  #chatbox .head button { height: 28px; padding: 0 10px; border-radius: 14px; color: var(--muted); font-size: 13px; font-weight: 700; }
+  #msgs { max-height: 40vh; font-size: 14px; }
+  #msgs:empty::before { content: 'No messages yet. Say hi to the room.'; color: var(--dim); }
+  #portrait { display: none; position: absolute; inset: 44px 0 0 0; flex-direction: column; gap: 14px; align-items: center; justify-content: center; text-align: center; padding: 30px; color: var(--muted); font-size: 16px; background: var(--page); z-index: 4; }
+  #portrait svg { color: var(--lav); animation: turn 2.4s ease-in-out infinite; }
+  @keyframes turn { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
   @media (orientation: portrait) { #pad.on #portrait { display: flex; } }
-  #waiting { display: none; position: absolute; left: 50%; top: 56px; transform: translateX(-50%); background: rgba(20,10,34,.95); padding: 8px 16px; border-radius: 14px; font-size: 14px; z-index: 4; white-space: nowrap; }
-  #waiting.on { display: block; }
-  #chatbox { position: absolute; right: 10px; top: 52px; width: min(360px, 60vw); max-height: 70vh; background: rgba(20,10,34,.96); border-radius: 16px; padding: 12px; display: none; flex-direction: column; gap: 8px; z-index: 6; }
-  #chatbox.on { display: flex; }
-  #msgs { overflow-y: auto; max-height: 40vh; font-size: 14px; display: flex; flex-direction: column; gap: 6px; }
-  #chatbox form { display: flex; gap: 8px; }
-  #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: rgba(20,10,34,.95); padding: 10px 16px; border-radius: 14px; font-size: 14px; display: none; z-index: 9; max-width: 90vw; }
+  #waiting { display: none; position: absolute; left: 50%; top: 56px; transform: translateX(-50%); background: rgba(24,21,29,.96); box-shadow: inset 0 0 0 1px var(--key); padding: 0 16px; height: 36px; border-radius: 18px; font-size: 14px; font-weight: 500; z-index: 4; white-space: nowrap; align-items: center; gap: 8px; }
+  #waiting.on { display: flex; }
+  #waiting i { width: 8px; height: 8px; border-radius: 4px; background: var(--lav); animation: blink 1.2s ease-in-out infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+  #toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--raised); box-shadow: 0 10px 30px rgba(0,0,0,.5); padding: 6px 18px 6px 6px; border-radius: 24px; font-size: 14px; font-weight: 500; display: none; align-items: center; gap: 10px; z-index: 9; max-width: 90vw; }
+  #toast .dot { width: 30px; height: 30px; border-radius: 15px; background: rgba(192,140,255,.16); color: var(--lav); display: flex; align-items: center; justify-content: center; flex: none; }
 </style>
 </head>
 <body>
 
 <section id="join" class="view on">
-  <div class="eyebrow">ARCADE TV · PLAYING NOW</div>
-  <h1 id="game">…</h1>
-  <div class="sub" id="console"></div>
-  <label for="name">YOUR NAME</label>
-  <input id="name" type="text" maxlength="24" autocomplete="nickname" placeholder="Your name">
-  <button class="opt primary" id="play"><span class="ic">🎮</span><span><b>Play</b><span id="playSub">This phone becomes a controller (a free player slot)</span></span></button>
-  <button class="opt" id="talkBtn" hidden><span class="ic">🎙️</span><span><b>Talk</b><span>Microphone, camera and chat, no controller (use your own controller, or just hang out)</span></span></button>
-  <button class="opt" id="watch"><span class="ic">📺</span><span><b>Watch</b><span>See the game on this phone</span></span></button>
-  <button class="opt" id="shareBtn"><span class="ic">🔗</span><span><b>Share an invite</b><span>Send a player or viewer link to friends anywhere</span></span></button>
-  <div class="note" id="joinNote">You're on the TV's Wi-Fi, so the controller goes straight to the TV. Friends somewhere else use a shared link.</div>
+  <div class="glow" id="glow"></div><div class="fade"></div>
+  <div class="in">
+    <div class="hero">
+      <div class="art" id="art"><span id="artTitle"></span><img id="cover" alt="" hidden></div>
+      <div class="heroText">
+        <span class="live" id="live"><i></i><span id="liveText">Playing now</span></span>
+        <h1 class="gt" id="game">…</h1>
+        <div class="hsub" id="console"></div>
+      </div>
+    </div>
+    <div class="room" id="room" hidden><span class="avs" id="avs"></span><span class="t"><span id="roomTitle"></span><i id="roomSub"></i></span></div>
+    <label class="lab" for="name">Your name</label>
+    <label class="name"><input id="name" type="text" maxlength="24" autocomplete="nickname" placeholder="Your name"><span>shown to the others</span></label>
+    <div class="opts">
+      <button class="opt main" id="play"><span class="ic" data-i="pad:24"></span><span class="t">Play<i id="playSub">Touch pad · you get a free player</i></span><span class="go" data-i="chev:18"></span></button>
+      <button class="opt watch" id="watch"><span class="ic" data-i="tv:24"></span><span class="t">Watch<i>Picture, sound and chat here</i></span><span class="go" data-i="chev:18"></span></button>
+      <button class="opt talk" id="talkBtn" hidden><span class="ic" data-i="mic:24"></span><span class="t">Talk<i>Mic and camera, no controller</i></span><span class="go" data-i="chev:18"></span></button>
+    </div>
+    <button class="share" id="shareBtn"><span data-i="people:18"></span>Share an invite with a friend</button>
+    <div class="foot" id="joinNote">Nothing to install · works in this browser<br>For voice and camera, install Arcade TV on your phone</div>
+  </div>
 </section>
 
 <section id="share" class="view">
-  <div class="eyebrow">SHARE AN INVITE</div>
-  <h1>Invite friends</h1>
-  <div class="sub">Links work from anywhere while this game is running. Anyone with a player link can control a player.</div>
-  <div id="links"></div>
-  <button class="pill back" id="shareBack">‹ Back</button>
+  <div class="in">
+    <button class="back" id="shareBack"><span data-i="chev:18"></span>Back</button>
+    <div class="eyebrow">Share an invite</div>
+    <h1>Invite friends</h1>
+    <div class="sub">Links work from anywhere while this game is running. Anyone with a player link can control a player.</div>
+    <div id="links" style="display:flex;flex-direction:column;gap:12px"></div>
+  </div>
 </section>
 
 <section id="talk">
-  <div id="talkHead"><div class="eyebrow" id="talkEyebrow">TALKING</div><h1 id="talkGame"></h1></div>
+  <div id="talkHead"><div class="eyebrow" id="talkEyebrow">Talking</div><h1 id="talkGame"></h1></div>
   <div id="tiles"></div>
   <div id="talkChat">
     <div id="talkMsgs"></div>
-    <form id="talkForm"><input id="talkIn" placeholder="Message everyone…" maxlength="300"><button class="pill" type="submit">Send</button></form>
+    <form id="talkForm"><input id="talkIn" placeholder="Message everyone…" maxlength="300"><button class="pill go" type="submit">Send</button></form>
   </div>
   <div id="talkBar">
-    <button class="pill" id="tMic">🎤 Mic on</button>
-    <button class="pill" id="tCam">📷 Camera off</button>
-    <button class="pill" id="tVoices">🔊 Voices on</button>
-    <button class="pill go" id="tPlay">🎮 Play</button>
-    <button class="pill" id="tLeave">Leave</button>
+    <button class="pill" id="tMic"></button>
+    <button class="pill" id="tCam"></button>
+    <button class="pill" id="tVoices"></button>
+    <button class="pill go" id="tPlay"><span data-i="pad:16"></span>Play</button>
+    <button class="pill plain" id="tLeave">Leave</button>
   </div>
 </section>
 
 <section id="pad" class="view">
   <div id="bar">
-    <span class="slot" id="slotLabel">P?</span>
-    <span id="who"></span>
+    <span class="ppchip" id="slotLabel"><span data-i="pad:16"></span><span id="slotText">Player</span></span>
+    <span class="who" id="who"></span><span class="con" id="con"></span>
     <span class="sp"></span>
-    <button id="micBtn" hidden>🎤</button>
-    <button id="camBtn" hidden>📷</button>
-    <button id="gear">⚙ <span id="padName"></span></button>
-    <button id="chatBtn">💬 <span id="unread"></span></button>
-    <button id="leave">Leave</button>
+    <button id="micBtn" hidden></button>
+    <button id="camBtn" class="icon" hidden aria-label="Camera"></button>
+    <button id="chatBtn" aria-label="Chat"><span class="ci" data-i="text:15"></span><span class="lbl">Chat</span><span class="badge" id="unread" hidden></span></button>
+    <button id="gear" class="icon" aria-label="Controller settings"><span data-i="gear:16"></span></button>
+    <button id="leave" class="plain">Leave</button>
   </div>
   <div id="stage"></div>
-  <div id="waiting">Waiting for the host to give you a player slot…</div>
-  <div id="menu"><button id="mLook"></button><button id="mVib"></button><button id="mVoices" hidden></button><button id="mTalk" hidden>Cameras and chat</button><button id="mClose">Close</button></div>
-  <div id="portrait">Turn your phone sideways to use the controller.</div>
-  <div id="chatbox">
+  <div id="waiting"><i></i><span id="waitText">Waiting for the host to give you a player…</span></div>
+  <div id="menu" class="panel">
+    <button class="mrow" id="mLook"><span class="l">Controller<i id="mLookSub"></i></span><span class="v" id="mLookV"></span></button>
+    <button class="mrow" id="mVib"><span class="l">Vibration<i>A short buzz on every press</i></span><span class="sw" id="mVibSw"></span></button>
+    <button class="mrow" id="mVoices" hidden><span class="l">Friends' voices on this phone<i id="mVoicesSub"></i></span><span class="sw" id="mVoicesSw"></span></button>
+    <button class="mrow" id="mTalk" hidden><span class="l">Cameras and chat<i>Leave the controller, keep talking</i></span><span class="v" data-i="chev:18"></span></button>
+    <button class="mrow quiet" id="mClose">Close</button>
+  </div>
+  <div id="portrait"><span data-i="phone:44"></span>Turn your phone sideways to use the controller.</div>
+  <div id="chatbox" class="panel">
+    <div class="head">Chat<button id="chatClose">Close</button></div>
     <div id="msgs"></div>
-    <form id="chatForm"><input id="chatIn" placeholder="Message everyone…" maxlength="300"><button class="pill" type="submit">Send</button></form>
+    <form id="chatForm"><input id="chatIn" placeholder="Message everyone…" maxlength="300"><button class="pill go" type="submit">Send</button></form>
   </div>
 </section>
 
-<div id="toast"></div>
+<div id="toast"><span class="dot" data-i="info:16"></span><span id="toastText"></span></div>
 
 <script>
 (function () {
@@ -160,28 +257,134 @@
   location.hash.replace(/^#/, '').split('&').forEach(function (kv) { var i = kv.indexOf('='); if (i > 0) hp[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); });
   var direct = !!hp.i && location.protocol === 'https:';
   var ver = (location.search.match(/[?&]v=([^&]+)/) || [])[1] || '';
-  var info = {}, ws = null, slot = 0, unread = 0;
+  var info = {}, ws = null, slot = 0, unread = 0, lanParked = false;
   var $ = function (id) { return document.getElementById(id); };
   function show(v) { ['join', 'share', 'pad', 'talk'].forEach(function (x) { $(x).classList.toggle('on', x === v); }); }
-  function toast(t) { var e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(function () { e.style.display = 'none'; }, 3500); }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  // ---- icons (the boards' set: 24 x 24 strokes) ----
+  var ICON = {
+    pad: '<path d="M6.5 7h11a4.5 4.5 0 0 1 4.4 5.4l-.9 4.2A2.5 2.5 0 0 1 16.8 18L14 15h-4l-2.8 3a2.5 2.5 0 0 1-4.2-1.4l-.9-4.2A4.5 4.5 0 0 1 6.5 7z"/><path d="M8 10v4M6 12h4"/><circle cx="16" cy="11" r=".9" fill="currentColor"/><circle cx="18.5" cy="13" r=".9" fill="currentColor"/>',
+    tv: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/>',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+    micOff: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M3 3l18 18"/>',
+    cam: '<rect x="3" y="7" width="13" height="10" rx="2"/><path d="M16 11l5-3v8l-5-3z"/>',
+    camOff: '<rect x="3" y="7" width="13" height="10" rx="2"/><path d="M16 11l5-3v8l-5-3zM3 3l18 18"/>',
+    sound: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
+    mute: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l4 6M21 9l-4 6"/>',
+    chev: '<path d="M9 6l6 6-6 6"/>',
+    people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.6"/><path d="M15.5 14.2a5.3 5.3 0 0 1 6 5.3"/>',
+    gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+    phone: '<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18h2"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+    eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/>',
+    copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+    text: '<path d="M4 5h16v11H9l-5 4z"/>'
+  };
+  function icon(n, size) {
+    return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (n === 'pad' ? 1.9 : 2) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICON[n] || '') + '</svg>';
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('[data-i]'), function (e) {
+    var p = e.getAttribute('data-i').split(':'); e.insertAdjacentHTML('afterbegin', icon(p[0], +p[1] || 20));
+  });
+  function toast(t) { var e = $('toast'); $('toastText').textContent = t; e.style.display = 'flex'; clearTimeout(toast.t); toast.t = setTimeout(function () { e.style.display = 'none'; }, 3500); }
+
+  // seat colours P1-P4 (the TV's), and a stable picture colour per game when there's no box art
+  var SEAT = ['#9205F2', '#2F7BF6', '#1FA97A', '#FFB86B'];
+  function seatColor(n) { return SEAT[(n - 1) % 4] || '#2A2534'; }
+  function hue(s) { var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360; return h; }
+  function artGrad(s) { var h = hue(s || 'Arcade TV'); return 'linear-gradient(160deg,hsl(' + h + ' 60% 44%),hsl(' + h + ' 60% 22%))'; }
+  function both(names) { return names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1]; }
 
   $('name').value = localStorage.getItem('arcade.name') || '';
   function name() { var n = $('name').value.trim() || 'Player'; localStorage.setItem('arcade.name', n); return n; }
+  // Join page hero + room line (board PhoneJoin). The TV's "info" may carry who holds which seat and which seat a
+  // new phone gets; older TVs send only the phone count, and the page shows what it knows.
+  function cap(t) { t = String(t || '').trim(); return t.charAt(0).toUpperCase() + t.slice(1); }
   function showInfo(j) {
-    info = j; $('game').textContent = j.game || 'Game';
-    $('console').textContent = (j.console || '') + (j.players ? ' · ' + j.players + ' phone player' + (j.players > 1 ? 's' : '') : '');
-    document.title = (j.game || 'Arcade TV') + ' · Arcade TV';
+    var newGame = j.game !== info.game;
+    info = j; fails = 0;
+    ['play', 'watch', 'shareBtn'].forEach(function (x) { $(x).hidden = x === 'watch' && direct && !hp.w; });
+    // the TV's app-wide phone page with no game running yet: join now, play when a game starts
+    var lobby = !direct && j.game === '';
+    $('game').textContent = lobby ? 'Nothing playing yet' : (j.game || 'Game');
+    $('live').classList.toggle('off', lobby); $('liveText').textContent = lobby ? 'Waiting for a game' : 'Playing now';
+    if (lobby) { $('shareBtn').hidden = true; $('watch').hidden = true; }
+    $('console').textContent = (j.console || '') + (j.host ? (j.console ? ' · ' : '') + 'on ' + cap(j.host) + '’s TV' : '')
+      + (!j.seats && j.players ? ' · ' + j.players + ' phone player' + (j.players > 1 ? 's' : '') : ''); // older TVs: phone count only
+    if (lobby) $('console').textContent = 'Join now: your pad works as soon as a game starts on the TV';
+    document.title = j.game ? j.game + ' · Arcade TV' : 'Arcade TV';
+    if (newGame) {
+      var g = artGrad(j.game);
+      $('art').style.background = g; $('glow').style.background = g;
+      $('artTitle').textContent = j.game || '';
+      if (!direct) {
+        var img = $('cover');
+        img.onload = function () {
+          if (info.game !== j.game) return; // the game ended while its picture loaded
+          img.hidden = false; $('artTitle').hidden = true;
+          $('glow').style.background = 'url("' + img.src + '") center / cover';
+        };
+        img.onerror = function () { img.hidden = true; $('artTitle').hidden = false; };
+        img.src = base + 'cover?g=' + encodeURIComponent(j.game || '');
+      }
+    }
+    room(j);
+  }
+  function room(j) {
+    var seats = (j.seats || []).filter(function (s) { return s && s.n > 0; });
+    var names = seats.map(function (s) { return s.name || 'Player ' + s.n; });
+    var free = j.free || 0;
+    if (!seats.length && !free) { $('room').hidden = true; }
+    else {
+      var html = '';
+      seats.slice(0, 4).forEach(function (s) {
+        html += '<b class="' + (s.n === 4 ? 'p4' : '') + '" style="background:' + seatColor(s.n) + '">' + esc((s.name || '?').trim().charAt(0).toUpperCase() || s.n) + '</b>';
+      });
+      if (free > 0) html += '<b class="free">' + free + '</b>';
+      $('avs').innerHTML = html;
+      // the TV may know only its phones (seatsKnown false): say so, so the line doesn't claim the whole room
+      var phonesOnly = j.seatsKnown === false;
+      var playing = !names.length ? (phonesOnly ? 'No phones playing yet' : 'Nobody else is playing yet')
+        : both(names) + (phonesOnly ? (names.length > 1 ? ' are playing on phones' : ' is playing on a phone') : (names.length > 1 ? ' are playing' : ' is playing'));
+      if (free > 0) { $('roomTitle').textContent = 'Player ' + free + ' is free'; $('roomSub').textContent = playing; }
+      else if (free < 0) { $('roomTitle').textContent = 'All players are taken'; $('roomSub').textContent = playing + ' · you can still watch'; }
+      else { $('roomTitle').textContent = playing; $('roomSub').textContent = 'Press Play to take a free player'; }
+      $('room').hidden = false;
+    }
+    if (!direct && info.game === '') $('playSub').textContent = 'Touch pad · you play when a game starts';
+    else if (!direct) $('playSub').textContent = free > 0 ? 'Touch pad · you’ll be Player ' + free : free < 0 ? 'Touch pad · all players are taken' : 'Touch pad · you get a free player';
+  }
+  // no answer from the TV: the game ended (or the code changed). One missed answer can be a Wi-Fi blip, so the page
+  // waits for a second one before it says so (unless it never had an answer). Play / Watch / Share would only fail.
+  var fails = 0;
+  function noGame() {
+    if (++fails < 2 && info.game !== undefined) return;
+    info = {};
+    $('game').textContent = 'No game running on the TV';
+    $('art').style.background = ''; $('glow').style.background = 'none';
+    $('cover').hidden = true; $('cover').removeAttribute('src'); $('artTitle').hidden = false; $('artTitle').textContent = '';
+    document.title = 'Arcade TV';
+    ['play', 'watch', 'shareBtn'].forEach(function (x) { $(x).hidden = true; });
+    $('live').classList.add('off'); $('liveText').textContent = 'Nothing playing';
+    $('console').textContent = 'Start a game on the TV, then scan its code again';
+    $('room').hidden = true;
+  }
+  function refreshInfo() {
+    return fetch(base + 'info', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(showInfo).catch(noGame);
   }
   if (direct) {
     showInfo({ game: hp.n || 'Game', console: hp.c || '', slug: hp.g || '' });
     $('talkBtn').hidden = false;
-    $('playSub').textContent = 'This phone becomes a controller, with microphone and camera';
-    $('joinNote').textContent = hp.tv ? 'Scanned from the TV. Your phone talks to the game directly, at home or away.'
-      : 'Your phone joins the game directly, from anywhere.';
+    $('playSub').textContent = 'Touch pad · with mic and camera';
+    $('joinNote').textContent = hp.tv ? 'Scanned from the TV · your phone joins the game directly, at home or away'
+      : 'Nothing to install · works from anywhere in this browser';
     if (!hp.w) $('watch').hidden = true;
   } else {
-    fetch(base + 'info').then(function (r) { return r.json(); }).then(showInfo).catch(function () { $('game').textContent = 'No game running on the TV'; });
+    refreshInfo();
+    // the room line stays current while the page waits on the join view (who took which player)
+    setInterval(function () { if ($('join').classList.contains('on') && !document.hidden) refreshInfo(); }, 5000);
   }
   function invite(type) {
     if (direct) {
@@ -197,24 +400,25 @@
   // ---- watch: the stream server's own page ----
   $('watch').onclick = function () {
     toast('Getting a link…');
-    invite('readonly').then(function (u) { location.href = u; }).catch(function () { toast("The stream server didn't give a link"); });
+    invite('readonly').then(function (u) { location.href = u; }).catch(function () { toast('No viewer link for this game: watching works for streamed games'); });
   };
 
   // ---- share ----
   $('shareBtn').onclick = function () {
-    show('share'); $('links').innerHTML = '<div class="sub" style="margin-top:16px">Making links…</div>';
+    show('share'); $('links').innerHTML = '<div class="sub">Making links…</div>';
     Promise.all([invite('participant').catch(function () { return null; }), invite('readonly').catch(function () { return null; })]).then(function (l) {
       var html = '', game = info.game || 'a game';
-      [[l[0], 'Player link', 'Join me in ' + game + ' as a player: '], [l[1], 'Viewer link', 'Watch me play ' + game + ': ']].forEach(function (x) {
+      [[l[0], 'Player link', 'Join me in ' + game + ' as a player: ', 'pad', 'background:rgba(146,5,242,.22);color:#C08CFF'],
+       [l[1], 'Viewer link', 'Watch me play ' + game + ': ', 'eye', 'background:#14263F;color:#6FB6FF']].forEach(function (x) {
         if (!x[0]) return;
         var text = x[2] + x[0];
-        html += '<div class="link"><b>' + x[1] + '</b><code>' + esc(x[0]) + '</code><div class="row">'
-          + (navigator.share ? '<button class="pill shr" data-t="' + esc(text) + '">Share…</button>' : '')
-          + '<a class="pill" href="sms:?&body=' + encodeURIComponent(text) + '">Text it</a>'
+        html += '<div class="link"><b><span class="ic" style="' + x[4] + '">' + icon(x[3], 20) + '</span>' + x[1] + '</b><code>' + esc(x[0]) + '</code><div class="row">'
+          + (navigator.share ? '<button class="pill ' + (html ? '' : 'go ') + 'shr" data-t="' + esc(text) + '">' + icon('share', 16) + 'Share…</button>' : '')
+          + '<a class="pill" href="sms:?&body=' + encodeURIComponent(text) + '">' + icon('text', 16) + 'Text it</a>'
           + '<a class="pill" href="https://wa.me/?text=' + encodeURIComponent(text) + '">WhatsApp</a>'
-          + '<button class="pill copy" data-t="' + esc(x[0]) + '">Copy</button></div></div>';
+          + '<button class="pill copy" data-t="' + esc(x[0]) + '">' + icon('copy', 16) + 'Copy</button></div></div>';
       });
-      $('links').innerHTML = html || '<div class="sub" style="margin-top:16px">The stream server didn\'t give a link.</div>';
+      $('links').innerHTML = html || '<div class="sub">No invite links for this game. Games that run on the TV itself (not streamed) can\'t be joined from elsewhere.</div>';
       Array.prototype.forEach.call(document.querySelectorAll('.copy'), function (b) {
         b.onclick = function () {
           var v = b.getAttribute('data-t');
@@ -259,8 +463,17 @@
     ws.onmessage = function (ev) {
       var m = String(ev.data);
       if (m.indexOf('slot,') === 0) {
+        var was = $('pad').classList.contains('on');
+        if (!was) openPad();
         setSlot(parseInt(m.slice(5), 10));
-        openPad();
+      } else if (m === 'wait') {
+        // the game ended (or none yet): stay on the pad with this number until the next one
+        lanParked = true; releaseAll(); setSlot(slot);
+        refreshInfo();
+      } else if (m === 'game') {
+        // a game started on the TV: its pad (console) and its name
+        lanParked = false;
+        refreshInfo().then(function () { if ($('pad').classList.contains('on')) { build(info.slug || ''); setSlot(slot); } toast(info.game ? 'Now playing ' + info.game : 'A game started'); });
       } else if (m === 'full') { toast('All player slots are taken'); ws.close(); }
       else if (m.indexOf('chat,') === 0) {
         var r = m.slice(5), i = r.indexOf(','); addMsg(r.slice(0, i), r.slice(i + 1));
@@ -708,15 +921,20 @@
   }
 
   function micUi() {
+    // on = green (board PhonePad "Mic on"); off = the bar's plain dark button
     var m = media.mic && media.micOn, c = media.cam;
-    $('tMic').textContent = m ? '🎤 Mic on' : '🎤 Mic off'; $('tMic').classList.toggle('off', !m);
-    $('tCam').textContent = c ? '📷 Camera on' : '📷 Camera off'; $('tCam').classList.toggle('off', !c);
-    $('tVoices').textContent = media.voices ? '🔊 Voices on' : '🔇 Voices off'; $('tVoices').classList.toggle('off', !media.voices);
+    function set(el, on, ic, text) { el.innerHTML = icon(ic, el.id.charAt(0) === 't' ? 16 : 15) + (text ? '<span class="lbl">' + esc(text) + '</span>' : ''); el.classList.toggle('on', on); el.classList.toggle('off', !on); }
+    set($('tMic'), m, m ? 'mic' : 'micOff', m ? 'Mic on' : 'Mic off');
+    set($('tCam'), c, c ? 'cam' : 'camOff', c ? 'Camera on' : 'Camera off');
+    set($('tVoices'), media.voices, media.voices ? 'sound' : 'mute', media.voices ? 'Voices on' : 'Voices off');
+    // mic and camera only where the browser allows them (the stream server's https copy); the TV's own page
+    // (http) has neither: voice and camera come with the Arcade TV app
     $('micBtn').hidden = !direct; $('camBtn').hidden = !direct;
-    $('micBtn').textContent = m ? '🎤' : '🎤✕'; $('micBtn').classList.toggle('off', !m);
-    $('camBtn').textContent = c ? '📷' : '📷✕'; $('camBtn').classList.toggle('off', !c);
+    set($('micBtn'), m, m ? 'mic' : 'micOff', m ? 'Mic on' : 'Mic off');
+    set($('camBtn'), c, c ? 'cam' : 'camOff', '');
     $('mVoices').hidden = !direct; $('mTalk').hidden = !direct;
-    $('mVoices').textContent = 'Friends\' voices on this phone: ' + (media.voices ? 'On' : 'Off') + (hp.tv ? ' (the TV plays them)' : '');
+    $('mVoicesSw').classList.toggle('on', !!media.voices);
+    $('mVoicesSub').textContent = hp.tv ? 'Off by default: the TV plays them' : 'Hear the others on this phone';
   }
   function toggleVoices() {
     media.voices = !media.voices; localStorage.setItem(hp.tv ? 'arcade.voices.tv' : 'arcade.voices', media.voices ? 'on' : 'off');
@@ -731,9 +949,22 @@
   // =====================================================================================================
   function setSlot(n) {
     slot = n;
-    $('slotLabel').textContent = n > 0 ? 'P' + n : '–';
-    $('who').textContent = (direct ? D.name : name()) + ' · ' + (info.game || '');
-    $('waiting').classList.toggle('on', direct && D.mode === 'play' && n <= 0);
+    // player chip in the seat's colour (board PhonePad: "Player 2" on P2 blue); no seat yet = neutral "Waiting"
+    $('slotText').textContent = n > 0 ? 'Player ' + n : 'Waiting';
+    $('slotLabel').style.background = n > 0 ? seatColor(n) : '';
+    $('slotLabel').style.color = n === 4 ? '#141118' : '';
+    $('who').textContent = direct ? D.name : name();
+    barConsole();
+    // waiting: for a seat from the host (direct), or between games on the TV's own page (LAN)
+    var lanWait = !direct && $('pad').classList.contains('on') && (lanParked || n <= 0);
+    $('waitText').textContent = direct ? 'Waiting for the host to give you a player…'
+      : n > 0 ? 'Waiting for the next game · you’re player ' + n : 'All players are taken · waiting for a free one';
+    $('waiting').classList.toggle('on', (direct && D.mode === 'play' && n <= 0) || lanWait);
+  }
+  // "· GameCube": the console's pad name when its own pad is showing, else the console's name
+  function barConsole() {
+    var c = pad && pad.fam !== 'Default' ? pad.name : (info.console || (pad && pad.native !== 'Default' ? pad.native : ''));
+    $('con').textContent = c ? '· ' + c : '';
   }
   function openPad() {
     build(info.slug || ''); show('pad'); micUi();
@@ -749,7 +980,7 @@
   $('play').onclick = function () { if (direct) startDirect('play'); else playLan(); };
   $('talkBtn').onclick = function () { startDirect('talk'); };
   $('tPlay').onclick = function () { D.mode = 'play'; wants(); openStream(); openPad(); setSlot(0); };
-  $('mTalk').onclick = function () { $('menu').classList.remove('on'); releaseAll(); D.mode = 'talk'; closeStream(); wants(); openTalk(); };
+  $('mTalk').onclick = function () { $('menu').classList.remove('on'); $('gear').classList.remove('open'); releaseAll(); D.mode = 'talk'; closeStream(); wants(); openTalk(); };
 
   function leave() {
     releaseAll();
@@ -757,7 +988,10 @@
     if (out) out.close();
     out = null;
     exitFull();
+    ['menu', 'chatbox'].forEach(function (x) { $(x).classList.remove('on'); });
+    $('gear').classList.remove('open'); $('chatBtn').classList.remove('open');
     show('join');
+    if (!direct) refreshInfo();
   }
   $('leave').onclick = leave;
   $('tLeave').onclick = leave;
@@ -767,13 +1001,19 @@
     [['msgs'], ['talkMsgs']].forEach(function (x) {
       var d = document.createElement('div'); d.innerHTML = '<b>' + esc(from) + '</b> ' + esc(text); $(x[0]).appendChild(d); $(x[0]).scrollTop = 1e9;
     });
-    if (!$('chatbox').classList.contains('on') && $('pad').classList.contains('on')) { unread++; $('unread').textContent = unread; }
+    if (!$('chatbox').classList.contains('on') && $('pad').classList.contains('on')) { unread++; $('unread').textContent = unread > 9 ? '9+' : unread; $('unread').hidden = false; }
   }
   function sys(text) {
     [['msgs'], ['talkMsgs']].forEach(function (x) { var d = document.createElement('div'); d.innerHTML = '<i>' + esc(text) + '</i>'; $(x[0]).appendChild(d); $(x[0]).scrollTop = 1e9; });
   }
   function sendChat(input) { var t = input.value.trim(); if (!t || !out) return; out.chat(t); input.value = ''; }
-  $('chatBtn').onclick = function () { $('chatbox').classList.toggle('on'); unread = 0; $('unread').textContent = ''; };
+  $('chatBtn').onclick = function () {
+    var on = $('chatbox').classList.toggle('on');
+    $('menu').classList.remove('on'); $('gear').classList.remove('open');
+    $('chatBtn').classList.toggle('open', on);
+    unread = 0; $('unread').textContent = ''; $('unread').hidden = true;
+  };
+  $('chatClose').onclick = function () { $('chatbox').classList.remove('on'); $('chatBtn').classList.remove('open'); };
   $('chatForm').onsubmit = function (e) { e.preventDefault(); sendChat($('chatIn')); };
   $('talkForm').onsubmit = function (e) { e.preventDefault(); sendChat($('talkIn')); };
 
@@ -803,12 +1043,13 @@
       return Promise.all([fetch(asset('pad_' + fam + '.html')).then(function (r) { if (!r.ok) throw 0; return r.text(); }), getJSON('pad_' + fam + '.json'), fam, map[slug] || 'Default']);
     }).then(function (r) {
       releaseAll();
-      var st = $('stage'); st.innerHTML = r[0];
+      var st = $('stage'); st.innerHTML = r[0].replace(/Space Grotesk, Inter, /g, 'Roboto, ');
       pad = r[1]; pad.el = st; pad.fam = r[2]; pad.native = r[3];
       $('pad').style.background = pad.shell;
-      $('padName').textContent = pad.name;
+      barConsole();
       layout();
       // a pad with keyboard keys or a mouse: ask the TV for them now, so the first touch already counts
+      if ($('menu').classList.contains('on')) menuText(); // opened while the pad was loading
       if (direct && D.mode === 'play' && !D.wantKeys && pad.controls.some(function (c) { return typeof c.idx === 'string' && /^(key:|mouse:|pointer)/.test(c.idx); })) { D.wantKeys = true; wants(); }
     }).catch(function () { toast("Couldn't load the controller"); });
   }
@@ -818,7 +1059,15 @@
     scale = Math.min(W / 844, H / 390);
     offX = (W - 844 * scale) / 2; offY = Math.max(0, (H - 390 * scale) / 2);
     $('stage').style.transform = 'translate(' + offX + 'px,' + offY + 'px) scale(' + scale + ')';
-    var bar = $('bar'); bar.style.left = offX + 'px'; bar.style.top = offY + 'px'; bar.style.width = (844 * scale) + 'px'; bar.style.height = Math.max(36, 44 * scale) + 'px';
+    var bar = $('bar'), tall = H > W; // held upright: the bar sits at the top, above the "turn sideways" note
+    bar.style.left = (tall ? 0 : offX) + 'px'; bar.style.top = (tall ? 0 : offY) + 'px';
+    var bw = tall ? W : 844 * scale, bh = tall ? 44 : Math.max(36, 44 * scale), bt = tall ? 0 : offY, br = tall ? 0 : Math.max(0, W - offX - bw);
+    bar.style.width = bw + 'px'; bar.style.height = bh + 'px';
+    bar.classList.toggle('narrow', bw < 480);
+    ['menu', 'chatbox'].forEach(function (x) {
+      var e = $(x); e.style.top = (bt + bh + 8) + 'px'; e.style.right = (br + 10) + 'px'; e.style.maxHeight = Math.max(120, H - bt - bh - 18) + 'px';
+    });
+    $('waiting').style.top = (bt + bh + 12) + 'px';
   }
   window.addEventListener('resize', layout);
 
@@ -982,18 +1231,25 @@
 
   // ---- gear menu: console look or the default pad, vibration, voices ----
   function menuText() {
-    var cn = pad && pad.native !== 'Default' ? pad.native : null;
-    $('mLook').textContent = prefs.look === 'default' || !cn ? 'Controller: Default pad' + (cn ? ' (tap for ' + cn + ')' : '') : 'Controller: ' + (pad ? pad.name : '') + ' (tap for Default pad)';
-    $('mVib').textContent = 'Vibration: ' + (prefs.vib ? 'On' : 'Off');
+    var cn = pad && pad.native !== 'Default' ? pad.native : null, isDefault = prefs.look === 'default' || !cn;
+    $('mLookV').innerHTML = esc(isDefault ? 'Default pad' : (pad ? pad.name : cn)) + (cn ? icon('chev', 16) : '');
+    $('mLookSub').textContent = cn ? (isDefault ? 'Tap for the ' + cn + ' look' : 'Tap for the default pad') : 'The default pad fits this console';
+    $('mLook').disabled = !cn;
+    $('mVibSw').classList.toggle('on', !!prefs.vib);
     micUi();
   }
-  $('gear').onclick = function () { menuText(); $('menu').classList.toggle('on'); };
+  $('gear').onclick = function () {
+    menuText();
+    var on = $('menu').classList.toggle('on');
+    $('gear').classList.toggle('open', on);
+    $('chatbox').classList.remove('on'); $('chatBtn').classList.remove('open');
+  };
   $('mLook').onclick = function () {
     prefs.look = prefs.look === 'default' ? 'console' : 'default'; localStorage.setItem('arcade.padLook', prefs.look);
     build(info.slug || ''); setTimeout(menuText, 300);
   };
   $('mVib').onclick = function () { prefs.vib = !prefs.vib; localStorage.setItem('arcade.vibrate', prefs.vib ? 'on' : 'off'); menuText(); buzz(20); };
-  $('mClose').onclick = function () { $('menu').classList.remove('on'); };
+  $('mClose').onclick = function () { $('menu').classList.remove('on'); $('gear').classList.remove('open'); };
   micUi();
 })();
 </script>
