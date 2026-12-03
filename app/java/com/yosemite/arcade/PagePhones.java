@@ -91,6 +91,12 @@ final class PagePhones {
         return url;
     }
 
+    /** "Game Boy pad": the touch pad the phones get (WHO'S HERE), or null before the game is known. */
+    String padName() {
+        String c = console;
+        return c == null || c.isEmpty() ? null : c + " pad";
+    }
+
     /** Player number (0-based) -> phone name, for the players line. */
     Map<Integer, String> players() {
         return hub == null ? Collections.<Integer, String>emptyMap() : hub.players();

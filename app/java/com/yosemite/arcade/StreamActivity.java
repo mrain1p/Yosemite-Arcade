@@ -1359,12 +1359,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
         m.row(Icons.I.PEOPLE, "Players & invites", here.size() + " here", true, LibraryUi.ROW_PLAIN, party::showInvites);
         if (Party.in()) m.row(Icons.I.SPARKLE, "Party", Party.members.size() + " in it", true, LibraryUi.ROW_PLAIN, this::showParty);
-        if (Messages.canWrite(apiOrigin)) {
-            m.row(Icons.I.CHAT, "Send a message", null, false, LibraryUi.ROW_PLAIN, () -> { closeMenu(); Messages.compose(this, apiOrigin, null); });
-        }
-        if (host) {
+        if (host) { // as drawn: right under Players & invites (and the party)
             final PlayMenu.Row open = m.switchRow(Icons.I.LOCK, "Others can join", "Open", "Closed", openToOthers, null);
             open.view.setOnClickListener(v -> othersCanJoin());
+        }
+        if (Messages.canWrite(apiOrigin)) {
+            m.row(Icons.I.CHAT, "Send a message", null, false, LibraryUi.ROW_PLAIN, () -> { closeMenu(); Messages.compose(this, apiOrigin, null); });
         }
 
         m.head("Picture & sound");
