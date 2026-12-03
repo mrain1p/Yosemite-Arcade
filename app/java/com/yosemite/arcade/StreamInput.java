@@ -247,7 +247,7 @@ final class StreamInput implements PadBridge.Direct {
 
     private volatile boolean guestP1;
 
-    /** A guest in the stream server's room (a phone on Arcade TV's https page) holds player 1: the remote steps aside. */
+    /** A guest in the stream server's room (a phone on Yosemite Arcade's https page) holds player 1: the remote steps aside. */
     synchronized void setGuestP1(boolean held) {
         if (held == guestP1) return;
         guestP1 = held;

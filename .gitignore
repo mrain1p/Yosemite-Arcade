@@ -1,7 +1,7 @@
 build/
 *.keystore
 .keystore-pass
-ArcadeTV.apk
+YosemiteArcade.apk
 *.idsig
 libs/
 tests/device/shots/

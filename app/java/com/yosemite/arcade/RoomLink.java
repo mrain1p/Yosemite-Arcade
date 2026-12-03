@@ -11,7 +11,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Arcade TV's place in the stream server's collaboration room (Webstation: wss://<stream>/streaming/ws/room?token=).
+ * Yosemite Arcade's place in the stream server's collaboration room (Webstation: wss://<stream>/streaming/ws/room?token=).
  * Invited phones and browsers only show the game once a room member with the controller role is online, and
  * the native player isn't the server's web page, so without this the invites waited forever ("Controller is
  * Away"). Being in the room also brings the room's chat and who joined or left, shown on the TV.
@@ -64,14 +64,14 @@ final class RoomLink implements SelkiesSocket.Listener {
     private final Map<String, String> online = new HashMap<>(); // publicId -> name, people seen online
     private final Map<String, String> roles = new HashMap<>();  // publicId -> "player" / "watching"
     private final java.util.Set<String> seated = new java.util.HashSet<>(); // guests we already gave a slot
-    // What Arcade TV's phone page asked for (publicId -> 1 talk only, 2 a controller), sent as a 1-2 px
+    // What Yosemite Arcade's phone page asked for (publicId -> 1 talk only, 2 a controller), sent as a 1-2 px
     // "screen size" (client_resolution) since the room has no message for it. Other guests (the stream
     // server's own page) get a slot after a short wait, as before.
     private final Map<String, Integer> wants = new HashMap<>();
     private final Map<String, Long> firstSeen = new HashMap<>();
     private final Map<String, Long> offlineSince = new HashMap<>(); // seated guests whose phone dropped
     private static final long OFFLINE_GRACE_MS = 20_000;
-    // Arcade TV's phone page opened from this TV's own QR says so (client_resolution height 2): those people sit
+    // Yosemite Arcade's phone page opened from this TV's own QR says so (client_resolution height 2): those people sit
     // by the TV, so the TV doesn't play their voices (their phone mics would echo the TV's sound back)
     private final java.util.Set<String> local = new java.util.HashSet<>();
     private JSONArray lastViewers;
@@ -278,7 +278,7 @@ final class RoomLink implements SelkiesSocket.Listener {
         for (Map.Entry<String, String> e : now.entrySet()) {
             if (!online.containsKey(e.getKey())) {
                 events.keyframeWanted(); // someone new: they need a full camera picture to start from
-                // a moment later: Arcade TV's phone page sends its name (and talk / play) right after joining
+                // a moment later: Yosemite Arcade's phone page sends its name (and talk / play) right after joining
                 final String id = e.getKey();
                 main.postDelayed(() -> {
                     String name, role;

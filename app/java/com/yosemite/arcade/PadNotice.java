@@ -24,7 +24,7 @@ final class PadNotice {
         return n == null || n.trim().isEmpty() ? "A controller" : n.trim();
     }
 
-    /** For Arcade TV's own screens (TvActivity): a toast while one of them is in front. */
+    /** For Yosemite Arcade's own screens (TvActivity): a toast while one of them is in front. */
     static android.hardware.input.InputManager.InputDeviceListener forScreen(final android.app.Activity a) {
         return new android.hardware.input.InputManager.InputDeviceListener() {
             @Override public void onInputDeviceAdded(int id) {

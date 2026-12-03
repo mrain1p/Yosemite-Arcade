@@ -23,7 +23,7 @@ import java.net.Socket;
  * Join a friend's game (milestone 8): the friend streams on their own RomM server and sends an invite link
  * (their game menu › Players & invites › Links for friends elsewhere). The link gets to this TV from a phone:
  * scan the QR, paste the link on the small page this TV serves on its Wi-Fi, done. Typing it with the remote
- * works too. The game then plays in Arcade TV's own player as a guest (StreamActivity.EXTRA_INVITE): no
+ * works too. The game then plays in Yosemite Arcade's own player as a guest (StreamActivity.EXTRA_INVITE): no
  * sign-in to the friend's server, nothing claimed or saved here, Leave ends only our seat.
  * Laid out like the board "JoinLink": the words on the left, the QR and the field on the right.
  */
@@ -225,7 +225,7 @@ public class JoinActivity extends TvActivity {
                     + "h1{font-size:26px;margin:8px 0}p{color:#B7A8D1;line-height:1.45}textarea{width:100%;box-sizing:border-box;height:120px;border-radius:14px;border:0;"
                     + "background:#160B26;color:#F4EEFF;padding:14px;font-size:16px}button{margin-top:14px;width:100%;height:56px;border:0;border-radius:16px;"
                     + "background:#9205F2;color:#fff;font-size:18px;font-weight:700}.m{margin-top:16px;padding:12px 14px;border-radius:12px;background:#24123D}</style></head><body>"
-                    + "<div style='font-size:12px;letter-spacing:2px;color:#C08CFF;font-weight:700'>ARCADE TV</div><h1>Join a friend's game</h1>"
+                    + "<div style='font-size:12px;letter-spacing:2px;color:#C08CFF;font-weight:700'>YOSEMITE ARCADE</div><h1>Join a friend's game</h1>"
                     + (done ? "" : "<p>This is for joining a <b>friend's game</b> that streams from their own server. "
                     + "They make the link in their game menu (Players &amp; invites › Friends elsewhere) and send it to you, "
                     + "by text or a chat app. Copy it from that message, paste it here and tap Join: the TV takes it from there.</p>"

@@ -24,7 +24,7 @@ final class StreamParty {
     String hubUrl;
     /** Player slots (1-based) guests in the stream server's room hold now. */
     volatile java.util.Set<Integer> guestHeld = new java.util.HashSet<>();
-    /** Arcade TV's phone page on the stream server's https address (mic and camera work there), or null. */
+    /** Yosemite Arcade's phone page on the stream server's https address (mic and camera work there), or null. */
     volatile String phonePage;
     /** Where the server may hold the phone page: its own folder first, then RomM's resources folder (RomM before 5.5). */
     static final String[] PHONE_PAGE_PATHS = { "/arcade-tv/phone.html", "/assets/romm/resources/arcade-tv/phone.html" };
@@ -143,7 +143,7 @@ final class StreamParty {
     volatile boolean phoneProbed;
 
     /**
-     * Phones get Arcade TV's page from the stream server's own https address when the server has a copy
+     * Phones get Yosemite Arcade's page from the stream server's own https address when the server has a copy
      * (RomM's resources folder: arcade-tv/phone.html): there the microphone and camera work, and the phone joins
      * the stream directly, at home or away. The link carries the invites after '#', so they never reach a log.
      */
@@ -472,7 +472,7 @@ final class StreamParty {
                     }
                 });
                 room.start();
-                // this device's own microphone / camera (a phone with Arcade TV, a TV with a USB mic or webcam)
+                // this device's own microphone / camera (a phone with Yosemite Arcade, a TV with a USB mic or webcam)
                 final RoomLink r2 = room;
                 mine = new LocalMedia(a, new LocalMedia.Sink() {
                     @Override public boolean frame(byte[] f) { return r2.sendMedia(f); }

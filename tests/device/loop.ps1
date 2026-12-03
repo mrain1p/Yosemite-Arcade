@@ -1,4 +1,4 @@
-# Device/emulator test loop for Arcade TV (Windows PowerShell).
+# Device/emulator test loop for Yosemite Arcade (Windows PowerShell).
 #   .\tests\device\loop.ps1 install     build, install over the current copy, restart the app, connect DevTools
 #   .\tests\device\loop.ps1 connect     (re)connect DevTools on localhost:9222 (needs Debug mode on in the app)
 #   .\tests\device\loop.ps1 shot NAME   screenshot to tests\device\shots\NAME.png (git-ignored)
@@ -27,10 +27,10 @@ function Connect {
 switch ($cmd) {
     'install' {
         & "$repo\build.ps1" | Select-String -Pattern '^\[|OK ->|failed' | ForEach-Object { Write-Host $_ }
-        Adb install -r "$repo\ArcadeTV.apk" | Out-Null
+        Adb install -r "$repo\YosemiteArcade.apk" | Out-Null
         Adb shell am force-stop $pkg
         # MainActivity isn't exported: launch like the TV's home screen does (straight into RomM by
-        # default); if the Arcade TV home stays up instead, press its Play
+        # default); if the Yosemite Arcade home stays up instead, press its Play
         # the launcher's account chooser can pop up over a freshly started app: retry until we're in front
         for ($try = 0; $try -lt 4; $try++) {
             Adb shell am start -a android.intent.action.MAIN -n "$pkg/.HomeActivity" | Out-Null
@@ -39,7 +39,7 @@ switch ($cmd) {
         }
         if ((Adb shell dumpsys window) -match 'mCurrentFocus=.*HomeActivity') { Adb shell input keyevent KEYCODE_DPAD_CENTER }
         Start-Sleep 6
-        if (-not ((Adb shell dumpsys window) -match "mCurrentFocus=.*$pkg")) { Write-Host 'Arcade TV is not in front (the TV launcher may have come up): check a screenshot'; exit 1 }
+        if (-not ((Adb shell dumpsys window) -match "mCurrentFocus=.*$pkg")) { Write-Host 'Yosemite Arcade is not in front (the TV launcher may have come up): check a screenshot'; exit 1 }
         Connect
     }
     'connect' { Connect }
@@ -53,10 +53,10 @@ switch ($cmd) {
     }
     'keys' {
         foreach ($k in $rest) {
-            # Only ever press keys into Arcade TV: after a restart the Google TV launcher can come up
+            # Only ever press keys into Yosemite Arcade: after a restart the Google TV launcher can come up
             # (its "Choose an account" screen), and an OK there opens Google sign-in.
             if (-not ((Adb shell dumpsys window) -match "mCurrentFocus=.*$pkg")) {
-                Write-Host "Not pressing $k : Arcade TV isn't the app in front"; exit 1
+                Write-Host "Not pressing $k : Yosemite Arcade isn't the app in front"; exit 1
             }
             if ($k -eq 'LONGBACK') { Adb shell input keyevent --longpress KEYCODE_BACK }
             else { Adb shell input keyevent "KEYCODE_$k" }

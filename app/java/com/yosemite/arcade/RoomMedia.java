@@ -34,7 +34,7 @@ import java.util.Map;
  * Room media frames (Webstation): [8-byte media id][type][...]: 1 VP8 video ([9] = 1 on a keyframe, data from
  * [10]), 2 Opus 48 kHz mono ([9] = 0, data from [10]), 3 video config, 4 PCM16 16 kHz mono (data from [9]).
  *
- * Voices of people in this room (Arcade TV's phone page opened from the TV's own QR) are NOT played: they're
+ * Voices of people in this room (Yosemite Arcade's phone page opened from the TV's own QR) are NOT played: they're
  * sitting next to the TV, and their phone mics would send the TV's sound straight back as an echo.
  */
 final class RoomMedia {

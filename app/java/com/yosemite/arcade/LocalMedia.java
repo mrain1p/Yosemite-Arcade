@@ -31,7 +31,7 @@ import java.nio.ByteBuffer;
 import java.util.Collections;
 
 /**
- * This device's own microphone and camera, sent to the people it plays with. Phones with Arcade TV installed (and a
+ * This device's own microphone and camera, sent to the people it plays with. Phones with Yosemite Arcade installed (and a
  * TV with a USB microphone or webcam) talk and show themselves without any web page: an installed app may use them
  * directly, where a browser page needs https.
  * Frames are the stream server room's format, the same as the phone page's ([8 bytes id the server stamps][type]
@@ -106,7 +106,7 @@ final class LocalMedia {
             sink.state("audio", false);
             return true;
         }
-        if (!allowed(app, Manifest.permission.RECORD_AUDIO)) { problem = "Arcade TV may not use the microphone"; return false; }
+        if (!allowed(app, Manifest.permission.RECORD_AUDIO)) { problem = "Yosemite Arcade may not use the microphone"; return false; }
         micOn = true;
         micThread = new Thread(this::micLoop, "arcade-mic");
         micThread.start();
@@ -205,7 +205,7 @@ final class LocalMedia {
             sink.state("video", false);
             return true;
         }
-        if (!allowed(app, Manifest.permission.CAMERA)) { problem = "Arcade TV may not use the camera"; return false; }
+        if (!allowed(app, Manifest.permission.CAMERA)) { problem = "Yosemite Arcade may not use the camera"; return false; }
         try {
             openCamera();
             camOn = true;

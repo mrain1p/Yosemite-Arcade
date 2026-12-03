@@ -30,7 +30,7 @@ import java.util.Map;
 /**
  * Play together (board "Together"): the library's top bar, then your profile (Visibility, Others can join) next to
  * four big cards (Join with a link, Start a party, Players & controllers, Message), the inbox (invites and messages
- * that reached this TV), everyone playing on your server (Join / Ask to join), the others on Arcade TV now, open
+ * that reached this TV), everyone playing on your server (Join / Ask to join), the others on Yosemite Arcade now, open
  * parties, and Host a game (Recent / Good with friends: OK starts a streamed game open to others).
  */
 public class TogetherActivity extends TvActivity implements PlayingWatch.Listener {
@@ -530,8 +530,8 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             for (String w : Hangout.names()) faces.add(w);
             name = "Start a party";
             about = "Invite people, talk, pick a game, everyone joins together";
-            line = faces.isEmpty() ? "Anyone on your server with Arcade TV open can join you."
-                    : faces.size() == 1 ? faces.get(0) + " is on Arcade TV now" : faces.size() + " people on Arcade TV now";
+            line = faces.isEmpty() ? "Anyone on your server with Yosemite Arcade open can join you."
+                    : faces.size() == 1 ? faces.get(0) + " is on Yosemite Arcade now" : faces.size() + " people on Yosemite Arcade now";
         }
         if (!faces.isEmpty()) {
             LinearLayout row = new LinearLayout(this);
@@ -607,8 +607,8 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         int fresh = 0;
         for (TogetherData.Entry e : msgs) if (TogetherData.isNew(this, e)) fresh++;
         if (msgs.isEmpty()) {
-            live.addView(liveText(Hangout.names().isEmpty() ? "No messages yet. When someone opens Arcade TV, write to them here."
-                    : "No messages yet. Write to anyone on Arcade TV now."));
+            live.addView(liveText(Hangout.names().isEmpty() ? "No messages yet. When someone opens Yosemite Arcade, write to them here."
+                    : "No messages yet. Write to anyone on Yosemite Arcade now."));
         }
         for (int i = 0; i < msgs.size() && i < 2; i++) {
             TogetherData.Entry e = msgs.get(i);
@@ -955,7 +955,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         return card;
     }
 
-    // ---- on Arcade TV now, open parties --------------------------------------------------------------------
+    // ---- on Yosemite Arcade now, open parties --------------------------------------------------------------------
 
     private void onArcadeTv() {
         List<String> idle = new ArrayList<>();
@@ -965,13 +965,13 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             if (!busy) idle.add(who);
         }
         if (idle.isEmpty()) return;
-        title(Icons.I.TV, Look.BLUE, "On Arcade TV now", "OK: message them or invite them to your party", 28);
+        title(Icons.I.TV, Look.BLUE, "On Yosemite Arcade now", "OK: message them or invite them to your party", 28);
         List<View> cards = new ArrayList<>();
         for (String who : idle) cards.add(online(who));
         grid(cards);
     }
 
-    /** Someone with Arcade TV open who isn't playing: a message, or an invite to your party. */
+    /** Someone with Yosemite Arcade open who isn't playing: a message, or an invite to your party. */
     private View online(final String who) {
         final Runnable menu = () -> {
             String[] what = {"Send a message", Party.in() ? "Invite to the party" : "Start a party with " + who};
@@ -992,7 +992,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         LinearLayout t = new LinearLayout(this);
         t.setOrientation(LinearLayout.VERTICAL);
         t.addView(TogetherUi.one(ui, who, 23, Look.TEXT, 700));
-        TextView s = TogetherUi.one(ui, "●  On Arcade TV", 18, Look.GREEN, 400);
+        TextView s = TogetherUi.one(ui, "●  On Yosemite Arcade", 18, Look.GREEN, 400);
         LinearLayout.LayoutParams sl = LibraryUi.wrap();
         sl.topMargin = ui.px(3);
         t.addView(s, sl);

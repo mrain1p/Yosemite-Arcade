@@ -144,7 +144,7 @@ public class SettingsActivity extends TvActivity {
         rail.setClipChildren(false);
         rail.setClipToPadding(false);
         rail.setPadding(0, kit.px(72), 0, kit.px(36));
-        TextView eye = ui.eyebrow("Arcade TV " + BuildInfo.VERSION);
+        TextView eye = ui.eyebrow("Yosemite Arcade " + BuildInfo.VERSION);
         eye.setPadding(kit.px(20), 0, kit.px(20), kit.px(6));
         rail.addView(eye);
         TextView title = ui.text("Settings", 44, Look.TEXT, 700);
@@ -355,7 +355,7 @@ public class SettingsActivity extends TvActivity {
             c.setOrientation(LinearLayout.HORIZONTAL);
             c.setGravity(Gravity.CENTER_VERTICAL);
             c.addView(kit.iconTile(Icons.I.SERVER, 96, 48));
-            LinearLayout t = kit.titled("No server yet", 28, "Add your RomM server: Arcade TV finds it on this network, or you type its address.", 19, 8);
+            LinearLayout t = kit.titled("No server yet", 28, "Add your RomM server: Yosemite Arcade finds it on this network, or you type its address.", 19, 8);
             LinearLayout.LayoutParams tl = SettingsKit.weight();
             tl.leftMargin = kit.px(28);
             c.addView(t, tl);
@@ -400,7 +400,7 @@ public class SettingsActivity extends TvActivity {
         String[] starts = {"Your library", "The RomM website", "Settings"};
         LinearLayout seg = ui.seg(starts, store.startScreen(), i -> store.setStartScreen(i));
         keySeg("start", seg);
-        kit.add(col, kit.sideCard("When Arcade TV starts", "Where the TV lands when you open the app", seg), false);
+        kit.add(col, kit.sideCard("When Yosemite Arcade starts", "Where the TV lands when you open the app", seg), false);
 
         LinearLayout reset = kit.card(28, 30, null);
         GradientDrawable rb = ui.round(Look.CARD, 24);
@@ -408,12 +408,12 @@ public class SettingsActivity extends TvActivity {
         reset.setBackground(rb);
         reset.setOrientation(LinearLayout.HORIZONTAL);
         reset.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout rt = kit.titled("Reset Arcade TV", 24, "Erases this TV's servers, sign-ins, players and settings, as if just installed. "
+        LinearLayout rt = kit.titled("Reset Yosemite Arcade", 24, "Erases this TV's servers, sign-ins, players and settings, as if just installed. "
                 + "Your games, saves and RomM account are not touched.", 18, 4);
         ((TextView) rt.getChildAt(1)).setMaxWidth(kit.px(760));
         reset.addView(rt, SettingsKit.weight());
         TextView rbtn = key("reset", ui.button(LibraryUi.DANGER, "Reset…", null, LibraryUi.S_56, () -> {
-            Dlg d = Dlg.confirm(this, "Reset Arcade TV?", "Forgets your servers, players and settings on this TV. Nothing on your server changes.",
+            Dlg d = Dlg.confirm(this, "Reset Yosemite Arcade?", "Forgets your servers, players and settings on this TV. Nothing on your server changes.",
                     "Cancel", "Reset", true, this::reset);
             View cancel = d.getButton(android.content.DialogInterface.BUTTON_NEGATIVE);
             if (cancel != null) cancel.requestFocus(); // a stray OK must not wipe the TV
@@ -705,7 +705,7 @@ public class SettingsActivity extends TvActivity {
         ownCard.setOrientation(LinearLayout.HORIZONTAL);
         ownCard.setGravity(Gravity.CENTER_VERTICAL);
         ownCard.addView(kit.iconTile(Icons.I.STREAM, 96, 48));
-        LinearLayout ot = kit.titled("Arcade TV's own stream player", 26, "Less delay, sound in step with the picture and a smoother picture than "
+        LinearLayout ot = kit.titled("Yosemite Arcade's own stream player", 26, "Less delay, sound in step with the picture and a smoother picture than "
                 + "RomM's web player. Off: streamed games open in RomM's own web player instead.", 18, 6);
         LinearLayout.LayoutParams otl = SettingsKit.weight();
         otl.leftMargin = kit.px(28);
@@ -807,7 +807,7 @@ public class SettingsActivity extends TvActivity {
         open.addView(kit.iconTile(Icons.I.WEB, 96, 48));
         LinearLayout tt = kit.titled("Open the " + (sv == null ? "RomM" : sv.displayName()) + " website", 26,
                 "Admin, uploads, metadata editing. Games on the TV itself also run in this view. "
-                        + "Hold Back there (Hold Select on a controller) for the Arcade TV menu.", 18, 6);
+                        + "Hold Back there (Hold Select on a controller) for the Yosemite Arcade menu.", 18, 6);
         LinearLayout.LayoutParams tl = SettingsKit.weight();
         tl.leftMargin = kit.px(28);
         open.addView(tt, tl);
@@ -827,14 +827,14 @@ public class SettingsActivity extends TvActivity {
         LinearLayout musicRow = kit.tog("Background music", music.isEmpty() ? null : Romm.shortForm(music),
                 !music.isEmpty(), 80, null);
         musicRow.setOnClickListener(x -> editMusic());
-        View gameSound = PageAudio.supported() ? key("gamesound", kit.tog("Game sound through Arcade TV", "Lower delay on the TV, no crackle",
+        View gameSound = PageAudio.supported() ? key("gamesound", kit.tog("Game sound through Yosemite Arcade", "Lower delay on the TV, no crackle",
                 store.nativeGameSound(), 80, store::setNativeGameSound)) : null;
         kit.add(col, kit.grid(12, 3,
                 key("effects", kit.tog("Lighter effects", "Fewer blurs and animations", store.perf(), 80, store::setPerf)),
                 key("sounds", kit.tog("Sounds", "Moving, pressing and pop-ups, on every screen", store.sounds(), 80, store::setSounds)),
                 key("music", musicRow),
                 gameSound,
-                key("pads", kit.tog("Controllers in the website", "Arcade TV's bridge: in-browser games and RomM's player", store.bridge(), 80, store::setBridge))), true);
+                key("pads", kit.tog("Controllers in the website", "Yosemite Arcade's bridge: in-browser games and RomM's player", store.bridge(), 80, store::setBridge))), true);
 
         int keepAt = 2;
         for (int i = 0; i < UiPrefs.KEEP_PAGE_MINUTES.length; i++) if (UiPrefs.KEEP_PAGE_MINUTES[i] == UiPrefs.keepPageMinutes(this)) keepAt = i;
@@ -892,7 +892,7 @@ public class SettingsActivity extends TvActivity {
             eye.setTextColor(Look.GREEN);
             left.addView(eye);
             String[] notes = splitNotes(upd != null ? upd.notes : null);
-            TextView t = ui.text(notes[0].isEmpty() ? "Arcade TV " + latest + " is ready" : notes[0], 26, Look.TEXT, 700);
+            TextView t = ui.text(notes[0].isEmpty() ? "Yosemite Arcade " + latest + " is ready" : notes[0], 26, Look.TEXT, 700);
             Look.lineHeight(t, 1.25f);
             LinearLayout.LayoutParams l1 = LibraryUi.wrap();
             l1.topMargin = kit.px(6);
@@ -951,9 +951,9 @@ public class SettingsActivity extends TvActivity {
             // "newest" only from a check that worked (this one, or an earlier one that found nothing newer)
             boolean failed = updError != null;
             boolean newest = !failed && (upd != null ? !upd.newer : last > 0 && found.isEmpty());
-            c.addView(kit.title(failed ? "Couldn't check for updates" : newest ? "You have the newest version" : "Arcade TV " + BuildInfo.VERSION, 26));
+            c.addView(kit.title(failed ? "Couldn't check for updates" : newest ? "You have the newest version" : "Yosemite Arcade " + BuildInfo.VERSION, 26));
             String sub = !updStatus.isEmpty() ? updStatus : failed ? updError
-                    : newest ? "Arcade TV " + BuildInfo.VERSION + (last > 0 ? " · checked " + SettingsKit.time(this, last) : "")
+                    : newest ? "Yosemite Arcade " + BuildInfo.VERSION + (last > 0 ? " · checked " + SettingsKit.time(this, last) : "")
                     : "Not checked yet: Check for updates asks GitHub for a newer version";
             updStatusView = kit.sub(sub, 18);
             LinearLayout.LayoutParams l2 = LibraryUi.wrap();
@@ -993,7 +993,7 @@ public class SettingsActivity extends TvActivity {
                     : "1. On the TV: Settings › System › About, press OK on \"Android TV OS build\" 7 times; then "
                     + "Settings › System › Developer options › Wireless debugging: On (or USB debugging).\n"
                     + "2. On the computer: adb pair / adb connect with the address shown there, and allow it on the TV.\n")
-                    + "3. Open chrome://inspect in Chrome: Arcade TV's page appears under the TV.", 18);
+                    + "3. Open chrome://inspect in Chrome: Yosemite Arcade's page appears under the TV.", 18);
             LinearLayout.LayoutParams hl = LibraryUi.wrap();
             hl.topMargin = kit.px(8);
             help.addView(ht, hl);
@@ -1034,7 +1034,7 @@ public class SettingsActivity extends TvActivity {
 
         SettingsKit.ServerStatus st = SettingsKit.status(active);
         String romm = st != null && !st.version.isEmpty() ? " · RomM " + st.version + " on your server" : "";
-        TextView foot = ui.text("Arcade TV " + BuildInfo.VERSION + " · unofficial community player for RomM" + romm
+        TextView foot = ui.text("Yosemite Arcade " + BuildInfo.VERSION + " · unofficial community player for RomM" + romm
                 + " · Reset lives under Server & sign-in.", 17, Look.DIM, 400);
         Look.lineHeight(foot, 1.5f);
         kit.add(col, foot, false);
@@ -1166,15 +1166,15 @@ public class SettingsActivity extends TvActivity {
 
     private void openInstaller(Updates.Result r, java.io.File apk) {
         if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
-            // Android asks once per app: let Arcade TV install its own updates, then come back
-            setUpdStatus("Checked and ready. Allow Arcade TV to install apps on the next screen, then press Back and choose Install " + r.latest + ".");
+            // Android asks once per app: let Yosemite Arcade install its own updates, then come back
+            setUpdStatus("Checked and ready. Allow Yosemite Arcade to install apps on the next screen, then press Back and choose Install " + r.latest + ".");
             try {
                 startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                         android.net.Uri.parse("package:" + getPackageName())));
                 return;
             } catch (Exception ignored) { /* some TVs have no such screen: the installer asks instead */ }
         }
-        setUpdStatus("Checked: genuine Arcade TV " + r.latest + ". Opening the installer…");
+        setUpdStatus("Checked: genuine Yosemite Arcade " + r.latest + ". Opening the installer…");
         android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(this, getPackageName() + ".files", apk);
         Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);

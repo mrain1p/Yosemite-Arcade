@@ -224,7 +224,7 @@ public class ConnectionTestActivity extends TvActivity {
                     t.set(home, "No server", "Pick one in Settings › Server & sign-in", ToolsUi.BAD);
                     t.set(away, "No server", "", ToolsUi.PLAIN);
                 });
-                urgent.add("Arcade TV has no server yet: add yours in Settings › Server & sign-in.");
+                urgent.add("Yosemite Arcade has no server yet: add yours in Settings › Server & sign-in.");
             } else {
                 double homeDelay = -1, awayDelay = -1;
                 boolean homeOk = false;

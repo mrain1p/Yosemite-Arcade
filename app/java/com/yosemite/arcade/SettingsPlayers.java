@@ -614,7 +614,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         TextView head = ui.text("On any controller", 16, Look.TEXT, 700);
         Look.caps(head, .06f);
         l.addView(head);
-        String[][] keys = {{"Hold Select", "Game menu"}, {"L3", "Arcade TV menu"}, {"Select + Start", "RomM's own exit"}};
+        String[][] keys = {{"Hold Select", "Game menu"}, {"L3", "Yosemite Arcade menu"}, {"Select + Start", "RomM's own exit"}};
         for (String[] k : keys) {
             LinearLayout item = kit.hrow();
             TextView cap = ui.key(k[0], 34, 16);

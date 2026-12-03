@@ -1,4 +1,4 @@
-// Stream test kit: sample the Selkies player frame inside Arcade TV's WebView once a second for N seconds
+// Stream test kit: sample the Selkies player frame inside Yosemite Arcade's WebView once a second for N seconds
 // while a stream runs, then print a summary (fps, frames not shown, video bitrate, audio queue/drops/
 // underruns, AudioContext latency). Same setup as cdp.mjs (debug mode on, DevTools socket on 9222).
 //   node tests/device/streamstats.mjs 60 > run.json

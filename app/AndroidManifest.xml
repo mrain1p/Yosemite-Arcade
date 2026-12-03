@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.yosemite.arcade"
-    android:versionCode="71"
-    android:versionName="0.25.7">
+    android:versionCode="72"
+    android:versionName="0.26.0">
 
     <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="34" />
 
@@ -23,7 +23,7 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.front" android:required="false" />
-    <!-- a party keeps Arcade TV running in the background (the TV's Home button) until it ends -->
+    <!-- a party keeps Yosemite Arcade running in the background (the TV's Home button) until it ends -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
@@ -34,7 +34,7 @@
     <uses-feature android:name="android.hardware.screen.landscape" android:required="false" />
 
     <application
-        android:label="Arcade TV"
+        android:label="Yosemite Arcade"
         android:icon="@mipmap/ic_launcher"
         android:banner="@drawable/banner"
         android:allowBackup="false"
@@ -43,7 +43,7 @@
         android:isGame="true"
         android:theme="@style/AppTheme">
 
-        <!-- The Arcade TV home screen: what the TV launcher opens. -->
+        <!-- The Yosemite Arcade home screen: what the TV launcher opens. -->
         <activity
             android:name=".HomeActivity"
             android:exported="true"
@@ -66,7 +66,7 @@
             android:screenOrientation="landscape"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
 
-        <!-- Arcade TV's own library: home with tabs (Home / Consoles / Collections) and a console's games. -->
+        <!-- Yosemite Arcade's own library: home with tabs (Home / Consoles / Collections) and a console's games. -->
         <activity
             android:name=".LibraryActivity"
             android:exported="false"
@@ -120,7 +120,7 @@
             android:screenOrientation="landscape"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
 
-        <!-- Arcade TV's own stream player (native video, sound and controllers). -->
+        <!-- Yosemite Arcade's own stream player (native video, sound and controllers). -->
         <activity
             android:name=".StreamActivity"
             android:exported="false"

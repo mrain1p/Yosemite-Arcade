@@ -20,12 +20,12 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * The hangout: one room on RomM that every Arcade TV of this server sits in while it is open, so TVs can talk to
+ * The hangout: one room on RomM that every Yosemite Arcade of this server sits in while it is open, so TVs can talk to
  * each other: messages, invites, "can I join?", parties. RomM has no messages between users (only an administrator
  * may notify others), but it does have netplay rooms (its in-browser emulators' multiplayer): a Socket.IO room
- * that passes any message to everyone else in it. Arcade TV borrows one of those, unchanged and from the outside:
+ * that passes any message to everyone else in it. Yosemite Arcade borrows one of those, unchanged and from the outside:
  *   - the room is listed for the server's first game (GET /api/netplay/list?game_id=...) and named
- *     "Arcade TV hangout · <password>": TVs signed in with a code can't open rooms (RomM wants its website
+ *     "Yosemite Arcade hangout · <password>": TVs signed in with a code can't open rooms (RomM wants its website
  *     sign-in for that) but anyone with the password can join, so the password travels in the name;
  *   - the first TV that finds no hangout opens one; the oldest one wins when two were opened at once;
  *   - a message for named people goes only to their connections: RomM relays a "webrtc-signal" to one socket of
@@ -40,6 +40,7 @@ final class Hangout {
     /** A message for us (main thread). false: not handled here, so it waits for the next of our screens. */
     interface Listener { boolean message(String type, String from, JSONObject m); }
 
+    // the app's old name, kept on purpose: every version finds the hangout by it (a new name would split people up)
     static final String NAME = "Arcade TV hangout · ";
     private static final int MAX = 200;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
@@ -126,7 +127,7 @@ final class Hangout {
         });
     }
 
-    /** The other people with Arcade TV open on this server (each name once), not those who chose to be hidden. */
+    /** The other people with Yosemite Arcade open on this server (each name once), not those who chose to be hidden. */
     static List<String> names() {
         List<String> out = new ArrayList<>();
         String m = me;
@@ -147,7 +148,7 @@ final class Hangout {
     static String me() { return me; }
 
     // ---- Visibility: a TV set to hidden says so in its "here" beacon; the others leave that person out of their
-    // lists ("On Arcade TV now", who is playing, the corner cards). Remembered across restarts, so a missed beacon
+    // lists ("On Yosemite Arcade now", who is playing, the corner cards). Remembered across restarts, so a missed beacon
     // doesn't bring them back.
     private static volatile Set<String> hiddenNames;
 
@@ -176,12 +177,12 @@ final class Hangout {
         MAIN.post(() -> { for (Runnable r : watchers) r.run(); });
     }
 
-    // ---- App version: "here" carries it ("v"), so a sender can tell when someone's Arcade TV is too old for a
+    // ---- App version: "here" carries it ("v"), so a sender can tell when someone's Yosemite Arcade is too old for a
     // message (private delivery came with 0.24.0; older TVs say "here" without a version and never see it).
     static final String PRIVATE_SINCE = "0.24.0";
     private static final Map<String, String> versions = new java.util.concurrent.ConcurrentHashMap<>(); // name -> "v" ("" = none)
 
-    /** We heard from this person's Arcade TV and it's too old to get addressed messages. */
+    /** We heard from this person's Yosemite Arcade and it's too old to get addressed messages. */
     static boolean tooOld(String name) {
         String v = name == null ? null : versions.get(name.toLowerCase(java.util.Locale.ROOT));
         return v != null && older(v, PRIVATE_SINCE);
@@ -479,7 +480,7 @@ final class Hangout {
     private static volatile Map<String, Set<String>> keysByName = new HashMap<>();
 
     /** That person's connections in the hangout now (RomM may still list an old one for a while); a new one means
-     *  their Arcade TV restarted. */
+     *  their Yosemite Arcade restarted. */
     static Set<String> keysOf(String name) {
         Set<String> k = name == null ? null : keysByName.get(name.toLowerCase(java.util.Locale.ROOT));
         return k == null ? new LinkedHashSet<String>() : k;

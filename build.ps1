@@ -1,4 +1,4 @@
-# Builds ArcadeTV.apk on Windows without Gradle (same pipeline as build.sh and Wave TV's build.ps1):
+# Builds YosemiteArcade.apk on Windows without Gradle (same pipeline as build.sh and Wave TV's build.ps1):
 #   aapt2 compile -> aapt2 link -> javac -> d8 -> zipalign -> apksigner
 #
 # Needs:
@@ -163,9 +163,9 @@ if ($LASTEXITCODE) { throw 'zipalign failed' }
 Write-Host '[6/6] sign'
 if (-not (Test-Path $ksPath)) {
     & $keytool -genkeypair -keystore $ksPath -storepass:env ARCADETV_KEYSTORE_PASS -keypass:env ARCADETV_KEYSTORE_PASS `
-        -alias arcadetv -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Arcade TV' | Out-Null
+        -alias arcadetv -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Yosemite Arcade' | Out-Null
 }
-$out = Join-Path $root 'ArcadeTV.apk'
+$out = Join-Path $root 'YosemiteArcade.apk'
 & $apksigner sign --ks $ksPath --ks-pass env:ARCADETV_KEYSTORE_PASS --ks-key-alias arcadetv --out $out "$build\aligned.apk"
 if ($LASTEXITCODE) { throw 'apksigner failed' }
 & $apksigner verify $out

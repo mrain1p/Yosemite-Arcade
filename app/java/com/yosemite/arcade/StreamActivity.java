@@ -32,7 +32,7 @@ import org.json.JSONObject;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Arcade TV's own stream player. RomM still runs the session (claim, heartbeat, save-and-exit) and
+ * Yosemite Arcade's own stream player. RomM still runs the session (claim, heartbeat, save-and-exit) and
  * the server streams with Selkies; everything on the TV is native:
  *   SelkiesSocket (websocket) → VideoPipe (hardware low-latency decoder → SurfaceView)
  *                             → AudioEngine (Opus → AAudio low-latency output)
@@ -326,7 +326,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private void prepare() {
         JSONObject rom = runnableCopy(session.rom());
         romJson = rom;
-        if (rom == null) { main.post(() -> fail("Can't reach your server", "Arcade TV couldn't reach your RomM server.", true)); return; }
+        if (rom == null) { main.post(() -> fail("Can't reach your server", "Yosemite Arcade couldn't reach your RomM server.", true)); return; }
         gameName = str(rom, "name");
         if (gameName.isEmpty()) gameName = str(rom, "fs_name_no_ext");
         if (gameName.isEmpty()) gameName = "Game";
@@ -615,7 +615,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         try { if (code == 200 && body != null) o = new JSONObject(body); } catch (Exception ignored) { }
         String t = o == null ? "" : str(o, "userToken");
         if (t.isEmpty()) {
-            final String why = code == 0 ? "Arcade TV couldn't reach your friend's server. Check the link and this TV's internet."
+            final String why = code == 0 ? "Yosemite Arcade couldn't reach your friend's server. Check the link and this TV's internet."
                     : code == 409 ? "Your friend's game isn't running any more. Ask them to start it and send a new link."
                     : code == 401 ? "This invite link doesn't work any more. Ask your friend for a new one."
                     : code == 429 ? "Your friend's game is full."
@@ -654,7 +654,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         String host = r.ok() ? str(r.json(), "host") : "";
         String t = StreamSession.token(host);
         if (t == null) {
-            main.post(() -> fail("Couldn't join", rr.code == 0 ? "Arcade TV couldn't reach your server."
+            main.post(() -> fail("Couldn't join", rr.code == 0 ? "Yosemite Arcade couldn't reach your server."
                     : "That game is no longer open to other players (" + rr.code + ").", false));
             return;
         }
@@ -710,7 +710,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     volatile boolean openToOthers; // this game was started with joining on
 
-    // ---- other Arcade TVs on the server (the hangout): "can I join?", messages, the party ------------
+    // ---- other Yosemite Arcade devices on the server (the hangout): "can I join?", messages, the party ------------
 
     boolean partyGame;                                  // the party's game (Party): started for it, or joined from it
     private boolean restarting;                         // finishing to start this same game again (Try again, open / close it)
@@ -1461,12 +1461,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
         if (openToOthers) {
             Dlg.confirm(this, "Close your game to others?",
-                    "Arcade TV saves, then starts the game again with joining off. It takes about 10 seconds, and the people who joined drop out.",
+                    "Yosemite Arcade saves, then starts the game again with joining off. It takes about 10 seconds, and the people who joined drop out.",
                     "Not now", "Save and restart", false, () -> restartJoinable(false));
             return;
         }
         Dlg.confirm(this, "Open your game to others?",
-                "Arcade TV saves, then starts the game again with joining on. It takes about 10 seconds.",
+                "Yosemite Arcade saves, then starts the game again with joining on. It takes about 10 seconds.",
                 "Not now", "Save and restart", false, this::reopenForOthers);
     }
 

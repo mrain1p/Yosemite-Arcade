@@ -194,7 +194,7 @@ final class PhoneLogin {
     // ---- pages --------------------------------------------------------------
 
     private String form(String error) {
-        return page(serverName == null ? "Sign in to Arcade TV" : "Sign in to " + serverName,
+        return page(serverName == null ? "Sign in to Yosemite Arcade" : "Sign in to " + serverName,
                 (error == null ? "" : "<p class=err>" + esc(error) + "</p>")
                         + "<form method=post action=\"/" + secret + "\" autocomplete=on>"
                         + "<label>Username<input name=u autocomplete=username autocapitalize=none required></label>"

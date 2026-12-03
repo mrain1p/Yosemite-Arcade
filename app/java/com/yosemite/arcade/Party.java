@@ -38,8 +38,8 @@ final class Party {
     static final List<String[]> chat = new ArrayList<>();   // {from, text}
     static boolean inGame;         // this TV is in the party's game right now
     static Runnable gameOver;      // a guest's game screen: the host's game ended
-    static boolean missedGame;     // the host started the game while Arcade TV was in the background
-    static boolean open;           // an open party: listed for everyone on Arcade TV, anyone may join (else invited only)
+    static boolean missedGame;     // the host started the game while Yosemite Arcade was in the background
+    static boolean open;           // an open party: listed for everyone on Yosemite Arcade, anyone may join (else invited only)
     /** Open parties of others: lower-case host -> {pid, host, count, next, at}. Main thread. */
     static final java.util.Map<String, JSONObject> openParties = new java.util.LinkedHashMap<>();
     private static Runnable changed;
@@ -75,7 +75,7 @@ final class Party {
         DebugLog.add(c, DebugLog.EVENT, "Party: started");
     }
 
-    /** The party keeps the hangout, and Arcade TV running (the TV's Home button), until it is over. */
+    /** The party keeps the hangout, and Yosemite Arcade running (the TV's Home button), until it is over. */
     private static void stay(Context c) {
         Store.Server s = new Store(c).active();
         Hangout.hold(c, Party.class, s == null ? null : Library.known(s));
@@ -108,7 +108,7 @@ final class Party {
         DebugLog.add(c, DebugLog.EVENT, "Party: joined " + from + "'s party");
     }
 
-    /** Host: open the party to everyone on Arcade TV, or back to invited people only. */
+    /** Host: open the party to everyone on Yosemite Arcade, or back to invited people only. */
     static void setOpen(boolean on) {
         if (!hosting || id == null) return;
         if (!on && open) closedAd();
@@ -416,7 +416,7 @@ final class Party {
             if ("party-join".equals(type)) { // that party of ours is over
                 try { Hangout.send("party-end", new JSONObject().put("pid", pid), from); } catch (Exception ignored) { }
             }
-            if ("party-state".equals(type) && listsMe(m)) { // a party we aren't in (any more: Arcade TV restarted) still lists us
+            if ("party-state".equals(type) && listsMe(m)) { // a party we aren't in (any more: Yosemite Arcade restarted) still lists us
                 try { Hangout.send("party-leave", new JSONObject().put("pid", pid), from); } catch (Exception ignored) { }
             }
             return true;
@@ -526,10 +526,10 @@ final class Party {
             String started = game.optString("host") + " started " + game.optString("rom_name");
             addChat("", started);
             Activity f = PlayingWatch.front();
-            if (f != null) follow(f); // straight in, wherever in Arcade TV this TV is
-            else { // Arcade TV is in the background (or the website view): offered when one of our screens is back
+            if (f != null) follow(f); // straight in, wherever in Yosemite Arcade this TV is
+            else { // Yosemite Arcade is in the background (or the website view): offered when one of our screens is back
                 missedGame = true;
-                if (app != null) PartyService.say(app, started + ": open Arcade TV to join");
+                if (app != null) PartyService.say(app, started + ": open Yosemite Arcade to join");
             }
         }
     }
@@ -556,13 +556,13 @@ final class Party {
     private static final long GRACE_MS = 30_000;
 
     /**
-     * Host: people who closed Arcade TV drop out of the party, after half a minute (a short drop of their
+     * Host: people who closed Yosemite Arcade drop out of the party, after half a minute (a short drop of their
      * connection, or of ours, keeps everyone in). Nothing is decided while we aren't in the hangout ourselves.
      */
     private static void people() {
         if (id == null || !Hangout.on()) return;
         long now = System.currentTimeMillis();
-        if (!hosting) { // a member: the party ends when the host's Arcade TV is gone for good
+        if (!hosting) { // a member: the party ends when the host's Yosemite Arcade is gone for good
             String k = host.toLowerCase(java.util.Locale.ROOT);
             if (Hangout.online(host)) {
                 if (missing.remove(k) != null) to(host, "party-join", null); // back: the host sends the party again
@@ -573,7 +573,7 @@ final class Party {
             else if (now - since >= GRACE_MS) {
                 String h = host.isEmpty() ? "the host" : host;
                 over();
-                toast("The party ended: " + h + " closed Arcade TV");
+                toast("The party ended: " + h + " closed Yosemite Arcade");
                 touch();
             }
             return;
@@ -583,7 +583,7 @@ final class Party {
         for (String n : new ArrayList<>(members)) {
             String k = n.toLowerCase(java.util.Locale.ROOT);
             if (n.equalsIgnoreCase(host)) continue;
-            java.util.Set<String> seen = conns.get(k); // a new connection = their Arcade TV restarted: the party tells it again
+            java.util.Set<String> seen = conns.get(k); // a new connection = their Yosemite Arcade restarted: the party tells it again
             if (seen == null) conns.put(k, seen = new java.util.HashSet<>());
             for (String c : Hangout.keysOf(n)) back |= seen.add(c) && seen.size() > 1;
             if (Hangout.online(n)) { back |= missing.remove(k) != null; continue; }
@@ -594,7 +594,7 @@ final class Party {
             } else if (now - since >= GRACE_MS) {
                 missing.remove(k);
                 remove(n);
-                shout("", n + " left (Arcade TV closed)");
+                shout("", n + " left (Yosemite Arcade closed)");
                 gone = true;
             }
         }

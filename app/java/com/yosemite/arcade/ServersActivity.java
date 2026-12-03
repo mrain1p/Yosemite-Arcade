@@ -33,7 +33,7 @@ import java.net.URL;
 /**
  * Adding or editing a server (board ServerEdit), full screen: name, home address and away address, each address with
  * its own http / https switch; Save, Remove this server; a card that says what Save checks, filled in live as the
- * addresses are typed. When adding, Arcade TV also looks for RomM on this network and lists what it finds.
+ * addresses are typed. When adding, Yosemite Arcade also looks for RomM on this network and lists what it finds.
  * Opened from Settings › Server & sign-in (EXTRA_EDIT = a server id, EXTRA_ADD), and for first-time setup (no server
  * yet). Opened with neither while servers exist (the website view's "Servers"), it hands over to Settings, which
  * lists them.
@@ -157,8 +157,8 @@ public class ServersActivity extends TvActivity {
         left.addView(h1, hl);
         String body = target != null
                 ? "Name is optional. Pick http or https for each address; Save checks both answer and belong to the same server."
-                : (firstRun ? "Arcade TV plays your RomM library on this TV. " : "")
-                + "Pick a server found on this network, or type its address. Fill in one address or both: at home Arcade TV "
+                : (firstRun ? "Yosemite Arcade plays your RomM library on this TV. " : "")
+                + "Pick a server found on this network, or type its address. Fill in one address or both: at home Yosemite Arcade "
                 + "uses the home address whenever it answers, the away address everywhere else.";
         TextView bt = ui.text(body, 22, Look.MUTED, 400);
         Look.lineHeight(bt, 1.45f);
@@ -602,10 +602,10 @@ public class ServersActivity extends TvActivity {
         }
         if (!hOk && !aOk) {
             if (target == null) {
-                Ui.dialog(this, "Not saved").setMessage("Neither address answers, so Arcade TV can’t tell it’s RomM. "
+                Ui.dialog(this, "Not saved").setMessage("Neither address answers, so Yosemite Arcade can’t tell it’s RomM. "
                         + "Check the address and that the server is on.").setPositiveButton("OK", null).show();
             } else {
-                Dlg.confirm(this, "Neither address answers", "Save the changes anyway? Arcade TV keeps trying them.",
+                Dlg.confirm(this, "Neither address answers", "Save the changes anyway? Yosemite Arcade keeps trying them.",
                         "Cancel", "Save anyway", false, () -> write(h, a));
             }
             return;
@@ -624,7 +624,7 @@ public class ServersActivity extends TvActivity {
             final Store.Server same = store.byFingerprint(ok.fingerprint);
             if (same != null) {
                 Ui.dialog(this, "Same server?").setMessage("This looks like " + same.displayName() + ", already on this TV. "
-                        + "Add these addresses to it? At home Arcade TV then uses the faster home address by itself.")
+                        + "Add these addresses to it? At home Yosemite Arcade then uses the faster home address by itself.")
                         .setPositiveButton("Add to " + same.displayName(), (d, w) -> {
                             if (hOk && same.local == null) same.local = h.base;
                             if (aOk && same.remote == null) same.remote = a.base;
@@ -656,7 +656,7 @@ public class ServersActivity extends TvActivity {
         if (target == null || store.active() == null) store.setActive(s.id);
         if (miss) {
             String which = h != null && !h.ok() ? "home" : "away";
-            Toasts.show(this, "Saved " + s.displayName() + ". The " + which + " address didn’t answer: Arcade TV tries it again later", Toasts.WARN);
+            Toasts.show(this, "Saved " + s.displayName() + ". The " + which + " address didn’t answer: Yosemite Arcade tries it again later", Toasts.WARN);
         } else {
             Toasts.show(this, "Saved " + s.displayName(), Toasts.OK);
         }
@@ -672,7 +672,7 @@ public class ServersActivity extends TvActivity {
     private void remove() {
         final Store.Server s = target;
         if (s == null) return;
-        Dlg.confirm(this, "Remove this server?", "Arcade TV forgets its addresses and your sign-in there.",
+        Dlg.confirm(this, "Remove this server?", "Yosemite Arcade forgets its addresses and your sign-in there.",
                 "Cancel", "Remove", true, () -> {
                     store.setToken(s.id, null); // "your sign-in there": this TV's code sign-in for it
                     store.remove(s.id);

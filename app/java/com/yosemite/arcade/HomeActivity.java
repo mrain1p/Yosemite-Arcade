@@ -25,7 +25,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Where Arcade TV starts (the TV's home screen launches this). With a server it shows nothing itself and goes
+ * Where Yosemite Arcade starts (the TV's home screen launches this). With a server it shows nothing itself and goes
  * straight to the screen picked in Settings (the library, unless changed). Without one it is the first-run screen
  * (board "Setup"): "Where is your RomM server?" with the servers found on this network (and any saved ones), Type an
  * address, Next, and three step cards; Next goes on to the code sign-in (SignInActivity), then the library.
@@ -162,7 +162,7 @@ public class HomeActivity extends TvActivity {
         t = new ToolsUi(this);
         ui = t.ui;
         int in = ui.inset();
-        FrameLayout content = t.frame("OK", "Choose", "Back", "Leave Arcade TV");
+        FrameLayout content = t.frame("OK", "Choose", "Back", "Leave Yosemite Arcade");
         ScrollView sv = new ScrollView(this);
         sv.setVerticalScrollBarEnabled(false);
         sv.setOverScrollMode(ScrollView.OVER_SCROLL_NEVER);
@@ -357,10 +357,10 @@ public class HomeActivity extends TvActivity {
         // while the search runs, how far it got (the board has no row for it)
         String looking = scanDone || !scanning ? "" : " Still looking (" + scanPct + "%)…";
         String s;
-        if (found == 1) s = "Arcade TV found one on this network. Pick it, or type an address." + looking + then;
-        else if (found > 1) s = "Arcade TV found " + found + " on this network. Pick yours, or type an address." + looking + then;
-        else if (!scanDone) s = (saved > 0 ? "Pick a saved server, or wait while Arcade TV looks for RomM on this network"
-                : "Arcade TV is looking for RomM on this network") + (scanning ? " (" + scanPct + "%)… " : ". ")
+        if (found == 1) s = "Yosemite Arcade found one on this network. Pick it, or type an address." + looking + then;
+        else if (found > 1) s = "Yosemite Arcade found " + found + " on this network. Pick yours, or type an address." + looking + then;
+        else if (!scanDone) s = (saved > 0 ? "Pick a saved server, or wait while Yosemite Arcade looks for RomM on this network"
+                : "Yosemite Arcade is looking for RomM on this network") + (scanning ? " (" + scanPct + "%)… " : ". ")
                 + (saved > 0 ? "" : "Pick it when it shows up, or type an address.") + then;
         else if (scanNote != null) s = scanNote + " Type your server's address instead, like 192.168.1.20:8080." + then;
         else s = (saved > 0 ? "No other RomM server answered on this network. Pick a saved one, or type an address."
@@ -552,7 +552,7 @@ public class HomeActivity extends TvActivity {
 
     private void typeAddress() {
         LinearLayout box = Ui.dialogBox(this);
-        box.addView(Ui.text(this, "Fill in one or both. At home Arcade TV uses the home address whenever it answers. "
+        box.addView(Ui.text(this, "Fill in one or both. At home Yosemite Arcade uses the home address whenever it answers. "
                 + "Without http:// or https:// it tries both.", 15, Ui.MUTED));
         final Addr home = addressRow(box, "Home-network address", 0, "192.168.1.20:8080");
         final Addr away = addressRow(box, "Away address (on the internet)", 1, "romm.example.com");
@@ -679,7 +679,7 @@ public class HomeActivity extends TvActivity {
         if (same != null && (local ? same.local == null : same.remote == null)) {
             Ui.dialog(this, "Same server?")
                     .setMessage("This looks like " + same.displayName() + ". Save " + Romm.shortForm(base) + " as its "
-                            + (local ? "home-network" : "away (internet)") + " address? At home Arcade TV then uses "
+                            + (local ? "home-network" : "away (internet)") + " address? At home Yosemite Arcade then uses "
                             + "the faster home address by itself.")
                     .setPositiveButton("Yes, link them", (d, w) -> {
                         if (local) same.local = base; else same.remote = base;

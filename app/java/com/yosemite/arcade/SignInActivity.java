@@ -362,7 +362,7 @@ public class SignInActivity extends TvActivity {
     private void tick() {
         if (done || deviceCode == null) return;
         long left = Math.max(0, expiresAt - System.currentTimeMillis()) / 1000;
-        setStatus(String.format(java.util.Locale.US, "Good for %d:%02d more. Arcade TV signs in by itself once you approve.",
+        setStatus(String.format(java.util.Locale.US, "Good for %d:%02d more. Yosemite Arcade signs in by itself once you approve.",
                 left / 60, left % 60), Look.MUTED);
         main.removeCallbacks(ticker);
         main.postDelayed(ticker, 1000);

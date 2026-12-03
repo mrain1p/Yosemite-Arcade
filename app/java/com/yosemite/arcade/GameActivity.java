@@ -33,7 +33,7 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * Arcade TV's own game page (board "GamePage"): a banner with the box art, the title, facts and scores, Play /
+ * Yosemite Arcade's own game page (board "GamePage"): a banner with the box art, the title, facts and scores, Play /
  * Resume (straight in from the newest save state), Trailer, Manual, favorite and a "···" menu; who can join;
  * your save states (start from one), screenshots, "About this game" (description, your own settings saved in
  * RomM, values that open the games sharing them), other versions, and "More from" (similar games, the franchise,

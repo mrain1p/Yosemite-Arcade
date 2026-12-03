@@ -1,14 +1,14 @@
-# Arcade TV — Privacy Policy
+# Yosemite Arcade — Privacy Policy
 
 *Effective 28 November 2026*
 
-Arcade TV is an unofficial television player for RomM, a self-hosted game library that people run
-on their own hardware. This policy covers the Arcade TV application itself (`com.yosemite.arcade`).
+Yosemite Arcade is an unofficial television player for RomM, a self-hosted game library that people run
+on their own hardware. This policy covers the Yosemite Arcade application itself (`com.yosemite.arcade`).
 It does not cover any RomM server you connect it to, which is operated by you or somebody else.
 
 ## What we collect
 
-**Nothing.** Arcade TV has no analytics, no telemetry, no crash reporting, no advertising and no
+**Nothing.** Yosemite Arcade has no analytics, no telemetry, no crash reporting, no advertising and no
 account system of its own. It sends nothing to the developer and contains no service run by the
 developer.
 
@@ -18,7 +18,7 @@ developer.
   in the app's private storage on the TV. Platform backup is off, so Android doesn't copy them off
   the device. Uninstalling the app deletes them.
 - **Your RomM sign-in** is kept the way a browser keeps it: RomM's own session cookie, in the app's
-  private web storage. Arcade TV copies it only between the home and away addresses of the same
+  private web storage. Yosemite Arcade copies it only between the home and away addresses of the same
   server. Sign out at any time in Account › Sign out.
 - **Covers and screenshots** from your library are cached on the TV so they appear quickly
   (Display › Picture cache; clearable there).
@@ -40,7 +40,7 @@ not encrypted in transit. Use `https://` for any address reached across the inte
 
 ## Children
 
-Arcade TV is a general-audience utility. It has no accounts, social features or advertising of its
+Yosemite Arcade is a general-audience utility. It has no accounts, social features or advertising of its
 own and collects no data from anyone, including children.
 
 ## Changes
@@ -50,4 +50,4 @@ the release notes.
 
 ## Contact
 
-Open an issue at <https://github.com/mrain1p/arcade-tv/issues>.
+Open an issue at <https://github.com/mrain1p/yosemite-arcade/issues>.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds ArcadeTV.apk without Gradle: aapt2 -> javac -> d8 -> zipalign -> apksigner
+# Builds YosemiteArcade.apk without Gradle: aapt2 -> javac -> d8 -> zipalign -> apksigner
 # (same pipeline as Wave TV's build.ps1).
 #
 # Env:
@@ -56,8 +56,8 @@ if [ -d "$build/native/lib" ]; then (cd "$build/native" && zip -qr "$build/unsig
 echo "[6/6] sign"
 if [ ! -f "$KS" ]; then
   keytool -genkeypair -keystore "$KS" -storepass:env ARCADETV_KEYSTORE_PASS -keypass:env ARCADETV_KEYSTORE_PASS \
-    -alias arcadetv -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Arcade TV" >/dev/null 2>&1
+    -alias arcadetv -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Yosemite Arcade" >/dev/null 2>&1
 fi
 "$BT/apksigner" sign --ks "$KS" --ks-pass env:ARCADETV_KEYSTORE_PASS --ks-key-alias arcadetv \
-  --out "$root/ArcadeTV.apk" "$build/aligned.apk"
-"$BT/apksigner" verify "$root/ArcadeTV.apk" && echo "OK -> $root/ArcadeTV.apk"
+  --out "$root/YosemiteArcade.apk" "$build/aligned.apk"
+"$BT/apksigner" verify "$root/YosemiteArcade.apk" && echo "OK -> $root/YosemiteArcade.apk"

@@ -1,5 +1,5 @@
 /*
- * Arcade TV — low-latency sound output for streams (AAudio, Android 8+).
+ * Yosemite Arcade — low-latency sound output for streams (AAudio, Android 8+).
  *
  * The TV's normal HDMI sound path (Dolby MS12 mixer, "deep buffer") adds ~230 ms, and Android
  * refuses AudioTrack its fast output on the Google TV Streamer. AAudio in low-latency mode can use

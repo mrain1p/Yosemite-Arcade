@@ -38,7 +38,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Future;
 
 /**
- * Arcade TV's own library (boards "Home", "Consoles", "Collections" of the redesign): three tabs switched with
+ * Yosemite Arcade's own library (boards "Home", "Consoles", "Collections" of the redesign): three tabs switched with
  * LB / RB or from the top bar, the hints bar along the bottom.
  *   Home         a billboard that follows the focused recent game, Jump back in, then the rows set in Settings >
  *                Home & library: your consoles, friends playing, because you played, recently added, random pick
@@ -253,7 +253,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         FrameLayout content = new FrameLayout(this);
         content.setClipChildren(false);
         root.addView(content, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(995), Gravity.TOP));
-        // a newer Arcade TV was found (the once-a-day check): say so here until it's installed
+        // a newer Yosemite Arcade was found (the once-a-day check): say so here until it's installed
         String found = store.updateFound();
         ui.updateLabel = found.isEmpty() || Updates.compare(found, BuildInfo.VERSION) <= 0 ? null : "Update " + found;
         ui.updateClick = () -> startActivity(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_SECTION, "about").putExtra(SettingsActivity.EXTRA_BACK, SettingsActivity.backFrom(this)));
@@ -275,7 +275,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     /** The bar along the bottom: what the buttons do on this tab. */
     private void showHints() {
         if (hintsBar != null) root.removeView(hintsBar);
-        if (tab == 0) hintsBar = ui.hints("OK", "Open", "Hold OK", "More", "Y", "Play now", "LB RB", "Tabs", "Back", "Leave Arcade TV");
+        if (tab == 0) hintsBar = ui.hints("OK", "Open", "Hold OK", "More", "Y", "Play now", "LB RB", "Tabs", "Back", "Leave Yosemite Arcade");
         else if (tab == 1) hintsBar = ui.hints("OK", "Open", "Y", "Play now", "LB RB", "Tabs", "Back", "Home");
         else hintsBar = ui.hints("OK", "Open", "Hold OK", "More", "LB RB", "Tabs", "Back", "Home");
         root.addView(hintsBar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(85), Gravity.BOTTOM));
@@ -1904,7 +1904,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             enterTab();
             return;
         }
-        Dlg.confirm(this, "Leave Arcade TV?",
+        Dlg.confirm(this, "Leave Yosemite Arcade?",
                 Party.in() ? "Your party stays open, and you stay signed in to RomM." : "You stay signed in to RomM.",
                 "Stay", "Leave", false, this::finishAffinity);
     }

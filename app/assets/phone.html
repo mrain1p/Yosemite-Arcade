@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0C0B0F">
 <meta name="referrer" content="no-referrer">
-<title>Arcade TV</title>
+<title>Yosemite Arcade</title>
 <style>
   /* Look of the redesign (boards PhoneJoin + PhonePad): near-neutral surfaces, one purple primary, green = live /
      on, red = alerts, seat colours P1-P4, white focus ring. */
@@ -184,7 +184,7 @@
       <button class="opt talk" id="talkBtn" hidden><span class="ic" data-i="mic:24"></span><span class="t">Talk<i>Mic and camera, no controller</i></span><span class="go" data-i="chev:18"></span></button>
     </div>
     <button class="share" id="shareBtn"><span data-i="people:18"></span>Share an invite with a friend</button>
-    <div class="foot" id="joinNote">Nothing to install · works in this browser<br>For voice and camera, install Arcade TV on your phone</div>
+    <div class="foot" id="joinNote">Nothing to install · works in this browser<br>For voice and camera, install Yosemite Arcade on your phone</div>
   </div>
 </section>
 
@@ -294,7 +294,7 @@
   var SEAT = ['#9205F2', '#2F7BF6', '#1FA97A', '#FFB86B'];
   function seatColor(n) { return SEAT[(n - 1) % 4] || '#2A2534'; }
   function hue(s) { var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360; return h; }
-  function artGrad(s) { var h = hue(s || 'Arcade TV'); return 'linear-gradient(160deg,hsl(' + h + ' 60% 44%),hsl(' + h + ' 60% 22%))'; }
+  function artGrad(s) { var h = hue(s || 'Yosemite Arcade'); return 'linear-gradient(160deg,hsl(' + h + ' 60% 44%),hsl(' + h + ' 60% 22%))'; }
   function both(names) { return names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1]; }
 
   $('name').value = localStorage.getItem('arcade.name') || '';
@@ -314,7 +314,7 @@
     $('console').textContent = (j.console || '') + (j.host ? (j.console ? ' · ' : '') + 'on ' + cap(j.host) + '’s TV' : '')
       + (!j.seats && j.players ? ' · ' + j.players + ' phone player' + (j.players > 1 ? 's' : '') : ''); // older TVs: phone count only
     if (lobby) $('console').textContent = 'Join now: your pad works as soon as a game starts on the TV';
-    document.title = j.game ? j.game + ' · Arcade TV' : 'Arcade TV';
+    document.title = j.game ? j.game + ' · Yosemite Arcade' : 'Yosemite Arcade';
     if (newGame) {
       var g = artGrad(j.game);
       $('art').style.background = g; $('glow').style.background = g;
@@ -365,7 +365,7 @@
     $('game').textContent = 'No game running on the TV';
     $('art').style.background = ''; $('glow').style.background = 'none';
     $('cover').hidden = true; $('cover').removeAttribute('src'); $('artTitle').hidden = false; $('artTitle').textContent = '';
-    document.title = 'Arcade TV';
+    document.title = 'Yosemite Arcade';
     ['play', 'watch', 'shareBtn'].forEach(function (x) { $(x).hidden = true; });
     $('live').classList.add('off'); $('liveText').textContent = 'Nothing playing';
     $('console').textContent = 'Start a game on the TV, then scan its code again';
@@ -928,7 +928,7 @@
     set($('tCam'), c, c ? 'cam' : 'camOff', c ? 'Camera on' : 'Camera off');
     set($('tVoices'), media.voices, media.voices ? 'sound' : 'mute', media.voices ? 'Voices on' : 'Voices off');
     // mic and camera only where the browser allows them (the stream server's https copy); the TV's own page
-    // (http) has neither: voice and camera come with the Arcade TV app
+    // (http) has neither: voice and camera come with the Yosemite Arcade app
     $('micBtn').hidden = !direct; $('camBtn').hidden = !direct;
     set($('micBtn'), m, m ? 'mic' : 'micOff', m ? 'Mic on' : 'Mic off');
     set($('camBtn'), c, c ? 'cam' : 'camOff', '');

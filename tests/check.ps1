@@ -3,7 +3,7 @@
 # Uses the libraries of the main checkout (libs\ is git-ignored, so worktrees don't have it).
 param([string]$Repo = (Split-Path $PSScriptRoot -Parent))
 $ErrorActionPreference = 'Continue'
-$main = 'C:\Users\mrain\OneDrive\Desktop\Projects\Arcade TV'
+$main = 'C:\Users\mrain\OneDrive\Desktop\Projects\Yosemite Arcade'
 $jdk = 'C:\Program Files\Eclipse Adoptium\jdk-17.0.19.10-hotspot'
 $sdk = "$env:LOCALAPPDATA\Android\Sdk"
 $bt = "$sdk\build-tools\35.0.0"

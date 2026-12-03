@@ -11,7 +11,7 @@ import java.util.Set;
 
 /**
  * Settings that came with the redesign (boards SettingsHome, SettingsWebsite, Consoles, GamesGrid, MenuSound).
- * Same preferences file as {@link Store} ("arcade"), so Reset Arcade TV clears them too. Settings that already
+ * Same preferences file as {@link Store} ("arcade"), so Reset Yosemite Arcade clears them too. Settings that already
  * existed (picture on a 4K TV, stats, page size, lighter effects, sounds, music, bridge, game sound, own stream
  * player, start screen, visibility, others can join) stay in Store. Choices are stored as small ints; every
  * getter clamps to the allowed range, so an unknown stored value falls back to the default.

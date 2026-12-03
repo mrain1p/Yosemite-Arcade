@@ -10,7 +10,7 @@ import android.view.Window;
 import android.widget.AdapterView;
 
 /**
- * Sounds on Arcade TV's own screens, dialogs and menus (Settings > RomM website > "Sounds", on by default):
+ * Sounds on Yosemite Arcade's own screens, dialogs and menus (Settings > RomM website > "Sounds", on by default):
  * a tick when focus moves (rows, grids, lists), a click when something is pressed, a softer click for Back,
  * and a chime when a pop-up appears (corner cards louder than toasts). Not during play: the game menu and the
  * start screens use it, the running game doesn't.

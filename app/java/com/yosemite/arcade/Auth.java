@@ -5,7 +5,7 @@ import android.content.Context;
 import java.net.HttpURLConnection;
 
 /**
- * How Arcade TV's own requests sign in to RomM. Two ways, both sent when present:
+ * How Yosemite Arcade's own requests sign in to RomM. Two ways, both sent when present:
  *   - RomM's web sign-in cookies (shared with the RomM view), plus its CSRF header for changes;
  *   - this TV's own token from "sign in with a code" (RomM's device pairing), as a Bearer header.
  * The token belongs to one server and is sent only to that server's addresses (home and away).

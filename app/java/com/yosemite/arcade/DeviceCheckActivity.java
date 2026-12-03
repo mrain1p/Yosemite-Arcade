@@ -26,7 +26,7 @@ import java.util.Locale;
  * "This TV" (board "ThisTv"): what decides how smooth RomM and its games run here, in plain words, with advice.
  * Works the same on Google TV / Android TV and Fire TV (Fire OS). Advice first, then six cards: Device, Processor,
  * Screen, Web view (version, graphics chip or software, hardware H.264), Speed (animation and a short script test)
- * and Network; then the Arcade TV settings that cost speed. One photo of this page tells why a TV is slow.
+ * and Network; then the Yosemite Arcade settings that cost speed. One photo of this page tells why a TV is slow.
  */
 public class DeviceCheckActivity extends TvActivity {
 
@@ -58,7 +58,7 @@ public class DeviceCheckActivity extends TvActivity {
         LinearLayout col = t.column(80);
         col.setPadding(col.getPaddingLeft(), col.getPaddingTop(), col.getPaddingRight(), t.px(40));
         sv.addView(col, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        col.addView(t.header("Updates & about", "This TV", "What Arcade TV knows about the TV it runs on, and what costs speed.", 10));
+        col.addView(t.header("Updates & about", "This TV", "What Yosemite Arcade knows about the TV it runs on, and what costs speed.", 10));
 
         adviceCard = t.advice("Advice for this TV");
         col.addView(adviceCard.view, ToolsUi.top(t.px(32)));
@@ -118,7 +118,7 @@ public class DeviceCheckActivity extends TvActivity {
         for (int i = 0; i < cores; i++) maxKhz = Math.max(maxKhz, readLong("/sys/devices/system/cpu/cpu" + i + "/cpufreq/cpuinfo_max_freq"));
         String hw = Build.VERSION.SDK_INT >= 31 && !Build.SOC_MODEL.equals(Build.UNKNOWN) ? Build.SOC_MODEL + " · " : "";
         if (!is64) advice.add("This TV runs 32-bit apps only: in-browser games have less memory to work with, and Nintendo "
-                + "64 games can't run in its browser. Arcade TV streams those from your server instead.");
+                + "64 games can't run in its browser. Yosemite Arcade streams those from your server instead.");
         if (cores <= 4 && maxKhz > 0 && maxKhz < 1_600_000) advice.add("The processor is on the slow side for in-browser "
                 + "games: streaming them from the server will be smoother.");
         ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
@@ -145,7 +145,7 @@ public class DeviceCheckActivity extends TvActivity {
                 : widest > 0 ? widest + " × " + tallest : m.widthPixels + " × " + m.heightPixels;
         String value = kind + " · " + Math.round(d.getRefreshRate()) + " Hz";
         String sub;
-        if (widest > 1920 && store.hd1080()) sub = "Arcade TV shows 1080p for quicker menus";
+        if (widest > 1920 && store.hd1080()) sub = "Yosemite Arcade shows 1080p for quicker menus";
         else if (widest > 1920) sub = "Showing " + m.widthPixels + " × " + m.heightPixels + " · 1080p picture is off";
         else sub = "Showing " + m.widthPixels + " × " + m.heightPixels;
         t.set(screen, value, sub, ToolsUi.PLAIN);
@@ -240,7 +240,7 @@ public class DeviceCheckActivity extends TvActivity {
         }
     }
 
-    // ---- Arcade TV settings that cost speed ---------------------------------------------------------
+    // ---- Yosemite Arcade settings that cost speed ---------------------------------------------------------
 
     private String pageSize() {
         return Store.LAYOUT_NAMES[Store.indexOf(Store.LAYOUTS, store.layoutWidth(), 2)];
@@ -254,7 +254,7 @@ public class DeviceCheckActivity extends TvActivity {
     private String multiThreading = "";
 
     private void showDetails() {
-        StringBuilder sb = new StringBuilder("Arcade TV settings that cost speed:  Debug mode ")
+        StringBuilder sb = new StringBuilder("Yosemite Arcade settings that cost speed:  Debug mode ")
                 .append(store.debug() ? "On (records every press)" : "Off")
                 .append("  ·  Lighter effects ").append(store.perf() ? "On" : "Off (blurs and animations on)")
                 .append("  ·  Page size ").append(pageSize()).append(store.layoutWidth() >= 1600 ? " (Large draws fewer pixels)" : "");

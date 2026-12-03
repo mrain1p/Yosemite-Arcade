@@ -157,7 +157,7 @@ final class Store {
     boolean perf() { return p.getBoolean("perf", true); }
     void setPerf(boolean on) { p.edit().putBoolean("perf", on).apply(); bump(); }
 
-    /** On a 4K TV, ask for a 1080p picture while Arcade TV is on screen (a quarter of the pixels to draw). */
+    /** On a 4K TV, ask for a 1080p picture while Yosemite Arcade is on screen (a quarter of the pixels to draw). */
     boolean hd1080() { return p.getBoolean("hd1080", true); }
     void setHd1080(boolean on) { p.edit().putBoolean("hd1080", on).apply(); }
 
@@ -170,10 +170,10 @@ final class Store {
     boolean rumble() { return p.getBoolean("rumble", true); }
     void setRumble(boolean on) { p.edit().putBoolean("rumble", on).apply(); }
 
-    /** Streams play in Arcade TV's own player (StreamActivity); off = RomM's web player. */
-    /** In-browser games' sound through Arcade TV's own low-delay output (instead of the web view's). */
+    /** Streams play in Yosemite Arcade's own player (StreamActivity); off = RomM's web player. */
+    /** In-browser games' sound through Yosemite Arcade's own low-delay output (instead of the web view's). */
     /**
-     * Visibility: hidden = this TV appears offline to the other Arcade TVs (not in "On Arcade TV now"; they leave our
+     * Visibility: hidden = this TV appears offline to the other Yosemite Arcade devices (not in "On Yosemite Arcade now"; they leave our
      * games out, streams included) and RomM's page doesn't announce in-browser games. RomM's own website still lists
      * streams (RomM does that itself). Visible unless chosen.
      */
@@ -182,14 +182,14 @@ final class Store {
     /** RomM's page may announce in-browser games played on this TV (follows Visibility). */
     boolean shareActivity() { return !hidden(); }
 
-    /** People the other Arcade TVs said are hidden (lower-case names), kept across restarts. */
+    /** People the other Yosemite Arcade devices said are hidden (lower-case names), kept across restarts. */
     Set<String> hiddenPeople() { return new java.util.HashSet<>(p.getStringSet("hiddenPeople", new java.util.HashSet<String>())); }
     void setHiddenPeople(Set<String> names) { p.edit().putStringSet("hiddenPeople", new java.util.HashSet<>(names)).apply(); }
 
     boolean nativeGameSound() { return p.getBoolean("nativeGameSound", true); }
     void setNativeGameSound(boolean on) { p.edit().putBoolean("nativeGameSound", on).apply(); touch(); }
 
-    /** The newest Arcade TV version the daily check found ("" when none): shown as a chip until it's installed. */
+    /** The newest Yosemite Arcade version the daily check found ("" when none): shown as a chip until it's installed. */
     String updateFound() { return p.getString("updateFound", ""); }
     void setUpdateFound(String v) { p.edit().putString("updateFound", v == null ? "" : v).apply(); }
 
@@ -310,7 +310,7 @@ final class Store {
     int pictureCacheMb() { return p.getInt("picCacheMb", 1000); }
     void setPictureCacheMb(int mb) { p.edit().putInt("picCacheMb", mb).apply(); }
 
-    /** Skip the Arcade TV home screen and open RomM straight away on launch. */
+    /** Skip the Yosemite Arcade home screen and open RomM straight away on launch. */
     /** This TV's own RomM token for a server (from "sign in with a code"), or null. */
     String token(String serverId) { return p.getString("token_" + serverId, null); }
     void setToken(String serverId, String token) {
@@ -333,7 +333,7 @@ final class Store {
         for (int i = 0; i < l.size() && i < 6; i++) a.put(l.get(i));
         p.edit().putString("recentSearches", a.toString()).apply();
     }
-    /** What opens when Arcade TV starts: 0 its own library, 1 RomM, 2 the settings home screen. */
+    /** What opens when Yosemite Arcade starts: 0 its own library, 1 RomM, 2 the settings home screen. */
     int startScreen() { return p.getInt("startScreen", 0); }
     void setStartScreen(int i) { p.edit().putInt("startScreen", i).apply(); }
 

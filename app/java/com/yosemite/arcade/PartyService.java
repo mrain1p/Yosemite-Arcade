@@ -12,7 +12,7 @@ import android.os.Build;
 import android.os.IBinder;
 
 /**
- * Keeps Arcade TV running while this TV is in a party, also after the TV's Home button: Android freezes an app in
+ * Keeps Yosemite Arcade running while this TV is in a party, also after the TV's Home button: Android freezes an app in
  * the background after a few seconds, which would drop this TV from the hangout and, half a minute later, from the
  * party. A foreground service is Android's way of saying "still working": the party stays, chat and the party's
  * state keep arriving, and the host's TV keeps the party going for the others. Stops when the party is over.
@@ -31,12 +31,12 @@ public class PartyService extends Service {
         if (!Party.in()) { line = ""; app.stopService(i); return; }
         try {
             if (Build.VERSION.SDK_INT >= 26) app.startForegroundService(i); else app.startService(i);
-        } catch (Exception e) { // (refused from the background: the party then lasts while Arcade TV is open)
-            DebugLog.add(app, DebugLog.EVENT, "Party: couldn't keep Arcade TV running in the background (" + e.getClass().getSimpleName() + ")");
+        } catch (Exception e) { // (refused from the background: the party then lasts while Yosemite Arcade is open)
+            DebugLog.add(app, DebugLog.EVENT, "Party: couldn't keep Yosemite Arcade running in the background (" + e.getClass().getSimpleName() + ")");
         }
     }
 
-    /** A line for the notification (e.g. "Sam started Mario Kart: open Arcade TV to join"); "" = the default. */
+    /** A line for the notification (e.g. "Sam started Mario Kart: open Yosemite Arcade to join"); "" = the default. */
     static void say(Context c, String text) {
         line = text == null ? "" : text;
         if (!Party.in()) return;
@@ -52,7 +52,7 @@ public class PartyService extends Service {
             if (Build.VERSION.SDK_INT >= 34) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
             else startForeground(ID, n);
         } catch (Exception e) {
-            DebugLog.add(this, DebugLog.EVENT, "Party: couldn't keep Arcade TV running in the background (" + e.getClass().getSimpleName() + ")");
+            DebugLog.add(this, DebugLog.EVENT, "Party: couldn't keep Yosemite Arcade running in the background (" + e.getClass().getSimpleName() + ")");
             stopSelf();
         }
         return START_NOT_STICKY; // (after a crash there is no party to keep)
@@ -64,7 +64,7 @@ public class PartyService extends Service {
     @SuppressWarnings("deprecation")
     private static Notification build(Context c) {
         String title = Party.hosting ? "Your party is open" : "You're in " + (Party.host.isEmpty() ? "a" : Party.host + "'s") + " party";
-        String text = !line.isEmpty() ? line : "Arcade TV keeps your place while you do something else";
+        String text = !line.isEmpty() ? line : "Yosemite Arcade keeps your place while you do something else";
         Intent open = Party.screen(c).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         int pf = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
         PendingIntent pi = PendingIntent.getActivity(c, 0, open, pf | PendingIntent.FLAG_UPDATE_CURRENT);
