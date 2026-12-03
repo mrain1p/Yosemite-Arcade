@@ -51,6 +51,21 @@ final class StreamSession {
     /** The game's in-game saves (battery saves, memory card), any order. */
     JSONArray savesList() { return list("/api/saves?rom_id=" + romId); }
 
+    /**
+     * Writes a save archive back onto itself (same bytes), so RomM counts it as the newest: where a console has
+     * no save picker (GameCube), RomM restores the newest archive with a state, and this is the only way to pick
+     * one. tmp: a scratch file, deleted after. Returns the PUT's answer (code 0 when the download failed).
+     */
+    RommApi.Reply rewriteSave(int saveId, String fileName, java.io.File tmp) {
+        try {
+            if (!RommApi.download(api + "/api/saves/" + saveId + "/content", tmp, 60_000)) return new RommApi.Reply(0, "download failed");
+            return RommApi.putFile(api + "/api/saves/" + saveId, "saveFile", fileName, tmp, 90_000);
+        } finally {
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
+        }
+    }
+
     private JSONArray list(String path) {
         RommApi.Reply r = call("GET", path, null);
         JSONArray a = r.ok() ? r.array() : null;

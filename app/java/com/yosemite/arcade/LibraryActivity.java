@@ -917,7 +917,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         out.animate().alpha(0f).setDuration(400).setInterpolator(Look.EASE).start();
     }
 
-    /** Jump back in: the 7 latest games (OK resumes), then All N. */
+    /** Jump back in: the 7 latest games (OK opens the game page, Y plays), then All N. */
     private View jumpRow(LinearLayout col) {
         LinearLayout s = section(col, 4);
         jumpSection = s;
@@ -929,7 +929,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         LinearLayout.LayoutParams l1 = LibraryUi.wrap();
         l1.leftMargin = ui.px(14);
         head.addView(t, l1);
-        TextView h = ui.text("OK resumes · Up for more", 19, Look.DIM, 400);
+        TextView h = ui.text("OK opens · Y plays · Up for more", 19, Look.DIM, 400);
         LinearLayout.LayoutParams l2 = LibraryUi.wrap();
         l2.leftMargin = ui.px(14);
         head.addView(h, l2);
@@ -939,7 +939,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         int n = Math.min(7, data.played.size());
         for (int i = 0; i < n; i++) {
             final Library.Game g = data.played.get(i);
-            View c = tiles.cover(g, data.extras.get(g.id), null, false, () -> Library.play(this, store, g), () -> Library.play(this, store, g));
+            View c = tiles.cover(g, data.extras.get(g.id), null, false, () -> Library.openPage(this, g.id), () -> Library.play(this, store, g));
             tiles.add(st, c);
             View f = key(c, "jump:" + g.id);
             if (first == null) first = f;

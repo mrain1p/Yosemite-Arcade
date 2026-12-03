@@ -1254,6 +1254,21 @@ final class LibraryUi {
 
         bar.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));
 
+        // the right side is one pill too (update, Play together, controllers, who's playing, settings), like the
+        // tabs on the left; the clock sits outside it, as the logo does. Items are 52 high: 4 px of pill above/below.
+        final LinearLayout bar0 = bar;
+        LinearLayout group = new LinearLayout(a);
+        group.setGravity(Gravity.CENTER_VERTICAL);
+        group.setClipChildren(false);
+        group.setClipToPadding(false);
+        GradientDrawable gbg = round(Look.CARD_85, 34);
+        gbg.setStroke(Math.max(1, px(1)), KEY);
+        LayerDrawable gl = new LayerDrawable(new Drawable[]{gbg});
+        gl.setLayerInset(0, in - px(6), in - px(4), in - px(6), in - px(4));
+        group.setBackground(gl);
+        bar = group;
+        final int gap = px(8) - 2 * in; // between items inside the pill (rings overlap, the focused one on top)
+
         boolean first = true;
         if (updateLabel != null) {
             TextView up = text(updateLabel + " ready", 19, TEXT, 700);
@@ -1301,13 +1316,13 @@ final class LibraryUi {
         clickable(togetherChip, together);
         lift(togetherChip);
         LinearLayout.LayoutParams tgl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(52) + 2 * in);
-        if (!first) tgl.leftMargin = px(16) - 2 * in;
+        if (!first) tgl.leftMargin = gap;
         bar.addView(togetherChip, tgl);
         setTogether(togetherCount);
 
         final Runnable players = b.controllers != null ? b.controllers : () -> a.startActivity(new android.content.Intent(a, PlayersActivity.class).putExtra(SettingsActivity.EXTRA_BACK, SettingsActivity.backFrom(a)));
         final FrameLayout pads = iconButton(Icons.I.PAD, "", players);
-        ((LinearLayout.LayoutParams) pads.getLayoutParams()).leftMargin = px(16) - 2 * in;
+        ((LinearLayout.LayoutParams) pads.getLayoutParams()).leftMargin = gap;
         bar.addView(pads);
         showPads(pads);
         // controllers coming and going while the bar is up
@@ -1333,17 +1348,19 @@ final class LibraryUi {
         if (who != null) {
             FrameLayout face = faceButton(who.name, Profiles.colour(a, who), b.profiles != null ? b.profiles
                     : () -> a.startActivity(new android.content.Intent(a, ProfilesActivity.class)));
-            ((LinearLayout.LayoutParams) face.getLayoutParams()).leftMargin = px(16) - 2 * in;
+            ((LinearLayout.LayoutParams) face.getLayoutParams()).leftMargin = gap;
             bar.addView(face);
         }
 
         boolean ready = updateLabel != null;
         FrameLayout gear = iconButton(Icons.I.GEAR, ready ? "Settings · update ready" : "Settings", b.settings);
-        ((LinearLayout.LayoutParams) gear.getLayoutParams()).leftMargin = px(16) - 2 * in;
+        ((LinearLayout.LayoutParams) gear.getLayoutParams()).leftMargin = gap;
         bar.addView(gear);
         setDot(gear, ready);
         if (gear.getId() == View.NO_ID) gear.setId(View.generateViewId()); // Right past the last item stays (it dropped onto the page)
         gear.setNextFocusRightId(gear.getId());
+        bar = bar0;
+        bar.addView(group, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(52) + 2 * in));
 
         TextClock clock = new TextClock(a);
         clock.setFormat12Hour("h:mm");

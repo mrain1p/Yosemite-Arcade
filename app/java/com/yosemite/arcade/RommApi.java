@@ -83,6 +83,54 @@ final class RommApi {
         }
     }
 
+    /** Downloads url into a file; true on a 200 with the whole body written. */
+    static boolean download(String url, java.io.File to, int readMs) {
+        HttpURLConnection c = null;
+        try {
+            c = open(url, 5000, readMs);
+            if (c.getResponseCode() != 200) return false;
+            try (InputStream in = c.getInputStream(); OutputStream o = new java.io.FileOutputStream(to)) {
+                byte[] buf = new byte[64 * 1024];
+                for (int n; (n = in.read(buf)) > 0; ) o.write(buf, 0, n);
+            }
+            return true;
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    /** PUT of one file as multipart/form-data field `field`, streamed from disk (big save archives). */
+    static Reply putFile(String url, String field, String fileName, java.io.File file, int readMs) {
+        HttpURLConnection c = null;
+        try {
+            String b = "arcadetv" + Long.toHexString(System.nanoTime());
+            byte[] head = ("--" + b + "\r\nContent-Disposition: form-data; name=\"" + field + "\"; filename=\""
+                    + fileName.replace("\"", "") + "\"\r\nContent-Type: application/octet-stream\r\n\r\n").getBytes(StandardCharsets.UTF_8);
+            byte[] tail = ("\r\n--" + b + "--\r\n").getBytes(StandardCharsets.UTF_8);
+            c = open(url, 5000, readMs);
+            c.setRequestMethod("PUT");
+            c.setRequestProperty("Accept", "application/json");
+            c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + b);
+            c.setFixedLengthStreamingMode((long) head.length + file.length() + tail.length);
+            try (OutputStream o = c.getOutputStream(); InputStream in = new java.io.FileInputStream(file)) {
+                o.write(head);
+                byte[] buf = new byte[64 * 1024];
+                for (int n; (n = in.read(buf)) > 0; ) o.write(buf, 0, n);
+                o.write(tail);
+            }
+            int code = c.getResponseCode();
+            InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+            return new Reply(code, in == null ? "" : Romm.read(in));
+        } catch (Exception e) {
+            return new Reply(0, e.getMessage());
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
     /** A connection with this TV's sign-in on it (for downloads: pictures, manuals). */
     static HttpURLConnection open(String url, int connectMs, int readMs) throws java.io.IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();

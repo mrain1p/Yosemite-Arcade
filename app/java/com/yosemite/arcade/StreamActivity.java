@@ -495,6 +495,43 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         return best;
     }
 
+    /**
+     * GameCube and other consoles without a save picker: RomM boots a state with the NEWEST save archive, and it
+     * files one on every quit (also "Quit without saving"). A state then runs with a memory card from later on,
+     * and the game freezes on its next card read or write (Pikmin 2, 2026-12-03). RomM picks "newest" by the
+     * archive's last write, so writing the archive filed with this state back onto itself makes it the one RomM
+     * restores. Skipped when it already is, or when the newer archives hold the same card. Upstream: romm#5847.
+     */
+    private void cardForState(int stateId) {
+        org.json.JSONArray saves = session.savesList();
+        JSONObject paired = savePairedWith(session.state(stateId), saves);
+        if (paired == null) return;
+        int pid = paired.optInt("id");
+        String emu = str(paired, "emulator");
+        JSONObject newest = null;
+        for (int i = 0; i < saves.length(); i++) {
+            JSONObject sv = saves.optJSONObject(i);
+            if (sv == null || !emu.equals(str(sv, "emulator")) || sv.optBoolean("missing_from_fs")) continue;
+            if (newest == null || newerSave(sv, newest)) newest = sv;
+        }
+        if (newest == null || newest.optInt("id") == pid) return;
+        String h = str(paired, "content_hash");
+        if (!h.isEmpty() && h.equals(str(newest, "content_hash"))) return;
+        main.post(() -> { if (launch != null) launch.setSub("Getting the memory card that goes with this save state"); });
+        long t0 = android.os.SystemClock.elapsedRealtime();
+        RommApi.Reply r = session.rewriteSave(pid, str(paired, "file_name"), new java.io.File(getCacheDir(), "card-" + pid + ".zip"));
+        DebugLog.add(this, r.ok() ? DebugLog.EVENT : DebugLog.ERROR, "Native stream: state " + stateId + " needs the memory card "
+                + pid + " from the same quit (newest was " + newest.optInt("id") + "): rewritten -> " + r.code
+                + " in " + (android.os.SystemClock.elapsedRealtime() - t0) + " ms");
+    }
+
+    /** RomM's order for "newest" save: last write, then id. */
+    private static boolean newerSave(JSONObject a, JSONObject b) {
+        long ta = StreamScreens.isoTime(str(a, "updated_at")), tb = StreamScreens.isoTime(str(b, "updated_at"));
+        if (ta != tb) return ta > tb;
+        return a.optInt("id") > b.optInt("id");
+    }
+
     private void claim(final Integer stateId, Integer pickedSave, String cardImport) {
         step(0, null);
         openToOthers = getIntent().getBooleanExtra(EXTRA_OPEN, false)
@@ -504,6 +541,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             pickedSave = pairedSave(stateId);
             if (pickedSave != null) DebugLog.add(this, DebugLog.EVENT, "Native stream: state " + stateId + " starts with the in-game save " + pickedSave + " from the same quit");
         }
+        if (stateId != null && pickedSave == null && !session.savePicker) cardForState(stateId);
         final Integer saveId = pickedSave;
         RommApi.Reply first = session.claim(stateId, saveId, cardImport, openToOthers);
         if (first.code == 400 && saveId != null && stateId != null) {
@@ -562,6 +600,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 if (s.has("termination") && !s.isNull("termination")) {
                     main.post(() -> fail("The game didn't start", endedText(s.optJSONObject("termination"),
                             "The server stopped the game before it started."), true));
+                    return;
+                }
+                if ("ended".equals(str(s, "status"))) {
+                    // RomM gave up on the launch and let the console go (its reason only goes out on the socket),
+                    // e.g. the stream server still ran an earlier game that never shut down
+                    DebugLog.add(this, DebugLog.ERROR, "Native stream: RomM couldn't start " + gameName + " (session ended before the game ran)");
+                    main.post(() -> fail("The game didn't start", "The server couldn't start the game on the "
+                            + (platformName.isEmpty() ? "console" : platformName) + ". Try again in a moment.", true));
                     return;
                 }
                 String phase = str(s, "extraction_phase").toLowerCase(java.util.Locale.ROOT);
