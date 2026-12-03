@@ -29,6 +29,8 @@ import org.json.JSONObject;
 public class SignInActivity extends TvActivity {
 
     static final String EXTRA_SETUP = "setup";
+    /** What Back goes back to, for the hints bar ("Server & sign-in" from Settings); "Not now" when not given. */
+    static final String EXTRA_BACK = "back";
     static final int RESULT_WEB = RESULT_FIRST_USER + 1;
 
     private static final String[] SCOPES = {"me.read", "me.write", "roms.read", "platforms.read", "assets.read", "roms.user.read",
@@ -43,6 +45,8 @@ public class SignInActivity extends TvActivity {
     private long expiresAt;
     private int intervalMs = 5000;
     private boolean done, setup;
+    /** New code was pressed: say the new code in a toast once it's here. */
+    private boolean announce;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -62,16 +66,18 @@ public class SignInActivity extends TvActivity {
 
     private String serverName() {
         Store.Server s = store.active();
-        return s == null || s.name == null || s.name.trim().isEmpty() || s.name.matches("[0-9.:]+") ? "RomM" : s.name.trim();
+        return s == null ? "RomM" : s.displayName();
     }
 
     private void build() {
-        FrameLayout content = t.frame("OK", "Choose", "Back", setup ? "Pick another server" : "Not now");
+        String back = getIntent().getStringExtra(EXTRA_BACK);
+        FrameLayout content = t.frame("OK", "Choose", "Back", setup ? "Pick another server" : back != null ? back : "Not now");
         LinearLayout sect = new LinearLayout(this);
         sect.setClipChildren(false);
         sect.setClipToPadding(false);
         sect.setPadding(t.px(96), t.px(96), t.px(96), 0);
-        content.addView(sect, ToolsUi.fill());
+        // as tall as the left column: the QR sits centred beside the steps and the code, as on the board
+        content.addView(sect, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LibraryUi ui = t.ui;
         int in = ui.inset();
 
@@ -103,7 +109,7 @@ public class SignInActivity extends TvActivity {
 
         LinearLayout buttons = new LinearLayout(this);
         buttons.setClipChildren(false);
-        TextView again = ui.button(LibraryUi.SECONDARY, "New code", null, this::newCode);
+        TextView again = ui.button(LibraryUi.SECONDARY, "New code", null, () -> { announce = true; newCode(); });
         buttons.addView(again);
         TextView other = ui.button(LibraryUi.SECONDARY, "Sign in another way", null, this::otherWay);
         LinearLayout.LayoutParams ol = (LinearLayout.LayoutParams) other.getLayoutParams();
@@ -129,9 +135,9 @@ public class SignInActivity extends TvActivity {
         note.setSingleLine(true);
         note.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        nl.topMargin = t.px(18);
+        nl.topMargin = t.px(40);
         right.addView(note, nl);
-        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(0, t.px(995 - 96 - 40), 1);
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
         rl.leftMargin = t.px(56);
         sect.addView(right, rl);
     }
@@ -195,6 +201,8 @@ public class SignInActivity extends TvActivity {
             final String base = b;
             runOnUiThread(() -> {
                 if (isFinishing()) return;
+                boolean say = announce;
+                announce = false;
                 if (got == null || !got.ok()) {
                     setStatus(base == null ? "Can't reach your server right now. Press New code to try again."
                             : "Your server didn't give a code (" + (got == null ? "no answer" : got.code)
@@ -204,7 +212,9 @@ public class SignInActivity extends TvActivity {
                 JSONObject j = got.json();
                 deviceCode = j.optString("device_code");
                 String uc = j.optString("user_code");
-                code.setText(uc.length() == 8 ? uc.substring(0, 4) + "-" + uc.substring(4) : uc);
+                String shown = uc.length() == 8 ? uc.substring(0, 4) + "-" + uc.substring(4) : uc;
+                code.setText(shown);
+                if (say) Toasts.show(SignInActivity.this, "New code: " + shown);
                 expiresAt = System.currentTimeMillis() + j.optInt("expires_in", 600) * 1000L;
                 intervalMs = Math.max(3, j.optInt("interval", 5)) * 1000;
                 // the phone is best sent to the https (away) address: it works at home and away

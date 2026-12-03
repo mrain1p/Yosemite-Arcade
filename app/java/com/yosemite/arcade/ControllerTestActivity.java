@@ -51,7 +51,12 @@ public class ControllerTestActivity extends TvActivity implements PadBridge.List
 
     /** The controller drawn: the one that changed last. */
     private int slot = -1;
-    private InputDevice device;
+    /** The device that sent the last controller event (used when a slot's own device can't be found). */
+    private InputDevice lastDev;
+    /** Each player's controller and its Swap A/B setting (labels and the rumble button follow that player's own). */
+    private final InputDevice[] devs = new InputDevice[PadBridge.SLOTS];
+    private final boolean[] swap = new boolean[PadBridge.SLOTS];
+    private FrameLayout face;
     private final float[][] prevB = new float[PadBridge.SLOTS][BUTTONS];
     private final float[][] prevA = new float[PadBridge.SLOTS][4];
     private final boolean[] seen = new boolean[BUTTONS];
@@ -109,6 +114,8 @@ public class ControllerTestActivity extends TvActivity implements PadBridge.List
     protected void onResume() {
         super.onResume();
         pads.reloadOptions(); // swap A/B or invert Y may have changed on the Players screen
+        refreshDevices();
+        showCaps();
         InputManager im = (InputManager) getSystemService(INPUT_SERVICE);
         if (im != null) im.registerInputDeviceListener(this, main);
         main.removeCallbacks(tick);
@@ -144,37 +151,66 @@ public class ControllerTestActivity extends TvActivity implements PadBridge.List
     // A short press of B is a button being tested, not "back": holding it for a second leaves.
     private final Runnable leave = this::finish;
 
+    // keys(), not dispatchKeyEvent(): TvActivity's own handling (the idle screen, the corner card) sees controller
+    // presses first, as on every other screen; what reaches this screen goes to the drawing
     @Override
-    public boolean dispatchKeyEvent(KeyEvent e) {
-        if (!PadBridge.isFromController(e.getDevice(), e.getSource())) return super.dispatchKeyEvent(e);
+    protected boolean keys(KeyEvent e) {
+        if (!PadBridge.isFromController(e.getDevice(), e.getSource())) return super.keys(e);
         if (e.getKeyCode() == KeyEvent.KEYCODE_BUTTON_B) {
             if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) main.postDelayed(leave, 1000);
             else if (e.getAction() == KeyEvent.ACTION_UP) main.removeCallbacks(leave);
         }
-        device = e.getDevice();
+        lastDev = e.getDevice();
         if (pads.onKey(e)) return true;
-        return super.dispatchKeyEvent(e);
+        return super.keys(e);
     }
 
     @Override
     public boolean dispatchGenericMotionEvent(MotionEvent e) {
         if (PadBridge.isFromController(e.getDevice(), e.getSource())) {
-            if (e.getAction() == MotionEvent.ACTION_MOVE) device = e.getDevice();
+            if (e.getAction() == MotionEvent.ACTION_MOVE) lastDev = e.getDevice();
             if (pads.onMotion(e)) return true;
         }
         return super.dispatchGenericMotionEvent(e);
     }
 
-    @Override public void onInputDeviceAdded(int id) { showChips(); }
-    @Override public void onInputDeviceChanged(int id) { showChips(); }
+    @Override public void onInputDeviceAdded(int id) { refreshDevices(); showChips(); }
+    @Override public void onInputDeviceChanged(int id) { refreshDevices(); showChips(); }
     @Override public void onInputDeviceRemoved(int id) {
         pads.onDeviceRemoved(id);
-        if (device != null && device.getId() == id) device = null;
+        if (lastDev != null && lastDev.getId() == id) lastDev = null;
+        refreshDevices();
         showChips();
     }
 
-    @Override public void onPlayerJoined(int s, String name, boolean rejoined) { main.post(this::showChips); }
-    @Override public void onPlayerLeft(int s, String name) { main.post(this::showChips); }
+    // (main thread, inside the bridge's key handling: the labels of this very press already follow its player)
+    @Override public void onPlayerJoined(int s, String name, boolean rejoined) { refreshDevices(); main.post(this::showChips); }
+    @Override public void onPlayerLeft(int s, String name) { refreshDevices(); main.post(this::showChips); }
+
+    /** Finds each player's controller (the bridge remembers controllers by descriptor) and its Swap A/B setting. */
+    private void refreshDevices() {
+        PadBridge.Slots remembered = store.slots();
+        for (int s = 0; s < PadBridge.SLOTS; s++) {
+            InputDevice found = null;
+            if (pads.present(s) && !pads.isPhone(s)) {
+                String name = pads.name(s);
+                for (int id : InputDevice.getDeviceIds()) {
+                    InputDevice d = InputDevice.getDevice(id);
+                    if (d == null || !PadBridge.isController(d) || remembered.remembered(d.getDescriptor()) != s) continue;
+                    if (found == null || (name != null && name.equals(d.getName()))) found = d;
+                }
+                if (found == null && devs[s] != null && InputDevice.getDevice(devs[s].getId()) != null) found = devs[s];
+            }
+            devs[s] = found;
+            swap[s] = found != null && (store.padOptions(found.getDescriptor()) & Store.OPT_SWAP_FACE) != 0;
+        }
+    }
+
+    /** The drawn controller's device, or null before anything was pressed. */
+    private InputDevice cur() {
+        if (slot < 0) return null;
+        return devs[slot] != null ? devs[slot] : lastDev;
+    }
 
     @Override
     public void onChord(PadBridge.Chord chord) {
@@ -196,12 +232,16 @@ public class ControllerTestActivity extends TvActivity implements PadBridge.List
                 float v = pads.button(s, i), was = prevB[s][i];
                 if (v == was) continue;
                 changed = s;
+                if (devs[s] == null && lastDev != null) {
+                    devs[s] = lastDev;
+                    swap[s] = (store.padOptions(lastDev.getDescriptor()) & Store.OPT_SWAP_FACE) != 0;
+                }
                 if (i == 6 || i == 7) {
                     if (v > 0.05f) analog(s, i == 6 ? "LT" : "RT", Math.round(v * 100) + "%");
                 } else if (v > 0.5f && was <= 0.5f) {
                     seen[i] = true;
                     add(s, label(s, i), "pressed");
-                    if (i == rumbleButton(s)) rumble(s);
+                    if (i == rumbleButton()) rumble(s);
                 }
                 prevB[s][i] = v;
             }
@@ -224,19 +264,34 @@ public class ControllerTestActivity extends TvActivity implements PadBridge.List
 
     // ---- what the controller has ----------------------------------------------------------------
 
-    private boolean swapped(int s) {
-        if (device == null) return false;
-        return (store.padOptions(device.getDescriptor()) & Store.OPT_SWAP_FACE) != 0;
+    private boolean swapped(int s) { return s >= 0 && s < PadBridge.SLOTS && swap[s]; }
+
+    private static final String[] FACE = {"A", "B", "X", "Y"};
+
+    /**
+     * Where each face button sits (column, row in the 3 x 3 cross). The bridge already turns a Nintendo-style
+     * controller's presses into A / B / X / Y as games get them (index 0 = A), so the labels stay and the places
+     * move: Xbox A bottom, B right, X left, Y top; Nintendo A right, B bottom, X top, Y left.
+     */
+    private static int[][] facePlaces(boolean nintendo) {
+        return nintendo ? new int[][]{{2, 1}, {1, 2}, {1, 0}, {0, 1}} : new int[][]{{1, 2}, {2, 1}, {0, 1}, {1, 0}};
     }
 
-    /** Face buttons by position: 0 bottom, 1 right, 2 left, 3 top. Nintendo labels when the controller is set to them. */
-    private String faceLabel(boolean nintendo, int i) {
-        String[] x = nintendo ? new String[]{"B", "A", "Y", "X"} : new String[]{"A", "B", "X", "Y"};
-        return x[i];
+    private void placeFace(boolean nintendo) {
+        if (face == null) return;
+        int cell = t.px(64), gap = t.px(6);
+        int[][] at = facePlaces(nintendo);
+        for (int i = 0; i < 4; i++) {
+            FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) keys[i].v.getLayoutParams();
+            if (p.leftMargin == at[i][0] * (cell + gap) && p.topMargin == at[i][1] * (cell + gap)) continue;
+            p.leftMargin = at[i][0] * (cell + gap);
+            p.topMargin = at[i][1] * (cell + gap);
+            keys[i].v.setLayoutParams(p);
+        }
     }
 
     private String label(int s, int i) {
-        if (i <= 3) return faceLabel(swapped(s), i);
+        if (i <= 3) return FACE[i];
         switch (i) {
             case 4: return "LB";
             case 5: return "RB";
@@ -254,10 +309,12 @@ public class ControllerTestActivity extends TvActivity implements PadBridge.List
         }
     }
 
-    /** The button labelled X: rumble test. */
-    private int rumbleButton(int s) { return swapped(s) ? 3 : 2; }
+    /** The button labelled X: rumble test (the bridge sends X as index 2 on both kinds of controller). */
+    private static int rumbleButton() { return 2; }
 
-    private boolean hasVibrator() {
+    private boolean hasVibrator() { return hasVibrator(cur()); }
+
+    private static boolean hasVibrator(InputDevice device) {
         if (device == null) return false;
         try {
             @SuppressWarnings("deprecation") Vibrator v = device.getVibrator();
@@ -268,31 +325,35 @@ public class ControllerTestActivity extends TvActivity implements PadBridge.List
     }
 
     private void rumble(int s) {
-        if (store.rumble() && hasVibrator()) pads.rumble(s, 400, 1f, 1f, 1f);
+        InputDevice d = devs[s] != null ? devs[s] : lastDev; // the controller that pressed X, not the one drawn
+        if (store.rumble() && hasVibrator(d)) pads.rumble(s, 400, 1f, 1f, 1f);
     }
 
-    private boolean hasAxis(int axis) { return device != null && device.getMotionRange(axis) != null; }
+    private boolean hasAxis(int axis) {
+        InputDevice device = cur();
+        return device != null && device.getMotionRange(axis) != null;
+    }
 
     private boolean hasKey(int code) {
+        InputDevice device = cur();
         if (device == null) return true;
         try { return device.hasKeys(code)[0]; } catch (Exception e) { return true; }
     }
 
     /** Shows or hides the parts the drawn controller has, and the labels / rumble lines. */
     private void showCaps() {
-        boolean any = device != null;
+        boolean any = cur() != null;
         boolean nintendo = slot >= 0 && swapped(slot);
-        int[] face = {0, 1, 2, 3};
-        for (int i : face) keys[i].v.setText(faceLabel(nintendo, i));
+        placeFace(nintendo);
         show(keys[4], !any || seen[4] || hasKey(KeyEvent.KEYCODE_BUTTON_L1));
         show(keys[5], !any || seen[5] || hasKey(KeyEvent.KEYCODE_BUTTON_R1));
         show(keys[8], !any || seen[8] || hasKey(KeyEvent.KEYCODE_BUTTON_SELECT));
         show(keys[9], !any || seen[9] || hasKey(KeyEvent.KEYCODE_BUTTON_START));
-        show(keys[16], any && (seen[16] || (device.hasKeys(KeyEvent.KEYCODE_BUTTON_MODE)[0])));
+        show(keys[16], any && (seen[16] || hasKey(KeyEvent.KEYCODE_BUTTON_MODE)));
         boolean trigL = !any || seen[6] || hasAxis(MotionEvent.AXIS_LTRIGGER) || hasAxis(MotionEvent.AXIS_BRAKE)
-                || device.hasKeys(KeyEvent.KEYCODE_BUTTON_L2)[0];
+                || hasKey(KeyEvent.KEYCODE_BUTTON_L2);
         boolean trigR = !any || seen[7] || hasAxis(MotionEvent.AXIS_RTRIGGER) || hasAxis(MotionEvent.AXIS_GAS)
-                || device.hasKeys(KeyEvent.KEYCODE_BUTTON_R2)[0];
+                || hasKey(KeyEvent.KEYCODE_BUTTON_R2);
         lt.view.setVisibility(trigL ? View.VISIBLE : View.GONE);
         rt.view.setVisibility(trigR ? View.VISIBLE : View.GONE);
         boolean l = !any || seen[10] || (hasAxis(MotionEvent.AXIS_X) && hasAxis(MotionEvent.AXIS_Y));
@@ -306,7 +367,7 @@ public class ControllerTestActivity extends TvActivity implements PadBridge.List
         labelsLine.setText(!any ? "Press a button on the controller you want to test."
                 : nintendo ? "Labels follow your setting: Nintendo, so A is the right button."
                 : "Labels follow your setting: Xbox, so A is the bottom button.");
-        String x = faceLabel(nintendo, rumbleButton(Math.max(0, slot)));
+        String x = FACE[rumbleButton()];
         if (!any) rumbleLine.setText("");
         else if (!hasVibrator()) rumbleLine.setText("Rumble: this controller doesn't report any");
         else if (!store.rumble()) rumbleLine.setText("Rumble: off in Settings › Players & controllers");
@@ -392,7 +453,8 @@ public class ControllerTestActivity extends TvActivity implements PadBridge.List
         keys[3] = key("Y", false);
         LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
         bl.leftMargin = t.px(16);
-        mid.addView(group("Buttons", cross(keys[3], keys[2], keys[1], keys[0]), false), bl);
+        face = cross(keys[3], keys[2], keys[1], keys[0]); // Xbox places; placeFace() moves them for Nintendo labels
+        mid.addView(group("Buttons", face, false), bl);
         c.addView(mid, ToolsUi.top(t.px(16)));
 
         // sticks
@@ -405,7 +467,7 @@ public class ControllerTestActivity extends TvActivity implements PadBridge.List
         LinearLayout.LayoutParams rl = LibraryUi.wrap();
         rl.leftMargin = t.px(40);
         st.addView(right.view, rl);
-        TextView note = ui.text("Shown when the controller has them. Triggers too.", 17, Look.DIM, 400);
+        TextView note = ui.text("Only shown when the controller has them. Triggers too.", 17, Look.DIM, 400);
         Look.lineHeight(note, 1.4f);
         LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
         nl.leftMargin = t.px(20);
@@ -584,7 +646,8 @@ public class ControllerTestActivity extends TvActivity implements PadBridge.List
             y = ny;
             knob.setTranslationX(nx * t.px(30));
             knob.setTranslationY(ny * t.px(30));
-            label.setText(nx == 0 && ny == 0 ? name + " · centred" : name + " · " + xy(nx, ny));
+            // a stick at rest reads "centred": tiny drift would only make the numbers flicker
+            label.setText(Math.hypot(nx, ny) <= 0.05 ? name + " · centred" : name + " · " + xy(nx, ny));
         }
     }
 
@@ -612,7 +675,7 @@ public class ControllerTestActivity extends TvActivity implements PadBridge.List
     private LinearLayout sideCard(String title) {
         LinearLayout k = new LinearLayout(this);
         k.setOrientation(LinearLayout.VERTICAL);
-        k.setBackground(t.card(22, true));
+        k.setBackground(t.card(24, false)); // the board's plain .card: radius 24, no hairline
         k.setPadding(t.px(24), t.px(22), t.px(24), t.px(22));
         TextView e = ui.eyebrow(title);
         e.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, t.px(17));

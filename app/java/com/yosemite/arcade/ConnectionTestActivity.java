@@ -9,8 +9,10 @@ import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.io.InputStream;
@@ -45,8 +47,17 @@ public class ConnectionTestActivity extends TvActivity {
         store = new Store(this);
         t = new ToolsUi(this);
         FrameLayout content = t.frame("OK", "Run again", "Back", "Streaming & picture");
+        // the page scrolls: long advice (weak Wi-Fi, a jumpy delay, stalls in past streams) can run past the bottom;
+        // Down from Run again scrolls the rest into view
+        ScrollView sv = new ScrollView(this);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.setFillViewport(true);
+        sv.setClipChildren(false);
+        sv.setOverScrollMode(ScrollView.OVER_SCROLL_NEVER);
+        content.addView(sv, ToolsUi.fill());
         LinearLayout col = t.column(80);
-        content.addView(col, ToolsUi.fill());
+        col.setPadding(col.getPaddingLeft(), col.getPaddingTop(), col.getPaddingRight(), t.px(40));
+        sv.addView(col, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LinearLayout head = t.header("Streaming & picture", "Connection test", "Testing…", 10);
         line = t.headerLine(head);
         col.addView(head);
@@ -126,6 +137,8 @@ public class ConnectionTestActivity extends TvActivity {
         private static final Pattern CLAIMED = Pattern.compile("Native stream: claimed .*? for (.+)$");
         private static final Pattern JOINED = Pattern.compile("Native stream: joined (.+)$");
         private static final Pattern SEATED = Pattern.compile("Join a friend's game: seated in (.+?) \\(");
+        /** The first picture of a session: the time before it (picker, claim, loading) isn't play time. */
+        private static final Pattern PICTURE = Pattern.compile("Native stream: picture \\d+x\\d+ after (\\d+) s");
         /** A stall that shows: a sound gap this long, or the connection dropping. */
         static final int DIP_MS = 200;
 
@@ -134,6 +147,7 @@ public class ConnectionTestActivity extends TvActivity {
             List<String> lines = DebugLog.entries(c);
             String game = null;
             boolean dropped = false;
+            int pictureAfter = -1;
             for (String l : lines) {
                 String msg = l.length() > 10 ? l.substring(10) : l;
                 int sp = msg.indexOf("  ");
@@ -143,6 +157,10 @@ public class ConnectionTestActivity extends TvActivity {
                     game = m.group(1).trim();
                     continue;
                 }
+                if ((m = PICTURE.matcher(msg)).find()) {
+                    if (pictureAfter < 0) pictureAfter = toInt(m.group(1)); // a reconnect's picture isn't the first
+                    continue;
+                }
                 if (msg.startsWith("Native stream: connection lost")) { dropped = true; continue; }
                 m = ENDED.matcher(msg);
                 if (!m.find()) continue;
@@ -150,7 +168,10 @@ public class ConnectionTestActivity extends TvActivity {
                 s.game = game == null || game.isEmpty() ? null : game;
                 s.secs = toInt(m.group(2));
                 int frames = toInt(m.group(3));
-                s.fps = s.secs >= 5 ? Math.min(60, Math.round(frames / (float) s.secs)) : 0;
+                // frames per second of play: the seconds count from the start screen, so the time before the first
+                // picture (resume picker, claiming the console, loading) is left out when the log has it
+                int played = pictureAfter >= 0 && pictureAfter < s.secs ? s.secs - pictureAfter : s.secs;
+                s.fps = played >= 5 ? Math.min(60, Math.round(frames / (float) played)) : 0;
                 s.lost = toInt(m.group(5));
                 s.soundMs = m.group(6) == null ? -1 : toInt(m.group(6));
                 s.gapMaxMs = toInt(m.group(9));
@@ -164,6 +185,7 @@ public class ConnectionTestActivity extends TvActivity {
                 h.last = s;
                 game = null;
                 dropped = false;
+                pictureAfter = -1;
             }
             return h;
         }
@@ -225,8 +247,9 @@ public class ConnectionTestActivity extends TvActivity {
                         continue;
                     }
                     final int tone = r.delayMs < 30 ? ToolsUi.GOOD : r.delayMs < 80 ? ToolsUi.PLAIN : ToolsUi.WARN;
+                    // each address keeps its own speed (the Speed card shows the better one)
                     ui(() -> t.set(card, Math.round(r.delayMs) + " ms", Romm.shortForm(addr) + " · answers · varies by "
-                            + Math.round(r.spreadMs) + " ms", tone));
+                            + Math.round(r.spreadMs) + " ms" + (r.mbps >= 0 ? " · " + Math.round(r.mbps) + " Mbps" : ""), tone));
                     if (isHome) { homeDelay = r.delayMs; homeOk = true; } else awayDelay = r.delayMs;
                     if (r.mbps > bestMbps) { bestMbps = r.mbps; bestFrom = isHome ? "home" : "away"; }
                     if (r.mbps >= 0 && r.mbps < 15) urgent.add("Data from " + Romm.shortForm(addr) + " is slow (about "

@@ -28,6 +28,10 @@ final class ToolsUi {
 
     static final int PLAIN = 0, GOOD = 1, WARN = 2, BAD = 3;
 
+    /** A network socket (wired connection), drawn like the redesign's icons (24 grid, stroke 2). */
+    static final Icons.Icon ETHERNET = new Icons.Icon("M5 9h14v10H5zM9 9V6h6v3M8.5 13.5v2.5M12 13.5v2.5M15.5 13.5v2.5",
+            null, 2, false, false);
+
     final Activity a;
     final LibraryUi ui;
     FrameLayout root;
@@ -259,6 +263,19 @@ final class ToolsUi {
         @Override public void setAlpha(int al) { paint.setAlpha(al); }
         @Override public void setColorFilter(ColorFilter f) { paint.setColorFilter(f); }
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
+    /**
+     * A frame as tall as its content, but never taller than the room it's given (a weighted child of a column): a
+     * card that wraps a short list and scrolls a long one inside the page.
+     */
+    static final class CapFrame extends FrameLayout {
+        CapFrame(android.content.Context c) { super(c); }
+
+        @Override protected void onMeasure(int w, int h) {
+            if (MeasureSpec.getMode(h) == MeasureSpec.EXACTLY) h = MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(h), MeasureSpec.AT_MOST);
+            super.onMeasure(w, h);
+        }
     }
 
     /** A view that takes no focus and shows nothing (spacers). */
