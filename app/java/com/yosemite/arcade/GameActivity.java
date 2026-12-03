@@ -2,15 +2,19 @@ package com.yosemite.arcade;
 
 import android.app.Dialog;
 import android.content.Intent;
+import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
-import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.TextUtils;
+import android.text.style.ForegroundColorSpan;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -20,16 +24,20 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 /**
- * Arcade TV's own game page (milestone 6d; board "Game page"): how the game plays (streamed from the
- * server or on this TV, said plainly), Play / Resume, favorite, your own settings for the game saved in
- * RomM (status, rating, difficulty, completion, backlog, collections, hide), trailer, manual, your save
- * states (start from one), screenshots, details, other versions and similar games.
+ * Arcade TV's own game page (board "GamePage"): a banner with the box art, the title, facts and scores, Play /
+ * Resume (straight in from the newest save state), Trailer, Manual, favorite and a "···" menu; who can join;
+ * your save states (start from one), screenshots, "About this game" (description, your own settings saved in
+ * RomM, values that open the games sharing them), other versions, and "More from" (similar games, the franchise,
+ * the maker, your collection).
  */
 public class GameActivity extends TvActivity {
 
@@ -42,6 +50,7 @@ public class GameActivity extends TvActivity {
     private TrailerPlayer trailer; // the trailer pop-up, while it's up
     private JSONObject rom;
     private String base;
+    private GameData data;
 
     // your settings for this game (RomM's rom_user)
     private boolean nowPlaying, backlogged, hidden;
@@ -53,18 +62,37 @@ public class GameActivity extends TvActivity {
     private final List<JSONObject> pickableStates = new ArrayList<>();
     private final List<Library.Game> similar = new ArrayList<>();
 
+    // filled in after the page is up (asked again after each load: who plays it now, your play time)
+    private List<JSONObject> versionDetails;
+    private LibraryActivity.Playing playing;
+    private long playedMs = -1; // total play time from RomM's play sessions, -1 unknown
+    private final Map<String, GameData.Shelf> shelves = new HashMap<>();
+    private int moreTab;
+    private boolean pendingRender; // a reload arrived while the trailer was up: drawn when it closes
+
+    private int in; // the focus ring's room around every control
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         store = new Store(this);
         ui = new LibraryUi(this);
+        in = ui.inset();
         romId = getIntent().getIntExtra(EXTRA_ROM, 0);
         root = new FrameLayout(this);
         root.setBackgroundColor(LibraryUi.BG);
         setContentView(root);
+        showWait();
+        root.getViewTreeObserver().addOnGlobalFocusChangeListener((o, n) -> follow(n));
+        load(true);
+    }
+
+    private void showWait() {
+        dropTrailer();
+        root.removeAllViews();
+        scroll = null;
         TextView wait = ui.text("Loading…", 26, LibraryUi.MUTED, false);
         root.addView(wait, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
-        load(true);
     }
 
     private boolean loadedOnce;
@@ -72,10 +100,9 @@ public class GameActivity extends TvActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        ui.showConsole = UiPrefs.coverConsole(this);
         if (loadedOnce) load(false); // back from playing: new states, last played
     }
-
-    // ---- data ---------------------------------------------------------------------------------------
 
     @Override
     protected void onNewIntent(Intent intent) {
@@ -85,55 +112,34 @@ public class GameActivity extends TvActivity {
         if (id > 0 && id != romId) { // e.g. back from an in-browser game that was started from another game's page
             romId = id;
             rom = null;
+            data = null;
+            versionDetails = null;
+            playing = null;
+            playedMs = -1;
+            pendingRender = false;
+            shelves.clear();
+            moreTab = 0;
+            loadedOnce = false; // onResume comes next: this first load is the only one
+            showWait();
             load(true);
         }
     }
 
+    // ---- data ---------------------------------------------------------------------------------------
+
     private void load(final boolean first) {
         final Store.Server s = store.active();
+        final int want = romId;
         Library.WORK.execute(() -> {
-            String b = Library.base(s);
-            JSONObject r = b == null ? null : Library.json(b + "/api/roms/" + romId);
-            if (r == null) {
-                runOnUiThread(() -> { if (first) fail(); });
-                return;
-            }
-            Set<String> streamedSet = Library.streamed(b);
-            boolean streamed = streamedSet.contains(r.optString("platform_slug"));
-            List<JSONObject> states = new ArrayList<>();
-            if (streamed) {
-                int[] ids = new StreamSession(b, romId).resumableStates();
-                Set<Integer> ok = new java.util.HashSet<>();
-                for (int id : ids) ok.add(id);
-                JSONArray all = r.optJSONArray("user_states");
-                if (all != null) for (int i = 0; i < all.length(); i++) {
-                    JSONObject st = all.optJSONObject(i);
-                    if (st != null && ok.contains(st.optInt("id"))) states.add(st);
-                }
-                java.util.Collections.sort(states, (x, y) -> Long.compare(when(y), when(x)));
-            }
-            JSONArray cols = Library.array(b + "/api/collections");
-            List<JSONObject> mine = new ArrayList<>();
-            int favId = -1;
-            boolean fav = false;
-            if (cols != null) for (int i = 0; i < cols.length(); i++) {
-                JSONObject c = cols.optJSONObject(i);
-                if (c == null) continue;
-                if (c.optBoolean("is_favorite")) { favId = c.optInt("id"); fav = has(c.optJSONArray("rom_ids"), romId); }
-                else if (!c.optBoolean("is_virtual") && !c.optBoolean("is_smart")) mine.add(c);
-            }
-            List<Library.Game> sim = new ArrayList<>();
-            if (first) {
-                String body = Library.get(b + "/api/roms/" + romId + "/similar");
-                sim.addAll(parseSimilar(body));
-            }
-            final int fFav = favId;
-            final boolean fIsFav = fav;
+            final GameData d = GameData.load(s, want, first);
             runOnUiThread(() -> {
-                if (isFinishing()) return;
-                base = b;
-                rom = r;
-                JSONObject u = r.optJSONObject("rom_user");
+                if (isFinishing() || want != romId) return;
+                if (!first && rom == null) return; // a refresh that overtook the first load: that one draws the page
+                if (d == null) { if (first) fail(); return; }
+                data = d;
+                base = d.base;
+                rom = d.rom;
+                JSONObject u = rom.optJSONObject("rom_user");
                 nowPlaying = u != null && u.optBoolean("now_playing");
                 backlogged = u != null && u.optBoolean("backlogged");
                 hidden = u != null && u.optBoolean("hidden");
@@ -141,52 +147,65 @@ public class GameActivity extends TvActivity {
                 difficulty = u == null ? 0 : u.optInt("difficulty");
                 completion = u == null ? 0 : u.optInt("completion");
                 status = u == null || u.isNull("status") ? null : u.optString("status", null);
-                favoritesId = fFav;
-                favorite = fIsFav;
+                favoritesId = d.favoritesId;
+                favorite = d.favorite;
                 myCollections.clear();
-                myCollections.addAll(mine);
+                myCollections.addAll(d.mine);
                 pickableStates.clear();
-                pickableStates.addAll(states);
-                if (first) { similar.clear(); similar.addAll(sim); }
+                pickableStates.addAll(d.states);
+                if (first) { similar.clear(); similar.addAll(d.similar); }
                 loadedOnce = true;
-                render(first);
+                if (!first && trailer != null && trailer.showing()) pendingRender = true; // not under a playing trailer
+                else render(first);
+                later();
             });
         });
     }
 
-    private static boolean has(JSONArray ids, int id) {
-        if (ids == null) return false;
-        for (int i = 0; i < ids.length(); i++) if (ids.optInt(i) == id) return true;
-        return false;
+    /**
+     * After the page is up (and again after each refresh): who plays this game right now, your play time, and
+     * (once) the other versions' details. Focus stays where it is while those parts are rebuilt.
+     */
+    private void later() {
+        final String b = base;
+        final int want = romId;
+        final JSONArray sib = versionDetails == null ? rom.optJSONArray("sibling_roms") : null;
+        final boolean st = streamed();
+        Library.WORK.execute(() -> {
+            final List<JSONObject> v = sib == null ? null : sib.length() == 0 ? new ArrayList<>() : GameData.versions(b, sib, 8);
+            final LibraryActivity.Playing p = st ? GameData.playing(b, want) : null;
+            final long ms = GameData.playTime(b, want);
+            runOnUiThread(() -> {
+                if (isFinishing() || want != romId || rom == null) return;
+                if (v != null) versionDetails = v;
+                playing = p;
+                playedMs = ms;
+                keepFocus(() -> {
+                    if (v != null) fillVersions();
+                    fillJoin();
+                    fillPlayed();
+                });
+            });
+        });
     }
 
-    private static long when(JSONObject st) {
-        String t = st.isNull("updated_at") ? st.optString("created_at") : st.optString("updated_at");
-        return StreamScreens.isoTime(t);
+    /** Rebuilds part of the page; whatever had focus there gets it back (by its key), and the page doesn't jump. */
+    private void keepFocus(Runnable rebuild) {
+        View f = getCurrentFocus();
+        String key = f == null ? null : keyOf.get(f);
+        refilling = true;
+        try { rebuild.run(); } finally { refilling = false; }
+        if (f == null || (f.isAttachedToWindow() && f.isShown() && f.isFocused())) return;
+        View again = key == null ? null : byKey.get(key);
+        if (again != null && again.isShown()) again.requestFocus();
     }
 
-    /** RomM's similar games: a list of games (or of {rom: game}); only ones on this server. */
-    private static List<Library.Game> parseSimilar(String body) {
-        List<Library.Game> out = new ArrayList<>();
-        if (body == null) return out;
-        try {
-            Object v = new org.json.JSONTokener(body).nextValue();
-            JSONArray a = v instanceof JSONArray ? (JSONArray) v : v instanceof JSONObject
-                    ? ((JSONObject) v).optJSONArray("items") : null;
-            if (a == null && v instanceof JSONObject) a = ((JSONObject) v).optJSONArray("roms");
-            if (a == null) return out;
-            for (int i = 0; i < a.length() && out.size() < 16; i++) {
-                JSONObject o = a.optJSONObject(i);
-                if (o == null) continue;
-                if (!o.has("name") && o.optJSONObject("rom") != null) o = o.optJSONObject("rom");
-                if (o.optInt("id") > 0 && !o.optString("name").isEmpty()) out.add(Library.Game.from(o));
-            }
-        } catch (Exception ignored) { }
-        return out;
-    }
+    private boolean refilling;
 
     private void fail() {
+        dropTrailer();
         root.removeAllViews();
+        scroll = null;
         TextView t = ui.text("Couldn't load this game from your server.", 26, LibraryUi.MUTED, false);
         root.addView(t, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
     }
@@ -195,7 +214,7 @@ public class GameActivity extends TvActivity {
 
     private String slug() { return rom.optString("platform_slug"); }
 
-    private boolean streamed() { return Library.isStreamed(slug()); }
+    private boolean streamed() { return Library.isStreamed(slug()) || (data != null && data.streamed); }
 
     private boolean onTv() { return Library.worksOnThisTv(slug()); }
 
@@ -204,226 +223,14 @@ public class GameActivity extends TvActivity {
         return s == null || s.name == null || s.name.trim().isEmpty() || s.name.matches("[0-9.:]+") ? "your server" : s.name.trim();
     }
 
-    // ---- page ---------------------------------------------------------------------------------------
-
-    private View firstFocus;
-    private ScrollView scroll;
-
-    private void render(boolean first) {
-        int scrollY = scroll == null ? 0 : scroll.getScrollY();
-        View had = getCurrentFocus();
-        String hadTag = had != null && had.getTag() instanceof String ? (String) had.getTag() : null;
-        root.removeAllViews();
-        scroll = new ScrollView(this);
-        scroll.setVerticalScrollBarEnabled(false);
-        scroll.setClipChildren(false);
-        LinearLayout page = new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
-        page.setClipChildren(false);
-        page.setClipToPadding(false);
-        scroll.addView(page);
-        root.addView(scroll);
-
-        page.addView(hero());
-        LinearLayout body = new LinearLayout(this);
-        body.setOrientation(LinearLayout.VERTICAL);
-        body.setClipChildren(false);
-        body.setClipToPadding(false);
-        body.setPadding(ui.px(96), ui.px(10), ui.px(96), ui.px(120));
-        page.addView(body);
-        mine(body);
-        extras(body);
-        if (first) {
-            // the page opens on its top part; save states, screenshots, details and similar games are below the
-            // screen, so they're built once the first frame is up (opening was the library's one heavy step)
-            final ScrollView mine = scroll;
-            body.post(() -> { if (scroll == mine && !isFinishing()) lower(body); });
-        } else lower(body);
-
-        if (first) {
-            if (firstFocus != null) firstFocus.requestFocus();
-        } else {
-            View again = hadTag == null ? null : root.findViewWithTag(hadTag);
-            if (again != null) again.requestFocus(); else if (firstFocus != null) firstFocus.requestFocus();
-            scroll.post(() -> scroll.scrollTo(0, scrollY));
-        }
-    }
-
-    private void lower(LinearLayout body) {
-        states(body);
-        screenshots(body);
-        details(body);
-        versions(body);
-        similarRow(body);
-    }
-
-    private View hero() {
-        FrameLayout hero = new FrameLayout(this);
-        hero.setClipChildren(false);
-        ImageView back = new ImageView(this);
-        back.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        back.setAlpha(0.5f);
-        if (Build.VERSION.SDK_INT >= 31) {
-            back.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(ui.px(8), ui.px(8), android.graphics.Shader.TileMode.CLAMP));
-        }
-        JSONArray shots = rom.optJSONArray("merged_screenshots");
-        String bg = shots != null && shots.length() > 0 ? shots.optString(0) : rom.optString("path_cover_large");
-        Library.picture(this, back, bg, ui.px(960), ui.px(540));
-        hero.addView(back, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(720))); // blur spills a little: stays under the fade
-        View side = new View(this);
-        side.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xF50C0B0F, 0xF50C0B0F, 0x8C0C0B0F, 0x4D0C0B0F}));
-        hero.addView(side, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(760)));
-        View fade = new View(this);
-        fade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x000C0B0F, 0x000C0B0F, Look.PAGE, Look.PAGE}));
-        hero.addView(fade, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(760)));
-
-        LinearLayout row = new LinearLayout(this);
-        row.setPadding(ui.px(96), ui.px(84), ui.px(96), ui.px(40));
-        row.setClipChildren(false);
-        row.setClipToPadding(false);
-        ImageView cover = new ImageView(this);
-        cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        cover.setClipToOutline(true);
-        cover.setOutlineProvider(ui.outline(22));
-        cover.setElevation(ui.px(14));
-        cover.setBackground(ui.round(LibraryUi.CHIP, 22));
-        Library.picture(this, cover, rom.optString("path_cover_large"), ui.px(330), ui.px(462));
-        row.addView(cover, new LinearLayout.LayoutParams(ui.px(330), ui.px(462)));
-
-        LinearLayout info = new LinearLayout(this);
-        info.setOrientation(LinearLayout.VERTICAL);
-        info.setClipChildren(false);
-        info.setClipToPadding(false);
-        LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        il.leftMargin = ui.px(64);
-        row.addView(info, il);
-
-        String platform = rom.optString("platform_custom_name", "");
-        if (platform.isEmpty()) platform = rom.optString("platform_display_name", slug());
-        StringBuilder eye = new StringBuilder(platform.toUpperCase(Locale.US));
-        long released = released();
-        if (released > 0) eye.append(" · ").append(utc("yyyy").format(new java.util.Date(released)));
-        List<String> regions = strings(rom.optJSONArray("regions"));
-        if (!regions.isEmpty()) eye.append(" · ").append(android.text.TextUtils.join(", ", regions).toUpperCase(Locale.US));
-        TextView e = ui.text(eye.toString(), 18, LibraryUi.EYEBROW, true);
-        e.setLetterSpacing(0.14f);
-        info.addView(e);
-        TextView title = ui.text(rom.optString("name"), rom.optString("name").length() > 28 ? 64 : 84, LibraryUi.TEXT, true);
-        title.setMaxLines(2);
-        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        title.setLetterSpacing(-0.015f);
-        LinearLayout.LayoutParams tl = LibraryUi.wrap();
-        tl.topMargin = ui.px(16);
-        info.addView(title, tl);
-
-        // chips: release date, players, genres, manual
-        LinearLayout chips = new LinearLayout(this);
-        if (released > 0) chips.addView(chip(utc("MMM d, yyyy").format(new java.util.Date(released))));
-        String players = players();
-        if (!players.isEmpty()) addChip(chips, players);
-        List<String> genres = meta("genres");
-        if (!genres.isEmpty()) addChip(chips, android.text.TextUtils.join(" · ", genres.subList(0, Math.min(3, genres.size()))));
-        LinearLayout.LayoutParams cl = LibraryUi.wrap();
-        cl.topMargin = ui.px(18);
-        info.addView(chips, cl);
-
-        // scores
-        LinearLayout scores = new LinearLayout(this);
-        JSONObject igdb = rom.optJSONObject("igdb_metadata");
-        double igdbRating = igdb == null ? 0 : parse(igdb.optString("total_rating"));
-        if (igdbRating > 0) score(scores, String.valueOf(Math.round(igdbRating)), "IGDB rating");
-        JSONObject lb = rom.optJSONObject("launchbox_metadata");
-        double community = lb == null ? 0 : lb.optDouble("community_rating", 0);
-        if (community > 0) score(scores, String.format(Locale.US, "%.1f / 5", community), "LaunchBox players (" + lb.optInt("community_rating_count") + ")");
-        JSONObject hltb = rom.optJSONObject("hltb_metadata");
-        if (hltb != null && hltb.optLong("main_story") > 0) score(scores, hours(hltb.optLong("main_story")), "main story · How Long To Beat");
-        if (hltb != null && hltb.optLong("completionist") > 0) score(scores, hours(hltb.optLong("completionist")), "everything · How Long To Beat");
-        if (scores.getChildCount() > 0) {
-            LinearLayout.LayoutParams sl = LibraryUi.wrap();
-            sl.topMargin = ui.px(18);
-            info.addView(scores, sl);
-        }
-
-        // play buttons
-        LinearLayout buttons = new LinearLayout(this);
-        buttons.setGravity(Gravity.CENTER_VERTICAL);
-        buttons.setClipChildren(false);
-        boolean st = streamed(), tv = onTv();
-        boolean played = rom.optJSONObject("rom_user") != null && !rom.optJSONObject("rom_user").isNull("last_played");
-        String label, sub;
-        Runnable go;
-        if (st) {
-            label = played || !pickableStates.isEmpty() ? "Resume" : "Play";
-            sub = "streams from " + serverName();
-            go = () -> Library.playStream(this, store, romId, 0);
-        } else if (tv) {
-            label = "Play on this TV";
-            sub = "runs right here";
-            go = () -> Library.playOnTv(this, romId);
-        } else {
-            label = "Can't play here";
-            sub = "see below";
-            go = () -> Toasts.show(this, howLine(), Toasts.INFO, 3500);
-        }
-        View play = playButton(label, sub, st || tv, go);
-        play.setTag("play");
-        buttons.addView(play);
-        firstFocus = play;
-        if (st && tv) {
-            TextView alt = button("Play on this TV instead", () -> Library.playOnTv(this, romId));
-            alt.setTag("ontv");
-            addButton(buttons, alt);
-        }
-        if (favoritesId > 0) {
-            ImageView heart = new ImageView(this);
-            heart.setImageDrawable(favorite ? Icons.drawFilled(Icons.I.HEART, Look.RED, ui.px(28)) : Icons.draw(Icons.I.HEART, LibraryUi.TEXT, ui.px(28)));
-            heart.setScaleType(ImageView.ScaleType.CENTER);
-            heart.setBackground(Look.control(this, ui.round(Look.RAISED, LibraryUi.PILL), LibraryUi.PILL));
-            Look.noShadow(heart);
-            ui.lift(heart);
-            heart.setContentDescription(favorite ? "Remove from favorites" : "Add to favorites");
-            ui.clickable(heart, this::toggleFavorite);
-            heart.setTag("favorite");
-            int hs = ui.px(76) + 2 * ui.inset(); // 76 round, inside the focus ring's room
-            LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(hs, hs);
-            hl.leftMargin = ui.px(16) - 2 * ui.inset();
-            buttons.addView(heart, hl);
-        }
-        LinearLayout.LayoutParams bl = LibraryUi.wrap();
-        bl.topMargin = ui.px(26);
-        bl.leftMargin = -ui.px(6);
-        info.addView(buttons, bl);
-
-        // how it plays, in plain words
-        LinearLayout how = new LinearLayout(this);
-        how.setGravity(Gravity.CENTER_VERTICAL);
-        View dot = new View(this);
-        dot.setBackground(ui.round(st ? LibraryUi.EYEBROW : tv ? LibraryUi.GREEN : Look.RED, 6));
-        how.addView(dot, new LinearLayout.LayoutParams(ui.px(12), ui.px(12)));
-        TextView hl2 = ui.text(howLine(), 19, Look.SOFT, false);
-        LinearLayout.LayoutParams hll = LibraryUi.wrap();
-        hll.leftMargin = ui.px(12);
-        how.addView(hl2, hll);
-        LinearLayout.LayoutParams hwl = LibraryUi.wrap();
-        hwl.topMargin = ui.px(18);
-        info.addView(how, hwl);
-
-        String summary = rom.optString("summary", "");
-        if (!summary.isEmpty() && !"null".equals(summary)) {
-            TextView sm = ui.text(summary, 21, Look.SOFT, false);
-            sm.setLineSpacing(0, 1.35f);
-            sm.setMaxLines(3);
-            sm.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            LinearLayout.LayoutParams sml = new LinearLayout.LayoutParams(ui.px(1180), ViewGroup.LayoutParams.WRAP_CONTENT);
-            sml.topMargin = ui.px(18);
-            info.addView(sm, sml);
-        }
-        hero.addView(row, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        return hero;
+    private String emulatorName() {
+        String emu = Library.emulator(slug());
+        if (emu.isEmpty() && data != null) emu = data.emulatorLabel;
+        return emu;
     }
 
     private String howLine() {
-        String emu = Library.emulator(slug());
+        String emu = emulatorName();
         if (streamed() && onTv()) return "Streams from " + serverName() + (emu.isEmpty() ? "" : " (" + emu + ")")
                 + ": best picture and sound. It can also run right here on this TV.";
         if (streamed()) return "Streams from " + serverName() + ": " + (emu.isEmpty() ? "the emulator" : emu)
@@ -433,74 +240,649 @@ public class GameActivity extends TvActivity {
         return "This console doesn't play on a TV yet: your server doesn't stream it and there's no browser player for it.";
     }
 
-    /** The one primary button: "Play" with how it plays as the inline small part ("· streams from Yosemite"). */
-    private View playButton(String label, String sub, boolean enabled, Runnable go) {
-        TextView b = ui.button(enabled ? LibraryUi.PRIMARY : LibraryUi.SECONDARY, label, Icons.I.PLAY, LibraryUi.S_76, go);
-        ui.buttonSuffix(b, "· " + sub);
-        return b;
+    // ---- page ---------------------------------------------------------------------------------------
+
+    private View firstFocus;
+    private ScrollView scroll;
+    private LinearLayout page;
+    private final Map<View, String> keyOf = new WeakHashMap<>();
+    private final Map<String, View> byKey = new HashMap<>();
+    private final Map<View, View> rowMemory = new WeakHashMap<>();
+
+    private void name(View v, String key) {
+        keyOf.put(v, key);
+        byKey.put(key, v);
     }
 
-    private TextView button(String label, Runnable r) {
-        return ui.button(LibraryUi.SECONDARY, label, null, LibraryUi.S_76, r);
+    private void render(boolean first) {
+        int scrollY = scroll == null ? 0 : scroll.getScrollY();
+        View had = getCurrentFocus();
+        String hadKey = had == null ? null : keyOf.get(had);
+        pendingRender = false;
+        dropTrailer();
+        root.removeAllViews();
+        byKey.clear();
+        rowMemory.clear();
+        scroll = new ScrollView(this) {
+            // the page scrolls by itself (follow): keeps the focused section between 150 and 980 px, eased
+            @Override protected int computeScrollDeltaToGetChildRectOnScreen(Rect r) { return 0; }
+        };
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setClipChildren(false);
+        scroll.setFillViewport(true);
+        page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setClipChildren(false);
+        page.setClipToPadding(false);
+        page.setPadding(0, 0, 0, ui.px(60));
+        scroll.addView(page);
+        ui.mountHints(root, scroll, "OK", "Choose", "Hold OK", "More", "Back", "Where you came from");
+
+        page.addView(hero());
+        if (first) {
+            // the page opens on its banner; the sections below are built once the first frame is up
+            final ScrollView mine = scroll;
+            page.post(() -> { if (scroll == mine && !isFinishing()) lower(); });
+        } else lower();
+
+        if (first || hadKey == null) {
+            if (firstFocus != null) firstFocus.requestFocus();
+        } else {
+            View again = byKey.get(hadKey);
+            if (again != null && again.isShown()) again.requestFocus(); else if (firstFocus != null) firstFocus.requestFocus();
+        }
+        if (!first) scroll.post(() -> scroll.scrollTo(0, scrollY));
     }
 
-    private void addButton(LinearLayout row, View v) {
-        LinearLayout.LayoutParams l = (LinearLayout.LayoutParams) v.getLayoutParams();
-        l.leftMargin = ui.px(16) - 2 * ui.inset(); // 16 between the buttons themselves
+    private void lower() {
+        states();
+        screenshots();
+        about();
+        versions();
+        moreFrom();
+    }
+
+    // ---- banner -------------------------------------------------------------------------------------
+
+    private LinearLayout joinLine;
+
+    private View hero() {
+        FrameLayout hero = new FrameLayout(this);
+        hero.setClipChildren(false);
+        hero.setClipToPadding(false);
+        hero.setMinimumHeight(ui.px(560));
+        ImageView back = new ImageView(this);
+        back.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        back.setAlpha(0.6f);
+        JSONArray shots = rom.optJSONArray("merged_screenshots");
+        String bg = shots != null && shots.length() > 0 ? shots.optString(0) : rom.optString("path_cover_large");
+        Library.picture(this, back, bg, ui.px(960), ui.px(540));
+        hero.addView(back, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(620)));
+        View side = new View(this);
+        side.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{0xF50C0B0F, 0xEB0C0B0F, 0x990C0B0F, 0x330C0B0F}));
+        hero.addView(side, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(620)));
+        View fade = new View(this);
+        fade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0x000C0B0F, 0x000C0B0F, 0x990C0B0F, Look.PAGE}));
+        hero.addView(fade, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(620)));
+
+        LinearLayout row = new LinearLayout(this);
+        row.setPadding(ui.px(96), ui.px(96), ui.px(96), ui.px(16)); // the banner: 96 + 448 + 16 = 560
+        row.setClipChildren(false);
+        row.setClipToPadding(false);
+
+        // the box art (its name on it when RomM has no picture)
+        FrameLayout poster = new FrameLayout(this);
+        poster.setBackground(ui.round(LibraryUi.CHIP, 18));
+        poster.setClipToOutline(true);
+        poster.setOutlineProvider(ui.outline(18));
+        poster.setElevation(ui.px(14));
+        String cover = rom.isNull("path_cover_large") ? "" : rom.optString("path_cover_large", "");
+        if (cover.isEmpty()) {
+            TextView t = ui.text(rom.optString("name"), 28, LibraryUi.TEXT, 700);
+            t.setPadding(ui.px(20), 0, ui.px(20), ui.px(22));
+            poster.addView(t, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+        } else {
+            ImageView iv = new ImageView(this);
+            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            Library.picture(this, iv, cover, ui.px(320), ui.px(448));
+            poster.addView(iv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        row.addView(poster, new LinearLayout.LayoutParams(ui.px(320), ui.px(448)));
+
+        LinearLayout info = new LinearLayout(this);
+        info.setOrientation(LinearLayout.VERTICAL);
+        info.setClipChildren(false);
+        info.setClipToPadding(false);
+        LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        il.leftMargin = ui.px(56);
+        row.addView(info, il);
+
+        // CONSOLE · YEAR
+        StringBuilder eye = new StringBuilder(platformName());
+        long released = released();
+        if (released > 0) eye.append(" · ").append(utc("yyyy").format(new java.util.Date(released)));
+        // the info column: 14 between its parts, 6 more above the buttons
+        info.addView(ui.eyebrow(eye.toString()), LibraryUi.wrap());
+        String name = rom.optString("name");
+        TextView title = ui.text(name, 72, LibraryUi.TEXT, 700); // always 72 on one line; a long name is cut
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        title.setLetterSpacing(-0.015f);
+        LinearLayout.LayoutParams tl = LibraryUi.wrap();
+        tl.topMargin = ui.px(14);
+        info.addView(title, tl);
+
+        // facts and scores
+        LinearLayout chips = new LinearLayout(this);
+        chips.setGravity(Gravity.CENTER_VERTICAL);
+        List<String> genres = meta("genres");
+        if (!genres.isEmpty()) heroChip(chips, TextUtils.join(" · ", genres.subList(0, Math.min(2, genres.size()))));
+        String players = players();
+        if (!players.isEmpty()) heroChip(chips, players);
+        String place = place();
+        if (!place.isEmpty()) heroChip(chips, place);
+        List<String> ages = ages();
+        if (!ages.isEmpty()) heroChip(chips, ages.get(0));
+        View scores = scores();
+        if (scores != null) {
+            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(38));
+            if (chips.getChildCount() > 0) sl.leftMargin = ui.px(16); // the chips' 10 + the board's 6 px spacer
+            chips.addView(scores, sl);
+        }
+        if (chips.getChildCount() > 0) {
+            LinearLayout.LayoutParams cl = LibraryUi.wrap();
+            cl.topMargin = ui.px(14);
+            info.addView(chips, cl);
+        }
+
+        String summary = rom.isNull("summary") ? "" : rom.optString("summary", "");
+        if (!summary.isEmpty()) {
+            TextView sm = ui.text(summary.replaceAll("\\s+", " "), 20, LibraryUi.MUTED, 400);
+            sm.setLineSpacing(0, 1.45f);
+            sm.setMaxLines(2);
+            sm.setEllipsize(TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams sml = new LinearLayout.LayoutParams(ui.px(1080), ViewGroup.LayoutParams.WRAP_CONTENT);
+            sml.topMargin = ui.px(14);
+            info.addView(sm, sml);
+        }
+
+        // Play / Resume, Trailer, Manual, favorite, ···
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setGravity(Gravity.CENTER_VERTICAL);
+        buttons.setClipChildren(false);
+        buttons.setClipToPadding(false);
+        TextView play = playButton();
+        name(play, "play");
+        holdForMore(play);
+        buttons.addView(play);
+        firstFocus = play;
+        final String video = rom.isNull("youtube_video_id") ? "" : rom.optString("youtube_video_id", "");
+        if (!video.isEmpty()) {
+            TextView t = ui.button(LibraryUi.SECONDARY, "Trailer", Icons.I.PLAYCIRCLE, LibraryUi.S_76, this::openTrailer);
+            name(t, "trailer");
+            holdForMore(t);
+            addAction(buttons, t);
+        }
+        if (hasManual()) {
+            TextView t = ui.button(LibraryUi.SECONDARY, "Manual", Icons.I.BOOK, LibraryUi.S_76, this::openManual);
+            name(t, "manual");
+            holdForMore(t);
+            addAction(buttons, t);
+        }
+        if (favoritesId > 0) {
+            ImageView heart = new ImageView(this);
+            heart.setImageDrawable(favorite ? Icons.drawFilled(Icons.I.HEART, Look.RED, ui.px(26)) : Icons.draw(Icons.I.HEART, LibraryUi.TEXT, ui.px(26)));
+            heart.setScaleType(ImageView.ScaleType.CENTER);
+            heart.setBackground(Look.control(this, ui.round(Look.RAISED, LibraryUi.PILL), LibraryUi.PILL));
+            Look.noShadow(heart);
+            ui.lift(heart);
+            heart.setContentDescription(favorite ? "Remove from favorites" : "Add to favorites");
+            ui.clickable(heart, this::toggleFavorite);
+            name(heart, "favorite");
+            holdForMore(heart);
+            int hs = ui.px(76) + 2 * in;
+            heart.setLayoutParams(new LinearLayout.LayoutParams(hs, hs));
+            addAction(buttons, heart);
+        }
+        TextView more = ui.moreButton("···", this::openMore);
+        more.setContentDescription("More");
+        name(more, "more");
+        addAction(buttons, more);
+        LinearLayout.LayoutParams bl = LibraryUi.wrap();
+        bl.topMargin = ui.px(20) - in;
+        bl.leftMargin = -in;
+        info.addView(buttons, bl);
+
+        // who can join, in plain words
+        joinLine = new LinearLayout(this);
+        joinLine.setGravity(Gravity.CENTER_VERTICAL);
+        joinLine.setClipChildren(false);
+        joinLine.setClipToPadding(false);
+        joinLine.setMinimumHeight(ui.px(52) + 2 * in); // the board's line is 52 high, its 46 controls centred
+        LinearLayout.LayoutParams jl = LibraryUi.wrap();
+        jl.topMargin = ui.px(14) - 2 * in;
+        info.addView(joinLine, jl);
+        fillJoin();
+
+        hero.addView(row, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        hero.setTag("hero");
+        return hero;
+    }
+
+    private String platformName() {
+        String platform = rom.isNull("platform_custom_name") ? "" : rom.optString("platform_custom_name", "");
+        if (platform.isEmpty()) platform = rom.optString("platform_display_name", slug());
+        return platform;
+    }
+
+    private void addAction(LinearLayout row, View v) {
+        ViewGroup.LayoutParams p = v.getLayoutParams();
+        LinearLayout.LayoutParams l = p instanceof LinearLayout.LayoutParams ? (LinearLayout.LayoutParams) p : LibraryUi.wrap();
+        l.leftMargin = ui.px(14) - 2 * in;
         row.addView(v, l);
     }
 
-    /** Chips over the hero picture: see-through dark with a faint white edge. */
+    /** Hold OK (or X on a controller) on anything in the banner or a section: the ··· menu. */
+    private void holdForMore(View v) {
+        v.setOnLongClickListener(x -> { openMore(); return true; });
+    }
+
+    /** Chips over the banner: see-through dark with a faint white edge. */
     private GradientDrawable chipFace() {
-        GradientDrawable g = ui.round(Look.HERO_CHIP, 20);
+        GradientDrawable g = ui.round(Look.HERO_CHIP, LibraryUi.PILL);
         g.setStroke(Math.max(1, ui.px(1)), Look.WHITE_14);
         return g;
     }
 
-    private TextView chip(String s) {
-        TextView t = ui.text(s, 18, LibraryUi.TEXT, false);
+    private void heroChip(LinearLayout row, String s) {
+        TextView t = ui.text(s, 18, Look.SOFT, 400);
+        t.setSingleLine(true);
         t.setGravity(Gravity.CENTER_VERTICAL);
-        t.setPadding(ui.px(16), ui.px(9), ui.px(16), ui.px(9));
+        t.setPadding(ui.px(14), 0, ui.px(14), 0);
         t.setBackground(chipFace());
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(38));
+        if (row.getChildCount() > 0) l.leftMargin = ui.px(10);
+        row.addView(t, l);
+    }
+
+    /** IGDB score, LaunchBox stars, How Long To Beat: one pill, only what RomM has. */
+    private View scores() {
+        LinearLayout p = new LinearLayout(this);
+        p.setGravity(Gravity.CENTER_VERTICAL);
+        p.setPadding(ui.px(4), 0, ui.px(16), 0);
+        p.setBackground(chipFace());
+        JSONObject igdb = rom.optJSONObject("igdb_metadata");
+        double igdbRating = igdb == null ? 0 : parse(igdb.optString("total_rating"));
+        if (igdbRating > 0) {
+            TextView n = ui.text(String.valueOf(Math.round(igdbRating)), 17, Look.GREEN_TEXT, 700);
+            n.setGravity(Gravity.CENTER);
+            n.setMinWidth(ui.px(42));
+            n.setPadding(ui.px(8), 0, ui.px(8), 0);
+            n.setBackground(ui.round(Look.GREEN, LibraryUi.PILL));
+            p.addView(n, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(30)));
+            scoreText(p, null, "IGDB", 8);
+        }
+        JSONObject lb = rom.optJSONObject("launchbox_metadata");
+        double community = lb == null ? 0 : lb.optDouble("community_rating", 0);
+        if (community > 0) {
+            scoreDivider(p);
+            p.addView(ui.iconView(Icons.I.STAR, Look.AMBER, 18));
+            int votes = lb.optInt("community_rating_count");
+            scoreText(p, String.format(Locale.US, "%.1f", community), votes > 0 ? "LaunchBox (" + votes + ")" : "LaunchBox", 7);
+        }
+        JSONObject hltb = rom.optJSONObject("hltb_metadata");
+        long story = hltb == null ? 0 : hltb.optLong("main_story"), all = hltb == null ? 0 : hltb.optLong("completionist");
+        if (story > 0 || all > 0) {
+            scoreDivider(p);
+            p.addView(ui.iconView(Icons.I.CLOCK, Look.LAVENDER, 18));
+            if (story > 0) scoreText(p, hours(story), "story", 7);
+            if (story > 0 && all > 0) {
+                TextView dot = ui.text("·", 18, Look.FAINT, 400);
+                LinearLayout.LayoutParams dl = LibraryUi.wrap();
+                dl.leftMargin = ui.px(7);
+                p.addView(dot, dl);
+            }
+            if (all > 0) scoreText(p, hours(all), "for 100%", 7);
+        }
+        if (p.getChildCount() == 0) return null;
+        if (igdbRating <= 0) p.setPadding(ui.px(16), 0, ui.px(16), 0); // the green score sits close to the edge, text doesn't
+        return p;
+    }
+
+    /** "17 h story": the value 18 bold, the label 16 muted. gap: from what's before it (design px). */
+    private void scoreText(LinearLayout p, String value, String label, float gap) {
+        SpannableStringBuilder sb = new SpannableStringBuilder();
+        if (value != null) {
+            sb.append(value);
+            sb.setSpan(new Look.FontSpan(Look.font(700), ui.px(18)), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            sb.setSpan(new ForegroundColorSpan(LibraryUi.TEXT), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            sb.append(" ");
+        }
+        sb.append(label);
+        TextView t = ui.text("", 16, LibraryUi.MUTED, 400);
+        t.setText(sb);
+        t.setSingleLine(true);
+        LinearLayout.LayoutParams l = LibraryUi.wrap();
+        l.leftMargin = ui.px(p.getChildCount() == 0 ? 0 : gap);
+        p.addView(t, l);
+    }
+
+    private void scoreDivider(LinearLayout p) {
+        if (p.getChildCount() == 0) return;
+        View d = new View(this);
+        d.setBackgroundColor(0x29FFFFFF); // rgba(255,255,255,.16)
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(Math.max(1, ui.px(1)), ui.px(22));
+        l.leftMargin = ui.px(14);
+        l.rightMargin = ui.px(14);
+        p.addView(d, l);
+    }
+
+    /** "Resume · from tonight, 8:40 PM": straight into the newest save state (the start screen only when there's a choice). */
+    private TextView playButton() {
+        boolean st = streamed(), tv = onTv();
+        JSONObject u = rom.optJSONObject("rom_user");
+        boolean played = u != null && !u.isNull("last_played");
+        String label, sub;
+        Runnable go;
+        int role = LibraryUi.PRIMARY;
+        if (st) {
+            JSONObject newest = pickableStates.isEmpty() ? null : pickableStates.get(0);
+            // the start screen only when it offers a real choice: an in-game save newer than the state that it can
+            // boot from (consoles without a save picker, like GameCube, load their memory card by themselves)
+            boolean picker = data != null && data.savePicker;
+            long saveAt = picker ? newestSave() : 0;
+            if (newest != null && saveAt <= GameData.when(newest) + 120_000L) {
+                final int id = newest.optInt("id");
+                label = "Resume";
+                sub = "from " + friendly(GameData.when(newest), false);
+                go = () -> Library.playStream(this, store, romId, id);
+            } else if (newest != null) {
+                // an in-game save is newer than the newest state: the start screen says so and lets you pick
+                label = "Resume";
+                sub = "pick where to start";
+                go = () -> Library.playStream(this, store, romId, 0);
+            } else {
+                label = played ? "Resume" : "Play";
+                sub = "streams from " + serverName();
+                go = () -> Library.playStream(this, store, romId, 0);
+            }
+        } else if (tv) {
+            label = "Play on this TV";
+            sub = "runs on this TV";
+            go = () -> Library.playOnTv(this, romId);
+        } else {
+            label = "Can't play here";
+            sub = null;
+            role = LibraryUi.SECONDARY;
+            go = () -> Toasts.show(this, howLine(), Toasts.INFO, 3500);
+        }
+        TextView b = ui.button(role, label, st || tv ? Icons.I.PLAY : Icons.I.LOCK, LibraryUi.S_76, go);
+        if (sub != null) ui.buttonSuffix(b, "· " + sub);
+        return b;
+    }
+
+    /** The newest in-game save's time (0: none). */
+    private long newestSave() {
+        long t = 0;
+        JSONArray saves = rom.optJSONArray("user_saves");
+        for (int i = 0; saves != null && i < saves.length(); i++) {
+            JSONObject s = saves.optJSONObject(i);
+            if (s != null) t = Math.max(t, GameData.when(s));
+        }
         return t;
     }
 
-    private void addChip(LinearLayout row, String s) {
-        LinearLayout.LayoutParams l = LibraryUi.wrap();
-        if (row.getChildCount() > 0) l.leftMargin = ui.px(12);
-        row.addView(chip(s), l);
+    /** The line under the buttons: who can join, the Others can join switch, Join / Ask someone playing it now. */
+    private void fillJoin() {
+        if (joinLine == null || rom == null) return;
+        joinLine.removeAllViews();
+        boolean st = streamed();
+        boolean open = store.playWithOthers();
+        String players = players();
+        boolean multi = maxPlayers() > 1;
+        String text;
+        int dot;
+        if (st) {
+            String who = players.isEmpty() ? "" : players + ": ";
+            // "closed" rather than the board's "hidden": Hidden is the separate Visibility setting in this app
+            text = multi ? who + (open ? "people on your server can join when you start it" : "it's closed, so nobody can join")
+                    : who + (open ? "friends on your server can watch and talk while you play" : "it's closed, so nobody can watch");
+            dot = open ? Look.GREEN : Look.DIM;
+        } else if (onTv()) {
+            text = "Runs on this TV: friends elsewhere can't join this one. Phones in the room can play.";
+            dot = Look.DIM;
+        } else {
+            text = howLine();
+            dot = Look.RED;
+        }
+        final boolean canJoin = playing != null && playing.joinable, canAsk = playing != null && !canJoin && PlayingWatch.canAsk(playing);
+        if (playing != null) {
+            text = playing.host + " is playing this right now on your server." + (canJoin ? " There is a seat for you." : "");
+            dot = Look.GREEN;
+        }
+        View d = new View(this);
+        d.setBackground(Look.oval(dot));
+        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(ui.px(12), ui.px(12));
+        dl.leftMargin = in;
+        joinLine.addView(d, dl);
+        TextView t = ui.text(text, 19, Look.SOFT, 400);
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        t.setMaxWidth(ui.px(820));
+        LinearLayout.LayoutParams tl = LibraryUi.wrap();
+        tl.leftMargin = ui.px(12);
+        joinLine.addView(t, tl);
+        if (st && !canJoin && !canAsk) { // the board: the switch makes way for Join when a friend is in it
+            View sw = othersSwitch(open);
+            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(46) + 2 * in);
+            sl.leftMargin = ui.px(14) - in;
+            joinLine.addView(sw, sl);
+        }
+        if (canJoin) {
+            final LibraryActivity.Playing p = playing;
+            // the board's green chip (not the big JOIN button): 46 high, people icon 18
+            TextView j = ui.chipI(null, "Join " + p.host, LibraryUi.C_46, () -> PlayingWatch.join(this, p, base));
+            j.setCompoundDrawables(Icons.draw(Icons.I.PEOPLE, Look.GREEN, ui.px(18)), null, null, null);
+            j.setCompoundDrawablePadding(ui.px(8));
+            ui.chipGreen(j);
+            j.setMaxWidth(ui.px(420));
+            holdForMore(j);
+            name(j, "join");
+            LinearLayout.LayoutParams jl = (LinearLayout.LayoutParams) j.getLayoutParams();
+            jl.leftMargin = ui.px(14) - in;
+            joinLine.addView(j, jl);
+        } else if (canAsk) {
+            final LibraryActivity.Playing p = playing;
+            TextView j = ui.button(LibraryUi.ASK, "Ask " + p.host + " to join", null, LibraryUi.S_46, () -> PlayingWatch.ask(this, p));
+            name(j, "ask");
+            addAction(joinLine, j);
+        }
     }
 
-    private void score(LinearLayout row, String v, String k) {
-        LinearLayout c = new LinearLayout(this);
-        c.setOrientation(LinearLayout.VERTICAL);
-        c.addView(ui.text(v, 34, LibraryUi.TEXT, true));
-        TextView kk = ui.text(k, 15, LibraryUi.DIM, false);
-        LinearLayout.LayoutParams kl = LibraryUi.wrap();
-        kl.topMargin = ui.px(4);
-        c.addView(kk, kl);
-        LinearLayout.LayoutParams l = LibraryUi.wrap();
-        if (row.getChildCount() > 0) l.leftMargin = ui.px(40);
-        row.addView(c, l);
+    /** "Others can join  [switch] Open": the setting for every game you start (Settings > Streaming has it too). */
+    private View othersSwitch(boolean open) {
+        final LinearLayout c = new LinearLayout(this);
+        c.setGravity(Gravity.CENTER_VERTICAL);
+        c.setPadding(ui.px(16) + in, 0, ui.px(10) + in, 0);
+        c.setBackground(Look.control(this, ui.round(Look.RAISED, LibraryUi.PILL), LibraryUi.PILL));
+        Look.noShadow(c);
+        c.addView(ui.iconView(Icons.I.PEOPLE, LibraryUi.TEXT, 18));
+        TextView l = ui.text("Others can join", 18, LibraryUi.MUTED, 400); // the board's chip label (.chip i) is muted
+        LinearLayout.LayoutParams ll = LibraryUi.wrap();
+        ll.leftMargin = ui.px(10);
+        c.addView(l, ll);
+        final LibraryUi.OnOff sw = (LibraryUi.OnOff) ui.onOff("Open", "Closed", open);
+        LinearLayout.LayoutParams sl = (LinearLayout.LayoutParams) sw.getLayoutParams();
+        sl.leftMargin = ui.px(12);
+        c.addView(sw, sl);
+        ui.clickable(c, () -> {
+            boolean on = !sw.isOn();
+            store.setPlayWithOthers(on);
+            sw.show(on, true);
+            Toasts.show(this, on ? "Others on your server can join the games you start" : "Closed: others can't join the games you start",
+                    on ? Toasts.OK : Toasts.INFO);
+            c.postDelayed(() -> { if (!isFinishing()) keepFocus(this::fillJoin); }, 260); // after the switch's slide
+        });
+        ui.lift(c);
+        holdForMore(c);
+        name(c, "others");
+        return c;
     }
 
-    /** Release dates are calendar days (UTC midnight): don't shift them into the TV's time zone. */
-    private static java.text.SimpleDateFormat utc(String pattern) {
-        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat(pattern, Locale.US);
-        f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
-        return f;
+    // ---- the ··· menu ---------------------------------------------------------------------------------
+
+    private void openMore() {
+        if (rom == null || isFinishing()) return;
+        final List<String> labels = new ArrayList<>();
+        final List<Icons.Icon> icons = new ArrayList<>();
+        final List<String> notes = new ArrayList<>();
+        final List<Runnable> runs = new ArrayList<>();
+        boolean st = streamed(), tv = onTv();
+        if (st) {
+            labels.add("Pick a save to start from"); icons.add(Icons.I.LOAD);
+            notes.add(pickableStates.isEmpty() ? "or start fresh" : pickableStates.size() + (pickableStates.size() == 1 ? " save state" : " save states")
+                    + " · or start fresh");
+            runs.add(() -> Library.playStream(this, store, romId, 0));
+            // "Start fresh" (board) needs the stream screen to take a "no save" start: until StreamActivity has
+            // one, the start screen above offers it (a row here would only open that same screen)
+        }
+        if (st && tv) {
+            labels.add("Play on this TV instead"); icons.add(Icons.I.TV); notes.add("runs here, nothing streamed");
+            runs.add(() -> Library.playOnTv(this, romId));
+        }
+        labels.add("Add to a collection"); icons.add(Icons.I.BOOKMARKS);
+        int n = inCollections();
+        notes.add(n == 0 ? null : "in " + n + " of yours");
+        runs.add(this::pickCollections);
+        labels.add(hidden ? "Show this game again" : "Hide this game"); icons.add(Icons.I.LOCK); notes.add(null);
+        runs.add(this::hideOrShow);
+        labels.add("Open in RomM"); icons.add(Icons.I.WEB); notes.add("RomM's own page for this game");
+        runs.add(() -> Library.openRoute(this, "/rom/" + romId));
+        Dlg.Builder b = Ui.dialog(this, rom.optString("name"))
+                .setItems(labels.toArray(new String[0]), icons.toArray(new Icons.Icon[0]), (d, w) -> runs.get(w).run())
+                .setItemNotes(notes.toArray(new String[0]));
+        if (!hidden) b.setDangerItem(labels.indexOf("Hide this game"));
+        b.show();
     }
 
-    private static String hours(long seconds) {
-        long h = Math.round(seconds / 3600.0);
-        return h < 1 ? "< 1 h" : h + " h";
+    private void hideOrShow() {
+        if (hidden) {
+            hidden = false;
+            saveProps("Shown again in your library");
+            return;
+        }
+        Dlg.confirm(this, "Hide " + rom.optString("name") + "?",
+                "It leaves your library lists in RomM, on every device. This page's ··· menu shows it again.",
+                "Cancel", "Hide", true, () -> {
+                    hidden = true;
+                    saveProps("Hidden from your library lists");
+                });
     }
 
-    private static double parse(String s) {
-        try { return Double.parseDouble(s); } catch (Exception e) { return 0; }
+    // ---- save states --------------------------------------------------------------------------------
+
+    private void states() {
+        if (pickableStates.isEmpty()) return;
+        JSONArray saves = rom.optJSONArray("user_saves");
+        int n = saves == null ? 0 : saves.length();
+        LinearLayout sec = section(Icons.I.SAVE, Look.GREEN, "Your save states", "OK starts the game from one"
+                + (n == 0 ? "" : " · " + n + (n == 1 ? " in-game save" : " in-game saves")), true);
+        LinearLayout items = strip(sec);
+        for (int i = 0; i < Math.min(12, pickableStates.size()); i++) {
+            JSONObject st = pickableStates.get(i);
+            final int id = st.optInt("id");
+            JSONObject shot = st.optJSONObject("screenshot");
+            FrameLayout box = picture(326, 184, shot == null ? "" : shot.optString("download_path"));
+            if (i == 0) tag(box, "Newest");
+            ui.clickable(box, () -> Library.playStream(this, store, romId, id));
+            holdForMore(box);
+            name(box, "state" + id);
+            LinearLayout col = tile(box, friendly(GameData.when(st), true), slotName(st), 326, false);
+            add(items, col, 24);
+        }
+        page.addView(sec);
     }
 
-    // ---- you and this game ----------------------------------------------------------------------------
+    /** "Quick save · RomM keeps this one", "Slot 2" or "Save state", from the state's file name. */
+    private String slotName(JSONObject st) {
+        String f = RommApi.str(st, "file_name");
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)(?:slot|state|\\.st)[ _-]?(\\d+)").matcher(f);
+        int slot = -1;
+        while (m.find()) slot = Integer.parseInt(m.group(1));
+        if (slot < 0) return "Save state";
+        if (data != null && slot == data.autosaveSlot) return "Quick save · RomM keeps this one";
+        return "Slot " + slot;
+    }
+
+    // ---- screenshots --------------------------------------------------------------------------------
+
+    private void screenshots() {
+        final JSONArray shots = rom.optJSONArray("merged_screenshots");
+        if (shots == null || shots.length() == 0) return;
+        LinearLayout sec = section(Icons.I.PICTURE, Look.BLUE, "Screenshots", "OK opens them full screen", true);
+        LinearLayout items = strip(sec);
+        for (int i = 0; i < shots.length(); i++) {
+            final int idx = i;
+            FrameLayout box = picture(326, 184, shots.optString(i));
+            ui.clickable(box, () -> showShots(shots, idx));
+            holdForMore(box);
+            name(box, "shot" + i);
+            add(items, box, 24);
+        }
+        page.addView(sec);
+    }
+
+    /** Full screen: left / right to page, Back to close. */
+    private void showShots(final JSONArray shots, int start) {
+        final Dialog d = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        FrameLayout box = new FrameLayout(this);
+        box.setBackgroundColor(0xFF000000);
+        final ImageView iv = new ImageView(this);
+        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        box.addView(iv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        // plain centred text over the picture, 40 from the bottom (as on the board)
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.addView(ui.key("Left Right"));
+        final TextView count = ui.text("", 21, Look.SOFT, 400);
+        count.setShadowLayer(ui.px(8), 0, ui.px(2), 0xB3000000);
+        bar.addView(count);
+        TextView back = ui.key("Back");
+        ((LinearLayout.LayoutParams) back.getLayoutParams()).leftMargin = ui.px(30);
+        bar.addView(back);
+        TextView close = ui.text("Close", 21, Look.SOFT, 400);
+        close.setShadowLayer(ui.px(8), 0, ui.px(2), 0xB3000000);
+        bar.addView(close);
+        FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        bl.bottomMargin = ui.px(40);
+        box.addView(bar, bl);
+        final int[] at = {start};
+        final int w = getResources().getDisplayMetrics().widthPixels, h = getResources().getDisplayMetrics().heightPixels;
+        final Runnable show = () -> {
+            Library.picture(this, iv, shots.optString(at[0]), w, h);
+            count.setText("Screenshot " + (at[0] + 1) + " of " + shots.length());
+        };
+        show.run();
+        d.setContentView(box);
+        d.setOnKeyListener((dlg, key, ev) -> {
+            if (ev.getAction() != KeyEvent.ACTION_DOWN) return key == KeyEvent.KEYCODE_BUTTON_B;
+            int step = key == KeyEvent.KEYCODE_DPAD_RIGHT || key == KeyEvent.KEYCODE_BUTTON_R1 ? 1
+                    : key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_BUTTON_L1 ? -1 : 0;
+            if (step == 0) {
+                if (key == KeyEvent.KEYCODE_BUTTON_B) { d.dismiss(); return true; }
+                return false;
+            }
+            at[0] = (at[0] + step + shots.length()) % shots.length();
+            show.run();
+            return true;
+        });
+        d.show();
+    }
+
+    // ---- about this game ----------------------------------------------------------------------------
 
     private static final String[] STATUS_LABELS = {"Not set", "Now playing", "Backlog", "Incomplete", "Finished", "100% done", "Retired", "Never playing"};
     private static final String[] STATUS_KEYS = {null, null, null, "incomplete", "finished", "completed_100", "retired", "never_playing"};
@@ -512,107 +894,364 @@ public class GameActivity extends TvActivity {
         return 0;
     }
 
-    private void mine(LinearLayout body) {
-        LibraryUi.Row r = ui.row("You and this game", "saved in RomM: the same on every device", 16);
-        ui.add(r, setting("STATUS", STATUS_LABELS[statusIndex()], "status", () -> pick("Status", STATUS_LABELS, statusIndex(), i -> {
+    private void about() {
+        LinearLayout sec = section(Icons.I.INFO, Look.LAVENDER, "About this game", "OK on any value shows the games that share it", false);
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setClipChildren(false);
+        card.setClipToPadding(false);
+        card.setBackground(ui.round(LibraryUi.CARD, 24));
+        card.setPadding(ui.px(36), ui.px(30), ui.px(36), ui.px(30));
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cl.leftMargin = ui.px(96);
+        cl.rightMargin = ui.px(96);
+        cl.topMargin = ui.px(16);
+        sec.addView(card, cl);
+
+        // description
+        String summary = rom.isNull("summary") ? "" : rom.optString("summary", "").trim();
+        if (!summary.isEmpty()) {
+            card.addView(label("Description"));
+            TextView t = ui.text(summary, 21, Look.SOFT, 400);
+            t.setLineSpacing(0, 1.5f);
+            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ui.px(1500), ViewGroup.LayoutParams.WRAP_CONTENT);
+            tl.topMargin = ui.px(10);
+            card.addView(t, tl);
+            divider(card, 28, 20);
+        }
+
+        // you and this game: saved in RomM, the same on every device
+        playedHead = new LinearLayout(this);
+        playedHead.setGravity(Gravity.CENTER_VERTICAL);
+        playedHead.addView(label("You and this game"));
+        fillPlayed();
+        card.addView(playedHead);
+        LinearLayout mine = new LinearLayout(this);
+        mine.setClipChildren(false);
+        mine.setClipToPadding(false);
+        mine.addView(setting("Status", STATUS_LABELS[statusIndex()], "status", () -> pick("Status", STATUS_LABELS, statusIndex(), i -> {
             nowPlaying = i == 1;
             backlogged = i == 2;
             status = STATUS_KEYS[i];
             saveProps("Status: " + STATUS_LABELS[i]);
         })));
-        ui.add(r, setting("YOUR RATING", rating == 0 ? "Not set" : rating + " / 10", "rating", () -> pick("Your rating", scale("Not set", "/ 10"), rating, i -> {
-            rating = i;
-            saveProps(i == 0 ? "Rating cleared" : "Rated " + i + " / 10");
-        })));
-        ui.add(r, setting("DIFFICULTY", difficulty == 0 ? "Not set" : difficulty + " / 10", "difficulty", () -> pick("Difficulty", scale("Not set", "/ 10"), difficulty, i -> {
-            difficulty = i;
-            saveProps(i == 0 ? "Difficulty cleared" : "Difficulty " + i + " / 10");
-        })));
         String[] pct = new String[11];
         pct[0] = "Not set";
         for (int i = 1; i <= 10; i++) pct[i] = (i * 10) + "%";
-        ui.add(r, setting("COMPLETION", completion == 0 ? "Not set" : completion + "%", "completion", () -> pick("Completion", pct, Math.round(completion / 10f), i -> {
+        addChip(mine, setting("Completion", completion == 0 ? "Not set" : completion + "%", "completion", () -> pick("Completion", pct, Math.round(completion / 10f), i -> {
             completion = i * 10;
             saveProps(i == 0 ? "Completion cleared" : "Completion " + completion + "%");
         })));
-        ui.add(r, setting("COLLECTIONS", collectionsLabel(), "collections", this::pickCollections));
-        ui.add(r, setting("HIDE GAME", hidden ? "Hidden" : "No", "hide", () -> {
-            hidden = !hidden;
-            saveProps(hidden ? "Hidden from your library lists in RomM" : "Shown again");
-        }));
-        body.addView(r.section);
-        gap(body, 26);
+        addChip(mine, setting("Rating", rating == 0 ? "Not rated" : rating + " / 10", "rating", () -> pick("Your rating", scale("Not rated"), rating, i -> {
+            rating = i;
+            saveProps(i == 0 ? "Rating cleared" : "Rated " + i + " / 10");
+        })));
+        addChip(mine, setting("Difficulty", difficulty == 0 ? "Not set" : difficulty + " / 10", "difficulty", () -> pick("Difficulty", scale("Not set"), difficulty, i -> {
+            difficulty = i;
+            saveProps(i == 0 ? "Difficulty cleared" : "Difficulty " + i + " / 10");
+        })));
+        int n = inCollections();
+        addChip(mine, setting("Collections", n == 0 ? "Add" : n == 1 ? "1 collection" : n + " collections", "collections", this::pickCollections));
+        LinearLayout.LayoutParams ml = LibraryUi.wrap();
+        ml.topMargin = ui.px(12) - in;
+        ml.leftMargin = -in;
+        card.addView(mine, ml);
+        divider(card, 22, 28);
+
+        // the facts: each value opens the games that share it
+        List<View> cells = new ArrayList<>();
+        facet(cells, "Genres", meta("genres"), "genres", "Genre");
+        facet(cells, "Franchise", meta("franchises"), "franchises", "Franchise");
+        facet(cells, "Series", meta("collections"), "collections", "Series");
+        List<String> devs = meta("developers");
+        if (!devs.isEmpty()) facet(cells, "Made by", devs, "developers", "Made by");
+        else facet(cells, "Made by", meta("companies"), "companies", "Made by");
+        facet(cells, "Published by", meta("publishers"), "publishers", "Published by");
+        String players = players();
+        List<String> modes = meta("game_modes");
+        if (!players.isEmpty() || !modes.isEmpty()) {
+            String pc = playerCount();
+            String rest = TextUtils.join(", ", modes);
+            View v = players.isEmpty() ? plain(rest)
+                    : pc.isEmpty() ? plain(players + (rest.isEmpty() ? "" : " · " + rest))
+                    : chipsPlus(chips(one(players), x -> "player_counts=" + Library.enc(pc), "Players"), rest);
+            cells.add(cell("Players", v));
+        }
+        long released = released();
+        // RomM has no filter for one release year (only released_before_year), so the year is plain text here
+        if (released > 0) cells.add(cell("Released", plain(utc("MMMM d, yyyy").format(new java.util.Date(released)))));
+        List<String> regions = strings(rom.optJSONArray("regions"));
+        List<String> langs = strings(rom.optJSONArray("languages"));
+        if (!regions.isEmpty() || !langs.isEmpty()) {
+            // the first region (with the first language) opens its games; the others are listed after it
+            List<String> more = new ArrayList<>();
+            if (regions.size() > 1) more.add(TextUtils.join(", ", regions.subList(1, regions.size())));
+            if (langs.size() > (regions.isEmpty() ? 0 : 1)) more.add(TextUtils.join(", ", langs.subList(regions.isEmpty() ? 0 : 1, langs.size())));
+            String rest = TextUtils.join(" · ", more);
+            View v;
+            if (regions.isEmpty()) v = chipsPlus(chips(one(langs.get(0)), x -> "languages=" + Library.enc(langs.get(0)), "Language"),
+                    langs.size() > 1 ? TextUtils.join(", ", langs.subList(1, langs.size())) : "");
+            else {
+                final String region = regions.get(0);
+                String shown = region + (langs.isEmpty() ? "" : " · " + langs.get(0));
+                v = chipsPlus(chips(one(shown), x -> "regions=" + Library.enc(region), "Region"), rest.isEmpty() ? "" : "+ " + rest);
+            }
+            cells.add(cell("Region · language", v));
+        }
+        List<String> ages = ages();
+        if (!ages.isEmpty()) cells.add(cell("Age rating", plain(TextUtils.join(" · ", ages))));
+        LinearLayout line = null;
+        for (int i = 0; i < cells.size(); i++) {
+            if (i % 3 == 0) {
+                line = new LinearLayout(this);
+                line.setClipChildren(false);
+                line.setClipToPadding(false);
+                LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                ll.topMargin = ui.px(i == 0 ? 0 : 28);
+                card.addView(line, ll);
+            }
+            LinearLayout.LayoutParams cl3 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            if (i % 3 != 0) cl3.leftMargin = ui.px(40);
+            line.addView(cells.get(i), cl3);
+        }
+        while (line != null && line.getChildCount() < 3) {
+            LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(0, 1, 1);
+            fl.leftMargin = ui.px(40);
+            line.addView(new View(this), fl);
+        }
+
+        // also known as · files · added (one line, 40 apart), then how it plays
+        List<String> foot = new ArrayList<>();
+        LinkedHashSet<String> aka = new LinkedHashSet<>(strings(rom.optJSONArray("alternative_names")));
+        JSONObject igdb = rom.optJSONObject("igdb_metadata");
+        if (igdb != null) aka.addAll(strings(igdb.optJSONArray("alternative_names")));
+        aka.remove(rom.optString("name"));
+        String akaLine = aka.isEmpty() ? "" : "Also known as " + TextUtils.join(", ", new ArrayList<>(aka).subList(0, Math.min(4, aka.size())));
+        String files = files();
+        if (!files.isEmpty()) foot.add(files);
+        long added = StreamScreens.isoTime(RommApi.str(rom, "created_at"));
+        if (added > 0) foot.add("Added to your library " + new java.text.SimpleDateFormat("MMM d, yyyy", Locale.US).format(new java.util.Date(added)));
+        if (cells.size() > 0) divider(card, 28, 18);
+        LinearLayout footRow = new LinearLayout(this);
+        footRow.setGravity(Gravity.CENTER_VERTICAL);
+        if (!akaLine.isEmpty()) {
+            TextView a = ui.text(akaLine, 18, LibraryUi.DIM, 400);
+            a.setSingleLine(true);
+            a.setEllipsize(TextUtils.TruncateAt.END);
+            footRow.addView(a, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1)); // gives way to the others
+        }
+        for (String s : foot) {
+            TextView t = ui.text(s, 18, LibraryUi.DIM, 400);
+            t.setSingleLine(true);
+            LinearLayout.LayoutParams l = LibraryUi.wrap();
+            if (footRow.getChildCount() > 0) l.leftMargin = ui.px(40);
+            footRow.addView(t, l);
+        }
+        if (footRow.getChildCount() > 0) card.addView(footRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView how = ui.text(howLine(), 18, LibraryUi.DIM, 400);
+        LinearLayout.LayoutParams hl = LibraryUi.wrap();
+        if (footRow.getChildCount() > 0) hl.topMargin = ui.px(12);
+        card.addView(how, hl);
+        page.addView(sec);
     }
 
-    private static String[] scale(String zero, String unit) {
+    private LinearLayout playedHead; // "YOU AND THIS GAME  ⏱ 12 h played · last tonight"
+
+    /** The play-time part of the "You and this game" line (play time arrives after the page is up). */
+    private void fillPlayed() {
+        if (playedHead == null || rom == null) return;
+        while (playedHead.getChildCount() > 1) playedHead.removeViewAt(1);
+        String played = playedLine();
+        if (played.isEmpty()) return;
+        ImageView clock = ui.iconView(Icons.I.CLOCK, Look.LAVENDER, 16);
+        LinearLayout.LayoutParams kl = new LinearLayout.LayoutParams(ui.px(16), ui.px(16));
+        kl.leftMargin = ui.px(14);
+        playedHead.addView(clock, kl);
+        TextView pl = ui.text("", 17, LibraryUi.MUTED, 400);
+        pl.setText(boldFirst(played));
+        LinearLayout.LayoutParams pll = LibraryUi.wrap();
+        pll.leftMargin = ui.px(6);
+        playedHead.addView(pl, pll);
+    }
+
+    /** Caps labels in the About card: 17/700, spaced, dim. */
+    private TextView label(String s) {
+        TextView t = ui.text(s, 17, LibraryUi.DIM, 700);
+        Look.caps(t, .14f);
+        return t;
+    }
+
+    /** A line across the card: `above` and `below` it (design px). */
+    private void divider(LinearLayout card, float above, float below) {
+        View d = new View(this);
+        d.setBackgroundColor(Look.HBAR_LINE);
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, ui.px(1)));
+        l.topMargin = ui.px(above);
+        l.bottomMargin = ui.px(below);
+        card.addView(d, l);
+    }
+
+    /** Chips, then plain text with the rest (other regions, game modes) beside them, up to two lines. */
+    private View chipsPlus(View chips, String rest) {
+        if (rest == null || rest.isEmpty()) return chips;
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setClipChildren(false);
+        row.setClipToPadding(false);
+        row.addView(chips, LibraryUi.wrap());
+        TextView t = ui.text(rest, 18, LibraryUi.MUTED, 400);
+        t.setMaxLines(2);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        l.leftMargin = ui.px(10) - in;
+        row.addView(t, l);
+        return row;
+    }
+
+    private void addChip(LinearLayout row, View v) {
+        ViewGroup.LayoutParams p = v.getLayoutParams();
+        LinearLayout.LayoutParams l = p instanceof LinearLayout.LayoutParams ? (LinearLayout.LayoutParams) p : LibraryUi.wrap();
+        l.leftMargin = ui.px(10) - 2 * in;
+        row.addView(v, l);
+    }
+
+    /** "12 h played · last tonight" with "12 h" 18 bold. */
+    private CharSequence boldFirst(String s) {
+        SpannableStringBuilder sb = new SpannableStringBuilder(s);
+        int sp = s.indexOf(" played");
+        if (sp > 0) {
+            sb.setSpan(new Look.FontSpan(Look.font(700), ui.px(18)), 0, sp, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            sb.setSpan(new ForegroundColorSpan(Look.TEXT), 0, sp, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        return sb;
+    }
+
+    /** "12 h played · last tonight" (what RomM knows of it). */
+    private String playedLine() {
+        List<String> parts = new ArrayList<>();
+        long ms = playedMs;
+        if (ms > 0) {
+            long min = ms / 60_000L;
+            parts.add((min < 60 ? Math.max(1, min) + " min" : Math.round(min / 60.0) + " h") + " played");
+        }
+        JSONObject u = rom.optJSONObject("rom_user");
+        long last = u == null || u.isNull("last_played") ? 0 : StreamScreens.isoTime(u.optString("last_played"));
+        if (last > 0) parts.add("last " + friendly(last, false).replaceFirst(", .*$", ""));
+        return TextUtils.join(" · ", parts);
+    }
+
+    /** "Status  Now playing": a chip that opens the choice. */
+    private View setting(String label, String value, String key, Runnable click) {
+        TextView t = ui.chipI(null, "", LibraryUi.C_46, click);
+        ui.chipLabel(t, label, value);
+        holdForMore(t);
+        name(t, key);
+        return t;
+    }
+
+    private interface Filter { String of(String value); }
+
+    private void facet(List<View> cells, String title, List<String> values, final String param, String what) {
+        if (values.isEmpty()) return;
+        cells.add(cell(title, chips(values.subList(0, Math.min(3, values.size())), v -> param + "=" + Library.enc(v), what)));
+    }
+
+    private View cell(String title, View content) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setClipChildren(false);
+        c.setClipToPadding(false);
+        c.addView(label(title));
+        LinearLayout.LayoutParams l = LibraryUi.wrap();
+        l.topMargin = ui.px(10) - (content instanceof TextView ? 0 : in);
+        if (!(content instanceof TextView)) l.leftMargin = -in;
+        c.addView(content, l);
+        return c;
+    }
+
+    /** A plain value: 20, one 46 high line like the chips beside it. */
+    private View plain(String s) {
+        TextView t = ui.text(s, 20, Look.SOFT, 400);
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setMinHeight(ui.px(46));
+        return t;
+    }
+
+    /** Values you can press: 46 high, 19 text, a dim chevron (the board's facet chips). */
+    private View chips(List<String> values, Filter f, final String what) {
+        LinearLayout row = new LinearLayout(this);
+        row.setClipChildren(false);
+        row.setClipToPadding(false);
+        for (final String v : values) {
+            final String filter = f.of(v);
+            TextView c = ui.chipI(null, v, LibraryUi.C_46, () -> startActivity(GamesActivity.all(this, v, what, filter, "name")));
+            c.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(19));
+            c.setPadding(ui.px(18) + in, 0, ui.px(14) + in, 0);
+            c.setCompoundDrawables(null, null, Icons.draw(Icons.I.CHEV, LibraryUi.DIM, ui.px(18)), null);
+            c.setCompoundDrawablePadding(ui.px(6));
+            c.setMaxWidth(ui.px(460));
+            holdForMore(c);
+            name(c, "facet:" + filter);
+            if (row.getChildCount() == 0) row.addView(c); else addChip(row, c);
+        }
+        return row;
+    }
+
+    private static String[] scale(String zero) {
         String[] s = new String[11];
         s[0] = zero;
-        for (int i = 1; i <= 10; i++) s[i] = i + " " + unit;
+        for (int i = 1; i <= 10; i++) s[i] = i + " / 10";
         return s;
-    }
-
-    private View setting(String k, String v, String tag, Runnable click) {
-        LinearLayout t = new LinearLayout(this);
-        t.setOrientation(LinearLayout.VERTICAL);
-        t.setGravity(Gravity.CENTER_VERTICAL);
-        t.setPadding(ui.px(24), 0, ui.px(24), 0);
-        t.setMinimumWidth(ui.px(190));
-        t.setBackground(ui.pill(LibraryUi.CARD, LibraryUi.KEY, 20));
-        TextView kk = ui.text(k, 14, LibraryUi.EYEBROW, true);
-        kk.setLetterSpacing(0.1f);
-        t.addView(kk);
-        TextView vv = ui.text(v, 20, LibraryUi.TEXT, true);
-        LinearLayout.LayoutParams vl = LibraryUi.wrap();
-        vl.topMargin = ui.px(6);
-        t.addView(vv, vl);
-        ui.clickable(t, click);
-        t.setTag(tag);
-        t.setLayoutParams(new ViewGroup.MarginLayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(90)));
-        return t;
     }
 
     interface Picked { void at(int i); }
 
     private void pick(String title, String[] items, int current, Picked p) {
-        Dlg d = Ui.dialog(this, title)
+        Ui.dialog(this, title)
                 .setSingleChoiceItems(items, Math.max(0, Math.min(current, items.length - 1)), (dlg, which) -> { dlg.dismiss(); p.at(which); })
-                .setNegativeButton("Cancel", null)
-                .create();
-        d.show();
+                .setFooter("Pick", "Keep as it is")
+                .show();
     }
 
-    private String collectionsLabel() {
+    private int inCollections() {
         int n = 0;
-        for (JSONObject c : myCollections) if (has(c.optJSONArray("rom_ids"), romId)) n++;
-        if (favorite) n++;
-        return n == 0 ? "Add  +" : n + " · change";
+        for (JSONObject c : myCollections) if (GameData.has(c.optJSONArray("rom_ids"), romId)) n++;
+        return n;
     }
 
     private void pickCollections() {
-        final Store.Server sv = new Store(this).active();
+        final Store.Server sv = store.active();
         if (myCollections.isEmpty()) { // none yet: make the first one, with this game in it
             if (sv != null) QuickActions.newCollection(this, sv, romId, () -> load(false));
             return;
         }
         final String[] names = new String[myCollections.size()];
-        final boolean[] in = new boolean[names.length];
+        final boolean[] inIt = new boolean[names.length];
         for (int i = 0; i < names.length; i++) {
-            names[i] = myCollections.get(i).optString("name");
-            in[i] = has(myCollections.get(i).optJSONArray("rom_ids"), romId);
+            names[i] = RommApi.str(myCollections.get(i), "name");
+            inIt[i] = GameData.has(myCollections.get(i).optJSONArray("rom_ids"), romId);
         }
-        final boolean[] was = in.clone();
+        final boolean[] was = inIt.clone();
+        final boolean[] saved = {false};
+        // the board's tick list: OK ticks, Done or Back saves and closes; "New collection…" kept (answer 11)
+        final Runnable save = () -> {
+            if (saved[0]) return;
+            saved[0] = true;
+            for (int i = 0; i < names.length; i++) {
+                if (inIt[i] == was[i]) continue;
+                int id = myCollections.get(i).optInt("id");
+                sendThenReload(inIt[i] ? "POST" : "DELETE", "/api/collections/" + id + "/roms",
+                        "{\"rom_ids\":[" + romId + "]}", (inIt[i] ? "Added to " : "Removed from ") + names[i]);
+            }
+        };
         Ui.dialog(this, "Collections")
-                .setMultiChoiceItems(names, in, (d, w, on) -> in[w] = on)
-                .setPositiveButton("Done", (d, w) -> {
-                    for (int i = 0; i < names.length; i++) {
-                        if (in[i] == was[i]) continue;
-                        int id = myCollections.get(i).optInt("id");
-                        sendThenReload(in[i] ? "POST" : "DELETE", "/api/collections/" + id + "/roms",
-                                "{\"rom_ids\":[" + romId + "]}", (in[i] ? "Added to " : "Removed from ") + names[i]);
-                    }
+                .setMultiChoiceItems(names, inIt, (d, w, on) -> inIt[w] = on)
+                .setPositiveButton("Done", (d, w) -> save.run())
+                .setNeutralButton("New collection…", (d, w) -> {
+                    save.run();
+                    if (sv != null) QuickActions.newCollection(this, sv, romId, () -> load(false));
                 })
-                .setNeutralButton("New collection…", (d, w) -> { if (sv != null) QuickActions.newCollection(this, sv, romId, () -> load(false)); })
-                .setNegativeButton("Cancel", null)
+                .setOnCancelListener(d -> save.run())
                 .show();
     }
 
@@ -655,227 +1294,485 @@ public class GameActivity extends TvActivity {
 
     // ---- trailer, manual ------------------------------------------------------------------------------
 
-    private void extras(LinearLayout body) {
-        LinearLayout row = new LinearLayout(this);
-        row.setClipChildren(false);
-        final String video = rom.isNull("youtube_video_id") ? "" : rom.optString("youtube_video_id", "");
-        if (!video.isEmpty()) {
-            TextView t = extra("Trailer", "plays right here", () -> {
-                trailer = new TrailerPlayer(this, root, video);
-                trailer.show();
-            });
-            t.setTag("trailer");
-            addExtra(row, t);
-        }
-        final String manual = rom.isNull("path_manual") ? "" : rom.optString("path_manual", "");
-        if (rom.optBoolean("has_manual") && !manual.isEmpty()) {
-            TextView t = extra("Manual", "page through it here", () -> startActivity(new Intent(this, ManualActivity.class)
-                    .putExtra(ManualActivity.EXTRA_URL, base + ImageCache.RESOURCES + manual.replaceFirst("^/?(assets/romm/resources/)?", ""))
-                    .putExtra(ManualActivity.EXTRA_TITLE, rom.optString("name"))));
-            t.setTag("manual");
-            addExtra(row, t);
-        }
-        if (row.getChildCount() == 0) return;
-        HorizontalWrap(body, row);
-        gap(body, 30);
+    private boolean hasManual() {
+        String manual = rom.isNull("path_manual") ? "" : rom.optString("path_manual", "");
+        return rom.optBoolean("has_manual") && !manual.isEmpty();
     }
 
-    private void HorizontalWrap(LinearLayout body, View row) {
-        LinearLayout.LayoutParams l = LibraryUi.wrap();
-        l.topMargin = ui.px(6);
-        body.addView(row, l);
-    }
-
-    private TextView extra(String label, String sub, Runnable r) {
-        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(label + "   ");
-        int st = sb.length();
-        sb.append(sub);
-        sb.setSpan(new android.text.style.ForegroundColorSpan(LibraryUi.DIM), st, sb.length(), 0);
-        TextView t = ui.text("", 19, LibraryUi.TEXT, true);
-        t.setText(sb);
-        t.setGravity(Gravity.CENTER_VERTICAL);
-        t.setPadding(ui.px(26), 0, ui.px(26), 0);
-        t.setBackground(ui.pill(LibraryUi.CARD, LibraryUi.KEY, 32));
-        ui.clickable(t, r);
-        return t;
-    }
-
-    private void addExtra(LinearLayout row, View v) {
-        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(64));
-        if (row.getChildCount() > 0) l.leftMargin = ui.px(16);
-        row.addView(v, l);
-    }
-
-    // ---- save states (streamed games: start from one) -------------------------------------------------
-
-    private void states(LinearLayout body) {
-        if (pickableStates.isEmpty()) return;
-        JSONArray saves = rom.optJSONArray("user_saves");
-        LibraryUi.Row r = ui.row("Your save states", pickableStates.size() + " · pick one to start from it"
-                + (saves != null && saves.length() > 0 ? " · " + saves.length() + " in-game saves" : ""), 24);
-        for (int i = 0; i < Math.min(12, pickableStates.size()); i++) {
-            JSONObject st = pickableStates.get(i);
-            final int id = st.optInt("id");
-            LinearLayout col = new LinearLayout(this);
-            col.setOrientation(LinearLayout.VERTICAL);
-            FrameLayout box = new FrameLayout(this);
-            box.setBackground(ui.round(LibraryUi.CHIP, 16));
-            box.setForeground(ui.ring(16));
-            ImageView iv = new ImageView(this);
-            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            iv.setClipToOutline(true);
-            iv.setOutlineProvider(ui.outline(16));
-            JSONObject shot = st.optJSONObject("screenshot");
-            Library.picture(this, iv, shot == null ? "" : shot.optString("download_path"), ui.px(240), ui.px(180));
-            box.addView(iv, new FrameLayout.LayoutParams(ui.px(240), ui.px(180)));
-            ui.clickable(box, () -> Library.playStream(this, store, romId, id));
-            ui.lift(box);
-            box.setTag("state" + id);
-            col.addView(box, new LinearLayout.LayoutParams(ui.px(240), ui.px(180)));
-            TextView w = ui.text(StreamScreens.when(when(st)), 17, LibraryUi.TEXT, false);
-            LinearLayout.LayoutParams wl = LibraryUi.wrap();
-            wl.topMargin = ui.px(10);
-            col.addView(w, wl);
-            ui.add(r, col);
-        }
-        body.addView(r.section);
-        gap(body, 26);
-    }
-
-    // ---- screenshots ---------------------------------------------------------------------------------
-
-    private void screenshots(LinearLayout body) {
-        final JSONArray shots = rom.optJSONArray("merged_screenshots");
-        if (shots == null || shots.length() == 0) return;
-        LibraryUi.Row r = ui.row("Screenshots", String.valueOf(shots.length()), 24);
-        for (int i = 0; i < shots.length(); i++) {
-            final int idx = i;
-            FrameLayout box = new FrameLayout(this);
-            box.setBackground(ui.round(LibraryUi.CHIP, 16));
-            box.setForeground(ui.ring(16));
-            ImageView iv = new ImageView(this);
-            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            iv.setClipToOutline(true);
-            iv.setOutlineProvider(ui.outline(16));
-            Library.picture(this, iv, shots.optString(i), ui.px(320), ui.px(240));
-            box.addView(iv, new FrameLayout.LayoutParams(ui.px(320), ui.px(240)));
-            ui.clickable(box, () -> showShots(shots, idx));
-            ui.lift(box);
-            box.setTag("shot" + i);
-            box.setLayoutParams(new ViewGroup.MarginLayoutParams(ui.px(320), ui.px(240)));
-            ui.add(r, box);
-        }
-        body.addView(r.section);
-        gap(body, 26);
-    }
-
-    /** Full-screen screenshots: left / right to page, Back to close. */
-    private void showShots(final JSONArray shots, int start) {
-        final Dialog d = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
-        final ImageView iv = new ImageView(this);
-        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        iv.setBackgroundColor(0xFF000000);
-        final int[] at = {start};
-        final int w = getResources().getDisplayMetrics().widthPixels, h = getResources().getDisplayMetrics().heightPixels;
-        Library.picture(this, iv, shots.optString(at[0]), w, h);
-        d.setContentView(iv);
-        d.setOnKeyListener((dlg, key, ev) -> {
-            if (ev.getAction() != KeyEvent.ACTION_DOWN) return false;
-            int step = key == KeyEvent.KEYCODE_DPAD_RIGHT || key == KeyEvent.KEYCODE_BUTTON_R1 ? 1
-                    : key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_BUTTON_L1 ? -1 : 0;
-            if (step == 0) {
-                if (key == KeyEvent.KEYCODE_BUTTON_B) { d.dismiss(); return true; }
-                return false;
-            }
-            at[0] = (at[0] + step + shots.length()) % shots.length();
-            Library.picture(this, iv, shots.optString(at[0]), w, h);
-            return true;
+    private void openTrailer() {
+        String video = rom.isNull("youtube_video_id") ? "" : rom.optString("youtube_video_id", "");
+        if (video.isEmpty()) return;
+        final TrailerPlayer tp = new TrailerPlayer(this, root, video, rom.optString("name"));
+        tp.setOnClose(() -> {
+            if (trailer != tp) return; // dropped by the page itself (it's being rebuilt)
+            trailer = null;
+            if (pendingRender && rom != null && !isFinishing()) render(false); // a reload that came in while it played
         });
-        d.show();
+        trailer = tp;
+        tp.show();
     }
 
-    // ---- details ------------------------------------------------------------------------------------
+    /** Closes the trailer without anything following (the page is being rebuilt or left). */
+    private void dropTrailer() {
+        TrailerPlayer t = trailer;
+        trailer = null;
+        if (t != null) t.close();
+    }
 
-    private void details(LinearLayout body) {
-        List<String[]> rows = new ArrayList<>();
-        add(rows, "GENRES", meta("genres"));
-        Set<String> fr = new LinkedHashSet<>(meta("franchises"));
-        fr.addAll(meta("collections"));
-        add(rows, "FRANCHISE", new ArrayList<>(fr));
-        add(rows, "MADE BY", meta("companies"));
-        String p = players();
-        List<String> modes = meta("game_modes");
-        if (modes.isEmpty() && !p.isEmpty()) modes.add(p);
-        add(rows, "PLAYERS", modes);
-        long released = released();
-        if (released > 0) add(rows, "RELEASED", single(utc("MMM d, yyyy").format(new java.util.Date(released))));
-        add(rows, "AGE RATING", ages());
-        List<String> rl = strings(rom.optJSONArray("regions"));
-        rl.addAll(strings(rom.optJSONArray("languages")));
-        add(rows, "REGION · LANGUAGE", rl);
-        Set<String> aka = new LinkedHashSet<>(strings(rom.optJSONArray("alternative_names")));
-        JSONObject igdb = rom.optJSONObject("igdb_metadata");
-        if (igdb != null) aka.addAll(strings(igdb.optJSONArray("alternative_names")));
-        aka.remove(rom.optString("name"));
-        add(rows, "ALSO KNOWN AS", new ArrayList<>(aka).subList(0, Math.min(4, aka.size())));
-        add(rows, "FILES", files());
-        if (rows.isEmpty()) return;
+    private void openManual() {
+        String manual = rom.optString("path_manual", "");
+        startActivity(new Intent(this, ManualActivity.class)
+                .putExtra(ManualActivity.EXTRA_URL, base + ImageCache.RESOURCES + manual.replaceFirst("^/?(assets/romm/resources/)?", ""))
+                .putExtra(ManualActivity.EXTRA_TITLE, rom.optString("name")));
+    }
 
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(ui.round(LibraryUi.CARD, 28));
-        box.setPadding(ui.px(36), ui.px(30), ui.px(36), ui.px(14));
-        LinearLayout line = null;
-        for (int i = 0; i < rows.size(); i++) {
-            if (i % 4 == 0) {
-                line = new LinearLayout(this);
-                LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                ll.bottomMargin = ui.px(18);
-                box.addView(line, ll);
-            }
-            String[] r = rows.get(i);
-            LinearLayout c = new LinearLayout(this);
-            c.setOrientation(LinearLayout.VERTICAL);
-            TextView k = ui.text(r[0], 15, LibraryUi.EYEBROW, true);
-            k.setLetterSpacing(0.12f);
-            c.addView(k);
-            TextView v = ui.text(r[1], 19, LibraryUi.TEXT, false);
-            v.setLineSpacing(0, 1.3f);
-            LinearLayout.LayoutParams vl = LibraryUi.wrap();
-            vl.topMargin = ui.px(8);
-            c.addView(v, vl);
-            line.addView(c, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+    // ---- other versions -------------------------------------------------------------------------------
+
+    private LinearLayout versionsItems;
+
+    private void versions() {
+        versionsItems = null;
+        JSONArray sib = rom.optJSONArray("sibling_roms");
+        if (sib == null || sib.length() == 0) return;
+        LinearLayout sec = section(Icons.I.DISC, Look.AMBER, "Other versions", "the same game, other regions and files", true);
+        versionsItems = strip(sec);
+        page.addView(sec);
+        fillVersions();
+    }
+
+    private void fillVersions() {
+        if (versionsItems == null) return;
+        versionsItems.removeAllViews();
+        List<JSONObject> all = new ArrayList<>();
+        all.add(rom);
+        if (versionDetails != null) all.addAll(versionDetails);
+        else {
+            JSONArray sib = rom.optJSONArray("sibling_roms");
+            for (int i = 0; sib != null && i < sib.length(); i++) if (sib.optJSONObject(i) != null) all.add(sib.optJSONObject(i));
         }
-        while (line != null && line.getChildCount() < 4) line.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
-        body.addView(box);
-        gap(body, 30);
+        for (JSONObject o : all) {
+            final int id = o.optInt("id");
+            Library.Game g = Library.Game.from(o);
+            g.versions = 1; // the "N versions" mark would say what this row already shows
+            if (g.cover.isEmpty() && id == romId) g.cover = rom.isNull("path_cover_large") ? "" : rom.optString("path_cover_large", "");
+            List<String> regions = strings(o.optJSONArray("regions"));
+            String size = size(o.optLong("fs_size_bytes"));
+            String first = regions.isEmpty() ? RommApi.str(o, "fs_name_no_ext") : TextUtils.join(", ", regions);
+            if (!size.isEmpty()) first = first + (first.isEmpty() ? "" : " · ") + size;
+            String second = langOnly(Library.marks(o.optJSONArray("regions"), o.optJSONArray("languages")));
+            boolean now = id == romId;
+            Runnable open = now ? () -> { if (firstFocus != null) firstFocus.requestFocus(); }
+                    : () -> startActivity(new Intent(this, GameActivity.class).putExtra(EXTRA_ROM, id));
+            // hold OK: this page's ··· on "Now", the quick menu of that version on the others
+            View c = gameCover(g, first, second, now ? "Now" : null, open, now ? null : () -> Library.play(this, store, g), !now, "ver");
+            add(versionsItems, c, 24);
+        }
     }
 
-    private static void add(List<String[]> rows, String k, List<String> v) {
-        List<String> clean = new ArrayList<>();
-        for (String s : v) if (s != null && !s.trim().isEmpty() && !"null".equals(s)) clean.add(s.trim());
-        if (!clean.isEmpty()) rows.add(new String[]{k, android.text.TextUtils.join("\n", clean)});
+    // ---- more from --------------------------------------------------------------------------------------
+
+    private LinearLayout moreItems;
+    private TextView moreHint;
+    private final List<String[]> moreTabs = new ArrayList<>(); // {label, filter (null: similar), what}
+    private final List<TextView> tabViews = new ArrayList<>();
+
+    private void moreFrom() {
+        moreTabs.clear();
+        tabViews.clear();
+        // {chip, filter (null: similar), hint, what the full grid is called}
+        if (!similar.isEmpty()) moreTabs.add(new String[]{"Similar games", null, "RomM's similar games", "Similar games"});
+        List<String> fr = meta("franchises");
+        if (!fr.isEmpty()) moreTabs.add(new String[]{fr.get(0), "franchises=" + Library.enc(fr.get(0)), "the franchise", "Franchise"});
+        List<String> devs = meta("developers");
+        if (!devs.isEmpty()) moreTabs.add(new String[]{devs.get(0), "developers=" + Library.enc(devs.get(0)), "made by", "Made by"});
+        else {
+            List<String> cos = meta("companies");
+            if (!cos.isEmpty()) moreTabs.add(new String[]{cos.get(0), "companies=" + Library.enc(cos.get(0)), "made by", "Made by"});
+        }
+        for (JSONObject c : myCollections) if (GameData.has(c.optJSONArray("rom_ids"), romId)) {
+            moreTabs.add(new String[]{RommApi.str(c, "name"), "collection_id=" + c.optInt("id"), "your collection", "Your collection"});
+            break;
+        }
+        if (moreTabs.isEmpty()) return;
+        if (moreTab >= moreTabs.size()) moreTab = 0;
+
+        LinearLayout sec = new LinearLayout(this);
+        sec.setOrientation(LinearLayout.VERTICAL);
+        sec.setClipChildren(false);
+        sec.setClipToPadding(false);
+        sec.setTag("row");
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setClipChildren(false);
+        head.setClipToPadding(false);
+        head.setPadding(ui.px(96), 0, ui.px(96), 0);
+        head.setMinimumHeight(ui.px(56));
+        head.addView(iconTile(Icons.I.SPARKLE, Look.LAVENDER));
+        TextView t = ui.text("More from", 30, LibraryUi.TEXT, 700);
+        LinearLayout.LayoutParams tl = LibraryUi.wrap();
+        tl.leftMargin = ui.px(18);
+        head.addView(t, tl);
+        LinearLayout tabs = new LinearLayout(this);
+        tabs.setClipChildren(false);
+        tabs.setClipToPadding(false);
+        tabs.setTag("tabs");
+        for (int i = 0; i < moreTabs.size(); i++) {
+            final int idx = i;
+            TextView c = ui.chipI(null, moreTabs.get(i)[0], LibraryUi.C_46, () -> pickTab(idx));
+            c.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(19));
+            c.setMaxWidth(ui.px(360));
+            ui.chipOn(c, i == moreTab);
+            holdForMore(c);
+            name(c, "tab" + i);
+            tabViews.add(c);
+            if (i == 0) tabs.addView(c); else addChip(tabs, c);
+        }
+        LinearLayout.LayoutParams sl = LibraryUi.wrap();
+        sl.leftMargin = ui.px(22) - in;
+        head.addView(tabs, sl);
+        moreHint = ui.text("", 20, LibraryUi.DIM, 400);
+        moreHint.setSingleLine(true);
+        moreHint.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        hl.leftMargin = ui.px(26) - in;
+        head.addView(moreHint, hl);
+        LinearLayout.LayoutParams sec0 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sec0.topMargin = sectionGap();
+        sec.addView(head);
+        moreItems = strip(sec);
+        ((LinearLayout.LayoutParams) ((View) moreItems.getParent()).getLayoutParams()).topMargin = ui.px(14) - in;
+        page.addView(sec, sec0);
+        fillMore();
     }
 
-    private static List<String> single(String s) {
-        List<String> l = new ArrayList<>();
-        l.add(s);
-        return l;
+    private void pickTab(int i) {
+        if (i == moreTab) return;
+        moreTab = i;
+        for (int j = 0; j < tabViews.size(); j++) ui.chipOn(tabViews.get(j), j == i);
+        fillMore();
+    }
+
+    private void fillMore() {
+        if (moreItems == null || moreTab >= moreTabs.size()) return;
+        moreItems.removeAllViews();
+        final String[] tab = moreTabs.get(moreTab);
+        if (tab[1] == null) {
+            moreHint.setText(tab[2] + " · " + LibraryUi.games(similar.size()));
+            for (Library.Game g : similar) add(moreItems, moreCover(g), 24);
+            return;
+        }
+        GameData.Shelf s = shelves.get(tab[1]);
+        if (s == null) {
+            moreHint.setText("Asking your server…");
+            final int want = moreTab, rid = romId;
+            final String b = base;
+            Library.WORK.execute(() -> {
+                final GameData.Shelf got = GameData.shelf(b, tab[1], rid);
+                runOnUiThread(() -> {
+                    if (isFinishing() || rid != romId) return; // another game's page by now
+                    shelves.put(tab[1], got);
+                    if (moreTab == want) keepFocus(this::fillMore);
+                });
+            });
+            return;
+        }
+        int total = s.total > 0 ? Math.max(0, s.total - 1) : s.games.size(); // not counting this game
+        moreHint.setText(tab[2] + " · " + LibraryUi.games(total));
+        if (s.games.isEmpty()) {
+            TextView none = ui.text("No other games here on your server.", 19, LibraryUi.MUTED, 400);
+            none.setPadding(in, ui.px(20), 0, ui.px(20));
+            moreItems.addView(none);
+            return;
+        }
+        for (int i = 0; i < Math.min(7, s.games.size()); i++) add(moreItems, moreCover(s.games.get(i)), 24);
+        if (s.total < 0 || total > Math.min(7, s.games.size())) {
+            View all = ui.viewAll("All", s.total > 0 ? String.format(Locale.US, "%,d", total) : null, 202, 272, 14,
+                    () -> startActivity(GamesActivity.all(this, tab[0], tab[3], tab[1], "name")));
+            name(all, "more:all:" + tab[1]);
+            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ui.px(202), ui.px(272));
+            l.topMargin = in;
+            l.leftMargin = ui.px(24) - in;
+            moreItems.addView(all, l);
+        }
+    }
+
+    private View moreCover(final Library.Game g) {
+        String how = Library.isStreamed(g.platform) ? "Streamed" : Library.worksOnThisTv(g.platform) ? "On this TV" : "";
+        String marks = langOnly(g.marks);
+        String second = marks.isEmpty() ? how : how.isEmpty() ? marks : marks + " · " + how;
+        return gameCover(g, UiPrefs.coverTitles(this) ? g.name : null, second, null, () -> Library.openPage(this, g.id),
+                () -> Library.play(this, store, g), true, "more");
+    }
+
+    // ---- shared pieces --------------------------------------------------------------------------------
+
+    /** A section: a coloured icon tile, the title (30/700) and a hint, 96 from the sides. row: a sideways row follows. */
+    private LinearLayout section(Icons.Icon icon, int color, String title, String hint, boolean row) {
+        LinearLayout sec = new LinearLayout(this);
+        sec.setOrientation(LinearLayout.VERTICAL);
+        sec.setClipChildren(false);
+        sec.setClipToPadding(false);
+        sec.setTag(row ? "row" : "section");
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(ui.px(96), 0, ui.px(96), 0);
+        head.addView(iconTile(icon, color));
+        TextView t = ui.text(title, 30, LibraryUi.TEXT, 700);
+        LinearLayout.LayoutParams tl = LibraryUi.wrap();
+        tl.leftMargin = ui.px(16);
+        head.addView(t, tl);
+        if (hint != null) {
+            TextView h = ui.text(hint, 19, LibraryUi.DIM, 400);
+            h.setSingleLine(true);
+            LinearLayout.LayoutParams hl = LibraryUi.wrap();
+            hl.leftMargin = ui.px(18);
+            head.addView(h, hl);
+        }
+        sec.addView(head, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(46)));
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sl.topMargin = sectionGap();
+        sec.setLayoutParams(sl);
+        return sec;
+    }
+
+    /** Space above a section: the board's blocks leave ~10 under the banner and ~30 between rows. */
+    private int sectionGap() {
+        return ui.px(page.getChildCount() <= 1 ? 10 : 30);
+    }
+
+    private View iconTile(Icons.Icon icon, int color) {
+        ImageView iv = new ImageView(this);
+        iv.setImageDrawable(Icons.draw(icon, color, ui.px(24)));
+        iv.setScaleType(ImageView.ScaleType.CENTER);
+        iv.setBackground(ui.round(Look.tint(color), 14));
+        iv.setLayoutParams(new LinearLayout.LayoutParams(ui.px(44), ui.px(44)));
+        return iv;
+    }
+
+    /** The sideways row under a section's head (items laid out with the ring's room; scrolls to the screen's edges). */
+    private LinearLayout strip(LinearLayout sec) {
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.setClipChildren(false);
+        hs.setClipToPadding(false);
+        hs.setFadingEdgeLength(0);
+        hs.setPadding(ui.px(96) - in, 0, ui.px(96) - in, 0);
+        LinearLayout items = new LinearLayout(this);
+        items.setClipChildren(false);
+        items.setClipToPadding(false);
+        hs.addView(items);
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        l.topMargin = ui.px(16) - in;
+        sec.addView(hs, l);
+        return items;
+    }
+
+    /** gap: the visible gap between items (design px). */
+    private void add(LinearLayout items, View v, float gap) {
+        ViewGroup.LayoutParams p = v.getLayoutParams();
+        LinearLayout.LayoutParams l = p instanceof LinearLayout.LayoutParams ? (LinearLayout.LayoutParams) p
+                : p != null ? new LinearLayout.LayoutParams(p.width, p.height) : LibraryUi.wrap();
+        l.leftMargin = items.getChildCount() == 0 ? 0 : ui.px(gap) - 2 * in;
+        items.addView(v, l);
+    }
+
+    /** A picture tile with the ring's room around it (save states, screenshots). */
+    private FrameLayout picture(float w, float h, String path) {
+        FrameLayout box = new FrameLayout(this);
+        box.setBackground(Look.control(this, ui.round(LibraryUi.CHIP, 14), 14));
+        Look.noShadow(box);
+        ImageView iv = new ImageView(this);
+        iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        iv.setClipToOutline(true);
+        iv.setOutlineProvider(ui.outline(14));
+        if (path != null && !path.isEmpty()) Library.picture(this, iv, path, ui.px(w), ui.px(h));
+        FrameLayout.LayoutParams il = new FrameLayout.LayoutParams(ui.px(w), ui.px(h));
+        il.setMargins(in, in, in, in);
+        box.addView(iv, il);
+        ui.lift(box);
+        box.setLayoutParams(new LinearLayout.LayoutParams(ui.px(w) + 2 * in, ui.px(h) + 2 * in));
+        return box;
+    }
+
+    /** "Newest" / "Now": an info tag in a tile's top left corner, neutral (green is for things you act on). */
+    private void tag(FrameLayout box, String s) {
+        TextView t = ui.text(s, 14, LibraryUi.TEXT, 700);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(ui.px(9), 0, ui.px(9), 0);
+        GradientDrawable g = ui.round(Look.BADGE_BG, 8); // rgba(12,10,16,.82)
+        g.setStroke(Math.max(1, ui.px(1)), Look.WHITE_14);
+        t.setBackground(g);
+        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(28), Gravity.TOP | Gravity.START);
+        l.setMargins(in + ui.px(10), in + ui.px(10), 0, 0);
+        box.addView(t, l);
+    }
+
+    /** A tile with two lines under it: covers 20/500 and 18 (10 and 4 apart), save states 19/500 and 17 (10 and 3). */
+    private LinearLayout tile(View box, String first, String second, float w, boolean cover) {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setClipChildren(false);
+        col.setClipToPadding(false);
+        col.addView(box);
+        boolean hasFirst = first != null && !first.isEmpty();
+        if (hasFirst) {
+            TextView a = ui.text(first, cover ? 20 : 19, LibraryUi.TEXT, 500);
+            a.setSingleLine(true);
+            a.setEllipsize(TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(ui.px(w), ViewGroup.LayoutParams.WRAP_CONTENT);
+            al.leftMargin = in;
+            al.topMargin = ui.px(10) - in;
+            col.addView(a, al);
+        }
+        if (second != null && !second.isEmpty()) {
+            TextView b = ui.text(second, cover ? 18 : 17, LibraryUi.MUTED, 400);
+            b.setSingleLine(true);
+            b.setEllipsize(TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ui.px(w), ViewGroup.LayoutParams.WRAP_CONTENT);
+            bl.leftMargin = in;
+            bl.topMargin = hasFirst ? ui.px(cover ? 4 : 3) : ui.px(10) - in;
+            col.addView(b, bl);
+        }
+        col.setLayoutParams(new LinearLayout.LayoutParams(ui.px(w) + 2 * in, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return col;
+    }
+
+    /**
+     * A game's cover (194 x 272, the ring's room around it) with RomM's marks on it and two lines under it.
+     * Hold OK: the quick menu; Y on a controller: play at once. quickMenu false: hold OK opens this page's ··· menu.
+     */
+    private View gameCover(final Library.Game g, String first, String second, String tagText, Runnable open, Runnable quickPlay,
+                           boolean quickMenu, String row) {
+        FrameLayout box = new FrameLayout(this);
+        box.setBackground(Look.control(this, ui.round(LibraryUi.CHIP, 14), 14));
+        Look.noShadow(box);
+        ImageView iv = new ImageView(this);
+        iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        iv.setClipToOutline(true);
+        iv.setOutlineProvider(ui.outline(14));
+        FrameLayout.LayoutParams il = new FrameLayout.LayoutParams(ui.px(194), ui.px(272));
+        il.setMargins(in, in, in, in);
+        box.addView(iv, il);
+        if (g.cover.isEmpty()) {
+            TextView t = ui.text(g.name, 20, LibraryUi.TEXT, 700);
+            t.setPadding(ui.px(14), 0, ui.px(14), ui.px(16));
+            FrameLayout.LayoutParams tl = new FrameLayout.LayoutParams(ui.px(194), ui.px(272));
+            tl.setMargins(in, in, in, in);
+            t.setGravity(Gravity.BOTTOM);
+            box.addView(t, tl);
+        } else {
+            Library.picture(this, iv, g.cover, ui.px(194), ui.px(272));
+        }
+        FrameLayout marks = new FrameLayout(this);
+        FrameLayout.LayoutParams ml = new FrameLayout.LayoutParams(ui.px(194), ui.px(272));
+        ml.setMargins(in, in, in, in);
+        box.addView(marks, ml);
+        String m = g.marks;
+        g.marks = ""; // shown under the cover here, as on the board
+        ui.badges(marks, g);
+        g.marks = m;
+        if (tagText != null) tag(box, tagText);
+        ui.clickable(box, open);
+        if (quickMenu) box.setOnLongClickListener(x -> { QuickActions.show(this, store, g, null); return true; });
+        else holdForMore(box);
+        if (quickPlay != null) box.setTag(quickPlay); // Y on a controller
+        ui.lift(box);
+        name(box, row + ":game" + g.id); // the row in the key: the same game can sit in two rows
+        box.setLayoutParams(new LinearLayout.LayoutParams(ui.px(194) + 2 * in, ui.px(272) + 2 * in));
+        return tile(box, first, second, 194, true);
+    }
+
+    /** Flags and languages as the cover-language setting wants them. */
+    private String langOnly(String marks) {
+        int mode = UiPrefs.coverLanguage(this);
+        if (marks == null || mode == UiPrefs.LANG_OFF) return "";
+        if (mode == UiPrefs.LANG_ONLY) {
+            String s = marks.replaceAll("[\\x{1F1E6}-\\x{1F1FF}\\x{1F30D}-\\x{1F30F}]", "").trim();
+            return s.replaceFirst("^·\\s*", "").trim();
+        }
+        return marks;
+    }
+
+    // ---- facts ----------------------------------------------------------------------------------------
+
+    /** "🇺🇸 USA · EN": the first region and language. */
+    private String place() {
+        List<String> regions = strings(rom.optJSONArray("regions")), langs = strings(rom.optJSONArray("languages"));
+        if (regions.isEmpty() && langs.isEmpty()) return "";
+        String flag = regions.isEmpty() ? "" : langOnly(Library.marks(arr(regions.get(0)), null));
+        StringBuilder sb = new StringBuilder();
+        if (!regions.isEmpty()) {
+            if (!flag.isEmpty() && !flag.equalsIgnoreCase(regions.get(0)) && !flag.equalsIgnoreCase(regions.get(0).substring(0, Math.min(3, regions.get(0).length()))))
+                sb.append(flag).append(' ');
+            sb.append(regions.get(0));
+        }
+        if (!langs.isEmpty()) {
+            String l = langs.get(0);
+            sb.append(sb.length() > 0 ? " · " : "").append(l.length() > 2 ? l.substring(0, 2).toUpperCase(Locale.US) : l.toUpperCase(Locale.US));
+        }
+        return sb.toString();
+    }
+
+    private static JSONArray arr(String s) {
+        JSONArray a = new JSONArray();
+        a.put(s);
+        return a;
+    }
+
+    /** Release dates are calendar days (UTC midnight): don't shift them into the TV's time zone. */
+    private static java.text.SimpleDateFormat utc(String pattern) {
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat(pattern, Locale.US);
+        f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        return f;
+    }
+
+    private static String hours(long seconds) {
+        long h = Math.round(seconds / 3600.0);
+        return h < 1 ? "< 1 h" : h + " h";
+    }
+
+    private static double parse(String s) {
+        try { return Double.parseDouble(s); } catch (Exception e) { return 0; }
+    }
+
+    /** "tonight, 8:40 PM" / "yesterday, 11:46 PM" / "Nov 29, 11:46 PM" (capital: as a tile's first line). */
+    static String friendly(long t, boolean capital) {
+        if (t <= 0) return "";
+        Calendar now = Calendar.getInstance(), c = Calendar.getInstance();
+        c.setTimeInMillis(t);
+        String time = new java.text.SimpleDateFormat("h:mm a", Locale.US).format(new java.util.Date(t));
+        String day;
+        if (now.get(Calendar.YEAR) == c.get(Calendar.YEAR) && now.get(Calendar.DAY_OF_YEAR) == c.get(Calendar.DAY_OF_YEAR)) {
+            day = c.get(Calendar.HOUR_OF_DAY) >= 17 ? "tonight" : "today";
+        } else {
+            Calendar y = Calendar.getInstance();
+            y.add(Calendar.DAY_OF_YEAR, -1);
+            if (y.get(Calendar.YEAR) == c.get(Calendar.YEAR) && y.get(Calendar.DAY_OF_YEAR) == c.get(Calendar.DAY_OF_YEAR)) day = "yesterday";
+            else day = new java.text.SimpleDateFormat(now.get(Calendar.YEAR) == c.get(Calendar.YEAR) ? "MMM d" : "MMM d, yyyy", Locale.US)
+                    .format(new java.util.Date(t));
+        }
+        String s = day + ", " + time;
+        return capital ? Character.toUpperCase(s.charAt(0)) + s.substring(1) : s;
     }
 
     private List<String> meta(String key) {
         JSONObject m = rom.optJSONObject("metadatum");
-        List<String> out = new ArrayList<>(new LinkedHashSet<>(strings(m == null ? null : m.optJSONArray(key))));
-        return out;
+        return new ArrayList<>(new LinkedHashSet<>(strings(m == null ? null : m.optJSONArray(key))));
     }
 
     private static List<String> strings(JSONArray a) {
         List<String> out = new ArrayList<>();
         if (a != null) for (int i = 0; i < a.length(); i++) {
             String s = a.optString(i, "");
-            if (!s.isEmpty() && !"null".equals(s)) out.add(s);
+            if (!s.trim().isEmpty() && !"null".equals(s)) out.add(s.trim());
         }
         return out;
+    }
+
+    private static List<String> one(String s) {
+        List<String> l = new ArrayList<>();
+        l.add(s);
+        return l;
     }
 
     private long released() {
@@ -889,14 +1786,28 @@ public class GameActivity extends TvActivity {
         return t;
     }
 
-    private String players() {
+    private String playerCount() {
         JSONObject m = rom.optJSONObject("metadatum");
         String pc = m == null || m.isNull("player_count") ? "" : m.optString("player_count", "");
+        return "null".equals(pc) ? "" : pc;
+    }
+
+    private int maxPlayers() {
+        JSONObject lb = rom.optJSONObject("launchbox_metadata");
+        int max = lb == null ? 0 : lb.optInt("max_players");
+        if (max > 0) return max;
+        String pc = playerCount().replaceAll("[^0-9-]", "");
+        try { return pc.contains("-") ? Integer.parseInt(pc.substring(pc.lastIndexOf('-') + 1)) : pc.isEmpty() ? 0 : Integer.parseInt(pc); }
+        catch (Exception e) { return 0; }
+    }
+
+    private String players() {
+        String pc = playerCount();
         JSONObject lb = rom.optJSONObject("launchbox_metadata");
         int max = lb == null ? 0 : lb.optInt("max_players");
         if (max > 1) return "Up to " + max + " players";
         if (max == 1 || "1".equals(pc)) return "1 player";
-        if (!pc.isEmpty() && !"null".equals(pc)) return pc + " players";
+        if (!pc.isEmpty()) return pc + " players";
         return "";
     }
 
@@ -913,79 +1824,106 @@ public class GameActivity extends TvActivity {
         return out;
     }
 
-    private List<String> files() {
+    private static String size(long bytes) {
+        if (bytes <= 0) return "";
+        return bytes >= 1L << 30 ? String.format(Locale.US, "%.2f GB", bytes / (double) (1L << 30))
+                : String.format(Locale.US, "%d MB", Math.max(1, bytes >> 20));
+    }
+
+    /** "1 file · 1.35 GB · .rvz" */
+    private String files() {
         List<String> out = new ArrayList<>();
         JSONArray f = rom.optJSONArray("files");
         int n = f == null ? 0 : f.length();
-        long size = rom.optLong("fs_size_bytes");
-        if (n > 0 || size > 0) {
-            String s = size >= 1L << 30 ? String.format(Locale.US, "%.1f GB", size / (double) (1L << 30))
-                    : String.format(Locale.US, "%d MB", Math.max(1, size >> 20));
-            out.add((n > 1 ? n + " files" : "1 file") + " · " + s);
-        }
-        String ext = rom.optString("fs_extension", "");
-        if (!ext.isEmpty()) out.add(ext.toUpperCase(Locale.US));
-        return out;
+        if (n > 0) out.add(n > 1 ? n + " files" : "1 file");
+        String s = size(rom.optLong("fs_size_bytes"));
+        if (!s.isEmpty()) out.add(s);
+        String ext = rom.isNull("fs_extension") ? "" : rom.optString("fs_extension", "");
+        if (!ext.isEmpty()) out.add("." + ext.toLowerCase(Locale.US));
+        return TextUtils.join(" · ", out);
     }
 
-    // ---- other versions, similar ---------------------------------------------------------------------
-
-    private void versions(LinearLayout body) {
-        JSONArray sib = rom.optJSONArray("sibling_roms");
-        if (sib == null || sib.length() == 0) return;
-        LibraryUi.Row r = ui.row("Other versions", "on your server · other regions or revisions", 16);
-        for (int i = 0; i < sib.length(); i++) {
-            JSONObject o = sib.optJSONObject(i);
-            if (o == null) continue;
-            final int id = o.optInt("id");
-            String n = o.optString("fs_name_no_ext", o.optString("name"));
-            TextView t = ui.chip(null, n, () -> startActivity(new Intent(this, GameActivity.class).putExtra(EXTRA_ROM, id)));
-            t.setTag("sib" + id);
-            ui.add(r, t);
-        }
-        body.addView(r.section);
-        gap(body, 26);
-    }
-
-    private void similarRow(LinearLayout body) {
-        if (similar.isEmpty()) return;
-        LibraryUi.Row r = ui.row("More like this", "from RomM's similar games", 28);
-        for (Library.Game g : similar) {
-            ui.add(r, ui.cover(g, g.platformName, () -> Library.openPage(this, g.id), () -> Library.play(this, store, g)));
-        }
-        body.addView(r.section);
-    }
-
-    private void gap(LinearLayout col, float h) {
-        col.addView(new View(this), new LinearLayout.LayoutParams(1, ui.px(h)));
-    }
+    // ---- focus and keys ---------------------------------------------------------------------------------
 
     @Override
     protected void onPause() {
-        if (trailer != null) trailer.close(); // no trailer sound behind a game or the TV's home
+        if (trailer != null) trailer.close(); // no trailer sound behind a game or the TV's home (a waiting reload follows)
         super.onPause();
     }
 
+    /** Keeps what has focus in view: the banner scrolls the page to the top, a section shows whole when it fits. */
+    private void follow(View n) {
+        if (refilling || scroll == null || n == null || !isInside(n, scroll)) return;
+        View sec = sectionOf(n);
+        if (sec != null && "row".equals(sec.getTag())) rowMemory.put(sec, n);
+        if (sec == null || "hero".equals(sec.getTag())) {
+            if (scroll.getScrollY() != 0) android.animation.ObjectAnimator.ofInt(scroll, "scrollY", 0).setDuration(180).start();
+            return;
+        }
+        Look.scrollIntoView(scroll, sec.getHeight() <= ui.px(760) ? sec : n);
+    }
+
+    /** The page section a view is in (the banner, a row, About). */
+    private View sectionOf(View v) {
+        View last = null;
+        for (android.view.ViewParent p = v.getParent(); p instanceof View; p = p.getParent()) {
+            if (p == page) return last;
+            last = (View) p;
+        }
+        return null;
+    }
+
     @Override
-    public boolean dispatchKeyEvent(KeyEvent e) {
+    protected boolean keys(KeyEvent e) {
         if (trailer != null && trailer.showing() && trailer.onKey(e)) return true;
-        if (e.getKeyCode() == KeyEvent.KEYCODE_BUTTON_Y) {
+        int k = e.getKeyCode();
+        if (k == KeyEvent.KEYCODE_BUTTON_Y) {
             if (e.getAction() == KeyEvent.ACTION_UP) {
                 View f = getCurrentFocus();
                 if (f != null && f.getTag() instanceof Runnable) ((Runnable) f.getTag()).run();
             }
             return true;
         }
-        int k = e.getKeyCode();
+        if (k == KeyEvent.KEYCODE_BUTTON_X) { // a controller's "hold OK"
+            if (e.getAction() == KeyEvent.ACTION_UP) {
+                View f = getCurrentFocus();
+                if (f != null && f.isLongClickable()) f.performLongClick(); else openMore();
+            }
+            return true;
+        }
         if ((k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_DPAD_UP) && scroll != null) {
             View f = getCurrentFocus();
             if (f != null && isInside(f, scroll)) {
                 if (e.getAction() != KeyEvent.ACTION_DOWN) return true;
-                if (stepRow(scroll, f, k == KeyEvent.KEYCODE_DPAD_DOWN)) return true;
+                step(f, k == KeyEvent.KEYCODE_DPAD_DOWN);
                 return true; // nothing further that way: stay (Android's own search would jump sideways)
             }
         }
-        return super.dispatchKeyEvent(e);
+        if ((k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT) && scroll != null) {
+            View f = getCurrentFocus();
+            if (f != null && isInside(f, scroll) && e.getAction() == KeyEvent.ACTION_DOWN) {
+                // at the end of a row, stay: Android's search would jump diagonally into another section
+                View next = f.focusSearch(k == KeyEvent.KEYCODE_DPAD_LEFT ? View.FOCUS_LEFT : View.FOCUS_RIGHT);
+                if (next == null || sectionOf(next) != sectionOf(f)) return true;
+            }
+        }
+        return super.keys(e);
+    }
+
+    /** stepRow, but a sideways row is entered on the item you last left it on. */
+    private void step(View from, boolean down) {
+        View to = stepTarget(page, from, down);
+        if (to == null) return;
+        View sec = sectionOf(to);
+        View back = sec == null ? null : rowMemory.get(sec);
+        if (back != null && back != to && back.isShown() && sectionOf(from) != sec && isInside(back, sec)
+                && !isInsideTag(to, "tabs") && !isInsideTag(back, "tabs")) to = back;
+        to.requestFocus();
+    }
+
+    private static boolean isInsideTag(View v, String tag) {
+        for (android.view.ViewParent p = v.getParent(); p instanceof View; p = p.getParent()) if (tag.equals(((View) p).getTag())) return true;
+        return false;
     }
 
     private static boolean isInside(View v, View group) {
@@ -995,38 +1933,42 @@ public class GameActivity extends TvActivity {
 
     /**
      * Up / Down by rows as they look on screen: the nearest row that way, and in it the item closest sideways.
-     * Android's own search prefers whatever lies straight below, however far away: Down from Play skipped
-     * "You and this game", the trailer and the save states and landed in "More like this".
+     * Android's own search prefers whatever lies straight below, however far away.
      */
-    static boolean stepRow(android.view.ViewGroup content, View from, boolean down) {
-        android.graphics.Rect a = new android.graphics.Rect(), r = new android.graphics.Rect();
+    static boolean stepRow(ViewGroup content, View from, boolean down) {
+        View best = stepTarget(content, from, down);
+        return best != null && best.requestFocus();
+    }
+
+    static View stepTarget(ViewGroup content, View from, boolean down) {
+        Rect a = new Rect(), r = new Rect();
         from.getDrawingRect(a);
         content.offsetDescendantRectToMyCoords(from, a);
-        java.util.ArrayList<View> all = content.getFocusables(View.FOCUS_DOWN);
-        java.util.ArrayList<View> near = new java.util.ArrayList<>();
-        java.util.ArrayList<android.graphics.Rect> rects = new java.util.ArrayList<>();
+        ArrayList<View> all = content.getFocusables(View.FOCUS_DOWN);
+        ArrayList<View> near = new ArrayList<>();
+        ArrayList<Rect> rects = new ArrayList<>();
         int min = Integer.MAX_VALUE;
         for (View v : all) {
-            if (v == from || !v.isShown() || v instanceof android.widget.ScrollView || v instanceof android.widget.HorizontalScrollView) continue;
+            if (v == from || !v.isShown() || v instanceof ScrollView || v instanceof HorizontalScrollView) continue;
             v.getDrawingRect(r);
             try { content.offsetDescendantRectToMyCoords(v, r); } catch (IllegalArgumentException gone) { continue; }
             if (down ? r.centerY() <= a.bottom : r.centerY() >= a.top) continue; // the same row, or the other way
             int dy = Math.max(0, down ? r.top - a.bottom : a.top - r.bottom);
             near.add(v);
-            rects.add(new android.graphics.Rect(r));
+            rects.add(new Rect(r));
             if (dy < min) min = dy;
         }
         int tol = Math.max(8, content.getWidth() / 40); // tops in one row differ a little (a cover next to chips)
         View best = null;
         long bestDx = Long.MAX_VALUE;
         for (int i = 0; i < near.size(); i++) {
-            android.graphics.Rect q = rects.get(i);
+            Rect q = rects.get(i);
             int dy = Math.max(0, down ? q.top - a.bottom : a.top - q.bottom);
             if (dy > min + tol) continue;
             long gap = q.left > a.right ? q.left - a.right : a.left > q.right ? a.left - q.right : 0;
             long dx = gap * 10000L + Math.abs(q.centerX() - a.centerX());
             if (dx < bestDx) { bestDx = dx; best = near.get(i); }
         }
-        return best != null && best.requestFocus();
+        return best;
     }
 }

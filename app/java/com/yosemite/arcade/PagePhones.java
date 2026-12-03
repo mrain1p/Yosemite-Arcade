@@ -91,9 +91,24 @@ final class PagePhones {
         return url;
     }
 
+    /** "Game Boy pad": the touch pad the phones get (WHO'S HERE), or null before the game is known. */
+    String padName() {
+        String c = console;
+        return c == null || c.isEmpty() ? null : c + " pad";
+    }
+
     /** Player number (0-based) -> phone name, for the players line. */
     Map<Integer, String> players() {
         return hub == null ? Collections.<Integer, String>emptyMap() : hub.players();
+    }
+
+    /**
+     * Removes the phone players: every phone is let go and the page gets a new secret, so a phone can only come back
+     * by scanning the new code. The new address, or null without a network.
+     */
+    String restart() {
+        stop();
+        return start();
     }
 
     /** The game ended (or the screen closed): phones are let go and their players freed. */

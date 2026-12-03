@@ -1,0 +1,709 @@
+package com.yosemite.arcade;
+
+import android.app.Activity;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.ColorFilter;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.graphics.Shader;
+import android.graphics.drawable.ClipDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The game menu over a running game (boards GameMenu, GameMenuGuest, TvGameMenu): a 640 px sidebar on the left
+ * with the game's header (cover, whose game, title, two lines, who is here), rows in sections, and Save and quit
+ * / Quit without saving at the bottom. Second-level panels (boards MenuSound, MenuPlayers, MenuLinks,
+ * MenuPhones) open beside it, 620 px wide, with a "‹ Game menu" crumb; the sidebar dims behind them and Back
+ * returns. The game keeps showing on the right. Used by the stream player and by games on this TV.
+ */
+final class PlayMenu extends FrameLayout {
+
+    /** Row looks besides LibraryUi's ROW_PLAIN / ROW_ON / ROW_DANGER / ROW_DIM: green = joining people. */
+    static final int ROW_GREEN = 4;
+    // the sidebar's colour (rgba(11,6,18,.96)) and the panel's (rgba(20,10,34,.97)); rings use them as their gap
+    static final int SIDE_GAP = 0xFF0B0612, PANEL_BG = 0xF7140A22, PANEL_GAP = 0xFF140A22, LINK_CARD = 0xFF160B26,
+            SUB = 0xFFB7A8D1; // a panel's line under its title
+
+    private final Activity a;
+    final LibraryUi ui;
+    private final LinearLayout side, list, bottom, faces;
+    private final ImageView cover;
+    private final TextView eyebrow, title, line1, line2, who;
+    private final FrameLayout hintsHolder;
+    private String[] menuHints = {};
+    private final List<Panel> stack = new ArrayList<>();
+    private View firstRow;
+    private boolean closed;
+    Runnable onClose;
+
+    PlayMenu(Activity a) {
+        super(a);
+        this.a = a;
+        ui = new LibraryUi(a);
+        setClickable(true); // nothing behind it gets touched
+        int h = a.getResources().getDisplayMetrics().heightPixels;
+
+        View shade = new View(a);
+        shade.setBackground(new Shade(px(640), px(900)));
+        addView(shade, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h - px(100), Gravity.TOP));
+
+        side = new LinearLayout(a);
+        side.setOrientation(LinearLayout.VERTICAL);
+        side.setPadding(px(17), px(40), px(17), px(21));
+        side.setClipToPadding(false);
+        side.setClipChildren(false);
+        addView(side, new LayoutParams(px(640), h - px(100), Gravity.TOP | Gravity.START));
+
+        LinearLayout head = new LinearLayout(a);
+        head.setPadding(px(25), 0, px(18), 0);
+        cover = new ImageView(a);
+        cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        cover.setBackground(ui.round(Look.RAISED, 12));
+        cover.setOutlineProvider(ui.outline(12));
+        cover.setClipToOutline(true);
+        head.addView(cover, new LinearLayout.LayoutParams(px(96), px(134)));
+        LinearLayout words = new LinearLayout(a);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.setPadding(px(18), px(14), 0, 0);
+        eyebrow = ui.text("", 15, Look.LAVENDER, 700);
+        Look.caps(eyebrow, .14f);
+        words.addView(eyebrow);
+        title = ui.text("", 30, Look.TEXT, 700);
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        title.setPadding(0, px(8), 0, 0);
+        words.addView(title);
+        line1 = ui.text("", 17, Look.MUTED, 400);
+        line1.setSingleLine(true);
+        line1.setEllipsize(TextUtils.TruncateAt.END);
+        line1.setPadding(0, px(10), 0, 0);
+        words.addView(line1);
+        line2 = ui.text("", 17, Look.MUTED, 400);
+        line2.setSingleLine(true);
+        line2.setEllipsize(TextUtils.TruncateAt.END);
+        line2.setPadding(0, px(6), 0, 0);
+        words.addView(line2);
+        head.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        side.addView(head);
+
+        LinearLayout people = new LinearLayout(a);
+        people.setGravity(Gravity.CENTER_VERTICAL);
+        people.setPadding(px(25), 0, px(18), 0);
+        faces = new LinearLayout(a);
+        faces.setClipChildren(false);
+        people.addView(faces);
+        who = ui.text("", 18, Look.MUTED, 400);
+        who.setSingleLine(true);
+        who.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        wl.leftMargin = px(16);
+        people.addView(who, wl);
+        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(48));
+        pl.topMargin = px(10);
+        side.addView(people, pl);
+
+        ScrollView sv = new ScrollView(a);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.setClipToPadding(false);
+        sv.setFillViewport(true);
+        list = new LinearLayout(a);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setClipChildren(false);
+        sv.addView(list);
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
+        sl.topMargin = px(6);
+        side.addView(sv, sl);
+
+        bottom = new LinearLayout(a);
+        bottom.setGravity(Gravity.CENTER_VERTICAL);
+        bottom.setPadding(px(18), 0, px(18), 0);
+        bottom.setClipChildren(false);
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bl.topMargin = px(8);
+        side.addView(bottom, bl);
+
+        hintsHolder = new FrameLayout(a);
+        hintsHolder.setFocusable(false);
+        addView(hintsHolder, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(100), Gravity.BOTTOM));
+    }
+
+    int px(float v) { return Look.px(a, v); }
+
+    // ---- the sidebar's header ---------------------------------------------------------------------------
+
+    /** eyebrow: YOUR GAME / SAM'S GAME / GAME ON THIS TV; line1: console · emulator · where; line2: time. */
+    PlayMenu header(String eyebrowText, String titleText, String l1, String l2) {
+        eyebrow.setText(eyebrowText);
+        title.setText(titleText);
+        line1.setText(l1 == null ? "" : l1);
+        line1.setVisibility(l1 == null || l1.isEmpty() ? GONE : VISIBLE);
+        line2.setText(l2 == null ? "" : l2);
+        line2.setVisibility(l2 == null || l2.isEmpty() ? GONE : VISIBLE);
+        return this;
+    }
+
+    void setCover(Bitmap b) { if (b != null) cover.setImageBitmap(b); }
+
+    /** Up to four overlapping faces (44 px, 3 px dark ring) and "You · Sam · Alex". */
+    PlayMenu people(List<String> names, List<Integer> colors, String line) {
+        faces.removeAllViews();
+        for (int i = 0; i < names.size() && i < 4; i++) {
+            TextView f = ui.avatar(names.get(i), colors.get(i), 44, 18, 3, SIDE_GAP);
+            LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(px(44), px(44));
+            if (i > 0) fl.leftMargin = -px(10);
+            faces.addView(f, fl);
+        }
+        who.setText(line);
+        return this;
+    }
+
+    // ---- rows -----------------------------------------------------------------------------------------------
+
+    /** A row: its label and value can change in place (Volume 75%, Others can join: Open). */
+    static final class Row {
+        LinearLayout view;
+        TextView label, value;
+        LibraryUi.OnOff sw;
+        Drawable slider;
+    }
+
+    /** The sidebar's first row: Resume, purple, focused when the menu opens. */
+    Row resume(Runnable click) {
+        Row r = row(list, SIDE_GAP, Icons.I.PLAY, "Resume", null, false, LibraryUi.ROW_ON, click);
+        if (firstRow == null) firstRow = r.view;
+        return r;
+    }
+
+    void head(String s) { list.addView(head(s, 18)); }
+
+    Row row(Icons.Icon icon, String label, String value, boolean chev, int state, Runnable click) {
+        Row r = row(list, SIDE_GAP, icon, label, value, chev, state, click);
+        if (firstRow == null && r.view.isFocusable()) firstRow = r.view;
+        return r;
+    }
+
+    Row switchRow(Icons.Icon icon, String label, String onLabel, String offLabel, boolean on, Runnable click) {
+        Row r = switchRow(list, SIDE_GAP, icon, label, onLabel, offLabel, on, click);
+        if (firstRow == null) firstRow = r.view;
+        return r;
+    }
+
+    /** A plain line under a section head (the guest's "Saving, discs and opening to others are Sam's."). */
+    void note(String s) { list.addView(note(s, 17, Look.MUTED)); }
+
+    /** Bottom of the sidebar: white "Save and quit" (or "Leave Sam's game"). */
+    TextView whiteButton(String label, Runnable click) {
+        TextView t = ui.text(label, 21, Look.PAGE_DARK_TEXT, 700);
+        t.setSingleLine(true);
+        t.setGravity(Gravity.CENTER);
+        int in = Look.inset(a);
+        t.setPadding(px(36) + in, 0, px(36) + in, 0);
+        t.setBackground(Look.control(a, ui.round(Look.TEXT, 999), 999, SIDE_GAP, px(3), px(4)));
+        Look.noShadow(t);
+        ui.clickable(t, click);
+        Look.lift(t, 1f);
+        bottom.addView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(64) + 2 * in));
+        return t;
+    }
+
+    /** Bottom of the sidebar: quiet red "Quit without saving" (text only). */
+    TextView quietDanger(String label, Runnable click) {
+        TextView t = ui.text(label, 21, Look.RED, 400);
+        t.setSingleLine(true);
+        t.setGravity(Gravity.CENTER);
+        int in = Look.inset(a);
+        t.setPadding(px(12) + in, 0, px(12) + in, 0);
+        t.setBackground(Look.control(a, new GradientDrawable(), 999, SIDE_GAP, px(3), px(4)));
+        Look.noShadow(t);
+        ui.clickable(t, click);
+        Look.lift(t, 1f);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(64) + 2 * in);
+        lp.leftMargin = px(10) - 2 * in;
+        bottom.addView(t, lp);
+        return t;
+    }
+
+    void hints(String... pairs) {
+        menuHints = pairs;
+        if (stack.isEmpty()) showHints(pairs);
+    }
+
+    private void showHints(String[] pairs) {
+        hintsHolder.removeAllViews();
+        hintsHolder.addView(ui.hints(pairs), new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    /** Over the game: full screen, Resume focused. */
+    void show(FrameLayout root) {
+        root.addView(this, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (firstRow != null) firstRow.requestFocus();
+    }
+
+    boolean isOpen() { return !closed && getParent() != null; }
+
+    /** Back: closes the top panel (true), else false (the caller closes the menu). */
+    boolean back() {
+        if (stack.isEmpty()) return false;
+        Panel p = stack.remove(stack.size() - 1);
+        removeView(p.view);
+        if (stack.isEmpty()) {
+            side.setAlpha(1f);
+            side.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+            showHints(menuHints);
+        } else {
+            Panel top = stack.get(stack.size() - 1);
+            top.view.setVisibility(VISIBLE);
+            showHints(top.hints);
+        }
+        View back = p.opener != null && p.opener.isShown() ? p.opener : firstRow;
+        if (back != null) back.requestFocus();
+        return true;
+    }
+
+    void close() {
+        if (closed) return;
+        closed = true;
+        ViewGroup parent = (ViewGroup) getParent();
+        if (parent != null) parent.removeView(this);
+        if (onClose != null) onClose.run();
+    }
+
+    /** The panel on top, or null. */
+    Panel top() { return stack.isEmpty() ? null : stack.get(stack.size() - 1); }
+
+    // ---- panels -------------------------------------------------------------------------------------------
+
+    /** A second-level panel beside the sidebar. Build it, then push() it. */
+    final class Panel {
+        final LinearLayout view, list;
+        final String title;
+        private final TextView crumb, sub;
+        String[] hints = {"OK", "Choose", "Back", "Game menu"};
+        View opener, first;
+
+        Panel(String titleText, String subText) {
+            title = titleText;
+            view = new LinearLayout(a);
+            view.setOrientation(LinearLayout.VERTICAL);
+            view.setBackgroundColor(PANEL_BG);
+            view.setPadding(px(18), px(40), px(18), px(28));
+            view.setClickable(true);
+            view.setElevation(px(24));
+            LinearLayout headBox = new LinearLayout(a);
+            headBox.setOrientation(LinearLayout.VERTICAL);
+            headBox.setPadding(px(28), 0, px(10), 0);
+            crumb = ui.text("", 15, Look.DIM, 400);
+            crumb.setCompoundDrawables(mirrored(Icons.draw(Icons.I.CHEV, Look.DIM, px(16))), null, null, null);
+            crumb.setCompoundDrawablePadding(px(12));
+            crumb.setGravity(Gravity.CENTER_VERTICAL);
+            headBox.addView(crumb);
+            TextView t = ui.text(titleText, 30, Look.TEXT, 700);
+            t.setPadding(0, px(6), 0, 0);
+            headBox.addView(t);
+            sub = ui.text(subText == null ? "" : subText, 17, SUB, 400);
+            Look.lineHeight(sub, 1.4f);
+            sub.setPadding(0, px(12), 0, 0);
+            sub.setVisibility(subText == null || subText.isEmpty() ? GONE : VISIBLE);
+            headBox.addView(sub);
+            view.addView(headBox);
+            ScrollView sv = new ScrollView(a);
+            sv.setVerticalScrollBarEnabled(false);
+            sv.setClipToPadding(false);
+            list = new LinearLayout(a);
+            list.setOrientation(LinearLayout.VERTICAL);
+            list.setClipChildren(false);
+            list.setPadding(0, px(14), 0, 0);
+            sv.addView(list);
+            view.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        }
+
+        Panel hints(String... pairs) { hints = pairs; return this; }
+
+        void head(String s) { list.addView(PlayMenu.this.head(s, 22)); }
+
+        Row row(Icons.Icon icon, String label, String value, boolean chev, int state, Runnable click) {
+            Row r = PlayMenu.this.row(list, PANEL_GAP, icon, label, value, chev, state, click);
+            if (first == null && r.view.isFocusable()) first = r.view;
+            return r;
+        }
+
+        Row switchRow(Icons.Icon icon, String label, String onLabel, String offLabel, boolean on, Runnable click) {
+            Row r = PlayMenu.this.switchRow(list, PANEL_GAP, icon, label, onLabel, offLabel, on, click);
+            if (first == null) first = r.view;
+            return r;
+        }
+
+        /** Volume: a 160 x 8 bar and the percentage; Left / Right step it, OK runs click. */
+        Row slider(Icons.Icon icon, String label, int pct, final Step step, Runnable click) {
+            final Row r = PlayMenu.this.row(list, PANEL_GAP, icon, label, pct + "%", false, LibraryUi.ROW_PLAIN, click);
+            GradientDrawable track = ui.round(Look.KEY, 4), fill = ui.round(Look.TEXT, 4);
+            LayerDrawable bar = new LayerDrawable(new Drawable[]{track, new ClipDrawable(fill, Gravity.START, ClipDrawable.HORIZONTAL)});
+            View v = new View(a);
+            v.setBackground(bar);
+            r.slider = bar;
+            setLevel(r, pct);
+            LinearLayout.LayoutParams vl = new LinearLayout.LayoutParams(px(160), px(8));
+            vl.gravity = Gravity.CENTER_VERTICAL;
+            vl.leftMargin = px(16);
+            r.view.addView(v, r.view.indexOfChild(r.value), vl);
+            r.view.setOnKeyListener((view, code, e) -> {
+                if (code != KeyEvent.KEYCODE_DPAD_LEFT && code != KeyEvent.KEYCODE_DPAD_RIGHT) return false;
+                if (e.getAction() == KeyEvent.ACTION_DOWN) step.step(code == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
+                return true;
+            });
+            if (first == null) first = r.view;
+            return r;
+        }
+
+        /** A person in WHO'S HERE: face in their seat colour, name, "player 2 · phone" at the right. */
+        void person(String name, int color, String value) {
+            LinearLayout r = personRow(name, value);
+            r.addView(ui.avatar(name, color, 40, 17, 0), 0, new LinearLayout.LayoutParams(px(40), px(40)));
+            list.addView(r);
+        }
+
+        /** An empty seat: dashed circle with its number. */
+        void emptySeat(int number, String value) {
+            LinearLayout r = personRow("Empty seat", value);
+            TextView t = ui.text(String.valueOf(number), 17, Look.MUTED, 700);
+            t.setGravity(Gravity.CENTER);
+            GradientDrawable g = new GradientDrawable();
+            g.setShape(GradientDrawable.OVAL);
+            g.setColor(0);
+            g.setStroke(Math.max(1, px(2)), Look.FAINT, px(5), px(4));
+            t.setBackground(g);
+            r.addView(t, 0, new LinearLayout.LayoutParams(px(40), px(40)));
+            list.addView(r);
+        }
+
+        void note(String s) {
+            TextView t = PlayMenu.this.note(s, 16, Look.DIM);
+            t.setPadding(px(25), px(4), px(25), px(10));
+            list.addView(t);
+        }
+
+        /** A line of text (chat). */
+        void line(CharSequence s) {
+            TextView t = ui.text("", 18, Look.SOFT, 400);
+            t.setText(s);
+            t.setSingleLine(true);
+            t.setEllipsize(TextUtils.TruncateAt.END);
+            t.setPadding(px(25), px(4), px(25), px(4));
+            list.addView(t);
+        }
+
+        void add(View v) { list.addView(v); if (first == null && v.isFocusable()) first = v; }
+
+        private LinearLayout personRow(String name, String value) {
+            LinearLayout r = new LinearLayout(a);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setPadding(px(25), 0, px(25), 0);
+            r.setMinimumHeight(px(48));
+            TextView n = ui.text(name, 22, Look.TEXT, 500);
+            n.setSingleLine(true);
+            n.setEllipsize(TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            nl.leftMargin = px(16);
+            r.addView(n, nl);
+            if (value != null) {
+                TextView v = ui.text(value, 18, Look.MUTED, 400);
+                v.setSingleLine(true);
+                LinearLayout.LayoutParams vl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                vl.leftMargin = px(16);
+                r.addView(v, vl);
+            }
+            return r;
+        }
+    }
+
+    interface Step { void step(int by); }
+
+    static void setLevel(Row r, int pct) {
+        if (r.slider != null) r.slider.setLevel(Math.max(0, Math.min(100, pct)) * 100);
+        if (r.value != null) r.value.setText(pct == 0 ? "Muted" : pct + "%");
+    }
+
+    Panel panel(String titleText, String subText) { return new Panel(titleText, subText); }
+
+    /** Opens a panel beside the sidebar (or over the panel on top: Back returns to that one). */
+    void push(Panel p) {
+        View focus = a.getCurrentFocus();
+        p.opener = focus;
+        Panel below = top();
+        p.crumb.setText(below == null ? "Game menu" : below.title);
+        if (below != null) below.view.setVisibility(GONE);
+        side.setAlpha(.45f);
+        side.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        stack.add(p);
+        int h = a.getResources().getDisplayMetrics().heightPixels;
+        LayoutParams lp = new LayoutParams(px(620), h - px(100), Gravity.TOP | Gravity.START);
+        lp.leftMargin = px(640);
+        addView(p.view, lp);
+        showHints(p.hints);
+        if (p.first != null) p.first.requestFocus(); else p.view.requestFocus();
+    }
+
+    /** Puts a rebuilt panel in place of the one on top (after a change: a phone removed). */
+    void replaceTop(Panel p) {
+        Panel old = top();
+        if (old == null) { push(p); return; }
+        stack.remove(stack.size() - 1);
+        removeView(old.view);
+        Panel below = top();
+        p.crumb.setText(below == null ? "Game menu" : below.title);
+        p.opener = old.opener;
+        stack.add(p);
+        int h = a.getResources().getDisplayMetrics().heightPixels;
+        LayoutParams lp = new LayoutParams(px(620), h - px(100), Gravity.TOP | Gravity.START);
+        lp.leftMargin = px(640);
+        addView(p.view, lp);
+        showHints(p.hints);
+        if (p.first != null) p.first.requestFocus(); else p.view.requestFocus();
+    }
+
+    // ---- builders shared by the sidebar and panels -------------------------------------------------------
+
+    private TextView head(String s, float top) {
+        TextView t = ui.text(s, 17, Look.DIM, 700);
+        Look.caps(t, .14f);
+        t.setPadding(px(25), px(top), px(25), px(16));
+        return t;
+    }
+
+    private TextView note(String s, float size, int color) {
+        TextView t = ui.text(s, size, color, 400);
+        Look.lineHeight(t, 1.4f);
+        t.setPadding(px(25), px(4), px(25), px(8));
+        return t;
+    }
+
+    /** The .mrow: 62 high, icon 26, label 22/500, value 18 at the right, chevron 20. */
+    Row row(LinearLayout into, int gapColor, Icons.Icon icon, String label, String value, boolean chev, int state, Runnable click) {
+        int color = state == LibraryUi.ROW_ON ? Look.WHITE : state == LibraryUi.ROW_DANGER ? Look.RED : state == ROW_GREEN ? Look.GREEN : Look.TEXT;
+        int iconColor = state == LibraryUi.ROW_ON ? Look.WHITE : state == LibraryUi.ROW_DANGER ? Look.RED : state == ROW_GREEN ? Look.GREEN : Look.DIM;
+        int valueColor = state == LibraryUi.ROW_ON ? 0xD9FFFFFF : state == LibraryUi.ROW_DANGER ? Look.RED : state == ROW_GREEN ? Look.GREEN : Look.MUTED;
+        Row out = new Row();
+        LinearLayout r = new LinearLayout(a);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        int in = Look.inset(a);
+        r.setPadding(px(18) + in, 0, px(18) + in, 0);
+        Drawable face = state == LibraryUi.ROW_ON ? new Look.PrimaryDrawable(a, px(14)) : new GradientDrawable();
+        r.setBackground(Look.control(a, face, 14, gapColor, px(3), px(4)));
+        Look.noShadow(r);
+        r.setMinimumHeight(px(62) + 2 * in);
+        if (icon != null) r.addView(ui.iconView(icon, iconColor, 26), new LinearLayout.LayoutParams(px(26), px(26)));
+        TextView l = ui.text(label, 22, color, 500);
+        l.setSingleLine(true);
+        l.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        ll.leftMargin = icon != null ? px(16) : 0;
+        r.addView(l, ll);
+        TextView v = ui.text(value == null ? "" : value, 18, valueColor, 400);
+        v.setSingleLine(true);
+        v.setVisibility(value == null ? GONE : VISIBLE);
+        LinearLayout.LayoutParams vl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        vl.leftMargin = px(16);
+        r.addView(v, vl);
+        if (chev) {
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(px(20), px(20));
+            cl.leftMargin = px(12);
+            r.addView(ui.iconView(Icons.I.CHEV, valueColor, 20), cl);
+        }
+        if (state == LibraryUi.ROW_DIM) {
+            r.setAlpha(Look.DIM_ROW);
+            r.setFocusable(false);
+        } else {
+            ui.clickable(r, click);
+            Look.lift(r, 1f);
+        }
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        // rows sit 62 apart on the board: the rings' room (7 px each side) overlaps the row above
+        rl.topMargin = into.getChildCount() == 0 ? 0 : -2 * in;
+        into.addView(r, rl);
+        out.view = r;
+        out.label = l;
+        out.value = v;
+        return out;
+    }
+
+    /** A row whose value is a switch with its word ("Open" / "Closed"). */
+    Row switchRow(LinearLayout into, int gapColor, Icons.Icon icon, String label, String onLabel, String offLabel, boolean on, Runnable click) {
+        Row r = row(into, gapColor, icon, label, null, false, LibraryUi.ROW_PLAIN, click);
+        LibraryUi.OnOff sw = (LibraryUi.OnOff) ui.onOff(onLabel, offLabel, on);
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(34));
+        sl.leftMargin = px(16);
+        r.view.addView(sw, sl);
+        r.sw = sw;
+        return r;
+    }
+
+    /** A focusable card with a QR code, a title and a line (board MenuLinks); OK runs click. */
+    View qrCard(Bitmap code, String titleText, String body, Runnable click) {
+        LinearLayout c = new LinearLayout(a);
+        c.setGravity(Gravity.CENTER_VERTICAL);
+        int in = Look.inset(a);
+        c.setPadding(px(18) + in, px(18) + in, px(18) + in, px(18) + in);
+        c.setBackground(Look.control(a, ui.round(LINK_CARD, 18), 18, PANEL_GAP, px(3), px(4)));
+        Look.noShadow(c);
+        ImageView q = new ImageView(a);
+        q.setImageBitmap(code);
+        q.setBackground(ui.round(Look.WHITE, 10));
+        q.setPadding(px(8), px(8), px(8), px(8));
+        c.addView(q, new LinearLayout.LayoutParams(px(130), px(130)));
+        LinearLayout words = new LinearLayout(a);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.addView(ui.text(titleText, 22, Look.TEXT, 700));
+        TextView b = ui.text(body, 16, SUB, 400);
+        Look.lineHeight(b, 1.4f);
+        b.setPadding(0, px(6), 0, 0);
+        words.addView(b);
+        LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        wl.leftMargin = px(18);
+        c.addView(words, wl);
+        ui.clickable(c, click);
+        Look.lift(c, 1f);
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cl.topMargin = px(10);
+        c.setLayoutParams(cl);
+        return c;
+    }
+
+    /** QR code with "ON THIS TV / Scan to join on a phone / ..." beside it (board MenuPlayers). */
+    View qrBlock(Bitmap code, String eyebrowText, String titleText, String body) { return qrBlock(code, eyebrowText, titleText, body, null); }
+
+    /** The same; with click the code itself takes focus (OK = show it bigger). */
+    View qrBlock(Bitmap code, String eyebrowText, String titleText, String body, Runnable click) {
+        LinearLayout r = new LinearLayout(a);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setClipChildren(false);
+        r.setClipToPadding(false);
+        int in = click == null ? 0 : Look.inset(a);
+        r.setPadding(px(25) - in, px(20) - in, px(25), px(20) - in);
+        r.addView(qrView(code, 12, 10, click), new LinearLayout.LayoutParams(px(160) + 2 * in, px(160) + 2 * in));
+        LinearLayout words = new LinearLayout(a);
+        words.setOrientation(LinearLayout.VERTICAL);
+        TextView e = ui.text(eyebrowText, 15, Look.LAVENDER, 700);
+        Look.caps(e, .14f);
+        words.addView(e);
+        TextView t = ui.text(titleText, 19, Look.TEXT, 700);
+        t.setPadding(0, px(8), 0, 0);
+        words.addView(t);
+        TextView b = ui.text(body, 17, SUB, 400);
+        Look.lineHeight(b, 1.4f);
+        b.setPadding(0, px(4), 0, 0);
+        words.addView(b);
+        LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        wl.leftMargin = px(22) - in;
+        r.addView(words, wl);
+        return r;
+    }
+
+    /** A QR code on white; with click it is focusable with the white focus ring around it. */
+    private ImageView qrView(Bitmap code, int radius, int pad, Runnable click) {
+        ImageView q = new ImageView(a);
+        q.setImageBitmap(code);
+        if (click == null) {
+            q.setBackground(ui.round(Look.WHITE, radius));
+            q.setPadding(px(pad), px(pad), px(pad), px(pad));
+            return q;
+        }
+        int in = Look.inset(a);
+        q.setBackground(Look.control(a, ui.round(Look.WHITE, radius), radius, PANEL_GAP, px(3), px(4)));
+        Look.noShadow(q);
+        q.setPadding(px(pad) + in, px(pad) + in, px(pad) + in, px(pad) + in);
+        ui.clickable(q, click);
+        Look.lift(q, 1f);
+        return q;
+    }
+
+    /** The QR centred (board MenuPhones), 260 px, with a line under it. */
+    View qrCentred(Bitmap code, String line) { return qrCentred(code, line, null); }
+
+    /** The same; with click the code takes focus (OK = show it bigger). */
+    View qrCentred(Bitmap code, String line, Runnable click) {
+        LinearLayout c = new LinearLayout(a);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setGravity(Gravity.CENTER_HORIZONTAL);
+        c.setClipChildren(false);
+        c.setClipToPadding(false);
+        int in = click == null ? 0 : Look.inset(a);
+        c.setPadding(px(25), px(16) - in, px(25), px(16));
+        c.addView(qrView(code, 16, 16, click), new LinearLayout.LayoutParams(px(260) + 2 * in, px(260) + 2 * in));
+        TextView t = ui.text(line, 17, SUB, 400);
+        t.setGravity(Gravity.CENTER);
+        Look.lineHeight(t, 1.4f);
+        t.setPadding(0, px(18) - in, 0, 0);
+        c.addView(t);
+        return c;
+    }
+
+    /** A bigger QR in a dialog ("Show bigger"). */
+    static void bigQr(Activity a, String title, String link) {
+        ImageView q = new ImageView(a);
+        q.setImageBitmap(Ui.qr(link, 700));
+        q.setBackground(Look.round(a, Look.WHITE, 18));
+        int p = Look.px(a, 18);
+        q.setPadding(p, p, p, p);
+        LinearLayout box = new LinearLayout(a);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.addView(q, new LinearLayout.LayoutParams(Look.px(a, 480), Look.px(a, 480)));
+        Ui.dialog(a, title).setView(box).setPositiveButton("Done", null).show();
+    }
+
+    private Drawable mirrored(final Drawable d) {
+        // the chevron icon points right: the crumb's points left
+        return new Drawable() {
+            @Override public void draw(Canvas c) {
+                Rect b = getBounds();
+                int s = c.save();
+                c.scale(-1, 1, b.exactCenterX(), b.exactCenterY());
+                d.setBounds(b);
+                d.draw(c);
+                c.restoreToCount(s);
+            }
+            @Override public void setAlpha(int alpha) { d.setAlpha(alpha); }
+            @Override public void setColorFilter(ColorFilter f) { d.setColorFilter(f); }
+            @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+            @Override public int getIntrinsicWidth() { return d.getBounds().width() > 0 ? d.getBounds().width() : px(16); }
+            @Override public int getIntrinsicHeight() { return d.getBounds().height() > 0 ? d.getBounds().height() : px(16); }
+            { setBounds(0, 0, px(16), px(16)); }
+        };
+    }
+
+    /** The backdrop: rgba(11,6,18,.96) to the sidebar's edge, .45 at 900 px, .25 at the right edge. */
+    private static final class Shade extends Drawable {
+        private final Paint p = new Paint();
+        private final int edge, mid;
+
+        Shade(int edge, int mid) { this.edge = edge; this.mid = mid; }
+
+        @Override protected void onBoundsChange(Rect b) {
+            float w = Math.max(1, b.width());
+            p.setShader(new LinearGradient(b.left, 0, b.right, 0, new int[]{0xF50B0612, 0xF50B0612, 0x730B0612, 0x400B0612},
+                    new float[]{0, Math.min(1, edge / w), Math.min(1, mid / w), 1}, Shader.TileMode.CLAMP));
+        }
+
+        @Override public void draw(Canvas c) { c.drawRect(getBounds(), p); }
+        @Override public void setAlpha(int alpha) { p.setAlpha(alpha); }
+        @Override public void setColorFilter(ColorFilter f) { p.setColorFilter(f); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+}
