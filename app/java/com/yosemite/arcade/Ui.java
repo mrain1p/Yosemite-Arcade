@@ -21,7 +21,7 @@ final class Ui {
     // One palette for the whole app (Look). These names stay for the settings screens.
     static final int BG = Look.PAGE;
     static final int PANEL = Look.CARD;
-    static final int ACCENT = Look.ACCENT;
+    static int ACCENT = Look.ACCENT; // follows the accent colour setting (Look.applyAccent)
     static final int TEXT = Look.TEXT;
     static final int MUTED = Look.MUTED;
     static final int OK = Look.GREEN;
@@ -247,6 +247,7 @@ final class Ui {
      * TV's own mode when you leave the app. The TV may blank for a moment when it switches.
      */
     static void applyDisplayMode(Activity a) {
+        Look.applyAccent(a); // the accent colour setting, on every screen (games and the website view too)
         android.view.Window w = a.getWindow();
         android.view.WindowManager.LayoutParams lp = w.getAttributes();
         int want = 0;
