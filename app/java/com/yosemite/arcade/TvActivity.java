@@ -16,9 +16,15 @@ public class TvActivity extends Activity {
         super.onCreate(b);
     }
 
+    /** The screen of ours in front now (resumed), or null: phones between games work its menus. Main thread. */
+    private static java.lang.ref.WeakReference<TvActivity> front = new java.lang.ref.WeakReference<>(null);
+
+    static TvActivity front() { return front.get(); }
+
     @Override
     protected void onResume() {
         super.onResume();
+        front = new java.lang.ref.WeakReference<>(this);
         Look.applyAccent(this);
         IdleScreen.resume(this);
         UiSounds.warm(this);
@@ -39,6 +45,7 @@ public class TvActivity extends Activity {
 
     @Override
     protected void onPause() {
+        if (front.get() == this) front = new java.lang.ref.WeakReference<>(null);
         PlayingWatch.pause(this);
         IdleScreen.pause(this);
         if (padNotice != null) {

@@ -958,7 +958,7 @@
     // waiting: for a seat from the host (direct), or between games on the TV's own page (LAN)
     var lanWait = !direct && $('pad').classList.contains('on') && (lanParked || n <= 0);
     $('waitText').textContent = direct ? 'Waiting for the host to give you a player…'
-      : n > 0 ? 'Waiting for the next game · you’re player ' + n : 'All players are taken · waiting for a free one';
+      : n > 0 ? 'Player ' + n + ' · until a game starts, this pad works the TV’s menus' : 'All players are taken · waiting for a free one';
     $('waiting').classList.toggle('on', (direct && D.mode === 'play' && n <= 0) || lanWait);
   }
   // "· GameCube": the console's pad name when its own pad is showing, else the console's name

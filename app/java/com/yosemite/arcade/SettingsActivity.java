@@ -119,6 +119,11 @@ public class SettingsActivity extends TvActivity {
         super.onPause();
     }
 
+    /** A on a phone's pad between games (Phones): takes the seat that waits for a controller. True = used here. */
+    boolean phoneA(int phoneSlot, String name, boolean down) {
+        return section == PLAYERS && players.phoneA(phoneSlot, name, down);
+    }
+
     @Override
     public void onBackPressed() {
         if (section == PLAYERS && players.cancelWait()) return;
