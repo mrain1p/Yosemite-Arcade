@@ -91,6 +91,13 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
             if (e.getAction() == KeyEvent.ACTION_UP) {
                 String name = dev.getName() == null ? "Controller" : dev.getName();
                 int slot = waitingSlot;
+                // a controller without a seat of its own: whoever sits here has no old seat to move to. Store.assignPlayer
+                // would forget them (options too), so they keep their entry without a seat instead.
+                JSONObject mine = store.players().optJSONObject(dev.getDescriptor());
+                if (mine == null || mine.optInt("slot", -1) < 0) {
+                    Seat[] now = seats();
+                    if (now[slot] != null && !now[slot].descriptor.equals(dev.getDescriptor())) SettingsKit.freeSeat(a, now[slot].descriptor);
+                }
                 store.assignPlayer(dev.getDescriptor(), slot, name);
                 waitingSlot = -1;
                 selected = slot;
@@ -182,9 +189,12 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
             kit.add(col, t, false, 14);
         }
 
+        firstBtn = secondBtn = null;
+        upToFirst = upToSecond = null;
         if (waitingSlot >= 0) kit.add(col, waitPanel(waitingSlot, seats[waitingSlot]), false);
         else if (selected >= 0) kit.add(col, options(selected, seats[selected]), false);
         else kit.add(col, nobody(), false);
+        linkFocus(cards, waitingSlot >= 0 ? waitingSlot : selected);
 
         kit.add(col, legend(), false);
         View forget = a.key("forget", ui.button(LibraryUi.TERTIARY, "Forget all controllers", null, () ->
@@ -198,6 +208,38 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
                         })));
         kit.add(col, kit.controls(16, forget), true, 6);
         return "seat_" + (waitingSlot >= 0 ? waitingSlot : Math.max(0, selected));
+    }
+
+    // the board's focus rows: seats -> the panel's buttons (at its right end) -> the option rows. Android's own search
+    // would go from a seat straight past those buttons to the option row under it, so the steps are named here.
+    private View firstBtn, secondBtn;          // the panel header's buttons (Change seat, Test / Cancel)
+    private View[] upToFirst, upToSecond;      // option controls whose Up goes to those buttons
+
+    private static int idOf(View v) {
+        if (v.getId() == View.NO_ID) v.setId(View.generateViewId());
+        return v.getId();
+    }
+
+    private void linkFocus(View[] cards, int seat) {
+        if (firstBtn == null) return;
+        int first = idOf(firstBtn);
+        for (View c : cards) c.setNextFocusDownId(first);
+        if (seat >= 0 && seat < cards.length) {
+            int back = idOf(cards[seat]);
+            firstBtn.setNextFocusUpId(back);
+            if (secondBtn != null) secondBtn.setNextFocusUpId(back);
+        }
+        if (upToFirst != null) for (View v : upToFirst) if (v != null) v.setNextFocusUpId(first);
+        if (upToSecond != null && secondBtn != null) {
+            int second = idOf(secondBtn);
+            for (View v : upToSecond) if (v != null) v.setNextFocusUpId(second);
+        }
+    }
+
+    private static View[] children(LinearLayout seg) {
+        View[] out = new View[seg.getChildCount()];
+        for (int i = 0; i < out.length; i++) out[i] = seg.getChildAt(i);
+        return out;
     }
 
     private Drawable seatFace(int slot, boolean empty, boolean sel) {
@@ -266,7 +308,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         if (pct >= 0) {
             View bar = kit.bar(120, 8, Look.RAISED, pct <= 15 ? Look.AMBER : Look.GREEN, pct / 100f);
             LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(kit.px(120), kit.px(8));
-            bl.topMargin = kit.px(12);
+            bl.topMargin = kit.px(4);
             c.addView(bar, bl);
         }
         c.setContentDescription("Player " + (slot + 1) + ": " + s.name);
@@ -388,8 +430,13 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
                 i -> store.setPadOption(d, Store.OPT_INVERT_RIGHT_Y, i == 1));
         keySeg("invr", right);
 
+        View rumble = rumble();
+        firstBtn = move;
+        secondBtn = test;
+        upToFirst = children(labels);
+        upToSecond = new View[]{rumble};
         LinearLayout rows = kit.vcol();
-        rows.addView(pair(kit.orow("Button labels", "Which face buttons are A and B", labels), kit.orow("Rumble", "On all controllers", rumble())));
+        rows.addView(pair(kit.orow("Button labels", "Which face buttons are A and B", labels), kit.orow("Rumble", "On all controllers", rumble)));
         View second = pair(kit.orow("Left stick", "Up and down", left), kit.orow("Right stick", "Camera up and down", right));
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         sl.topMargin = kit.px(12);
@@ -454,17 +501,23 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         LinearLayout p = panel();
         View cancel = a.key("cancel", ui.button(LibraryUi.SECONDARY, "Cancel", null, LibraryUi.S_60S, this::cancelWait));
         p.addView(head(slot, "Press A on the controller for player " + (slot + 1),
-                s == null ? "Any controller on this TV. One that already has a seat moves here." : "Whoever presses A takes it; " + s.name + " moves to that controller's old seat.",
+                s == null ? "Any controller on this TV. One that already has a seat moves here."
+                        : "Whoever presses A takes it. " + s.name + " moves to that controller's old seat, or waits without one (its options are kept).",
                 cancel));
 
         View pair = a.key("pair", ui.button(LibraryUi.SECONDARY, "Pair a Bluetooth controller", Icons.I.PAD, LibraryUi.S_60S, () -> {
             try { a.startActivity(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)); }
             catch (Exception e) { Toasts.show(a, "Pair it in the TV's own settings: Remotes & accessories", Toasts.WARN); }
         }));
-        View invite = a.key("invite", ui.button(LibraryUi.SECONDARY, "Invite someone", Icons.I.PEOPLE, LibraryUi.S_60S,
-                () -> a.startActivity(new Intent(a, TogetherActivity.class))));
+        // as on the board: in a party, the party's invite picker; otherwise Play together, where a party starts
+        View invite = a.key("invite", ui.button(LibraryUi.SECONDARY, "Invite someone", Icons.I.PEOPLE, LibraryUi.S_60S, () -> {
+            if (Party.in()) PartyActivity.pickInvite(a);
+            else a.startActivity(new Intent(a, TogetherActivity.class));
+        }));
         View moveTo = s == null ? null : a.key("moveto", ui.button(LibraryUi.SECONDARY, "Move to another seat", null, LibraryUi.S_60S, () -> {
             waitingSlot = -1;
+            selected = slot;
+            a.renderBody("move", false); // the waiting panel goes now, also when the picker is backed out of
             changeSeat(slot, s);
         }));
         View free = s == null ? null : a.key("free", ui.button(LibraryUi.DANGER, "Free this seat", null, LibraryUi.S_60S, () -> {
@@ -474,6 +527,8 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
             a.renderBody("seat_" + slot, false);
             Toasts.show(a, "Player " + (slot + 1) + " is free", Toasts.OK);
         }));
+        firstBtn = cancel;
+        upToFirst = new View[]{pair, invite, moveTo, free};
         LinearLayout acts = kit.controls(12, pair, invite, moveTo, free);
         LinearLayout.LayoutParams al = LibraryUi.wrap();
         al.topMargin = kit.px(16) - kit.in;
