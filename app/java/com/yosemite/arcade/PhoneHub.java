@@ -26,6 +26,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  *
  * Phone -> TV (text): "hello,<name>" (wants a controller) | "b,<index>,<value>" | "a,<index>,<value>" |
  * "chat,<text>" | "k,<key>,<0|1>" | "m,<dx>,<dy>" | "mb,<mask>" | "ping".  Pad faces are served from assets/pads.  TV -> phone: "slot,<1-4>" | "full" | "chat,<from>,<text>" | "rumble,<ms>" | "bye".
+ * HTTP: "info" (game, console, slug, players, host, seats [{n, name, phone}], seatsKnown, free) | "cover" (box art) |
+ * "invite?type=participant|readonly".
  */
 final class PhoneHub {
 
@@ -45,6 +47,20 @@ final class PhoneHub {
         /** Relative pointer movement and the held mouse buttons (X11 mask: 1 left, 2 middle, 4 right). */
         void mouse(int dx, int dy);
         void mouseButtons(int mask);
+
+        // ---- for the join page's hero and room line (board PhoneJoin). Optional: the page copes without them.
+
+        /** Whose TV this is ("on Michael's TV"); null or "" leaves it out. Called off the main thread. */
+        default String hostName() { return Hangout.me(); }
+        /** The game's box art as PNG / JPEG bytes, or null (the page draws a coloured tile). Off the main thread. */
+        default byte[] cover() { return null; }
+        /**
+         * Who holds each player seat (player number 1-4 -> name), TV controllers and guests included, or null when
+         * unknown (the page then lists only the phones). Off the main thread.
+         */
+        default java.util.Map<Integer, String> seats() { return null; }
+        /** The player number a new phone would get (1-4), -1 when every seat is taken, 0 when unknown. */
+        default int freeSeat() { return 0; }
     }
 
     private static final int MAX_CLIENTS = 12;
@@ -189,8 +205,39 @@ final class PhoneHub {
             o.put("game", host.gameName());
             o.put("console", host.consoleName());
             o.put("slug", host.consoleSlug());
-            o.put("players", players().size());
+            java.util.Map<Integer, String> phones = players();
+            o.put("players", phones.size());
+            String who = null;
+            try { who = host.hostName(); } catch (Exception ignored) { }
+            if (who != null && !who.trim().isEmpty()) o.put("host", who.trim());
+            java.util.Map<Integer, String> seats = null;
+            try { seats = host.seats(); } catch (Exception ignored) { }
+            org.json.JSONArray list = new org.json.JSONArray();
+            if (seats != null) {
+                for (java.util.Map.Entry<Integer, String> e : new java.util.TreeMap<>(seats).entrySet()) {
+                    list.put(new JSONObject().put("n", e.getKey()).put("name", e.getValue() == null ? "" : e.getValue())
+                            .put("phone", phones.containsValue(e.getValue())));
+                }
+            } else {
+                for (java.util.Map.Entry<Integer, String> e : phones.entrySet()) {
+                    list.put(new JSONObject().put("n", e.getKey() + 1).put("name", e.getValue()).put("phone", true));
+                }
+            }
+            o.put("seats", list);
+            o.put("seatsKnown", seats != null);
+            int free = 0;
+            try { free = host.freeSeat(); } catch (Exception ignored) { }
+            o.put("free", free);
             Lan.respond(out, 200, "application/json", o.toString().getBytes(StandardCharsets.UTF_8));
+            return;
+        }
+        if (rest.equals("cover")) {
+            byte[] img = null;
+            try { img = host.cover(); } catch (Exception ignored) { }
+            if (img == null || img.length < 4) { Lan.respond(out, 404, "text/plain", "No picture".getBytes(StandardCharsets.UTF_8)); return; }
+            boolean png = (img[0] & 0xFF) == 0x89 && img[1] == 'P';
+            boolean webp = img.length > 12 && img[8] == 'W' && img[9] == 'E' && img[10] == 'B' && img[11] == 'P';
+            Lan.respond(out, 200, png ? "image/png" : webp ? "image/webp" : "image/jpeg", img);
             return;
         }
         if (rest.equals("invite")) {
