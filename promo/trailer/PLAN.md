@@ -1,6 +1,6 @@
 # Arcade TV trailer: what the next version highlights
 
-On hold until the new UI graphics land. Every TV and phone screen gets recaptured from the new UI, so
+A draft built from the current screens is in `trailer3.html` (see README). Every TV and phone screen gets recaptured from the new UI, so
 nothing below depends on the current look.
 
 ## The message

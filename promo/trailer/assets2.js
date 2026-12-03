@@ -41,7 +41,7 @@ const out = f => path.join(__dirname, f);
   await p.screenshot({ path: out('phone_talk.png') });
   fs.writeFileSync(out('phone_talk.json'), JSON.stringify(rects));
   const p2 = await b.newPage({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 2 });
-  for (const pad of ['SNES', 'Genesis', 'N64', 'PlayStation']) {
+  for (const pad of ['SNES', 'Genesis', 'N64', 'PlayStation', 'GameCube', 'Wii']) {
     const html = fs.readFileSync(path.join(ASSETS, `pad_${pad}.html`), 'utf8');
     const shell = JSON.parse(fs.readFileSync(path.join(ASSETS, `pad_${pad}.json`), 'utf8')).shell || '#C7C5CB';
     await p2.setContent(`<body style="margin:0;background:${shell};overflow:hidden"><div style="position:relative;width:844px;height:390px;transform-origin:0 0;transform:scale(${844 / 850})">${html}</div></body>`);

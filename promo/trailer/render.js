@@ -1,7 +1,7 @@
 // Renders trailer.html frame by frame (render(t) is deterministic) and pipes PNGs into ffmpeg.
 const { chromium } = require('playwright');
 const { spawn } = require('child_process');
-const FPS = 30, DUR = 31;
+const FPS = 30, DUR = Number(process.env.DUR || 31);
 (async () => {
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });
