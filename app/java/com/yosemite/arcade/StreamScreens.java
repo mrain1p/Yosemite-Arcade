@@ -540,7 +540,9 @@ final class StreamScreens {
         private final float k;
         private final LinearLayout card, middle;
         private final TextView eyebrowView, backView;
-        private final LinearLayout tiles, pillRow1, pillRow2, bottom;
+        private final LinearLayout tiles, bottom;
+        private LinearLayout pillRow; // the row pills are added to; a new one starts when the next pill won't fit
+        private float pillRowUsed;
         private final TextView statusView;
         private View firstTile, sub;
         private String eyebrow, backHint;
@@ -584,14 +586,6 @@ final class StreamScreens {
             card.addView(middle, ml);
             tiles = new LinearLayout(a);
             middle.addView(tiles, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, px(180)));
-            pillRow1 = new LinearLayout(a);
-            LinearLayout.LayoutParams p1 = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, px(68));
-            p1.topMargin = px(36);
-            middle.addView(pillRow1, p1);
-            pillRow2 = new LinearLayout(a);
-            LinearLayout.LayoutParams p2 = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, px(68));
-            p2.topMargin = px(14);
-            middle.addView(pillRow2, p2);
 
             bottom = new LinearLayout(a);
             bottom.setGravity(Gravity.CENTER_VERTICAL);
@@ -641,10 +635,21 @@ final class StreamScreens {
             TextView b = StreamScreens.pill(a, k, label, false, onPress);
             b.setTextSize(TypedValue.COMPLEX_UNIT_PX, 21 * k);
             b.setPadding(px(28), 0, px(28), 0);
-            LinearLayout row = pillRow1.getChildCount() < 4 ? pillRow1 : pillRow2;
+            b.setSingleLine(true);
+            // as many as fit on a line (1288 design px inside the card), then the next line; room for a longer
+            // label later (Volume: 100%, "(next game)")
+            float w = b.getPaint().measureText(label) + px(56) + px(14) + px(40);
+            if (pillRow == null || pillRowUsed + w > px(1288)) {
+                pillRow = new LinearLayout(a);
+                LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, px(68));
+                rl.topMargin = px(middle.getChildCount() == 1 ? 36 : 14);
+                middle.addView(pillRow, rl);
+                pillRowUsed = 0;
+            }
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT);
-            if (row.getChildCount() > 0) lp.leftMargin = px(14);
-            row.addView(b, lp);
+            if (pillRow.getChildCount() > 0) lp.leftMargin = px(14);
+            pillRow.addView(b, lp);
+            pillRowUsed += w;
             return b;
         }
 

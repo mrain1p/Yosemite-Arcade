@@ -74,6 +74,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         String host, game, platform, container;
         int romId;
         boolean joinable; // opened to others: can be joined. Otherwise it's only "they're playing this".
+        boolean streamed; // a streamed game (RomM's activity says so): its host could open it to others
         String key() { return host + '|' + romId + '|' + platform + '|' + container + '|' + joinable; }
     }
 

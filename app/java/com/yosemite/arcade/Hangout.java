@@ -1,0 +1,446 @@
+package com.yosemite.arcade;
+
+import android.content.Context;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.Looper;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+/**
+ * The hangout: one room on RomM that every Arcade TV of this server sits in while it is open, so TVs can talk to
+ * each other: messages, invites, "can I join?", parties. RomM has no messages between users (only an administrator
+ * may notify others), but it does have netplay rooms (its in-browser emulators' multiplayer): a Socket.IO room
+ * that passes any message to everyone else in it. Arcade TV borrows one of those, unchanged and from the outside:
+ *   - the room is listed for the server's first game (GET /api/netplay/list?game_id=...) and named
+ *     "Arcade TV hangout · <password>": TVs signed in with a code can't open rooms (RomM wants its website
+ *     sign-in for that) but anyone with the password can join, so the password travels in the name;
+ *   - the first TV that finds no hangout opens one; the oldest one wins when two were opened at once;
+ *   - everything sent goes to everyone in the room and each TV keeps what is addressed to it.
+ * So it is a friendly channel, not a private one (the same as RomM itself between people on one server), and a
+ * name in a message is what the sending TV says it is.
+ */
+final class Hangout {
+
+    private Hangout() { }
+
+    /** A message for us (main thread). false: not handled here, so it waits for the next of our screens. */
+    interface Listener { boolean message(String type, String from, JSONObject m); }
+
+    static final String NAME = "Arcade TV hangout · ";
+    private static final int MAX = 200;
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static Handler work;      // everything below the line lives on this thread
+    private static Context app;
+
+    // main thread
+    private static final Set<Object> holders = new LinkedHashSet<>();
+    private static final List<Listener> listeners = new CopyOnWriteArrayList<>();
+    private static final List<Runnable> watchers = new CopyOnWriteArrayList<>();
+    private static final List<Object[]> waiting = new ArrayList<>(); // {type, from, message, at} nobody took yet
+    private static volatile boolean wanted;
+
+    // ------------------------------------------------------------------------------------------------
+    private static String base;
+    private static SelkiesSocket sock;
+    private static volatile String room, me = "";
+    private static String key = "";
+    private static int gameId, retries, seq;
+    private static boolean tried; // opening a room was refused (code sign-in): only join from now on
+    private static final Map<Integer, Ack> acks = new HashMap<>();
+    private static volatile List<String> people = new ArrayList<>(); // names of everyone else in the room
+    private static final Set<String> seen = new LinkedHashSet<>();
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    private interface Ack { void got(JSONArray args); }
+
+    private static synchronized Handler thread() {
+        if (work == null) {
+            HandlerThread t = new HandlerThread("arcade-hangout");
+            t.start();
+            work = new Handler(t.getLooper());
+        }
+        return work;
+    }
+
+    // ---- who keeps it open ----------------------------------------------------------------------
+
+    /** A screen (or a game) that wants the hangout while it is up. base: the server's address that answered. */
+    static void hold(Context c, Object who, String b) {
+        app = c.getApplicationContext();
+        MAIN.removeCallbacks(closeLater);
+        holders.add(who);
+        wanted = true;
+        if (b == null) return;
+        thread().post(() -> start(b));
+    }
+
+    static void release(Object who) {
+        holders.remove(who);
+        if (!holders.isEmpty()) return;
+        MAIN.removeCallbacks(closeLater);
+        MAIN.postDelayed(closeLater, 8000); // moving between our screens and games keeps it
+    }
+
+    private static final Runnable closeLater = () -> {
+        if (!holders.isEmpty()) return;
+        wanted = false;
+        thread().post(Hangout::stop);
+    };
+
+    static void listen(Listener l) { if (!listeners.contains(l)) listeners.add(0, l); }
+    static void unlisten(Listener l) { listeners.remove(l); }
+
+    /** Runs (main thread) when someone comes into the hangout or leaves it. */
+    static void watch(Runnable r) { if (!watchers.contains(r)) watchers.add(r); }
+    static void unwatch(Runnable r) { watchers.remove(r); }
+
+    /** In the hangout right now. */
+    static boolean on() { return room != null; }
+
+    /** The other people with Arcade TV open on this server (each name once). */
+    static List<String> names() {
+        List<String> out = new ArrayList<>();
+        String m = me;
+        for (String n : people) {
+            boolean dup = n.equalsIgnoreCase(m);
+            for (String o : out) dup |= o.equalsIgnoreCase(n);
+            if (!dup) out.add(n);
+        }
+        return out;
+    }
+
+    static boolean online(String name) {
+        if (name == null) return false;
+        for (String n : people) if (n.equalsIgnoreCase(name)) return true;
+        return false;
+    }
+
+    static String me() { return me; }
+
+    /**
+     * Sends a message of this type to these people (null: everyone in the hangout). False when we aren't in the
+     * hangout (nothing sent). Any thread.
+     */
+    static boolean send(String type, JSONObject body, List<String> to) {
+        if (room == null) return false;
+        try {
+            final JSONObject m = body == null ? new JSONObject() : new JSONObject(body.toString());
+            m.put("arcade", 1);
+            m.put("id", token(10));
+            m.put("type", type);
+            m.put("from", me);
+            m.put("fromKey", key);
+            m.put("at", System.currentTimeMillis());
+            m.put("to", to == null ? "*" : new JSONArray(to));
+            thread().post(() -> {
+                SelkiesSocket s = sock;
+                if (s != null && room != null) s.sendText("42" + new JSONArray().put("data-message").put(m));
+            });
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    static boolean send(String type, JSONObject body, String to) {
+        List<String> l = new ArrayList<>();
+        l.add(to);
+        return send(type, body, l);
+    }
+
+    /** Messages that came while no screen could take them, handed to this listener now (main thread). */
+    static void drain(Listener l) {
+        long now = System.currentTimeMillis();
+        for (Iterator<Object[]> it = waiting.iterator(); it.hasNext(); ) {
+            Object[] w = it.next();
+            if (now - (Long) w[3] > 15 * 60_000L) { it.remove(); continue; }
+            if (l.message((String) w[0], (String) w[1], (JSONObject) w[2])) { it.remove(); return; } // one at a time
+        }
+    }
+
+    // ---- the connection -------------------------------------------------------------------------
+
+    private static void start(String b) {
+        if (b.equals(base) && sock != null) return;
+        stop();
+        base = b;
+        retries = 0;
+        tried = false;
+        connect();
+    }
+
+    private static void stop() {
+        work.removeCallbacks(reconnect);
+        work.removeCallbacks(recheck);
+        work.removeCallbacks(beacon);
+        inRoom.clear();
+        heard.clear();
+        SelkiesSocket s = sock;
+        sock = null;
+        if (s != null) s.close();
+        if (room != null) log("Hangout: left");
+        room = null;
+        base = null;
+        acks.clear();
+        setPeople(new ArrayList<>());
+    }
+
+    private static final Runnable reconnect = Hangout::connect;
+    private static final Runnable recheck = Hangout::findRoom;
+
+    private static void later(long ms) {
+        work.removeCallbacks(reconnect);
+        if (wanted) work.postDelayed(reconnect, ms);
+    }
+
+    private static void connect() {
+        final String b = base;
+        if (b == null || !wanted || sock != null) return;
+        String name = Presence.me(b);
+        if (name.isEmpty()) { later(60_000); return; } // not signed in (yet)
+        me = name;
+        if (gameId <= 0) {
+            JSONArray first = Library.array(b + "/api/roms?limit=1&order_by=id&order_dir=asc");
+            JSONObject g = first == null ? null : first.optJSONObject(0);
+            gameId = g == null ? 0 : g.optInt("id");
+            if (gameId <= 0) { later(60_000); return; }
+        }
+        key = name + "#" + token(6); // one per connection: RomM refuses a player key that is still in the room
+        Uri u = Uri.parse(b);
+        boolean tls = "https".equals(u.getScheme());
+        int port = u.getPort() > 0 ? u.getPort() : (tls ? 443 : 80);
+        String host = u.getHost();
+        if (host == null) return;
+        final SelkiesSocket[] mine = new SelkiesSocket[1];
+        SelkiesSocket s = new SelkiesSocket(new SelkiesSocket.Listener() {
+            @Override public void onOpen(String protocol) { }
+            @Override public void onText(final String t) { work.post(() -> { if (sock == mine[0]) text(t); }); }
+            @Override public void onBinary(byte[] data, int len) { }
+            @Override public void onClosed(final String why) {
+                work.post(() -> {
+                    if (sock != mine[0]) return;
+                    sock = null;
+                    if (room != null) log("Hangout: connection lost (" + why + ")");
+                    room = null;
+                    acks.clear();
+                    inRoom.clear();
+                    setPeople(new ArrayList<>());
+                    work.removeCallbacks(recheck);
+                    work.removeCallbacks(beacon);
+                    later(Math.min(120_000, 3000L << Math.min(retries++, 5)));
+                });
+            }
+        });
+        mine[0] = s;
+        sock = s;
+        s.silenceTimeoutMs = 90_000; // RomM pings every 25 s
+        s.extraHeaders = Auth.headers(b);
+        s.connect(host, port, tls ? host : null, host + (u.getPort() > 0 ? ":" + u.getPort() : ""),
+                "/netplay/socket.io/?EIO=4&transport=websocket", new String[0], b);
+    }
+
+    private static void text(String t) {
+        SelkiesSocket s = sock;
+        if (s == null) return;
+        if (t.equals("2")) { s.sendText("3"); return; }
+        if (t.startsWith("0")) { s.sendText("40"); return; }
+        if (t.startsWith("40")) { retries = 0; findRoom(); return; }
+        if (t.startsWith("44")) { log("Hangout: RomM refused the connection " + t); s.close(); return; }
+        try {
+            if (t.startsWith("43")) {
+                int i = 2;
+                while (i < t.length() && Character.isDigit(t.charAt(i))) i++;
+                Ack a = acks.remove(Integer.parseInt(t.substring(2, i)));
+                if (a != null) a.got(new JSONArray(t.substring(i)));
+                return;
+            }
+            if (!t.startsWith("42")) return;
+            JSONArray a = new JSONArray(t.substring(2));
+            String ev = a.optString(0);
+            if ("users-updated".equals(ev)) players(a.optJSONObject(1));
+            else if ("data-message".equals(ev)) incoming(a.opt(1));
+        } catch (Exception ignored) { }
+    }
+
+    private static void emit(String event, JSONObject data, Ack ack) {
+        SelkiesSocket s = sock;
+        if (s == null) return;
+        int id = ++seq;
+        acks.put(id, ack);
+        s.sendText("42" + id + new JSONArray().put(event).put(data));
+    }
+
+    /** Joins the oldest hangout, or opens one when there is none. Also every minute: two opened at once merge. */
+    private static void findRoom() {
+        work.removeCallbacks(recheck);
+        if (sock == null || base == null) return;
+        work.postDelayed(recheck, 60_000);
+        JSONObject list = RommApi.json(base + "/api/netplay/list?game_id=" + gameId);
+        String best = null, pw = null;
+        if (list != null) {
+            for (Iterator<String> it = list.keys(); it.hasNext(); ) {
+                String id = it.next();
+                JSONObject r = list.optJSONObject(id);
+                String n = r == null ? "" : RommApi.str(r, "room_name");
+                if (!n.startsWith(NAME) || n.length() <= NAME.length()) continue;
+                if (best == null || id.compareTo(best) < 0) { best = id; pw = n.substring(NAME.length()); }
+            }
+        }
+        if (best != null) { if (!best.equals(room)) join(best, pw); }
+        else if (room == null && list != null && !tried) open();
+        else if (room == null) { work.removeCallbacks(recheck); work.postDelayed(recheck, 20_000); } // someone else opens it
+    }
+
+    private static void join(final String id, final String pw) {
+        try {
+            JSONObject extra = new JSONObject().put("sessionid", id).put("userid", key).put("player_name", me);
+            emit("join-room", new JSONObject().put("extra", extra).put("password", pw), args -> {
+                Object err = args.opt(0);
+                if (err instanceof String) {
+                    log("Hangout: couldn't join (" + err + ")");
+                    if (String.valueOf(err).contains("already")) key = me + "#" + token(6);
+                    room = null;
+                    work.removeCallbacks(recheck);
+                    work.postDelayed(recheck, 5000);
+                    return;
+                }
+                boolean was = room != null;
+                room = id;
+                players(args.optJSONObject(1));
+                here(true);
+                if (!was) log("Hangout: in (" + inRoom.size() + " other" + (inRoom.size() == 1 ? "" : "s") + " listed)");
+            });
+        } catch (Exception ignored) { }
+    }
+
+    private static void open() {
+        try {
+            final String id = "arcadetv-" + Long.toString(System.currentTimeMillis(), 36) + "-" + token(4);
+            String pw = token(16);
+            JSONObject extra = new JSONObject().put("sessionid", id).put("userid", key).put("player_name", me)
+                    .put("room_name", NAME + pw).put("game_id", String.valueOf(gameId));
+            emit("open-room", new JSONObject().put("extra", extra).put("maxPlayers", MAX).put("password", pw), args -> {
+                Object err = args.opt(0);
+                if (err instanceof String) { // RomM opens rooms only for its website sign-in: wait for a TV that has it
+                    tried = true;
+                    log("Hangout: can't open one from this TV (" + err + "); waiting for one to join");
+                    work.removeCallbacks(recheck);
+                    work.postDelayed(recheck, 20_000);
+                    return;
+                }
+                room = id;
+                inRoom.clear();
+                setPeople(new ArrayList<>());
+                here(true);
+                log("Hangout: opened");
+                work.removeCallbacks(recheck);
+                work.postDelayed(recheck, 3000); // another TV may have opened one at the same moment: the oldest wins
+            });
+        } catch (Exception ignored) { }
+    }
+
+    // RomM keeps a room's player list in Redis: after a RomM restart it can still list TVs that are long gone.
+    // So a TV counts as here only while it says so: "here" on arrival (the others answer) and every minute.
+    private static final Map<String, String> inRoom = new HashMap<>(); // player key -> name, as RomM lists them
+    private static final Map<String, Long> heard = new HashMap<>();    // player key -> last "here"
+    private static final long HERE_MS = 60_000, GONE_MS = 150_000;
+
+    private static void players(JSONObject p) {
+        inRoom.clear();
+        for (Iterator<String> it = p == null ? new ArrayList<String>().iterator() : p.keys(); it.hasNext(); ) {
+            String k = it.next();
+            if (k.equals(key)) continue;
+            JSONObject o = p.optJSONObject(k);
+            String n = o == null ? "" : RommApi.str(o, "player_name");
+            if (!n.isEmpty()) inRoom.put(k, n);
+        }
+        present();
+    }
+
+    private static void present() {
+        long now = System.currentTimeMillis();
+        List<String> out = new ArrayList<>();
+        for (Map.Entry<String, String> e : inRoom.entrySet()) {
+            Long t = heard.get(e.getKey());
+            if (t != null && now - t < GONE_MS) out.add(e.getValue());
+        }
+        setPeople(out);
+    }
+
+    private static void here(boolean ask) {
+        try { send("here", new JSONObject().put("ask", ask), (List<String>) null); } catch (Exception ignored) { }
+        work.removeCallbacks(beacon);
+        work.postDelayed(beacon, HERE_MS);
+    }
+
+    private static final Runnable beacon = () -> { if (room != null) { here(false); present(); } };
+
+    private static void setPeople(List<String> now) {
+        if (now.equals(people)) return;
+        people = now;
+        MAIN.post(() -> { for (Runnable r : watchers) r.run(); });
+    }
+
+    private static void incoming(Object o) {
+        if (!(o instanceof JSONObject)) return;
+        final JSONObject m = (JSONObject) o;
+        if (m.optInt("arcade") != 1 || key.equals(m.optString("fromKey"))) return;
+        String id = m.optString("id");
+        if (!seen.add(id)) return;
+        if (seen.size() > 300) { Iterator<String> it = seen.iterator(); it.next(); it.remove(); }
+        Object to = m.opt("to");
+        boolean mine = "*".equals(to);
+        if (to instanceof JSONArray) for (int i = 0; i < ((JSONArray) to).length(); i++) mine |= me.equalsIgnoreCase(((JSONArray) to).optString(i));
+        if (!mine) return;
+        final String type = m.optString("type"), from = m.optString("from");
+        if ("here".equals(type)) {
+            String k = m.optString("fromKey");
+            boolean fresh = !heard.containsKey(k);
+            heard.put(k, System.currentTimeMillis());
+            if (!inRoom.containsKey(k) && !from.isEmpty()) inRoom.put(k, from); // (its users-updated may come after)
+            if (m.optBoolean("ask") && fresh) try { send("here", new JSONObject().put("ask", false), from); } catch (Exception ignored) { }
+            present();
+            return;
+        }
+        MAIN.post(() -> deliver(type, from, m));
+    }
+
+    private static void deliver(String type, String from, JSONObject m) {
+        for (Listener l : listeners) if (l.message(type, from, m)) return;
+        if ("ask".equals(type)) { // nobody here is hosting a game they could open: say so at once
+            try {
+                send("answer", new JSONObject().put("rom_id", m.optInt("rom_id")).put("ok", false)
+                        .put("text", "isn't in a game they can share right now"), from);
+            } catch (Exception ignored) { }
+            return;
+        }
+        if ("game-over".equals(type) || type.startsWith("party-") && !"party-invite".equals(type)) return; // only means something right away
+        waiting.add(new Object[]{type, from, m, System.currentTimeMillis()});
+        while (waiting.size() > 10) waiting.remove(0);
+    }
+
+    private static String token(int n) {
+        String abc = "abcdefghijkmnpqrstuvwxyz23456789";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < n; i++) sb.append(abc.charAt(RANDOM.nextInt(abc.length())));
+        return sb.toString();
+    }
+
+    private static void log(String s) {
+        Context c = app;
+        if (c != null) DebugLog.add(c, DebugLog.EVENT, s);
+    }
+}

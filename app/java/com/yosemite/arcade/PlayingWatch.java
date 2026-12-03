@@ -68,6 +68,99 @@ final class PlayingWatch {
         String base = s == null ? null : Library.known(s);
         // (and once more a few seconds later: RomM says "started playing" just before the game can be joined)
         if (base != null) Presence.listen(base, () -> { askedAt = 0; ask(); MAIN.removeCallbacks(again); MAIN.postDelayed(again, 7000); });
+        // the hangout: messages, invites and parties from the other Arcade TVs on this server
+        Hangout.listen(HANG);
+        Hangout.hold(a, PlayingWatch.class, base);
+        MAIN.removeCallbacks(drain);
+        MAIN.postDelayed(drain, 1500);
+    }
+
+    private static final Runnable drain = () -> { if (front != null && !cardUp()) Hangout.drain(PlayingWatch::hangout); };
+
+    /** The screen of ours in front (null: a game, the website, or another app). */
+    static Activity front() { return front; }
+
+    private static final Hangout.Listener HANG = PlayingWatch::hangout;
+
+    /** Messages from other Arcade TVs (the hangout), shown as the corner card on our screens. */
+    private static boolean hangout(String type, final String from, org.json.JSONObject m) {
+        final Activity a = front;
+        if (a == null || a.isFinishing()) return false; // waits for the next of our screens
+        Store.Server s = new Store(a).active();
+        final String base = s == null ? null : Library.known(s);
+        String who = from.isEmpty() ? "Someone" : from;
+        switch (type) {
+            case "msg":
+                card(a, "MESSAGE", who + ":  " + m.optString("text"), "Hold OK to reply", null, 20_000,
+                        () -> Messages.reply(a, base, from));
+                return true;
+            case "invite": {
+                final LibraryActivity.Playing p = new LibraryActivity.Playing();
+                p.host = m.optString("host", from);
+                p.game = m.optString("rom_name");
+                p.romId = m.optInt("rom_id");
+                p.platform = m.optString("platform");
+                p.container = m.optString("container");
+                p.joinable = true;
+                p.streamed = true;
+                told.add(p.key());
+                if (m.optBoolean("auto") && askedFor(from, p.romId)) { // we asked, they said yes: straight in
+                    asked.remove(from.toLowerCase(java.util.Locale.ROOT));
+                    android.widget.Toast.makeText(a.getApplicationContext(), who + " let you in. Joining…", android.widget.Toast.LENGTH_LONG).show();
+                    join(a, p, base);
+                    return true;
+                }
+                card(a, "INVITE", who + " invites you to play " + (p.game.isEmpty() ? "a game" : p.game),
+                        "Hold OK to join  ·  Select on a controller", null, 25_000, () -> join(a, p, base));
+                return true;
+            }
+            case "answer":
+                if (m.optBoolean("ok")) card(a, "ASK TO JOIN", who + " said yes", "You join as soon as their game is open to others", null, 12_000, null);
+                else {
+                    asked.remove(from.toLowerCase(java.util.Locale.ROOT));
+                    card(a, "ASK TO JOIN", who + " " + m.optString("text", "can't let you in right now"), null, null, 12_000, null);
+                }
+                return true;
+            case "party-invite": {
+                final String pid = m.optString("pid"), partyHost = m.optString("host", from);
+                if (pid.equals(Party.id)) return true; // already in it
+                card(a, "PARTY", who + " invites you to " + (partyHost.equalsIgnoreCase(from) ? "a party" : partyHost + "'s party"),
+                        "Hold OK to join the party  ·  Select on a controller", null, 30_000, () -> {
+                    if (Party.in()) Party.leave();
+                    Party.join(a, pid, partyHost);
+                    a.startActivity(Party.screen(a));
+                });
+                return true;
+            }
+            default:
+                return false;
+        }
+    }
+
+    // ---- ask to join ----------------------------------------------------------------------------
+
+    private static final java.util.Map<String, long[]> asked = new java.util.HashMap<>(); // host -> {rom, when}
+
+    private static boolean askedFor(String host, int romId) {
+        long[] w = asked.get(host.toLowerCase(java.util.Locale.ROOT));
+        return w != null && System.currentTimeMillis() - w[1] < 10 * 60_000L;
+    }
+
+    /** Can we ask this person to let us into their game? (a streamed game, and their Arcade TV is in the hangout) */
+    static boolean canAsk(LibraryActivity.Playing p) {
+        return p != null && !p.joinable && p.streamed && Hangout.online(p.host);
+    }
+
+    /** "Can I join?" to the host's TV: they get it in their game; yes opens the game and lets us in by itself. */
+    static void ask(Activity a, LibraryActivity.Playing p) {
+        try {
+            boolean sent = Hangout.send("ask", new org.json.JSONObject().put("rom_id", p.romId).put("rom_name", p.game), p.host);
+            if (sent) asked.put(p.host.toLowerCase(java.util.Locale.ROOT), new long[]{p.romId, System.currentTimeMillis()});
+            android.widget.Toast.makeText(a.getApplicationContext(), sent
+                    ? "Asked " + p.host + ". You join by yourself as soon as they say yes."
+                    : "Couldn't ask: " + p.host + "'s Arcade TV isn't reachable right now.", android.widget.Toast.LENGTH_LONG).show();
+            DebugLog.add(a, DebugLog.EVENT, "Asked " + p.host + " to join " + p.romId + (sent ? "" : " (not sent)"));
+        } catch (Exception ignored) { }
     }
 
     private static final Runnable quiet = Presence::quiet;
@@ -80,7 +173,9 @@ final class PlayingWatch {
         listener = null;
         MAIN.removeCallbacks(tick);
         MAIN.removeCallbacks(again);
+        MAIN.removeCallbacks(drain);
         MAIN.postDelayed(quiet, 5000); // moving to another of our screens keeps the feed; leaving the app closes it
+        Hangout.release(PlayingWatch.class);
     }
 
     private static void ask() {
@@ -91,6 +186,7 @@ final class PlayingWatch {
         final Store.Server s = new Store(a).active();
         final String base = s == null ? null : Library.known(s); // only an address that already answered: no probing here
         if (base == null) return;
+        Hangout.hold(a, PlayingWatch.class, base); // (the address may not have been known when the screen came up)
         askedAt = System.currentTimeMillis();
         Library.WORK.execute(() -> {
             final List<LibraryActivity.Playing> now = Presence.everyone(base);
@@ -166,6 +262,7 @@ final class PlayingWatch {
         String who = p.host.isEmpty() ? "Someone" : p.host;
         String what = who + " is playing " + (p.game.isEmpty() ? "a game" : p.game);
         if (p.joinable) card(a, "PLAYING NOW", what, "Hold OK to join  ·  Select on a controller", others(now, p), 15_000, () -> join(a, p, base));
+        else if (canAsk(p)) card(a, "PLAYING NOW", what, "Hold OK to ask to join", others(now, p), 12_000, () -> ask(a, p));
         else card(a, "PLAYING NOW", what, "Hold OK to see the game", others(now, p), 9000, () -> Library.openPage(a, p.romId));
     }
 
@@ -196,7 +293,7 @@ final class PlayingWatch {
         cardView = null;
         cardAction = null;
         if (v != null && v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
-        if (front != null) MAIN.postDelayed(again, 800); // a message that waited behind this card
+        if (front != null) { MAIN.postDelayed(again, 800); MAIN.postDelayed(drain, 900); } // a message that waited behind this card
     }
 
     /** eyebrow: small caps line; title: the news; hint: what holding OK does (or more text); more: other activity. */
@@ -298,14 +395,18 @@ final class PlayingWatch {
     interface Pass { void shortPress(int keyCode); }
 
     /** Into that game as another player (RomM's Join; no link needed on the same server). */
-    static void join(Activity a, LibraryActivity.Playing p, String base) {
+    static void join(Activity a, LibraryActivity.Playing p, String base) { join(a, p, base, false); }
+
+    /** party: the party's game (the screen goes back to the party when the host's game ends). */
+    static void join(Activity a, LibraryActivity.Playing p, String base, boolean party) {
         Store.Server s = new Store(a).active();
         if (s == null || base == null) return;
-        DebugLog.add(a, DebugLog.EVENT, "Join " + p.host + "'s game " + p.romId);
+        DebugLog.add(a, DebugLog.EVENT, "Join " + p.host + "'s game " + p.romId + (party ? " (party)" : ""));
         askedAt = 0; // whatever comes of it (joined, or the game was gone), the list is looked at again on the way back
         a.startActivity(Library.streamIntent(a, s, p.romId, base)
                 .putExtra(StreamActivity.EXTRA_JOIN_PLATFORM, p.platform)
                 .putExtra(StreamActivity.EXTRA_JOIN_CONTAINER, p.container)
-                .putExtra(StreamActivity.EXTRA_JOIN_HOST, p.host));
+                .putExtra(StreamActivity.EXTRA_JOIN_HOST, p.host)
+                .putExtra(StreamActivity.EXTRA_PARTY, party));
     }
 }
