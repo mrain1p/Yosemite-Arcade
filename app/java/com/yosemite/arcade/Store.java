@@ -231,7 +231,7 @@ final class Store {
         p.edit().putBoolean("stats", on).putInt("statsLevel", on ? Math.max(1, level) : 0).apply();
     }
 
-    boolean sounds() { return p.getBoolean("sounds", false); }
+    boolean sounds() { return p.getBoolean("sounds", true); } // every screen since 0.25.0, on by default
     void setSounds(boolean on) { p.edit().putBoolean("sounds", on).apply(); bump(); }
 
     /** Background music while browsing (e.g. an internet radio stream); empty = off. */

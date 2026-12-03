@@ -125,6 +125,7 @@ final class Dlg extends Dialog {
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        UiSounds.key(getContext(), getWindow(), e);
         // a controller works here like the remote: A presses (or types in a field), B is Back
         if (PadBridge.isFromController(e.getDevice(), e.getSource())) {
             int k = e.getKeyCode();
