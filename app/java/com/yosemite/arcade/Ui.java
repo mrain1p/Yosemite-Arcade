@@ -268,9 +268,9 @@ final class Ui {
             if (Math.abs(m.getRefreshRate() - cur.getRefreshRate()) >= 1f) continue;
             if (best == null || Math.abs(m.getRefreshRate() - goal) < Math.abs(best.getRefreshRate() - goal)) best = m;
         }
-        // the TV's own mode needs no request (0 = no preference: nothing switches when we leave)
-        if (best != null && (best.getModeId() != cur.getModeId() || lp.preferredDisplayModeId == best.getModeId()))
-            want = best.getModeId();
+        // asked for on every screen: "now" may only be the mode the screen before ours asked for, and a window that
+        // asks for nothing gets the TV's own mode back (seen: a stream at 4K 59.94 after a game page at 1080p 60)
+        if (best != null) want = best.getModeId();
         if (lp.preferredDisplayModeId != want) {
             lp.preferredDisplayModeId = want;
             w.setAttributes(lp);
