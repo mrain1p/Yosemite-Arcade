@@ -430,9 +430,40 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         return when == null || when.isEmpty() ? "" : Character.toLowerCase(when.charAt(0)) + when.substring(1);
     }
 
-    private void claim(final Integer stateId, final Integer saveId, String cardImport) {
+    /**
+     * The in-game save filed at the same quit as this state (RomM writes the state, then the save archive a few
+     * seconds later). Without it RomM restores the NEWEST in-game save, and a state older than that save leaves
+     * the game with a stale picture of its memory card: GameCube games (Pikmin 2) then hang on their next save.
+     */
+    private Integer pairedSave(int stateId) {
+        JSONObject st = session.state(stateId);
+        if (st == null) return null;
+        long t = StreamScreens.isoTime(str(st, "created_at"));
+        if (t <= 0) return null;
+        String emu = str(st, "emulator");
+        org.json.JSONArray saves = session.savesList();
+        Integer best = null;
+        long bestGap = Long.MAX_VALUE;
+        for (int i = 0; i < saves.length(); i++) {
+            JSONObject sv = saves.optJSONObject(i);
+            if (sv == null) continue;
+            String e = str(sv, "emulator");
+            if (!emu.isEmpty() && !e.isEmpty() && !emu.equals(e)) continue;
+            long gap = StreamScreens.isoTime(str(sv, "created_at")) - t;
+            if (gap < -5_000 || gap > 60_000) continue;
+            if (Math.abs(gap) < bestGap) { bestGap = Math.abs(gap); best = sv.optInt("id"); }
+        }
+        return best;
+    }
+
+    private void claim(final Integer stateId, Integer pickedSave, String cardImport) {
         step(0, null);
         openToOthers = store.playWithOthers() || getIntent().getBooleanExtra(EXTRA_OPEN, false);
+        if (stateId != null && pickedSave == null) {
+            pickedSave = pairedSave(stateId);
+            if (pickedSave != null) DebugLog.add(this, DebugLog.EVENT, "Native stream: state " + stateId + " starts with the in-game save " + pickedSave + " from the same quit");
+        }
+        final Integer saveId = pickedSave;
         RommApi.Reply r = session.claim(stateId, saveId, cardImport, openToOthers);
         if (r.code == 409) {
             JSONObject b = r.json();

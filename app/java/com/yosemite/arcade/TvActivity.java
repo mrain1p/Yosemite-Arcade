@@ -11,8 +11,16 @@ import android.view.View;
  */
 public class TvActivity extends Activity {
     @Override
+    protected void onCreate(android.os.Bundle b) {
+        Look.applyAccent(this); // before the screen builds its views
+        super.onCreate(b);
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
+        Look.applyAccent(this);
+        IdleScreen.resume(this);
         Auth.load(this); // this TV's own sign-in token for the active server
         Ui.applyDisplayMode(this); // same picture mode on every Arcade TV screen: no switching between them
         Toasts.reattach(this); // a toast shown just before the screen changed stays up here
@@ -23,11 +31,13 @@ public class TvActivity extends Activity {
     @Override
     protected void onPause() {
         PlayingWatch.pause(this);
+        IdleScreen.pause(this);
         super.onPause();
     }
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
+        if (IdleScreen.key(e)) return true; // the idle screen was up: this press only takes it away
         // a card in the corner offers something (join a game): holding OK or Select takes it; a short OK stays an OK
         if (PlayingWatch.key(this, e, k -> {
             long t = android.os.SystemClock.uptimeMillis();
