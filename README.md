@@ -75,5 +75,5 @@ MIT. See [LICENSE](LICENSE). RomM is a separate project with its own license; Ar
 
 ## Support
 
-Arcade TV is free and built in my spare time. If it's useful to you, you can
+Arcade TV is free. If it's useful to you, you can
 [buy me a coffee on Ko-fi](https://ko-fi.com/mrain1p) ☕
