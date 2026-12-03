@@ -135,6 +135,7 @@ final class SearchFilters {
                 else Collections.addAll(vals, "2", "1-2", "1-3", "1-4", "2-4", "1-6", "1-8", "2-8");
             }
             for (String v : vals) q.append("&player_counts=").append(Library.enc(v));
+            q.append("&player_counts_logic=any"); // any of these counts, not all of them at once
         }
         if (yours > 0) q.append('&').append(YOURS_PARAM[yours]);
         if (genre != null) q.append("&genres=").append(Library.enc(genre));
@@ -142,10 +143,13 @@ final class SearchFilters {
         return q.toString();
     }
 
-    /** platform_ids for one console (id > 0), else for every playable console when Playable here is on. */
+    /**
+     * platform_ids for one console (id > 0), else for every playable console when Playable here is on. While the
+     * server's stream list is unknown (it couldn't be read) nothing is filtered: streamed games would vanish.
+     */
     String platformParam(int consoleId, Map<String, Integer> ids) {
         if (consoleId > 0) return "&platform_ids=" + consoleId;
-        if (!playable || ids == null || ids.isEmpty()) return "";
+        if (!playable || ids == null || ids.isEmpty() || !Library.streamsKnown()) return "";
         StringBuilder q = new StringBuilder();
         for (Map.Entry<String, Integer> e : ids.entrySet()) {
             if (Library.isStreamed(e.getKey()) || Library.worksOnThisTv(e.getKey())) q.append("&platform_ids=").append(e.getValue());
