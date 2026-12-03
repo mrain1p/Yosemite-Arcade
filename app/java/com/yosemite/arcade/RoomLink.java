@@ -55,7 +55,7 @@ final class RoomLink implements SelkiesSocket.Listener {
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final java.util.LinkedList<String> sent = new java.util.LinkedList<>();
-    private final String origin, directHost, token;
+    private final String origin, station, directHost, token;
     private final Events events;
     private SelkiesSocket socket;
     private boolean stopped, triedDirect;
@@ -83,8 +83,9 @@ final class RoomLink implements SelkiesSocket.Listener {
         return out;
     }
 
-    RoomLink(String streamOrigin, String directHost, String userToken, Events events) {
+    RoomLink(String streamOrigin, String station, String directHost, String userToken, Events events) {
         this.origin = streamOrigin;
+        this.station = station;
         this.directHost = directHost;
         this.token = userToken;
         this.events = events;
@@ -100,7 +101,7 @@ final class RoomLink implements SelkiesSocket.Listener {
         if (tcpHost.equals(directHost)) triedDirect = true;
         socket = new SelkiesSocket(this);
         socket.connect(tcpHost, port, tls ? host : null, host + (u.getPort() > 0 ? ":" + u.getPort() : ""),
-                "/streaming/ws/room?token=" + Uri.encode(token), new String[0], origin);
+                station + "/ws/room?token=" + Uri.encode(token), new String[0], origin);
     }
 
     void stop() {

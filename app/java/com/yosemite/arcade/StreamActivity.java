@@ -81,6 +81,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     int romId;
     String apiOrigin, streamOrigin, directHost, gameName = "";
+    /** The game's stream seat path on streamOrigin ("/streaming", "/streaming2", ...): from RomM's host / the invite. */
+    volatile String station = "/streaming";
     volatile boolean playing, ending;
     private boolean triedDirect, gotPicture;
     private int reconnects;
@@ -534,7 +536,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (s != null) {
                 String host = str(s, "host"); // JSON null while the room is still starting
                 String t = StreamSession.token(host);
-                if (t != null && "active".equals(str(s, "status"))) { token = t; break; }
+                if (t != null && "active".equals(str(s, "status"))) { token = t; station = StreamSession.station(host); break; }
                 if (s.has("termination") && !s.isNull("termination")) {
                     main.post(() -> fail("The game didn't start", endedText(s.optJSONObject("termination"),
                             "The server stopped the game before it started."), true));
@@ -562,13 +564,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         Uri u = Uri.parse(inviteLink);
         streamOrigin = u.getScheme() + "://" + u.getHost() + (u.getPort() > 0 ? ":" + u.getPort() : "");
         directHost = null;
+        station = StreamSession.station(inviteLink);
         String inv = u.getQueryParameter("invite");
         step(0, null);
         java.net.HttpURLConnection c = null;
         int code = 0;
         String body = null;
         try {
-            c = (java.net.HttpURLConnection) new java.net.URL(streamOrigin + "/streaming/api/session/context?invite="
+            c = (java.net.HttpURLConnection) new java.net.URL(streamOrigin + station + "/api/session/context?invite="
                     + java.net.URLEncoder.encode(inv == null ? "" : inv, "UTF-8")).openConnection();
             c.setConnectTimeout(8000);
             c.setReadTimeout(15000);
@@ -634,6 +637,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
         joined = true;
         token = t;
+        station = StreamSession.station(host);
         DebugLog.add(this, DebugLog.EVENT, "Native stream: joined " + c.title);
         // into the stream's room too: that's where the host sees us and hands us a player seat (without it we
         // only watched), and where chat, voices and cameras are
@@ -897,8 +901,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
         openedAt = 0;
         socket.connect(tcpHost, port, tls ? host : null, host + (u.getPort() > 0 ? ":" + u.getPort() : ""),
-                "/streaming/stream/api/websockets", new String[]{"selkies", "selkies.token." + b64}, streamOrigin);
-        if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Native stream: connecting via " + tcpHost);
+                station + "/stream/api/websockets", new String[]{"selkies", "selkies.token." + b64}, streamOrigin);
+        if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Native stream: connecting via " + tcpHost + " " + station);
     }
 
     @Override
@@ -1419,7 +1423,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         closeMenu();
         final boolean opening = !emuMenuOpen;
         work.post(() -> {
-            String r = party.roomCall("POST", "/streaming/api/session/menu", null);
+            String r = party.roomCall("POST", station + "/api/session/menu", null);
             DebugLog.add(this, DebugLog.EVENT, "Native stream: emulator menu " + (opening ? "open" : "close")
                     + (r == null ? " refused" : " ok " + shortBody(r)));
             main.post(() -> {

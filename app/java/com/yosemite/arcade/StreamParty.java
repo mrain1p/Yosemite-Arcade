@@ -309,7 +309,7 @@ final class StreamParty {
     volatile LocalMedia mine; // our own microphone / camera to them
 
     void loadRoomContext() {
-        String r = roomCall("GET", "/streaming/api/session/context", null);
+        String r = roomCall("GET", a.station + "/api/session/context", null);
         if (r == null) return;
         try {
             JSONObject o = new JSONObject(r);
@@ -321,7 +321,7 @@ final class StreamParty {
                 if (a.ending || room != null) return;
                 roomMedia = new RoomMedia(a, a.root, StreamScreens.scale(a), a.store.roomMedia());
                 final RoomMedia rm = roomMedia;
-                room = new RoomLink(a.streamOrigin, a.directHost, rt, new RoomLink.Events() {
+                room = new RoomLink(a.streamOrigin, a.station, a.directHost, rt, new RoomLink.Events() {
                     @Override public void onPeople(String text) {
                         Overlays.notice(a, a.root, text);
                         DebugLog.add(a, DebugLog.EVENT, "Stream room: " + text);
@@ -389,7 +389,7 @@ final class StreamParty {
     }
 
     String inviteLink(String permission) {
-        return StationApi.invite(a.streamOrigin, a.roomUserToken != null ? a.roomUserToken : a.token, permission);
+        return StationApi.invite(a.streamOrigin, a.station, a.roomUserToken != null ? a.roomUserToken : a.token, permission);
     }
 
     /** A call to the stream server's own session API. Body text or null. */
