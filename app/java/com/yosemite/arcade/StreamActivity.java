@@ -449,12 +449,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         });
     }
 
-    /** "45 s", "3 min" */
-    private static String waitedText(long ms) {
-        long s = ms / 1000;
-        return s < 90 ? s + " s" : (s + 30) / 60 + " min";
-    }
-
     private static String lower(String when) {
         return when == null || when.isEmpty() ? "" : Character.toLowerCase(when.charAt(0)) + when.substring(1);
     }
@@ -495,18 +489,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (ending) { session.release(); return; } // Back while the claim was on its way: free the console
         DebugLog.add(this, DebugLog.EVENT, "Native stream: claimed " + session.platform + " (" + session.label + ") for " + gameName);
         step(1, "Usually about 20 seconds");
-        // Big games (Wii U, PS3, Switch: tens of GB) can spend many minutes unpacking or installing on the
-        // server before the emulator even starts. A fixed two minutes gave up mid-unpack, and "Try again"
-        // released the console, throwing the unpack away, so those games could never start. While the server
-        // says it is unpacking, keep waiting (up to UNPACK_LIMIT) and keep the claim alive; the two minutes
-        // for the emulator itself count from when unpacking ends.
-        final long started = System.currentTimeMillis();
-        final long UNPACK_LIMIT = 15 * 60_000, START_LIMIT = 120_000;
-        long until = started + START_LIMIT, lastBeat = started;
-        String lastPhase = "";
+        long until = System.currentTimeMillis() + 120_000;
         while (!ending && System.currentTimeMillis() < until) {
             JSONObject s = session.status();
-            long now = System.currentTimeMillis();
             if (s != null) {
                 String host = str(s, "host"); // JSON null while the room is still starting
                 String t = StreamSession.token(host);
@@ -517,28 +502,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                     return;
                 }
                 String phase = str(s, "extraction_phase").toLowerCase(java.util.Locale.ROOT);
-                if (!phase.equals(lastPhase)) {
-                    DebugLog.add(this, DebugLog.EVENT, "Native stream: " + (phase.isEmpty() ? "unpacked, starting the emulator"
-                            : "server phase \"" + phase + "\"") + " after " + (now - started) / 1000 + " s");
-                    lastPhase = phase;
-                }
-                if (!phase.isEmpty()) until = Math.max(until, Math.min(started + UNPACK_LIMIT, now + START_LIMIT));
-                String waited = now - started < 30_000 ? "" : " (" + waitedText(now - started) + ")";
-                step(1, phase.isEmpty() ? (waited.isEmpty() ? "Usually about 20 seconds" : "Starting" + waited)
-                        : (phase.contains("pkg") || phase.contains("install") ? "Installing the game files" : "Unpacking the game")
-                        + (waited.isEmpty() ? "…" : waited + ". Big games can take several minutes"));
+                step(1, phase.isEmpty() ? "Usually about 20 seconds"
+                        : phase.contains("pkg") || phase.contains("install") ? "Installing the game files…" : "Unpacking the game…");
             }
-            if (now - lastBeat >= 15_000) { session.heartbeat(); lastBeat = now; } // a long unpack must not look abandoned
             try { Thread.sleep(500); } catch (InterruptedException e) { return; }
         }
         if (ending) return;
-        if (token == null) {
-            final String stuck = lastPhase.isEmpty() ? "The emulator didn't start within 2 minutes."
-                    : "Your server was still " + (lastPhase.contains("pkg") || lastPhase.contains("install") ? "installing" : "unpacking")
-                    + " the game after " + waitedText(System.currentTimeMillis() - started) + ".";
-            main.post(() -> fail("The game didn't start", stuck + " Check the stream container's log on your server.", true));
-            return;
-        }
+        if (token == null) { main.post(() -> fail("The game didn't start", "The game didn't start in time.", true)); return; }
         work.postDelayed(heartbeat, 15_000);
         work.post(party::loadRoomContext);
         step(2, null);
