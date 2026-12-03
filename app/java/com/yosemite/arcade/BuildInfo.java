@@ -1,6 +1,6 @@
 package com.yosemite.arcade;
 
 final class BuildInfo {
-    static final String VERSION = "0.24.4";
+    static final String VERSION = "0.24.5";
     private BuildInfo() { }
 }
