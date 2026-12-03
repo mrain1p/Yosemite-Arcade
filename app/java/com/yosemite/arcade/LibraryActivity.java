@@ -1830,11 +1830,11 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER_HORIZONTAL);
         box.addView(ui.text("Sign in to see your library", 34, Look.TEXT, 700));
-        TextView t = ui.text("Approve this TV from your phone: no password on the TV.", 21, Look.MUTED, 400);
+        TextView t = ui.text("Scan a code and sign in on your phone: nothing to type on the TV.", 21, Look.MUTED, 400);
         LinearLayout.LayoutParams tl = LibraryUi.wrap();
         tl.topMargin = ui.px(14);
         box.addView(t, tl);
-        TextView go = ui.button(LibraryUi.PRIMARY, "Sign in with a code", null, LibraryUi.S_64, () -> startActivity(new Intent(this, SignInActivity.class)));
+        TextView go = ui.button(LibraryUi.PRIMARY, "Sign in", null, LibraryUi.S_64, () -> startActivity(new Intent(this, SignInActivity.class)));
         LinearLayout.LayoutParams gl = (LinearLayout.LayoutParams) go.getLayoutParams();
         gl.topMargin = ui.px(30) - ui.inset();
         box.addView(go, gl);

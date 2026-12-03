@@ -87,6 +87,9 @@ final class PadBridge {
         // Select is held back until we know it's a tap (sent to the page) or a hold (the menu)
         boolean selectPending, selectHoldFired;
         Runnable selectHold;
+        /** Just took its seat; swallowKey: the key whose press did that while a menu was open (kept from the menu). */
+        boolean fresh;
+        int swallowKey = -1;
     }
 
     private final Pad[] pads = new Pad[SLOTS];
@@ -168,8 +171,18 @@ final class PadBridge {
         if (idx < 0) return false;
         Pad p = padFor(e.getDevice());
         if (p == null) return false;
-        if ((p.opts & Store.OPT_SWAP_FACE) != 0 && idx <= 3) idx ^= 1; // Nintendo-style labels: A<->B, X<->Y
         int act = e.getAction();
+        // a controller joining while a menu is open ("press a button on it"): that press only takes the seat,
+        // it must not also choose whatever the menu has focused
+        if (p.fresh) {
+            p.fresh = false;
+            if (suspended && act == KeyEvent.ACTION_DOWN) { p.swallowKey = e.getKeyCode(); return true; }
+        }
+        if (p.swallowKey == e.getKeyCode()) {
+            if (act == KeyEvent.ACTION_UP) p.swallowKey = -1;
+            return true;
+        }
+        if ((p.opts & Store.OPT_SWAP_FACE) != 0 && idx <= 3) idx ^= 1; // Nintendo-style labels: A<->B, X<->Y
         if (act != KeyEvent.ACTION_DOWN && act != KeyEvent.ACTION_UP) return !suspended;
         boolean down = act == KeyEvent.ACTION_DOWN;
         if (down && e.getRepeatCount() > 0) return !suspended;
@@ -339,8 +352,13 @@ final class PadBridge {
     private static final int PHONE_ID = -1000; // device ids of phones: below anything Android hands out
 
     /** A phone takes the first free player (0-based), or -1 when all four are in use. Main thread. */
-    int addPhone(String name) {
-        for (int i = 0; i < SLOTS; i++) {
+    int addPhone(String name) { return addPhone(name, -1); }
+
+    /** The same, trying `prefer` (the phone's number from before) first. */
+    int addPhone(String name, int prefer) {
+        for (int k = -1; k < SLOTS; k++) {
+            int i = k < 0 ? prefer : k;
+            if (i < 0 || i >= SLOTS) continue;
             if (pads[i] != null || takenElsewhere(i)) continue;
             Pad p = new Pad();
             p.deviceId = PHONE_ID - i;
@@ -403,6 +421,7 @@ final class PadBridge {
         p.deviceId = id;
         p.descriptor = desc;
         p.name = name;
+        p.fresh = true;
         pads[slot] = p;
         if (slots != null) slots.remember(desc, slot, name);
         if (slots != null) p.opts = slots.options(desc);

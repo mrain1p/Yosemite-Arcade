@@ -155,7 +155,10 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     private final Runnable okLongPress = this::onOkLongPress;
 
     private final InputManager.InputDeviceListener deviceListener = new InputManager.InputDeviceListener() {
-        @Override public void onInputDeviceAdded(int deviceId) { }
+        @Override public void onInputDeviceAdded(int deviceId) {
+            String n = PadNotice.connected(deviceId);
+            if (n != null && root != null) Overlays.notice(MainActivity.this, root, n + " connected  ·  press a button on it to play");
+        }
         @Override public void onInputDeviceChanged(int deviceId) { }
         @Override public void onInputDeviceRemoved(int deviceId) { pads.onDeviceRemoved(deviceId); }
     };
@@ -830,6 +833,9 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         main.post(() -> {
             Overlays.notice(this, root, "Player " + (slot + 1) + (rejoined ? " is back" : " joined") + "  ·  " + name);
             showBadge(4000);
+            // waiting in "Add player" for a controller: it's in, back to the game
+            PlayMenu.Panel top = gameMenu == null ? null : gameMenu.top();
+            if (top != null && top.title != null && top.title.startsWith("Add ")) closeAll();
         });
     }
 
@@ -1234,6 +1240,14 @@ public class MainActivity extends Activity implements PadBridge.Listener {
             else if (pads.present(s)) { p.person(youShown ? "This TV" : "You", seat, "player " + (s + 1) + " · " + pads.name(s)); youShown = true; }
             else if (s == 0) { p.person("You", seat, "player 1 · TV remote"); youShown = true; } // the remote plays player 1
         }
+        PlayMenu.Row firstSeat = null;
+        for (int s = 0; s < PadBridge.SLOTS; s++) {
+            if (onPhones.get(s) != null || pads.present(s) || s == 0) continue;
+            final int seat = s + 1;
+            PlayMenu.Row r = p.row(Icons.I.PLUS, "Add player " + seat, "controller or phone", true, LibraryUi.ROW_PLAIN,
+                    () -> addPlayer(seat, url));
+            if (firstSeat == null) firstSeat = r;
+        }
         PlayMenu.Row done = p.row(Icons.I.PLAY, "Done, back to the game", null, false, LibraryUi.ROW_PLAIN, this::closeAll);
         if (!onPhones.isEmpty()) {
             p.row(Icons.I.PHONE, "Remove a phone player", "new code", false, LibraryUi.ROW_DANGER, () ->
@@ -1249,7 +1263,21 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         }
         p.row(Icons.I.PAD, "Players & controllers", null, true, LibraryUi.ROW_PLAIN,
                 () -> { closeAll(); startActivity(new Intent(this, PlayersActivity.class)); });
-        p.first = done.view; // as drawn: the panel opens on Done (the code is focusable above it)
+        p.first = firstSeat != null ? firstSeat.view : done.view; // the first empty seat, else Done
+        m.push(p);
+    }
+
+    /** An empty seat in an in-browser game: a controller here or a phone on the same Wi-Fi (nobody elsewhere: no stream). */
+    private void addPlayer(int seat, final String url) {
+        final PlayMenu m = gameMenu;
+        if (m == null) return;
+        PlayMenu.Panel p = m.panel("Add player " + seat, "Turn a controller on and press any button: it takes the first "
+                + "free seat and this menu closes. Or scan with a phone on the TV's Wi-Fi.");
+        p.hints("Back", "Players & invites");
+        if (url != null) p.add(m.qrCentred(Ui.qr(url, 520), "A phone on the same Wi-Fi gets a touch pad for this console.",
+                () -> PlayMenu.bigQr(this, "Scan to join on a phone", url)));
+        p.note("A controller this TV hasn't met yet needs pairing first, in the TV's Bluetooth settings (Players & controllers › Pair).");
+        p.row(Icons.I.PLAY, "Back to the game", null, false, LibraryUi.ROW_PLAIN, this::closeAll);
         m.push(p);
     }
 
@@ -1875,6 +1903,8 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         currentUrl = url == null ? "" : url;
         boolean inStream = isStreamUrl(currentUrl), inGame = isGameUrl(currentUrl);
         if (inGame && !wasGame) { menuGameAt = System.currentTimeMillis(); menuSavedAt = 0; } // the game menu's "12 min tonight"
+        // phones already waiting on the app's phone page take their seats as the game starts
+        if (inGame && !wasGame && Phones.running()) main.postDelayed(() -> { if (isPlayerUrl(currentUrl)) phones().start(); }, 1500);
         if (inStream != wasStream) {
             applyStats();
             updateWifiLock(inStream);

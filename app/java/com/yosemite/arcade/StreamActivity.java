@@ -105,7 +105,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private int worstSoundMs = -1, soundSum, soundCount;
 
     private final InputManager.InputDeviceListener deviceListener = new InputManager.InputDeviceListener() {
-        @Override public void onInputDeviceAdded(int id) { }
+        @Override public void onInputDeviceAdded(int id) {
+            String n = PadNotice.connected(id);
+            if (n != null && root != null) Overlays.notice(StreamActivity.this, root, n + " connected  ·  press a button on it to play");
+        }
         @Override public void onInputDeviceChanged(int id) { }
         @Override public void onInputDeviceRemoved(int id) { pads.onDeviceRemoved(id); }
     };
@@ -234,7 +237,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (party.roomMedia != null) party.roomMedia.stop();
         LocalMedia mine = party.mine;
         if (mine != null) mine.stop();
-        if (party.hub != null) { party.hub.stop(); party.hub = null; }
+        // the phones stay on the app's phone page, waiting for the next game with their number
+        if (party.hub != null) { Phones.detach(party.phoneHost); party.hub = null; }
         video.stop();
         audio.stop();
         updateWifiLock(false);
@@ -1788,7 +1792,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     @Override
     public void onPlayerJoined(int slot, String name, boolean rejoined) {
-        main.post(() -> Overlays.notice(this, root, "Player " + (slot + 1) + (rejoined ? " is back" : " joined") + "  ·  " + name));
+        main.post(() -> {
+            Overlays.notice(this, root, "Player " + (slot + 1) + (rejoined ? " is back" : " joined") + "  ·  " + name);
+            // waiting in "Add player" for a controller: it's in, back to the game
+            PlayMenu m = panel;
+            PlayMenu.Panel top = m == null ? null : m.top();
+            if (top != null && top.title != null && (top.title.startsWith("Add ") || "Players & invites".equals(top.title))) closeMenu();
+        });
     }
 
     @Override

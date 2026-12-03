@@ -209,7 +209,7 @@ public class SettingsActivity extends TvActivity {
 
     private String[] hintPairs() {
         String ok = section == SERVER ? "Open" : section == ABOUT ? "Choose" : section == PLAYERS
-                ? (players.waiting() ? "Pick a seat · A on a controller takes it" : "Pick a seat · + adds a player") : "Change";
+                ? (players.waiting() ? "Pick a seat · A on a controller takes it" : "Pick a seat · OK on an empty one adds a player") : "Change";
         // Back goes to whatever opened Settings (the library, the website view, Play together): say so plainly
         String back = getIntent().getStringExtra(EXTRA_BACK);
         return new String[]{"OK", ok, "LB RB", "Sections", "Back", players.waiting() ? "Cancel" : isTaskRoot() ? "Your library"
@@ -370,13 +370,13 @@ public class SettingsActivity extends TvActivity {
             if (startKey == null) startKey = "srv_" + s.id;
         }
 
-        View signIn = active == null ? null : key("signin", ui.button(LibraryUi.SECONDARY, "Sign in with a code", null, LibraryUi.S_64,
+        View signIn = active == null ? null : key("signin", ui.button(LibraryUi.SECONDARY, "Sign in", null, LibraryUi.S_64,
                 () -> startActivity(new Intent(this, SignInActivity.class).putExtra(SignInActivity.EXTRA_BACK, "Server & sign-in"))));
         // with no server yet the "No server yet" card above already adds one: no second control for the same thing
         View add = all.isEmpty() ? null : key("srv_add", ui.button(LibraryUi.SECONDARY, "Add a server", null, LibraryUi.S_64,
                 () -> startActivity(new Intent(this, ServersActivity.class).putExtra(ServersActivity.EXTRA_ADD, true))));
         View out = active == null ? null : key("signout", ui.button(LibraryUi.DANGER, "Sign out", null, LibraryUi.S_64, () ->
-                Dlg.confirm(this, "Sign out of RomM?", "The server stays; you sign in again with a code from your phone. "
+                Dlg.confirm(this, "Sign out of RomM?", "The server stays; you sign in again with your phone. "
                         + "The sign-in screen opens next.", "Cancel", "Sign out", true, () -> {
                     Auth.signOut(this); // RomM's web sign-in and this TV's code sign-in
                     store.touch(); // the website view reloads on return
@@ -472,8 +472,10 @@ public class SettingsActivity extends TvActivity {
             if (st == null || !checked) { who = "…"; meta = ""; }
             else if (st.user != null) {
                 who = st.user + (st.role != null && !st.role.isEmpty() ? " · " + st.role : "");
-                meta = code ? "with a code on this TV · the website has its own sign-in" : "with RomM's website sign-in";
-            } else if (st.meKnown) { who = "Not signed in"; meta = "Sign in with a code below"; wc = Look.AMBER; }
+                boolean web = Auth.webSignedIn(s);
+                meta = web ? "fully signed in" + (code ? " · this TV is approved too" : "")
+                        : "with a code · sign in again with your phone for messages and parties";
+            } else if (st.meKnown) { who = "Not signed in"; meta = "Sign in below"; wc = Look.AMBER; }
             else { who = "Unknown"; meta = "the server didn't answer"; wc = Look.DIM; }
             det.addView(gapped(kit.detail("Signed in", who, meta, wc), 10));
             String ver = st != null && !st.version.isEmpty() ? "RomM " + st.version : "RomM";

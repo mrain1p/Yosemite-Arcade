@@ -235,7 +235,7 @@ public class HomeActivity extends TvActivity {
         // the three steps of the set-up
         LinearLayout steps = new LinearLayout(this);
         String[][] st = {{"Pick your server", "Found on this network, or type its address"},
-                {"Approve this TV", "Scan a code with your phone; no password on the TV"},
+                {"Sign in", "Scan a code and sign in on your phone; nothing to type on the TV"},
                 {"Your library", "Your games, ready to play"}};
         for (int i = 0; i < st.length; i++) {
             LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
@@ -350,7 +350,7 @@ public class HomeActivity extends TvActivity {
 
     private void showLine() {
         if (line == null) return;
-        String then = " You sign in on the next screen with a code from your phone.";
+        String then = " You sign in on the next screen, with your phone.";
         int saved = store.servers().size();
         // while the search runs, how far it got (the board has no row for it)
         String looking = scanDone || !scanning ? "" : " Still looking (" + scanPct + "%)…";

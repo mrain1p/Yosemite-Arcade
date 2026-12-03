@@ -39,6 +39,8 @@ final class PhoneHub {
         String invite(String permission);
         /** A free player slot (pad index 1-3) for a phone, or -1. */
         int claimSlot(String name);
+        /** The same, trying `prefer` (the number the phone had before, -1 = none) first. */
+        default int claimSlot(String name, int prefer) { return claimSlot(name); }
         void releaseSlot(int slot, String name);
         void input(int slot, boolean button, int index, float value);
         void chat(String from, String text);
@@ -124,6 +126,31 @@ final class PhoneHub {
     /** Rumble for the phone playing this slot (pad index). */
     void rumble(int slot, int ms) {
         for (Client c : clients) if (c.slot == slot) c.send("rumble," + ms);
+    }
+
+    /**
+     * A game took the phones (Phones.attach): each phone that said hello asks it for a seat, its number from before
+     * first, and hears "game" so its pad follows the new console. Not on the main thread (claimSlot may wait for it).
+     */
+    void reseat() {
+        for (Client c : clients) {
+            if (!c.hello) continue;
+            int prefer = c.slot;
+            c.slot = -1;
+            c.slot = host.claimSlot(c.name, prefer);
+            c.send(c.slot < 0 ? "slot,0" : "slot," + (c.slot + 1));
+            c.send("game");
+        }
+    }
+
+    /** The game ended: phones stay on their pads with their number ("wait") until the next game seats them. */
+    void parked() {
+        for (Client c : clients) {
+            if (!c.hello) continue;
+            if (c.slot < 0) c.slot = host.claimSlot(c.name, -1);
+            c.send(c.slot < 0 ? "slot,0" : "slot," + (c.slot + 1));
+            c.send("wait");
+        }
     }
 
     /** Names of phones holding a controller, by slot (pad index). */
@@ -282,6 +309,7 @@ final class PhoneHub {
         final OutputStream out;
         volatile int slot = -1;
         volatile String name = "Phone";
+        volatile boolean hello;
 
         Client(Socket s, OutputStream out) { this.socket = s; this.out = out; }
 
@@ -318,8 +346,12 @@ final class PhoneHub {
                 name = clean(m.substring(6));
                 if (name.isEmpty()) name = "Phone";
                 if (name.length() > 24) name = name.substring(0, 24);
-                if (slot < 0) slot = host.claimSlot(name);
+                hello = true;
+                if (slot < 0) slot = host.claimSlot(name, -1);
                 send(slot < 0 ? "full" : "slot," + (slot + 1));
+                // nothing running yet (the app-wide page): the phone waits on its pad for the next game
+                String g = host.gameName();
+                if (slot >= 0 && (g == null || g.isEmpty())) send("wait");
             } else if (m.startsWith("k,")) {
                 if (slot < 0) return;
                 int c = m.lastIndexOf(',');
