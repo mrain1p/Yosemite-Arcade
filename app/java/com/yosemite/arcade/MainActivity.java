@@ -1748,7 +1748,17 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         // 1. Let RomM close whatever is open (menus, dialogs) with Escape, like a controller's B.
         //    In an in-browser game the emulator keeps every Escape, so Back opens the game menu
         //    (save, quit...) instead of doing nothing.
+        // A page that hangs never answers: after 2 s Back offers the way out itself (once per press).
+        final boolean[] answered = {false};
+        if (!backWaiting) {
+            backWaiting = true;
+            main.postDelayed(() -> {
+                backWaiting = false;
+                if (!answered[0] && !isFinishing() && inFront) pageHung();
+            }, 2000);
+        }
         web.evaluateJavascript("window.__arcadeEscape?__arcadeEscape():'open'", result -> {
+            answered[0] = true;
             if (result != null && result.contains("closed")) return;
             if (result != null && result.contains("game")) { openGameMenu(); return; }
             stepBack();
@@ -1762,6 +1772,10 @@ public class MainActivity extends Activity implements PadBridge.Listener {
      */
     private void stepBack() {
         if (web == null) return;
+        if (elsewhere(currentUrl)) { // a single sign-on provider's page: back to RomM (its sign-in page)
+            if (web.canGoBack()) web.goBack(); else if (base != null) web.loadUrl(base);
+            return;
+        }
         String path = Uri.parse(currentUrl).getPath();
         // a page the library opened (or its game page after an in-browser game): Back goes back to the library
         if (libraryPage != null && path != null && path.replaceAll("/+$", "").equals(libraryPage)) {
@@ -1784,6 +1798,36 @@ public class MainActivity extends Activity implements PadBridge.Listener {
             return;
         }
         confirmLeaveRomm();
+    }
+
+    /** True on a page that isn't on the server's own addresses (a single sign-on provider's). */
+    private boolean elsewhere(String url) {
+        if (url == null || url.isEmpty() || !url.startsWith("http")) return false;
+        String h = Uri.parse(url).getHost();
+        if (h == null) return false;
+        for (String mine : new String[]{base, server == null ? null : server.local, server == null ? null : server.remote}) {
+            if (mine == null || mine.isEmpty()) continue;
+            if (h.equalsIgnoreCase(Uri.parse(mine.contains("://") ? mine : "http://" + mine).getHost())) return false;
+        }
+        return base != null;
+    }
+
+    private boolean backWaiting;
+
+    /** Back got no answer from the page for 2 s: it hangs (seen with in-browser games). The way out is ours. */
+    private void pageHung() {
+        final boolean game = isGameUrl(currentUrl);
+        DebugLog.add(this, DebugLog.ERROR, "Website view: the page didn't answer Back for 2 s (" + (game ? "a game" : "a page") + ")");
+        Ui.dialog(this, game ? "The game isn't answering" : "This page isn't answering")
+                .setMessage(game ? "Closing it ends the game. Progress since your last save in the game may be lost."
+                        : "Closing it takes you back to your library.")
+                .setPositiveButton(game ? "Close the game" : "Your library", (d, w) -> {
+                    libraryPage = null;
+                    if (base != null) rebuildWith(null, base); // a fresh page: the hung one is gone
+                    goHome();
+                })
+                .setNegativeButton("Keep waiting", null)
+                .show();
     }
 
     private static boolean isSignedOutPage(String path) {
