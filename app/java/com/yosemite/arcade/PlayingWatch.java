@@ -399,7 +399,8 @@ final class PlayingWatch {
         View v = cardView;
         cardView = null;
         cardAction = null;
-        if (v != null && v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
+        if (v != null) drop(v);
+        restack();
         if (front != null) { MAIN.postDelayed(next, 700); MAIN.postDelayed(again, 800); MAIN.postDelayed(drain, 900); } // what waited behind this card
     }
 
@@ -492,9 +493,18 @@ final class PlayingWatch {
             waiting.add(new Waiting(a, () -> show(a, eyebrow, who, art, artRom, artBase, title, sub, hint, more, ms, action, line), line));
             return;
         }
-        if (cardView != null) { View old = cardView; cardView = null; if (old.getParent() instanceof ViewGroup) ((ViewGroup) old.getParent()).removeView(old); }
-        MAIN.removeCallbacks(hide);
         if (!(a.getWindow().getDecorView() instanceof FrameLayout)) return;
+        // the card that is up moves above the new one and keeps its own time (a party line replaces the line before it)
+        if (cardView != null) {
+            View old = cardView;
+            cardView = null;
+            if (old.getParent() == a.getWindow().getDecorView() && !(line && partyCardUp)) older.add(0, old);
+            else drop(old);
+        }
+        for (int i = older.size() - 1; i >= 0; i--) if (older.get(i).getParent() != a.getWindow().getDecorView()) drop(older.remove(i));
+        int most = a instanceof StreamActivity ? 1 : 2; // over a game the stack stays small
+        while (older.size() > most) drop(older.remove(older.size() - 1));
+        MAIN.removeCallbacks(hide);
         UiSounds.popup(a, true);
         FrameLayout root = (FrameLayout) a.getWindow().getDecorView();
         final float k = a.getResources().getDisplayMetrics().widthPixels / 1920f;
@@ -659,7 +669,31 @@ final class PlayingWatch {
         cardView = c;
         cardAction = action;
         partyCardUp = line;
-        MAIN.postDelayed(hide, ms);
+        final Runnable gone = () -> { if (c == cardView) hideCard(); else if (older.remove(c)) { drop(c); restack(); } };
+        c.setTag(gone);
+        MAIN.postDelayed(gone, ms);
+        c.addOnLayoutChangeListener((v, l, t2, r, b, ol, ot, or2, ob) -> restack()); // its height is known now: the ones above sit on it
+    }
+
+    /** Cards that were up when a newer one came: newest first, drawn above it, each until its own time is over. */
+    private static final List<View> older = new ArrayList<>();
+
+    private static void drop(View v) {
+        if (v.getTag() instanceof Runnable) MAIN.removeCallbacks((Runnable) v.getTag());
+        if (v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
+    }
+
+    /** Puts the older cards above the newest one (or in its place when it has gone), right edges in line. */
+    private static void restack() {
+        if (older.isEmpty()) return;
+        float k = older.get(0).getResources().getDisplayMetrics().widthPixels / 1920f;
+        int y = Math.round(120 * k), gap = Math.round(12 * k);
+        if (cardUp()) y += cardView.getHeight() + gap;
+        for (View v : older) {
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) v.getLayoutParams();
+            if (lp.bottomMargin != y) { lp.bottomMargin = y; v.setLayoutParams(lp); }
+            y += v.getHeight() + gap;
+        }
     }
 
     private static final int CARD_W = 600, POSTER_W = 112, POSTER_H = 152; // the box art on a card, in design px
