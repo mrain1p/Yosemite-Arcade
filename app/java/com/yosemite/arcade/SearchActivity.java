@@ -1124,7 +1124,7 @@ public class SearchActivity extends TvActivity {
             if (!ui.showConsole && !g.platformName.isEmpty()) line.add(g.platformName);
             sub.setText(TextUtils.join(" · ", line));
             ((TextView) c[2]).setText(g.cover.isEmpty() ? g.name : "");
-            Library.picture(SearchActivity.this, (ImageView) c[1], g.cover, ui.px(CW), ui.px(CH));
+            Library.cover(SearchActivity.this, (ImageView) c[1], g.cover, ui.px(CW), ui.px(CH));
             mark(convert, grid.hasFocus() && grid.getSelectedItemPosition() == pos);
             return convert;
         }

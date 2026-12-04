@@ -356,7 +356,7 @@ final class BrowseUi {
             boolean hasArt = !g.cover.isEmpty();
             art.setBackground(hasArt ? ui.round(LibraryUi.CHIP, 14) : grad(nameHue(g.name), px(14)));
             noArt.setText(hasArt ? "" : g.name);
-            if (hasArt) Library.picture(a, img, g.cover, px(CW), px(CH));
+            if (hasArt) Library.cover(a, img, g.cover, px(CW), px(CH));
             else { img.setTag(null); img.setImageDrawable(null); }
             boolean veil = !Library.isStreamed(g.platform) && !Library.worksOnThisTv(g.platform) && Library.streamsKnown();
             img.setAlpha(veil ? .38f : 1f);

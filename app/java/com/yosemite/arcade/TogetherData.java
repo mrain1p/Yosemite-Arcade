@@ -52,12 +52,12 @@ final class TogetherData {
     static void cover(final Activity a, final ImageView iv, final String base, final int romId, final int w, final int h) {
         if (romId <= 0) return;
         Library.Game g = GAMES.get(romId);
-        if (g != null) { if (!g.cover.isEmpty()) Library.picture(a, iv, g.cover, w, h); return; }
+        if (g != null) { if (!g.cover.isEmpty()) Library.cover(a, iv, g.cover, w, h); return; }
         List<Integer> one = new ArrayList<>();
         one.add(romId);
         art(a, base, one, () -> {
             Library.Game got = GAMES.get(romId);
-            if (got != null && !got.cover.isEmpty() && iv.isAttachedToWindow()) Library.picture(a, iv, got.cover, w, h);
+            if (got != null && !got.cover.isEmpty() && iv.isAttachedToWindow()) Library.cover(a, iv, got.cover, w, h);
         });
     }
 

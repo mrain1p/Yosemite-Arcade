@@ -854,7 +854,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         ImageView iv = new ImageView(this);
         iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
         art.addView(iv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        if (g != null && !g.cover.isEmpty()) Library.picture(this, iv, g.cover, ui.px(154), ui.px(214));
+        if (g != null && !g.cover.isEmpty()) Library.cover(this, iv, g.cover, ui.px(154), ui.px(214));
         else {
             TextView t = ui.text(game, 18, Look.MUTED, 700);
             t.setGravity(Gravity.CENTER);

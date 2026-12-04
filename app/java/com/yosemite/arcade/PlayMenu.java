@@ -186,7 +186,7 @@ final class PlayMenu extends FrameLayout {
         return this;
     }
 
-    void setCover(Bitmap b) { if (b != null) cover.setImageBitmap(b); }
+    void setCover(Bitmap b) { if (b != null) cover.setImageBitmap(Library.whole(b, px(96), px(134))); }
 
     /** Up to four overlapping faces (44 px, 3 px dark ring) and "You · Sam · Alex". */
     PlayMenu people(List<String> names, List<Integer> colors, String line) {

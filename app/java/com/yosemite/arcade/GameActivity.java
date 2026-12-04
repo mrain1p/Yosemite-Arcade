@@ -360,7 +360,7 @@ public class GameActivity extends TvActivity {
         } else {
             ImageView iv = new ImageView(this);
             iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            Library.picture(this, iv, cover, ui.px(320), ui.px(448));
+            Library.cover(this, iv, cover, ui.px(320), ui.px(448));
             poster.addView(iv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
         row.addView(poster, new LinearLayout.LayoutParams(ui.px(320), ui.px(448)));
@@ -1816,7 +1816,7 @@ public class GameActivity extends TvActivity {
             t.setGravity(Gravity.BOTTOM);
             box.addView(t, tl);
         } else {
-            Library.picture(this, iv, g.cover, ui.px(194), ui.px(272));
+            Library.cover(this, iv, g.cover, ui.px(194), ui.px(272));
         }
         FrameLayout marks = new FrameLayout(this);
         FrameLayout.LayoutParams ml = new FrameLayout.LayoutParams(ui.px(194), ui.px(272));

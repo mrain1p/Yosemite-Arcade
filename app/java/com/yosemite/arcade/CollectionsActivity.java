@@ -277,7 +277,7 @@ public class CollectionsActivity extends TvActivity {
                 if (j < 0) { covers[i].setVisibility(View.INVISIBLE); covers[i].setImageDrawable(null); covers[i].setTag(null); continue; }
                 covers[i].setVisibility(View.VISIBLE);
                 covers[i].setBackground(BrowseUi.grad(h, ui.px(10)));
-                Library.picture(CollectionsActivity.this, covers[i], p.optString(j), ui.px(92), ui.px(128));
+                Library.cover(CollectionsActivity.this, covers[i], p.optString(j), ui.px(92), ui.px(128));
             }
             mark(convert, grid.hasFocus() && grid.getSelectedItemPosition() == pos);
             return convert;

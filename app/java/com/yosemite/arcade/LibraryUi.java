@@ -249,7 +249,7 @@ final class LibraryUi {
             t.setPadding(px(14), 0, px(14), 0);
             box.addView(t, new FrameLayout.LayoutParams(px(COVER_W), px(COVER_H), Gravity.CENTER));
         } else {
-            Library.picture(a, iv, g.cover, px(COVER_W), px(COVER_H));
+            Library.cover(a, iv, g.cover, px(COVER_W), px(COVER_H));
         }
         FrameLayout marks = new FrameLayout(a);
         box.addView(marks, new FrameLayout.LayoutParams(px(COVER_W), px(COVER_H)));
@@ -378,7 +378,7 @@ final class LibraryUi {
             iv.setClipToOutline(true);
             iv.setOutlineProvider(outline(10));
             iv.setElevation(px(i == n - 1 ? 8 : 4));
-            Library.picture(a, iv, covers.get(j), px(116), px(160));
+            Library.cover(a, iv, covers.get(j), px(116), px(160));
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(px(116), px(160), Gravity.CENTER_HORIZONTAL);
             lp.topMargin = px(16);
             t.addView(iv, lp);

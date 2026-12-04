@@ -298,7 +298,7 @@ final class HomeTiles {
         iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
         iv.setClipToOutline(true);
         iv.setOutlineProvider(ui.outline(radius));
-        if (path != null && !path.isEmpty()) Library.picture(a, iv, path, px(w), px(h));
+        if (path != null && !path.isEmpty()) Library.cover(a, iv, path, px(w), px(h));
         return iv;
     }
 
@@ -758,7 +758,7 @@ final class HomeTiles {
                     ImageView iv = new ImageView(a);
                     iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
                     iv.setBackgroundColor(Look.RAISED);
-                    Library.picture(a, iv, path, px(114), px(160));
+                    Library.cover(a, iv, path, px(114), px(160));
                     LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(0, MATCH, 1);
                     if (k > 0) il.leftMargin = px(3);
                     line.addView(iv, il);
@@ -850,7 +850,7 @@ final class HomeTiles {
             iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
             iv.setClipToOutline(true);
             iv.setOutlineProvider(ui.outline(10));
-            if (i < n) Library.picture(a, iv, c.covers.get(i), px(88), px(122));
+            if (i < n) Library.cover(a, iv, c.covers.get(i), px(88), px(122));
             iv.setBackground(ui.round(toPage(h, .3f + .1f * i), 10));
             iv.setElevation(px(2 + i * 2));
             iv.setAlpha(.85f);

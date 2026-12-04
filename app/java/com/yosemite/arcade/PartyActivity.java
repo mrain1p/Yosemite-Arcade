@@ -630,7 +630,7 @@ public class PartyActivity extends TvActivity {
         ImageView iv = new ImageView(this);
         iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
         art.addView(iv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        if (!cover.isEmpty()) Library.picture(this, iv, cover, ui.px(180), ui.px(252));
+        if (!cover.isEmpty()) Library.cover(this, iv, cover, ui.px(180), ui.px(252));
         else {
             ImageView pad = new ImageView(this);
             pad.setImageDrawable(Icons.draw(Icons.I.PAD, Look.DIM, ui.px(56)));

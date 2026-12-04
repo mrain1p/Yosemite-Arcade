@@ -278,8 +278,8 @@ final class StreamScreens {
 
         void setCover(Bitmap b) {
             if (b == null) return;
-            cover.setImageBitmap(b);
-            pCover.setImageBitmap(b);
+            cover.setImageBitmap(Library.whole(b, px(300), px(420)));
+            pCover.setImageBitmap(Library.whole(b, px(260), px(364)));
             backdrop.setImageBitmap(b);
             coverTitle.setVisibility(GONE);
             pCoverTitle.setVisibility(GONE);
@@ -465,7 +465,7 @@ final class StreamScreens {
             c.setBackground(round(CARD, px(12)));
             c.setOutlineProvider(ui.outline(12));
             c.setClipToOutline(true);
-            if (coverArt != null) c.setImageBitmap(coverArt);
+            if (coverArt != null) c.setImageBitmap(Library.whole(coverArt, px(110), px(154)));
             head.addView(c, new LinearLayout.LayoutParams(px(110), px(154)));
             LinearLayout names = new LinearLayout(a);
             names.setOrientation(LinearLayout.VERTICAL);
