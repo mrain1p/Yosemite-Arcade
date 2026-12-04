@@ -1022,7 +1022,8 @@ public class SettingsActivity extends TvActivity {
                     : "1. On the TV: Settings › System › About, press OK on \"Android TV OS build\" 7 times; then "
                     + "Settings › System › Developer options › Wireless debugging: On (or USB debugging).\n"
                     + "2. On the computer: adb pair / adb connect with the address shown there, and allow it on the TV.\n")
-                    + "3. Open chrome://inspect in Chrome: Yosemite Arcade's page appears under the TV.", 18);
+                    + "3. Open chrome://inspect in Chrome: Yosemite Arcade's page appears under the TV.\n"
+                    + "Controller buttons sent from the computer (adb shell input gamepad keyevent) count as a controller's.", 18);
             LinearLayout.LayoutParams hl = LibraryUi.wrap();
             hl.topMargin = kit.px(8);
             help.addView(ht, hl);

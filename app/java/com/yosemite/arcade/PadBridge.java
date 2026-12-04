@@ -121,11 +121,19 @@ final class PadBridge {
     float button(int slot, int i) { return pads[slot] == null ? 0f : pads[slot].b[i]; }
     float axis(int slot, int i) { return pads[slot] == null ? 0f : pads[slot].a[i]; }
 
+    /**
+     * Debug mode: controller buttons sent from a computer (`adb shell input gamepad keyevent`) count as a controller's.
+     * Android marks them as coming from its virtual keyboard, which isController() turns away, so without this the
+     * controller paths (A on Players & controllers, Dlg, game pages) could only be tried with a pad in the hand.
+     * Set by Store from the debug setting.
+     */
+    static volatile boolean fakePads;
+
     /** True when the event comes from a game controller (not the TV remote). */
     static boolean isFromController(InputDevice dev, int source) {
         return ((source & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
                 || (source & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK)
-                && isController(dev);
+                && (isController(dev) || fakePads && dev != null && dev.isVirtual());
     }
 
     /** How many controllers are connected (one pad can show up as several input devices: counted once). */
