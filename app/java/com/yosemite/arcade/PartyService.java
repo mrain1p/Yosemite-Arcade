@@ -107,7 +107,8 @@ public class PartyService extends Service {
             }
             b = new Notification.Builder(c, CHANNEL);
         } else b = new Notification.Builder(c);
-        b.setSmallIcon(c.getApplicationInfo().icon).setContentTitle(title).setContentText(text)
+        // a status-bar icon is drawn from its shape alone: the full-colour launcher icon would show as a blank square
+        b.setSmallIcon(R.drawable.ic_stat_arcade).setColor(Look.P1).setContentTitle(title).setContentText(text)
                 .setContentIntent(pi).setOngoing(true).setOnlyAlertOnce(true);
         return b.build();
     }

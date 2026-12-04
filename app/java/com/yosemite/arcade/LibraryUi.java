@@ -1202,10 +1202,8 @@ final class LibraryUi {
         int in = inset();
 
         ImageView logo = new ImageView(a);
-        logo.setImageDrawable(Icons.draw(Icons.I.PAD, Look.WHITE));
+        logo.setImageResource(R.drawable.logo_mark_small);   // the brand mark: its own purple, not the accent setting
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        logo.setPadding(px(11), px(11), px(11), px(11));
-        logo.setBackground(round(ACCENT, 14));
         logo.setFocusable(false);
         bar.addView(logo, new LinearLayout.LayoutParams(px(52), px(52)));
 
