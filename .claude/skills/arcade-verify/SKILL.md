@@ -62,6 +62,10 @@ Which tool answers which question: `tests/device/README.md`.
   connected there needs the foreground service.
 - A frozen app leaves a record: `adb shell dumpsys dropbox --print data_app_anr`. Fire OS 6 has no crash
   buffer: use `logcat -s AndroidRuntime:E ArcadeTV:*`.
+- **The Fire TV's app tile is not the app's picture of the moment.** Fire OS 6 shows a sideloaded app's icon,
+  never its banner. In "Your Apps & Channels" the tile is blank after every update until the Fire TV restarts,
+  then shows the icon it saved at first install. Home's "Recently used apps" shows the current icon; judge by
+  that. Its screenshots are 3840 wide.
 
 ## The WebView (in-browser games and RomM's website)
 
