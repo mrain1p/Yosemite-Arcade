@@ -251,7 +251,7 @@ final class IdleScreen {
         private void show(Library.Game g, Bitmap bm) {
             step++;
             Runnable swap = () -> {
-                cover.setImageBitmap(bm);
+                cover.setImageBitmap(Library.whole(bm, px(a, 360), px(a, 480)));
                 back.setImageBitmap(bm);
                 console.setText(g.platformName);
                 title.setText(g.name);

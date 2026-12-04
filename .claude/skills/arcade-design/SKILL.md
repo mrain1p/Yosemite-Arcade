@@ -51,7 +51,8 @@ a dashed circle with its number.
 
 A few deliberate shapes per screen with a hero first row, not one tile style everywhere. Use judgment per
 screen; don't flip a whole screen to another style without asking. Rows end in an "All · N" tile. A console's
-count is games, not files. Covers are the console's real box art.
+count is games, not files. Covers are the console's real box art. A cover is always shown whole: art that is not the tile's shape sits on a
+blurred, darkened copy of itself (`Library.cover`, or `Library.whole` for a bitmap you already hold); never crop a cover.
 
 ## How things behave
 

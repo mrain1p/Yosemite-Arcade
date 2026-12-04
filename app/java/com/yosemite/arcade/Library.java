@@ -409,7 +409,9 @@ final class Library {
     static Bitmap cached(String path, int... sizes) {
         if (path == null || path.isEmpty()) return null;
         for (int i = 0; i + 1 < sizes.length; i += 2) {
-            Bitmap b = MEM.get(path + "@" + sizes[i] + "x" + sizes[i + 1]);
+            String key = path + "@" + sizes[i] + "x" + sizes[i + 1];
+            Bitmap b = MEM.get(key + "w"); // a cover made whole for that box (see cover)
+            if (b == null) b = MEM.get(key);
             if (b != null) return b;
         }
         return null;
@@ -427,7 +429,48 @@ final class Library {
     }
 
     static void picture(final Context c, final ImageView v, final String path, final int w, final int h) {
-        final String key = path + "@" + w + "x" + h;
+        picture(c, v, path, w, h, false);
+    }
+
+    /**
+     * A game's cover for a box of w x h, shown whole whatever shape the console's boxes have: art that is
+     * not the box's shape sits complete on a blurred, darkened copy of itself instead of being cut.
+     */
+    static void cover(Context c, ImageView v, String path, int w, int h) {
+        picture(c, v, path, w, h, true);
+    }
+
+    /** The whole picture in a w x h bitmap (see cover). A picture that is nearly the box's shape comes back as it is. */
+    static Bitmap whole(Bitmap src, int w, int h) {
+        if (src == null || w <= 0 || h <= 0 || src.getWidth() <= 0 || src.getHeight() <= 0) return src;
+        float shape = (src.getWidth() / (float) src.getHeight()) / (w / (float) h);
+        if (shape > .93f && shape < 1.07f) return src; // filling the box cuts a sliver nobody misses
+        try {
+            Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas cv = new android.graphics.Canvas(out);
+            android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG | android.graphics.Paint.ANTI_ALIAS_FLAG);
+            // behind: the picture itself filling the box, blurred by going through a very small copy
+            int tw = Math.max(2, Math.round(src.getWidth() * 24f / Math.max(src.getWidth(), src.getHeight())));
+            int th = Math.max(2, Math.round(src.getHeight() * 24f / Math.max(src.getWidth(), src.getHeight())));
+            Bitmap tiny = Bitmap.createScaledBitmap(src, tw, th, true);
+            float fill = Math.max(w / (float) tw, h / (float) th);
+            android.graphics.RectF to = new android.graphics.RectF((w - tw * fill) / 2f, (h - th * fill) / 2f, (w + tw * fill) / 2f, (h + th * fill) / 2f);
+            cv.drawBitmap(tiny, null, to, p);
+            if (tiny != src) tiny.recycle();
+            cv.drawColor(0x8C0C0A10); // the page colour over it: the bands stay quiet beside the art
+            // in front: the whole picture, as large as fits
+            float fit = Math.min(w / (float) src.getWidth(), h / (float) src.getHeight());
+            float fw = src.getWidth() * fit, fh = src.getHeight() * fit;
+            cv.drawBitmap(src, null, new android.graphics.RectF((w - fw) / 2f, (h - fh) / 2f, (w + fw) / 2f, (h + fh) / 2f), p);
+            return out;
+        } catch (OutOfMemoryError e) {
+            trimMemory();
+            return src;
+        }
+    }
+
+    private static void picture(final Context c, final ImageView v, final String path, final int w, final int h, final boolean whole) {
+        final String key = path + "@" + w + "x" + h + (whole ? "w" : "");
         v.setTag(key);
         Bitmap hit = path == null || path.isEmpty() ? null : MEM.get(key);
         if (hit != null) { v.setImageBitmap(hit); return; }
@@ -439,8 +482,9 @@ final class Library {
         final Context app = c.getApplicationContext();
         PICS.execute(() -> {
             if (!key.equals(v.getTag())) return; // scrolled away already
-            Bitmap bm = HomeData.image(app, b, path, w, h);
-            if (bm == null) return;
+            Bitmap got = HomeData.image(app, b, path, w, h);
+            if (got == null) return;
+            final Bitmap bm = whole ? whole(got, w, h) : got;
             MEM.put(key, bm);
             MAIN.post(() -> { if (key.equals(v.getTag())) v.setImageBitmap(bm); });
         });

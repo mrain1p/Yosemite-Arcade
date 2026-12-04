@@ -85,7 +85,7 @@ final class TogetherUi {
             t.setPadding(ui.px(14), 0, ui.px(14), 0);
             box.addView(t, new FrameLayout.LayoutParams(ui.px(w), ui.px(h), Gravity.CENTER));
         } else {
-            Library.picture(ui.a, iv, g.cover, ui.px(w), ui.px(h));
+            Library.cover(ui.a, iv, g.cover, ui.px(w), ui.px(h));
         }
         FrameLayout marks = new FrameLayout(ui.a);
         box.addView(marks, new FrameLayout.LayoutParams(ui.px(w), ui.px(h)));
