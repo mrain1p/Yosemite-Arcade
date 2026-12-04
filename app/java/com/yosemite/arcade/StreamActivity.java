@@ -1187,6 +1187,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         Dlg.Builder b = Ui.dialog(this, "Connection lost")
                 .setMessage(attempt > 0 ? stopped + "Your game is still running on the server, so nothing is lost yet."
                         : stopped + "The connection to your server keeps dropping. Check the TV's network, then reconnect. "
+                        + (joined || small ? "" : "On a slow connection, Stream picture 720p (Settings › Streaming & picture) "
+                        + "needs about half the data. ")
                         + "Save and quit stores your game if the server can still be reached.")
                 .setDisc(Dlg.DISC_WARN)
                 .setPositiveButton("Reconnect", (d, w) -> { lostDlg = null; pads.setSuspended(false); reconnectNow(); })
