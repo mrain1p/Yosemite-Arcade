@@ -42,6 +42,10 @@ final class StreamInput implements PadBridge.Direct {
     private final java.util.List<ExtraSeat> extras = new java.util.ArrayList<>();
     private boolean forceRemap;
     private static final long EXTRA_IDLE_MS = 30_000;
+    /** The game's player number (1-based) each local slot last had, 0 = none yet: kept after it leaves, for "left". */
+    private final int[] lastSeat = new int[PadBridge.SLOTS];
+    /** Called (holding this object's lock: post, don't wait) when a local slot's game seat changed. */
+    volatile Runnable onSeats;
 
     StreamInput(SelkiesSocket socket) { this.socket = socket; }
 
@@ -95,6 +99,22 @@ final class StreamInput implements PadBridge.Direct {
         java.util.Set<Integer> out = new java.util.HashSet<>();
         for (ExtraSeat e : extras) if (e.index >= 0) out.add(e.index + 1);
         return out;
+    }
+
+    /**
+     * The player number the game gives local slot `s` (1-based): its seat now, else the last one it had; 0 = none.
+     * Under a seat list players are packed onto the seats in order, so a phone kept as player 4 that plays alone
+     * is player 1 in the game: labels show this number, not the local one.
+     */
+    synchronized int gameSeat(int s) {
+        if (s < 0 || s >= PadBridge.SLOTS) return 0;
+        return map[s] >= 0 ? map[s] + 1 : lastSeat[s];
+    }
+
+    /** True when a controller or phone plays here (the remote then has no seat of its own). */
+    synchronized boolean anyPlayers() {
+        for (int s = 0; s < PadBridge.SLOTS; s++) if (active(s)) return true;
+        return false;
     }
 
     private String nameOf(int s) {
@@ -172,8 +192,11 @@ final class StreamInput implements PadBridge.Direct {
             if (s == 0) remoteAnnounced = false;
             java.util.Arrays.fill(sentB[s], 0f);
             java.util.Arrays.fill(sentA[s], 0f);
+            if (m[s] >= 0) lastSeat[s] = m[s] + 1;
             if (external[s]) announce(s, "Phone: " + (extName[s] == null ? "phone" : extName[s]));
         }
+        Runnable r = onSeats;
+        if (changed && r != null) r.run();
         return changed;
     }
 

@@ -993,6 +993,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         socket.silenceTimeoutMs = 15_000; // a stream sends picture or sound all the time: 15 s of nothing = reconnect
         StreamInput before = input;
         input = new StreamInput(socket);
+        input.onSeats = () -> main.post(Phones::seatsChanged); // phones show the player number the game gives them
         // the host's TV: players beyond our one seat get seats of their own (kept across a reconnect)
         if (!joined) input.setSeatMaker(seatMaker, before == null ? null : before.extraSeats());
         input.setGuestP1(party.guestHeld.contains(1));
@@ -1906,7 +1907,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     @Override
     public void onPlayerJoined(int slot, String name, boolean rejoined) {
         main.post(() -> {
-            Overlays.notice(this, root, "Player " + (slot + 1) + (rejoined ? " is back" : " joined") + "  ·  " + name);
+            Overlays.notice(this, root, "Player " + seatOf(slot) + (rejoined ? " is back" : " joined") + "  ·  " + name);
             // waiting in "Add player" for a controller: it's in, back to the game
             PlayMenu m = panel;
             PlayMenu.Panel top = m == null ? null : m.top();
@@ -1916,7 +1917,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     @Override
     public void onPlayerLeft(int slot, String name) {
-        main.post(() -> Overlays.notice(this, root, "Player " + (slot + 1) + " disconnected  ·  their spot is kept"));
+        main.post(() -> Overlays.notice(this, root, "Player " + seatOf(slot) + " disconnected  ·  their spot is kept"));
+    }
+
+    /** The player number the game gives local slot `slot` (players are packed onto our seats in order), 1-based. */
+    int seatOf(int slot) {
+        StreamInput in = input;
+        int g = in == null ? 0 : in.gameSeat(slot);
+        return g > 0 ? g : slot + 1;
     }
 
     // ---- stats ------------------------------------------------------------------------------------

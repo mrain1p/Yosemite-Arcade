@@ -96,19 +96,22 @@ final class StreamParty {
                     }
                     if (got[0] >= 0) {
                         a.input.externalConnect(got[0], name);
-                        Overlays.notice(a, a.root, name + " joined with a phone as player " + (got[0] + 1));
-                        DebugLog.add(a, DebugLog.EVENT, "Phone player " + (got[0] + 1) + ": " + name);
+                        Overlays.notice(a, a.root, name + " joined with a phone as player " + a.seatOf(got[0]));
+                        DebugLog.add(a, DebugLog.EVENT, "Phone player " + a.seatOf(got[0]) + ": " + name
+                                + (a.seatOf(got[0]) != got[0] + 1 ? " (seat " + (got[0] + 1) + " on this TV)" : ""));
                     }
                     done.countDown();
                 });
                 try { done.await(2, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
                 return got[0];
             }
+            @Override public int seatShown(int slot) { return a.seatOf(slot); }
             @Override public void releaseSlot(int slot, String name) {
                 a.main.post(() -> {
+                    int seat = a.seatOf(slot);
                     if (a.input != null) a.input.externalGone(slot);
-                    DebugLog.add(a, DebugLog.EVENT, "Phone player " + (slot + 1) + " left: " + name);
-                    if (!a.ending) Overlays.notice(a, a.root, name + " left (player " + (slot + 1) + ")");
+                    DebugLog.add(a, DebugLog.EVENT, "Phone player " + seat + " left: " + name);
+                    if (!a.ending) Overlays.notice(a, a.root, name + " left (player " + seat + ")");
                 });
             }
             @Override public void input(int slot, boolean button, int index, float value) {
@@ -195,16 +198,18 @@ final class StreamParty {
         for (int s : mine) if (guestSeat == 0 || s < guestSeat) guestSeat = s;
         for (int s = 0; s < PadBridge.SLOTS; s++) {
             if (!a.pads.present(s)) continue;
-            out.add(person("This TV", host ? s + 1 : out.isEmpty() ? guestSeat : 0, a.pads.name(s)));
+            out.add(person("This TV", host ? a.seatOf(s) : out.isEmpty() ? guestSeat : 0, a.pads.name(s)));
         }
         if (!a.pads.present(0) && (a.input == null || !a.input.isExternal(0))) {
             boolean watching = guestHeld.contains(1);
-            out.add(0, person("This TV", host && !watching ? 1 : !host && out.isEmpty() ? guestSeat : 0,
+            // the remote drives the first seat only while nobody else plays here
+            boolean remoteSeat = host && !watching && (a.input == null || !a.input.anyPlayers());
+            out.add(0, person("This TV", remoteSeat ? a.seatOf(0) : !host && out.isEmpty() ? guestSeat : 0,
                     watching ? "TV remote · watching" : "TV remote"));
         }
         if (!out.isEmpty()) { out.get(0).you = true; out.get(0).name = "You"; }
         java.util.Map<Integer, String> phones = hub == null ? new java.util.TreeMap<>() : hub.players();
-        for (java.util.Map.Entry<Integer, String> e : phones.entrySet()) out.add(person(e.getValue(), host ? e.getKey() + 1 : 0, "phone"));
+        for (java.util.Map.Entry<Integer, String> e : phones.entrySet()) out.add(person(e.getValue(), host ? a.seatOf(e.getKey()) : 0, "phone"));
         java.util.Set<Integer> extra = a.input == null ? new java.util.HashSet<>() : a.input.extraSlots();
         if (room != null) for (String r : room.people()) {
             int dot = r.lastIndexOf(" · ");
