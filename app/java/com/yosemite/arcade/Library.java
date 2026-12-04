@@ -32,6 +32,8 @@ final class Library {
     private Library() { }
 
     static final ExecutorService WORK = Executors.newFixedThreadPool(3);
+    /** For work that may take minutes (RomM's slow game rows and whoever waits for them): never one of WORK's three. */
+    static final ExecutorService SLOW = Executors.newCachedThreadPool();
     private static final ExecutorService PICS = Executors.newFixedThreadPool(4);
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     // Decoded covers kept in memory. Half the size on 32-bit TVs, which run short of memory first.

@@ -598,17 +598,22 @@
       }
       return null;
     }
-    var want = isPlayer() && /[?&]arcadeplay=1/.test(location.search), tries = 0;
-    if (want) {
+    // Also called by the app after it sent a live page to that address (the script isn't loaded again then).
+    var run = 0;
+    function autoPlay() {
+      if (!(isPlayer() && /[?&]arcadeplay=1/.test(location.search))) return;
+      var mine = ++run, tries = 0;
       try { history.replaceState(history.state, '', location.pathname); } catch (e) { }
       var tick = function () {
-        if (emulator() || ++tries > 60) return;
+        if (mine !== run || !isPlayer() || emulator() || ++tries > 60) return;
         var p = playButton();
         if (p) { p.click(); return; }
         setTimeout(tick, 250);
       };
       setTimeout(tick, 250);
     }
+    window.__arcadeAutoPlay = autoPlay;
+    autoPlay();
     window.addEventListener('gamepad:buttondown', function (e) {
       var d = e.detail || {};
       if (!isPlayer() || emulator() || (d.button !== 9 && d.index !== 9 && d.name !== 'start')) return;

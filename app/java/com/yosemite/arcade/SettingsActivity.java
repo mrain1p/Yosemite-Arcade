@@ -393,6 +393,7 @@ public class SettingsActivity extends TvActivity {
                     if (Party.in()) Party.leave();
                     Auth.signOut(this); // RomM's web sign-in and this TV's code sign-in
                     Presence.forgetMe();
+                    QuickActions.forget();
                     Hangout.whoChanged(true); // out of the hangout too: it carries that person's name
                     Profiles.forgetActive(this); // and that person's profile on this TV
                     store.touch(); // the website view reloads on return

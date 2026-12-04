@@ -25,6 +25,9 @@ final class QuickActions {
     private static volatile String knownFor;
     private static boolean opening;
 
+    /** Someone else is signed in now: their favorites and collections are asked for anew. */
+    static void forget() { known = null; knownFor = null; }
+
     static void show(final Activity a, final Store store, final Library.Game g, final Runnable changed) {
         if (g == null || a.isFinishing() || opening) return;
         final Store.Server s = store.active();
