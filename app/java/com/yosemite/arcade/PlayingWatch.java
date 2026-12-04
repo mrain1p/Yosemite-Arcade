@@ -508,19 +508,19 @@ final class PlayingWatch {
         c.setClipToOutline(true);
         c.setElevation(18 * k);
         LinearLayout row = new LinearLayout(a);
-        row.setPadding(Math.round(18 * k), Math.round(16 * k), Math.round(18 * k), Math.round(20 * k));
+        row.setGravity(Gravity.CENTER_VERTICAL); // the picture and the words sit centred on each other
+        final boolean poster = art != null || artRom > 0;
         // left: the game's art with the person on its corner, the person (avatar), or an info disc
         View left;
-        int leftW = 70, leftH = 70;
-        if (art != null || artRom > 0) {
+        int leftW = 68, leftH = 68;
+        if (poster) {
             FrameLayout f = new FrameLayout(a);
             f.setClipChildren(false);
             android.widget.ImageView iv = new android.widget.ImageView(a);
             if (art != null) iv.setImageDrawable(art);
-            else TogetherData.cover(a, iv, artBase, artRom, Math.round(70 * k), Math.round(98 * k));
+            else TogetherData.cover(a, iv, artBase, artRom, Math.round(POSTER_W * k), Math.round(POSTER_H * k));
             iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
-            iv.setBackground(Look.round(a, Look.RAISED, 10));
-            iv.setClipToOutline(true);
+            iv.setBackgroundColor(Look.RAISED); // the card's own round corners cut it
             f.addView(iv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             if (who != null && !who.isEmpty()) {
                 int ring = Math.round(4 * k);
@@ -532,13 +532,14 @@ final class PlayingWatch {
                 av.setBackground(ld);
                 // a 40 px avatar 12 past the art's right edge and 10 below it, in a 4 px card-coloured ring
                 FrameLayout.LayoutParams vl = new FrameLayout.LayoutParams(Math.round(40 * k) + 2 * ring, Math.round(40 * k) + 2 * ring, Gravity.BOTTOM | Gravity.END);
-                vl.rightMargin = -Math.round(12 * k) - ring;
-                vl.bottomMargin = -Math.round(10 * k) - ring;
+                vl.rightMargin = -Math.round(14 * k) - ring;
+                vl.bottomMargin = Math.round(12 * k);
                 f.addView(av, vl);
             }
             left = f;
-            leftH = 98;
+            leftW = POSTER_W;
             row.setClipChildren(false);
+            row.setMinimumHeight(Math.round(POSTER_H * k));
         } else if (who != null && !who.isEmpty()) {
             TextView av = line(a, who.substring(0, 1).toUpperCase(java.util.Locale.ROOT), 30 * k, Look.WHITE, true);
             av.setGravity(Gravity.CENTER);
@@ -552,11 +553,13 @@ final class PlayingWatch {
             iv.setBackground(Look.oval(Look.KEY));
             left = iv;
         }
-        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(Math.round(leftW * k), Math.round(leftH * k));
-        al.topMargin = Math.round(4 * k);
+        // a game's box art fills the card's left side, edge to edge; a face or the info disc sits inside the padding
+        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(Math.round(leftW * k), poster ? ViewGroup.LayoutParams.MATCH_PARENT : Math.round(leftH * k));
+        if (!poster) al.leftMargin = Math.round(20 * k);
         row.addView(left, al);
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(0, Math.round(16 * k), Math.round(20 * k), Math.round(20 * k));
         // kind: a dot and the words in the card's colour
         TextView e = line(a, eyebrow, 14 * k, ac, true);
         Look.caps(e, 0.12f);
@@ -570,13 +573,15 @@ final class PlayingWatch {
         TextView t = line(a, title, 24 * k, Look.TEXT, true);
         t.setMaxLines(2);
         Look.lineHeight(t, 1.2f);
-        t.setPadding(0, Math.round(6 * k), 0, 0);
+        t.setPadding(0, Math.round(5 * k), 0, 0);
         col.addView(t);
         if (sub != null && !sub.isEmpty()) {
             TextView g = line(a, sub, 17 * k, Look.MUTED, false);
             boolean words = who != null && who.equals(title); // a message or a chat line: its words, not a game name
-            if (words) g.setMaxLines(3); else g.setSingleLine(true);
-            g.setPadding(0, Math.round(3 * k), 0, 0);
+            if (words) g.setMaxLines(2); else g.setSingleLine(true);
+            if (words && sub.length() <= 3) { g.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 30 * k); g.setTextColor(Look.TEXT); } // a reaction: big
+            Look.lineHeight(g, 1.25f);
+            g.setPadding(0, Math.round(4 * k), 0, 0);
             col.addView(g);
         }
         if (hint != null) {
@@ -622,7 +627,7 @@ final class PlayingWatch {
             col.addView(m);
         }
         LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        cl.leftMargin = Math.round(18 * k);
+        cl.leftMargin = Math.round((poster ? 28 : 18) * k);
         row.addView(col, cl);
         c.addView(row, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         // the timer: a line along the bottom that runs out with the card
@@ -647,13 +652,15 @@ final class PlayingWatch {
         MAIN.postDelayed(hide, ms);
     }
 
+    private static final int POSTER_W = 112, POSTER_H = 152; // the box art on a card, in design px
+
     private static TextView line(Activity a, String s, float px, int color, boolean bold) {
         TextView t = new TextView(a);
         t.setText(s);
         t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px);
         t.setTextColor(color);
         t.setIncludeFontPadding(false);
-        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Look.font(bold ? 700 : 400)); // the app's own letters, as on every screen
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         return t;
     }
