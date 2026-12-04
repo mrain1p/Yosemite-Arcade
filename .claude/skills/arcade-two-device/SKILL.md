@@ -1,0 +1,70 @@
+---
+name: arcade-two-device
+description: Test anything that needs more than one player — joining a game, invites, messages, parties, voice and camera, phone controllers, extra seats — using the TV as host, an emulator as a second account, and fake phones. Use before releasing a change to streaming seats, Play together, the hangout, parties or phones, and whenever a report involves "the other person".
+---
+
+# Test with two devices and fake phones
+
+RomM never lets an account join its own game, and most of Play together only shows with a second person.
+One device cannot test it; this setup can. Accounts, serials and the test token's path are in
+`.claude/OPERATOR.local.md`.
+
+## The setup that works
+
+- **Host:** the TV, signed in as the owner (admin, website sign-in, so it has the live socket and can open
+  the hangout).
+- **Guest:** the TV emulator or the phone emulator, signed in as the permanent test account (an ordinary
+  user). Sign it in with the debug hook `--es token <token>` (debug mode on, fresh start), or with Sign in →
+  Approve with a code and approve from the PC with the test token (`docs/romm-api.md`, device pairing).
+  A token-only device has no live socket: it learns things from polling, a few seconds later. That is a real
+  configuration worth testing, not a flaw in the setup.
+- **Phones:** `tests/device/fakephone.mjs` (a LAN phone controller), `livephone.mjs` (taps from a file),
+  `dbg.mjs` (through an adb-forwarded port, for a guest device's own phone page).
+- **A silent witness:** `tests/device/listener.mjs` sits in the hangout and logs what it receives. Use it to
+  prove a message reached only the people it was for.
+- Never touch the server's real users or their games. Use only the owner's account and the test account.
+
+Drive both devices with keys (`tests/device/d.sh tv|emu ...`). Read a dialog's rows as text with `ui.sh` so
+real user names don't land in screenshots.
+
+## What to walk, and what a pass looks like
+
+Pick the rows the change could reach.
+
+| Flow | Pass |
+|---|---|
+| Host starts a game open to others | Guest's Play together shows the person card within ~10 s; corner card "PLAYING NOW" on other screens |
+| Guest joins | Seated as the next free player (player 1 when the host has only the remote); guest's game menu has Resume and Leave only; the seat's log has no `DENIED` |
+| Ask to join a closed game | Host sees "Let X in"; after it, the guest joins by itself (about 11 s when the game must reopen) |
+| Invite from the game menu | INVITE card on the guest; hold OK joins |
+| Message both ways | MESSAGE card; hold OK replies; the listener saw only `here` notes |
+| Party: create, invite, join, ready, chat, suggest, pick, start | Members follow into the game by themselves; host quits → everyone back on the party screen with the pick up next |
+| Party in the background | Member presses Home for 60 s and is still in; host starts meanwhile → card on return |
+| Host ends the game from the server | Guest gets "Session ended", not a hang |
+| Identity change in a party | Switching profile, signing out, reset: asks first; "Stay in the party" is focused |
+| Phone joins between games, then a game starts | Phone keeps its number, pad changes to the console's, label shows the game seat |
+| Two local players on the host | Second pad or phone gets an extra seat; both reach the game; no `DENIED` |
+| Voice and camera | Speech track started on the other device; camera tile appears within ~2 s |
+
+## Grade it
+
+1. **Did it reach the other device?** The card, the seat, the line in its event log.
+2. **Did it reach only who it should?** The listener's log.
+3. **Does each side say the truth?** Seat numbers, "N here", host/member labels match on both.
+4. **Does it end cleanly?** After the host quits or the party ends: no seat held on the server, no party
+   service left running, mic released.
+
+## Traps already paid for
+
+- Only one test run at a time: fake phones share ports and output files.
+- The test account's device ends up with test pairings, states and notifications. Say what you left behind.
+- Leave the TV as you found it: debug mode, "Others can join", Visibility. Note any you changed.
+- The first join after "Open to others" follows a save and restart of the host's game (about 10 s).
+- RomM recycles a worker now and then; every socket drops and reconnects in about 3 s. One such blip in a run
+  is not a finding.
+- Three or more devices have never been tested together. Don't claim it works.
+
+## What counts as done
+
+A table of the flows you walked with pass or fail and the evidence for each, what you left on the test
+account and the TV, and what still needs real people (real phones, real voices) added to `design/untested.md`.

@@ -1,0 +1,261 @@
+# What's new in Yosemite Arcade
+
+Every release, newest first. The app shows new versions under Settings, Updates & about.
+
+## 0.26.9 (2026-12-04)
+
+- Players are labelled with the seat they really have in the game
+
+## 0.26.8 (2026-12-04)
+
+- Phone pads work pop-ups
+- Wait panel says controller or phone
+- Debug mode counts adb pad presses
+
+## 0.26.7 (2026-12-04)
+
+- In-game saves on the game page and the start screen, Resume setting, tidy-up of old copies
+
+## 0.26.6 (2026-12-03)
+
+- "Add player" asks how they play
+- Held D-pad on a phone repeats
+- Say when a switched-off controller loses its seat
+
+## 0.26.5 (2026-12-03)
+
+- A controller's A presses buttons on Players & controllers while a seat waits
+
+## 0.26.4 (2026-12-03)
+
+- Players screen shows phones on their seats, hides controllers that are off
+- Phone pads work the menus between games
+
+## 0.26.3 (2026-12-03)
+
+- Covers open the game page, GameCube/PS2 states start with their own memory card, grouped top bar
+
+## 0.26.2 (2026-12-03)
+
+- Ask before anything that changes who you are ends a party
+
+## 0.26.1 (2026-12-03)
+
+- Ask before a profile switch ends a party
+- Hangout uses the new name
+
+## 0.26.0 (2026-12-03)
+
+- The app is now called Yosemite Arcade
+
+## 0.25.7 (2026-12-03)
+
+- Profiles: several RomM accounts on one TV ("Who's playing?")
+
+## 0.25.6 (2026-12-03)
+
+- The host starts a game for the party straight from the library
+
+## 0.25.5 (2026-12-03)
+
+- Fire TV sound and picture: less delay, 60 Hz, tips for a faster setup
+
+## 0.25.4 (2026-12-03)
+
+- Party roles, suggest games from the library, the host picks
+
+## 0.25.3 (2026-12-03)
+
+- Sign in with your phone, add players from anywhere, phones stay between games
+
+## 0.25.2 (2026-12-03)
+
+- Search types punctuation and accented letters
+
+## 0.25.1 (2026-12-03)
+
+- Consoles count games, Recommended for you grid, New collection waits for OK
+
+## 0.25.0 (2026-12-03)
+
+- VersionCode 64 (0.24.5 took 63)
+
+## 0.24.4 (2026-12-03)
+
+- A save state starts with its own in-game save
+
+## 0.24.3 (2026-12-03)
+
+- Up to four players on the host's TV again
+
+## 0.24.2 (2026-12-03)
+
+- Your controller works in streams again
+
+## 0.24.1 (2026-12-02)
+
+- Arcade TVs say their version, senders hear who needs an update
+
+## 0.24.0 (2026-12-02)
+
+- Private messages, Hidden, open parties, new collections
+
+## 0.23.0 (2026-12-02)
+
+- Party chat everywhere, Party in the game menu, your own mic and camera
+
+## 0.22.1 (2026-12-02)
+
+- Parties stay open when you leave Arcade TV
+
+## 0.22.0 (2026-12-02)
+
+- Messages, invites, Ask to join and parties for everyone
+
+## 0.21.5 (2026-12-02)
+
+- A phone as the controller on a friend's TV, however that TV joined
+
+## 0.21.4 (2026-12-02)
+
+- Play together notices people sooner, phone page fallback for RomM 5.5
+
+## 0.21.3 (2026-12-02)
+
+- Game page moves row by row, covers repair themselves
+
+## 0.21.2 (2026-12-02)
+
+- Guests see only their own menu, no more hand-over to RomM's web player
+
+## 0.21.1 (2026-12-02)
+
+- Play together looks like a console's friends screen
+
+## 0.21.0 (2026-12-02)
+
+- Messages, invites, and a corner card for who is playing
+
+## 0.20.0 (2026-12-01)
+
+- Play together, in the top bar
+
+## 0.19.0 (2026-12-01)
+
+- See who is playing on your server
+
+## 0.18.0 (2026-12-01)
+
+- Playing together on your server, without links
+
+## 0.17.9 (2026-12-01)
+
+- Joining someone on your server gives you a player seat
+
+## 0.17.8 (2026-12-01)
+
+- Join people on your server without a link
+
+## 0.17.7 (2026-12-01)
+
+- The library no longer waits on a slow server
+
+## 0.17.6 (2026-12-01)
+
+- Tidying under the hood
+
+## 0.17.5 (2026-12-01)
+
+- DS and 3DS touch from the phone, smaller fixes
+
+## 0.17.4 (2026-12-01)
+
+- Search has the library's top bar
+
+## 0.17.3 (2026-12-01)
+
+- Search in the tab bar, leaving the controller test, Sega Pico pad
+
+## 0.17.2 (2026-12-01)
+
+- Second batch from the review
+
+## 0.17.1 (2026-12-01)
+
+- Fixes from the second review
+
+## 0.17.0 (2026-12-01)
+
+- A phone touch pad for every streamed console, phone keyboard and mouse, what's new before updating
+
+## 0.16.0 (2026-12-01)
+
+- Review fixes, 58 streamed consoles, in-browser sound, quick menu
+
+## 0.15.1 (2026-12-01)
+
+- Friends' voices and cameras on the TV
+
+## 0.15.0 (2026-12-01)
+
+- Phone mic and camera, controller fixes
+
+## 0.14.0 (2026-12-01)
+
+- Controller options, join a friend's game
+
+## 0.13.1 (2026-12-01)
+
+- Console-styled phone controllers
+
+## 0.13.0 (2026-12-01)
+
+- Phones as controllers
+
+## 0.12.2 (2026-11-30)
+
+- In-browser games at full speed, play time kept
+
+## 0.12.1 (2026-11-30)
+
+- Collections "All" lists, event log readable over adb
+
+## 0.12.0 (2026-11-30)
+
+- Search, sign in with a code, play time kept for in-browser games
+
+## 0.11.0 (2026-11-30)
+
+- Arcade TV's own game page
+
+## 0.10.0 (2026-11-30)
+
+- Arcade TV's own library (Home / Consoles / Collections)
+
+## 0.9.5 (2026-11-30)
+
+- Stream stats overlay, frame rate Auto/60, save slots, play with others
+
+## 0.9.4 (2026-11-30)
+
+- Native in-game menu for streams
+
+## 0.9.3 (2026-11-30)
+
+- Native loading screen and resume picker for streams
+
+## 0.9.2 (2026-11-30)
+
+- Less memory while streaming, RomM change check
+
+## 0.9.1 (2026-11-30)
+
+- Fewer stream hiccups, steadier sound
+
+## 0.9.0 (2026-11-30)
+
+- Native stream player
+
+## 0.8.4 (2026-11-29)
+
+- Smooth stream sound on TVs with large audio buffers

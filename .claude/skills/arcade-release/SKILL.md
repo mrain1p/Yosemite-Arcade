@@ -1,0 +1,64 @@
+---
+name: arcade-release
+description: Cut a Yosemite Arcade release — bump the version in both places, write the changelog entry, build, publish the GitHub release the in-app updater reads, and record what was and wasn't tested. Use when asked to release, ship, publish or cut a version.
+---
+
+# Release Yosemite Arcade
+
+The in-app updater reads GitHub releases of `mrain1p/yosemite-arcade` and installs `YosemiteArcade.apk` only
+when the package, a newer `versionCode`, the same signing certificate and the published SHA-256 all check out.
+So a release is the APK, its `.sha256`, and notes people will read on their TV.
+
+## The motion
+
+1. **Check nothing collides.** `git fetch --tags`, `gh release list --limit 5`, `git log --oneline -5 origin/main`.
+   Another session may have released while you worked. Two releases have shipped with the same `versionCode`
+   before; it is never reused.
+2. **Bump both places together:** `versionCode` and `versionName` in `app/AndroidManifest.xml`, and
+   `BuildInfo.VERSION`. `tests\version.ps1 -Release` confirms they match and that the code is above every tag.
+3. **Write the `CHANGELOG.md` entry** at the top (see below). `release.ps1` publishes that entry as the notes.
+4. **Verify on a device** (`arcade-verify`). Report what you saw.
+5. **Commit.** Subject style: `0.26.9: players are labelled with the seat they really have in the game` —
+   version, then the effect in plain words. The commit hook runs the compile, old-Android and version checks.
+6. **`.\release.ps1`**: builds, writes the SHA-256, creates release `v<version>` with both files.
+   It refuses when the release already exists or the version check fails.
+7. **Push** `main` and the tag.
+8. **Write it down:** a new section at the top of `design/history.md` (what changed, how it was verified,
+   what was not), and every "not tested" item into `design/untested.md`.
+
+## The changelog entry
+
+Short and for the person holding the remote. A heading per release (`## 0.26.9 · 2026-12-04`), then a bold
+lead-in per item with a sentence behind it: what's new, what's fixed, in their words. No class names, no
+measurements, no mechanism tours; those belong in `design/history.md` and commit messages. Releases cut
+within hours of each other share one story: the newer entry absorbs the earlier bullets.
+
+## Traps already paid for
+
+- **Other work in this folder.** If the checkout holds someone's unfinished changes, build the release from
+  a clean worktree on a branch cut from the last tag plus your commits, then merge to `main`. Stage files by
+  name, never `git add -A`, when other work is present.
+- **Quotes in notes.** Windows PowerShell 5.1 strips double quotes from arguments to programs. Notes go to
+  `gh` through `--notes-file`; `release.ps1` already does.
+- **BOM.** `Set-Content -Encoding utf8` writes a BOM and `javac` fails on it. Write files with
+  `[IO.File]::WriteAllText` or the Write tool.
+- **The signing key** (`arcadetv-test.keystore`, password in `.keystore-pass`) is never changed or regenerated.
+  Both files are git-ignored and stay that way.
+- **A dev build blocks the updater.** A device carrying a build numbered above the release won't be offered
+  it. Say so when you leave one installed.
+- **Renames keep internal names.** See rule 15 in `docs/architecture.md`.
+- Native sound library: `build.ps1` step 4b needs the NDK; a missing NDK silently falls back to the slower
+  sound path on device.
+
+## After publishing
+
+- `gh release view v<version>` shows both files.
+- On a device with the previous version: Settings → Updates & about → Check for updates offers it and shows
+  the notes.
+- Error sweep on the devices you can reach: `tests\device\after-release.ps1` (errors and crashes from the
+  event log, memory and frame numbers).
+
+## What counts as done
+
+The release page exists with both files, `main` and the tag are pushed, the changelog and history have their
+entries, and you have said which devices have the new build installed and which still carry a dev build.

@@ -1,0 +1,92 @@
+# Stream protocol, as the app uses it
+
+Facts learned by building the native player. `<origin>` is the server's https origin; a stream seat
+("station") lives under a path the server config names, such as `/streaming` or `/streaming2`.
+`StreamSession.station(...)` picks it from the session's `host`; never assume `/streaming`.
+
+## Starting and ending a session (RomM API, signed in)
+
+1. `POST /api/streaming/sessions {rom_id, state_id?, save_id?, memory_card_id?, card_import?, multiplayer}`
+   - 202 `{platform, container, label, rom_name, claimed_at}`
+   - 409 = every seat for that console is busy; body `{detail: {rom_name, claimed_at, draining}}`
+   - 428 = memory-card decision needed; retry with `card_import: adopt | discard`
+   - 400 on `save_id` for emulators that always restore the newest save (Dolphin, PCSX2): retry without it
+2. Poll `GET /api/streaming/sessions/{platform}/status?claimed_at=` until `host` is set.
+   **`host` is JSON null until ready; org.json's `optString` returns the text "null": use `isNull`.**
+   Status `ended` means RomM aborted the launch: stop waiting.
+3. `POST .../{platform}/heartbeat?container=&claimed_at=` every 15 s or the claim goes stale.
+4. End: `POST .../{platform}/save-and-exit?container=&claimed_at= {slot, wait: true}` (slot = the container's
+   `autosave_slot`), or release without a state: `DELETE ...?save=false` (without `save=false` RomM still
+   saves a state). Also `save-state`, `load-state`, `swap-disc {file_id}`, `join`.
+5. `GET /api/streaming/config`: per console: emulator, `supports_live_states`, `supports_save_picker`,
+   `supports_disc_swap`, `max_slots`, `autosave_slot`, container labels. Read it before claiming.
+6. `GET /api/streaming/states/{rom_id}` = the states a stream can start from.
+   `GET /api/streaming/sessions/joinable[?rom_id]` = games opened to others (never your own).
+
+RomM files a save archive on **every** exit, including "quit without saving" (only the state is skipped),
+and with a state it restores the **newest** archive by `updated_at`. A state older than the newest in-game
+save boots with the wrong memory card and the game can hang on its next card write. `SaveArchives` and
+`StreamActivity.makeRestored` handle this; see the `arcade-diagnose` skill.
+
+RomM never lets an account join its own session. Testing a join needs a second account.
+
+## The stream socket (Selkies over a websocket)
+
+- `wss://<origin><station>/stream/api/websockets?token=T`, subprotocols `selkies`,
+  `selkies.token.<base64url(token)>`.
+- Handshake: `AUTH_SUCCESS` → `MODE websockets` → `server_settings`. Video starts only after the client sends
+  `SETTINGS,{encoder: h264enc, framerate: 60, video_bitrate: 16000, video_fullcolor: false, video_10bit: false, ...}`
+  and `r,1920x1080`. Leaving out the two `false` flags can inherit 4:4:4 10-bit from an earlier browser
+  session, which hardware decoders refuse.
+- Video: H.264 frames with ids. A frame built on an older reference is normal; only frames built on a frame
+  we skipped are dropped. Then `LOST_FRAME <id>`, and a keyframe request only after 1 s of that.
+  Host acks `CLIENT_FRAME_ACK <id> <heldMs>` every 50 ms.
+- Audio: Opus, 10 ms packets, with a silence gate marker (`[0x01, 0x80]`).
+- Input: `js,c|b|a|h|d,<index>,...` (connect, button, axis, heartbeat, disconnect). **`js,h` at least every
+  2 s per pad or the server releases its held controls**; the app sends every 500 ms. Quick taps are held
+  80 ms or games miss them. Keys `kd,/ku,<X11 keysym>`, mouse `m2,dx,dy,mask,scroll`. Rumble comes back as
+  `rumble,<pad>,<strong>,<weak>,<ms>`.
+- `STOP_VIDEO` pauses the picture on that socket (used by seats that only send input).
+- Seats: `AUTH_SUCCESS` / `ROLE_UPDATE {role, slot}`. The server holds **one gamepad slot per member** and
+  refuses any other index (`DENIED gamepad input ... does not match slot N` in the seat's log). The app maps
+  its local players onto the seats it holds, in order, and opens an `ExtraSeat` (a participant of its own)
+  for each extra local player.
+- Guests (joined by invite or RomM join) send no `CLIENT_FRAME_ACK`, `LOST_FRAME` or `r,`.
+
+## The session and room API (per station)
+
+- `GET <station>/api/session/context?token=` → `userToken`, `userRole`, emulator.
+  `?invite=` seats an invited guest (401 bad link, 409 game over, 429 full).
+- `POST <station>/api/session/invite {permission: participant | readonly}` → `{url}`.
+- `POST <station>/api/session/menu` toggles RetroArch's menu (the game is not paused; streams have no pause).
+- Room: `wss://<origin><station>/ws/room?token=<userToken>`. `state_update {viewers: [{publicId, username,
+  permission, online, mediaId, has_mk}]}`. A viewer only gets the picture while a `controller` is online, so
+  the native player must join the room. Actions: `set_username`, `send_chat_message`, `assign_slot`,
+  `assign_mk` (the one keyboard-and-mouse seat), `client_resolution` (the app's phone page uses width/height
+  as a marker: talk-only, controller, wants keys; opened from the TV's code).
+- A guest arrives with `slot: null`; the host (`RoomLink.seatGuests`) gives the next free slot, skips
+  talk-only people, and unseats someone whose phone has been offline 20 s.
+- Media frames on the room socket: `[8-byte id][type]...`: 1 VP8 (+ key byte), 2 Opus 48 kHz mono, 3 config,
+  4 PCM16 16 kHz. `audio_state` / `video_state`, `keyframe_request`.
+
+## What each emulator already maps
+
+The seats map controllers per console (RetroArch cores, Dolphin, PCSX2, Azahar, Cemu), so the app adds only
+per-controller options (swap A/B and X/Y, invert Y). GameCube pads 2-4 use evdev names that look different
+from pad 1 but are the same physical layout: don't "align" them.
+
+Phone pads are generated per console family from one description (positions at 844x390, the gamepad index
+each control sends, keys, pointer) so they match what each core reads.
+
+## Device facts that shaped the player
+
+- Google TV Streamer: 32-bit, hardware low-latency H.264 decoder, a low-latency (MMAP) audio output the
+  WebView never uses; `OnFrameRenderedListener` stops reporting partway, so "frames shown" falls back to
+  frames handed to the screen.
+- Fire TV Stick 4K (Android 7.1): no low-latency decoder or audio output; sound goes through a plain
+  AudioTrack with a queue that grows only on dropouts. Surround "Best Available" re-encodes app sound and
+  adds delay; PCM is faster. 2.4 GHz Wi-Fi stalls cause most of its dropped frames.
+- This server's encoder is constant-bitrate: a 30 fps game's repeated frames are not tiny, so 30 fps is
+  detected by the small/large rhythm as well as by tiny copies.
+- `MediaCodec.stop()` must not be called while holding a lock the frame-rendered callback also takes (a real
+  quit deadlock on Android 7).
