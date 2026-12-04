@@ -9,6 +9,8 @@ description: Work out why something went wrong in Yosemite Arcade — a game won
 
 1. **The app's event log** on the device (release builds too):
    `adb shell cat /sdcard/Android/data/com.yosemite.arcade/files/debug-log.txt`
+   That copy exists only while Debug mode is on (Settings > Updates & about). File missing: switch Debug mode
+   on; the whole history kept inside the app (600 lines) is written there at once.
    Each stream ends with one line, `Native stream ended (...)`: frames to the screen, lost frames, sound
    delay, dropouts, gaps, keyframe reasons. Party, phone, library and sign-in events are there too.
 2. **The stream seat's log** on the server (`arcade-server`): launches, the emulator's exit code, refused input.

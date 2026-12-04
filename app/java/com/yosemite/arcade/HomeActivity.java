@@ -145,7 +145,13 @@ public class HomeActivity extends TvActivity {
         // test hook (debug mode only): --es token <RomM device token> signs this TV in as that token's user
         // (web sign-in cookies are dropped first), to try a second player without typing a password
         String token = getIntent().getStringExtra("token");
-        if (token != null && !token.isEmpty() && store.debug() && store.active() != null) {
+        if (token != null && !token.isEmpty() && store.debug() && store.active() != null && Party.in()) {
+            // (the party question can't be asked from here: a sign-in from outside never ends a party)
+            DebugLog.add(this, DebugLog.EVENT, "Debug: sign-in by a start command refused, this TV is in a party");
+            Toasts.show(this, "Not signed in by the test command: this TV is in a party", Toasts.WARN);
+        } else if (token != null && !token.isEmpty() && store.debug() && store.active() != null) {
+            DebugLog.add(this, DebugLog.EVENT, "Debug: this TV was signed in by a start command (Debug mode is on)");
+            Toasts.show(this, "Signed in by a test command (Debug mode is on)", Toasts.WARN);
             Auth.signOut(this);
             store.setToken(store.active().id, token);
             Auth.load(this);
