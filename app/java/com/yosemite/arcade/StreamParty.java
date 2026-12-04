@@ -433,11 +433,33 @@ final class StreamParty {
     RoomMedia roomMedia; // friends' voices + cameras on the TV
     volatile LocalMedia mine; // our own microphone / camera to them
 
+    private int roomAsk, roomTries;
+    private static final long[] ROOM_AGAIN_MS = {2000, 4000, 8000, 15_000};
+
+    /** Joins the stream server's room. Asked again while the game runs until it works (work thread). */
     void loadRoomContext() {
+        roomTries = 0;
+        roomContext(++roomAsk);
+    }
+
+    private void roomContext(final int ask) {
+        if (ask != roomAsk || a.ending || room != null) return;
         String r = roomCall("GET", a.station + "/api/session/context", null);
-        if (r == null) return;
+        JSONObject got = null;
+        try { if (r != null) got = new JSONObject(r); } catch (Exception ignored) { }
+        if (got == null) {
+            // without the room a second controller gets no seat and friends get no picture: keep asking
+            int n = roomTries++;
+            if (n == ROOM_AGAIN_MS.length) {
+                DebugLog.add(a, DebugLog.NETWORK, "Stream room: the stream server doesn't answer; still trying");
+                a.main.post(() -> { if (!a.ending) Overlays.notice(a, a.root, "Still setting up extra players and invites for this game…"); });
+            }
+            a.work.postDelayed(() -> roomContext(ask), n < ROOM_AGAIN_MS.length ? ROOM_AGAIN_MS[n] : 30_000);
+            return;
+        }
+        if (roomTries > 0) DebugLog.add(a, DebugLog.EVENT, "Stream room: joined after " + roomTries + " failed tries");
         try {
-            JSONObject o = new JSONObject(r);
+            JSONObject o = got;
             String t = RommApi.str(o, "userToken");
             a.roomUserToken = t.isEmpty() ? a.token : t;
             // join the stream server's room: invited phones only get the picture while the controller is in it
@@ -472,7 +494,9 @@ final class StreamParty {
                         StreamInput in = a.input;
                         // our own extra seats show up in the room like guests: they're this TV
                         if (in != null) { slots = new java.util.HashSet<>(slots); slots.removeAll(in.extraSlots()); }
+                        boolean freed = !slots.containsAll(guestHeld);
                         guestHeld = slots;
+                        if (in != null && freed) in.seatFreed();
                         if (in != null) in.setGuestP1(slots.contains(1));
                     }
                 });
