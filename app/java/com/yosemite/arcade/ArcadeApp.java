@@ -1,0 +1,41 @@
+package com.yosemite.arcade;
+
+import android.app.Application;
+import android.os.StrictMode;
+
+/**
+ * The first code the process runs. Its only job: while Debug mode is on, have Android write the app's own
+ * bad habits to the log, so a test session finds them before a player does: a network call on the main
+ * thread (the screen freezes while it waits), a stream or socket that is never closed, a screen that is
+ * still held in memory after it closed (a leak, and this TV is 32-bit).
+ *
+ * Log only: nothing is blocked and nothing changes for players. With Debug mode off, nothing is watched.
+ * Read them with `adb logcat -s StrictMode`; tests\device\after-release.ps1 counts them.
+ */
+public final class ArcadeApp extends Application {
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        try { strict(new Store(this).debug()); } catch (Exception ignored) { }
+    }
+
+    /** Call on the main thread: the thread half of the watch belongs to the thread that sets it. */
+    static void strict(boolean on) {
+        if (!on) {
+            StrictMode.setThreadPolicy(StrictMode.ThreadPolicy.LAX);
+            StrictMode.setVmPolicy(StrictMode.VmPolicy.LAX);
+            return;
+        }
+        StrictMode.setThreadPolicy(new StrictMode.ThreadPolicy.Builder()
+                .detectNetwork()
+                .penaltyLog()
+                .build());
+        StrictMode.setVmPolicy(new StrictMode.VmPolicy.Builder()
+                .detectLeakedClosableObjects()
+                .detectLeakedRegistrationObjects()
+                .detectActivityLeaks()
+                .penaltyLog()
+                .build());
+    }
+}
