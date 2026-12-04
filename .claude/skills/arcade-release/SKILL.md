@@ -52,6 +52,20 @@ within hours of each other share one story: the newer entry absorbs the earlier 
 - Native sound library: `build.ps1` step 4b needs the NDK; a missing NDK silently falls back to the slower
   sound path on device.
 
+## A copy for an app store
+
+`.\build.ps1 -Store` (or `./build.sh --store`) builds `YosemiteArcade-store.apk`: the same code, with the
+permission to install a download left out of the manifest. `Updates.own` reads that, so this copy never checks
+GitHub and never installs anything; Updates & about says the store updates it. Stores refuse an app that
+updates itself, and Amazon re-signs the file, so the updater could not work there anyway.
+
+- Listing texts and pictures: `store/amazon/listing.md`, `store/play/listing.md`, `store/screenshots/`.
+  The reviewer's server address, user and password go into the store's console only, never into the repo.
+- Pictures for a listing show a made-up library: `tests/device/demolib.py` (see `tests/device/README.md`).
+- Google Play wants an app bundle (`.aab`), which this build does not make yet; Wave TV's `build-aab.ps1` is
+  the model. What else stands in the way is in `design/backlog.md`, "Store build".
+- A store upload fixes the signing key for good. That decision is the owner's, before the first upload.
+
 ## After publishing
 
 - `gh release view v<version>` shows both files.
