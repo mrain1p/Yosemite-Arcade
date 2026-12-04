@@ -1091,17 +1091,21 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     @Override
     public void onText(String t) {
         if (t.startsWith("rumble,")) {
-            String rt = t;
-            StreamInput in0 = input;
-            if (in0 != null) {   // the stream's gamepad index -> our pad (a guest seat may be player 2-4)
-                String[] f = t.split(",");
-                try { int local = in0.localFor(Integer.parseInt(f[1].trim())); if (local < 0) return; f[1] = String.valueOf(local); rt = android.text.TextUtils.join(",", f); } catch (Exception ignored) { }
-            }
-            final String rumbleMsg = rt;
+            // the stream's gamepad index -> our local seat, for controllers and phones alike (a lone phone kept as
+            // player 2 plays the game's player 1; a guest seat may be player 2-4)
+            String[] f = t.split(",");
+            int local;
+            try {
+                local = Integer.parseInt(f[1].trim());
+                StreamInput in0 = input;
+                if (in0 != null) local = in0.localFor(local);
+            } catch (Exception e) { return; }
+            if (local < 0) return;
+            f[1] = String.valueOf(local);
+            final String rumbleMsg = android.text.TextUtils.join(",", f);
             if (store.rumble()) main.post(() -> StreamInput.rumble(rumbleMsg, pads));
             if (party.hub != null) {
-                String[] f = t.split(",");
-                try { party.hub.rumble(Integer.parseInt(f[1].trim()), Math.round(Float.parseFloat(f[4]))); } catch (Exception ignored) { }
+                try { party.hub.rumble(local, Math.round(Float.parseFloat(f[4]))); } catch (Exception ignored) { }
             }
             return;
         }

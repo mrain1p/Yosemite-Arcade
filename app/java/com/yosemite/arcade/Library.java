@@ -131,6 +131,8 @@ final class Library {
 
     private static volatile Set<String> streamed;
     private static volatile String streamedBase;
+    private static volatile long streamedUntil;
+    private static final long STREAMED_MS = 5 * 60_000;
     private static final java.util.Map<String, String> emulators = new java.util.concurrent.ConcurrentHashMap<>();
     private static final Object ASKING_STREAMS = new Object();
 
@@ -143,12 +145,13 @@ final class Library {
     /** Console slugs the server streams (its stream containers). Not on the main thread. */
     static Set<String> streamed(String base) {
         Set<String> have = streamed;
-        if (have != null && base.equals(streamedBase)) return have;
+        if (have != null && base.equals(streamedBase) && System.currentTimeMillis() < streamedUntil) return have;
         synchronized (ASKING_STREAMS) { return askStreamed(base); }
     }
 
     private static Set<String> askStreamed(String base) {
-        if (streamed != null && base.equals(streamedBase)) return streamed;
+        boolean known = streamed != null && base.equals(streamedBase);
+        if (known && System.currentTimeMillis() < streamedUntil) return streamed;
         Set<String> out = new HashSet<>();
         JSONObject sc = json(base + "/api/streaming/config");
         JSONArray cont = sc == null || !sc.optBoolean("enabled") ? null : sc.optJSONArray("containers");
@@ -159,8 +162,11 @@ final class Library {
                 if (!o.optString("label").isEmpty()) emulators.put(o.optString("platform"), o.optString("label"));
             }
         }
-        if (sc != null) { streamedBase = base; streamed = out; }
-        return out;
+        // read again every few minutes: a console switched to streaming on the server shows up without a restart
+        if (sc != null) { streamedBase = base; streamed = out; streamedUntil = System.currentTimeMillis() + STREAMED_MS; return out; }
+        if (!known) return out;
+        streamedUntil = System.currentTimeMillis() + 60_000; // no answer: what we knew stands; ask again in a minute
+        return streamed;
     }
 
     static boolean playsOnTv(String slug) {

@@ -92,6 +92,15 @@ final class ImageCache {
         return new Hit(f.mime, new java.io.ByteArrayInputStream(f.bytes), immutable);
     }
 
+    /** Picture cache "Off": nothing is kept on the TV. The native screens then fetch each picture as they show it. */
+    boolean off() { return maxBytes <= 0; }
+
+    /** The picture straight from the server, not stored. Null when it can't be fetched. */
+    Hit direct(String url) {
+        Fetched f = fetch(url);
+        return f == null ? null : new Hit(f.mime, new java.io.ByteArrayInputStream(f.bytes), false);
+    }
+
     /** Drops the stored copy of one picture (it turned out not to be readable). */
     void forget(String path, String query) {
         String key = sha1(path + (query == null ? "" : "?" + query));
