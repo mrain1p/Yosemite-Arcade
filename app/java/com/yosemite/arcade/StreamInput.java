@@ -76,7 +76,15 @@ final class StreamInput implements PadBridge.Direct {
     synchronized void seatFailed(ExtraSeat e) {
         extras.remove(e);
         e.stop();
+        noSeatUntil = android.os.SystemClock.uptimeMillis() + NO_SEAT_MS;
     }
+
+    /** After a refused extra seat none is asked for until this time, or until a guest's seat came free. */
+    private long noSeatUntil;
+    private static final long NO_SEAT_MS = 60_000;
+
+    /** Host: a guest gave a seat back: a player here who was refused one may ask again. */
+    synchronized void seatFreed() { noSeatUntil = 0; }
 
     /** Host only: the 1-based slots this TV plays now (our seat when someone plays here, plus extra seats). */
     synchronized java.util.Set<Integer> heldSlots() {
@@ -139,6 +147,8 @@ final class StreamInput implements PadBridge.Direct {
             if (n < a.length) { m[s] = a[n++]; continue; }
             if (seatMaker == null) continue;
             if (x == extras.size()) {
+                // (asked on every remap, so on every button press: a refusal stands for a while)
+                if (android.os.SystemClock.uptimeMillis() < noSeatUntil) continue;
                 ExtraSeat e = seatMaker.open(nameOf(s));
                 if (e == null) continue;
                 extras.add(e);

@@ -211,6 +211,8 @@ final class Party {
         conns.clear();
         at.clear();
         doubt.clear();
+        dropped.clear();
+        cameBackAt = 0;
         hostKey = "";
         asKey = "";
         open = false;
@@ -503,6 +505,12 @@ final class Party {
                 hostKey = m.optString("fromKey"); // the host's connection: only it speaks for the party
                 missing.remove(host.toLowerCase(java.util.Locale.ROOT));
                 rejoin(); // (the host should know the connection we're on now)
+                if (m.optBoolean("dropped") && !listsMe(m) && System.currentTimeMillis() - cameBackAt > 20_000) {
+                    // the host took us for gone after a connection gap, and we're here: back in (once; else it stands)
+                    cameBackAt = System.currentTimeMillis();
+                    to(host, "party-join", null);
+                    return true;
+                }
                 read(m);
                 break;
             default:
@@ -530,6 +538,21 @@ final class Party {
     private static String hostKey = ""; // a member: the host's connection ("" until its first party-state)
     private static String asKey = "";   // our own connection as the others know it
     private static final long DOUBT_MS = 8000;
+    /** Host: people dropped for being gone (name as shown -> told while here). They hear it when they are back. */
+    private static final java.util.Map<String, Boolean> dropped = new java.util.HashMap<>();
+    private static long cameBackAt; // a member: when we last asked back in after being dropped
+
+    /** Host: a member we dropped for being gone, who is here (again), hears it; their device asks back in. */
+    private static void tellDropped() {
+        for (String n : new ArrayList<>(dropped.keySet())) {
+            if (has(n)) { dropped.remove(n); continue; }
+            boolean here = Hangout.online(n);
+            if (here && !dropped.get(n)) {
+                try { to(n, "party-state", new JSONObject().put("members", new JSONArray(members)).put("dropped", true)); } catch (Exception ignored) { }
+            }
+            dropped.put(n, here);
+        }
+    }
 
     /** A member: tells the host the connection we're in the party from (at the start, and after a reconnect). */
     private static void rejoin() {
@@ -701,10 +724,12 @@ final class Party {
             } else if (now - since >= GRACE_MS) {
                 missing.remove(k);
                 remove(n);
+                dropped.put(n, false);
                 shout("", n + " left (Yosemite Arcade closed)");
                 gone = true;
             }
         }
+        tellDropped();
         if (gone) touch();
         if (gone || back) state(); // (someone back from a drop may have missed changes)
     }

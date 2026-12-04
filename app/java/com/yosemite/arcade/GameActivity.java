@@ -909,13 +909,29 @@ public class GameActivity extends TvActivity {
                         + "starts with next. The other " + n + " go from RomM for good.",
                 "Cancel", "Remove " + n + (n == 1 ? " copy" : " copies"), true, () -> {
                     final String b = base;
-                    final List<JSONObject> list = new ArrayList<>(o.spare);
+                    final int want = romId;
+                    final List<JSONObject> shown = new ArrayList<>(o.spare);
                     Library.WORK.execute(() -> {
+                        // The list on screen was worked out a while ago. A start since then (also one that failed)
+                        // may have made an old copy the one the game starts with next: RomM is asked again now,
+                        // and only copies that are spare in both looks go.
+                        JSONObject fresh = Library.json(b + "/api/roms/" + want);
+                        JSONArray us = fresh == null || fresh.optInt("id") != want ? null : fresh.optJSONArray("user_saves");
+                        if (us == null) {
+                            runOnUiThread(() -> { if (!isFinishing()) Toasts.show(this, "Couldn't check your saves with RomM just now. Nothing was removed."); });
+                            return;
+                        }
+                        java.util.Set<Integer> spareNow = new java.util.HashSet<>();
+                        for (JSONObject sv : SaveArchives.overview(b, us, fresh.optJSONArray("user_states"), 30, KEEP_SAVES).spare) spareNow.add(sv.optInt("id"));
+                        final List<JSONObject> list = new ArrayList<>();
+                        for (JSONObject sv : shown) if (spareNow.contains(sv.optInt("id"))) list.add(sv);
+                        if (list.size() < shown.size()) DebugLog.add(this, DebugLog.EVENT, "Game page: tidy-up keeps " + (shown.size() - list.size()) + " copies that are needed since the page was read");
                         int done = SaveArchives.delete(b, list);
                         DebugLog.add(this, DebugLog.EVENT, "Game page: tidied in-game saves of " + romId + ": " + done + " of " + list.size() + " removed");
                         runOnUiThread(() -> {
                             if (isFinishing()) return;
                             if (done < 0) Toasts.show(this, "RomM didn't allow it. Sign in again in Settings › Server & sign-in, then try again.");
+                            else if (list.isEmpty()) Toasts.show(this, "Nothing to remove: those copies are in use now");
                             else if (done < list.size()) Toasts.show(this, "Removed " + done + " of " + list.size() + " copies");
                             else Toasts.show(this, "Removed " + done + (done == 1 ? " old copy" : " old copies"), Toasts.OK);
                             load(false);
