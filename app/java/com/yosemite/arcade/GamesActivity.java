@@ -1026,6 +1026,7 @@ public class GamesActivity extends TvActivity {
 
     /** A random game of a query (runs the query on a worker). */
     private void randomGame(final String q0) {
+        if (picking) return; // (one at a time: RomM can be slow, and a second press must not open a second page)
         final String known = baseOrNull();
         final boolean gridMode = !rowsView;
         final int fi = filterIdx;
@@ -1035,18 +1036,28 @@ public class GamesActivity extends TvActivity {
             if (g != null) Library.openPage(this, g.id);
             return;
         }
+        picking = true;
         Library.WORK.execute(() -> {
-            String b = known != null ? known : Library.base(store.active());
-            if (b == null) return;
-            String q = gridMode ? query(b, fi) : q0;
-            int total = BrowseData.total(b + "/api/roms?" + q);
-            if (total <= 0) return;
-            int pick = new java.util.Random().nextInt(total);
-            List<Library.Game> g = Library.games(b + "/api/roms?" + q + "&order_by=name&order_dir=asc&limit=1&offset=" + pick);
-            if (g.isEmpty()) return;
-            ui(() -> Library.openPage(this, g.get(0).id));
+            int id = 0;
+            try {
+                String b = known != null ? known : Library.base(store.active());
+                if (b == null) return;
+                String q = gridMode ? query(b, fi) : q0;
+                int total = BrowseData.total(b + "/api/roms?" + q);
+                if (total <= 0) return;
+                int pick = new java.util.Random().nextInt(total);
+                List<Library.Game> g = Library.games(b + "/api/roms?" + q + "&order_by=name&order_dir=asc&limit=1&offset=" + pick);
+                if (!g.isEmpty()) id = g.get(0).id;
+            } finally {
+                final int open = id;
+                // only while this list is still the screen in front: an answer that comes late must not open a
+                // game page over something started meanwhile (a stream under it would save and quit)
+                ui(() -> { picking = false; if (open > 0 && PlayingWatch.front() == this) Library.openPage(this, open); });
+            }
         });
     }
+
+    private boolean picking; // a random game is being looked up
 
     @Override
     protected boolean keys(KeyEvent e) {

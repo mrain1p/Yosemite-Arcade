@@ -253,7 +253,8 @@ final class PadBridge {
 
     /** Forget who is where (e.g. after the Players screen changed assignments). */
     void resetSlots() {
-        for (int i = 0; i < SLOTS; i++) pads[i] = null;
+        // (phones keep their seat: a phone is seated once per game and its page goes on saying "Player 2")
+        for (int i = 0; i < SLOTS; i++) if (pads[i] == null || pads[i].deviceId > PHONE_ID) pads[i] = null;
         publishNow();
     }
 
