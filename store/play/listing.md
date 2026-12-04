@@ -1,8 +1,17 @@
 # Google Play (Android TV / Google TV) listing: copy-paste fields
 
-The store copy is built with `.\build.ps1 -Store` (it never updates itself). Google Play takes an app
-bundle (`.aab`), not an APK: that build step does not exist here yet (Wave TV's `build-aab.ps1` is the model).
-Pictures: `store/screenshots/` (every game, cover and console name in them is made up).
+The file to upload is `YosemiteArcade.aab` (`.\build.ps1 -Bundle`): the copy that never updates itself, as
+the app bundle Google Play takes. Before uploading, run `tests\device\bundle-check.ps1` on an emulator: it
+installs the app Play would make from the bundle and sees that it starts.
+
+Pictures, all without transparency where Play wants that:
+
+| Field in the Play Console | File |
+|---|---|
+| App icon, 512 x 512 | `store/graphics/play-icon-512.png` |
+| Feature graphic, 1024 x 500 | `store/graphics/play-feature-1024x500.png` |
+| TV banner, 1280 x 720 | `store/graphics/tv-banner-1280x720.png` |
+| TV screenshots, 1920 x 1080 | `store/screenshots/01` to `05` (every game, cover and console name in them is made up) |
 
 ## App name (max 30)
 
@@ -58,6 +67,16 @@ the owner's own private server. No purchases, no ads, no gambling, no location.
 
 ## Before the first upload
 
-- An app bundle build (`.aab`) and the choice about Play App Signing: see `design/backlog.md`,
-  "Store build". The signing key is the owner's decision.
-- Play's target-API rule for TV apps at the time of upload (the app targets API 34 today).
+- **Play App Signing.** Play keeps the key that signs what people download; the key the bundle is signed
+  with becomes the upload key. Which key Play should use is the owner's decision, made once, at the first
+  upload. An app installed from Play and one installed from GitHub can replace each other only when both
+  are signed with the same key.
+- **A testing period, on a newer account.** A personal developer account opened after 13 November 2023
+  must run a closed test with at least 12 testers for 14 days in a row before the app can go public
+  (Play Console help, "App testing requirements for new personal developer accounts"). The Play Console
+  shows on its dashboard whether this account has to.
+- **Target API.** Checked 2026-12-04: a new TV app must target Android 14 (API 34) or higher, which is
+  what the app targets. Look again at upload time: the rule moves up about once a year.
+- **A demo server and a sign-in for the reviewer** (the "App access" section above).
+- **Declarations in the Play Console:** the foreground service (special use: keeps a party connected while
+  the app is in the background), the microphone and camera, and that the app has no ads.
