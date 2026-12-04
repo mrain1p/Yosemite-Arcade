@@ -415,6 +415,17 @@ final class Library {
         return null;
     }
 
+    /** This picture at whatever size is in memory (the biggest), or null. Nothing is fetched. */
+    static Bitmap cachedAny(String path) {
+        if (path == null || path.isEmpty()) return null;
+        Bitmap best = null;
+        for (java.util.Map.Entry<String, Bitmap> e : MEM.snapshot().entrySet()) {
+            if (!e.getKey().startsWith(path + "@")) continue;
+            if (best == null || e.getValue().getWidth() > best.getWidth()) best = e.getValue();
+        }
+        return best;
+    }
+
     static void picture(final Context c, final ImageView v, final String path, final int w, final int h) {
         final String key = path + "@" + w + "x" + h;
         v.setTag(key);

@@ -759,8 +759,14 @@ public class SettingsActivity extends TvActivity {
             Ui.applyDisplayMode(this);
         });
         keySeg("mode", mode);
-        kit.add(col, kit.sideCard(is4k() ? "Picture on this 4K TV" : "Picture on 4K TVs", "Streams arrive at 1080p either way. "
+        kit.add(col, kit.sideCard(is4k() ? "Picture on this 4K TV" : "Picture on 4K TVs", "Streams arrive at 1080p or 720p either way. "
                 + "1080p keeps the menus at 60 fps.", mode), false);
+
+        LinearLayout stream = ui.seg(new String[]{"1080p, sharpest", "720p, half the data"}, store.streamHeight() == 720 ? 1 : 0,
+                i -> store.setStreamHeight(i == 1 ? 720 : 1080));
+        keySeg("streampic", stream);
+        kit.add(col, kit.sideCard("Stream picture", "For games you start. 720p helps on weak Wi-Fi and slow connections; "
+                + "the picture is a little softer. In a friend's game their choice counts. Used from the next game.", stream), false);
 
         LinearLayout resume = ui.seg(new String[]{"Go straight in", "Always ask"}, store.resumeAsks() ? 1 : 0, i -> store.setResumeAsks(i == 1));
         keySeg("resume", resume);

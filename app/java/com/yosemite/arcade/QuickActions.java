@@ -106,6 +106,7 @@ final class QuickActions {
                 // the cover header: the game's box art when a list already has it in memory (nothing is fetched)
                 android.graphics.Bitmap art = Library.cached(g.cover, Look.px(a, LibraryUi.COVER_W), Look.px(a, LibraryUi.COVER_H),
                         Look.px(a, 200), Look.px(a, 280));
+                if (art == null) art = Library.cachedAny(g.cover); // Home's billboard and rows keep it at other sizes
                 android.graphics.drawable.Drawable cover = art != null ? new android.graphics.drawable.BitmapDrawable(a.getResources(), art)
                         : new android.graphics.drawable.ColorDrawable(0);
                 Ui.dialog(a, g.name)

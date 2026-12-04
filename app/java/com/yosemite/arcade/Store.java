@@ -160,6 +160,9 @@ final class Store {
 
     /** On a 4K TV, ask for a 1080p picture while Yosemite Arcade is on screen (a quarter of the pixels to draw). */
     boolean hd1080() { return p.getBoolean("hd1080", true); }
+    /** The picture a game you start is streamed at: 1080 (16 Mbps) or 720 (8 Mbps, for slow connections). */
+    int streamHeight() { return p.getInt("streamHeight", 1080) == 720 ? 720 : 1080; }
+    void setStreamHeight(int h) { p.edit().putInt("streamHeight", h == 720 ? 720 : 1080).apply(); }
     void setHd1080(boolean on) { p.edit().putBoolean("hd1080", on).apply(); }
 
     boolean bridge() { return p.getBoolean("bridge", true); }

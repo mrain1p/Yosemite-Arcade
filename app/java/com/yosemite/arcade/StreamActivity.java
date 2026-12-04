@@ -1042,19 +1042,23 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Native stream: connecting via " + tcpHost + " " + station);
     }
 
+    private boolean small; // this game is streamed at 720p
+
     @Override
     public void onOpen(String protocol) {
         openedAt = System.currentTimeMillis();
         try {
+            // Settings > Streaming & picture > Stream picture: 720p is half the data, for slow connections
+            small = store.streamHeight() == 720;
             JSONObject s = new JSONObject().put("encoder", "h264enc").put("framerate", 60)
-                    .put("video_bitrate", 16000).put("audio_bitrate", 128000).put("rate_control_mode", "cbr")
+                    .put("video_bitrate", small ? 8000 : 16000).put("audio_bitrate", 128000).put("rate_control_mode", "cbr")
                     .put("useCssScaling", false).put("displayScale", 1)
                     // TV hardware decoders take only 4:2:0 8-bit H.264; a browser that picked full colour / 10-bit
                     // leaves those on, and H.264 10-bit then falls to software x264 4:4:4 the TV can't decode
                     .put("video_fullcolor", false).put("video_10bit", false);
             socket.sendText("SETTINGS," + s);
         } catch (Exception ignored) { }
-        if (!joined) socket.sendText("r,1920x1080"); // a guest seat may not size the host's display
+        if (!joined) socket.sendText(small ? "r,1280x720" : "r,1920x1080"); // a guest seat may not size the host's display
         audio.start();
         step(3, null);
         main.post(() -> {
