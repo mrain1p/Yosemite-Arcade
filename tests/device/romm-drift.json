@@ -1,6 +1,6 @@
 {
- "savedAt": "2026-11-30",
- "rommVersion": "5.4.1",
+ "savedAt": "2026-12-04",
+ "rommVersion": "5.5.0-beta.3",
  "endpoints": {
   "GET /api/heartbeat": {
    "query": [],
@@ -14,6 +14,8 @@
     "METADATA_SOURCES",
     "NOTIFICATIONS",
     "OIDC",
+    "ROM_PATCHER",
+    "SAVE_SYNC",
     "SYSTEM",
     "TASKS"
    ],
@@ -27,7 +29,9 @@
    "response": [],
    "codes": [
     "200",
-    "422"
+    "400",
+    "422",
+    "429"
    ]
   },
   "GET /api/users/me": {
@@ -35,7 +39,9 @@
    "body": [],
    "response": [],
    "codes": [
-    "200"
+    "200",
+    "401",
+    "403"
    ]
   },
   "POST /api/auth/device/init": {
@@ -58,7 +64,8 @@
    ],
    "codes": [
     "201",
-    "422"
+    "422",
+    "429"
    ]
   },
   "GET /api/auth/device/pending/{user_code}": {
@@ -76,6 +83,10 @@
    ],
    "codes": [
     "200",
+    "401",
+    "403",
+    "404",
+    "410",
     "422"
    ]
   },
@@ -93,6 +104,10 @@
    ],
    "codes": [
     "200",
+    "401",
+    "403",
+    "404",
+    "410",
     "422"
    ]
   },
@@ -104,6 +119,10 @@
    "response": [],
    "codes": [
     "200",
+    "401",
+    "403",
+    "404",
+    "410",
     "422"
    ]
   },
@@ -116,11 +135,14 @@
     "access_token",
     "device_id",
     "expires_at",
+    "id",
     "scopes"
    ],
    "codes": [
     "200",
-    "422"
+    "400",
+    "422",
+    "429"
    ]
   },
   "POST /api/play-sessions": {
@@ -136,6 +158,10 @@
    ],
    "codes": [
     "201",
+    "400",
+    "401",
+    "403",
+    "404",
     "422"
    ]
   },
@@ -152,6 +178,8 @@
    "response": [],
    "codes": [
     "200",
+    "401",
+    "403",
     "422"
    ]
   },
@@ -161,6 +189,9 @@
    "response": [],
    "codes": [
     "204",
+    "401",
+    "403",
+    "404",
     "422"
    ]
   },
@@ -181,6 +212,7 @@
     "family_slug",
     "firmware",
     "firmware_count",
+    "first_release_year",
     "flashpoint_id",
     "fs_size_bytes",
     "fs_slug",
@@ -210,6 +242,8 @@
    ],
    "codes": [
     "201",
+    "401",
+    "403",
     "422"
    ]
   },
@@ -221,6 +255,8 @@
    "response": [],
    "codes": [
     "200",
+    "401",
+    "403",
     "422"
    ]
   },
@@ -229,7 +265,9 @@
    "body": [],
    "response": [],
    "codes": [
-    "200"
+    "200",
+    "401",
+    "403"
    ]
   },
   "GET /api/platforms/supported": {
@@ -237,7 +275,9 @@
    "body": [],
    "response": [],
    "codes": [
-    "200"
+    "200",
+    "401",
+    "403"
    ]
   },
   "GET /api/platforms/filesystem": {
@@ -245,7 +285,9 @@
    "body": [],
    "response": [],
    "codes": [
-    "200"
+    "200",
+    "401",
+    "403"
    ]
   },
   "GET /api/platforms/{id}": {
@@ -263,6 +305,7 @@
     "family_slug",
     "firmware",
     "firmware_count",
+    "first_release_year",
     "flashpoint_id",
     "fs_size_bytes",
     "fs_slug",
@@ -292,6 +335,8 @@
    ],
    "codes": [
     "200",
+    "401",
+    "403",
     "404",
     "422"
    ]
@@ -314,6 +359,7 @@
     "family_slug",
     "firmware",
     "firmware_count",
+    "first_release_year",
     "flashpoint_id",
     "fs_size_bytes",
     "fs_slug",
@@ -343,6 +389,8 @@
    ],
    "codes": [
     "200",
+    "401",
+    "403",
     "404",
     "422"
    ]
@@ -353,6 +401,8 @@
    "response": [],
    "codes": [
     "200",
+    "401",
+    "403",
     "404",
     "422"
    ]
@@ -363,6 +413,11 @@
    "response": [],
    "codes": [
     "201",
+    "400",
+    "401",
+    "403",
+    "404",
+    "409",
     "422"
    ]
   },
@@ -372,7 +427,13 @@
    "response": [],
    "codes": [
     "200",
-    "422"
+    "400",
+    "401",
+    "403",
+    "404",
+    "413",
+    "422",
+    "500"
    ]
   },
   "POST /api/roms/upload/{upload_id}/complete": {
@@ -381,7 +442,13 @@
    "response": [],
    "codes": [
     "201",
-    "422"
+    "400",
+    "401",
+    "403",
+    "404",
+    "409",
+    "422",
+    "500"
    ]
   },
   "POST /api/roms/upload/{upload_id}/cancel": {
@@ -390,10 +457,13 @@
    "response": [],
    "codes": [
     "204",
+    "400",
+    "401",
+    "403",
     "422"
    ]
   },
-  "GET /api/roms/{id}/files": {
+  "GET /api/roms/{file_id}/files": {
    "query": [],
    "body": [],
    "response": [
@@ -411,6 +481,7 @@
     "is_top_level",
     "last_modified",
     "md5_hash",
+    "missing_from_fs",
     "ra_hash",
     "rom_id",
     "sha1_hash",
@@ -419,16 +490,20 @@
    ],
    "codes": [
     "200",
+    "401",
+    "403",
     "404",
     "422"
    ]
   },
-  "GET /api/roms/{id}/files/content/{file_name}": {
+  "GET /api/roms/{file_id}/files/content/{file_name}": {
    "query": [],
    "body": [],
    "response": [],
    "codes": [
     "200",
+    "401",
+    "403",
     "404",
     "422"
    ]
@@ -439,8 +514,11 @@
    "response": [],
    "codes": [
     "200",
+    "401",
+    "403",
     "404",
-    "422"
+    "422",
+    "500"
    ]
   },
   "GET /api/roms/{rom_id}/files/{file_id}/progress": {
@@ -456,6 +534,8 @@
    ],
    "codes": [
     "200",
+    "401",
+    "403",
     "404",
     "422"
    ]
@@ -473,6 +553,9 @@
    ],
    "codes": [
     "200",
+    "400",
+    "401",
+    "403",
     "404",
     "422"
    ]
@@ -483,6 +566,8 @@
    "response": [],
    "codes": [
     "200",
+    "401",
+    "403",
     "404",
     "422"
    ]
@@ -493,6 +578,8 @@
    "response": [],
    "codes": [
     "200",
+    "401",
+    "403",
     "404",
     "422"
    ]
@@ -503,8 +590,12 @@
    "response": [],
    "codes": [
     "201",
+    "400",
+    "401",
+    "403",
     "404",
-    "422"
+    "422",
+    "500"
    ]
   },
   "DELETE /api/roms/{id}/manuals": {
@@ -513,8 +604,11 @@
    "response": [],
    "codes": [
     "200",
+    "401",
+    "403",
     "404",
-    "422"
+    "422",
+    "500"
    ]
   },
   "POST /api/roms/{id}/manuals/redownload": {
@@ -524,8 +618,11 @@
    "codes": [
     "200",
     "400",
+    "401",
+    "403",
     "404",
-    "422"
+    "422",
+    "500"
    ]
   },
   "POST /api/roms/{id}/manuals/files": {
@@ -535,8 +632,12 @@
    "codes": [
     "201",
     "400",
+    "401",
+    "403",
     "404",
-    "422"
+    "409",
+    "422",
+    "500"
    ]
   },
   "DELETE /api/roms/{id}/manuals/files/{file_id}": {
@@ -545,8 +646,11 @@
    "response": [],
    "codes": [
     "200",
+    "401",
+    "403",
     "404",
-    "422"
+    "422",
+    "500"
    ]
   },
   "POST /api/roms/{id}/walkthroughs/files": {
@@ -556,8 +660,12 @@
    "codes": [
     "201",
     "400",
+    "401",
+    "403",
     "404",
-    "422"
+    "409",
+    "422",
+    "500"
    ]
   },
   "POST /api/roms/{id}/walkthroughs/gamefaqs": {
@@ -567,8 +675,12 @@
    "codes": [
     "201",
     "400",
+    "401",
+    "403",
     "404",
+    "409",
     "422",
+    "500",
     "502"
    ]
   },
@@ -578,8 +690,11 @@
    "response": [],
    "codes": [
     "200",
+    "401",
+    "403",
     "404",
-    "422"
+    "422",
+    "500"
    ]
   },
   "GET /api/roms/{id}/soundtracks/metadata": {
@@ -588,6 +703,8 @@
    "response": [],
    "codes": [
     "200",
+    "401",
+    "403",
     "404",
     "422"
    ]
@@ -598,8 +715,13 @@
    "response": [],
    "codes": [
     "201",
+    "400",
+    "401",
+    "403",
     "404",
-    "422"
+    "409",
+    "422",
+    "500"
    ]
   },
   "DELETE /api/roms/{id}/soundtracks/{file_id}": {
@@ -608,8 +730,11 @@
    "response": [],
    "codes": [
     "200",
+    "401",
+    "403",
     "404",
-    "422"
+    "422",
+    "500"
    ]
   },
   "POST /api/roms/{id}/screenshots": {
@@ -618,8 +743,13 @@
    "response": [],
    "codes": [
     "201",
+    "400",
+    "401",
+    "403",
     "404",
-    "422"
+    "409",
+    "422",
+    "500"
    ]
   },
   "DELETE /api/roms/{id}/screenshots/{file_id}": {
@@ -628,8 +758,11 @@
    "response": [],
    "codes": [
     "200",
+    "401",
+    "403",
     "404",
-    "422"
+    "422",
+    "500"
    ]
   },
   "GET /api/roms/{id}/notes": {
@@ -642,6 +775,8 @@
    "response": [],
    "codes": [
     "200",
+    "401",
+    "403",
     "404",
     "422"
    ]
@@ -664,6 +799,8 @@
    ],
    "codes": [
     "200",
+    "401",
+    "403",
     "404",
     "422"
    ]
@@ -674,6 +811,8 @@
    "response": [],
    "codes": [
     "200",
+    "401",
+    "403",
     "404",
     "422"
    ]
@@ -696,6 +835,8 @@
    ],
    "codes": [
     "200",
+    "401",
+    "403",
     "404",
     "422"
    ]
@@ -706,17 +847,21 @@
    "response": [],
    "codes": [
     "200",
+    "401",
+    "403",
     "404",
     "422"
    ]
   },
-  "POST /api/roms/{id}/patch": {
+  "POST /api/roms/{file_id}/patch": {
    "query": [],
    "body": [],
    "response": [],
    "codes": [
     "200",
     "400",
+    "401",
+    "403",
     "404",
     "422",
     "500"
@@ -726,6 +871,8 @@
    "query": [
     "age_ratings",
     "age_ratings_logic",
+    "average_rating_max",
+    "average_rating_min",
     "collection_id",
     "collections",
     "collections_logic",
@@ -737,6 +884,8 @@
     "favorite",
     "franchises",
     "franchises_logic",
+    "game_modes",
+    "game_modes_logic",
     "genres",
     "genres_logic",
     "group_by_meta_id",
@@ -759,6 +908,7 @@
     "order_dir",
     "physical",
     "platform_ids",
+    "platforms_logic",
     "playable",
     "player_counts",
     "player_counts_logic",
@@ -766,8 +916,11 @@
     "publishers_logic",
     "regions",
     "regions_logic",
+    "release_year_max",
+    "release_year_min",
     "released_before_year",
     "released_days",
+    "rom_ids",
     "search_term",
     "smart_collection_id",
     "statuses",
@@ -779,14 +932,13 @@
     "virtual_collection_id",
     "with_char_index",
     "with_files",
-    "with_filter_values",
+    "with_provider_metadata",
     "with_rom_id_index",
     "with_total"
    ],
    "body": [],
    "response": [
     "char_index",
-    "filter_values",
     "items",
     "limit",
     "offset",
@@ -795,6 +947,8 @@
    ],
    "codes": [
     "200",
+    "401",
+    "403",
     "422"
    ]
   },
@@ -803,7 +957,9 @@
    "body": [],
    "response": [],
    "codes": [
-    "200"
+    "200",
+    "401",
+    "403"
    ]
   },
   "GET /api/roms/random": {
@@ -817,6 +973,8 @@
    "response": [],
    "codes": [
     "200",
+    "401",
+    "403",
     "422"
    ]
   },
@@ -833,6 +991,10 @@
    "response": [],
    "codes": [
     "200",
+    "400",
+    "401",
+    "403",
+    "404",
     "422"
    ]
   },
@@ -856,6 +1018,7 @@
     "all_user_screenshots",
     "all_user_states",
     "alternative_names",
+    "channel_file_id",
     "crc_hash",
     "created_at",
     "csdb_id",
@@ -876,6 +1039,7 @@
     "gamelist_id",
     "gamelist_metadata",
     "has_file_on_disk",
+    "has_jsdos_bundle",
     "has_manual",
     "has_multiple_files",
     "has_nested_single_file",
@@ -930,6 +1094,7 @@
     "sha1_hash",
     "sibling_roms",
     "slug",
+    "snapshot_save_ids",
     "ss_id",
     "ss_metadata",
     "steam_id",
@@ -942,15 +1107,19 @@
     "updated_at",
     "url_cover",
     "url_manual",
+    "user_channels",
     "user_collections",
     "user_saves",
     "user_screenshots",
     "user_states",
+    "version",
     "youtube_video_id"
    ],
    "codes": [
     "200",
     "400",
+    "401",
+    "403",
     "404",
     "422"
    ]
@@ -969,6 +1138,7 @@
     "all_user_screenshots",
     "all_user_states",
     "alternative_names",
+    "channel_file_id",
     "crc_hash",
     "created_at",
     "csdb_id",
@@ -989,6 +1159,7 @@
     "gamelist_id",
     "gamelist_metadata",
     "has_file_on_disk",
+    "has_jsdos_bundle",
     "has_manual",
     "has_multiple_files",
     "has_nested_single_file",
@@ -1043,6 +1214,7 @@
     "sha1_hash",
     "sibling_roms",
     "slug",
+    "snapshot_save_ids",
     "ss_id",
     "ss_metadata",
     "steam_id",
@@ -1055,15 +1227,19 @@
     "updated_at",
     "url_cover",
     "url_manual",
+    "user_channels",
     "user_collections",
     "user_saves",
     "user_screenshots",
     "user_states",
+    "version",
     "youtube_video_id"
    ],
    "codes": [
     "200",
     "400",
+    "401",
+    "403",
     "404",
     "422"
    ]
@@ -1087,7 +1263,88 @@
     "tags"
    ],
    "codes": [
-    "200"
+    "200",
+    "401",
+    "403"
+   ]
+  },
+  "GET /api/roms/filter-values": {
+   "query": [
+    "age_ratings",
+    "age_ratings_logic",
+    "average_rating_max",
+    "average_rating_min",
+    "collection_id",
+    "collections",
+    "collections_logic",
+    "companies",
+    "companies_logic",
+    "developers",
+    "developers_logic",
+    "duplicate",
+    "favorite",
+    "franchises",
+    "franchises_logic",
+    "game_modes",
+    "game_modes_logic",
+    "genres",
+    "genres_logic",
+    "group_by_meta_id",
+    "has_ra",
+    "has_saves",
+    "has_soundtrack",
+    "has_states",
+    "hltb_main_story_max",
+    "hltb_main_story_min",
+    "languages",
+    "languages_logic",
+    "last_played",
+    "matched",
+    "metadata_providers",
+    "metadata_providers_logic",
+    "missing",
+    "physical",
+    "platform_ids",
+    "platforms_logic",
+    "playable",
+    "player_counts",
+    "player_counts_logic",
+    "publishers",
+    "publishers_logic",
+    "regions",
+    "regions_logic",
+    "release_year_max",
+    "release_year_min",
+    "search_term",
+    "smart_collection_id",
+    "statuses",
+    "statuses_logic",
+    "tags",
+    "tags_logic",
+    "verified",
+    "virtual_collection_id"
+   ],
+   "body": [],
+   "response": [
+    "age_ratings",
+    "collections",
+    "companies",
+    "developers",
+    "franchises",
+    "game_modes",
+    "genres",
+    "languages",
+    "platforms",
+    "player_counts",
+    "publishers",
+    "regions",
+    "tags"
+   ],
+   "codes": [
+    "200",
+    "401",
+    "403",
+    "422"
    ]
   },
   "GET /api/roms/{id}/simple": {
@@ -1114,6 +1371,7 @@
     "gamelist_id",
     "gamelist_metadata",
     "has_file_on_disk",
+    "has_jsdos_bundle",
     "has_manual",
     "has_multiple_files",
     "has_nested_single_file",
@@ -1181,10 +1439,13 @@
     "updated_at",
     "url_cover",
     "url_manual",
+    "version",
     "youtube_video_id"
    ],
    "codes": [
     "200",
+    "401",
+    "403",
     "404",
     "422"
    ]
@@ -1197,6 +1458,8 @@
    "response": [],
    "codes": [
     "200",
+    "401",
+    "403",
     "404",
     "422"
    ]
@@ -1210,6 +1473,7 @@
     "all_user_screenshots",
     "all_user_states",
     "alternative_names",
+    "channel_file_id",
     "crc_hash",
     "created_at",
     "csdb_id",
@@ -1230,6 +1494,7 @@
     "gamelist_id",
     "gamelist_metadata",
     "has_file_on_disk",
+    "has_jsdos_bundle",
     "has_manual",
     "has_multiple_files",
     "has_nested_single_file",
@@ -1284,6 +1549,7 @@
     "sha1_hash",
     "sibling_roms",
     "slug",
+    "snapshot_save_ids",
     "ss_id",
     "ss_metadata",
     "steam_id",
@@ -1296,14 +1562,18 @@
     "updated_at",
     "url_cover",
     "url_manual",
+    "user_channels",
     "user_collections",
     "user_saves",
     "user_screenshots",
     "user_states",
+    "version",
     "youtube_video_id"
    ],
    "codes": [
     "200",
+    "401",
+    "403",
     "404",
     "422"
    ]
@@ -1320,6 +1590,7 @@
     "all_user_screenshots",
     "all_user_states",
     "alternative_names",
+    "channel_file_id",
     "crc_hash",
     "created_at",
     "csdb_id",
@@ -1340,6 +1611,7 @@
     "gamelist_id",
     "gamelist_metadata",
     "has_file_on_disk",
+    "has_jsdos_bundle",
     "has_manual",
     "has_multiple_files",
     "has_nested_single_file",
@@ -1394,6 +1666,7 @@
     "sha1_hash",
     "sibling_roms",
     "slug",
+    "snapshot_save_ids",
     "ss_id",
     "ss_metadata",
     "steam_id",
@@ -1406,16 +1679,23 @@
     "updated_at",
     "url_cover",
     "url_manual",
+    "user_channels",
     "user_collections",
     "user_saves",
     "user_screenshots",
     "user_states",
+    "version",
     "youtube_video_id"
    ],
    "codes": [
     "200",
+    "400",
+    "401",
+    "403",
     "404",
-    "422"
+    "409",
+    "422",
+    "500"
    ]
   },
   "HEAD /api/roms/{id}/content/{file_name}": {
@@ -1428,6 +1708,8 @@
    "codes": [
     "200",
     "202",
+    "401",
+    "403",
     "404",
     "406",
     "422"
@@ -1444,6 +1726,8 @@
    "codes": [
     "200",
     "202",
+    "401",
+    "403",
     "404",
     "406",
     "422"
@@ -1463,6 +1747,7 @@
     "all_user_screenshots",
     "all_user_states",
     "alternative_names",
+    "channel_file_id",
     "crc_hash",
     "created_at",
     "csdb_id",
@@ -1483,6 +1768,7 @@
     "gamelist_id",
     "gamelist_metadata",
     "has_file_on_disk",
+    "has_jsdos_bundle",
     "has_manual",
     "has_multiple_files",
     "has_nested_single_file",
@@ -1537,6 +1823,7 @@
     "sha1_hash",
     "sibling_roms",
     "slug",
+    "snapshot_save_ids",
     "ss_id",
     "ss_metadata",
     "steam_id",
@@ -1549,15 +1836,21 @@
     "updated_at",
     "url_cover",
     "url_manual",
+    "user_channels",
     "user_collections",
     "user_saves",
     "user_screenshots",
     "user_states",
+    "version",
     "youtube_video_id"
    ],
    "codes": [
     "200",
+    "400",
+    "401",
+    "403",
     "404",
+    "409",
     "422"
    ]
   },
@@ -1570,6 +1863,7 @@
     "all_user_screenshots",
     "all_user_states",
     "alternative_names",
+    "channel_file_id",
     "crc_hash",
     "created_at",
     "csdb_id",
@@ -1590,6 +1884,7 @@
     "gamelist_id",
     "gamelist_metadata",
     "has_file_on_disk",
+    "has_jsdos_bundle",
     "has_manual",
     "has_multiple_files",
     "has_nested_single_file",
@@ -1644,6 +1939,7 @@
     "sha1_hash",
     "sibling_roms",
     "slug",
+    "snapshot_save_ids",
     "ss_id",
     "ss_metadata",
     "steam_id",
@@ -1656,14 +1952,18 @@
     "updated_at",
     "url_cover",
     "url_manual",
+    "user_channels",
     "user_collections",
     "user_saves",
     "user_screenshots",
     "user_states",
+    "version",
     "youtube_video_id"
    ],
    "codes": [
     "200",
+    "401",
+    "403",
     "404",
     "409",
     "422"
@@ -1682,7 +1982,8 @@
    ],
    "codes": [
     "200",
-    "404",
+    "401",
+    "403",
     "422"
    ]
   },
@@ -1721,6 +2022,9 @@
    ],
    "codes": [
     "200",
+    "400",
+    "401",
+    "403",
     "404",
     "422"
    ]
@@ -1738,6 +2042,7 @@
     "all_user_screenshots",
     "all_user_states",
     "alternative_names",
+    "channel_file_id",
     "crc_hash",
     "created_at",
     "csdb_id",
@@ -1758,6 +2063,7 @@
     "gamelist_id",
     "gamelist_metadata",
     "has_file_on_disk",
+    "has_jsdos_bundle",
     "has_manual",
     "has_multiple_files",
     "has_nested_single_file",
@@ -1812,6 +2118,7 @@
     "sha1_hash",
     "sibling_roms",
     "slug",
+    "snapshot_save_ids",
     "ss_id",
     "ss_metadata",
     "steam_id",
@@ -1824,14 +2131,18 @@
     "updated_at",
     "url_cover",
     "url_manual",
+    "user_channels",
     "user_collections",
     "user_saves",
     "user_screenshots",
     "user_states",
+    "version",
     "youtube_video_id"
    ],
    "codes": [
     "200",
+    "401",
+    "403",
     "404",
     "422"
    ]
@@ -1845,6 +2156,8 @@
    "response": [],
    "codes": [
     "200",
+    "401",
+    "403",
     "422"
    ]
   },
@@ -1858,7 +2171,10 @@
    "response": [],
    "codes": [
     "200",
-    "422"
+    "401",
+    "403",
+    "422",
+    "500"
    ]
   },
   "GET /api/search/cover": {
@@ -1869,7 +2185,10 @@
    "response": [],
    "codes": [
     "200",
-    "422"
+    "401",
+    "403",
+    "422",
+    "500"
    ]
   },
   "POST /api/saves": {
@@ -1877,8 +2196,11 @@
     "autocleanup",
     "autocleanup_limit",
     "content_hash",
+    "core",
+    "core_version",
     "device_id",
     "emulator",
+    "emulator_version",
     "overwrite",
     "rom_id",
     "session_id",
@@ -1886,6 +2208,7 @@
    ],
    "body": [],
    "response": [
+    "channel_id",
     "content_hash",
     "created_at",
     "device_syncs",
@@ -1912,6 +2235,12 @@
    ],
    "codes": [
     "200",
+    "400",
+    "401",
+    "403",
+    "404",
+    "409",
+    "413",
     "422"
    ]
   },
@@ -1927,6 +2256,9 @@
    "response": [],
    "codes": [
     "200",
+    "401",
+    "403",
+    "404",
     "422"
    ]
   },
@@ -1935,7 +2267,9 @@
    "body": [],
    "response": [],
    "codes": [
-    "200"
+    "200",
+    "401",
+    "403"
    ]
   },
   "GET /api/saves/summary": {
@@ -1949,7 +2283,24 @@
    ],
    "codes": [
     "200",
+    "401",
+    "403",
     "422"
+   ]
+  },
+  "GET /api/saves/layouts": {
+   "query": [
+    "platform"
+   ],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "400",
+    "401",
+    "403",
+    "422",
+    "503"
    ]
   },
   "GET /api/saves/{id}": {
@@ -1958,6 +2309,7 @@
    ],
    "body": [],
    "response": [
+    "channel_id",
     "content_hash",
     "created_at",
     "device_syncs",
@@ -1984,6 +2336,9 @@
    ],
    "codes": [
     "200",
+    "401",
+    "403",
+    "404",
     "422"
    ]
   },
@@ -1994,198 +2349,7 @@
    ],
    "body": [],
    "response": [
-    "content_hash",
-    "created_at",
-    "device_syncs",
-    "download_path",
-    "emulator",
-    "file_extension",
-    "file_name",
-    "file_name_no_ext",
-    "file_name_no_tags",
-    "file_path",
-    "file_size_bytes",
-    "full_path",
-    "id",
-    "is_favorite",
-    "is_public",
-    "labels",
-    "missing_from_fs",
-    "origin_device_id",
-    "rom_id",
-    "screenshot",
-    "slot",
-    "updated_at",
-    "user_id"
-   ],
-   "codes": [
-    "200",
-    "422"
-   ]
-  },
-  "GET /api/saves/{id}/content": {
-   "query": [
-    "device_id",
-    "optimistic",
-    "session_id"
-   ],
-   "body": [],
-   "response": [],
-   "codes": [
-    "200",
-    "422"
-   ]
-  },
-  "POST /api/saves/{id}/downloaded": {
-   "query": [],
-   "body": [
-    "content_hash",
-    "device_id"
-   ],
-   "response": [
-    "content_hash",
-    "created_at",
-    "device_syncs",
-    "download_path",
-    "emulator",
-    "file_extension",
-    "file_name",
-    "file_name_no_ext",
-    "file_name_no_tags",
-    "file_path",
-    "file_size_bytes",
-    "full_path",
-    "id",
-    "is_favorite",
-    "is_public",
-    "labels",
-    "missing_from_fs",
-    "origin_device_id",
-    "rom_id",
-    "screenshot",
-    "slot",
-    "updated_at",
-    "user_id"
-   ],
-   "codes": [
-    "200",
-    "422"
-   ]
-  },
-  "PUT /api/saves/{id}/visibility": {
-   "query": [],
-   "body": [
-    "is_public"
-   ],
-   "response": [
-    "content_hash",
-    "created_at",
-    "device_syncs",
-    "download_path",
-    "emulator",
-    "file_extension",
-    "file_name",
-    "file_name_no_ext",
-    "file_name_no_tags",
-    "file_path",
-    "file_size_bytes",
-    "full_path",
-    "id",
-    "is_favorite",
-    "is_public",
-    "labels",
-    "missing_from_fs",
-    "origin_device_id",
-    "rom_id",
-    "screenshot",
-    "slot",
-    "updated_at",
-    "user_id"
-   ],
-   "codes": [
-    "200",
-    "404",
-    "422"
-   ]
-  },
-  "PUT /api/saves/{id}/favorite": {
-   "query": [],
-   "body": [
-    "is_favorite"
-   ],
-   "response": [
-    "content_hash",
-    "created_at",
-    "device_syncs",
-    "download_path",
-    "emulator",
-    "file_extension",
-    "file_name",
-    "file_name_no_ext",
-    "file_name_no_tags",
-    "file_path",
-    "file_size_bytes",
-    "full_path",
-    "id",
-    "is_favorite",
-    "is_public",
-    "labels",
-    "missing_from_fs",
-    "origin_device_id",
-    "rom_id",
-    "screenshot",
-    "slot",
-    "updated_at",
-    "user_id"
-   ],
-   "codes": [
-    "200",
-    "404",
-    "422"
-   ]
-  },
-  "PUT /api/saves/{id}/labels": {
-   "query": [],
-   "body": [
-    "labels"
-   ],
-   "response": [
-    "content_hash",
-    "created_at",
-    "device_syncs",
-    "download_path",
-    "emulator",
-    "file_extension",
-    "file_name",
-    "file_name_no_ext",
-    "file_name_no_tags",
-    "file_path",
-    "file_size_bytes",
-    "full_path",
-    "id",
-    "is_favorite",
-    "is_public",
-    "labels",
-    "missing_from_fs",
-    "origin_device_id",
-    "rom_id",
-    "screenshot",
-    "slot",
-    "updated_at",
-    "user_id"
-   ],
-   "codes": [
-    "200",
-    "404",
-    "422"
-   ]
-  },
-  "PUT /api/saves/{id}/file-name": {
-   "query": [],
-   "body": [
-    "file_name"
-   ],
-   "response": [
+    "channel_id",
     "content_hash",
     "created_at",
     "device_syncs",
@@ -2213,6 +2377,258 @@
    "codes": [
     "200",
     "400",
+    "401",
+    "403",
+    "404",
+    "409",
+    "413",
+    "422"
+   ]
+  },
+  "GET /api/saves/{id}/content": {
+   "query": [
+    "companion",
+    "core",
+    "device_id",
+    "optimistic",
+    "option",
+    "profile",
+    "session_id"
+   ],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "400",
+    "401",
+    "403",
+    "404",
+    "409",
+    "422",
+    "500",
+    "503"
+   ]
+  },
+  "POST /api/saves/{id}/content": {
+   "query": [
+    "companion",
+    "container_path",
+    "core",
+    "device_id",
+    "optimistic",
+    "option",
+    "profile",
+    "session_id"
+   ],
+   "body": [],
+   "response": [],
+   "codes": [
+    "200",
+    "400",
+    "401",
+    "403",
+    "404",
+    "409",
+    "413",
+    "422",
+    "500",
+    "503"
+   ]
+  },
+  "POST /api/saves/{id}/downloaded": {
+   "query": [],
+   "body": [
+    "content_hash",
+    "device_id"
+   ],
+   "response": [
+    "channel_id",
+    "content_hash",
+    "created_at",
+    "device_syncs",
+    "download_path",
+    "emulator",
+    "file_extension",
+    "file_name",
+    "file_name_no_ext",
+    "file_name_no_tags",
+    "file_path",
+    "file_size_bytes",
+    "full_path",
+    "id",
+    "is_favorite",
+    "is_public",
+    "labels",
+    "missing_from_fs",
+    "origin_device_id",
+    "rom_id",
+    "screenshot",
+    "slot",
+    "updated_at",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "401",
+    "403",
+    "404",
+    "422"
+   ]
+  },
+  "PUT /api/saves/{id}/visibility": {
+   "query": [],
+   "body": [
+    "is_public"
+   ],
+   "response": [
+    "channel_id",
+    "content_hash",
+    "created_at",
+    "device_syncs",
+    "download_path",
+    "emulator",
+    "file_extension",
+    "file_name",
+    "file_name_no_ext",
+    "file_name_no_tags",
+    "file_path",
+    "file_size_bytes",
+    "full_path",
+    "id",
+    "is_favorite",
+    "is_public",
+    "labels",
+    "missing_from_fs",
+    "origin_device_id",
+    "rom_id",
+    "screenshot",
+    "slot",
+    "updated_at",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "401",
+    "403",
+    "404",
+    "409",
+    "422"
+   ]
+  },
+  "PUT /api/saves/{id}/favorite": {
+   "query": [],
+   "body": [
+    "is_favorite"
+   ],
+   "response": [
+    "channel_id",
+    "content_hash",
+    "created_at",
+    "device_syncs",
+    "download_path",
+    "emulator",
+    "file_extension",
+    "file_name",
+    "file_name_no_ext",
+    "file_name_no_tags",
+    "file_path",
+    "file_size_bytes",
+    "full_path",
+    "id",
+    "is_favorite",
+    "is_public",
+    "labels",
+    "missing_from_fs",
+    "origin_device_id",
+    "rom_id",
+    "screenshot",
+    "slot",
+    "updated_at",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "401",
+    "403",
+    "404",
+    "422"
+   ]
+  },
+  "PUT /api/saves/{id}/labels": {
+   "query": [],
+   "body": [
+    "labels"
+   ],
+   "response": [
+    "channel_id",
+    "content_hash",
+    "created_at",
+    "device_syncs",
+    "download_path",
+    "emulator",
+    "file_extension",
+    "file_name",
+    "file_name_no_ext",
+    "file_name_no_tags",
+    "file_path",
+    "file_size_bytes",
+    "full_path",
+    "id",
+    "is_favorite",
+    "is_public",
+    "labels",
+    "missing_from_fs",
+    "origin_device_id",
+    "rom_id",
+    "screenshot",
+    "slot",
+    "updated_at",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "401",
+    "403",
+    "404",
+    "422"
+   ]
+  },
+  "PUT /api/saves/{id}/file-name": {
+   "query": [],
+   "body": [
+    "file_name"
+   ],
+   "response": [
+    "channel_id",
+    "content_hash",
+    "created_at",
+    "device_syncs",
+    "download_path",
+    "emulator",
+    "file_extension",
+    "file_name",
+    "file_name_no_ext",
+    "file_name_no_tags",
+    "file_path",
+    "file_size_bytes",
+    "full_path",
+    "id",
+    "is_favorite",
+    "is_public",
+    "labels",
+    "missing_from_fs",
+    "origin_device_id",
+    "rom_id",
+    "screenshot",
+    "slot",
+    "updated_at",
+    "user_id"
+   ],
+   "codes": [
+    "200",
+    "400",
+    "401",
+    "403",
     "404",
     "409",
     "422"
@@ -2227,7 +2643,10 @@
    "codes": [
     "200",
     "400",
+    "401",
+    "403",
     "404",
+    "409",
     "422"
    ]
   },
@@ -2237,6 +2656,7 @@
     "device_id"
    ],
    "response": [
+    "channel_id",
     "content_hash",
     "created_at",
     "device_syncs",
@@ -2263,6 +2683,9 @@
    ],
    "codes": [
     "200",
+    "401",
+    "403",
+    "404",
     "422"
    ]
   },
@@ -2272,6 +2695,7 @@
     "device_id"
    ],
    "response": [
+    "channel_id",
     "content_hash",
     "created_at",
     "device_syncs",
@@ -2298,16 +2722,25 @@
    ],
    "codes": [
     "200",
+    "401",
+    "403",
+    "404",
     "422"
    ]
   },
   "POST /api/states": {
    "query": [
+    "core",
+    "core_version",
+    "device_id",
     "emulator",
+    "emulator_version",
     "rom_id"
    ],
    "body": [],
    "response": [
+    "channel_id",
+    "content_hash",
     "core",
     "created_at",
     "download_path",
@@ -2324,6 +2757,7 @@
     "is_public",
     "labels",
     "missing_from_fs",
+    "origin_device_id",
     "rom_id",
     "screenshot",
     "updated_at",
@@ -2331,6 +2765,12 @@
    ],
    "codes": [
     "200",
+    "400",
+    "401",
+    "403",
+    "404",
+    "409",
+    "413",
     "422"
    ]
   },
@@ -2344,6 +2784,8 @@
    "response": [],
    "codes": [
     "200",
+    "401",
+    "403",
     "422"
    ]
   },
@@ -2352,13 +2794,17 @@
    "body": [],
    "response": [],
    "codes": [
-    "200"
+    "200",
+    "401",
+    "403"
    ]
   },
   "GET /api/states/{id}": {
    "query": [],
    "body": [],
    "response": [
+    "channel_id",
+    "content_hash",
     "core",
     "created_at",
     "download_path",
@@ -2375,6 +2821,7 @@
     "is_public",
     "labels",
     "missing_from_fs",
+    "origin_device_id",
     "rom_id",
     "screenshot",
     "updated_at",
@@ -2382,13 +2829,20 @@
    ],
    "codes": [
     "200",
+    "401",
+    "403",
+    "404",
     "422"
    ]
   },
   "PUT /api/states/{id}": {
-   "query": [],
+   "query": [
+    "device_id"
+   ],
    "body": [],
    "response": [
+    "channel_id",
+    "content_hash",
     "core",
     "created_at",
     "download_path",
@@ -2405,6 +2859,7 @@
     "is_public",
     "labels",
     "missing_from_fs",
+    "origin_device_id",
     "rom_id",
     "screenshot",
     "updated_at",
@@ -2412,6 +2867,12 @@
    ],
    "codes": [
     "200",
+    "400",
+    "401",
+    "403",
+    "404",
+    "409",
+    "413",
     "422"
    ]
   },
@@ -2421,6 +2882,9 @@
    "response": [],
    "codes": [
     "200",
+    "401",
+    "403",
+    "404",
     "422"
    ]
   },
@@ -2430,6 +2894,8 @@
     "is_public"
    ],
    "response": [
+    "channel_id",
+    "content_hash",
     "core",
     "created_at",
     "download_path",
@@ -2446,6 +2912,7 @@
     "is_public",
     "labels",
     "missing_from_fs",
+    "origin_device_id",
     "rom_id",
     "screenshot",
     "updated_at",
@@ -2453,7 +2920,10 @@
    ],
    "codes": [
     "200",
+    "401",
+    "403",
     "404",
+    "409",
     "422"
    ]
   },
@@ -2463,6 +2933,8 @@
     "is_favorite"
    ],
    "response": [
+    "channel_id",
+    "content_hash",
     "core",
     "created_at",
     "download_path",
@@ -2479,6 +2951,7 @@
     "is_public",
     "labels",
     "missing_from_fs",
+    "origin_device_id",
     "rom_id",
     "screenshot",
     "updated_at",
@@ -2486,6 +2959,8 @@
    ],
    "codes": [
     "200",
+    "401",
+    "403",
     "404",
     "422"
    ]
@@ -2496,6 +2971,8 @@
     "labels"
    ],
    "response": [
+    "channel_id",
+    "content_hash",
     "core",
     "created_at",
     "download_path",
@@ -2512,6 +2989,7 @@
     "is_public",
     "labels",
     "missing_from_fs",
+    "origin_device_id",
     "rom_id",
     "screenshot",
     "updated_at",
@@ -2519,6 +2997,8 @@
    ],
    "codes": [
     "200",
+    "401",
+    "403",
     "404",
     "422"
    ]
@@ -2529,6 +3009,8 @@
     "file_name"
    ],
    "response": [
+    "channel_id",
+    "content_hash",
     "core",
     "created_at",
     "download_path",
@@ -2545,6 +3027,7 @@
     "is_public",
     "labels",
     "missing_from_fs",
+    "origin_device_id",
     "rom_id",
     "screenshot",
     "updated_at",
@@ -2553,6 +3036,8 @@
    "codes": [
     "200",
     "400",
+    "401",
+    "403",
     "404",
     "409",
     "422"
@@ -2567,7 +3052,10 @@
    "codes": [
     "200",
     "400",
+    "401",
+    "403",
     "404",
+    "409",
     "422"
    ]
   },
@@ -2599,6 +3087,10 @@
    ],
    "codes": [
     "200",
+    "400",
+    "401",
+    "403",
+    "409",
     "422"
    ]
   },
@@ -2610,6 +3102,8 @@
    "response": [],
    "codes": [
     "200",
+    "401",
+    "403",
     "422"
    ]
   },
@@ -2641,6 +3135,11 @@
    ],
    "codes": [
     "200",
+    "400",
+    "401",
+    "403",
+    "404",
+    "409",
     "422"
    ]
   },
@@ -2652,6 +3151,8 @@
    "response": [],
    "codes": [
     "200",
+    "401",
+    "403",
     "422"
    ]
   },
@@ -2660,7 +3161,9 @@
    "body": [],
    "response": [],
    "codes": [
-    "200"
+    "200",
+    "401",
+    "403"
    ]
   },
   "GET /api/collections/virtual": {
@@ -2672,6 +3175,8 @@
    "response": [],
    "codes": [
     "200",
+    "401",
+    "403",
     "422"
    ]
   },
@@ -2680,7 +3185,9 @@
    "body": [],
    "response": [],
    "codes": [
-    "200"
+    "200",
+    "401",
+    "403"
    ]
   },
   "GET /api/collections/smart/identifiers": {
@@ -2688,7 +3195,9 @@
    "body": [],
    "response": [],
    "codes": [
-    "200"
+    "200",
+    "401",
+    "403"
    ]
   },
   "GET /api/collections/{id}": {
@@ -2716,6 +3225,9 @@
    ],
    "codes": [
     "200",
+    "401",
+    "403",
+    "404",
     "422"
    ]
   },
@@ -2747,6 +3259,11 @@
    ],
    "codes": [
     "200",
+    "400",
+    "401",
+    "403",
+    "404",
+    "409",
     "422"
    ]
   },
@@ -2756,6 +3273,8 @@
    "response": [],
    "codes": [
     "200",
+    "401",
+    "403",
     "404",
     "422"
    ]
@@ -2783,6 +3302,9 @@
    ],
    "codes": [
     "200",
+    "401",
+    "403",
+    "404",
     "422"
    ]
   },
@@ -2812,6 +3334,9 @@
    ],
    "codes": [
     "200",
+    "401",
+    "403",
+    "404",
     "422"
    ]
   },
@@ -2843,6 +3368,11 @@
    ],
    "codes": [
     "200",
+    "400",
+    "401",
+    "403",
+    "404",
+    "409",
     "422"
    ]
   },
@@ -2852,6 +3382,8 @@
    "response": [],
    "codes": [
     "200",
+    "401",
+    "403",
     "404",
     "422"
    ]
@@ -2883,6 +3415,7 @@
    ],
    "codes": [
     "200",
+    "401",
     "403",
     "404",
     "422"
@@ -2915,6 +3448,9 @@
    ],
    "codes": [
     "200",
+    "401",
+    "403",
+    "404",
     "422"
    ]
   },
@@ -2945,6 +3481,9 @@
    ],
    "codes": [
     "200",
+    "401",
+    "403",
+    "404",
     "422"
    ]
   },
@@ -2976,6 +3515,7 @@
    ],
    "codes": [
     "200",
+    "401",
     "403",
     "404",
     "422"
@@ -3002,6 +3542,10 @@
    ],
    "codes": [
     "200",
+    "400",
+    "401",
+    "403",
+    "404",
     "422"
    ]
   },
@@ -3013,6 +3557,8 @@
    "response": [],
    "codes": [
     "200",
+    "401",
+    "403",
     "422"
    ]
   },
@@ -3024,6 +3570,8 @@
    "response": [],
    "codes": [
     "200",
+    "401",
+    "403",
     "422"
    ]
   },
@@ -3033,6 +3581,8 @@
    "response": [],
    "codes": [
     "200",
+    "401",
+    "403",
     "404",
     "422"
    ]
@@ -3043,6 +3593,8 @@
    "response": [],
    "codes": [
     "200",
+    "401",
+    "403",
     "404",
     "422"
    ]
@@ -3064,9 +3616,12 @@
    "codes": [
     "200",
     "400",
+    "401",
+    "403",
     "404",
     "413",
-    "422"
+    "422",
+    "500"
    ]
   },
   "GET /api/memory-cards/{id}/versions": {
@@ -3075,6 +3630,9 @@
    "response": [],
    "codes": [
     "200",
+    "401",
+    "403",
+    "404",
     "422"
    ]
   },
@@ -3094,6 +3652,9 @@
    ],
    "codes": [
     "200",
+    "401",
+    "403",
+    "404",
     "422"
    ]
   },
@@ -3115,6 +3676,9 @@
    ],
    "codes": [
     "200",
+    "400",
+    "401",
+    "403",
     "404",
     "422"
    ]
@@ -3137,6 +3701,8 @@
    ],
    "codes": [
     "200",
+    "401",
+    "403",
     "404",
     "422"
    ]
@@ -3150,6 +3716,8 @@
    "codes": [
     "200",
     "400",
+    "401",
+    "403",
     "404",
     "422"
    ]
@@ -3163,7 +3731,9 @@
     "enabled"
    ],
    "codes": [
-    "200"
+    "200",
+    "401",
+    "403"
    ]
   },
   "GET /api/streaming/states/{rom_id}": {
@@ -3175,6 +3745,9 @@
    ],
    "codes": [
     "200",
+    "401",
+    "403",
+    "404",
     "422"
    ]
   },
@@ -3182,6 +3755,7 @@
    "query": [],
    "body": [
     "card_import",
+    "disc_file_id",
     "memory_card_id",
     "multiplayer",
     "rom_id",
@@ -3197,9 +3771,15 @@
    ],
    "codes": [
     "202",
+    "400",
+    "401",
+    "403",
+    "404",
     "409",
     "422",
-    "428"
+    "428",
+    "502",
+    "503"
    ]
   },
   "GET /api/streaming/sessions": {
@@ -3209,7 +3789,9 @@
     "sessions"
    ],
    "codes": [
-    "200"
+    "200",
+    "401",
+    "403"
    ]
   },
   "DELETE /api/streaming/sessions": {
@@ -3223,6 +3805,8 @@
    ],
    "codes": [
     "200",
+    "401",
+    "403",
     "422"
    ]
   },
@@ -3243,6 +3827,10 @@
    ],
    "codes": [
     "200",
+    "401",
+    "403",
+    "404",
+    "409",
     "422"
    ]
   },
@@ -3263,6 +3851,9 @@
    ],
    "codes": [
     "200",
+    "401",
+    "403",
+    "404",
     "422"
    ]
   },
@@ -3282,6 +3873,9 @@
    ],
    "codes": [
     "200",
+    "401",
+    "403",
+    "404",
     "422"
    ]
   },
@@ -3299,7 +3893,12 @@
    ],
    "codes": [
     "200",
-    "422"
+    "401",
+    "403",
+    "404",
+    "409",
+    "422",
+    "502"
    ]
   },
   "POST /api/streaming/sessions/{platform}/volume": {
@@ -3317,7 +3916,12 @@
    ],
    "codes": [
     "200",
-    "422"
+    "401",
+    "403",
+    "404",
+    "409",
+    "422",
+    "502"
    ]
   },
   "POST /api/streaming/sessions/{platform}/mute": {
@@ -3335,7 +3939,12 @@
    ],
    "codes": [
     "200",
-    "422"
+    "401",
+    "403",
+    "404",
+    "409",
+    "422",
+    "502"
    ]
   },
   "POST /api/streaming/sessions/{platform}/save-state": {
@@ -3353,7 +3962,12 @@
    ],
    "codes": [
     "200",
-    "422"
+    "401",
+    "403",
+    "404",
+    "409",
+    "422",
+    "502"
    ]
   },
   "POST /api/streaming/sessions/{platform}/load-state": {
@@ -3372,7 +3986,12 @@
    ],
    "codes": [
     "200",
-    "422"
+    "401",
+    "403",
+    "404",
+    "409",
+    "422",
+    "502"
    ]
   },
   "POST /api/streaming/sessions/{platform}/swap-disc": {
@@ -3390,7 +4009,13 @@
    ],
    "codes": [
     "200",
-    "422"
+    "400",
+    "401",
+    "403",
+    "404",
+    "409",
+    "422",
+    "502"
    ]
   },
   "DELETE /api/streaming/sessions/{platform}": {
@@ -3407,6 +4032,10 @@
    ],
    "codes": [
     "200",
+    "401",
+    "403",
+    "404",
+    "409",
     "422"
    ]
   },
@@ -3418,7 +4047,9 @@
     "enabled"
    ],
    "codes": [
-    "200"
+    "200",
+    "401",
+    "403"
    ]
   },
   "POST /api/streaming/desktop": {
@@ -3435,8 +4066,14 @@
    ],
    "codes": [
     "200",
+    "400",
+    "401",
+    "403",
+    "404",
     "409",
-    "422"
+    "422",
+    "502",
+    "503"
    ]
   },
   "GET /api/streaming/sessions/joinable": {
@@ -3449,6 +4086,8 @@
    ],
    "codes": [
     "200",
+    "401",
+    "403",
     "422"
    ]
   }
