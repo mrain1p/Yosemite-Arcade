@@ -85,7 +85,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
 
     /** A on a phone's pad (between games): takes the seat that waits. True = used (also the press going down). */
     boolean phoneA(int phoneSlot, String name, boolean down) {
-        if (waitingSlot < 0 || phoneSlot < 0) return false;
+        if (waitingSlot < 0 || phoneSlot < 0 || !onSeatCard()) return false;
         if (down) return true;
         int slot = waitingSlot;
         if (slot != phoneSlot && !Phones.move(phoneSlot, slot)) return false;
@@ -105,6 +105,9 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         InputDevice dev = e.getDevice();
         if (!PadBridge.isFromController(dev, e.getSource())) return false;
         int k = e.getKeyCode();
+        // A on a button of the waiting panel (Use a phone, Pair, Cancel...) presses that button: only A while a seat
+        // card has the focus takes the seat. Before, every A did, so a controller couldn't press anything there.
+        if (k == KeyEvent.KEYCODE_BUTTON_A && !onSeatCard()) return false;
         if (k == KeyEvent.KEYCODE_BUTTON_A) {
             if (e.getAction() == KeyEvent.ACTION_UP) {
                 String name = dev.getName() == null ? "Controller" : dev.getName();
@@ -128,6 +131,16 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
             if (e.getAction() == KeyEvent.ACTION_UP) cancelWait();
             return true;
         }
+        return false;
+    }
+
+    private View[] cardViews = new View[0];
+
+    /** The focus is on one of the four seat cards. */
+    private boolean onSeatCard() {
+        View f = a.getCurrentFocus();
+        if (f == null) return true; // nothing focused: the wait is all there is
+        for (View c : cardViews) if (c == f) return true;
         return false;
     }
 
@@ -230,6 +243,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         }
         View[] cards = new View[seats.length];
         for (int i = 0; i < seats.length; i++) cards[i] = a.key("seat_" + i, seats[i] == null ? emptySeat(i) : seatCard(i, seats[i]));
+        cardViews = cards;
         kit.add(col, kit.grid(16, 4, cards), true);
 
         List<String> loose = unseated(seats());
@@ -593,8 +607,8 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
             Toasts.show(a, "Player " + (slot + 1) + " is free", Toasts.OK);
         }));
         View phoneBtn = a.key("phone", ui.button(LibraryUi.SECONDARY, "Use a phone", Icons.I.PHONE, LibraryUi.S_60S, this::usePhone));
-        firstBtn = cancel;
-        upToFirst = new View[]{pair, phoneBtn, invite, moveTo, free};
+        firstBtn = pair; // Down from the seats lands here; Cancel (top right) is Right from the last button, or Back
+        upToFirst = null;
         LinearLayout acts = kit.controls(12, pair, phoneBtn, invite, moveTo, free);
         LinearLayout.LayoutParams al = LibraryUi.wrap();
         al.topMargin = kit.px(16) - kit.in;
