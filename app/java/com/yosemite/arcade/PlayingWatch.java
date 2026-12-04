@@ -559,7 +559,7 @@ final class PlayingWatch {
         row.addView(left, al);
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(0, Math.round(16 * k), Math.round(20 * k), Math.round(20 * k));
+        col.setPadding(0, Math.round(16 * k), Math.round(20 * k), Math.round(16 * k));
         // kind: a dot and the words in the card's colour
         TextView e = line(a, eyebrow, 14 * k, ac, true);
         Look.caps(e, 0.12f);
@@ -609,7 +609,7 @@ final class PlayingWatch {
                     TextView o = line(a, "\u00b7 " + or, 17 * k, Look.DIM, false);
                     o.setSingleLine(true);
                     o.setPadding(Math.round(8 * k), 0, 0, 0);
-                    act.addView(o, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+                    act.addView(o, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
                 }
                 col.addView(act);
             } else {
@@ -626,10 +626,20 @@ final class PlayingWatch {
             m.setPadding(0, Math.round(6 * k), 0, 0);
             col.addView(m);
         }
-        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        cl.leftMargin = Math.round((poster ? 28 : 18) * k);
+        // the card is as wide as its words need, up to CARD_W: a short message makes a short card, not an empty one
+        int gap = poster ? 28 : 18;
+        int room = Math.round((CARD_W - (poster ? POSTER_W : 20 + leftW) - gap - 20) * k);
+        for (int i = 0; i < col.getChildCount(); i++) if (col.getChildAt(i) instanceof TextView) ((TextView) col.getChildAt(i)).setMaxWidth(room);
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cl.leftMargin = Math.round(gap * k);
         row.addView(col, cl);
-        c.addView(row, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        row.setMinimumWidth(Math.round(360 * k));
+        // the words set the width; the timer line under them follows it (a column does that, a frame would stretch)
+        LinearLayout stack = new LinearLayout(a);
+        stack.setOrientation(LinearLayout.VERTICAL);
+        stack.setClipChildren(false);
+        stack.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        c.addView(stack, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         // the timer: a line along the bottom that runs out with the card
         FrameLayout timer = new FrameLayout(a);
         timer.setBackgroundColor(Look.TIMER_TRACK);
@@ -637,8 +647,8 @@ final class PlayingWatch {
         fill.setBackgroundColor(ac);
         fill.setPivotX(0);
         timer.addView(fill, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        c.addView(timer, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.round(4 * k), Gravity.BOTTOM));
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Math.round(600 * k), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
+        stack.addView(timer, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.round(4 * k)));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
         lp.setMargins(0, 0, Math.round(48 * k), Math.round(120 * k));
         c.setFocusable(false);
         c.setAlpha(0f);
@@ -652,7 +662,7 @@ final class PlayingWatch {
         MAIN.postDelayed(hide, ms);
     }
 
-    private static final int POSTER_W = 112, POSTER_H = 152; // the box art on a card, in design px
+    private static final int CARD_W = 600, POSTER_W = 112, POSTER_H = 152; // the box art on a card, in design px
 
     private static TextView line(Activity a, String s, float px, int color, boolean bold) {
         TextView t = new TextView(a);
