@@ -820,7 +820,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 return true;
             case "msg":
                 lastFrom = from;
-                PlayingWatch.gameCard(this, "MESSAGE", who, who, Messages.shown(m.optString("text")), "Open the game menu to reply", 10_000);
+                // (long enough to read it all: nobody opens the menu mid-game for the rest)
+                PlayingWatch.gameCard(this, "MESSAGE", who, who, Messages.shown(m.optString("text")), "Open the game menu to reply",
+                        10_000 + 50L * Math.max(0, m.optString("text").length() - 60));
                 return true;
             case "answer":
                 Overlays.notice(this, root, who + (m.optBoolean("ok") ? " said yes" : " " + m.optString("text", "can't let you in right now")));

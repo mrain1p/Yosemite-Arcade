@@ -60,6 +60,7 @@ final class Hangout {
     private static volatile String room, me = "";
     private static String key = "";
     private static int gameId, retries, seq;
+    private static boolean unlisted; // RomM's list of the room does not have this TV: it joins again
     private static boolean tried; // opening a room was refused (code sign-in): only join from now on
     // the same, but kept across a retry until a room is reached: screens offer the website sign-in while it's set
     private static volatile boolean refused;
@@ -314,6 +315,7 @@ final class Hangout {
         if (room != null) log("Hangout: left");
         room = null;
         base = null;
+        unlisted = false;
         acks.clear();
         aliveKeys = new java.util.HashSet<>();
         setPeople(new ArrayList<>());
@@ -332,6 +334,7 @@ final class Hangout {
         sock = null;
         if (room != null) log("Hangout: connection lost (" + why + ")");
         room = null;
+        unlisted = false;
         acks.clear();
         inRoom.clear();
         setPeople(new ArrayList<>());
@@ -430,7 +433,7 @@ final class Hangout {
                 if (best == null || id.compareTo(best) < 0) { best = id; pw = n.substring(NAME.length()); }
             }
         }
-        if (best != null) { if (!best.equals(room)) join(best, pw); }
+        if (best != null) { if (!best.equals(room) || unlisted) join(best, pw); }
         else if (room == null && list != null && !tried) open();
         else if (room == null) { work.removeCallbacks(recheck); work.postDelayed(recheck, 20_000); } // someone else opens it
     }
@@ -451,6 +454,8 @@ final class Hangout {
                 boolean was = room != null;
                 room = id;
                 refused = false;
+                if (unlisted) log("Hangout: joined again (RomM's list had lost this TV)");
+                unlisted = false;
                 players(args.optJSONObject(1));
                 here(true);
                 if (!was) log("Hangout: in (" + inRoom.size() + " other" + (inRoom.size() == 1 ? "" : "s") + " listed)");
@@ -506,6 +511,15 @@ final class Hangout {
         }
         boolean newKeys = !sids.keySet().equals(sidByKey.keySet());
         sidByKey = sids;
+        // Two TVs that join in the same moment can cost one its place on RomM's list (RomM reads the list, adds the
+        // player and writes it back, and the later write wins). That TV still hears the room, but nobody can write
+        // to it or hear from it privately. So a list without us means: join again, a random moment later so that two
+        // TVs doing this don't collide a second time.
+        if (room != null && p != null && !sids.containsKey(key) && !unlisted) {
+            unlisted = true;
+            work.removeCallbacks(recheck);
+            work.postDelayed(recheck, 500 + RANDOM.nextInt(2500));
+        }
         Map<String, Set<String>> byName = new HashMap<>();
         for (Map.Entry<String, String> e : inRoom.entrySet()) {
             String n = e.getValue().toLowerCase(java.util.Locale.ROOT);
