@@ -205,7 +205,8 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         }
         for (int id : InputDevice.getDeviceIds()) {
             InputDevice dev = InputDevice.getDevice(id);
-            if (dev == null || !PadBridge.isController(dev)) continue;
+            // debug mode: the seat a computer's fake controller took is drawn too, so it can be freed again
+            if (dev == null || !(PadBridge.isController(dev) || PadBridge.fakePads && dev.isVirtual())) continue;
             for (Seat s : out) if (s != null && s.descriptor.equals(dev.getDescriptor())) s.device = dev;
         }
         return out;
@@ -398,7 +399,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         LinearLayout mid = kit.vcol();
         mid.setGravity(Gravity.CENTER_HORIZONTAL);
         mid.addView(ui.emptySeat(slot + 1, false));
-        TextView who = ui.text(waitingSlot == slot ? "Press A on a controller" : "Add player " + (slot + 1), 23, Look.LAVENDER, 700);
+        TextView who = ui.text(waitingSlot == slot ? "Press A on a controller or phone" : "Add player " + (slot + 1), 23, Look.LAVENDER, 700);
         who.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams wl = LibraryUi.wrap();
         wl.topMargin = kit.px(12);
@@ -625,8 +626,8 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
     private View waitPanel(final int slot, final Seat s) {
         LinearLayout p = panel();
         View cancel = a.key("cancel", ui.button(LibraryUi.SECONDARY, "Cancel", null, LibraryUi.S_60S, this::cancelWait));
-        p.addView(head(slot, "Press A on the controller for player " + (slot + 1),
-                s == null ? "Turn it on and press A. One that already has a seat moves here."
+        p.addView(head(slot, "Press A on a controller or phone for player " + (slot + 1),
+                s == null ? "Turn it on and press A. One that already has a seat moves here, a phone too."
                         : "Whoever presses A takes it. " + s.name + " moves to their old seat, or waits without one.",
                 cancel));
 

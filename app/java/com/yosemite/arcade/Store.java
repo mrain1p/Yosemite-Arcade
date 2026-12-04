@@ -52,6 +52,7 @@ final class Store {
 
     Store(Context c) {
         p = c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        PadBridge.fakePads = debug();
     }
 
     // ---- servers ----------------------------------------------------------------
@@ -343,7 +344,7 @@ final class Store {
 
     /** Debug mode: computer inspection of the TV's WebView + presses/page changes in the log. */
     boolean debug() { return p.getBoolean("debug", false); }
-    void setDebug(boolean on) { p.edit().putBoolean("debug", on).apply(); bump(); }
+    void setDebug(boolean on) { p.edit().putBoolean("debug", on).apply(); PadBridge.fakePads = on; bump(); }
 
     long lastUpdateCheck() { return p.getLong("updCheck", 0); }
     void setLastUpdateCheck(long t) { p.edit().putLong("updCheck", t).apply(); }

@@ -234,7 +234,8 @@ final class Phones {
             if (f == null || game != null) return;
             int k = code;
             if (k == android.view.KeyEvent.KEYCODE_BUTTON_A) {
-                if (f instanceof SettingsActivity && ((SettingsActivity) f).phoneA(slot, players().get(slot), down)) return;
+                // a pop-up that is open gets the A (its buttons), not the seat under it
+                if (Dlg.topFor(f) == null && f instanceof SettingsActivity && ((SettingsActivity) f).phoneA(slot, players().get(slot), down)) return;
                 k = android.view.KeyEvent.KEYCODE_DPAD_CENTER;
             }
             send(f, k, down);
@@ -305,15 +306,22 @@ final class Phones {
         direct(f, e);
     }
 
+    /**
+     * Into the window that has the focus: our pop-up (Dlg, a window of its own) when one is open, else the screen.
+     * Another window over the screen (the full-screen screenshots, Android's own) gets nothing: the press would
+     * land on the screen hidden under it.
+     */
     private static void direct(TvActivity f, android.view.KeyEvent e) {
         int code = e.getKeyCode();
+        Dlg d = Dlg.topFor(f);
+        if (d == null && !f.hasWindowFocus()) return;
         if (code == android.view.KeyEvent.KEYCODE_BACK) {
-            if (e.getAction() == android.view.KeyEvent.ACTION_UP) f.onBackPressed();
+            if (e.getAction() == android.view.KeyEvent.ACTION_UP) { if (d != null) d.onBackPressed(); else f.onBackPressed(); }
             return;
         }
-        if (f.dispatchKeyEvent(e) || e.getAction() != android.view.KeyEvent.ACTION_DOWN) return;
+        if ((d != null ? d.dispatchKeyEvent(e) : f.dispatchKeyEvent(e)) || e.getAction() != android.view.KeyEvent.ACTION_DOWN) return;
         int dir = dirOf(code);
-        android.view.View cur = f.getCurrentFocus();
+        android.view.View cur = d != null ? d.getCurrentFocus() : f.getCurrentFocus();
         if (dir == 0 || cur == null) return;
         android.view.View next = cur.focusSearch(dir);
         if (next != null) next.requestFocus(dir);
