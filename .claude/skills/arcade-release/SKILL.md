@@ -22,7 +22,9 @@ So a release is the APK, its `.sha256`, and notes people will read on their TV.
    version, then the effect in plain words. The commit hook runs the compile, old-Android and version checks.
 6. **`.\release.ps1`**: builds, writes the SHA-256, creates release `v<version>` with both files.
    It refuses when the release already exists or the version check fails.
-7. **Push** `main` and the tag.
+7. **Push** `main` and the tag. Push `main` **before** step 6: GitHub puts the tag on the pushed head of
+   `main`, so with `main` not pushed 0.27.0's tag landed one commit early and had to be moved. Afterwards
+   `git fetch --tags` and check the tag sits on the release commit.
 8. **Write it down:** a new section at the top of `design/history.md` (what changed, how it was verified,
    what was not), and every "not tested" item into `design/untested.md`.
 
