@@ -79,8 +79,13 @@ final class StreamSession {
         return a == null ? new JSONArray() : a;
     }
 
+    /** A console slug as RomM writes them: letters, digits, dash, underscore. */
+    static boolean slug(String s) { return s != null && s.matches("[A-Za-z0-9_-]{1,64}"); }
+
     /** Join someone's session as an extra player: {platform, host, label, rom_id, rom_name}. No claim of our own. */
     RommApi.Reply join(String platformSlug, String containerName) {
+        // the console's name comes from an invite or a party message: only a plain slug goes into the address
+        if (!slug(platformSlug)) platformSlug = "-";
         return call("POST", "/api/streaming/sessions/" + platformSlug + "/join"
                 + (containerName == null || containerName.isEmpty() ? "" : "?container=" + enc(containerName)), "{}");
     }

@@ -327,6 +327,19 @@ final class Hangout {
         if (wanted) work.postDelayed(reconnect, ms);
     }
 
+    /** The connection is gone (hangout thread): nobody is here any more, and the next try is planned. */
+    private static void lost(String why) {
+        sock = null;
+        if (room != null) log("Hangout: connection lost (" + why + ")");
+        room = null;
+        acks.clear();
+        inRoom.clear();
+        setPeople(new ArrayList<>());
+        work.removeCallbacks(recheck);
+        work.removeCallbacks(beacon);
+        later(Math.min(120_000, 3000L << Math.min(retries++, 5)));
+    }
+
     private static void connect() {
         final String b = base;
         if (b == null || !wanted || sock != null) return;
@@ -351,18 +364,7 @@ final class Hangout {
             @Override public void onText(final String t) { work.post(() -> { if (sock == mine[0]) text(t); }); }
             @Override public void onBinary(byte[] data, int len) { }
             @Override public void onClosed(final String why) {
-                work.post(() -> {
-                    if (sock != mine[0]) return;
-                    sock = null;
-                    if (room != null) log("Hangout: connection lost (" + why + ")");
-                    room = null;
-                    acks.clear();
-                    inRoom.clear();
-                    setPeople(new ArrayList<>());
-                    work.removeCallbacks(recheck);
-                    work.removeCallbacks(beacon);
-                    later(Math.min(120_000, 3000L << Math.min(retries++, 5)));
-                });
+                work.post(() -> { if (sock == mine[0]) lost(why); });
             }
         });
         mine[0] = s;
@@ -379,7 +381,13 @@ final class Hangout {
         if (t.equals("2")) { s.sendText("3"); return; }
         if (t.startsWith("0")) { s.sendText("40"); return; }
         if (t.startsWith("40")) { retries = 0; findRoom(); return; }
-        if (t.startsWith("44")) { log("Hangout: RomM refused the connection " + t); s.close(); return; }
+        if (t.startsWith("44")) {
+            // closing it ourselves reports no "closed" (SelkiesSocket), so the next try is planned here
+            log("Hangout: RomM refused the connection " + t);
+            s.close();
+            lost("refused");
+            return;
+        }
         try {
             if (t.startsWith("43")) {
                 int i = 2;

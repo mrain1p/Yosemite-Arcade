@@ -356,7 +356,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         main.post(() -> launch.setCover(coverArt));
 
         String joinPlatform = getIntent().getStringExtra(EXTRA_JOIN_PLATFORM);
-        if (joinPlatform != null && !joinPlatform.isEmpty()) { // picked in the library's "Playing now" row
+        if (joinPlatform != null && !StreamSession.slug(joinPlatform)) {
+            // asked to join, with a console name that isn't one (from an invite or a party message): never a
+            // request to an address of the sender's making, and never a game of our own started instead
+            DebugLog.add(this, DebugLog.ERROR, "Join: refused, the console name in the invite isn't a console");
+            main.post(() -> fail("Can't join", "That invite doesn't name a game that is running. Ask for a new one.", false));
+            return;
+        }
+        if (joinPlatform != null) { // picked in the library's "Playing now" row
             String who = getIntent().getStringExtra(EXTRA_JOIN_HOST);
             final String whose = who == null || who.isEmpty() ? "the running game" : who + "'s game";
             main.post(() -> launch.setSub("Joining " + whose));
