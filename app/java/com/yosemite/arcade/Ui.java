@@ -246,6 +246,8 @@ final class Ui {
      * graphics chips need for smooth menus. Applies to this window only: Android returns to the
      * TV's own mode when you leave the app. The TV may blank for a moment when it switches.
      */
+    private static int ownW, ownH;
+
     static void applyDisplayMode(Activity a) {
         Look.applyAccent(a); // the accent colour setting, on every screen (games and the website view too)
         android.view.Window w = a.getWindow();
@@ -253,7 +255,10 @@ final class Ui {
         int want = 0;
         android.view.Display d = a.getWindowManager().getDefaultDisplay();
         android.view.Display.Mode cur = d.getMode();
-        int w0 = cur.getPhysicalWidth(), h0 = cur.getPhysicalHeight();
+        // The TV's own picture size, as it was before any of our windows asked for one. "Now" may be the 1080p we
+        // asked for ourselves: taking it as the TV's size kept 1080p on after "1080p picture" was switched off.
+        if (ownW == 0 && lp.preferredDisplayModeId == 0) { ownW = cur.getPhysicalWidth(); ownH = cur.getPhysicalHeight(); }
+        int w0 = ownW > 0 ? ownW : cur.getPhysicalWidth(), h0 = ownW > 0 ? ownH : cur.getPhysicalHeight();
         if (new Store(a).hd1080()) {
             int widest = 0;
             for (android.view.Display.Mode m : d.getSupportedModes()) widest = Math.max(widest, m.getPhysicalWidth());

@@ -287,6 +287,8 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
      * box art blurred, on the console's hue; darkened toward the left and the bottom so the text stays readable.
      */
     private void buildBackdrop() {
+        backdropPath = null; // new picture views: the game's backdrop is put into them again
+        backdropOn = 0;
         backdropLayer = new FrameLayout(this);
         backdropLayer.setClipChildren(true);
         for (int i = 0; i < 2; i++) {
@@ -868,16 +870,24 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     }
 
     /** The billboard's game page facts (rating, players, screenshot) and play time, read once it stays focused. */
+    private final Map<Integer, Long> heroMissed = new HashMap<>(); // game -> when its facts couldn't be read
+
     private void heroDetail(final Library.Game g) {
         if (data == null) return;
         if (HomeFeed.cachedDetail(g.id) != null && HomeFeed.cachedPlayMs(g.id) >= 0) return;
+        // a game whose page can't be read now (server restarting, game deleted) is asked for again after a minute,
+        // not on every redraw
+        Long missed = heroMissed.get(g.id);
+        if (missed != null && android.os.SystemClock.uptimeMillis() - missed < 60_000) return;
         final String base = data.base;
         if (heroFetch != null) body.removeCallbacks(heroFetch);
         heroFetch = () -> HomeFeed.POOL.execute(() -> {
             boolean had = HomeFeed.cachedDetail(g.id) != null;
             HomeFeed.detail(base, g.id);
             if (HomeFeed.cachedPlayMs(g.id) < 0) HomeFeed.playMs(base, g.id);
+            final boolean got = HomeFeed.cachedDetail(g.id) != null && HomeFeed.cachedPlayMs(g.id) >= 0;
             runOnUiThread(() -> {
+                if (got) heroMissed.remove(g.id); else heroMissed.put(g.id, android.os.SystemClock.uptimeMillis());
                 Library.Game now = heroGame();
                 if (isFinishing() || now == null || now.id != g.id || heroInfo == null) return;
                 if (!had || HomeFeed.cachedPlayMs(g.id) > 0) fillHero();
