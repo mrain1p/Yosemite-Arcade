@@ -63,7 +63,9 @@ RomM never lets an account join its own session. Testing a join needs a second a
   permission, online, mediaId, has_mk}]}`. A viewer only gets the picture while a `controller` is online, so
   the native player must join the room. Actions: `set_username`, `send_chat_message`, `assign_slot`,
   `assign_mk` (the one keyboard-and-mouse seat), `client_resolution` (the app's phone page uses width/height
-  as a marker: talk-only, controller, wants keys; opened from the TV's code).
+  as a marker: width 1 talk-only, 2 controller, 3 controller that wants keys; height 1, or, when opened from
+  the TV's own QR, the number from that QR (`RoomLink.LOCAL`, 1000 to 16384: the server drops sizes above 16384). Only that number makes a
+  phone "by the TV" for the host: keyboard and mouse, and its voice not played on the TV).
 - A guest arrives with `slot: null`; the host (`RoomLink.seatGuests`) gives the next free slot, skips
   talk-only people, and unseats someone whose phone has been offline 20 s.
 - Media frames on the room socket: `[8-byte id][type]...`: 1 VP8 (+ key byte), 2 Opus 48 kHz mono, 3 config,

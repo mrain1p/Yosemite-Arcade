@@ -86,7 +86,10 @@ final class Lan {
     static String readHead(java.io.InputStream in, int max) throws java.io.IOException {
         StringBuilder sb = new StringBuilder();
         int c, last4 = 0;
+        // one deadline for the whole head: a client that sends a byte now and then can't hold the connection open
+        long until = System.nanoTime() + 8_000_000_000L;
         while ((c = in.read()) >= 0) {
+            if (System.nanoTime() > until) return null;
             sb.append((char) c);
             last4 = last4 << 8 | c;
             if (last4 == 0x0D0A0D0A) break;

@@ -81,7 +81,7 @@ final class ExtraSeat implements SelkiesSocket.Listener {
                     // it): the host seats it as the next free player and doesn't play voices from it
                     try {
                         room.action(new JSONObject().put("action", "set_username").put("username", name.length() > 25 ? name.substring(0, 25) : name));
-                        room.action(new JSONObject().put("action", "client_resolution").put("width", 2).put("height", 2));
+                        room.action(new JSONObject().put("action", "client_resolution").put("width", 2).put("height", RoomLink.LOCAL));
                     } catch (Exception ignored) { }
                 }
             });

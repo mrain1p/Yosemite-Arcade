@@ -121,15 +121,15 @@ final class StreamParty {
             }
             @Override public void key(String name, boolean down) {
                 StreamInput in = a.input;
-                if (in != null) in.key(name, down);
+                if (in != null && padHasKeys()) in.key(name, down); // (only where this console's pad has keys)
             }
             @Override public void mouse(int dx, int dy) {
                 StreamInput in = a.input;
-                if (in != null) in.mouse(dx, dy);
+                if (in != null && padHasKeys()) in.mouse(Math.max(-200, Math.min(200, dx)), Math.max(-200, Math.min(200, dy)));
             }
             @Override public void mouseButtons(int mask) {
                 StreamInput in = a.input;
-                if (in != null) in.mouseButtons(mask);
+                if (in != null && padHasKeys()) in.mouseButtons(mask & 7);
             }
             @Override public void chat(String from, String text) {
                 a.main.post(() -> {
@@ -261,7 +261,7 @@ final class StreamParty {
         PlayMenu.Panel p = m.panel("Players & invites", hosting && seatCount > 1
                 ? "Up to " + SEAT_WORDS[seatCount] + " players: controllers on this TV, phones and friends."
                 : "The game keeps running while you're here.");
-        final String link = phonePage != null ? phonePage + "&tv=1" : hubUrl;
+        final String link = phonePage != null ? phonePage + "&tv=" + RoomLink.localKey() : hubUrl;
         if (link != null) {
             p.add(m.qrBlock(Ui.qr(link, 480), "On this TV", "Scan to join on a phone", "Touch pad, watch, or just talk.",
                     () -> PlayMenu.bigQr(a, "Scan to join on a phone", link)));
@@ -329,7 +329,7 @@ final class StreamParty {
     void addPlayer(int seat) {
         final PlayMenu m = a.panel;
         if (m == null) return;
-        final String link = phonePage != null ? phonePage + "&tv=1" : hubUrl;
+        final String link = phonePage != null ? phonePage + "&tv=" + RoomLink.localKey() : hubUrl;
         PlayMenu.Panel p = m.panel("Add player " + seat, "Pick how they play. The game keeps running.");
         p.hints("OK", "Choose", "Back", "Players & invites");
         p.head("In this room");

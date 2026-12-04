@@ -75,6 +75,15 @@ final class RoomLink implements SelkiesSocket.Listener {
     // by the TV, so the TV doesn't play their voices (their phone mics would echo the TV's sound back)
     private final java.util.Set<String> local = new java.util.HashSet<>();
     private JSONArray lastViewers;
+    private final Map<String, Integer> wrongClaims = new HashMap<>(); // host: publicId -> "by the TV" claims that didn't check out
+
+    // The number that proves "this phone scanned this TV's own QR". It rides in the QR (&tv=NNNN) and comes back
+    // as the made-up screen height (width stays 1-3: what is wanted; height 1 = not by the TV). New per app run.
+    // 1000..16384: the stream server drops sizes above 16384 (MAX_RESOLUTION_PIXELS in its room.py).
+    static final int LOCAL = 1000 + new java.security.SecureRandom().nextInt(15385);
+
+    /** What goes after "&tv=" in this TV's own phone links. */
+    static String localKey() { return String.valueOf(LOCAL); }
 
     /** People in the room besides this TV: "name · player" / "name · watching". */
     synchronized java.util.List<String> people() {
@@ -142,21 +151,31 @@ final class RoomLink implements SelkiesSocket.Listener {
         String type = m.optString("type");
         if ("state_update".equals(type)) people(m.optJSONArray("viewers"));
         else if ("keyframe_request".equals(type)) events.keyframeWanted();
-        else if ("resolution_update".equals(type) && m.optInt("height") >= 1 && m.optInt("height") <= 2 && m.optInt("width") <= 3) {
+        else if ("resolution_update".equals(type) && m.optInt("width") >= 1 && m.optInt("width") <= 3 && m.optInt("height") >= 1) {
             String id = m.optString("public_id");
             if (id.isEmpty()) return;
             synchronized (this) {
                 int w = m.optInt("width");
+                // "By the TV" is proven with the number from this TV's own QR (LOCAL): saying so is not enough.
+                // Only the host can check it; three wrong tries and that guest's claims are ignored.
+                boolean claims = m.optInt("height") != 1;
+                boolean proven = m.optInt("height") == LOCAL;
+                if (claims && events.isHost() && !proven) {
+                    Integer n = wrongClaims.get(id);
+                    wrongClaims.put(id, n == null ? 1 : n + 1);
+                }
+                Integer wrong = wrongClaims.get(id);
+                boolean here = events.isHost() ? proven && (wrong == null || wrong < 3) : claims;
                 // 3 = a controller whose touch pad has keyboard keys or a mouse: that phone gets the stream's
                 // keyboard and mouse (one holder; the server takes it back when the phone leaves)
                 if (w == 3 && events.isHost()) {
                     // only for a phone that scanned this TV's own QR (height 2), and only where the pad needs it:
                     // the keyboard and mouse reach the whole emulator, not just the game
-                    if (m.optInt("height") == 2 && events.padHasKeys()) try { socket.sendText(new JSONObject().put("action", "assign_mk").put("public_id", id).toString()); } catch (Exception ignored) { }
+                    if (here && events.padHasKeys()) try { socket.sendText(new JSONObject().put("action", "assign_mk").put("public_id", id).toString()); } catch (Exception ignored) { }
                     w = 2;
                 }
                 wants.put(id, w);
-                if (m.optInt("height") == 2) local.add(id); else local.remove(id);
+                if (here) local.add(id); else local.remove(id);
                 if (lastViewers != null) mediaPeople(lastViewers);
                 if (events.isHost() && lastViewers != null) seatGuests(lastViewers);
             }

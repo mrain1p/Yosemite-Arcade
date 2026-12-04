@@ -379,6 +379,7 @@ final class Hangout {
         SelkiesSocket s = sock;
         if (s == null) return;
         if (t.equals("2")) { s.sendText("3"); return; }
+        if (t.length() > MAX_MESSAGE) return; // nothing of ours is this long (a call offer is a few thousand characters)
         if (t.startsWith("0")) { s.sendText("40"); return; }
         if (t.startsWith("40")) { retries = 0; findRoom(); return; }
         if (t.startsWith("44")) {
@@ -631,7 +632,15 @@ final class Hangout {
         if (to instanceof JSONArray) for (int i = 0; i < ((JSONArray) to).length(); i++) mine |= me.equalsIgnoreCase(((JSONArray) to).optString(i));
         if (!mine) return;
         final String type = m.optString("type"), from = m.optString("from");
+        // cut on receipt: no name is this long, and a stream of made-up names must not fill the lists
+        if (from.length() > 64 || m.optString("fromKey").length() > 80) return;
+        cut(m, "text", 1000);
+        cut(m, "rom_name", 200);
+        cut(m, "host", 64);
+        cut(m, "platform", 64);
+        cut(m, "container", 120);
         if ("here".equals(type)) {
+            if (heard.size() > 300 && !heard.containsKey(m.optString("fromKey"))) return;
             String k = m.optString("fromKey");
             boolean fresh = !heard.containsKey(k);
             heard.put(k, System.currentTimeMillis());
@@ -643,6 +652,13 @@ final class Hangout {
             return;
         }
         MAIN.post(() -> deliver(type, from, m));
+    }
+
+    private static final int MAX_MESSAGE = 64_000;
+
+    private static void cut(JSONObject m, String field, int max) {
+        String v = m.optString(field);
+        if (v.length() > max) try { m.put(field, v.substring(0, max)); } catch (Exception ignored) { }
     }
 
     private static void deliver(String type, String from, JSONObject m) {

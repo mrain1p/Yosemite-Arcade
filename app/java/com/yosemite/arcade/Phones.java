@@ -37,15 +37,33 @@ final class Phones {
     static void changed() {
         final Runnable r = onChange;
         if (r != null) MAIN.post(r);
+        idleSoon();
     }
+
+    // The controller code doesn't live for ever: after 3 hours with no phone connected the page gets a new one
+    // (someone who scanned it once can't come back with it another day). Screens showing the QR draw it again.
+    private static final long IDLE_MS = 3 * 60 * 60_000L;
+    private static final Runnable IDLE = () -> {
+        Context c = app;
+        if (c == null || !running() || !players().isEmpty()) return;
+        DebugLog.add(c, DebugLog.EVENT, "Phone page: no phone for 3 hours, new controller code");
+        restart(c);
+        final Runnable r = onChange;
+        if (r != null) r.run();
+    };
+
+    private static void idleSoon() {
+        MAIN.removeCallbacks(IDLE);
+        MAIN.postDelayed(IDLE, IDLE_MS);
+    }
+
+    /** True while a running game holds the phones (it seats them; seats can't be swapped from Settings). */
+    static boolean inGame() { return game != null; }
 
     /**
      * Between games: moves the phone in seat `from` to seat `to` (0-based); a phone already in `to` gets `from`.
      * Not while a game holds the phones (the game seats them). False when there's no phone in `from`.
      */
-    /** True while a running game holds the phones (it seats them; seats can't be swapped from Settings). */
-    static boolean inGame() { return game != null; }
-
     static boolean move(int from, int to) {
         PhoneHub h = hub();
         return game == null && h != null && h.move(from, to);
@@ -58,7 +76,7 @@ final class Phones {
         hub = new PhoneHub(c.getApplicationContext(), RELAY);
         url = hub.start();
         if (url == null) hub = null;
-        else DebugLog.add(c, DebugLog.EVENT, "Phone page started for the app (phones join any time)");
+        else { idleSoon(); DebugLog.add(c, DebugLog.EVENT, "Phone page started for the app (phones join any time)"); }
         return url;
     }
 
