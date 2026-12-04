@@ -2,6 +2,11 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.5 (2026-12-04)
+
+- **Box art keeps its shape.** Covers are no longer cut to one upright box. Every cover in a row is the same height and as wide as its own box art: wide Nintendo 64 and Super Nintendo boxes, square Game Boy and Dreamcast ones, upright GameCube ones. The game page shows the whole cover too, and a console's own grid gets columns in that console's shape.
+- **New setting: Cover shape.** Settings, Home & library. "Box's own shape" is the default; "Same size" keeps equal tiles and shows the whole cover inside, on a soft blurred copy of itself. Search results and other lists that mix consoles always use the equal tiles.
+
 ## 0.27.4 (2026-12-04)
 
 - **Players & controllers has a new look.** The mountain from the logo shows the four seats: a seat that is taken lights up in its player colour, a free one is a dashed circle. The seat cards are smaller, so everything fits on one screen.

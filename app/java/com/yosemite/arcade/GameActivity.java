@@ -353,6 +353,7 @@ public class GameActivity extends TvActivity {
         poster.setOutlineProvider(ui.outline(18));
         poster.setElevation(ui.px(14));
         String cover = rom.isNull("path_cover_large") ? "" : rom.optString("path_cover_large", "");
+        ImageView posterArt = null;
         if (cover.isEmpty()) {
             TextView t = ui.text(rom.optString("name"), 28, LibraryUi.TEXT, 700);
             t.setPadding(ui.px(20), 0, ui.px(20), ui.px(22));
@@ -360,10 +361,11 @@ public class GameActivity extends TvActivity {
         } else {
             ImageView iv = new ImageView(this);
             iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            Library.cover(this, iv, cover, ui.px(320), ui.px(448));
             poster.addView(iv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            posterArt = iv;
         }
         row.addView(poster, new LinearLayout.LayoutParams(ui.px(320), ui.px(448)));
+        if (posterArt != null) Covers.into(this, posterArt, cover, slug(), poster, ui.px(320), ui.px(448), 0);
 
         LinearLayout info = new LinearLayout(this);
         info.setOrientation(LinearLayout.VERTICAL);
@@ -1815,8 +1817,6 @@ public class GameActivity extends TvActivity {
             tl.setMargins(in, in, in, in);
             t.setGravity(Gravity.BOTTOM);
             box.addView(t, tl);
-        } else {
-            Library.cover(this, iv, g.cover, ui.px(194), ui.px(272));
         }
         FrameLayout marks = new FrameLayout(this);
         FrameLayout.LayoutParams ml = new FrameLayout.LayoutParams(ui.px(194), ui.px(272));
@@ -1834,7 +1834,9 @@ public class GameActivity extends TvActivity {
         ui.lift(box);
         name(box, row + ":game" + g.id); // the row in the key: the same game can sit in two rows
         box.setLayoutParams(new LinearLayout.LayoutParams(ui.px(194) + 2 * in, ui.px(272) + 2 * in));
-        return tile(box, first, second, 194, true);
+        View whole = tile(box, first, second, 194, true);
+        if (!g.cover.isEmpty()) Covers.into(this, iv, g.cover, g.platform, whole, ui.px(194), ui.px(272), in);
+        return whole;
     }
 
     /** Flags and languages as the cover-language setting wants them. */

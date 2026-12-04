@@ -51,8 +51,11 @@ a dashed circle with its number.
 
 A few deliberate shapes per screen with a hero first row, not one tile style everywhere. Use judgment per
 screen; don't flip a whole screen to another style without asking. Rows end in an "All · N" tile. A console's
-count is games, not files. Covers are the console's real box art. A cover is always shown whole: art that is not the tile's shape sits on a
-blurred, darkened copy of itself (`Library.cover`, or `Library.whole` for a bitmap you already hold); never crop a cover.
+count is games, not files. Covers are the console's real box art. A cover is never cropped to a fixed box. The
+player picks the style (Settings, Cover shape; `Covers`): "Box's own shape" (default) = same height, as wide as
+the art, via `Covers.into` for row tiles and page covers, and a console's grid takes that console's shape;
+"Same size" = equal tiles with the whole art on a blurred copy of itself (`Library.cover`). Mixed grids and
+small thumbnails always use `Library.cover`.
 
 ## How things behave
 

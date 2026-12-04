@@ -284,7 +284,16 @@ final class BrowseUi {
         View ring;
         Library.Game game;
 
-        Cover(boolean grid) {
+        /** How wide this tile's art is: a row's follows its cover (Covers); a grid's is its column, fixed. */
+        final int cw;
+        final boolean grid;
+
+        Cover(boolean grid) { this(grid, px(CW)); }
+
+        /** cw: the art's width in pixels (a console's own grid uses that console's box shape). */
+        Cover(boolean grid, int cw) {
+            this.cw = cw;
+            this.grid = grid;
             int in = ui.inset();
             col = new LinearLayout(a);
             col.setOrientation(LinearLayout.VERTICAL);
@@ -308,7 +317,7 @@ final class BrowseUi {
             art.addView(noArt, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             marks = new FrameLayout(a);
             art.addView(marks, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            box.addView(art, new FrameLayout.LayoutParams(px(CW), px(CH)));
+            box.addView(art, new FrameLayout.LayoutParams(cw, px(CH)));
             if (grid) {
                 ring = new View(a);
                 ring.setBackground(ui.ringShape(14));
@@ -318,15 +327,15 @@ final class BrowseUi {
                 box.setBackground(Look.control(a, new GradientDrawable(), 14));
                 Look.noShadow(box);
             }
-            col.addView(box, new LinearLayout.LayoutParams(px(CW) + 2 * in, px(CH) + 2 * in));
+            col.addView(box, new LinearLayout.LayoutParams(cw + 2 * in, px(CH) + 2 * in));
             title = ui.line("", 20, LibraryUi.TEXT, false);
             title.setTypeface(Look.font(500));
-            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(px(CW), px(26));
+            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(cw, px(26));
             tl.leftMargin = in;
             tl.topMargin = px(10) - in;
             col.addView(title, tl);
             meta = ui.line("", 18, LibraryUi.MUTED, false);
-            LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(px(CW), px(24));
+            LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(cw, px(24));
             ml.leftMargin = in;
             ml.topMargin = px(4);
             col.addView(meta, ml);
@@ -356,7 +365,8 @@ final class BrowseUi {
             boolean hasArt = !g.cover.isEmpty();
             art.setBackground(hasArt ? ui.round(LibraryUi.CHIP, 14) : grad(nameHue(g.name), px(14)));
             noArt.setText(hasArt ? "" : g.name);
-            if (hasArt) Library.cover(a, img, g.cover, px(CW), px(CH));
+            if (hasArt && grid) Library.cover(a, img, g.cover, cw, px(CH));
+            else if (hasArt) Covers.into(a, img, g.cover, g.platform, col, cw, px(CH), ui.inset());
             else { img.setTag(null); img.setImageDrawable(null); }
             boolean veil = !Library.isStreamed(g.platform) && !Library.worksOnThisTv(g.platform) && Library.streamsKnown();
             img.setAlpha(veil ? .38f : 1f);

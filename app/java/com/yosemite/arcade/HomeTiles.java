@@ -324,7 +324,7 @@ final class HomeTiles {
         col.setClipChildren(false);
         FrameLayout box = new FrameLayout(a);
         box.setBackground(ui.round(Look.RAISED, 14));
-        ImageView iv = art(g.cover, W, H, 14);
+        ImageView iv = art(null, W, H, 14); // loaded once the tile is whole (Covers.into, below)
         box.addView(iv, new FrameLayout.LayoutParams(px(W), px(H)));
         boolean unplayable = Library.streamsKnown() && !Library.isStreamed(g.platform) && !Library.worksOnThisTv(g.platform);
         if (g.cover.isEmpty()) {
@@ -371,6 +371,7 @@ final class HomeTiles {
                 col.addView(s, sl);
             }
         }
+        if (!g.cover.isEmpty()) Covers.into(a, iv, g.cover, g.platform, col, px(W), px(H), 0);
         return col;
     }
 

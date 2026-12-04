@@ -469,6 +469,32 @@ final class Library {
         }
     }
 
+    /** Told a picture's shape (width / height) once it is known. */
+    interface Shape { void is(float shape); }
+
+    /**
+     * A game's cover h pixels high at whatever width its art has (Covers: "Box's own shape"). `seen` hears the
+     * shape on the main thread, at once when the picture is in memory.
+     */
+    static void natural(final Context c, final ImageView v, final String path, final int h, final Shape seen) {
+        final String key = path + "@h" + h;
+        v.setTag(key);
+        Bitmap hit = path == null || path.isEmpty() ? null : MEM.get(key);
+        if (hit != null) { v.setImageBitmap(hit); seen.is(hit.getWidth() / (float) hit.getHeight()); return; }
+        v.setImageDrawable(null);
+        if (path == null || path.isEmpty()) return;
+        final String b = base;
+        if (b == null) return;
+        final Context app = c.getApplicationContext();
+        PICS.execute(() -> {
+            if (!key.equals(v.getTag())) return; // scrolled away already
+            final Bitmap bm = HomeData.image(app, b, path, 1, h); // sized by its height alone
+            if (bm == null || bm.getHeight() <= 0) return;
+            MEM.put(key, bm);
+            MAIN.post(() -> { if (key.equals(v.getTag())) { v.setImageBitmap(bm); seen.is(bm.getWidth() / (float) bm.getHeight()); } });
+        });
+    }
+
     private static void picture(final Context c, final ImageView v, final String path, final int w, final int h, final boolean whole) {
         final String key = path + "@" + w + "x" + h + (whole ? "w" : "");
         v.setTag(key);
