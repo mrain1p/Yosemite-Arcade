@@ -97,7 +97,8 @@ final class Party {
     /** The party keeps the hangout, and Yosemite Arcade running (the TV's Home button), until it is over. */
     private static void stay(Context c) {
         Store.Server s = new Store(c).active();
-        Hangout.hold(c, Party.class, s == null ? null : Library.known(s));
+        // a hangout that is up is kept as it is: starting it again would drop what is sent right after (the first invite)
+        Hangout.hold(c, Party.class, Hangout.on() || s == null ? null : Library.known(s));
         PartyService.update(c);
     }
 

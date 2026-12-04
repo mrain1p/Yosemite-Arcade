@@ -207,6 +207,11 @@ final class Library {
             g.id = o.optInt("id");
             g.name = RommApi.str(o, "name");
             if (g.name.isEmpty()) g.name = RommApi.str(o, "fs_name_no_ext");
+            // a file RomM did not match keeps its file name as the name: show it without the ending and the (tags)
+            else if (g.name.equals(RommApi.str(o, "fs_name")) && !RommApi.str(o, "fs_name_no_ext").isEmpty()) {
+                String plain = RommApi.str(o, "fs_name_no_ext").replaceAll("(\\s*[(\\[][^)\\]]*[)\\]])+\\s*$", "").trim();
+                g.name = plain.isEmpty() ? RommApi.str(o, "fs_name_no_ext") : plain;
+            }
             // a file RomM couldn't match and whose name is only an id: say so instead of showing the id
             if (g.name.matches("(?i)[0-9a-f]{8}-[0-9a-f]{4}-.*") || g.name.matches("(?i)[0-9a-f]{16,}.*")) {
                 String id = g.name.replaceAll("[^0-9A-Za-z]", "");

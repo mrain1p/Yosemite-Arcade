@@ -2,6 +2,16 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.6 (2026-12-04)
+
+- **Favorite from anywhere.** On any cover, the quick button (Y on a controller, play / pause on a remote) adds the game to your favorites or takes it out. A heart shows on the cover. "Play now" moved to the first row of the hold-OK menu.
+- **Quick reactions.** "Say what?" starts with a row of six: 👍 😂 🎉 😮 ❤️ GG. One press sends it. The party has them too.
+- **Messages during a game are a proper card.** A message, an invite or someone asking to join now shows in the bottom right corner with a sound and stays long enough to read, the same as outside a game.
+- **Play together in three cards.** On this TV (people in the room), With friends (invite, party, join with a link) and Messages.
+- **Inviting makes the party.** Pick "Invite friends" and the party starts with your first invite. Looking at the party screen and going back no longer leaves a party running. An empty seat's "invite" now really invites.
+- **Clearer words.** A friend's game that can't be joined says Closed. The first time you host a closed game while a friend is online, a card tells you friends can only ask to join.
+- **Fixed:** the On this TV card showed a controller that was switched off; in Search, Right at the end of a row jumped to the console chips; a game RomM could not match showed its file name as the title.
+
 ## 0.27.5 (2026-12-04)
 
 - **Box art keeps its shape.** Covers are no longer cut to one upright box. Every cover in a row is the same height and as wide as its own box art: wide Nintendo 64 and Super Nintendo boxes, square Game Boy and Dreamcast ones, upright GameCube ones. The game page shows the whole cover too, and a console's own grid gets columns in that console's shape.
