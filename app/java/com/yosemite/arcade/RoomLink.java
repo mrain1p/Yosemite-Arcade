@@ -82,6 +82,17 @@ final class RoomLink implements SelkiesSocket.Listener {
     // 1000..16384: the stream server drops sizes above 16384 (MAX_RESOLUTION_PIXELS in its room.py).
     static final int LOCAL = 1000 + new java.security.SecureRandom().nextInt(15385);
 
+    /** Host: a phone said "by the TV" (any height but 1) with a number that is not this TV's. Counts against it. */
+    static boolean wrongClaim(boolean host, int height, int local) { return host && height != 1 && height != local; }
+
+    /**
+     * Is this phone by the TV? The host believes only its own number, and nobody with three wrong tries. A guest TV
+     * can't check the number (it isn't its QR) and only uses the answer to label people: it takes the claim.
+     */
+    static boolean byTheTv(boolean host, int height, int local, int wrongSoFar) {
+        return host ? height == local && wrongSoFar < 3 : height != 1;
+    }
+
     /** What goes after "&tv=" in this TV's own phone links. */
     static String localKey() { return String.valueOf(LOCAL); }
 
@@ -158,14 +169,13 @@ final class RoomLink implements SelkiesSocket.Listener {
                 int w = m.optInt("width");
                 // "By the TV" is proven with the number from this TV's own QR (LOCAL): saying so is not enough.
                 // Only the host can check it; three wrong tries and that guest's claims are ignored.
-                boolean claims = m.optInt("height") != 1;
-                boolean proven = m.optInt("height") == LOCAL;
-                if (claims && events.isHost() && !proven) {
+                int h = m.optInt("height");
+                if (wrongClaim(events.isHost(), h, LOCAL)) {
                     Integer n = wrongClaims.get(id);
                     wrongClaims.put(id, n == null ? 1 : n + 1);
                 }
                 Integer wrong = wrongClaims.get(id);
-                boolean here = events.isHost() ? proven && (wrong == null || wrong < 3) : claims;
+                boolean here = byTheTv(events.isHost(), h, LOCAL, wrong == null ? 0 : wrong);
                 // 3 = a controller whose touch pad has keyboard keys or a mouse: that phone gets the stream's
                 // keyboard and mouse (one holder; the server takes it back when the phone leaves)
                 if (w == 3 && events.isHost()) {
