@@ -116,6 +116,9 @@ public class GameActivity extends TvActivity {
             versionDetails = null;
             playing = null;
             playedMs = -1;
+            saveInfo = null;       // the game before's in-game saves and states must not show (or start) on this one
+            pickableStates.clear();
+            myCollections.clear();
             pendingRender = false;
             shelves.clear();
             moreTab = 0;
@@ -1365,11 +1368,13 @@ public class GameActivity extends TvActivity {
             if (sv != null) QuickActions.newCollection(this, sv, romId, () -> load(false));
             return;
         }
-        final String[] names = new String[myCollections.size()];
+        // the list as it is now: a refresh while the dialog is open may swap or empty myCollections
+        final List<JSONObject> list = new ArrayList<>(myCollections);
+        final String[] names = new String[list.size()];
         final boolean[] inIt = new boolean[names.length];
         for (int i = 0; i < names.length; i++) {
-            names[i] = RommApi.str(myCollections.get(i), "name");
-            inIt[i] = GameData.has(myCollections.get(i).optJSONArray("rom_ids"), romId);
+            names[i] = RommApi.str(list.get(i), "name");
+            inIt[i] = GameData.has(list.get(i).optJSONArray("rom_ids"), romId);
         }
         final boolean[] was = inIt.clone();
         final boolean[] saved = {false};
@@ -1379,7 +1384,7 @@ public class GameActivity extends TvActivity {
             saved[0] = true;
             for (int i = 0; i < names.length; i++) {
                 if (inIt[i] == was[i]) continue;
-                int id = myCollections.get(i).optInt("id");
+                int id = list.get(i).optInt("id");
                 sendThenReload(inIt[i] ? "POST" : "DELETE", "/api/collections/" + id + "/roms",
                         "{\"rom_ids\":[" + romId + "]}", (inIt[i] ? "Added to " : "Removed from ") + names[i]);
             }
