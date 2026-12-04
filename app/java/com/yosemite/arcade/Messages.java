@@ -26,6 +26,9 @@ final class Messages {
         String game, platform, container;
     }
 
+    /** Quick reactions: one press sends one (the message dialog, the party's quick lines). */
+    static final String[] REACTIONS = {"👍", "😂", "🎉", "😮", "❤️", "GG"};
+
     private static final String[] READY = {
             "Want to play?", "I'm on. Join me!", "Be there in 10 minutes", "One more round?", "Good game!", "Write your own…"};
 
@@ -98,7 +101,28 @@ final class Messages {
 
     /** A ready phrase, or your own words. */
     static void pickText(final Activity a, String title, final Text out) {
-        Ui.dialog(a, title)
+        final Dlg[] open = new Dlg[1];
+        LinearLayout quick = new LinearLayout(a); // one press sends a reaction
+        quick.setClipChildren(false);
+        quick.setClipToPadding(false);
+        quick.setPadding(0, Look.px(a, 6), 0, Look.px(a, 10));
+        for (final String r : REACTIONS) {
+            android.widget.TextView b = new android.widget.TextView(a);
+            b.setText(r);
+            b.setTextColor(Look.TEXT);
+            b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Look.px(a, "GG".equals(r) ? 22 : 30));
+            b.setGravity(android.view.Gravity.CENTER);
+            b.setFocusable(true);
+            b.setBackground(Look.control(a, Look.round(a, Look.RAISED, 16), 16));
+            b.setContentDescription("Send " + r);
+            b.setOnClickListener(v -> { if (open[0] != null) open[0].dismiss(); out.picked(r); });
+            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, Look.px(a, 64), 1);
+            if (quick.getChildCount() > 0) l.leftMargin = Look.px(a, 10);
+            quick.addView(b, l);
+        }
+        open[0] = Ui.dialog(a, title)
+                .setView(quick)
+                .setViewFirst(true)
                 .setItems(READY, (d, w) -> {
                     if (w < READY.length - 1) { out.picked(READY[w]); return; }
                     write(a, out);

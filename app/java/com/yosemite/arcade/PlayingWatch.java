@@ -460,6 +460,15 @@ final class PlayingWatch {
         show(a, eyebrow, who, null, 0, null, title, sub, hint, more, ms, action, false);
     }
 
+    /**
+     * The same corner card over a running game: nothing on it takes a key (OK belongs to the game), so the hint
+     * says where to answer. Same corner, same sound as everywhere else.
+     */
+    static void gameCard(Activity a, String eyebrow, String who, String title, String sub, String hint, long ms) {
+        if (a == null || a.isFinishing()) return;
+        card(a, eyebrow, who, title, sub, hint, null, ms, null);
+    }
+
     /** A card with the game's box art (fetched when it isn't known yet) and the person's small avatar on its corner. */
     private static void artCard(Activity a, String eyebrow, String who, int romId, String base, String title, String sub,
                                 String hint, String more, long ms, Runnable action) {

@@ -62,11 +62,14 @@ small thumbnails always use `Library.cover`.
 - **Resume goes straight in.** The start screen appears only when there is a choice to make (a newer
   in-game save, a memory card question, no state) or the owner has set "Always ask".
 - **Quitting returns to where the game was started.**
-- **OK opens, Y plays now, hold OK is "More"** on every cover. Random game is a button.
+- **OK opens, Y makes it a favorite (a heart on the cover), hold OK is "More"** on every cover; "Play now" is the
+  first row of More. Random game is a button.
 - **Tabs open on OK, Down or LB/RB, not on focus.** Up and Down move by rows and a row remembers its item.
   Back steps out one level and never into a sign-in page.
 - **A console in use** offers: Try again, Pick another game, Play on this TV instead, Back.
 - **Invites live in Players & invites**: On this TV, On your server, Elsewhere.
+- **Invite means "into what I am doing now"**: in a game, into the game; otherwise into the party, which the first
+  invite creates. Play together has three cards by where the other person is: On this TV, With friends, Messages.
 - **Dialogs** are the app's own card (`Dlg`), open on the safe choice ("Stay in the party", "Cancel"), and a
   form opens without the keyboard; OK on a field brings it up.
 - **Notices come to you**: a corner card (bottom right) with "Hold OK to ..." for anything about other

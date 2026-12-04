@@ -190,7 +190,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     /** Party chat during the game: a notice over the picture (the game menu's Party button answers). */
     private final Party.Lines partyLines = (from, text) ->
-            Overlays.notice(this, root, from.isEmpty() ? "Party: " + text : from + ":  " + text, 8000); // (long enough to read)
+            PlayingWatch.gameCard(this, "PARTY", from.isEmpty() ? null : from, from.isEmpty() ? "Party" : from, text, "Open the game menu to answer", 8000);
 
     @Override
     protected void onPause() {
@@ -816,20 +816,20 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 }
                 if (!asking.contains(from)) asking.add(from);
                 DebugLog.add(this, DebugLog.EVENT, who + " asks to join");
-                Overlays.notice(this, root, who + " asks to join  ·  open the game menu to let them in");
+                PlayingWatch.gameCard(this, "ASK TO JOIN", who, who + " asks to join", "Your game is closed to others", "Open the game menu to let them in", 12_000);
                 return true;
             case "msg":
                 lastFrom = from;
-                Overlays.notice(this, root, who + ":  " + m.optString("text"));
+                PlayingWatch.gameCard(this, "MESSAGE", who, who, "“" + m.optString("text") + "”", "Open the game menu to reply", 10_000);
                 return true;
             case "answer":
                 Overlays.notice(this, root, who + (m.optBoolean("ok") ? " said yes" : " " + m.optString("text", "can't let you in right now")));
                 return true;
             case "invite":
-                Overlays.notice(this, root, who + " invites you to " + m.optString("rom_name", "a game") + "  ·  it's waiting for you after this game");
+                PlayingWatch.gameCard(this, "INVITE", who, who + " invites you", m.optString("rom_name", "A game"), "It waits for you after this game", 10_000);
                 return false; // the card comes up again on the next of our screens
             case "party-invite":
-                Overlays.notice(this, root, who + " invites you to a party  ·  it's waiting for you after this game");
+                PlayingWatch.gameCard(this, "PARTY", who, who + " invites you to a party", "", "It waits for you after this game", 10_000);
                 return false;
             case "game-over": // the host of the game we joined ended it: leave now instead of trying to reconnect
                 if (!joined || inviteMode || ending || m.optInt("rom_id") != romId
@@ -1289,6 +1289,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 gameRuns();
                 launch.setVisibility(View.GONE);
                 root.requestFocus();
+                // a host's first closed game while someone else is on: say once that friends can only ask
+                if (!joined && !inviteMode && !openToOthers && !partyGame && !Hangout.names().isEmpty()
+                        && UiPrefs.once(StreamActivity.this, "closedGame"))
+                    PlayingWatch.gameCard(StreamActivity.this, "OTHERS CAN JOIN: CLOSED", null, "Friends can only ask to join",
+                            "Closed is how every game starts", "To open it: game menu, Others can join", 12_000);
                 DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: game running after "
                         + (System.currentTimeMillis() - startedAt) / 1000 + " s" + (audio.packetsIn > 0 ? "" : moving ? " (picture moving, no sound yet)" : " (no sound yet)"));
                 return;

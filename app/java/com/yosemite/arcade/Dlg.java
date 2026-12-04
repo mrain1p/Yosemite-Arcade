@@ -154,6 +154,7 @@ final class Dlg extends Dialog {
         private final Context c;
         private CharSequence title, subtitle, message, coverSub, coverPill, retryText, retryCount;
         private View view;
+        private boolean viewFirst;
         private CharSequence[] items, notes;
         private Icons.Icon[] icons;
         private DialogInterface.OnClickListener itemsListener;
@@ -226,6 +227,8 @@ final class Dlg extends Dialog {
         Builder setFooter(String okWord, String backWord) { this.okWord = okWord; this.backWord = backWord; return this; }
         /** The Main board's bigger metrics (720 wide). */
         Builder setWide(boolean b) { wide = b; return this; }
+        /** The view sits above the list rows instead of under them (a row of quick reactions). */
+        Builder setViewFirst(boolean b) { viewFirst = b; return this; }
 
         Dlg show() {
             Dlg d = create();
@@ -362,6 +365,10 @@ final class Dlg extends Dialog {
                 col.addView(m);
             }
             final List<View> rows = new ArrayList<>();
+            if (view != null && viewFirst) {
+                if (view.getParent() instanceof ViewGroup) ((ViewGroup) view.getParent()).removeView(view);
+                col.addView(view, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
             if (items != null) {
                 if (title != null && message == null && mode != 1) col.setPadding(0, px(14) - in, 0, 0);
                 if (mode == 1) col.setPadding(0, px(4), 0, 0);
@@ -373,7 +380,7 @@ final class Dlg extends Dialog {
                     rows.add(r);
                 }
             }
-            if (view != null) {
+            if (view != null && !viewFirst) {
                 if (view.getParent() instanceof ViewGroup) ((ViewGroup) view.getParent()).removeView(view);
                 col.addView(view, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             }

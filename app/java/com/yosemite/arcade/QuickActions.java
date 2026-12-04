@@ -26,7 +26,10 @@ final class QuickActions {
     private static boolean opening;
 
     /** Someone else is signed in now: their favorites and collections are asked for anew. */
-    static void forget() { known = null; knownFor = null; }
+    static void forget() { known = null; knownFor = null; Favorites.forget(); }
+
+    /** A favorite changed elsewhere: the collections are asked for again the next time the menu opens. */
+    static void stale() { known = null; knownFor = null; }
 
     static void show(final Activity a, final Store store, final Library.Game g, final Runnable changed) {
         if (g == null || a.isFinishing() || opening) return;
@@ -90,7 +93,7 @@ final class QuickActions {
                     notes.add(null);
                     labels.add(isFav ? "Remove from favorites" : "Add to favorites");
                     runs.add(() -> send(a, s, isFav ? "DELETE" : "POST", fFav, g.id, isFav ? "Removed from favorites" : "Added to favorites",
-                            () -> { g.favorite = !isFav; if (changed != null) changed.run(); }));
+                            () -> { g.favorite = !isFav; Favorites.forget(); if (changed != null) changed.run(); }));
                 }
                 if (cols != null) {
                     labels.add("Add to a collection…"); runs.add(() -> pickCollections(a, s, g, mine, changed)); icons.add(Icons.I.BOOKMARKS);

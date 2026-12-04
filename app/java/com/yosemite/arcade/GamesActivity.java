@@ -40,7 +40,7 @@ import java.util.WeakHashMap;
  * Random game, then rows (Continue playing, Browse by genre, Top rated, Multiplayer, Favorites, Recently added,
  * Never played), each ending in an All tile.
  * Or every game of a filter as a grid (board "Games grid"): Sort and Filter controls, Random game, 8 columns and a
- * letter slider down the right edge. OK opens a game, hold OK (or X) the quick menu, Y plays it.
+ * letter slider down the right edge. OK opens a game, hold OK (or X) the quick menu, Y makes it a favorite.
  */
 public class GamesActivity extends TvActivity {
 
@@ -156,7 +156,7 @@ public class GamesActivity extends TvActivity {
         slotFav = slot(column);
         slotRecent = slot(column);
         slotNever = slot(column);
-        ui.mountHints(root, sv, "OK", "Open", "Hold OK", "More", "Y", "Play now", "Back", "Consoles");
+        ui.mountHints(root, sv, "OK", "Open", "Hold OK", "More", "Y", "Favorite", "Back", "Consoles");
         allBtn.requestFocus();
         loadConsole();
     }
@@ -801,7 +801,7 @@ public class GamesActivity extends TvActivity {
         random.setNextFocusDownId(gridView.getId());
         upFromGrid();
 
-        ui.mountHints(root, content, "OK", "Game page", "Hold OK", "More", "Y", "Play now", "Back", "Up one level");
+        ui.mountHints(root, content, "OK", "Game page", "Hold OK", "More", "Y", "Favorite", "Back", "Up one level");
         showTitle(sub);
         // the board starts on the chosen sort
         View start = sortIdx >= 0 && !ranked ? sortSeg.getChildAt(sortIdx) : filterSeg.getChildAt(Math.max(0, filterIdx));
@@ -1093,7 +1093,8 @@ public class GamesActivity extends TvActivity {
                 View f = getCurrentFocus();
                 if (f == gridView && adapter != null) {
                     Library.Game g = adapter.at(gridView.getSelectedItemPosition());
-                    if (g != null) Library.play(this, store, g);
+                    View cell = gridView.getSelectedView();
+                    if (g != null) Favorites.toggle(this, store, g, cell != null && cell.getTag() instanceof BrowseUi.Cover ? ((BrowseUi.Cover) cell.getTag()).marks : null);
                 } else if (f != null && f.getTag() instanceof Runnable) {
                     ((Runnable) f.getTag()).run();
                 }

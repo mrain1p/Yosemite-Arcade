@@ -216,6 +216,7 @@ final class Party {
 
     private static void reset() {
         synced = false;
+        touched = false;
         id = null;
         host = "";
         hosting = false;
@@ -237,13 +238,20 @@ final class Party {
         MAIN.removeCallbacks(AD);
     }
 
+    private static boolean touched; // something was done with this party (an invite, a line, a game, opening it)
+
+    /** A party its host only looked at: alone, nothing invited, said or picked. Leaving the screen ends it. */
+    static boolean untouched() { return id != null && hosting && !touched && members.size() == 1 && next == null && game == null && !open; }
+
     static void invite(List<String> names) {
         if (id == null || names.isEmpty()) return;
+        touched = true;
         try { to(names, "party-invite", new JSONObject().put("host", host)); } catch (Exception ignored) { } // anyone in it may invite
     }
 
     static void say(String text) {
         if (id == null || text.isEmpty()) return;
+        touched = true;
         addChat(Hangout.me(), text);
         try { to(others(), "party-chat", new JSONObject().put("text", text)); } catch (Exception ignored) { }
         touch();
@@ -278,6 +286,7 @@ final class Party {
     /** Anyone: suggest a game. It goes on the party's Suggested list (and in the chat); the host picks from it. */
     static void suggest(Library.Game g) {
         if (id == null) return;
+        touched = true;
         if (hosting) { addSuggestion(g.id, g.name, g.platform, g.platformName, g.cover, Hangout.me()); state(); touch(); return; }
         boolean again = suggestedBy(g.id, Hangout.me());
         try {

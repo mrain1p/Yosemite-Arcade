@@ -93,6 +93,12 @@ public class PartyActivity extends TvActivity {
     private void slowArrived() { if (!isFinishing()) fillPicks(false); }
 
     @Override
+    public void finish() {
+        if (Party.untouched()) Party.leave(); // only looked in: no party was meant, so none is left running
+        super.finish();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         resumed = true;
@@ -159,8 +165,8 @@ public class PartyActivity extends TvActivity {
 
         boolean mic = LocalMedia.hasMic(this);
         String ok = Party.hosting ? "Put up next" : "Suggest it";
-        if (mic) ui.mountHints(root, page, "OK", ok, "Y", "Mic on / off", "X", "Say something", "Back", "Close (you stay in)");
-        else ui.mountHints(root, page, "OK", ok, "X", "Say something", "Back", "Close (you stay in)");
+        if (mic) ui.mountHints(root, page, "OK", ok, "Y", "Mic on / off", "X", "Say something", "Back", Party.untouched() ? "Close" : "Close (you stay in)");
+        else ui.mountHints(root, page, "OK", ok, "X", "Say something", "Back", Party.untouched() ? "Close" : "Close (you stay in)");
 
         View again = hadTag == null ? null : find(page, hadTag);
         View f = again;
@@ -196,7 +202,7 @@ public class PartyActivity extends TvActivity {
         btns.setClipChildren(false);
         if (Party.hosting) {
             final boolean open = Party.open;
-            TextView o = ui.button(LibraryUi.SECONDARY, open ? "Party: Open" : "Party: Private", open ? Icons.I.PEOPLE : Icons.I.LOCK,
+            TextView o = ui.button(LibraryUi.SECONDARY, open ? "Party: Open" : "Party: Invite only", open ? Icons.I.PEOPLE : Icons.I.LOCK,
                     LibraryUi.S_56, () -> { Party.setOpen(!Party.open); render(); });
             ids.put(o, "open");
             btns.addView(o);
@@ -553,7 +559,7 @@ public class PartyActivity extends TvActivity {
         // quick lines
         LinearLayout quick = new LinearLayout(this);
         quick.setClipChildren(false);
-        String[] q = {"Ready", "One more?", "Brb", "GG"};
+        String[] q = {"Ready", "One more?", "Brb", "GG", Messages.REACTIONS[0], Messages.REACTIONS[1], Messages.REACTIONS[2], Messages.REACTIONS[4]};
         for (int i = 0; i < q.length; i++) {
             final String line = q[i];
             final boolean ready = i == 0;
@@ -1033,6 +1039,11 @@ public class PartyActivity extends TvActivity {
 
     /** Anyone with Yosemite Arcade open on the server, not in the party yet (also from the game menu). */
     static void pickInvite(final android.app.Activity a) {
+        if (!Party.in() && !Hangout.on()) {
+            Toasts.show(a, Hangout.needsWebSignIn() ? "Inviting needs a sign-in with your password once: see “Turn on messages and parties” on Play together."
+                    : "Still connecting to the other Yosemite Arcade devices on your server. Try again in a moment.", Toasts.WARN, 3500);
+            return;
+        }
         final List<String> can = new ArrayList<>();
         for (String n : Hangout.names()) {
             boolean in = false;
@@ -1045,7 +1056,8 @@ public class PartyActivity extends TvActivity {
         }
         final String[] names = can.toArray(new String[0]);
         final boolean[] on = new boolean[names.length];
-        Ui.dialog(a, "Invite who to the party?")
+        Ui.dialog(a, Party.in() ? "Invite who to the party?" : "Invite who?")
+                .setSubtitle(Party.in() ? null : "They join your party: the group that stays together between games.")
                 .setMultiChoiceItems(names, on, (d, w, c) -> on[w] = c)
                 .setPositiveButton("Invite", (d, w) -> {
                     List<String> to = new ArrayList<>();
@@ -1054,7 +1066,10 @@ public class PartyActivity extends TvActivity {
                     List<String> old = new ArrayList<>();
                     for (String n : to) if (Hangout.tooOld(n)) old.add(n);
                     to.removeAll(old);
+                    boolean fresh = !to.isEmpty() && !Party.in(); // the first invite makes the party
+                    if (fresh) Party.create(a);
                     if (!to.isEmpty()) Party.invite(to);
+                    if (fresh) a.startActivity(Party.screen(a));
                     String said = to.isEmpty() ? "" : "Invited " + android.text.TextUtils.join(", ", to) + ". ";
                     Toasts.show(a, old.isEmpty() ? said.trim() : said + Messages.needsUpdate(old), Toasts.INFO, old.isEmpty() ? 3000 : 3500);
                 })
