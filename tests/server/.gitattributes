@@ -1,0 +1,2 @@
+# Shell tools must keep LF line endings: bash stops on CRLF, and this repo is used with core.autocrlf on Windows.
+*.sh text eol=lf

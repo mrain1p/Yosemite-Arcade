@@ -1,0 +1,208 @@
+# The device tools
+
+Everything here talks to a real TV, an emulator, a RomM server, or pretends to be a phone. None of it runs in a build or a test suite: these are instruments you pick up when you have a question. Most of them were written in the middle of some test session, thrown away, and written again a week later, which is why they now live here with a note on what each one answers.
+
+Pick by what you are trying to find out.
+
+## What they need
+
+| Input | What it is |
+| --- | --- |
+| `ADB_SERIAL` | The device `loop.ps1` talks to when more than one is connected. The shell tools fall back to it. |
+| `TV_SERIAL` | adb serial of the TV (for wireless adb that is `address:port`). Used when a tool is told `tv`. |
+| `EMU_SERIAL` | adb serial of the emulator. Default `emulator-5554`. Used when a tool is told `emu`. |
+| `ROMM_URL` | The RomM server's address, e.g. `http://romm.example.com`. No trailing slash. |
+| `ARCADE_TOKEN_FILE` | Path to a text file holding a RomM client token of a **test** account. Keep the file outside the repo (or in a git-ignored folder). No tool prints the token. |
+| `SHOT_DIR` | Where screenshots go. Default `tests/device/shots/`, which is git-ignored. |
+| `CHROME` | Path to Chrome, for the tools that open a pretend phone in a headless browser. Only needed when Chrome is not in its usual place. |
+| hub url | The address in the TV's phone QR code: `http://<tv address>:<port>/<secret>/`. Read it off a screenshot with `QrRead.java`. Passed on the command line. |
+
+Software: `adb`; Node 22 or newer (the `.mjs` tools use its built-in WebSocket and fetch, **no npm packages**); bash for the `.sh` tools (Git Bash on Windows); Python 3, with Pillow for the screenshot steps; a JDK plus `libs/zxing-core-3.5.3.jar` (the build downloads it) for `QrRead.java`.
+
+Three things that waste an afternoon if you don't know them:
+
+- **Debug mode** (Settings, Updates & about) has to be on for anything that goes through DevTools (`cdp.mjs`, `profile.mjs`, `streamstats.mjs`, `wscapture.mjs`, `lanphone.mjs`) and for the start hooks (`am start -n com.yosemite.arcade/.HomeActivity --ei rom <id>` opens a game's page).
+- **Injected gamepad presses** (`adb shell input gamepad keyevent KEYCODE_BUTTON_A`) only count as a controller while Debug mode is on. With it off the app ignores them, because they come from Android's virtual device and not from a real pad. Remote keys (`input keyevent KEYCODE_DPAD_CENTER`) always work.
+- **Never start a second run while one is still going.** Two scripts pressing keys on the same TV, or two fake phones on the same Chrome port, produce results that mean nothing.
+
+## Is the app on the device doing what I think?
+
+Four of these press remote keys, and they differ in how careful they are and in what they hand back.
+
+**[`loop.ps1`](loop.ps1)** is the build loop, in PowerShell: `install` builds, installs over the current copy, restarts the app and connects DevTools; `connect` forwards the WebView's DevTools socket to port 9222; `shot NAME`, `keys K1 K2 ...` and `log` do what they say. Start here after a code change. Its `keys` refuses to press when the app isn't in front. It talks to one device (`ADB_SERIAL`).
+
+```
+.\tests\device\loop.ps1 install
+.\tests\device\loop.ps1 keys DPAD_DOWN DPAD_CENTER
+```
+
+**[`d.sh`](d.sh)** is the quick one for walking a screen by hand on either device: one-letter keys, a pause, a screenshot. It presses blind. It does not check that the app is in front, so after a restart, or when the TV's screensaver is up, the presses land somewhere else.
+
+```
+tests/device/d.sh tv D D R OK s2 =game f
+```
+
+**[`tv.sh`](tv.sh)** (with [`ui.py`](ui.py)) presses keys only while the app is in front, then prints the screen's texts with the focused item marked `>>`. Most of the time that tells you where you are faster than a screenshot does. It cannot read a running stream or anything inside a web view, and it prints whatever names are on screen, so don't paste its output anywhere public.
+
+```
+tests/device/tv.sh tv DPAD_DOWN DPAD_CENTER =w3
+tests/device/tv.sh emu LONGOK =w4 =shot:invite
+```
+
+**[`go.sh`](go.sh)** is the building block for scripts: keys (guarded the same way), a wait, a full-size screenshot, and one line saying which screen is up. `padrun.sh` is built on it. It only talks to `TV_SERIAL`.
+
+```
+tests/device/go.sh page 8 DPAD_DOWN DPAD_CENTER
+```
+
+**[`ui.sh`](ui.sh)** lists the rows of a pop-up with their ticks. It exists for the people pickers: a screenshot of those shows real user names, so it prints a ticked row as `TEST` (the test account, `TEST_USER`) or `other` instead. It is the only tool that shows what is ticked.
+
+```
+tests/device/ui.sh tv
+```
+
+**[`cdp.mjs`](cdp.mjs)** runs JavaScript inside the app's web view (the RomM website view and in-browser games) and prints its console. For page-level questions only; the native screens have no page. Needs Debug mode and `loop.ps1 connect`.
+
+```
+node tests/device/cdp.mjs "location.pathname"
+node tests/device/cdp.mjs --watch 8000
+```
+
+**[`QrRead.java`](QrRead.java)** reads the QR code out of a screenshot: the phone sign-in link, a phone-controller hub url, an invite. `java -cp libs/zxing-core-3.5.3.jar tests/device/QrRead.java tests/device/shots/NAME.png`.
+
+What none of these can tell you: how it feels with a real remote or controller in the hand, and anything about sound.
+
+## Is it smooth?
+
+**[`gfx.sh`](gfx.sh)** answers it for the app's own screens: it resets Android's frame counters, presses your keys, and prints frames drawn, janky frames and the frame-time percentiles. Run the same keys before and after a change. One slow first frame when a screen opens is normal.
+
+```
+tests/device/gfx.sh home-row DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_LEFT DPAD_LEFT
+```
+
+**[`profile.mjs`](profile.mjs)** answers it for a web page inside the app (RomM's website, an in-browser game): where the JavaScript time goes by script, plus layout, style and paint totals, while you drive the TV. `node tests/device/profile.mjs 15`.
+
+Numbers from the emulator say nothing about a TV. Measure on the TV.
+
+## Does a phone controller work?
+
+All of these pretend to be a phone on the page the TV serves on the local network. They differ in how much of a real phone they bring along.
+
+The first three skip the page and speak the hub's little protocol straight over its websocket (`hello,<name>`, `b,<button>,<0|1>`, `a,<axis>,<value>`). They answer "does the TV seat a phone and act on its presses". They cannot tell you whether the page itself works.
+
+**[`fakephone.mjs`](fakephone.mjs)** joins, prints everything the TV says, and taps A every 5 seconds until its time is up. The smoke test: does a phone get a seat, does it keep it between games, what does the TV tell it when a game starts or ends.
+
+```
+node tests/device/fakephone.mjs http://<tv address>:<port>/<secret>/ Tester 60
+```
+
+**[`ctlphone.mjs`](ctlphone.mjs)** plays a fixed list of steps from the command line. The one to put in a script.
+
+```
+node tests/device/ctlphone.mjs http://<tv address>:<port>/<secret>/ Tester 2s b13 b13 b0 h0:900 end
+```
+
+**[`livephone.mjs`](livephone.mjs)** is the same, driven by hand: it watches a file, and every line you append is one press. Use it when you want to press, look at the TV, and decide what to press next.
+
+```
+node tests/device/livephone.mjs http://<tv address>:<port>/<secret>/ Tester taps.txt
+echo b0 >> taps.txt
+```
+
+The rest open the real page in a headless Chrome at phone size, so they test the page too. They need a local Chrome.
+
+**[`padtest.mjs`](padtest.mjs)** joins and touches a pad's controls by their label, printing what the page sent for each one. This is how you check that a console's pad has the right buttons wired to the right numbers. It proves what left the phone, not that the game reacted.
+
+```
+node tests/device/padtest.mjs http://<tv address>:<port>/<secret>/ A wait:1500 Start drag:Stick:40:0
+```
+
+**[`padrun.sh`](padrun.sh)** wraps it into one console's pad end to end: start a game on the TV, open the phone QR, read it, run `padtest.mjs`, take before and after screenshots, quit without saving. Needs Debug mode for the start hook. **Its key paths through the game menu were written for the 0.17 menu, which has been rebuilt since.** Set `QR_KEYS`, `QR_CLOSE_KEYS` and `QUIT_KEYS` after walking the menu once, or it presses the wrong buttons. You still have to look at the screenshots to know the game reacted.
+
+```
+tests/device/padrun.sh <rom id> n64 A wait:1500 Start wait:1500
+```
+
+**[`lanphone.mjs`](lanphone.mjs)** is for in-browser games: the fake phone holds a control while the script asks the game page on the TV which gamepads and pressed buttons it sees. The only tool that looks at both ends of that path. Needs Debug mode and `loop.ps1 connect`, and the game menu closed (controllers are suspended while a menu is open).
+
+```
+node tests/device/lanphone.mjs http://<tv address>:<port>/<secret>/
+```
+
+**[`dbg.mjs`](dbg.mjs)** is for when joining itself fails: it presses Play and then prints what the page knows about itself: its seat, whether it is waiting, counts of what it sent and received, its console output and errors. Made for the phone page of a guest's TV reached through `adb forward`.
+
+```
+node tests/device/dbg.mjs http://localhost:<port>/<secret>/
+```
+
+**[`phonepage.mjs`](phonepage.mjs)** needs no TV at all: a pretend hub on localhost serves `app/assets/phone.html` and the pads with made-up data, and you get screenshots of the join view, share view, pad, pad menu and chat. Run it after touching the phone page or regenerating the pads, before installing anything. It proves layout and that the scripts run. It proves nothing about seats or presses.
+
+```
+node tests/device/phonepage.mjs app/assets tests/device/shots full
+```
+
+What none of these can tell you: how a pad feels under a thumb, touch on a real phone's browser, or voice and camera (those are in the app on the friend's own phone now, not on this page).
+
+## Do messages and parties behave?
+
+Messages, invites and parties travel through one shared room on the server (a RomM netplay room, the "hangout"). These two join that room without being an app. Both need `ROMM_URL` and `ARCADE_TOKEN_FILE`, and at least one real device with the website sign-in that has opened the room. Both carry the room's name as a constant that must match `Hangout.NAME` in the app.
+
+**[`listener.mjs`](listener.mjs)** sits in the room silently and prints everything that reaches it. Messages are addressed to named people, so while two devices write to each other it should see nothing but the notes meant for everyone (`here`, `party-open`, `party-closed`, `game-over`). Anything else is a leak. It proves what a third member receives, not what the two devices show.
+
+```
+ROMM_URL=http://<romm address> ARCADE_TOKEN_FILE=<token file> node tests/device/listener.mjs 180
+```
+
+**[`fakeold.mjs`](fakeold.mjs)** joins under a name you choose, and with `old` announces itself the way a version before 0.24.0 did. A real device should then refuse to message or invite that name and say it needs a newer app. It proves the sender's check, not what a real old version would do.
+
+```
+ROMM_URL=http://<romm address> ARCADE_TOKEN_FILE=<token file> node tests/device/fakeold.mjs 180 Oldie old
+```
+
+For the rest (a party from invite to game to quit) there is no shortcut: two devices on two accounts, driven with `tv.sh tv ...` and `tv.sh emu ...`, with `ui.sh` to tick the right person in a picker.
+
+## Does the stream protocol work?
+
+**[`selkies-probe.mjs`](selkies-probe.mjs)** connects to a stream room from the PC the way the native player does and logs the handshake and the frames by type. Use it when the question is about the server's side of the conversation, with no TV in the way. You have to claim a session first and pass its token.
+
+```
+node tests/device/selkies-probe.mjs <origin> <token> 10
+```
+
+**[`streamstats.mjs`](streamstats.mjs)** and **[`wscapture.mjs`](wscapture.mjs)** look at RomM's own **web** stream player inside the app's web view: one samples its frame rate, bitrate and sound queue each second, the other records what it sends and receives. They are the reference for how the web player behaves, kept from when the native player was built against it. They say nothing about the native player, which reports its own numbers in the app's event log ("Native stream ended ...") and stats overlay.
+
+## What does the app show when the server misbehaves?
+
+**[`faultproxy.mjs`](faultproxy.mjs)** sits between a device and the server and, on a typed command, slows the traffic, holds it, cuts every connection or refuses them all. It is how you get to see "no picture", "connection lost", slow game rows and "server unreachable" without breaking the real server. Point the **emulator** (signed in as the **test account**) at `http://10.0.2.2:8899`; the app treats that as a new server and asks to sign in again. Plain http only: it cannot stand in front of an https address.
+
+```
+node tests/device/faultproxy.mjs romm.example.com 80
+slow 1500
+only /api/roms
+cut
+```
+
+## Is the installed build healthy?
+
+**[`after-release.ps1`](after-release.ps1)** only reads: crashes Android still remembers, the error lines from the app's own event log, memory (with how many screens and web views are alive, which is where a leak shows), and the slow-frame share since the app started. `-Record <file.csv>` appends the numbers so the next pass has something to compare with. Run it after a release and after a long play session. The log holds times without dates, so old errors stay listed until the log rolls over.
+
+```
+.\tests\device\after-release.ps1 -Serial <adb serial> -Record design\numbers.csv
+```
+
+## Did RomM change under us?
+
+**[`romm-drift.mjs`](romm-drift.mjs)** compares the server's version, the parts of its API the app uses, and the stream config's capability fields with the snapshot in [`romm-drift.json`](romm-drift.json), and lists what is new, changed or gone. Run it after every RomM update; `--update` saves the current state as the new snapshot. The stream config part is skipped unless a signed-in page of the app is reachable on port 9222. It tells you a field moved, not whether the app copes.
+
+```
+node tests/device/romm-drift.mjs http://<romm address>
+```
+
+## Did a mechanical code move lose anything?
+
+**[`cmpstr.py`](cmpstr.py)** compares every string literal in the old version of some Java files (from git) with the ones in the files as they are now. Use it before committing a class split or any scripted move. It exists because a split once rewrote text inside strings, compiled cleanly, and left a feature dead. It sees string literals only: not names, numbers, or the order things run in.
+
+```
+python tests/device/cmpstr.py --old app/java/com/yosemite/arcade/StreamActivity.java \
+       --new app/java/com/yosemite/arcade/StreamActivity.java app/java/com/yosemite/arcade/StreamParty.java
+```

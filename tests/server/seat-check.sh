@@ -1,0 +1,347 @@
+#!/bin/bash
+# seat-check.sh : say which of the hand-made fixes inside a stream seat container are still there.
+#
+# The seats (the containers that run the emulators for streaming) carry a few fixes that were made by editing
+# files inside the container. Those edits survive a restart, but a re-create or an image update drops them
+# without a word. Run this after either, and before blaming the app for a black screen or a wrong pad.
+# What each fix is and how to redo it is in the owner's private notes (seat-changes); skill: arcade-server.
+#
+#   SSH_HOST=<ssh alias> SEATS="<container1> <container2>" tests/server/seat-check.sh
+#
+#   VERBOSE=1        also print what was read for each check (file path, the keys and values found)
+#   DOCKER="..."     the docker command on the host when it is not plain "docker"
+#   PYTHON=...       the python 3 on this PC (default: python3, then python)
+#   SSH_OPTS="..."   extra options for ssh
+#
+# IT NEVER CHANGES ANYTHING. Every step is a read: `docker exec <seat> true | find | cat | stat` and
+# `docker inspect`. Nothing is written on the server, nothing is restarted, no file is copied in.
+# The files are read over ssh (one command per ssh call) and looked at on this PC.
+#
+# One line per check:
+#   OK       <seat>: <what>      the fix is there
+#   MISSING  <seat>: <what>      it is not: redo it (ask the owner first; every server change needs a yes)
+#   UNKNOWN  <seat>: <what>      could not tell (file moved, layout changed, no python here): look by hand
+# Exit code: 1 when anything is MISSING; 2 when a seat could not be read at all or the call was wrong; else 0.
+#
+# The retroarch_platforms.json checks need python 3 on this PC (the file is read here, not on the server).
+
+set -u
+
+usage() {
+  echo 'usage: SSH_HOST=<ssh alias> SEATS="<container1> <container2>" tests/server/seat-check.sh' >&2
+  echo '       (reads only; VERBOSE=1 shows what was read)' >&2
+}
+if [ -z "${SSH_HOST:-}" ] || [ -z "${SEATS:-}" ]; then usage; exit 2; fi
+DOCKER="${DOCKER:-docker}"
+VERBOSE="${VERBOSE:-0}"
+
+PY=""
+for p in ${PYTHON:-} python3 python; do
+  if "$p" -I -c "import json" >/dev/null 2>&1; then PY="$p"; break; fi
+done
+
+tmp=$(mktemp -d) || exit 2
+trap 'rm -rf "$tmp"' EXIT
+
+ok=0; missing=0; unknown=0; unread=0
+
+say() { # say STATUS seat "what (note)"
+  case "$1" in
+    OK) ok=$((ok + 1));;
+    MISSING) missing=$((missing + 1));;
+    *) unknown=$((unknown + 1));;
+  esac
+  printf '%-8s %s: %s\n' "$1" "$2" "$3"
+}
+detail() { [ "$VERBOSE" = "1" ] && printf '           %s\n' "$1"; return 0; }
+
+# One read on the server: one ssh call, one command. Its output goes to the file $1, its errors to $tmp/err.
+# Returns the command's own exit code (255 = ssh itself failed).
+rd() {
+  local out="$1"; shift
+  # shellcheck disable=SC2086
+  ssh -n -o BatchMode=yes -o ConnectTimeout=15 ${SSH_OPTS:-} "$SSH_HOST" "$*" >"$out" 2>"$tmp/err"
+}
+why() { tr -d '\r' <"$tmp/err" | tr '\n' ' ' | cut -c1-160; }
+
+# ---- retroarch_platforms.json (the broker's list of RetroArch consoles: core and core options per console) ----
+# Read on this PC. The file's exact layout is not assumed: the console's entry is looked up by its slug, then
+# the keys are searched inside that entry. An entry that can't be found is UNKNOWN, not MISSING.
+read -r -d '' PLATFORMS_PY <<'PYEOF'
+import json, sys
+
+verbose = len(sys.argv) > 1 and sys.argv[1] == "1"
+problem = sys.argv[2] if len(sys.argv) > 2 else ""
+
+DS = [("nds", "Nintendo DS"), ("nintendo-dsi", "Nintendo DSi")]
+CHECKS = [
+    ("sega-pico", "Sega Pico: core picodrive (black picture without it)", [("core", "core", "picodrive")]),
+    ("sega32", "32X: six-button pads (picodrive_input1 / 2)",
+     [("eq", "picodrive_input1", "6 button pad"), ("eq", "picodrive_input2", "6 button pad")]),
+    ("psx", "PlayStation: left stick steers as the D-pad, pads 1-4",
+     [("eq", "swanstation_Controller%d_AnalogDPadInDigitalMode" % n, "true") for n in (1, 2, 3, 4)]),
+]
+for slug, name in DS:
+    CHECKS.append((slug, name + ": layout label off", [("eq", "melonds_show_current_layout", "disabled")]))
+    # the notes record these three only as "mic_state / lid_state / camera_state": matched by the end of the key
+    CHECKS.append((slug, name + ": mic / lid / camera labels off",
+                   [("end", "mic_state", "disabled"), ("end", "lid_state", "disabled"), ("end", "camera_state", "disabled")]))
+
+def out(status, what, note=""):
+    print("%s\t%s\t%s" % (status, what, note))
+
+def info(text):
+    if verbose:
+        print("INFO\t%s\t" % text)
+
+if not problem:
+    try:
+        data = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace"))
+    except Exception as e:
+        problem = "the file is not readable JSON (%s)" % ascii(str(e))[:80]
+if problem:
+    for slug, what, _ in CHECKS:
+        out("UNKNOWN", "retroarch_platforms.json: " + what, problem)
+    sys.exit(0)
+
+NAME_KEYS = ("slug", "platform", "platform_slug", "fs_slug", "name", "id")
+
+def find_entry(node, slug, path="", depth=0):
+    """The console's entry: a dict key equal to the slug, or an item that names it. Breadth first, 4 levels."""
+    queue = [(node, path, depth)]
+    while queue:
+        n, p, d = queue.pop(0)
+        if isinstance(n, dict):
+            if slug in n:
+                return n[slug], (p + " > " if p else "") + slug
+            for k in NAME_KEYS:
+                if n.get(k) == slug:
+                    return n, p or "(top)"
+            for k, v in n.items():
+                if isinstance(v, list) and slug in v and k.lower() in ("slugs", "platforms", "aliases"):
+                    return n, p or "(top)"
+            if d < 4:
+                for k, v in n.items():
+                    if isinstance(v, (dict, list)):
+                        queue.append((v, (p + " > " if p else "") + str(k), d + 1))
+        elif isinstance(n, list) and d < 4:
+            for i, v in enumerate(n):
+                if isinstance(v, (dict, list)):
+                    queue.append((v, "%s[%d]" % (p, i), d + 1))
+    return None, ""
+
+def walk(node, path=""):
+    if isinstance(node, dict):
+        for k, v in node.items():
+            p = (path + " > " if path else "") + str(k)
+            yield str(k), v, p
+            for x in walk(v, p):
+                yield x
+    elif isinstance(node, list):
+        for i, v in enumerate(node):
+            for x in walk(v, "%s[%d]" % (path, i)):
+                yield x
+
+def norm(v):
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    return str(v).strip().lower()
+
+def flat(v):
+    if isinstance(v, (list, tuple)):
+        return [s for x in v for s in flat(x)]
+    if isinstance(v, dict):
+        return [s for x in v.values() for s in flat(x)]
+    return [norm(v)]
+
+for slug, what, wants in CHECKS:
+    label = "retroarch_platforms.json: " + what
+    entry, where = find_entry(data, slug)
+    if entry is None:
+        out("UNKNOWN", label, "no entry for '%s' found in the file: its layout may have changed" % slug)
+        continue
+    if isinstance(entry, dict):
+        info("%s: entry at [%s], keys %s" % (slug, where, ascii(sorted(str(k) for k in entry.keys()))[:300]))
+    else:
+        info("%s: entry at [%s] = %s" % (slug, where, ascii(entry)[:200]))
+    bad, unsure, seen = [], [], []
+    for kind, key, want in wants:
+        if kind == "core":
+            if isinstance(entry, dict):
+                exact = [(k, v, p) for k, v, p in walk(entry) if k == "core"]
+                cands = exact or [(k, v, p) for k, v, p in walk(entry)
+                                  if "core" in k.lower() and "option" not in k.lower() and not isinstance(v, dict)]
+            else:
+                cands = [("(value)", entry, where)]
+            vals = [s for _, v, _ in cands for s in flat(v)]
+            for k, v, p in cands:
+                seen.append("%s = %s" % (p, ascii(v)[:120]))
+            if not cands:
+                unsure.append("no core field in the entry")
+            elif not any(want in s for s in vals):
+                bad.append("core is %s" % ascii(vals)[:80])
+            continue
+        hit = None
+        for k, v, p in walk(entry):
+            if (kind == "eq" and k == key) or (kind == "end" and k.endswith(key)):
+                hit = (k, v, p)
+                break
+        if hit is None:
+            if kind == "eq":
+                bad.append("%s is not set" % key)
+            else:
+                unsure.append("no key ending in '%s' (its exact name was not recorded)" % key)
+            continue
+        seen.append("%s = %s" % (hit[2], ascii(hit[1])[:60]))
+        if norm(hit[1]) != want:
+            bad.append("%s is %s, wanted \"%s\"" % (hit[0], ascii(hit[1])[:40], want))
+    if bad:
+        out("MISSING", label, "; ".join(bad))
+    elif unsure:
+        out("UNKNOWN", label, "; ".join(unsure))
+    else:
+        out("OK", label)
+    for s in seen:
+        info(s)
+PYEOF
+
+platform_lines() { # platform_lines seat problem-or-empty   (the file, when there is one, is $tmp/platforms.json)
+  local seat="$1" problem="$2" st what note src="$tmp/platforms.json"
+  if [ -z "$PY" ]; then
+    say UNKNOWN "$seat" "retroarch_platforms.json (all its checks): needs python 3 on this PC (set PYTHON=...)"
+    return
+  fi
+  [ -n "$problem" ] && src=/dev/null
+  while IFS=$'\t' read -r st what note; do
+    note=${note%$'\r'}; what=${what%$'\r'}
+    case "$st" in
+      INFO) detail "$what";;
+      OK|MISSING|UNKNOWN) say "$st" "$seat" "$what${note:+ ($note)}";;
+    esac
+  done < <("$PY" -I -c "$PLATFORMS_PY" "$VERBOSE" "$problem" <"$src" 2>"$tmp/pyerr")
+  if [ -s "$tmp/pyerr" ]; then
+    say UNKNOWN "$seat" "retroarch_platforms.json: the reader on this PC failed ($(tr -d '\r' <"$tmp/pyerr" | tail -n 1 | cut -c1-120))"
+  fi
+}
+
+check_platforms() {
+  local seat="$1" path=""
+  rd "$tmp/find" "$DOCKER exec $seat find /lsiopy/lib -name retroarch_platforms.json"
+  path=$(tr -d '\r' <"$tmp/find" | grep 'webstation_broker' | head -n 1)
+  [ -n "$path" ] || path=$(tr -d '\r' <"$tmp/find" | head -n 1)
+  if [ -z "$path" ]; then # the broker's python moved: look on the whole container disk (not on mounted folders)
+    rd "$tmp/find" "$DOCKER exec $seat find / -xdev -name retroarch_platforms.json"
+    path=$(tr -d '\r' <"$tmp/find" | head -n 1)
+  fi
+  case "$path" in
+    /*) case "$path" in *[!A-Za-z0-9_./+-]*) path="";; esac;;
+    *) path="";;
+  esac
+  if [ -z "$path" ]; then
+    platform_lines "$seat" "retroarch_platforms.json was not found in the container: the broker may keep its consoles elsewhere now"
+    say UNKNOWN "$seat" "retroarch_platforms.json: loaded by the broker (file not found)"
+    return
+  fi
+  detail "file: $path"
+  if ! rd "$tmp/platforms.json" "$DOCKER exec $seat cat $path" || [ ! -s "$tmp/platforms.json" ]; then
+    platform_lines "$seat" "could not read $path ($(why))"
+    say UNKNOWN "$seat" "retroarch_platforms.json: loaded by the broker (file not read)"
+    return
+  fi
+  platform_lines "$seat" ""
+
+  # The broker reads the file at start-up only: an edit made after the seat last started is not in effect yet.
+  local what="retroarch_platforms.json: loaded by the broker (the seat started after the file's last edit)"
+  local mtime started verdict
+  if [ -z "$PY" ]; then say UNKNOWN "$seat" "$what (needs python 3 on this PC)"; return; fi
+  rd "$tmp/mtime" "$DOCKER exec $seat stat -c %Y $path"
+  rd "$tmp/started" "$DOCKER inspect --format {{.State.StartedAt}} $seat"
+  mtime=$(tr -d '\r' <"$tmp/mtime" | head -n 1)
+  started=$(tr -d '\r' <"$tmp/started" | head -n 1)
+  detail "file last edited (epoch): ${mtime:-?}   seat started: ${started:-?}"
+  verdict=$("$PY" -I -c '
+import re, sys
+from datetime import datetime, timezone
+try:
+    m = re.match(r"(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)", sys.argv[2])
+    start = datetime(*[int(x) for x in m.groups()], tzinfo=timezone.utc).timestamp()
+    print("late" if int(sys.argv[1]) > start + 1 else "fine")
+except Exception:
+    print("unsure")
+' "$mtime" "$started" 2>/dev/null | tr -d '\r')
+  case "$verdict" in
+    fine) say OK "$seat" "$what";;
+    late) say MISSING "$seat" "$what (the file was edited after the seat started: the broker still runs the old values until the seat is restarted)";;
+    *) say UNKNOWN "$seat" "$what (could not read the two times)";;
+  esac
+}
+
+# ---- /defaults/labwc.xml: the window rule that shows Azahar (3DS) without a frame, maximised ----
+check_labwc() {
+  local seat="$1" what="/defaults/labwc.xml: window rule for Azahar (no decoration, maximised)" r
+  if ! rd "$tmp/labwc" "$DOCKER exec $seat cat /defaults/labwc.xml"; then
+    say UNKNOWN "$seat" "$what (could not read the file: $(why))"
+    return
+  fi
+  [ "$VERBOSE" = "1" ] && grep -a -n -i -A3 'zahar' "$tmp/labwc" | tr -d '\r' | cut -c1-200 | while IFS= read -r l; do detail "$l"; done
+  r=$(tr -d '\r' <"$tmp/labwc" | awk '
+    /<windowRule[^>]*zahar/ {
+      found = 1; inrule = 1
+      if ($0 ~ /serverDecoration=["\047]no["\047]/) deco = 1
+      if ($0 ~ /\/>[[:space:]]*$/ && $0 !~ /<action/) inrule = 0
+    }
+    inrule && /Maximize/ { max = 1 }
+    inrule && /<\/windowRule>/ { inrule = 0 }
+    END { print (found + 0) (deco + 0) (max + 0) }')
+  case "$r" in
+    111) say OK "$seat" "$what";;
+    000)
+      if grep -a -q -i 'zahar' "$tmp/labwc"; then
+        say UNKNOWN "$seat" "$what (the file mentions Azahar, but not as a windowRule on one line: read it by hand)"
+      else
+        say MISSING "$seat" "$what (no rule for Azahar in the file)"
+      fi;;
+    *) say UNKNOWN "$seat" "$what (a rule for Azahar is there, but without serverDecoration=\"no\" or without Maximize: read it by hand)";;
+  esac
+}
+
+# ---- /opt/azahar/AppRun: Azahar started as a native Wayland program ----
+check_apprun() {
+  local seat="$1" what="/opt/azahar/AppRun: QT_QPA_PLATFORM=wayland"
+  if ! rd "$tmp/apprun" "$DOCKER exec $seat cat /opt/azahar/AppRun"; then
+    say UNKNOWN "$seat" "$what (could not read the file: $(why))"
+    return
+  fi
+  [ "$VERBOSE" = "1" ] && grep -a -n 'QT_QPA_PLATFORM' "$tmp/apprun" | tr -d '\r' | cut -c1-200 | while IFS= read -r l; do detail "$l"; done
+  # the line that sets it (not a comment). On the seats it reads: export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-wayland}"
+  local line
+  line=$(tr -d '\r' <"$tmp/apprun" | grep -a -E '^[[:space:]]*(export[[:space:]]+)?QT_QPA_PLATFORM=' | tail -n 1)
+  if printf '%s\n' "$line" | grep -q -E "QT_QPA_PLATFORM=[\"']?(wayland|\\$\\{QT_QPA_PLATFORM:-wayland\\})"; then
+    say OK "$seat" "$what"
+  elif [ -n "$line" ]; then
+    say MISSING "$seat" "$what (it is set to something else: $(printf '%s' "$line" | cut -c1-80))"
+  elif grep -a -q 'QT_QPA_PLATFORM' "$tmp/apprun"; then
+    say UNKNOWN "$seat" "$what (the file mentions QT_QPA_PLATFORM, but no line sets it: read it by hand)"
+  else
+    say MISSING "$seat" "$what (not set in the file)"
+  fi
+}
+
+for seat in $SEATS; do
+  case "$seat" in
+    *[!A-Za-z0-9_.-]*) echo "seat-check: '$seat' is not a container name" >&2; exit 2;;
+  esac
+  if ! rd "$tmp/alive" "$DOCKER exec $seat true"; then
+    unread=1
+    say UNKNOWN "$seat" "nothing checked: the container could not be read ($(why))"
+    continue
+  fi
+  check_platforms "$seat"
+  check_labwc "$seat"
+  check_apprun "$seat"
+done
+
+echo "seat-check: $ok ok, $missing missing, $unknown unknown (read only; nothing was changed)"
+[ "$missing" -gt 0 ] && exit 1
+[ "$unread" -gt 0 ] && exit 2
+exit 0
