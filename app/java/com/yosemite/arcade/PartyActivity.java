@@ -101,6 +101,7 @@ public class PartyActivity extends TvActivity {
         Hangout.watch(refresh);
         PartyCall.peopleChanged = people;
         render();
+        PartyService.askToNotify(this);
     }
 
     @Override

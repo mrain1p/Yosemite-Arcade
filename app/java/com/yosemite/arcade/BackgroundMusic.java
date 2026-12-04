@@ -19,8 +19,11 @@ final class BackgroundMusic {
     BackgroundMusic(Guard guard) { this.guard = guard; }
 
     /** Plays url (resumes when it's already loaded). failed: run when the address can't be played (may be null). */
+    private boolean wanted; // asked to play and not paused or stopped since
+
     void start(String url, final Runnable failed) {
         if (url == null || url.isEmpty() || guard.inGame()) return;
+        wanted = true;
         if (player != null && url.equals(playing)) { if (!player.isPlaying()) player.start(); return; }
         stop();
         try {
@@ -30,7 +33,8 @@ final class BackgroundMusic {
             mp.setDataSource(url);
             mp.setLooping(true);
             mp.setVolume(0.35f, 0.35f);
-            mp.setOnPreparedListener(m -> { if (player == m && !guard.inGame()) m.start(); });
+            // (ready a moment later: only if nobody paused it meanwhile, e.g. the website view was left)
+            mp.setOnPreparedListener(m -> { if (player == m && wanted && !guard.inGame()) m.start(); });
             mp.setOnErrorListener((m, w, x) -> {
                 stop();
                 if (failed != null) failed.run();
@@ -45,10 +49,12 @@ final class BackgroundMusic {
     }
 
     void pause() {
+        wanted = false;
         try { if (player != null && player.isPlaying()) player.pause(); } catch (Exception ignored) { }
     }
 
     void stop() {
+        wanted = false;
         if (player != null) { try { player.release(); } catch (Exception ignored) { } }
         player = null;
         playing = null;

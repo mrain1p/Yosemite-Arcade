@@ -26,6 +26,8 @@
     <!-- a party keeps Yosemite Arcade running in the background (the TV's Home button) until it ends -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- the party's notification on phones ("Sam started a game: open Yosemite Arcade to join"); asked once, in a party -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- TV app; sideloaded installs on phones still work (adb ignores uses-feature). -->
     <uses-feature android:name="android.software.leanback" android:required="false" />

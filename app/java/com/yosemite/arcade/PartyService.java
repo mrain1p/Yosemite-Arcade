@@ -22,16 +22,26 @@ public class PartyService extends Service {
     private static final String CHANNEL = "party";
     private static final int ID = 7;
     private static String line = "";
+    private static volatile boolean starting; // asked to start, onStartCommand not reached yet
 
     /** Starts or stops the service to match Party.in(). Call while one of our screens is in front (Android allows the
      *  start only then); stopping works from anywhere. */
     static void update(Context c) {
         Context app = c.getApplicationContext();
         Intent i = new Intent(app, PartyService.class);
-        if (!Party.in()) { line = ""; app.stopService(i); return; }
+        if (!Party.in()) {
+            line = "";
+            // A start that is still on its way must reach onStartCommand first: Android (8+) closes the app when a
+            // service asked for with startForegroundService is stopped before it showed its notification. It stops
+            // itself there, since the party is over.
+            if (!starting) app.stopService(i);
+            return;
+        }
         try {
+            starting = true;
             if (Build.VERSION.SDK_INT >= 26) app.startForegroundService(i); else app.startService(i);
         } catch (Exception e) { // (refused from the background: the party then lasts while Yosemite Arcade is open)
+            starting = false;
             DebugLog.add(app, DebugLog.EVENT, "Party: couldn't keep Yosemite Arcade running in the background (" + e.getClass().getSimpleName() + ")");
         }
     }
@@ -46,16 +56,37 @@ public class PartyService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (!Party.in()) { stopSelf(); return START_NOT_STICKY; }
+        starting = false;
         Notification n = build(this);
-        try {
+        try { // always, also when the party ended meanwhile: Android wants the notification shown before a stop
             if (Build.VERSION.SDK_INT >= 34) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
             else startForeground(ID, n);
+            if (!Party.in()) { stopForeground(true); stopSelf(); return START_NOT_STICKY; }
         } catch (Exception e) {
             DebugLog.add(this, DebugLog.EVENT, "Party: couldn't keep Yosemite Arcade running in the background (" + e.getClass().getSimpleName() + ")");
             stopSelf();
         }
         return START_NOT_STICKY; // (after a crash there is no party to keep)
+    }
+
+    @Override
+    public void onDestroy() { starting = false; super.onDestroy(); }
+
+    /**
+     * Android 13+ shows our notification ("Sam started Mario Kart: open Yosemite Arcade to join") only when the
+     * person allowed notifications. Asked once, on phones and tablets, when they are in a party (a TV has no place
+     * to show it). The party works without it.
+     */
+    static void askToNotify(android.app.Activity a) {
+        if (Build.VERSION.SDK_INT < 33 || !Party.in()) return;
+        if ((a.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_TYPE_MASK)
+                == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION) return;
+        String perm = "android.permission.POST_NOTIFICATIONS";
+        if (a.checkSelfPermission(perm) == android.content.pm.PackageManager.PERMISSION_GRANTED) return;
+        android.content.SharedPreferences p = a.getSharedPreferences("party", MODE_PRIVATE);
+        if (p.getBoolean("askedNotify", false)) return;
+        p.edit().putBoolean("askedNotify", true).apply();
+        a.requestPermissions(new String[]{perm}, 43);
     }
 
     @Override
