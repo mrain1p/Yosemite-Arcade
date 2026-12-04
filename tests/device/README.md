@@ -188,6 +188,18 @@ only /api/roms
 cut
 ```
 
+## How do I take pictures that show nobody's real games?
+
+**[`demolib.py`](demolib.py)** is a stand-in RomM server with a made-up library, for screenshots that go on GitHub or a store page. It sits in front of a real RomM server, only reads from it, and rewrites the answers: invented game names, descriptions and studios, drawn covers and screenshots, neutral console names ("16-Bit", "Pocket"), a user called "sam", a library a sixtieth the size, nobody playing, no messages. Anything the app tries to change is answered by the stand-in and never reaches the real server. The app signs in with "Approve with a code", which is accepted at once.
+
+```
+set ROMM_URL=http://<server>:<port>
+set ROMM_TOKEN_FILE=<file with a bearer token of an ordinary account>
+python tests/device/demolib.py            # port 8099; on an emulator the address to type is http://10.0.2.2:8099
+```
+
+Use a device that is not signed in to the real server (a fresh emulator), and install the published version first, or the top bar shows "Update ready". Look at every picture before publishing it: a field the stand-in does not know to rewrite shows as it is.
+
 ## Is the installed build healthy?
 
 **[`after-release.ps1`](after-release.ps1)** only reads: crashes Android still remembers, the error lines from the app's own event log, memory (with how many screens and web views are alive, which is where a leak shows), and the slow-frame share since the app started. `-Record <file.csv>` appends the numbers so the next pass has something to compare with. Run it after a release and after a long play session. The log holds times without dates, so old errors stay listed until the log rolls over.
