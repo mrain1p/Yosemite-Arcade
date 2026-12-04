@@ -254,7 +254,7 @@ public class ConnectionTestActivity extends TvActivity {
                     if (r.mbps > bestMbps) { bestMbps = r.mbps; bestFrom = isHome ? "home" : "away"; }
                     if (r.mbps >= 0 && r.mbps < 15) urgent.add("Data from " + Romm.shortForm(addr) + " is slow (about "
                             + Math.round(r.mbps) + " Mbps). A 1080p stream needs about 16 Mbps, so expect a softer picture or "
-                            + "stutter. This is a rough guide.");
+                            + "stutter. Stream picture 720p (Settings › Streaming & picture) needs about half. This is a rough guide.");
                     if (r.spreadMs > 25) urgent.add("The delay to " + Romm.shortForm(addr) + " jumps around a lot, which shows "
                             + "up as stutter. That's usually Wi-Fi interference or a busy network.");
                 }
