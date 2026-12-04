@@ -1,0 +1,68 @@
+# Old-Android check: compiles the app against Android 7.1 (API 25), the oldest device in real use (a Fire TV
+# on Fire OS 6). The normal build compiles against API 34 with Java 8's own class list, so a call that only
+# exists on newer Android (File.toPath(), String.join(), ...) builds fine and then crashes on that device.
+# That shipped once: the app crashed on the Fire TV right after picking a server.
+#
+#   powershell -ExecutionPolicy Bypass -File tests\api25.ps1            # fail on anything new
+#   powershell -ExecutionPolicy Bypass -File tests\api25.ps1 -Update    # accept the current list as known
+#
+# Every use of a newer API shows up here as a compile error. The ones that are safe (behind an SDK_INT check)
+# are listed in tests\api25-known.txt, one per line, without line numbers so edits elsewhere in a file don't
+# disturb them. A use that is NOT in that file fails the check: either guard it with
+# `if (Build.VERSION.SDK_INT >= ...)` and run with -Update, or use an older API.
+# Needs: sdkmanager "platforms;android-25"
+param([string]$Repo = '', [switch]$Update)
+$ErrorActionPreference = 'Continue'
+try { . "$PSScriptRoot\_env.ps1" -Repo $Repo } catch { Write-Host "API25 FAILED: $_"; exit 1 }
+$old = "$Sdk\platforms\android-25\android.jar"
+if (-not (Test-Path $old)) { Write-Host 'API25 FAILED: platforms;android-25 is not installed (sdkmanager "platforms;android-25")'; exit 1 }
+$knownFile = Join-Path $PSScriptRoot 'api25-known.txt'
+$out = Join-Path $env:TEMP ("arcadeapi25-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+New-Item -ItemType Directory -Force "$out\gen", "$out\obj" | Out-Null
+try {
+    & "$BuildTools\aapt2.exe" compile --dir "$App\res" -o "$out\res.zip"
+    if ($LASTEXITCODE) { Write-Host 'API25 FAILED: aapt2 compile'; exit 1 }
+    & "$BuildTools\aapt2.exe" link -o "$out\u.apk" -I $AndroidJar --manifest "$App\AndroidManifest.xml" -R "$out\res.zip" --java "$out\gen" -A "$App\assets" --auto-add-overlay
+    if ($LASTEXITCODE) { Write-Host 'API25 FAILED: aapt2 link'; exit 1 }
+    $src = Get-ChildItem "$App\java", "$out\gen" -Recurse -Filter *.java | ForEach-Object { '"' + ($_.FullName -replace '\\', '/') + '"' }
+    [IO.File]::WriteAllLines("$out\src.txt", $src)
+    $cp = (Get-ChildItem $Libs -Filter *.jar | ForEach-Object { $_.FullName }) -join ';'
+    $lines = & "$Jdk\bin\javac.exe" -source 8 -target 8 -bootclasspath $old -nowarn -Xlint:-options -Xmaxerrs 100000 -encoding UTF-8 -classpath $cp -d "$out\obj" "@$out\src.txt" 2>&1 | ForEach-Object { "$_" }
+} finally {
+    Remove-Item -Recurse -Force $out -ErrorAction SilentlyContinue
+}
+
+# One entry per error: "File.java | message | symbol | location" (no line numbers).
+$found = New-Object System.Collections.Generic.List[object]
+$cur = $null
+foreach ($l in $lines) {
+    if ($l -match '^(.*[\\/])?([^\\/]+\.java):(\d+): error: (.*)$') {
+        if ($cur) { $found.Add($cur) }
+        $cur = @{ file = $Matches[2]; line = $Matches[3]; msg = $Matches[4].Trim(); sym = ''; loc = '' }
+    } elseif ($cur -and $l -match '^\s+symbol:\s+(.*)$') { $cur.sym = $Matches[1].Trim() }
+    elseif ($cur -and $l -match '^\s+location:\s+(.*)$') { $cur.loc = $Matches[1].Trim() }
+}
+if ($cur) { $found.Add($cur) }
+foreach ($f in $found) { $f.key = (@($f.file, $f.msg, $f.sym, $f.loc) -join ' | ') }
+$keys = $found | ForEach-Object { $_.key } | Sort-Object -Unique
+
+if ($Update) {
+    $head = @('# Uses of Android APIs newer than 7.1 (API 25) that are known to be safe: each sits behind an SDK_INT check',
+              '# or is a callback old Android never calls. Written by tests\api25.ps1 -Update; review every new line',
+              '# before accepting it. Format: File | compiler message | symbol | location')
+    [IO.File]::WriteAllLines($knownFile, @($head) + @($keys), (New-Object Text.UTF8Encoding $false))
+    Write-Host "API25: wrote $($keys.Count) known uses to tests\api25-known.txt"
+    exit 0
+}
+$known = @()
+if (Test-Path $knownFile) { $known = Get-Content $knownFile -Encoding UTF8 | Where-Object { $_ -and -not $_.StartsWith('#') } }
+$new = $found | Where-Object { $known -notcontains $_.key }
+$gone = $known | Where-Object { $keys -notcontains $_ }
+if ($gone) { Write-Host "API25 note: $(@($gone).Count) known uses are no longer in the code (run with -Update to prune)." }
+if ($new) {
+    Write-Host "API25 FAILED: $(@($new).Count) use(s) of an API newer than Android 7.1 that are not known to be guarded:"
+    $new | Sort-Object { $_.file }, { [int]$_.line } | ForEach-Object { Write-Host ("  {0}:{1}  {2}  {3}  {4}" -f $_.file, $_.line, $_.msg, $_.sym, $_.loc) }
+    Write-Host 'Guard each with an SDK_INT check (then tests\api25.ps1 -Update), or use an older API.'
+    exit 1
+}
+Write-Host "API25 OK ($($keys.Count) known guarded uses)"
