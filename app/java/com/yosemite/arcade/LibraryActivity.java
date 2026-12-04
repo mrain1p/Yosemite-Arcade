@@ -185,6 +185,14 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     protected void onResume() {
         super.onResume();
         if (ui == null) return;
+        // another server was chosen in Settings: its library, not the old one's games under the new name
+        Store.Server act = store.active();
+        if (data != null && act != null && !act.id.equals(data.serverId)) {
+            data = null;
+            last = null;
+            loadedAt = 0;
+            render(false);
+        }
         ui.setTogether(ui.togetherCount); // (a party may have started or ended meanwhile)
         if (wantTab >= 0 && wantTab < TABS.length && tabViews[0] != null) {
             int t = wantTab;
@@ -1554,6 +1562,11 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
                     body.post(() -> { if (!isFinishing()) { loadedAt = 0; load(); } });
                 }
                 if (d == null) { if (data == null) render(false); return; }
+                Store.Server act = store.active();
+                if (act != null && !act.id.equals(d.serverId)) { // an answer from the server that was left meanwhile
+                    body.post(() -> { if (!isFinishing() && !loading) { loadedAt = 0; load(); } });
+                    return;
+                }
                 if (d.needsSignIn) { signInNeeded(); return; }
                 needSignIn = false;
                 for (Library.Game g : d.played) HomeFeed.seen(g); // played again: its billboard facts are read anew
@@ -1573,7 +1586,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
                 if (d.rowsLater != null) {
                     final Future<Data> later = d.rowsLater;
                     DebugLog.add(this, DebugLog.EVENT, "Library: shown without the game rows (RomM is slow with them); they follow");
-                    Library.WORK.execute(() -> {
+                    Library.SLOW.execute(() -> {
                         Data rows = null;
                         try { rows = later.get(5, java.util.concurrent.TimeUnit.MINUTES); } catch (Exception ignored) { }
                         final Data late = rows;
@@ -1685,7 +1698,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         // Right after a game was played RomM can take minutes over it, and the whole library used to wait
         // ("Loading your library..." for ever). They're asked for on the side: here in time, they're part of this
         // answer; late, the library shows without them and they're filled in when they arrive.
-        Future<Data> rows = Library.WORK.submit(() -> rows(base));
+        Future<Data> rows = Library.SLOW.submit(() -> rows(base));
 
         d.playing.addAll(Presence.everyone(base));
         // consoles: the ones you played (most recent first), then the rest by game count

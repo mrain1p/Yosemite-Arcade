@@ -198,6 +198,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         super.onResume();
         Toasts.reattach(this); // a toast from the screen before stays up here
         inFront = true;
+        nativeRom = -1; // back from a stream: pressing Stream again right away is a new press, not a repeat
         pageAudio.resume();
         main.removeCallbacks(leaveStack);
         if (pads != null) pads.reloadOptions();
@@ -310,7 +311,8 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         if (currentUrl.isEmpty()) { web.loadUrl(Romm.origin(base) + route); return; }
         String r = org.json.JSONObject.quote(route);
         web.evaluateJavascript("(function(){try{document.querySelector('#app').__vue_app__.config.globalProperties.$router.push("
-                + r + ");}catch(e){location.href=" + r + ";}})()", null);
+                // (the page's script doesn't run again on a route change: "Play on this TV" is told to press Play)
+                + r + ").then(function(){window.__arcadeAutoPlay&&__arcadeAutoPlay();});}catch(e){location.href=" + r + ";}})()", null);
     }
 
     // ---- connecting: home address when it answers, else away ----------------------
@@ -1876,7 +1878,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         long now = android.os.SystemClock.uptimeMillis();
         boolean again = rom == nativeRom && now - nativeAt < 5000;
         nativeRom = rom;
-        nativeAt = now;
+        if (!again) nativeAt = now; // (a repeat doesn't start the 5 s anew)
         if (web != null) web.evaluateJavascript("(function(){var r=document.querySelector('#app').__vue_app__"
                 + ".config.globalProperties.$router;r.replace('/rom/" + rom + "');})()", null);
         if (again) return;
