@@ -25,7 +25,8 @@ final class PasswordSignIn {
     private PasswordSignIn() { }
 
     static final String[] SCOPES = {"me.read", "me.write", "roms.read", "platforms.read", "assets.read", "roms.user.read",
-            "roms.user.write", "collections.read", "collections.write", "devices.read"};
+            "roms.user.write", "collections.read", "collections.write", "devices.read",
+            "assets.write"}; // in-game saves: give a save state its own memory card back, tidy old copies
 
     /** The device pairing request this TV sends (also for "Approve with a code"). */
     static JSONObject deviceRequest(Context c) throws Exception {
@@ -120,8 +121,12 @@ final class PasswordSignIn {
             String uc = j.optString("user_code"), dc = j.optString("device_code");
             JSONObject ap = new JSONObject();
             ap.put("user_code", uc);
-            JSONArray sc = new JSONArray();
-            for (String x : SCOPES) sc.put(x);
+            // only what this person may grant (RomM refuses the approval when one asked scope is beyond their group,
+            // e.g. assets.write for a read-only group): the pending request lists those
+            JSONArray sc = null;
+            RommApi.Reply pend = RommApi.call("GET", base + "/api/auth/device/pending/" + uc, null);
+            if (pend.ok()) sc = pend.json().optJSONArray("allowed_scopes");
+            if (sc == null || sc.length() == 0) { sc = new JSONArray(); for (String x : SCOPES) sc.put(x); }
             ap.put("approved_scopes", sc);
             RommApi.Reply ok = RommApi.call("POST", base + "/api/auth/device/approve", ap.toString());
             if (!ok.ok()) { note(c, "approve " + ok.code); return; }

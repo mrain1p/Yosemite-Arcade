@@ -205,6 +205,10 @@ final class Store {
     boolean playWithOthers() { return p.getBoolean("playWithOthers", false); }
     void setPlayWithOthers(boolean on) { p.edit().putBoolean("playWithOthers", on).apply(); }
 
+    /** Streams: Resume opens the start screen every time (false: only when there is a real choice). */
+    boolean resumeAsks() { return p.getBoolean("resumeAsks", false); }
+    void setResumeAsks(boolean on) { p.edit().putBoolean("resumeAsks", on).apply(); }
+
     /** Native stream stats: 0 off, 1 simple (one line), 2 detailed. Follows the older on/off switch at first. */
     int statsLevel() { return p.getInt("statsLevel", stats() ? 2 : 0); }
     void setStatsLevel(int l) { p.edit().putInt("statsLevel", l).putBoolean("stats", l > 0).apply(); }

@@ -101,6 +101,42 @@ final class RommApi {
         }
     }
 
+    /**
+     * A part of a download: range "bytes=-65536" (the last 64 KB) or "bytes=100-199". Returns
+     * Object[]{byte[] bytes, Long total size, Boolean partial}, or null. A server that sends the whole file instead is accepted up to maxBytes.
+     */
+    static Object[] range(String url, String range, int maxBytes) {
+        HttpURLConnection c = null;
+        try {
+            c = open(url, 5000, 15_000);
+            c.setRequestProperty("Range", range);
+            int code = c.getResponseCode();
+            long total;
+            if (code == 206) {
+                String cr = c.getHeaderField("Content-Range"); // bytes a-b/total
+                int slash = cr == null ? -1 : cr.lastIndexOf('/');
+                total = slash < 0 ? -1 : Long.parseLong(cr.substring(slash + 1).trim());
+            } else if (code == 200) {
+                total = c.getContentLengthLong();
+                if (total < 0 || total > maxBytes) return null;
+            } else return null;
+            if (total < 0) return null;
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            try (InputStream in = c.getInputStream()) {
+                byte[] buf = new byte[16 * 1024];
+                for (int n; (n = in.read(buf)) > 0; ) {
+                    out.write(buf, 0, n);
+                    if (out.size() > maxBytes) return null;
+                }
+            }
+            return new Object[]{out.toByteArray(), total, code == 206};
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
     /** PUT of one file as multipart/form-data field `field`, streamed from disk (big save archives). */
     static Reply putFile(String url, String field, String fileName, java.io.File file, int readMs) {
         HttpURLConnection c = null;

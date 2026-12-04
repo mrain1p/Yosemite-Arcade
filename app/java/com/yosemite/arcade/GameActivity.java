@@ -171,8 +171,10 @@ public class GameActivity extends TvActivity {
         final int want = romId;
         final JSONArray sib = versionDetails == null ? rom.optJSONArray("sibling_roms") : null;
         final boolean st = streamed();
+        final JSONArray us = rom.optJSONArray("user_saves"), ust = rom.optJSONArray("user_states");
         Library.WORK.execute(() -> {
             final List<JSONObject> v = sib == null ? null : sib.length() == 0 ? new ArrayList<>() : GameData.versions(b, sib, 8);
+            final SaveArchives.Overview so = st && us != null && us.length() > 0 ? SaveArchives.overview(b, us, ust, 30, KEEP_SAVES) : null;
             final LibraryActivity.Playing p = st ? GameData.playing(b, want) : null;
             final long ms = GameData.playTime(b, want);
             runOnUiThread(() -> {
@@ -180,7 +182,9 @@ public class GameActivity extends TvActivity {
                 if (v != null) versionDetails = v;
                 playing = p;
                 playedMs = ms;
+                saveInfo = so;
                 keepFocus(() -> {
+                    fillSaves();
                     if (v != null) fillVersions();
                     fillJoin();
                     fillPlayed();
@@ -296,6 +300,12 @@ public class GameActivity extends TvActivity {
 
     private void lower() {
         states();
+        savesHolder = new LinearLayout(this);
+        savesHolder.setOrientation(LinearLayout.VERTICAL);
+        savesHolder.setClipChildren(false);
+        savesHolder.setClipToPadding(false);
+        page.addView(savesHolder, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        fillSaves();
         screenshots();
         about();
         versions();
@@ -819,10 +829,7 @@ public class GameActivity extends TvActivity {
 
     private void states() {
         if (pickableStates.isEmpty()) return;
-        JSONArray saves = rom.optJSONArray("user_saves");
-        int n = saves == null ? 0 : saves.length();
-        LinearLayout sec = section(Icons.I.SAVE, Look.GREEN, "Your save states", "OK starts the game from one"
-                + (n == 0 ? "" : " · " + n + (n == 1 ? " in-game save" : " in-game saves")), true);
+        LinearLayout sec = section(Icons.I.SAVE, Look.GREEN, "Your save states", "OK starts the game from one", true);
         LinearLayout items = strip(sec);
         for (int i = 0; i < Math.min(12, pickableStates.size()); i++) {
             JSONObject st = pickableStates.get(i);
@@ -837,6 +844,84 @@ public class GameActivity extends TvActivity {
             add(items, col, 24);
         }
         page.addView(sec);
+    }
+
+    // ---- in-game saves ------------------------------------------------------------------------------
+
+    /** In-game saves a tidy-up keeps (each as one copy), besides the ones save states use. */
+    private static final int KEEP_SAVES = 5;
+    private LinearLayout savesHolder;
+    private SaveArchives.Overview saveInfo;
+
+    /**
+     * The game's own saves (memory card, battery save) as RomM keeps them for streams: one tile per different save,
+     * however many quits stored a copy of it. Read in the background (later()), so it fills in after the page.
+     */
+    private void fillSaves() {
+        if (savesHolder == null) return;
+        savesHolder.removeAllViews();
+        SaveArchives.Overview o = saveInfo;
+        if (o == null || o.versions.isEmpty() || !streamed()) return;
+        boolean picker = data != null && data.savePicker;
+        LinearLayout sec = section(Icons.I.SAVE, Look.BLUE, "Your in-game saves", picker ? "OK starts the game with one"
+                : "OK starts at the title screen with that save: load it in the game", true);
+        LinearLayout items = strip(sec);
+        for (int i = 0; i < Math.min(12, o.versions.size()); i++) {
+            SaveArchives.Version v = o.versions.get(i);
+            final int id = v.newest.optInt("id");
+            JSONObject shot = v.state == null ? null : v.state.optJSONObject("screenshot");
+            FrameLayout box = picture(326, 184, shot == null ? "" : shot.optString("download_path"));
+            if (shot == null) centreIcon(box, Icons.I.SAVE);
+            if (i == 0) tag(box, "Newest");
+            ui.clickable(box, () -> Library.playStreamSave(this, store, romId, id));
+            holdForMore(box);
+            name(box, "save" + id);
+            String second = v.state != null ? "Goes with a save state" : v.copies > 1 ? "In-game save · " + v.copies + " copies" : "In-game save";
+            add(items, tile(box, friendly(v.time, true), second, 326, false), 24);
+        }
+        if (!o.spare.isEmpty()) {
+            FrameLayout box = picture(326, 184, null);
+            centreIcon(box, Icons.I.SPARKLE);
+            ui.clickable(box, this::tidySaves);
+            holdForMore(box);
+            name(box, "tidy");
+            int n = o.spare.size();
+            add(items, tile(box, "Tidy up · " + n + (n == 1 ? " old copy" : " old copies"), "Keeps your newest " + o.keepNewest, 326, false), 24);
+        }
+        savesHolder.addView(sec);
+    }
+
+    private void centreIcon(FrameLayout box, Icons.Icon icon) {
+        ImageView iv = new ImageView(this);
+        iv.setImageDrawable(Icons.draw(icon, LibraryUi.DIM, ui.px(64)));
+        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        box.addView(iv, new FrameLayout.LayoutParams(ui.px(64), ui.px(64), Gravity.CENTER));
+    }
+
+    /** Every quit stores a copy of the game's saves, also when nothing changed: removes the copies nobody needs. */
+    private void tidySaves() {
+        final SaveArchives.Overview o = saveInfo;
+        if (o == null || o.spare.isEmpty()) return;
+        final int n = o.spare.size();
+        Dlg.confirm(this, "Remove " + n + (n == 1 ? " old in-game save copy?" : " old in-game save copies?"),
+                "Every quit stores a copy of the game's own saves, also when nothing changed. This keeps your newest "
+                        + o.keepNewest + " in-game saves (one copy each), the copies your save states use and the one the game "
+                        + "starts with next. The other " + n + " go from RomM for good.",
+                "Cancel", "Remove " + n + (n == 1 ? " copy" : " copies"), true, () -> {
+                    final String b = base;
+                    final List<JSONObject> list = new ArrayList<>(o.spare);
+                    Library.WORK.execute(() -> {
+                        int done = SaveArchives.delete(b, list);
+                        DebugLog.add(this, DebugLog.EVENT, "Game page: tidied in-game saves of " + romId + ": " + done + " of " + list.size() + " removed");
+                        runOnUiThread(() -> {
+                            if (isFinishing()) return;
+                            if (done < 0) Toasts.show(this, "RomM didn't allow it. Sign in again in Settings › Server & sign-in, then try again.");
+                            else if (done < list.size()) Toasts.show(this, "Removed " + done + " of " + list.size() + " copies");
+                            else Toasts.show(this, "Removed " + done + (done == 1 ? " old copy" : " old copies"), Toasts.OK);
+                            load(false);
+                        });
+                    });
+                });
     }
 
     /** "Quick save · RomM keeps this one", "Slot 2" or "Save state", from the state's file name. */

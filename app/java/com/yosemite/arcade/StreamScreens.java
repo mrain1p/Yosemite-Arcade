@@ -657,7 +657,7 @@ final class StreamScreens {
             f.setOrientation(LinearLayout.VERTICAL);
             f.setGravity(Gravity.CENTER);
             f.setPadding(px(36) + in, in, px(30) + in, in);
-            TextView t = ui.text("Load in-game save", 28, TEXT, 700);
+            TextView t = ui.text(c.title != null ? c.title : "Load in-game save", 28, TEXT, 700);
             t.setGravity(Gravity.CENTER);
             f.addView(t);
             TextView b = ui.text(c.line == null ? "" : c.line, 19, MUTED, 400);
