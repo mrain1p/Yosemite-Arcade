@@ -66,6 +66,9 @@ check (see the `arcade-upstream` skill) before trusting any of this.
   with the room password needs no sign-in; `data-message` reaches everyone else in the room;
   `webrtc-signal {target}` reaches one connection. The app's hangout is one such room. RomM recycles a
   worker now and then and every socket on it drops at once: reconnecting within seconds is normal.
+  `join-room` reads the room, adds the player and writes it back: two joins in the same moment can leave one
+  player off the stored list. That player still gets the room's broadcasts but no `webrtc-signal` (RomM relays
+  only between listed players), so `Hangout` joins again when a `users-updated` list lacks its own key.
 - `GET /api/config`: `EJS_NETPLAY_ICE_SERVERS` (used for party calls).
 
 ## The website (v2 UI), for the WebView layer

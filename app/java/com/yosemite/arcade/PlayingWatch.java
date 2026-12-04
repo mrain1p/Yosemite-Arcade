@@ -588,7 +588,7 @@ final class PlayingWatch {
         if (sub != null && !sub.isEmpty()) {
             TextView g = line(a, sub, 17 * k, Look.MUTED, false);
             boolean words = who != null && who.equals(title); // a message or a chat line: its words, not a game name
-            if (words) g.setMaxLines(3); else g.setSingleLine(true);
+            if (words) g.setMaxLines(5); else g.setSingleLine(true); // a whole message (200 letters at most) fits: nobody opens a menu mid-game to read the rest
             if (words && sub.length() <= 3) { g.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 30 * k); g.setTextColor(Look.TEXT); } // a reaction: big
             Look.lineHeight(g, 1.25f);
             g.setPadding(0, Math.round(4 * k), 0, 0);
