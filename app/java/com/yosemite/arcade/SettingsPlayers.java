@@ -599,10 +599,8 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
     private void changeSeat(final int from, final Seat s) {
         Seat[] seats = shown();
         CharSequence[] items = new CharSequence[seats.length];
-        CharSequence[] notes = new CharSequence[seats.length];
         for (int i = 0; i < seats.length; i++) {
-            items[i] = "Player " + (i + 1);
-            notes[i] = i == from ? "now" : seats[i] == null ? "free" : "swaps with " + seats[i].name;
+            items[i] = "Player " + (i + 1) + "  ·  " + (i == from ? "now" : seats[i] == null ? "free" : "swaps with " + seats[i].name);
         }
         Ui.dialog(a, "Move " + s.name).setSubtitle("Whoever is in the seat you pick moves to player " + (from + 1) + ".")
                 .setSingleChoiceItems(items, from, (dlg, w) -> {
