@@ -1760,6 +1760,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     @Override
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
+        Pairing.onPermission(this, code, results);
         if (code != 41 && code != 42) return;
         boolean granted = results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
         PlayMenu.Row row = askingFor;

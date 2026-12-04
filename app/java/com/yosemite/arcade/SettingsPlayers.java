@@ -449,9 +449,12 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
                 }).show();
     }
 
+    /** Here in the app where Android allows it (12 and later); else the TV's own Bluetooth settings. */
     private void pairController() {
-        try { a.startActivity(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)); }
-        catch (Exception e) { Toasts.show(a, "Pair it in the TV's own settings: Remotes & accessories", Toasts.WARN); }
+        Pairing.start(a, () -> {
+            try { a.startActivity(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)); }
+            catch (Exception e) { Toasts.show(a, "Pair it in the TV's own settings: Remotes & accessories", Toasts.WARN); }
+        });
     }
 
     /** A controller that's switched off but keeps this seat (not drawn on the cards), or null. */
@@ -705,10 +708,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         LinearLayout.LayoutParams tl = LibraryUi.wrap();
         tl.topMargin = kit.px(6);
         p.addView(t, tl);
-        View pair = a.key("pair", ui.button(LibraryUi.SECONDARY, "Pair a Bluetooth controller", Icons.I.PAD, LibraryUi.S_60S, () -> {
-            try { a.startActivity(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)); }
-            catch (Exception e) { Toasts.show(a, "Pair it in the TV's own settings: Remotes & accessories", Toasts.WARN); }
-        }));
+        View pair = a.key("pair", ui.button(LibraryUi.SECONDARY, "Pair a Bluetooth controller", Icons.I.PAD, LibraryUi.S_60S, this::pairController));
         View test = a.key("test", ui.button(LibraryUi.SECONDARY, "Test a controller", null, LibraryUi.S_60S,
                 () -> a.startActivity(new Intent(a, ControllerTestActivity.class))));
         View phoneBtn = a.key("phone", ui.button(LibraryUi.SECONDARY, "Use a phone", Icons.I.PHONE, LibraryUi.S_60S, this::usePhone));
