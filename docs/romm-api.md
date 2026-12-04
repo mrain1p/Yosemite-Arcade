@@ -49,6 +49,10 @@ check (see the `arcade-upstream` skill) before trusting any of this.
   {saves}`. Rewriting and deleting need the `assets.write` scope.
 - A stream save archive holds the emulator's whole save folder plus files that change every run, so RomM's
   `content_hash` differs on every quit. Compare the game's own files instead (`SaveArchives`).
+- What RomM keeps (5.5, read from its code): every stream exit files a new save archive and none is ever
+  removed (only an identical `content_hash` is skipped, which never happens for these). Save states are a
+  history too, pruned to the newest `STREAMING_STATE_HISTORY_LIMIT` (default 50) per game and emulator.
+  So old archives only go when the player removes them (Tidy up on the game page).
 
 ## People
 
