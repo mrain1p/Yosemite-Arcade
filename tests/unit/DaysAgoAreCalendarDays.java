@@ -1,0 +1,80 @@
+package com.yosemite.arcade;
+
+import java.util.Calendar;
+import java.util.SimpleTimeZone;
+import java.util.TimeZone;
+
+/**
+ * HomeFeed.ago / dayTag: "today", "yesterday", "3 days ago" go by the calendar day on the TV's clock, not by
+ * 24-hour spans: something from 11 pm last night is "yesterday" at 1 am.
+ */
+public final class DaysAgoAreCalendarDays {
+
+    /** The moment `daysBack` days before today at this hour of the day, on the TV's clock. */
+    private static long at(int daysBack, int hour) {
+        Calendar c = Calendar.getInstance();
+        c.add(Calendar.DAY_OF_YEAR, -daysBack);
+        c.set(Calendar.HOUR_OF_DAY, hour);
+        c.set(Calendar.MINUTE, 30);
+        return c.getTimeInMillis();
+    }
+
+    private interface Body { void run(); }
+
+    /** Runs with the TV's clock in this zone. */
+    private static void in(TimeZone zone, Body body) {
+        TimeZone was = TimeZone.getDefault();
+        try { TimeZone.setDefault(zone); body.run(); } finally { TimeZone.setDefault(was); }
+    }
+
+    public static void testTodayAndTonight() {
+        in(TimeZone.getTimeZone("UTC"), () -> {
+            T.eq("today", HomeFeed.ago(at(0, 9)), "this morning");
+            T.eq("tonight", HomeFeed.ago(at(0, 19)), "this evening");
+            T.eq("Today", HomeFeed.dayTag(at(0, 9)), "arrived today");
+        });
+    }
+
+    public static void testYesterdayIsTheDayBeforeHoweverFewHoursAgo() {
+        in(TimeZone.getTimeZone("UTC"), () -> {
+            T.eq("yesterday", HomeFeed.ago(at(1, 23)), "late last night");
+            T.eq("yesterday", HomeFeed.ago(at(1, 0)), "early yesterday");
+            T.eq("Yesterday", HomeFeed.dayTag(at(1, 23)), "arrived yesterday");
+        });
+    }
+
+    public static void testDaysThenWeeks() {
+        in(TimeZone.getTimeZone("UTC"), () -> {
+            T.eq("2 days ago", HomeFeed.ago(at(2, 12)), "two days");
+            T.eq("6 days ago", HomeFeed.ago(at(6, 12)), "six days");
+            T.eq("last week", HomeFeed.ago(at(7, 12)), "a week");
+            T.eq("last week", HomeFeed.ago(at(13, 12)), "thirteen days");
+            T.eq("2 weeks ago", HomeFeed.ago(at(14, 12)), "two weeks");
+            T.eq("4 weeks ago", HomeFeed.ago(at(30, 12)), "thirty days");
+            String older = HomeFeed.ago(at(40, 12));
+            T.yes(!older.isEmpty() && !older.contains("ago") && !older.contains("week"), "older: a date like Nov 3, was " + older);
+        });
+    }
+
+    public static void testNeverIsNothing() {
+        T.eq("", HomeFeed.ago(0), "never played");
+        T.eq(null, HomeFeed.dayTag(0), "no arrival day");
+    }
+
+    /**
+     * Suspected app bug (see T.KNOWN_FAILING). The clocks went forward yesterday at 2 am, so yesterday was 23 hours
+     * long. The zone is made up so that this is true on whatever day the test runs.
+     */
+    public static void testYesterdayIsStillYesterdayAfterTheClocksWentForward() {
+        Calendar y = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+        y.add(Calendar.HOUR_OF_DAY, 1);           // the made-up zone's clock now: an hour ahead of UTC
+        y.add(Calendar.DAY_OF_YEAR, -1);          // its yesterday
+        int month = y.get(Calendar.MONTH), day = y.get(Calendar.DAY_OF_MONTH), twoAm = 2 * 60 * 60 * 1000;
+        // UTC in winter; summer time starts on yesterday's date at 2 am and ends half a year later
+        in(new SimpleTimeZone(0, "Test/ClocksWentForwardYesterday", month, day, 0, twoAm, (month + 6) % 12, 1, 0, twoAm), () -> {
+            T.eq("yesterday", HomeFeed.ago(at(1, 12)), "yesterday noon");
+            T.eq("Yesterday", HomeFeed.dayTag(at(1, 12)), "arrived yesterday");
+            T.eq("2 days ago", HomeFeed.ago(at(2, 12)), "the day before");
+        });
+    }
+}

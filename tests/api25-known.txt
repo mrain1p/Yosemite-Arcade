@@ -1,0 +1,44 @@
+# Uses of Android APIs newer than 7.1 (API 25) that are known to be safe: each sits behind an SDK_INT check
+# or is a callback old Android never calls. Written by tests\api25.ps1 -Update; review every new line
+# before accepting it. Format: File | compiler message | symbol | location
+AudioEngine.java | cannot find symbol | variable PERFORMANCE_MODE_LOW_LATENCY | class AudioTrack
+ControllerTestActivity.java | cannot find symbol | method setDefaultFocusHighlightEnabled(boolean) | variable col of type LinearLayout
+DeviceCheckActivity.java | cannot find symbol | method isHardwareAccelerated() | variable ci of type MediaCodecInfo
+DeviceCheckActivity.java | cannot find symbol | method setDefaultFocusHighlightEnabled(boolean) | variable sv of type ScrollView
+DeviceCheckActivity.java | cannot find symbol | variable SOC_MODEL | class Build
+IdleScreen.java | cannot find symbol | class RenderEffect | package android.graphics
+LibraryActivity.java | cannot find symbol | class RenderEffect | package android.graphics
+LibraryActivity.java | cannot find symbol | method setRenderEffect(shot ? nul[...]LAMP)) | variable in of type ImageView
+Look.java | no suitable method found for create(Typeface,int,boolean) |  | 
+MainActivity.java | cannot find symbol | class RenderProcessGoneDetail | 
+MainActivity.java | cannot find symbol | class RenderProcessGoneDetail | package android.webkit
+MainActivity.java | method does not override or implement a method from a supertype |  | 
+PadBridge.java | cannot find symbol | class BatteryState | package android.hardware
+PadBridge.java | cannot find symbol | class VibrationEffect | package android.os
+PadBridge.java | cannot find symbol | method getBatteryState() | variable dev of type InputDevice
+PadBridge.java | cannot find symbol | method hasAmplitudeControl() | variable v of type Vibrator
+PadBridge.java | cannot find symbol | method isExternal() | variable dev of type InputDevice
+PadBridge.java | cannot find symbol | variable VibrationEffect | class PadBridge
+PartyCall.java | incompatible types: View cannot be converted to FrameLayout |  | 
+PartyService.java | cannot find symbol | class NotificationChannel | class PartyService
+PartyService.java | cannot find symbol | class NotificationChannel | package android.app
+PartyService.java | cannot find symbol | method getNotificationChannel(String) | variable nm of type NotificationManager
+PartyService.java | cannot find symbol | method startForegroundService(Intent) | variable app of type Context
+PartyService.java | cannot find symbol | variable FOREGROUND_SERVICE_TYPE_SPECIAL_USE | class ServiceInfo
+PartyService.java | constructor Builder in class Builder cannot be applied to given types; |  | 
+SettingsActivity.java | cannot find symbol | method canRequestPackageInstalls() | class PackageManager
+SettingsActivity.java | cannot find symbol | method getCurrentWebViewPackage() | class WebView
+SettingsActivity.java | cannot find symbol | variable ACTION_MANAGE_UNKNOWN_APP_SOURCES | class Settings
+SettingsPlayers.java | cannot find symbol | class BatteryState | package android.hardware
+SettingsPlayers.java | cannot find symbol | method getBatteryState() | variable dev of type InputDevice
+StreamActivity.java | cannot find symbol | method setPreferMinimalPostProcessing(boolean) | class Window
+StreamActivity.java | cannot find symbol | variable FRAME_RATE_COMPATIBILITY_FIXED_SOURCE | class Surface
+StreamActivity.java | incompatible types: int cannot be converted to MotionEvent |  | 
+StreamScreens.java | cannot find symbol | class RenderEffect | package android.graphics
+TogetherUi.java | cannot find symbol | class RenderEffect | package android.graphics
+Ui.java | cannot find symbol | variable WIFI_MODE_FULL_LOW_LATENCY | class WifiManager
+Updates.java | cannot find symbol | variable GET_SIGNING_CERTIFICATES | class PackageManager
+Updates.java | cannot find symbol | variable signingInfo | variable p of type PackageInfo
+VideoPipe.java | cannot find symbol | method isSoftwareOnly() | variable i of type MediaCodecInfo
+VideoPipe.java | cannot find symbol | variable FEATURE_LowLatency | class CodecCapabilities
+VideoPipe.java | cannot find symbol | variable KEY_LOW_LATENCY | class MediaFormat

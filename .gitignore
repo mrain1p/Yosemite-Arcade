@@ -12,3 +12,7 @@ design/*.zip
 # private notes (server addresses, home network): kept locally, never published
 CLAUDE.md
 design/
+# Claude Code: private facts, per-machine settings and scratch checkouts stay local; skills and settings.json are shared
+.claude/OPERATOR.local.md
+.claude/settings.local.json
+.claude/worktrees/
