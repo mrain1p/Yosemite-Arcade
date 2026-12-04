@@ -90,6 +90,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
 
 ### Players, controllers and phones
 - `PadBridge`: controllers to a standard gamepad state, four sticky seats, per-controller options.
+- `Pairing`: pairs a Bluetooth controller inside the app (Android 12+; a dialog, so a running stream keeps
+  running). Older Android gets the TV's own Bluetooth settings.
   `PadNotice`, `ControllerTestActivity`, `SettingsPlayers`.
 - `Phones` (one phone page for the whole app; lobby between games), `PhoneHub` (LAN http + websocket),
   `PagePhones` (phones in in-browser games), `Lan` (shared LAN-page pieces).

@@ -616,15 +616,23 @@ final class LibraryUi {
     /** "label value": the label part MUTED (FAINT on a white chip), the value in the chip's text colour. */
     void chipLabel(TextView t, String label, String value) {
         SpannableStringBuilder sb = new SpannableStringBuilder(label);
-        boolean on = t.getCurrentTextColor() == Look.PAGE_DARK_TEXT;
-        sb.setSpan(new ForegroundColorSpan(on ? Look.FAINT : MUTED), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        boolean on = isOn(t);
+        sb.setSpan(new ForegroundColorSpan(on ? onQuiet() : MUTED), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         sb.append("  ").append(value == null ? "" : value);
         t.setText(sb);
     }
 
-    /** On: white with dark bold text (the open tab, the chosen option). */
+    /** The chosen look, as on RomM's own bar: lavender bold text on a pill a shade lighter and tinted. Focus stays the white ring. */
+    static int onFill() { return Look.blend(Look.RAISED, Look.LAVENDER, .22f); }
+
+    /** The quieter text on a chosen chip (a count, a label). */
+    static int onQuiet() { return Look.blend(Look.LAVENDER, Look.PAGE, .35f); }
+
+    private static boolean isOn(TextView t) { return t.getCurrentTextColor() == Look.LAVENDER; }
+
+    /** On: the chosen look (the chosen option). */
     void chipOn(TextView t, boolean on) {
-        chipFace(t, on ? TEXT : Look.RAISED, on ? Look.PAGE_DARK_TEXT : TEXT, on ? 700 : 400);
+        chipFace(t, on ? onFill() : Look.RAISED, on ? Look.LAVENDER : TEXT, on ? 700 : 400);
     }
 
     void chipGreen(TextView t) { chipFace(t, Look.GREEN_BG, Look.GREEN, 700); }
@@ -707,23 +715,6 @@ final class LibraryUi {
         iv.setImageDrawable(Icons.draw(icon, TEXT));
         b.addView(iv, new FrameLayout.LayoutParams(px(24), px(24), Gravity.CENTER));
         b.tooltip = tooltip;
-        b.setLayoutParams(new LinearLayout.LayoutParams(px(52) + 2 * in, px(52) + 2 * in));
-        clickable(b, click);
-        b.setOnFocusChangeListener((v, has) -> { if (has) showTip(b); else b.hideTip(); });
-        lift(b);
-        return b;
-    }
-
-    /** The top bar's "who's playing": the person's initial in their colour, the size of an icon button. */
-    FrameLayout faceButton(String name, int colour, Runnable click) {
-        final IconButton b = new IconButton(a);
-        int in = inset();
-        b.setClipChildren(false);
-        b.setBackground(Look.control(a, round(Look.RAISED, PILL), PILL));
-        Look.noShadow(b);
-        TextView av = avatar(name, colour, 40, 21, 0);
-        b.addView(av, new FrameLayout.LayoutParams(px(40), px(40), Gravity.CENTER));
-        b.tooltip = "Who's playing · " + name;
         b.setLayoutParams(new LinearLayout.LayoutParams(px(52) + 2 * in, px(52) + 2 * in));
         clickable(b, click);
         b.setOnFocusChangeListener((v, has) -> { if (has) showTip(b); else b.hideTip(); });
@@ -1016,8 +1007,8 @@ final class LibraryUi {
     }
 
     private void segStyle(TextView t, boolean on) {
-        t.setBackground(Look.control(a, on ? round(TEXT, PILL) : new GradientDrawable(), PILL));
-        t.setTextColor(on ? Look.PAGE_DARK_TEXT : MUTED);
+        t.setBackground(Look.control(a, on ? round(onFill(), PILL) : new GradientDrawable(), PILL));
+        t.setTextColor(on ? Look.LAVENDER : MUTED);
         t.setTypeface(Look.font(on ? 700 : 400));
         CharSequence cur = t.getText();
         if (cur instanceof Spanned) {
@@ -1026,7 +1017,7 @@ final class LibraryUi {
                 SpannableStringBuilder sb = new SpannableStringBuilder(cur);
                 int st = sb.getSpanStart(sp[0]), en = sb.getSpanEnd(sp[0]);
                 sb.removeSpan(sp[0]);
-                sb.setSpan(new ForegroundColorSpan(on ? Look.FAINT : DIM), st, en, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                sb.setSpan(new ForegroundColorSpan(on ? onQuiet() : DIM), st, en, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 t.setText(sb);
             }
         }
@@ -1038,8 +1029,8 @@ final class LibraryUi {
         sb.append(" ");
         int st = sb.length();
         sb.append(String.valueOf(n));
-        boolean on = option.getCurrentTextColor() == Look.PAGE_DARK_TEXT;
-        sb.setSpan(new ForegroundColorSpan(on ? Look.FAINT : DIM), st, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        boolean on = isOn(option);
+        sb.setSpan(new ForegroundColorSpan(on ? onQuiet() : DIM), st, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         sb.setSpan(new Look.FontSpan(Look.font(400), option.getTextSize()), st, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         option.setText(sb);
     }
@@ -1177,7 +1168,7 @@ final class LibraryUi {
         String[] tabs;
         int open = -1;
         TabPick pick;
-        Runnable search, together, controllers, settings, profiles;
+        Runnable search, together, settings;
     }
 
     /** Set before topBar(): "Update 0.16.0" shows a chip that opens Settings > Updates (null: none). */
@@ -1219,6 +1210,7 @@ final class LibraryUi {
         pl.setLayerInset(0, edge, edge, edge, edge);
         tabs.setBackground(pl);
         TextView lb = key("LB", 40, 17);
+        quietKey(lb);
         ((LinearLayout.LayoutParams) lb.getLayoutParams()).leftMargin = edge + px(6);
         tabs.addView(lb);
         int count = b.tabs == null ? 0 : b.tabs.length;
@@ -1242,6 +1234,7 @@ final class LibraryUi {
             styleTab(s, b.open == 3);
         }
         TextView rb = key("RB", 40, 17);
+        quietKey(rb);
         LinearLayout.LayoutParams rl = (LinearLayout.LayoutParams) rb.getLayoutParams();
         rl.leftMargin = px(6) - in;
         rl.rightMargin = edge + px(6);
@@ -1318,9 +1311,10 @@ final class LibraryUi {
         bar.addView(togetherChip, tgl);
         setTogether(togetherCount);
 
-        final Runnable players = b.controllers != null ? b.controllers : () -> a.startActivity(new android.content.Intent(a, PlayersActivity.class).putExtra(SettingsActivity.EXTRA_BACK, SettingsActivity.backFrom(a)));
+        final Runnable players = () -> a.startActivity(new android.content.Intent(a, PlayersActivity.class).putExtra(SettingsActivity.EXTRA_BACK, SettingsActivity.backFrom(a)));
         final FrameLayout pads = iconButton(Icons.I.PAD, "", players);
         ((LinearLayout.LayoutParams) pads.getLayoutParams()).leftMargin = gap;
+        plain(pads);
         bar.addView(pads);
         showPads(pads);
         // controllers coming and going while the bar is up
@@ -1342,23 +1336,28 @@ final class LibraryUi {
         });
 
         // who's playing: this person's face; opens the picker (switch, or "+" to add someone)
-        Profiles.Profile who = Profiles.active(a);
-        if (who != null) {
-            FrameLayout face = faceButton(who.name, Profiles.colour(a, who), b.profiles != null ? b.profiles
-                    : () -> a.startActivity(new android.content.Intent(a, ProfilesActivity.class)));
-            ((LinearLayout.LayoutParams) face.getLayoutParams()).leftMargin = gap;
-            bar.addView(face);
-        }
-
         boolean ready = updateLabel != null;
         FrameLayout gear = iconButton(Icons.I.GEAR, ready ? "Settings · update ready" : "Settings", b.settings);
         ((LinearLayout.LayoutParams) gear.getLayoutParams()).leftMargin = gap;
+        plain(gear);
         bar.addView(gear);
         setDot(gear, ready);
-        if (gear.getId() == View.NO_ID) gear.setId(View.generateViewId()); // Right past the last item stays (it dropped onto the page)
-        gear.setNextFocusRightId(gear.getId());
         bar = bar0;
         bar.addView(group, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(52) + 2 * in));
+
+        // who's playing: its own chip at the far end, as RomM has it; opens the picker (switch, or "+" to add someone)
+        View last = gear;
+        Profiles.Profile who = Profiles.active(a);
+        if (who != null) {
+            LinearLayout user = userChip(who.name, Profiles.colour(a, who),
+                    () -> a.startActivity(new android.content.Intent(a, ProfilesActivity.class)));
+            LinearLayout.LayoutParams ul = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(52) + 2 * in);
+            ul.leftMargin = px(12) - 2 * in;
+            bar.addView(user, ul);
+            last = user;
+        }
+        if (last.getId() == View.NO_ID) last.setId(View.generateViewId()); // Right past the last item stays (it dropped onto the page)
+        last.setNextFocusRightId(last.getId());
 
         TextClock clock = new TextClock(a);
         clock.setFormat12Hour("h:mm");
@@ -1373,6 +1372,46 @@ final class LibraryUi {
         cl.leftMargin = px(16) - in;
         bar.addView(clock, cl);
         return bar;
+    }
+
+    /** LB / RB at the ends of the tabs: there, but not louder than the tabs. */
+    private void quietKey(TextView k) {
+        GradientDrawable g = round(0x00000000, 12);
+        g.setStroke(Math.max(1, px(1.5f)), Look.DEEP);
+        k.setBackground(g);
+        k.setTextColor(MUTED);
+    }
+
+    /** A top-bar item inside the right-hand pill: no fill of its own (the pill is the surface), ring on focus. */
+    private void plain(View v) { v.setBackground(Look.control(a, round(0x00000000, PILL), PILL)); }
+
+    /** Who's playing, as RomM shows the user: face, name, a small arrow. Opens the profile picker. */
+    private LinearLayout userChip(String name, int colour, Runnable click) {
+        LinearLayout c = new LinearLayout(a);
+        c.setGravity(Gravity.CENTER_VERTICAL);
+        int in = inset();
+        c.setPadding(px(8) + in, 0, px(14) + in, 0);
+        GradientDrawable bg = round(Look.CARD_85, PILL);
+        bg.setStroke(Math.max(1, px(1)), KEY);
+        c.setBackground(Look.control(a, bg, PILL));
+        Look.noShadow(c);
+        c.addView(avatar(name, colour, 36, 19, 0), new LinearLayout.LayoutParams(px(36), px(36)));
+        TextView n = text(name, 19, TEXT, 500);
+        n.setSingleLine(true);
+        n.setEllipsize(TextUtils.TruncateAt.END);
+        n.setMaxWidth(px(170));
+        LinearLayout.LayoutParams nl = wrap();
+        nl.leftMargin = px(10);
+        c.addView(n, nl);
+        ImageView chev = new ImageView(a);
+        chev.setImageDrawable(Icons.draw(Icons.I.CHEV, MUTED, px(18)));
+        chev.setRotation(90);
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(px(18), px(18));
+        cl.leftMargin = px(8);
+        c.addView(chev, cl);
+        clickable(c, click);
+        lift(c);
+        return c;
     }
 
     private void showPads(FrameLayout pads) {
@@ -1404,13 +1443,19 @@ final class LibraryUi {
         togetherBubble.setBackground(round(green ? GREEN : Look.DEEP, 15));
         togetherBubble.setTextColor(green ? Look.GREEN_TEXT : MUTED);
         Store st = new Store(a);
-        togetherYou.setText("you: " + (st.hidden() ? "hidden" : "visible") + (st.playWithOthers() ? " · open" : ""));
+        // the everyday state (visible, others can join) says nothing: only what differs from it is worth the room
+        String you = st.hidden() ? "you: hidden" : st.playWithOthers() ? "" : "joining closed";
+        togetherYou.setText(you);
+        togetherYou.setVisibility(you.isEmpty() ? View.GONE : View.VISIBLE);
         togetherYou.setTextColor(color);
-        togetherChip.setBackground(Look.control(a, round(green ? Look.GREEN_BG : Look.RAISED, PILL), PILL));
+        togetherBubble.setVisibility(green ? View.VISIBLE : View.GONE);
+        togetherChip.setPadding(px(16) + inset(), 0, px(green || !you.isEmpty() ? 10 : 16) + inset(), 0);
+        togetherChip.setBackground(Look.control(a, round(green ? Look.GREEN_BG : 0x00000000, PILL), PILL));
     }
 
-    /** The open tab is white with dark bold text; the others raised. */
+    /** The open tab has the chosen look; the others are plain words on the bar's pill, as on RomM's bar. */
     void styleTab(TextView t, boolean on) {
-        chipOn(t, on);
+        if (on) chipOn(t, true);
+        else chipFace(t, 0x00000000, SOFT, 500);
     }
 }
