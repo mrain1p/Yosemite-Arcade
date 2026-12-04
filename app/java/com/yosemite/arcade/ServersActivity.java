@@ -669,15 +669,28 @@ public class ServersActivity extends TvActivity {
         finish();
     }
 
-    private void remove() {
+    private void remove() { remove(false); }
+
+    private void remove(boolean partyAsked) {
         final Store.Server s = target;
         if (s == null) return;
+        final boolean inUse = store.active() != null && s.id.equals(store.active().id);
+        if (inUse && Party.in() && !partyAsked) { // the party is on this server: asked first, like a server switch
+            Party.askFirst(this, "Removing the server you're on", "remove it", () -> remove(true));
+            return;
+        }
         Dlg.confirm(this, "Remove this server?", "Yosemite Arcade forgets its addresses and your sign-in there.",
                 "Cancel", "Remove", true, () -> {
+                    if (inUse && Party.in()) Party.leave();
                     store.setToken(s.id, null); // "your sign-in there": this TV's code sign-in for it
                     store.remove(s.id);
                     SettingsKit.forget();
                     if (store.active() == null && !store.servers().isEmpty()) store.setActive(store.servers().get(0).id);
+                    if (inUse) { // the hangout was that server's
+                        Auth.load(this);
+                        Store.Server act = store.active();
+                        Hangout.server(act == null ? null : Library.known(act));
+                    }
                     Toasts.show(this, s.displayName() + " removed from this TV", Toasts.OK);
                     setResult(store.active() == null ? RESULT_CANCELED : RESULT_OK);
                     finish();
