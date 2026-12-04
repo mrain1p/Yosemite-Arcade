@@ -1,0 +1,25 @@
+name: An idea
+description: Something Yosemite Arcade should do, or do differently.
+labels: [idea]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What would you like?
+      description: Say it the way you'd use it on the couch, remote or controller in hand.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What is in the way today?
+      description: What you do now instead, and where it gets awkward.
+    validations:
+      required: false
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      description: If it matters, the TV, stick or phone you use.
+    validations:
+      required: false

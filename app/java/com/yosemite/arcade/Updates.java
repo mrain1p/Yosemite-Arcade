@@ -45,7 +45,7 @@ final class Updates {
         }, "arcade-updates").start();
     }
 
-    static final String REPO = "mrain1p/yosemite-arcade";
+    static final String REPO = "mrain1p/Yosemite-Arcade";
 
     static final class Result {
         boolean newer;
