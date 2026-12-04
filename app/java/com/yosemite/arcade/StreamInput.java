@@ -303,6 +303,9 @@ final class StreamInput implements PadBridge.Direct {
 
     synchronized void externalInput(int s, boolean button, int i, float v) {
         if (!external[s]) return;
+        // what a phone sends is cut to what a pad can send: 0..1 for a button, -1..1 for a stick
+        if (v != v) v = 0f;
+        v = Math.max(button ? 0f : -1f, Math.min(1f, v));
         if (button) {
             if (i < 0 || i >= BUTTONS || sentB[s][i] == v) return;
             sentB[s][i] = v;

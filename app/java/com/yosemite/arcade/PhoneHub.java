@@ -203,12 +203,25 @@ final class PhoneHub {
 
     // ---- HTTP ------------------------------------------------------------------------------------
 
+    private final java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger> perDevice = new java.util.concurrent.ConcurrentHashMap<>();
+
     private void loop() {
         while (running) {
             final Socket s;
             try { s = server.accept(); } catch (Exception closed) { break; }
+            // (one device gets at most 5 of the connections: it can't take the page away from the other phones)
+            final String addr = s.getInetAddress() == null ? "" : s.getInetAddress().getHostAddress();
+            java.util.concurrent.atomic.AtomicInteger n = perDevice.get(addr);
+            if (n == null) { perDevice.putIfAbsent(addr, new java.util.concurrent.atomic.AtomicInteger()); n = perDevice.get(addr); }
+            final java.util.concurrent.atomic.AtomicInteger mine = n;
+            if (mine.incrementAndGet() > 5) {
+                mine.decrementAndGet();
+                try { s.close(); } catch (Exception ignored) { }
+                continue;
+            }
             if (connections.incrementAndGet() > MAX_CLIENTS) {
                 connections.decrementAndGet();
+                mine.decrementAndGet();
                 try { s.close(); } catch (Exception ignored) { }
                 continue;
             }
@@ -218,6 +231,7 @@ final class PhoneHub {
                 } catch (Exception ignored) {
                 } finally {
                     connections.decrementAndGet();
+                    mine.decrementAndGet();
                     try { s.close(); } catch (Exception ignored) { }
                 }
             }, "arcade-phone-hub-client");
