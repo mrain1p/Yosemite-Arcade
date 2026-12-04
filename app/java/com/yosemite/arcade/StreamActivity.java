@@ -204,8 +204,15 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        stopped = false;
+    }
+
+    @Override
     protected void onStop() {
         super.onStop();
+        stopped = true;
         // Leaving the app mid-game (Home button): save and quit right away, like RomM's own page does.
         // (still loading: nothing to save yet, and a save now could replace the last one; just free the console)
         if (!isFinishing() && !ending) { endSession(playing, "Left the app"); finish(); }
@@ -374,8 +381,17 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
         final boolean askAlways = getIntent().getBooleanExtra(EXTRA_PICK, false) || store.resumeAsks();
         if (getIntent().getBooleanExtra(EXTRA_NEWEST, false) && !pickable.isEmpty()) {
+            // the save state written last (a numbered slot saved again keeps its old id: the highest id can be older)
             int newest = 0;
             for (int id : pickable) newest = Math.max(newest, id);
+            long best = 0;
+            org.json.JSONArray sts = session.statesList();
+            for (int i = 0; i < sts.length(); i++) {
+                JSONObject st = sts.optJSONObject(i);
+                if (st == null || !pickable.contains(st.optInt("id"))) continue;
+                long t = StreamScreens.isoTime(str(st, "updated_at").isEmpty() ? str(st, "created_at") : str(st, "updated_at"));
+                if (t > best) { best = t; newest = st.optInt("id"); }
+            }
             claim(newest, null, null);
             return;
         }
@@ -773,6 +789,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     // ---- other Yosemite Arcade devices on the server (the hangout): "can I join?", messages, the party ------------
 
     boolean partyGame;                                  // the party's game (Party): started for it, or joined from it
+ private boolean stopped;                            // off screen (Home, another app)
     private boolean restarting;                         // finishing to start this same game again (Try again, open / close it)
     private final java.util.List<String> asking = new java.util.ArrayList<>(); // asked to join, not answered yet
 
@@ -907,6 +924,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 again.removeExtra(EXTRA_FRESH);
                 again.removeExtra(EXTRA_PICK);
                 if (!open) again.removeExtra(EXTRA_LET_IN);
+                if (isFinishing() || stopped) { finish(); return; } // they left meanwhile (Home): saved, and it stays quit
                 restarting = true;
                 finish();
                 startActivity(again);
@@ -1380,6 +1398,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      */
     void openMenu() {
         if (panel != null) { closeMenu(); return; }
+        if (ending) return; // saving to reopen the game, or quitting: nothing in the menu applies any more
         StreamInput held = input;
         if (held != null) held.releaseRemote(); // the menu takes the remote's key-ups from here
         final PlayMenu m = new PlayMenu(this);

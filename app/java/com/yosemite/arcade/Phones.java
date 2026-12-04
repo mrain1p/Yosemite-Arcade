@@ -151,7 +151,9 @@ final class Phones {
         @Override public int freeSeat() {
             PhoneHub.Host g = game;
             if (g != null) return g.freeSeat();
+            int kept = nextSeat; // only a question: the seat kept for "Add player N > A phone" stays kept
             int s = claimSlot("", -1);
+            nextSeat = kept;
             return s < 0 ? -1 : s + 1;
         }
     };

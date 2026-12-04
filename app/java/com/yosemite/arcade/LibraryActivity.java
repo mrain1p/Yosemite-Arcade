@@ -1351,7 +1351,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         HomeFeed.NOW.execute(() -> {
             HomeFeed.Detail d = HomeFeed.random(base, query);
             runOnUiThread(() -> {
-                if (isFinishing()) return;
+                if (isFinishing() || PlayingWatch.front() != this) return; // (late: never over something started meanwhile)
                 if (d == null) Toasts.show(this, "RomM didn't pick a game. Try again.", Toasts.WARN);
                 else Library.openPage(this, d.game.id);
             });
