@@ -223,7 +223,11 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
                 + UiPrefs.accent(this) + "|" + UiPrefs.preferredRegion(this);
     }
 
-    private final Runnable retryLoad = () -> { if (data == null && !loading && !this.needSignIn && !isFinishing()) load(); };
+    // (only while this screen is in front: coming back to it asks again anyway)
+    private final Runnable retryLoad = () -> { if (data == null && !loading && !this.needSignIn && !isFinishing() && PlayingWatch.front() == this) load(); };
+    private long retryMs = 8000;       // doubles up to 2 minutes while the server stays away
+    private static long dumpedAt;      // the "still loading" thread dump: once in 10 minutes
+    private String whyLogged = "";     // "couldn't load": written when the reason changes, not every round
 
     /** After a change from a tile's quick menu (favorite, collection): ask RomM again. */
     private void refreshSoon() {
@@ -392,7 +396,11 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         if (needSignIn) { signInBox(); return; }
         if (data == null) {
             TextView t = ui.text(loading ? "Loading your library…" : "Can't reach your server right now · trying again", 26, Look.MUTED, 400);
-            if (!loading) { body.removeCallbacks(retryLoad); body.postDelayed(retryLoad, 8000); } // a Wi-Fi blip: retry by itself
+            if (!loading) { // a Wi-Fi blip: retry by itself, slower each time
+                body.removeCallbacks(retryLoad);
+                body.postDelayed(retryLoad, retryMs);
+                retryMs = Math.min(120_000, retryMs * 2);
+            }
             body.addView(t, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
             if (!inBar && tabViews[tab] != null) tabViews[tab].requestFocus();
             return;
@@ -1532,7 +1540,8 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         Updates.autoCheck(this, () -> { if (!isFinishing()) { int t = Math.max(0, tab); build(); tab = -1; showTab(t); } }); // once a day
         // A load that takes over 10 s: note where every worker is waiting (it showed "Loading" for ever once)
         body.postDelayed(() -> {
-            if (!loading || isFinishing()) return;
+            if (!loading || isFinishing() || android.os.SystemClock.elapsedRealtime() - dumpedAt < 600_000 && dumpedAt != 0) return;
+            dumpedAt = android.os.SystemClock.elapsedRealtime();
             StringBuilder sb = new StringBuilder("Library: still loading after 10 s.");
             for (Map.Entry<Thread, StackTraceElement[]> e : Thread.getAllStackTraces().entrySet()) {
                 String n = e.getKey().getName();
@@ -1553,7 +1562,9 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             try { got = fetch(s); }
             catch (Throwable t) { why = t.toString(); } // never leave "loading" set: the screen would wait for ever
             final Data d = got;
-            if (d == null) DebugLog.add(this, DebugLog.NETWORK, "Library: couldn't load (" + why + ")");
+            if (d == null && !why.equals(whyLogged)) DebugLog.add(this, DebugLog.NETWORK, "Library: couldn't load (" + why + "); trying again by itself");
+            whyLogged = d == null ? why : "";
+            if (d != null) retryMs = 8000;
             runOnUiThread(() -> {
                 loading = false;
                 if (isFinishing()) return;

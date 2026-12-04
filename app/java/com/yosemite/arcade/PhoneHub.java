@@ -362,7 +362,7 @@ final class PhoneHub {
                 long len = b1 & 0x7F;
                 if (len == 126) len = in.readUnsignedShort();
                 else if (len == 127) len = in.readLong();
-                if (len > 65536) return;
+                if (len < 0 || len > 65536) return; // (a made-up length must not become a huge buffer)
                 byte[] mask = new byte[4];
                 if (masked) in.readFully(mask);
                 byte[] data = new byte[(int) len];

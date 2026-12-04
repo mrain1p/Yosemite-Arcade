@@ -34,7 +34,7 @@ find "$app/java" "$build/gen" -name '*.java' > "$build/sources.txt"
 javac --release 8 -nowarn -Xlint:-options -encoding UTF-8 -classpath "$cp_compile" -d "$build/obj" @"$build/sources.txt"
 echo "[4/6] d8"
 find "$build/obj" -name '*.class' > "$build/classes.txt"
-"$BT/d8" --release --min-api 23 --lib "$JAR" --classpath "$LIBS/annotation-1.8.1.jar" --classpath "$LIBS/jspecify-1.0.0.jar" \
+"$BT/d8" --release --min-api 24 --lib "$JAR" --classpath "$LIBS/annotation-1.8.1.jar" --classpath "$LIBS/jspecify-1.0.0.jar" \
   --output "$build/dex" @"$build/classes.txt" "${libjars[@]}"
 echo "[4b] native sound library (NDK)"
 NDK="${ANDROID_NDK:-$(ls -d "${ANDROID_HOME:-/nonexistent}"/ndk/* 2>/dev/null | sort -V | tail -1)}"

@@ -4,7 +4,7 @@
     android:versionCode="81"
     android:versionName="0.26.9">
 
-    <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="34" />
+    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- connection test (network type, Wi-Fi band/signal) and the low-latency Wi-Fi lock while streaming -->

@@ -119,7 +119,7 @@ if ($LASTEXITCODE) { throw 'javac failed' }
 Write-Host '[4/6] d8'
 # one jar of app classes keeps the d8 command line short
 & $jar cf "$build\app-classes.jar" -C "$build\obj" .
-& $d8 --release --min-api 23 --lib $androidJar --classpath $annotation --classpath $jspecify `
+& $d8 --release --min-api 24 --lib $androidJar --classpath $annotation --classpath $jspecify `
     --output "$build\dex" "$build\app-classes.jar" @runtimeLibs
 if ($LASTEXITCODE) { throw 'd8 failed' }
 
