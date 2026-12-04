@@ -87,6 +87,12 @@ for slug, name in DS:
     CHECKS.append((slug, name + ": mic / lid / camera labels off",
                    [("end", "mic_state", "disabled"), ("end", "lid_state", "disabled"), ("end", "camera_state", "disabled")]))
 
+# Consoles the image's table does not have: the whole entry was added by hand, so "no entry" means MISSING.
+ADDED = {"acpc", "pocket-challenge-v2"}
+CHECKS.append(("acpc", "Amstrad CPC: entry added, core cap32", [("core", "core", "cap32")]))
+CHECKS.append(("pocket-challenge-v2", "Pocket Challenge V2: entry added under RomM's slug, core mednafen_wswan",
+               [("core", "core", "mednafen_wswan")]))
+
 def out(status, what, note=""):
     print("%s\t%s\t%s" % (status, what, note))
 
@@ -158,7 +164,10 @@ for slug, what, wants in CHECKS:
     label = "retroarch_platforms.json: " + what
     entry, where = find_entry(data, slug)
     if entry is None:
-        out("UNKNOWN", label, "no entry for '%s' found in the file: its layout may have changed" % slug)
+        if slug in ADDED:
+            out("MISSING", label, "no entry for '%s': add it again" % slug)
+        else:
+            out("UNKNOWN", label, "no entry for '%s' found in the file: its layout may have changed" % slug)
         continue
     if isinstance(entry, dict):
         info("%s: entry at [%s], keys %s" % (slug, where, ascii(sorted(str(k) for k in entry.keys()))[:300]))

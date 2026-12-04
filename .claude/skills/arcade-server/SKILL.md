@@ -36,6 +36,7 @@ These survive a restart but **not a re-create or an image update**. After either
 | Where (inside each seat) | What | Why |
 |---|---|---|
 | broker package `retroarch_platforms.json` | `sega-pico` core `picodrive`; `sega32` six-button pads; `psx` D-pad on the left stick; DS layout / mic / lid / camera labels off | black screen on Pico; pad defaults; on-screen labels |
+| same file | whole entries added: `acpc` (core `cap32`) and `pocket-challenge-v2` (the image's `benesse-pocket-challenge-v2` entry under RomM's slug) | the table had no entry for these slugs, so the games could not stream |
 | `/defaults/labwc.xml` | window rule for Azahar: no decoration, maximised | 3DS started in a small window |
 | `/opt/azahar/AppRun` | `QT_QPA_PLATFORM=wayland` | 3DS picture |
 
@@ -56,7 +57,9 @@ Don't send labwc a reload signal on a live seat; the stream service then refuses
 ## Adding a console to streaming
 
 1. The broker must know it (`retroarch_platforms.json` lists the RetroArch ones; other emulators have their
-   own launcher).
+   own launcher). A console that is missing there, or listed under another slug than RomM's, gets an entry
+   with `design/server/add_seat_consoles.py` (container layer). The broker downloads a core it does not have
+   at the first launch; no install step.
 2. Add `slug: emulator` to both seats in RomM's `config.yml` (back up first).
 3. Stream one game on the TV: picture, sound, input. Check the phone pad family for that console
    (`pad_index.json`); a new family is generated, not hand-written.
