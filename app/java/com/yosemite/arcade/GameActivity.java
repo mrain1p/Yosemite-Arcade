@@ -240,10 +240,10 @@ public class GameActivity extends TvActivity {
         String emu = emulatorName();
         if (streamed() && onTv()) return "Streams from " + serverName() + (emu.isEmpty() ? "" : " (" + emu + ")")
                 + ": best picture and sound. It can also run right here on this TV.";
-        if (streamed()) return "Streams from " + serverName() + ": " + (emu.isEmpty() ? "the emulator" : emu)
+        if (streamed()) return "Streams from " + serverName() + ": " + (emu.isEmpty() ? "your server" : emu)
                 + " runs it there, picture and sound come to this TV, your controller goes back.";
         if (onTv()) return "Plays on this TV: the game runs right here in RomM's browser player, nothing is streamed.";
-        if (Library.playsOnTv(slug())) return "This console's emulator is too big for this TV, and your server doesn't stream it.";
+        if (Library.playsOnTv(slug())) return "This console is too big for this TV's browser, and your server doesn't stream it.";
         return "This console doesn't play on a TV yet: your server doesn't stream it and there's no browser player for it.";
     }
 

@@ -925,10 +925,18 @@ public class SettingsActivity extends TvActivity {
     private void buildAbout(SettingsKit.Col col) {
         Store.Server active = store.active();
         // an update is known from this screen's check, or from the daily check (the library's Update chip)
-        String found = store.updateFound();
+        boolean own = Updates.own(this); // false in a store's copy: the store updates it
+        String found = own ? store.updateFound() : "";
         boolean knownNewer = upd == null && !found.isEmpty() && Updates.compare(found, BuildInfo.VERSION) > 0;
         if (knownNewer && !checking && updError == null) scroll.post(() -> { if (section == ABOUT && !isFinishing()) checkUpdates(); });
-        if (upd != null && upd.newer || knownNewer) {
+        if (!own) {
+            LinearLayout c = kit.card(28, 30, null);
+            c.addView(kit.title("Yosemite Arcade " + BuildInfo.VERSION, 26));
+            LinearLayout.LayoutParams l2 = LibraryUi.wrap();
+            l2.topMargin = kit.px(6);
+            c.addView(kit.sub("Updates come from the app store on this " + (DeviceCheckActivity.isFireTv(this) ? "Fire TV" : "device") + ".", 18), l2);
+            kit.add(col, c, false);
+        } else if (upd != null && upd.newer || knownNewer) {
             String latest = upd != null ? upd.latest : found;
             LinearLayout c = kit.card(28, 30, null);
             c.setBackground(kit.striped(Look.GREEN, 6, 24));
@@ -1014,19 +1022,18 @@ public class SettingsActivity extends TvActivity {
         String wv = webViewVersion();
         String tv = Build.MODEL + " · " + (Build.SUPPORTED_64_BIT_ABIS.length > 0 ? "64-bit" : "32-bit") + (wv.isEmpty() ? "" : " · Chrome " + wv);
         int errors = DebugLog.errorCount(this);
-        View check = key("check", kit.link("Check for updates", last > 0 ? "Last checked " + SettingsKit.time(this, last) : "Not checked yet",
+        View check = !own ? null : key("check", kit.link("Check for updates", last > 0 ? "Last checked " + SettingsKit.time(this, last) : "Not checked yet",
                 null, 84, this::checkUpdates));
-        if (startKey == null) startKey = "check";
-        kit.add(col, kit.grid(16, 2,
-                check,
-                key("thistv", kit.link("This TV", tv, null, 84, () -> startActivity(new Intent(this, DeviceCheckActivity.class)))),
-                key("errors", kit.link("Recent errors & events", errors == 0 ? "No errors" : errors + (errors == 1 ? " error" : " errors"), null, 84,
-                        () -> startActivity(new Intent(this, DebugActivity.class)))),
-                key("debug", kit.tog("Debug mode", "Logs presses and page changes", store.debug(), 84, on -> {
-                    store.setDebug(on);
-                    DebugLog.shareCopy(this, on); // the adb-readable copy of the event log follows Debug mode
-                    renderBody("debug", false);
-                }))), true);
+        if (startKey == null) startKey = own ? "check" : "thistv";
+        View thisTv = key("thistv", kit.link("This TV", tv, null, 84, () -> startActivity(new Intent(this, DeviceCheckActivity.class))));
+        View errorsLink = key("errors", kit.link("Recent errors & events", errors == 0 ? "No errors" : errors + (errors == 1 ? " error" : " errors"), null, 84,
+                () -> startActivity(new Intent(this, DebugActivity.class))));
+        View debug = key("debug", kit.tog("Debug mode", "Logs presses and page changes", store.debug(), 84, on -> {
+            store.setDebug(on);
+            DebugLog.shareCopy(this, on); // the adb-readable copy of the event log follows Debug mode
+            renderBody("debug", false);
+        }));
+        kit.add(col, own ? kit.grid(16, 2, check, thisTv, errorsLink, debug) : kit.grid(16, 2, thisTv, errorsLink, debug), true);
 
         if (store.debug()) {
             boolean fire = DeviceCheckActivity.isFireTv(this);
@@ -1148,6 +1155,7 @@ public class SettingsActivity extends TvActivity {
     }
 
     private void checkUpdates() {
+        if (!Updates.own(this)) return;
         if (section != ABOUT) show(ABOUT, false);
         if (checking) return;
         checking = true;

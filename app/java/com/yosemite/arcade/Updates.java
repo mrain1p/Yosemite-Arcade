@@ -10,8 +10,28 @@ import java.net.URL;
  * Checks GitHub releases for a newer Yosemite Arcade. Sideloaded TVs have no store
  * to update them, so the app tells the user and shows where to get it.
  * Blocking: run off the main thread.
+ *
+ * A copy from an app store never does any of this: the store updates it, and stores don't allow an app to
+ * update itself. The store build (build.ps1 -Store) is the same code with one line less in its manifest, the
+ * permission to hand a download to Android's installer, and {@link #own} reads that.
  */
 final class Updates {
+
+    private static Boolean own;
+
+    /** Whether this copy looks after its own updates (the GitHub build): it may ask Android to install a download. */
+    static synchronized boolean own(android.content.Context c) {
+        if (own == null) {
+            boolean has = false;
+            try {
+                String[] asked = c.getPackageManager().getPackageInfo(c.getPackageName(),
+                        android.content.pm.PackageManager.GET_PERMISSIONS).requestedPermissions;
+                if (asked != null) for (String p : asked) has |= android.Manifest.permission.REQUEST_INSTALL_PACKAGES.equals(p);
+            } catch (Exception e) { has = false; }
+            own = has;
+        }
+        return own;
+    }
 
     private static final long CHECK_EVERY_MS = 24L * 60 * 60 * 1000;
 
@@ -29,6 +49,10 @@ final class Updates {
      */
     static void autoCheck(final android.app.Activity a, final Runnable found) {
         final Store store = new Store(a);
+        if (!own(a)) { // a store's copy: nothing to look for, and nothing left over from a sideloaded copy to show
+            if (!store.updateFound().isEmpty()) store.setUpdateFound("");
+            return;
+        }
         if (!store.updateFound().isEmpty() && compare(store.updateFound(), BuildInfo.VERSION) <= 0) store.setUpdateFound(""); // installed since
         tidy(a);
         if (System.currentTimeMillis() - store.lastUpdateCheck() < CHECK_EVERY_MS) return;

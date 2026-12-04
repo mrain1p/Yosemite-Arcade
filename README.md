@@ -5,8 +5,9 @@
 [![Latest release](https://img.shields.io/github/v/release/mrain1p/Yosemite-Arcade?label=release)](../../releases/latest)
 [![Buy me a coffee on Ko-fi](https://img.shields.io/badge/Ko--fi-Buy%20me%20a%20coffee-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/mrain1p)
 
-Your own [RomM](https://github.com/rommapp/romm) game library on the TV, made for a remote or a game
-controller. For Android TV, Google TV and Fire TV.
+Yosemite Arcade connects to your own self-hosted [RomM](https://github.com/rommapp/romm) server at home
+and puts your personal game collection on the TV, made for a remote or a game controller. For Android TV,
+Google TV and Fire TV.
 
 Yosemite Arcade is a client for a RomM server you run yourself, the way a Plex or Jellyfin app is a client
 for a media server: the library and the games are on your server, and this is the screen in front of it.
@@ -202,6 +203,10 @@ Needs JDK 17, Android SDK build-tools 35+ and `platforms;android-34`. On the fir
 its few libraries (androidx webkit/core, zxing) from Google's and Maven Central's repositories into
 `libs/`. Signing uses a keystore you provide (`arcadetv-test.keystore` + `.keystore-pass`, both
 git-ignored).
+
+An app store's copy: `.\build.ps1 -Store` (or `./build.sh --store`) builds `YosemiteArcade-store.apk`, the
+same code without the permission to install a download, so it never looks for or installs its own
+updates; the store does that. Listing texts and pictures for the stores are in [store/](store/).
 
 Releasing: `.\release.ps1` builds, writes `YosemiteArcade.apk.sha256`, and publishes a GitHub release for
 the version in `app/AndroidManifest.xml` (needs the GitHub CLI, `gh`).

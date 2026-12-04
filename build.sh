@@ -10,6 +10,10 @@
 #                app/jni/arcadeaudio.c (AAudio low-latency output for streams); without an NDK it's skipped
 #                and the app uses Java's AudioTrack instead (more sound delay).
 #   ARCADETV_KEYSTORE / ARCADETV_KEYSTORE_PASS  signing key (a local test key is created if missing)
+#
+#   ./build.sh --store   builds YosemiteArcade-store.apk, the copy for an app store: the same code, with the
+#                        permission to install a download left out of its manifest. Without it the app never
+#                        looks for or installs its own updates (Updates.own); the store does that.
 set -euo pipefail
 root="$(cd "$(dirname "$0")" && pwd)"
 app="$root/app"; build="$root/build"
@@ -27,7 +31,13 @@ rm -rf "$build"; mkdir -p "$build/gen" "$build/obj" "$build/dex"
 echo "[1/6] aapt2 compile"
 "$BT/aapt2" compile --dir "$app/res" -o "$build/res.zip"
 echo "[2/6] aapt2 link"
-"$BT/aapt2" link -o "$build/unsigned.apk" -I "$JAR" --manifest "$app/AndroidManifest.xml" \
+manifest="$app/AndroidManifest.xml"; out="$root/YosemiteArcade.apk"
+if [ "${1:-}" = "--store" ]; then
+  grep -v -e 'REQUEST_INSTALL_PACKAGES' -e '<!-- in-app updates' "$manifest" > "$build/AndroidManifest.xml"
+  manifest="$build/AndroidManifest.xml"; out="$root/YosemiteArcade-store.apk"
+  echo "  store build: no install permission, no self-update"
+fi
+"$BT/aapt2" link -o "$build/unsigned.apk" -I "$JAR" --manifest "$manifest" \
   -R "$build/res.zip" --java "$build/gen" -A "$app/assets" --auto-add-overlay
 echo "[3/6] javac"
 find "$app/java" "$build/gen" -name '*.java' > "$build/sources.txt"
@@ -59,5 +69,5 @@ if [ ! -f "$KS" ]; then
     -alias arcadetv -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Yosemite Arcade" >/dev/null 2>&1
 fi
 "$BT/apksigner" sign --ks "$KS" --ks-pass env:ARCADETV_KEYSTORE_PASS --ks-key-alias arcadetv \
-  --out "$root/YosemiteArcade.apk" "$build/aligned.apk"
-"$BT/apksigner" verify "$root/YosemiteArcade.apk" && echo "OK -> $root/YosemiteArcade.apk"
+  --out "$out" "$build/aligned.apk"
+"$BT/apksigner" verify "$out" && echo "OK -> $out"

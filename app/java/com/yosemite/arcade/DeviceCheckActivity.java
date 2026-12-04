@@ -117,8 +117,8 @@ public class DeviceCheckActivity extends TvActivity {
         long maxKhz = 0;
         for (int i = 0; i < cores; i++) maxKhz = Math.max(maxKhz, readLong("/sys/devices/system/cpu/cpu" + i + "/cpufreq/cpuinfo_max_freq"));
         String hw = Build.VERSION.SDK_INT >= 31 && !Build.SOC_MODEL.equals(Build.UNKNOWN) ? Build.SOC_MODEL + " · " : "";
-        if (!is64) advice.add("This TV runs 32-bit apps only: in-browser games have less memory to work with, and Nintendo "
-                + "64 games can't run in its browser. Yosemite Arcade streams those from your server instead.");
+        if (!is64) advice.add("This TV runs 32-bit apps only: in-browser games have less memory to work with, and the bigger "
+                + "systems can't run in its browser. Yosemite Arcade streams those from your server instead.");
         if (cores <= 4 && maxKhz > 0 && maxKhz < 1_600_000) advice.add("The processor is on the slow side for in-browser "
                 + "games: streaming them from the server will be smoother.");
         ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);

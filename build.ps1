@@ -10,6 +10,11 @@
 #
 # Signing: .\arcadetv-test.keystore with the password from ARCADETV_KEYSTORE_PASS, else .\.keystore-pass.
 # Builds must be signed with this same key to install over the copy already on the TV.
+#
+#   .\build.ps1 -Store   builds YosemiteArcade-store.apk, the copy for an app store: the same code, with the
+#                        permission to install a download left out of its manifest. Without it the app never
+#                        looks for or installs its own updates (Updates.own); the store does that.
+param([switch]$Store)
 
 $ErrorActionPreference = 'Stop'
 $root  = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -103,7 +108,16 @@ Write-Host "`n[1/6] aapt2 compile"
 if ($LASTEXITCODE) { throw 'aapt2 compile failed' }
 
 Write-Host '[2/6] aapt2 link'
-& $aapt2 link -o "$build\unsigned.apk" -I $androidJar --manifest "$app\AndroidManifest.xml" `
+$manifest = "$app\AndroidManifest.xml"
+if ($Store) {
+    $text = [IO.File]::ReadAllText($manifest)
+    $cut = [regex]::Replace($text, '(?m)^[ \t]*(<!--[^\r\n]*in-app updates[^\r\n]*-->\r?\n[ \t]*)?<uses-permission android:name="android\.permission\.REQUEST_INSTALL_PACKAGES" />\r?\n', '')
+    if ($cut -eq $text -or $cut -match 'REQUEST_INSTALL_PACKAGES') { throw 'Store build: the install permission line was not found in the manifest as expected' }
+    $manifest = "$build\AndroidManifest.xml"
+    [IO.File]::WriteAllText($manifest, $cut)
+    Write-Host '  store build: no install permission, no self-update'
+}
+& $aapt2 link -o "$build\unsigned.apk" -I $androidJar --manifest $manifest `
     -R "$build\res.zip" --java "$build\gen" -A "$app\assets" --auto-add-overlay
 if ($LASTEXITCODE) { throw 'aapt2 link failed' }
 
@@ -165,7 +179,7 @@ if (-not (Test-Path $ksPath)) {
     & $keytool -genkeypair -keystore $ksPath -storepass:env ARCADETV_KEYSTORE_PASS -keypass:env ARCADETV_KEYSTORE_PASS `
         -alias arcadetv -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Yosemite Arcade' | Out-Null
 }
-$out = Join-Path $root 'YosemiteArcade.apk'
+$out = Join-Path $root $(if ($Store) { 'YosemiteArcade-store.apk' } else { 'YosemiteArcade.apk' })
 & $apksigner sign --ks $ksPath --ks-pass env:ARCADETV_KEYSTORE_PASS --ks-key-alias arcadetv --out $out "$build\aligned.apk"
 if ($LASTEXITCODE) { throw 'apksigner failed' }
 & $apksigner verify $out
