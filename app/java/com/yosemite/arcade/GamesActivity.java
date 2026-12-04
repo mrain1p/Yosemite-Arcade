@@ -64,8 +64,8 @@ public class GamesActivity extends TvActivity {
     }
 
     /** A grid opened from a console's page: gfilter = one of UiPrefs.GFILTER_* to start with, or -1. */
-    private static Intent grid(Context c, String title, String sub, String filter, String sort, int gfilter) {
-        return all(c, title, sub, filter, sort).putExtra(X_GFILTER, gfilter);
+    private Intent grid(Context c, String title, String sub, String filter, String sort, int gfilter) {
+        return all(c, title, sub, filter, sort).putExtra(X_GFILTER, gfilter).putExtra(X_SHAPE, slug); // one console: its box shape
     }
 
     private Store store;
@@ -86,6 +86,7 @@ public class GamesActivity extends TvActivity {
         if (title == null) title = "Games";
         sub = i.getStringExtra(X_SUB);
         slug = i.getStringExtra(X_SLUG);
+        shapeSlug = slug != null ? slug : i.getStringExtra(X_SHAPE);
         filter = i.getStringExtra(X_FILTER);
         sort = i.getStringExtra(X_SORT);
         if (sort == null) sort = "name";
@@ -658,6 +659,9 @@ public class GamesActivity extends TvActivity {
     private LinearLayout sortSeg, filterSeg;
     private boolean ranked; // a hand-picked list in RomM's own order (Recommended for you): no Sort
     private GridView gridView;
+    private int coverW; // the grid's art width in pixels
+    private String shapeSlug; // the one console this grid shows (its covers share a shape), or null
+    private static final String X_SHAPE = "shape";
     private GameAdapter adapter;
     private BrowseUi.Slider slider;
     private int sortIdx, filterIdx;
@@ -740,8 +744,11 @@ public class GamesActivity extends TvActivity {
 
         gridView = new GridView(this);
         gridView.setId(View.generateViewId());
-        gridView.setNumColumns(COLS);
-        gridView.setColumnWidth(ui.px(BrowseUi.CW) + 2 * in);
+        // a console's own grid, with "Box's own shape": columns as wide as that console's box art
+        coverW = shapeSlug != null && Covers.natural(this) ? Covers.width(ui.px(BrowseUi.CH), Covers.console(shapeSlug)) : ui.px(BrowseUi.CW);
+        int cols = coverW == ui.px(BrowseUi.CW) ? COLS : Math.max(3, Math.min(12, ui.px(1728) / (coverW + 2 * in))); // 1728: the grid's width on the board
+        gridView.setNumColumns(cols);
+        gridView.setColumnWidth(coverW + 2 * in);
         gridView.setStretchMode(GridView.STRETCH_SPACING);
         gridView.setVerticalSpacing(ui.px(360 - BrowseUi.CELL_H));
         gridView.setVerticalScrollBarEnabled(false);
@@ -1000,8 +1007,8 @@ public class GamesActivity extends TvActivity {
         @Override public View getView(int pos, View convert, ViewGroup parent) {
             BrowseUi.Cover c;
             if (convert == null) {
-                c = bu.new Cover(true);
-                c.col.setLayoutParams(new AbsListView.LayoutParams(ui.px(BrowseUi.CW) + 2 * ui.inset(), ui.px(BrowseUi.CELL_H)));
+                c = bu.new Cover(true, coverW);
+                c.col.setLayoutParams(new AbsListView.LayoutParams(coverW + 2 * ui.inset(), ui.px(BrowseUi.CELL_H)));
                 c.col.setTag(c);
                 convert = c.col;
             }

@@ -644,6 +644,9 @@ public class SettingsActivity extends TvActivity {
         LinearLayout bd = ui.seg(UiPrefs.BACKDROP_NAMES, UiPrefs.homeBackdrop(this), i -> UiPrefs.setHomeBackdrop(this, i));
         keySeg("bd", bd);
         kit.add(right, kit.stackCard("Backdrop on Home", "Artwork behind the top of Home", bd), false);
+        LinearLayout shape = ui.seg(UiPrefs.SHAPE_NAMES, UiPrefs.coverShape(this), i -> { UiPrefs.setCoverShape(this, i); Library.trimMemory(); });
+        keySeg("shape", shape);
+        kit.add(right, kit.stackCard("Cover shape", "Box's own shape: same height, as wide as each console's box art. Same size: equal tiles, the whole cover inside", shape), false);
         kit.add(right, key("ttitles", kit.tog("Titles under covers", "Name, language and how it plays", UiPrefs.coverTitles(this), 80,
                 on -> UiPrefs.setCoverTitles(this, on))), true);
         kit.add(right, key("tbadge", kit.tog("Console on covers", "The small badge on the art", UiPrefs.coverConsole(this), 80,

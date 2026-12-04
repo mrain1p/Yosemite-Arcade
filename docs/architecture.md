@@ -90,6 +90,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
 
 ### Players, controllers and phones
 - `PadBridge`: controllers to a standard gamepad state, four sticky seats, per-controller options.
+- `Covers`: how game covers are shaped (the Cover shape setting): a row tile or page cover as wide as its art,
+  a console's grid in that console's box shape, or equal tiles with the art whole (`Library.cover`).
 - `Pairing`: pairs a Bluetooth controller inside the app (Android 12+; a dialog, so a running stream keeps
   running). Older Android gets the TV's own Bluetooth settings.
   `PadNotice`, `ControllerTestActivity`, `SettingsPlayers`.

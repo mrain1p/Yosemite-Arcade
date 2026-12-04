@@ -219,7 +219,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     /** The settings the library's tiles are drawn from: when this changes, the page is built again. */
     private String lookSignature() {
         return UiPrefs.homeRowsShown(this) + "|" + UiPrefs.coverLanguage(this) + "|" + UiPrefs.coverTitles(this) + "|"
-                + UiPrefs.coverConsole(this) + "|" + UiPrefs.completionBars(this) + "|" + UiPrefs.homeBackdrop(this) + "|"
+                + UiPrefs.coverConsole(this) + "|" + UiPrefs.coverShape(this) + "|" + UiPrefs.completionBars(this) + "|" + UiPrefs.homeBackdrop(this) + "|"
                 + UiPrefs.accent(this) + "|" + UiPrefs.preferredRegion(this);
     }
 

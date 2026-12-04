@@ -149,6 +149,13 @@ final class UiPrefs {
     }
 
     /** Names under covers (name, language, how it plays). Default on. */
+    /** Cover shape: each cover as wide as its box art (same height), or equal tiles with the art whole inside. */
+    static final int SHAPE_OWN = 0, SHAPE_SAME = 1;
+    static final String[] SHAPE_NAMES = {"Box's own shape", "Same size"};
+    static int coverShape(Context c) { return choice(c, "coverShape", SHAPE_OWN, 2); }
+    /** Stores {@link #coverShape}. */
+    static void setCoverShape(Context c, int v) { p(c).edit().putInt("coverShape", v).apply(); }
+
     static boolean coverTitles(Context c) { return p(c).getBoolean("coverTitles", true); }
     /** Stores {@link #coverTitles}. */
     static void setCoverTitles(Context c, boolean on) { p(c).edit().putBoolean("coverTitles", on).apply(); }
