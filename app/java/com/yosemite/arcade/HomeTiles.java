@@ -356,7 +356,8 @@ final class HomeTiles {
             bl.setMargins(px(12), 0, px(12), px(12));
             box.addView(bar(pct, W - 24, 6), bl);
         }
-        tile(box, 14, open, quickMenu(g), y);
+        tile(box, 14, open, quickMenu(g), () -> Favorites.toggle(a, store, g, box)); // the quick button: favorite (y: unused)
+        Favorites.mark(box, Favorites.is(g));
         col.addView(box, lpPx(W, H));
         if (names && UiPrefs.coverTitles(a)) {
             TextView n = line(g.name, 20, Look.TEXT, 500);
@@ -578,7 +579,7 @@ final class HomeTiles {
         LinearLayout.LayoutParams gl = lp(MATCH, WRAP);
         gl.topMargin = px(12);
         right.addView(game, gl);
-        String state = p.joinable ? "Open" : p.streamed ? "Private" : "On their TV";
+        String state = p.joinable ? "Open" : p.streamed ? "Closed" : "On their TV";
         String mins = p.since > 0 ? HomeFeed.duration(Math.max(60_000, System.currentTimeMillis() - p.since)) : "";
         TextView st = line(join("  ·  ", state, mins), 17, p.joinable ? Look.GREEN : Look.MUTED, 700);
         GradientDrawable dot = Look.oval(p.joinable ? Look.GREEN : Look.DIM);
@@ -653,7 +654,8 @@ final class HomeTiles {
         tl.rightMargin = px(16);
         tl.bottomMargin = px(22);
         card.addView(text, tl);
-        tile(card, 16, open, quickMenu(r.game), y);
+        tile(card, 16, open, quickMenu(r.game), () -> Favorites.toggle(a, store, r.game, card));
+        Favorites.mark(card, Favorites.is(r.game));
         col.addView(card, lpPx(357, 200));
         TextView why = line(r.reason, 18, Look.MUTED, 400);
         LinearLayout.LayoutParams wl = lpPx(357, WRAP);

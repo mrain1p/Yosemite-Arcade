@@ -980,7 +980,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         p.button("⌂  Yosemite Arcade library", () -> { closePanel(); goHome(); });
         p.button("Yosemite Arcade settings", () -> { closePanel(); goSettings(); });
         p.button("Quick settings  ›", this::openQuickSettings);
-        p.button("Players", () -> { closePanel(); startActivity(new Intent(this, PlayersActivity.class)); });
+        p.button("Players & controllers", () -> { closePanel(); startActivity(new Intent(this, PlayersActivity.class)); });
         p.show();
     }
 

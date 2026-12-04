@@ -1407,6 +1407,7 @@ public class GameActivity extends TvActivity {
     private void toggleFavorite() {
         if (favoritesId <= 0) return;
         favorite = !favorite;
+        Favorites.forget(); // read again for the hearts on covers
         render(false);
         sendThenReload(favorite ? "POST" : "DELETE", "/api/collections/" + favoritesId + "/roms",
                 "{\"rom_ids\":[" + romId + "]}", favorite ? "Added to favorites" : "Removed from favorites");
@@ -1830,7 +1831,8 @@ public class GameActivity extends TvActivity {
         ui.clickable(box, open);
         if (quickMenu) box.setOnLongClickListener(x -> { QuickActions.show(this, store, g, null); return true; });
         else holdForMore(box);
-        if (quickPlay != null) box.setTag(quickPlay); // Y on a controller
+        box.setTag((Runnable) () -> Favorites.toggle(this, store, g, marks)); // the quick button: favorite
+        Favorites.mark(marks, Favorites.is(g));
         ui.lift(box);
         name(box, row + ":game" + g.id); // the row in the key: the same game can sit in two rows
         box.setLayoutParams(new LinearLayout.LayoutParams(ui.px(194) + 2 * in, ui.px(272) + 2 * in));

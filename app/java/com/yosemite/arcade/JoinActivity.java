@@ -49,7 +49,7 @@ public class JoinActivity extends TvActivity {
         LinearLayout left = new LinearLayout(this);
         left.setOrientation(LinearLayout.VERTICAL);
         left.addView(ui.eyebrow("Play together"));
-        TextView h1 = ui.text("Join a friend’s game", 56, Look.TEXT, 700);
+        TextView h1 = ui.text("Join with a link", 56, Look.TEXT, 700);
         LinearLayout.LayoutParams hl = LibraryUi.wrap();
         hl.topMargin = ui.px(10);
         left.addView(h1, hl);
@@ -221,11 +221,11 @@ public class JoinActivity extends TvActivity {
 
         private String page(String msg, boolean done) {
             return "<!doctype html><html><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-                    + "<title>Join a friend's game</title><style>body{margin:0;background:#0B0612;color:#F4EEFF;font-family:system-ui,sans-serif;padding:32px 22px}"
+                    + "<title>Join with a link</title><style>body{margin:0;background:#0B0612;color:#F4EEFF;font-family:system-ui,sans-serif;padding:32px 22px}"
                     + "h1{font-size:26px;margin:8px 0}p{color:#B7A8D1;line-height:1.45}textarea{width:100%;box-sizing:border-box;height:120px;border-radius:14px;border:0;"
                     + "background:#160B26;color:#F4EEFF;padding:14px;font-size:16px}button{margin-top:14px;width:100%;height:56px;border:0;border-radius:16px;"
                     + "background:#9205F2;color:#fff;font-size:18px;font-weight:700}.m{margin-top:16px;padding:12px 14px;border-radius:12px;background:#24123D}</style></head><body>"
-                    + "<div style='font-size:12px;letter-spacing:2px;color:#C08CFF;font-weight:700'>YOSEMITE ARCADE</div><h1>Join a friend's game</h1>"
+                    + "<div style='font-size:12px;letter-spacing:2px;color:#C08CFF;font-weight:700'>YOSEMITE ARCADE</div><h1>Join with a link</h1>"
                     + (done ? "" : "<p>This is for joining a <b>friend's game</b> that streams from their own server. "
                     + "They make the link in their game menu (Players &amp; invites › Friends elsewhere) and send it to you, "
                     + "by text or a chat app. Copy it from that message, paste it here and tap Join: the TV takes it from there.</p>"

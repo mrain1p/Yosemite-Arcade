@@ -39,7 +39,7 @@ import java.util.Set;
  * Search the library (board "Search"): a small on-screen keyboard for the remote or a controller (a real keyboard
  * types too), voice search from the mic in the field, recent searches, a Console control with a count per console
  * for the typed text, Filters (Playable here is on by default), and six columns of results that page in as you
- * scroll (RomM's own relevance order). OK on a result opens its game page, Y plays it, X or a long OK is its
+ * scroll (RomM's own relevance order). OK on a result opens its game page, Y makes it a favorite, X or a long OK is its
  * quick menu.
  */
 public class SearchActivity extends TvActivity {
@@ -1111,6 +1111,7 @@ public class SearchActivity extends TvActivity {
             name.setVisibility(titles ? View.VISIBLE : View.INVISIBLE);
             sub.setVisibility(titles ? View.VISIBLE : View.INVISIBLE);
             ui.badges((FrameLayout) c[6], withoutMarks(g));
+            Favorites.mark((FrameLayout) c[6], Favorites.is(g));
             boolean streamed = Library.isStreamed(g.platform);
             boolean tv = Library.worksOnThisTv(g.platform);
             // "🇺🇸 EN · Streamed": region and language (short), then how it plays; the console name (when the
@@ -1188,7 +1189,10 @@ public class SearchActivity extends TvActivity {
         }
         if (k == KeyEvent.KEYCODE_BUTTON_Y) {
             int pos = selected();
-            if (e.getAction() == KeyEvent.ACTION_UP && pos >= 0) Library.play(this, store, results.get(pos));
+            if (e.getAction() == KeyEvent.ACTION_UP && pos >= 0) {
+                View cell = grid.getSelectedView();
+                Favorites.toggle(this, store, results.get(pos), cell != null && cell.getTag() instanceof Object[] ? (View) ((Object[]) cell.getTag())[6] : null);
+            }
             return true;
         }
         if (k == KeyEvent.KEYCODE_SEARCH && mic != null) return true; // (its key-up; without voice it passes on)

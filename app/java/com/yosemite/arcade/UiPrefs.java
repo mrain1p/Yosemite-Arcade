@@ -29,6 +29,13 @@ final class UiPrefs {
         return v < 0 || v >= count ? def : v;
     }
 
+    /** True the first time it is asked for this key, then never again (things said once). */
+    static boolean once(Context c, String key) {
+        if (p(c).getBoolean("once_" + key, false)) return false;
+        p(c).edit().putBoolean("once_" + key, true).apply();
+        return true;
+    }
+
     private static void put(Context c, String key, int v) { p(c).edit().putInt(key, v).apply(); }
 
     // ---- Home rows ------------------------------------------------------------------------------
@@ -54,7 +61,7 @@ final class UiPrefs {
     static final String[] HOME_ROW_NAMES = {"Your consoles", "Friends are playing", "Because you played", "Recently added",
             "Random pick & anniversaries", "Favorites", "Your library"};
     /** Rows hidden until the user shows them. */
-    static final String[] HOME_HIDDEN_DEFAULT = {ROW_FAVORITES};
+    static final String[] HOME_HIDDEN_DEFAULT = {};
 
     /** Display name of a Home row id ("" for an unknown id). */
     static String homeRowName(String id) {

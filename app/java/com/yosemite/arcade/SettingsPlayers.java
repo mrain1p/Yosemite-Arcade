@@ -436,7 +436,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
 
     /** OK on an empty seat: how the new player plays. Only "A controller" waits for A (in the page, see waitPanel). */
     private void addPlayer(final int slot) {
-        String[] labels = {"A controller · press A on it", "A phone · scan a code", "Someone on your server · invite them", "Pair a new controller"};
+        String[] labels = {"A controller · press A on it", "A phone · scan a code", "Someone on your server · invite them to play", "Pair a new controller"};
         Icons.Icon[] icons = {Icons.I.PAD, Icons.I.PHONE, Icons.I.PEOPLE, Icons.I.PAD};
         Ui.dialog(a, "Add player " + (slot + 1)).setSubtitle("How do they play?")
                 .setItems(labels, icons, (d, w) -> {
@@ -448,9 +448,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
                         Phones.nextSeat = slot; // the next phone to join sits here
                         usePhone();
                     } else if (w == 2) {
-                        // in a party, the party's invite picker; otherwise Play together, where a party starts
-                        if (Party.in()) PartyActivity.pickInvite(a);
-                        else a.startActivity(new Intent(a, TogetherActivity.class));
+                        PartyActivity.pickInvite(a); // into the party (the first invite makes it); they take a seat when a game starts
                     } else pairController();
                 }).show();
     }
@@ -739,7 +737,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
             q.setContentDescription("A code to scan with a phone");
             mid.addView(q, new LinearLayout.LayoutParams(kit.px(196), kit.px(196)));
         }
-        TextView h = ui.text(url != null ? "Scan to play from a phone" : "Phones can't join right now", 20, Look.TEXT, 700);
+        TextView h = ui.text(url != null ? "Scan to join on a phone" : "Phones can't join right now", 20, Look.TEXT, 700);
         h.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams hl = LibraryUi.wrap();
         hl.topMargin = kit.px(14);

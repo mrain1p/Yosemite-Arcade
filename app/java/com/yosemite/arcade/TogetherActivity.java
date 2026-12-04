@@ -327,7 +327,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         pl.leftMargin = in;
         pl.topMargin = in;
         row.addView(profile(), pl);
-        View[] cards = {joinCard(), partyCard(), playersCard(), messageCard()};
+        View[] cards = {playersCard(), friendsCard(), messageCard()}; // by where the other person is: here, elsewhere, talking
         for (int i = 0; i < cards.length; i++) {
             LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) cards[i].getLayoutParams();
             lp.leftMargin = i == 0 ? ui.px(20) - in : ui.px(20) - 2 * in;
@@ -447,7 +447,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
 
     /** One of the four big cards: a gradient, an icon tile, a badge, the name, a line, and a live box at the bottom. */
     private View bigCard(String tag, int from, int to, Icons.Icon icon, String badge, String name, String about, View live, Runnable click) {
-        TogetherUi.Card c = TogetherUi.card(ui, 232, 390, 24, TogetherUi.gradient(ui, from, to, 24), () -> { PlayingWatch.now(); click.run(); });
+        TogetherUi.Card c = TogetherUi.card(ui, 316, 390, 24, TogetherUi.gradient(ui, from, to, 24), () -> { PlayingWatch.now(); click.run(); });
         LinearLayout v = new LinearLayout(this);
         v.setOrientation(LinearLayout.VERTICAL);
         v.setPadding(ui.px(22), ui.px(22), ui.px(22), ui.px(22));
@@ -509,14 +509,8 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         return t;
     }
 
-    private View joinCard() {
-        LinearLayout live = liveBox();
-        live.addView(liveText("For a game on their own server. Paste their link from your phone. Games on your server are under Playing now."));
-        return bigCard("link", 0xFF1F8F63, 0xFF0F4A34, Icons.I.PLAY, null, "Join a friend's game", "They sent you an invite link",
-                live, () -> startActivity(new Intent(this, JoinActivity.class)));
-    }
-
-    private View partyCard() {
+    /** People somewhere else: invite them, the party, a link from another server. */
+    private View friendsCard() {
         LinearLayout live = liveBox();
         List<String> faces = new ArrayList<>();
         String name, about, line;
@@ -528,9 +522,9 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             line = n == 1 ? "Just you so far" : n + " in it" + (Party.next != null ? "  ·  up next: " + Party.next.optString("rom_name") : "");
         } else {
             for (String w : Hangout.names()) faces.add(w);
-            name = "Start a party";
-            about = "Invite people, talk, pick a game, everyone joins together";
-            line = faces.isEmpty() ? "Anyone on your server with Yosemite Arcade open can join you."
+            name = "With friends";
+            about = "People somewhere else: invite them, join them, or get a group together";
+            line = faces.isEmpty() ? "Nobody else is on right now. When a friend opens Yosemite Arcade, invite them here."
                     : faces.size() == 1 ? faces.get(0) + " is on Yosemite Arcade now" : faces.size() + " people on Yosemite Arcade now";
         }
         if (!faces.isEmpty()) {
@@ -549,13 +543,23 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             live.addView(t, tl);
         } else live.addView(liveText(line));
         return bigCard("party", 0xFFA01CF5, 0xFF5A0896, Icons.I.PEOPLE, Party.in() ? Party.members.size() + " in it" : null, name, about,
-                live, () -> {
+                live, this::friendsMenu);
+    }
+
+    private void friendsMenu() {
+        String[] items = {"Invite friends", Party.in() ? "Back to the party" : "Start a party", "Join with a link"};
+        Icons.Icon[] icons = {Icons.I.PEOPLE, Icons.I.CHAT, Icons.I.PLAY};
+        Ui.dialog(this, "With friends").setSubtitle("A friend who is playing is under Playing now. A link is for a game on another server.")
+                .setItems(items, icons, (d, w) -> {
+                    d.dismiss();
+                    if (w == 2) { startActivity(new Intent(this, JoinActivity.class)); return; }
                     if (!Party.in() && !Hangout.on() && Hangout.needsWebSignIn()) {
                         Toasts.show(this, "Parties need a sign-in with your password once: see “Turn on messages and parties”.", Toasts.WARN, 3500);
                         return;
                     }
-                    startActivity(Party.screen(this));
-                });
+                    if (w == 0) PartyActivity.pickInvite(this);
+                    else startActivity(Party.screen(this));
+                }).show();
     }
 
     private View playersCard() {
@@ -580,23 +584,32 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
             live.addView(r, rl);
         }
-        return bigCard("players", 0xFF2C64C9, 0xFF16336B, Icons.I.PAD, n + " of 4", "Players & controllers",
-                "Controllers and phones on this TV", live, () -> startActivity(new Intent(this, PlayersActivity.class).putExtra(SettingsActivity.EXTRA_BACK, "Play together")));
+        return bigCard("players", 0xFF2C64C9, 0xFF16336B, Icons.I.PAD, n + " of 4", "On this TV",
+                "People in the room: controllers and phones", live, () -> startActivity(new Intent(this, PlayersActivity.class).putExtra(SettingsActivity.EXTRA_BACK, "Play together")));
     }
 
-    /** Players 1-4 on this TV as the Players screen has them: the controller kept in each seat (connected or not).
-     *  A controller with no seat yet isn't counted: it takes the next free seat when it's used. */
+    /** Players 1-4 on this TV as the Players screen shows them: controllers that are switched on, then phones in
+     *  the seats left. A controller with no seat yet isn't counted: it takes the next free seat when it's used. */
     private String[] seats() {
         String[] out = new String[PadBridge.SLOTS];
+        java.util.Set<String> on = new java.util.HashSet<>();
+        for (int id : android.view.InputDevice.getDeviceIds()) {
+            android.view.InputDevice dev = android.view.InputDevice.getDevice(id);
+            if (dev != null && (PadBridge.isController(dev) || PadBridge.fakePads && dev.isVirtual())) on.add(dev.getDescriptor());
+        }
         JSONObject all = store.players();
         Iterator<String> it = all.keys();
         while (it.hasNext()) {
             String d = it.next();
             JSONObject o = all.optJSONObject(d);
             int slot = o == null ? -1 : o.optInt("slot", -1);
-            if (slot < 0 || slot >= out.length || out[slot] != null) continue;
+            if (slot < 0 || slot >= out.length || out[slot] != null || !on.contains(d)) continue;
             String name = o.optString("name", "");
             out[slot] = name.isEmpty() ? "Controller" : name;
+        }
+        for (Map.Entry<Integer, String> e : Phones.players().entrySet()) {
+            int slot = e.getKey();
+            if (slot >= 0 && slot < out.length && out[slot] == null) out[slot] = e.getValue() + " (phone)";
         }
         return out;
     }
@@ -629,8 +642,8 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             if (i > 0) rl.topMargin = ui.px(12);
             live.addView(r, rl);
         }
-        return bigCard("msg", 0xFFC2457A, 0xFF6B1F44, Icons.I.SPARKLE, fresh > 0 ? fresh + " new" : null, "Message",
-                "Anyone on your server", live, () -> {
+        return bigCard("msg", 0xFFC2457A, 0xFF6B1F44, Icons.I.SPARKLE, fresh > 0 ? fresh + " new" : null, "Messages",
+                "Write or send a quick reaction", live, () -> {
                     if (base == null) { Toasts.show(this, "Still finding your server. Try again in a moment.", Toasts.INFO); return; }
                     Messages.compose(this, base, null);
                 });
@@ -882,7 +895,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         info.addView(title, tl);
         String time = TogetherData.running(p.host, p.romId);
         String console = g != null && !g.platformName.isEmpty() ? g.platformName : "";
-        String state = (p.joinable ? "Open" : "Private") + (time.isEmpty() ? "" : "  ·  " + time)
+        String state = (p.joinable ? "Open" : "Closed") + (time.isEmpty() ? "" : "  ·  " + time)
                 + (console.isEmpty() ? "" : "  ·  " + console); // (the console stays: the card is the only place it shows)
         TextView st = TogetherUi.one(ui, "", 17, p.joinable ? Look.GREEN : Look.MUTED, 700);
         SpannableStringBuilder ss = new SpannableStringBuilder("●  " + state);

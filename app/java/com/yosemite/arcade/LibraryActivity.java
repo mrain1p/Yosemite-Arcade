@@ -288,7 +288,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     /** The bar along the bottom: what the buttons do on this tab. */
     private void showHints() {
         if (hintsBar != null) root.removeView(hintsBar);
-        if (tab == 0) hintsBar = ui.hints("OK", "Open", "Hold OK", "More", "Y", "Play now", "LB RB", "Tabs", "Back", "Leave Yosemite Arcade");
+        if (tab == 0) hintsBar = ui.hints("OK", "Open", "Hold OK", "More", "Y", "Favorite", "LB RB", "Tabs", "Back", "Leave Yosemite Arcade");
         else if (tab == 1) hintsBar = ui.hints("OK", "Open", "Y", "Play now", "LB RB", "Tabs", "Back", "Home");
         else hintsBar = ui.hints("OK", "Open", "Hold OK", "More", "LB RB", "Tabs", "Back", "Home");
         root.addView(hintsBar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(85), Gravity.BOTTOM));
@@ -944,7 +944,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         out.animate().alpha(0f).setDuration(400).setInterpolator(Look.EASE).start();
     }
 
-    /** Jump back in: the 7 latest games (OK opens the game page, Y plays), then All N. */
+    /** Jump back in: the 7 latest games (OK opens the game page, Y makes it a favorite), then All N. */
     private View jumpRow(LinearLayout col) {
         LinearLayout s = section(col, 4);
         jumpSection = s;
@@ -956,7 +956,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         LinearLayout.LayoutParams l1 = LibraryUi.wrap();
         l1.leftMargin = ui.px(14);
         head.addView(t, l1);
-        TextView h = ui.text("OK opens · Y plays · Up for more", 19, Look.DIM, 400);
+        TextView h = ui.text("OK opens · Y favorite · Up for more", 19, Look.DIM, 400);
         LinearLayout.LayoutParams l2 = LibraryUi.wrap();
         l2.leftMargin = ui.px(14);
         head.addView(h, l2);
@@ -1746,6 +1746,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         if (mine != null) for (int i = 0; i < mine.length(); i++) {
             JSONObject o = mine.optJSONObject(i);
             if (o == null || o.optBoolean("is_virtual")) continue;
+            if (o.optBoolean("is_favorite")) Favorites.learn(s, o); // hearts on covers follow this
             Coll c = coll(o, "collection_id=");
             if (c == null) continue;
             if (o.optBoolean("is_favorite")) { c.favorite = true; d.mine.add(0, c); }

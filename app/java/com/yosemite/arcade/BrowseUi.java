@@ -362,6 +362,7 @@ final class BrowseUi {
             }
             title.setText(g.name);
             meta.setText(metaLine(a, g));
+            Favorites.mark(marks, Favorites.is(g));
             boolean hasArt = !g.cover.isEmpty();
             art.setBackground(hasArt ? ui.round(LibraryUi.CHIP, 14) : grad(nameHue(g.name), px(14)));
             noArt.setText(hasArt ? "" : g.name);
@@ -448,7 +449,7 @@ final class BrowseUi {
         c.bind(g, tag, showConsole);
         ui.clickable(c.box, open);
         c.box.setOnLongClickListener(x -> { QuickActions.show(a, new Store(a), g, null); return true; });
-        c.box.setTag(play); // Y on a controller: play now
+        c.box.setTag((Runnable) () -> Favorites.toggle(a, new Store(a), g, c.marks)); // the quick button: favorite
         ui.lift(c.box);
         return c.col;
     }
