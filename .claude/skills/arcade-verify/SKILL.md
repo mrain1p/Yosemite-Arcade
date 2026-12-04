@@ -1,0 +1,90 @@
+---
+name: arcade-verify
+description: Install a Yosemite Arcade build on the TV, Fire TV or an emulator and actually exercise a change there — adb keys, screenshots, the app's event log, DevTools on the WebView — with the device traps that make this slow. Use after any change under app/, before any release, and whenever asked to check, test or look at something on a device.
+---
+
+# Verify a change on a device
+
+A build that compiles is not verification. Install it, drive the flow, report what you **observed**: the
+screen, the log line, the number. If you did not run it, say you did not run it.
+
+Device addresses, adb serials and which account each device is signed in as are in
+`.claude/OPERATOR.local.md`. `$TV`, `$FIRE`, `$EMU`, `$PHONE` below mean those serials.
+
+## The loop
+
+1. Build: `.\build.ps1` (output `YosemiteArcade.apk`). Compile-only: `tests\check.ps1`.
+2. Install and start: `tests\device\loop.ps1 install` (env `ADB_SERIAL` picks the device), or
+   `adb -s <serial> install -r YosemiteArcade.apk`, then start `.HomeActivity` (the app opens in the library).
+3. Drive with **keys**: `adb shell input keyevent KEYCODE_DPAD_DOWN|DPAD_CENTER|BACK`; hold:
+   `input keyevent --longpress KEYCODE_BACK`. `tests\device\loop.ps1 keys ...` and `tests/device/d.sh` wrap this.
+4. Look: `tests\device\loop.ps1 shot NAME` (never `exec-out ... >` in Windows PowerShell: it mangles the
+   picture). For a dialog's text without a picture, `tests/device/ui.sh`.
+5. Read the app's own event log (works on release builds):
+   `adb shell cat /sdcard/Android/data/com.yosemite.arcade/files/debug-log.txt`; errors only:
+   `grep -E '  (ERROR|CRASH|NETWORK)  '`. Live: `adb logcat -s ArcadeTV chromium:* AndroidRuntime:*`.
+   Each stream leaves one line: `Native stream ended (...)` with frames, sound delay and dropouts.
+6. Compare a redesigned screen with its render in `design/redesign/renders/` (trust the boards for colour).
+
+Which tool answers which question: `tests/device/README.md`.
+
+## Before pressing anything
+
+- **Check what is in front.** `adb shell dumpsys window | grep mCurrentFocus | tail -1` (the TV prints two
+  lines; the last is the real one). The TV's screensaver is not dismissed by `KEYCODE_WAKEUP`, and keys then
+  land in its settings.
+- **Wait a second between `am force-stop` and `am start`**, or the TV's launcher stays in front.
+- **Never `adb shell input tap`.** It puts the device in touch mode: nothing is focused and OK "does nothing".
+  One D-pad key leaves touch mode. Taps also did nothing on the phone emulator; keys worked.
+- **One driver at a time.** A background script that is still running will fight the next one for the device.
+  Wait for its completion notice before starting another.
+- Someone may be using the TV. If another app is in front, don't take it over; say so.
+
+## Traps already paid for
+
+- **Injected controller presses** (`adb shell input gamepad keyevent KEYCODE_BUTTON_A`) come from a virtual
+  device and are rejected as "not a controller" unless the app's **Debug mode** is on (Settings → Updates &
+  about). With debug off, only a real controller exercises `PadBridge`.
+- **Debug-mode start hooks** (fresh start of `.HomeActivity` only, so force-stop first):
+  `--ei rom <id>` opens that game's page; `--es token <token>` signs in with a bearer token;
+  `--es playing 'Name|Game|romId|platform|container'` fakes a "playing now" entry.
+- **`--longpress`** sends down, one repeat flagged long-press, then up at once. Code that waits on a timer
+  never sees it; honour `FLAG_LONG_PRESS` too.
+- **The emulator quick-boots from a snapshot.** An install made on top is lost on the next boot unless the
+  snapshot is saved. Start once with `-no-snapshot-load`, install, let it save on exit. Its pictures decode
+  with glitches (software decoder) and its WebView is old; neither is a TV problem. Airplane mode and
+  `adb emu network delay` do not cut its network.
+- **The phone emulator**: start with `-no-snapshot-save`; `adb emu avd hostmicon` gives it the PC's mic.
+- `uiautomator` reports the party-call web view as focused when it is not. Use a screenshot.
+- `dumpsys audio | grep CONTENT_TYPE_SPEECH` lists history lines too: count only `state:started`.
+- Android freezes cached apps after about 10 s in the background (the Home button). Anything that must stay
+  connected there needs the foreground service.
+- A frozen app leaves a record: `adb shell dumpsys dropbox --print data_app_anr`. Fire OS 6 has no crash
+  buffer: use `logcat -s AndroidRuntime:E ArcadeTV:*`.
+
+## The WebView (in-browser games and RomM's website)
+
+Debug mode on, then:
+`adb shell cat /proc/net/unix | findstr webview_devtools_remote` →
+`adb forward tcp:9222 localabstract:webview_devtools_remote_<pid>` →
+`node tests/device/cdp.mjs [--watch MS] [--file F.js] "expr"` runs JS in the page and prints its console and
+route changes. `tests/device/profile.mjs N` takes a CPU profile while you drive.
+`java -cp libs\zxing-core-3.5.3.jar tests\device\QrRead.java shot.png` decodes an on-screen code.
+
+## Streams
+
+- End a test stream without saving: `DELETE /api/streaming/sessions/<platform>?save=false` as that user.
+- Hold a seat busy for a test: `POST /api/streaming/sessions {rom_id, multiplayer: false}` with the test
+  account's token, and release it after. RomM takes the first free seat.
+- The seat's own log shows launches, emulator exits and refused input (`DENIED`): see `arcade-diagnose`.
+- No long soak runs: a short session plus the log line says more than thirty minutes of watching.
+
+## What only a person can check
+
+Real controller feel, a real phone's touch, how sound actually sounds, echo with real microphones. These go
+on `design/untested.md` with what a pass looks like; don't mark them done from a simulation.
+
+## What counts as done
+
+Name what you saw: the screen that showed, the log line, the measured number, and the device it was on.
+Then list what you could not check and add it to `design/untested.md`.

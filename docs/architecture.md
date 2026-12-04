@@ -1,0 +1,115 @@
+# Architecture
+
+Yosemite Arcade is an Android TV / Google TV / Fire TV client for a [RomM](https://github.com/rommapp/romm)
+server. Native 10-foot screens on RomM's API, its own low-latency stream player, and a WebView kept only for
+in-browser (EmulatorJS) games and RomM's full website. Gradle-free Java: `build.ps1` / `build.sh` run
+aapt2, javac, d8, zipalign and apksigner directly.
+
+Sources: `app/java/com/yosemite/arcade/` (one flat package), page layers in `app/assets/`, native sound in
+`app/jni/arcadeaudio.c`.
+
+## The rules that cut across everything
+
+These are the invariants. A change that breaks one is wrong even when it works.
+
+1. **Streaming-only.** Nothing is downloaded to the TV; games, saves and states live on the server and go
+   through RomM's own API and behaviour.
+2. **One HTTP client.** `RommApi` makes every RomM call. `Auth.apply` adds the sign-in (cookies, CSRF header,
+   bearer token) and only to that server's own home and away origins.
+3. **One address decision.** `Library.choose(server)` is the home-or-away ladder; `Library.streamIntent` is the
+   one place a stream route is worked out. Don't work either out a second time.
+4. **Old Android is real.** `minSdk` is 23 and a Fire TV on Android 7.1 (API 25) is in use. Anything newer than
+   API 25 sits behind an `SDK_INT` check. `tests/api25.ps1` enforces this on commit.
+5. **The version lives in two places** that move together: `app/AndroidManifest.xml` (`versionCode`,
+   `versionName`) and `BuildInfo.VERSION`. A `versionCode` is never reused.
+6. **The signing key never changes.** A different key means every installed copy must be uninstalled.
+7. **No network on the main thread,** and anything that writes to a socket from several places goes through
+   one sender thread (`PhoneHub`, `SelkiesSocket`).
+8. **A save is never thrown away by a retry.** An unanswered save-and-exit is retried; it is never followed
+   by a release. Back during a claim releases the console.
+9. **RomM publishes stream activity itself.** The app never reports a stream as "playing"; it only controls
+   whether in-browser play is shared.
+10. **Guests send guest messages only.** A joined player never sends the host-only stream messages
+    (`CLIENT_FRAME_ACK`, `LOST_FRAME`, `r,`) and only uses the gamepad index of the seat it was given.
+11. **Private things are sent privately.** In the hangout only `here`, `party-open`, `party-closed` and
+    `game-over` are broadcast; messages, invites and party state go to named connections.
+12. **Changing who you are asks first.** Profile switch, sign-out, sign-in as someone else, server switch and
+    reset all go through `Party.askFirst`, because they end or leave a running party.
+13. **One look.** Colours, sizes and type come from `Look`; sizes are design pixels at 1920 wide, scaled.
+    One primary (purple) action per screen; green means live people; red means something is lost; focus is
+    a white ring.
+14. **Assets are flat.** aapt2 on Windows stores asset sub-folders with backslashes and Android can't open
+    them, so `pad_N64.html`, not `pads/N64.html`.
+15. **Internal names stay.** Package `com.yosemite.arcade`, the page bridge object `ArcadeTV`, the logcat tag
+    `ArcadeTV`, the `arcade_tv` invite key, prefs names and the keystore alias are not user-visible and are
+    not renamed.
+
+## Map by area
+
+### Start and shell
+- `HomeActivity`: launcher. First-run setup, then forwards to the start screen (library by default). Hosts the
+  debug-mode start hooks.
+- `TvActivity`: base of every native screen. Controller A/B, Fire TV remote aliases, corner-card keys first
+  (`PlayingWatch.key`), idle screen, sounds, display mode.
+- `RestartActivity`: runs in its own process to kill and restart the app after a profile switch.
+- `Store`: all preferences (servers, settings, player seats). `UiPrefs`: look-and-feel settings.
+
+### Library (native screens on RomM's API)
+- `LibraryActivity` (Home / Consoles / Collections tabs; shows without the slow game rows and merges them
+  later), `HomeFeed`, `HomeTiles`, `LibraryUi` (shared tiles, rows, top bar), `Library` (server address,
+  streamed consoles, play and stream intents, picture memory cache).
+- `GamesActivity` (a console, a collection or any filter as rows or a grid), `BrowseUi`, `BrowseData`,
+  `CollectionsActivity`, `GameCounts` (games per console, not files).
+- `SearchActivity`, `SearchFilters`.
+- `GameActivity`, `GameData` (the game page), `QuickActions` (hold OK on a cover), `ManualActivity`,
+  `TrailerPlayer`, `SaveArchives` (which in-game save is really different).
+
+### Streaming (the native player)
+- `StreamActivity`: the session's life: prepare, start screen, claim, connect, play, menu, quit.
+- `StreamSession`: RomM's streaming API (claim, status, heartbeat, save-and-exit, release, states).
+- `SelkiesSocket`: the websocket client. `VideoPipe`: hardware H.264 decode and frame pacing.
+  `AudioEngine` + `NativeAudio` + `app/jni/arcadeaudio.c`: Opus to a low-latency output with an adaptive queue.
+- `StreamInput`: controllers, remote and phones to stream gamepad messages; packs local players onto seats.
+- `StreamScreens` (loading, start screen, stats overlay), `PlayMenu` (game menu).
+- `StreamParty` (phones, room, invites, adding players), `RoomLink` (the stream room: who is here, chat,
+  seating guests), `RoomMedia` (friends' voices and cameras), `LocalMedia` (our mic and camera),
+  `ExtraSeat` (a seat of its own for each extra local player), `StationApi`, `SetupTips`.
+
+### Playing together
+- `PlayingWatch` (who is playing; the corner card), `Presence` (RomM activity, notifications, live socket).
+- `Hangout` (a RomM netplay room used as the message bus between devices), `Messages`.
+- `Party`, `PartyActivity`, `PartyService` (keeps a party alive in the background), `PartyCall` +
+  `assets/call.html` (voice and video between games).
+- `TogetherActivity`, `TogetherData`, `TogetherUi`, `JoinActivity` (join with a link).
+
+### Players, controllers and phones
+- `PadBridge`: controllers to a standard gamepad state, four sticky seats, per-controller options.
+  `PadNotice`, `ControllerTestActivity`, `SettingsPlayers`.
+- `Phones` (one phone page for the whole app; lobby between games), `PhoneHub` (LAN http + websocket),
+  `PagePhones` (phones in in-browser games), `Lan` (shared LAN-page pieces).
+- `assets/phone.html` and `pad_<Family>.html/json`, `pad_index.json` (touch pads per console; generated).
+
+### Sign-in and profiles
+- `Auth`, `SignInActivity`, `PasswordSignIn`, `PhoneLogin`, `Profiles`, `ProfilesActivity`.
+- `Romm` (server probe, address normalising, fingerprint), `Discovery`, `ServersActivity`.
+
+### RomM in a WebView (in-browser games and the full website)
+- `MainActivity`: the WebView host, Back logic, menus, page recycling after a game.
+- `assets/tv.js` (page layer on the server's origins) and `assets/padshim.js` (virtual gamepads in every frame).
+- `PageAudio` (native sound for in-browser games), `BackgroundMusic`, `Overlays`, `HomeData`.
+
+### Shared look and pieces
+- `Look` (tokens), `Ui`, `Dlg` (pop-ups; a window of their own), `Toasts`, `Icons`, `UiSounds`, `Sounds`,
+  `IdleScreen`, `SettingsKit`, `ToolsUi`, `ImageCache`.
+
+### Settings and tools
+- `ArcadeApp`: the process's first class. While Debug mode is on it has Android log network calls on the main
+  thread, unclosed streams and leaked screens (`adb logcat -s StrictMode`); log only, off otherwise.
+- `SettingsActivity`, `DeviceCheckActivity` (This TV), `ConnectionTestActivity`, `DebugActivity`, `DebugLog`
+  (the event log), `Updates` (GitHub releases, verified before install).
+
+## Where to read more
+
+- Stream protocol and RomM's streaming API as the app uses them: `docs/stream-protocol.md`.
+- RomM API facts the app depends on: `docs/romm-api.md`.
+- How-to and paid-for traps: the skills in `.claude/skills/`.

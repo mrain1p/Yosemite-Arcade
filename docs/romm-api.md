@@ -1,0 +1,75 @@
+# RomM facts the app depends on
+
+Learned against RomM 5.4.1 through 5.5.0-beta.3. Source for reference: github.com/rommapp/romm
+(`backend/endpoints`, `backend/handler`, `frontend/src`, `docker/nginx`). After a RomM update run the drift
+check (see the `arcade-upstream` skill) before trusting any of this.
+
+## Sign-in
+
+- Public: `GET /api/heartbeat` (version, platform folders, OIDC / password-login flags). The platform list
+  is the server fingerprint.
+- Web sign-in: `POST /api/login` with HTTP Basic and header `x-csrftoken` = cookie `romm_csrftoken`.
+  Cookies `romm_session` and `romm_csrftoken` belong to one address, so `Auth.shareBoth` copies them between
+  a server's home and away addresses.
+- Device pairing (sign in with a code): `POST /api/auth/device/init {client_device_identifier, name, client,
+  platform, client_version, requested_scopes}` → `{device_code, user_code, verification_path, expires_in,
+  interval}`; poll `POST /api/auth/device/token {device_code}` (400 `authorization_pending` until approved)
+  → `{access_token, ...}`. A signed-in session can approve: `GET /api/auth/device/pending/<CODE>`, then
+  `POST /api/auth/device/approve {user_code, approved_scopes}`.
+- The app's normal sign-in does both: web sign-in from the phone page, then approves its own pairing, so it
+  holds a cookie **and** a token.
+- **Live sockets read only the web cookie.** The main Socket.IO namespace and netplay ignore bearer tokens.
+  A device with only a token gets no pushes and learns things from polling. (Upstream request filed.)
+- RomM's in-browser player redirects a token-only device to `/login?next=...`; that is a sign-in page, not
+  "the game ended".
+
+## Library
+
+- `GET /api/roms` filters: `platform_ids`, `collection_id`, `smart_collection_id`, `virtual_collection_id`,
+  `favorite`, `last_played`, `search_term`, `rom_ids` (repeated), `group_by_meta_id=true` (one tile per game),
+  `with_char_index`, `order_by`, `order_dir`, `limit`, `offset`.
+  - A search has **no `order_by`**: RomM ranks by relevance. A name sort with a big limit timed out.
+  - With `rom_ids` RomM ignores `order_by` and returns `total: null`.
+  - Some of these queries can take minutes shortly after a game was played. Never make a screen wait on them.
+- A platform's `rom_count` counts files. Games = the grouped total (`group_by_meta_id=true&limit=1`).
+- `GET /api/roms/{id}` (files, siblings, metadata, `merged_screenshots`, `youtube_video_id`, manual path),
+  `/api/roms/{id}/similar`, `/api/roms/random`, `/api/roms/filter-values` (5.5), `/api/recommendations`.
+- `PUT /api/roms/{id}/props`: body is the user data directly (now_playing, backlogged, hidden, rating,
+  difficulty, completion, status).
+- Collections: `GET /api/collections`, `/api/collections/virtual?type=`, favourites =
+  `POST|DELETE /api/collections/{favId}/roms {rom_ids}`; creating one is a multipart form.
+- Pictures: `/assets/romm/resources/...`; `?ts=` / `?v=` versions are immutable. **A `?ts=` value can
+  contain a space: encode it** (nginx answers 400 to a raw space). Console art: `/assets/platforms/<slug>.ico`.
+- 5.5 serves the resources folder with a locked-down Content-Security-Policy: pages stored there run no script.
+
+## Saves and states
+
+- `GET /api/states?rom_id`, `GET /api/saves?rom_id`, `GET /api/saves/{id}/content` (answers range requests),
+  `PUT /api/saves/{id}` with `saveFile` (the only write that moves `updated_at`), `POST /api/saves/delete
+  {saves}`. Rewriting and deleting need the `assets.write` scope.
+- A stream save archive holds the emulator's whole save folder plus files that change every run, so RomM's
+  `content_hash` differs on every quit. Compare the game's own files instead (`SaveArchives`).
+
+## People
+
+- `GET /api/activity`: every active play session. RomM publishes streams itself (`device_type: streaming`).
+  There is no per-user privacy setting in RomM.
+- `GET /api/users/me`. Notifications (5.5): `GET /api/notifications`, `POST /api/notifications`: anyone can
+  notify themselves; only an admin with `users.write` can notify others.
+- Socket.IO at `/ws/socket.io/?EIO=4&transport=websocket` (`0` → send `40`; ping `2` → `3`; events
+  `42["activity:...` and `42["notifications:...`).
+- Netplay rooms at `/netplay/socket.io`: `open-room` needs the web cookie and emulation write; `join-room`
+  with the room password needs no sign-in; `data-message` reaches everyone else in the room;
+  `webrtc-signal {target}` reaches one connection. The app's hangout is one such room. RomM recycles a
+  worker now and then and every socket on it drops at once: reconnecting within seconds is normal.
+- `GET /api/config`: `EJS_NETPLAY_ICE_SERVERS` (used for party calls).
+
+## The website (v2 UI), for the WebView layer
+
+- Router: `document.querySelector('#app').__vue_app__.config.globalProperties.$router`.
+- Controller handling in the page (`useGamepad`): D-pad → arrow keys, A → `activeElement.click()`, B → Escape
+  then back, Start = account menu. `padshim.js` hides pads from it while a game runs.
+- Stream page `/rom/:id/stream`; in-browser player `/rom/:id/ejs` (COOP/COEP only there). Leaving a player
+  page triggers RomM's own save-and-exit; reloading `/rom/ID/ejs` loses the core.
+- RomM hides Play for in-browser games when the browser has no WebGL.
+- EmulatorJS here is RetroArch with `rwebaudio`; `audio_sync` must be off on TVs with large audio blocks.

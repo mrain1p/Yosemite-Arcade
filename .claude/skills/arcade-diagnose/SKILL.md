@@ -1,0 +1,58 @@
+---
+name: arcade-diagnose
+description: Work out why something went wrong in Yosemite Arcade — a game won't start, black picture, no input, sound gaps, stuck loading, a frozen game, a crash, "the other person can't join", an in-browser game that bounces back. Starts from the app's event log and the stream seat's log rather than from reading code. Use for any report of a bad, stuck or strange session.
+---
+
+# Diagnose a bad session
+
+**Start from the records, not from the code.** Three of them, in this order:
+
+1. **The app's event log** on the device (release builds too):
+   `adb shell cat /sdcard/Android/data/com.yosemite.arcade/files/debug-log.txt`
+   Each stream ends with one line, `Native stream ended (...)`: frames to the screen, lost frames, sound
+   delay, dropouts, gaps, keyframe reasons. Party, phone, library and sign-in events are there too.
+2. **The stream seat's log** on the server (`arcade-server`): launches, the emulator's exit code, refused input.
+3. **RomM's log**: claims, save pulls, aborted launches.
+
+Do not assert a cause you have not measured. Build a check that goes **red** on the symptom first; the owner
+will come back with a counter-observation and be right.
+
+## Read the symptom
+
+| What you see | What it usually is |
+|---|---|
+| Controller or phone does nothing in a stream; seat log says `DENIED gamepad input ... does not match slot N` | Input sent on a gamepad index the server didn't give this connection. Seats are mapped in `StreamInput`; an extra local player needs its own `ExtraSeat`. |
+| Held buttons let go every few seconds; seat log "Neutralizing gamepad slot (heartbeat lost)" | Pad heartbeat (`js,h`) older than 2 s. |
+| "Connection lost" or 401 right at the start when another game is already running | The game was put on the second seat; something used the first seat's path. `StreamSession.station`. |
+| Loading screen forever, nothing in the app log | The seat refused the launch (file missing from disk: "rom path does not exist"), or RomM status went `ended`. |
+| Every claim fails with "a session is already active" | An orphaned session on the seat after a failed claim/release. End it the way RomM does (ask first). |
+| Black picture, 0 fps | The emulator exited or crashed on that file (exit code in the seat log), a missing BIOS, or a core that doesn't work for that console. |
+| No picture, decoder error at start | The server fell to a software 4:4:4 10-bit encode; the SETTINGS message must say full colour and 10-bit off. |
+| Game freezes when it saves; a state that only ever shows "Decompressing State..." | A save state started with a **newer** in-game save than it was made with. `SaveArchives` + `makeRestored` pair them; check which archive RomM restored. The frozen state itself is unusable. |
+| "Newer in-game save" offered when nothing was saved | Compare the game's own files (`SaveArchives.card`), never RomM's `content_hash`. |
+| Sound gaps or sound behind the picture | Read the session line. Many gaps with a rising queue target = network stalls (2.4 GHz Wi-Fi); steady large delay on a Fire TV = surround re-encoding (set PCM). The player adds delay only after dropouts. |
+| Dropped frames in bursts | Wi-Fi. Ping the server from the device at that moment. |
+| Game shown small in the middle of the picture | The emulator's own viewport on the seat, not the app. |
+| In-browser game opens and bounces straight back | A token-only sign-in: RomM's player redirected to its sign-in page. The device needs the website sign-in. |
+| In-browser game slow; sound stretched | 32-bit WebView on the TV. Check the emulated frame rate in the page; prefer streaming that console. |
+| "Out of memory: Cannot allocate Wasm memory" | Big cores can't run in a 32-bit WebView. |
+| Library stuck on "Loading your library..." | RomM's game-row queries can take minutes after a game was played. The app shows without them; the log says which query was slow. |
+| OK "does nothing" on a screen | Touch mode after an adb tap (test artefact), a pop-up window holding focus, or a controller press swallowed while a seat waits. |
+| Messages and parties unavailable | No device with the website sign-in has opened the hangout; token-only devices can join but not open it. |
+| Friend's device shows nothing for several seconds | Token-only device: no live socket, it polls. |
+| A blank cover that never loads | A stored picture that doesn't decode (it is dropped and refetched) or a `?ts=` value with a raw space. |
+| App crashes only on the Fire TV | An API newer than Android 7.1. `tests\api25.ps1`. |
+| App freezes on quitting a stream | A lock held across `MediaCodec.stop()`. Read `dumpsys dropbox --print data_app_anr`. |
+| The party dropped someone after they pressed Home | The cached-app freezer; the party service must be running. |
+
+## Then
+
+- Reproduce on the smallest setup: one device, the test account, a small game.
+- Fix the cause at the place the rule lives (`docs/architecture.md`), not at the symptom.
+- If the fix works around RomM, add it to `design/upstream/watch.md` with the request that would retire it.
+- Add the symptom to the table above when it cost more than an hour to find.
+
+## What counts as done
+
+The log lines that show the cause, the check that went red before and green after, the device it was seen
+on, and what you could not reproduce.

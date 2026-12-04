@@ -1,0 +1,88 @@
+---
+name: arcade-design
+description: Yosemite Arcade's design system for native screens — surfaces, colour roles, focus, tiles, type, wording, and the rules for building from the approved design canvas. Read BEFORE adding or changing any screen, dialog, tile or wording, and use as the checklist when a screen "doesn't look right" or inconsistent.
+---
+
+# The design system
+
+The approved spec is the design canvas; its link and local copies (boards, 1920-wide renders, the generator)
+are listed in `.claude/OPERATOR.local.md` and live under `design/redesign/`. Every board was approved.
+Code home: `Look` (tokens), `LibraryUi`, `Ui`, `Dlg`, `Toasts`, `SettingsKit`.
+
+## Building from the canvas
+
+- **Get as close as possible**: layout, sizes, colours, type, motion, focus behaviour. Sizes are design
+  pixels at 1920 wide, scaled to the screen.
+- **Before building, compare the design with what the app can do.** Where the design shows something the app
+  has no feature for, drops a feature the app has, or is unclear: collect the questions per screen and ask
+  the owner together. Don't guess, don't silently skip.
+- **A designed element the app can't do yet is a candidate to build**, not to leave out. Say what it would
+  take (small or big; app only, or needs RomM or the server) and let him decide.
+- Work screen by screen, shared pieces first. Check each on the TV with a screenshot beside its render.
+  Trust the boards over older renders for colour.
+
+## Surfaces and text
+
+Near-neutral dark: page `#0C0A10`, card `#17131F`, raised `#2A2435`. Text `#F5F3F8`, muted `#ADA5BB`.
+Nothing smaller than 17 design px. The accent follows the user's accent setting (`Look.applyAccent`); take
+colours from `Look`, never as literals.
+
+## Colour means something
+
+| Role | Colour | Used for |
+|---|---|---|
+| Primary | brand purple, full weight (gradient `#B13BFF` → `#9205F2` → `#7A03CF`, soft glow, white text) | the one main action of a screen. **One per screen.** |
+| Live | green `#3DDC97` | people who are here now and joining them: Join, playing-now dots, connected, checks, progress |
+| Loss | red `#FF6B81` | anything that loses or removes: Quit without saving, Remove, Reset, Sign out. Outline button or red text row; the red row in a confirm dialog |
+| Warning | amber, as a left stripe | things to know before going on |
+| Secondary | raised neutral button | everything else that is a button |
+| Tertiary | text only | least important |
+
+Switches are a track and knob (purple when on). **Focus is a white ring**, always, and never clipped by its
+container's padding. Seat colours: P1 `#9205F2`, P2 `#2F7BF6`, P3 `#1FA97A`, P4 `#FFB86B`; an empty seat is
+a dashed circle with its number.
+
+## Tiles
+
+A few deliberate shapes per screen with a hero first row, not one tile style everywhere. Use judgment per
+screen; don't flip a whole screen to another style without asking. Rows end in an "All · N" tile. A console's
+count is games, not files. Covers are the console's real box art.
+
+## How things behave
+
+- **Resume goes straight in.** The start screen appears only when there is a choice to make (a newer
+  in-game save, a memory card question, no state) or the owner has set "Always ask".
+- **Quitting returns to where the game was started.**
+- **OK opens, Y plays now, hold OK is "More"** on every cover. Random game is a button.
+- **Tabs open on OK, Down or LB/RB, not on focus.** Up and Down move by rows and a row remembers its item.
+  Back steps out one level and never into a sign-in page.
+- **A console in use** offers: Try again, Pick another game, Play on this TV instead, Back.
+- **Invites live in Players & invites**: On this TV, On your server, Elsewhere.
+- **Dialogs** are the app's own card (`Dlg`), open on the safe choice ("Stay in the party", "Cancel"), and a
+  form opens without the keyboard; OK on a field brings it up.
+- **Notices come to you**: a corner card (bottom right) with "Hold OK to ..." for anything about other
+  people; toasts for results. Neither takes focus.
+- **Empty is a state**: say what would fill it ("It's quiet on your server").
+- A waiting or loading screen says what it is waiting for, and anything over a few seconds shows steps.
+
+## Wording
+
+Plain words, the player's point of view, no jargon. One name per thing, used everywhere:
+"Players & controllers", "Others can join: Open / Closed", "Visibility: Visible / Hidden", "Play together",
+"party", "Save and quit", "Quit without saving". Say what a choice will do when it isn't obvious
+("Open to others · restarts the game"). Player labels show the seat a person really has in the game.
+Wording in store or public text: avoid "wrapper"; it is a client for RomM.
+
+## Mechanics that fail silently
+
+- A horizontally scrolling row that is empty takes focus itself: make it not focusable.
+- `View.setTag(key, ...)` needs an app resource id; a plain int crashes.
+- A `Dlg` is its own window: keys sent into the activity never reach it.
+- Rebuilding tabs can hand focus to a tab whose focus listener switches back: guard re-entry.
+- Build heavy lower sections of a screen after the first frame.
+- Never make a screen wait on RomM's slow list queries; show what you have and merge the rest.
+
+## Before you call it done
+
+Screenshot on the TV beside the render; focus visible on every item and reachable with the remote alone;
+one primary; red only on loss; text sizes; the screen with no data; the screen with very long names.
