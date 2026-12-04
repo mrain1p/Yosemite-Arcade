@@ -210,7 +210,8 @@ final class SaveArchives {
     /**
      * The archives of one game, read newest first (up to maxRead). states: the game's save states (any).
      * keepNewest: how many in-game saves a tidy-up keeps (each as one copy); copies that go with a save state, the
-     * archive RomM restores today and anything unreadable are always kept.
+     * archive RomM restores today and anything unreadable are always kept. An archive without a game save in it
+     * goes when no save state goes with it.
      */
     static Overview overview(String base, JSONArray saves, JSONArray states, int maxRead, int keepNewest) {
         Overview o = new Overview();
@@ -232,7 +233,13 @@ final class SaveArchives {
         for (JSONObject sv : list) { // newest first
             String c = card(base, sv);
             int id = sv.optInt("id");
-            if (c == null || c.isEmpty()) { keep.add(id); continue; } // unreadable, or no game save in it: left alone
+            if (c == null) { keep.add(id); continue; } // unreadable: left alone
+            if (c.isEmpty()) {
+                // No game save in it, only the copy of a save state. RomM keeps every such archive for good while it
+                // prunes the states themselves: once no state goes with it and the game doesn't start from it, it is spare.
+                if (!stateOf.containsKey(id) && !keep.contains(id)) o.spare.add(sv);
+                continue;
+            }
             Version v = byCard.get(RommApi.str(sv, "emulator") + "|" + c);
             if (v == null) {
                 v = new Version();

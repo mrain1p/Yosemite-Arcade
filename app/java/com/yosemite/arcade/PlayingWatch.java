@@ -405,11 +405,6 @@ final class PlayingWatch {
 
     private static final Runnable next = PlayingWatch::showWaiting;
 
-    /** eyebrow: small caps line; title: the news; hint: what holding OK does (or more text); more: other activity. */
-    private static void card(Activity a, String eyebrow, String title, String hint, String more, long ms, Runnable action) {
-        card(a, eyebrow, null, title, null, hint, more, ms, action);
-    }
-
     /** A card that waited for a dialog to close, for the screen it was meant for. */
     private static final class Waiting {
         final Activity a;

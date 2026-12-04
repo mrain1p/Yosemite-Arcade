@@ -2,6 +2,13 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.2 (2026-12-04)
+
+- **The party screen says who really gets Player 1.** A host with only the remote watches, and the first friend plays as Player 1; the party screen now shows exactly that, on everyone's TV. Connect a controller and the host is Player 1 again.
+- **Tidy up finds more.** RomM stores a copy of a game's saves at every quit and never removes one. Tidy up on the game page now also clears the leftover copies no save state uses any more. Your save states and your newest in-game saves stay.
+- **"Mic on" only when a mic is on.** A TV without a microphone no longer shows as "Mic on" to the others in the party.
+- **Old party invites go away.** An invite to a party that has ended leaves your Inbox.
+
 ## 0.27.1 (2026-12-04)
 
 - **Yosemite Arcade has a logo.** A mountain with a flag on top and four players on the way up, one in each player colour. You see it as the app's picture on the Google TV and Fire TV home screen, as the icon on phones, and in the top corner of the library.

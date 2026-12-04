@@ -510,7 +510,7 @@ final class StreamParty {
                         try { r2.action(new JSONObject().put("action", kind + "_state").put("state", on ? 1 : 0)); } catch (Exception ignored) { }
                     }
                 });
-                if (a.store.sendMic() && LocalMedia.allowed(a, android.Manifest.permission.RECORD_AUDIO)) mine.setMic(true);
+                if (LocalMedia.micOn(a)) mine.setMic(true);
                 if (a.store.sendCam() && LocalMedia.allowed(a, android.Manifest.permission.CAMERA)) mine.setCam(true);
             });
             if (a.store.debug()) DebugLog.add(a, DebugLog.EVENT, "Native stream: room context role " + RommApi.str(o, "userRole")

@@ -360,7 +360,7 @@ public class PartyActivity extends TvActivity {
     private void showTile(Tile t) {
         PartyCall.Person p = person(t);
         Store st = new Store(this);
-        boolean mic = t.me ? st.sendMic() && LocalMedia.allowed(this, android.Manifest.permission.RECORD_AUDIO) : p != null && p.mic;
+        boolean mic = t.me ? LocalMedia.micOn(this) : p != null && p.mic;
         boolean cam = p != null && p.cam;
         boolean talk = p != null && p.talk && !PartyCall.isMuted(t.name);
         boolean muted = !t.me && PartyCall.isMuted(t.name);
@@ -395,7 +395,7 @@ public class PartyActivity extends TvActivity {
             for (Map.Entry<String, Tile> e : tiles.entrySet()) {
                 Tile t = e.getValue();
                 PartyCall.Person p = person(t);
-                boolean mic = t.me ? new Store(this).sendMic() : p != null && p.mic;
+                boolean mic = t.me ? LocalMedia.micOn(this) : p != null && p.mic;
                 l.put(e.getKey(), new JSONObject().put("x", Math.round(t.x)).put("y", Math.round(t.y)).put("w", Math.round(TILE_W))
                         .put("h", Math.round(STAGE_H)).put("c", TogetherUi.hex(Look.SEATS[t.seat % 4]))
                         .put("i", TogetherUi.initial(t.name)).put("m", mic));
@@ -415,7 +415,7 @@ public class PartyActivity extends TvActivity {
         if (me) {
             Store st = new Store(this);
             if (LocalMedia.hasMic(this)) {
-                boolean m = st.sendMic() && LocalMedia.allowed(this, android.Manifest.permission.RECORD_AUDIO);
+                boolean m = LocalMedia.micOn(this);
                 items.add(m ? "Turn your mic off" : "Turn your mic on");
                 icons.add(m ? Icons.I.MUTE : Icons.I.MIC);
                 acts.add(() -> toggleMedia(false));
@@ -569,7 +569,7 @@ public class PartyActivity extends TvActivity {
 
         // say something (your mic state next to it)
         Store st = new Store(this);
-        boolean micOn = st.sendMic() && LocalMedia.allowed(this, android.Manifest.permission.RECORD_AUDIO);
+        boolean micOn = LocalMedia.micOn(this);
         TextView say = ui.text("", 18, Look.MUTED, 400);
         SpannableStringBuilder sb = new SpannableStringBuilder("Say something");
         if (LocalMedia.hasMic(this)) {
@@ -763,13 +763,22 @@ public class PartyActivity extends TvActivity {
         return t;
     }
 
-    /** Seat chips P1..P4 in party order (the stream gives the real seats; this is who's coming). */
+    /** Seat chips P1..P4 as the game will seat people: a host with only the remote watches, the first member is P1. */
     private View seats(int romId) {
         LinearLayout row = new LinearLayout(this);
         int max = TogetherData.maxPlayers(romId);
         int count = max >= 2 ? Math.min(4, max) : 4;
+        java.util.List<String> order = Party.seatOrder();
+        if (order.size() < Party.members.size()) { // the host watches: say so, in front of the seats
+            TextView w = ui.text(Party.hosting ? "You watch with the remote  ·  connect a controller to play"
+                    : Party.host + " watches", 16, Look.MUTED, 500);
+            LinearLayout.LayoutParams wl = LibraryUi.wrap();
+            wl.rightMargin = ui.px(14);
+            wl.gravity = Gravity.CENTER_VERTICAL;
+            row.addView(w, wl);
+        }
         for (int i = 0; i < count; i++) {
-            String who = i < Party.members.size() ? Party.members.get(i) : null;
+            String who = i < order.size() ? order.get(i) : null;
             LinearLayout chip = new LinearLayout(this);
             chip.setGravity(Gravity.CENTER_VERTICAL);
             chip.setPadding(ui.px(who != null ? 8 : 14), 0, ui.px(14), 0);

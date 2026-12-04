@@ -245,7 +245,7 @@ final class StreamInput implements PadBridge.Direct {
     }
 
     /** Remote D-pad / OK as player 1, when no controller is player 1. Returns true when used. */
-    boolean onRemoteKey(KeyEvent e, PadBridge pads) {
+    synchronized boolean onRemoteKey(KeyEvent e, PadBridge pads) {
         if (pads.present(0) || external[0] || guestP1) return false;
         if (allowed != null) { for (int s = 0; s < PadBridge.SLOTS; s++) if (active(s)) return false; } // a controller here holds our seat
         int i;
@@ -400,7 +400,7 @@ final class StreamInput implements PadBridge.Direct {
     }
 
     /** Every couple of seconds: tells the server the pads are still there. */
-    void keepAlive() {
+    synchronized void keepAlive() {
         for (int s = 0; s < PadBridge.SLOTS; s++) if (announced[s]) send("js,h," + s);
         if (remoteAnnounced) send("js,h,0");
     }

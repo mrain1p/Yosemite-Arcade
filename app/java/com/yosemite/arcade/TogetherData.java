@@ -363,6 +363,20 @@ final class TogetherData {
         return out;
     }
 
+    /** That party is over: its invites go (main thread). */
+    static void partyOver(Context c, String pid) {
+        if (c == null || pid == null || pid.isEmpty()) return;
+        JSONArray out = new JSONArray();
+        boolean any = false;
+        for (Entry e : inbox(c)) {
+            if ("party".equals(e.kind) && pid.equals(e.pid)) any = true; else out.put(e.json());
+        }
+        if (!any) return;
+        prefs(c).edit().putString(KEY, out.toString()).apply();
+        Runnable r = changed;
+        if (r != null) r.run();
+    }
+
     /** How many arrived since Play together was last looked at. */
     static int unseen(Context c) {
         long seen = prefs(c).getLong(SEEN, 0);
