@@ -51,7 +51,7 @@ final class LocalMedia {
     private final Context app;
     private final Sink sink;
     private volatile boolean micOn, camOn;
-    private Thread micThread;
+    private volatile Thread micThread; // read by the mic loop itself
     private HandlerThread camThread;
     private CameraDevice camera;
     private MediaCodec venc;
@@ -65,6 +65,9 @@ final class LocalMedia {
     }
 
     static boolean hasMic(Context c) { return c.getPackageManager().hasSystemFeature(PackageManager.FEATURE_MICROPHONE); }
+
+    /** This device really sends its voice: it has a mic, the switch is on and Android allows it. */
+    static boolean micOn(Context c) { return hasMic(c) && new Store(c).sendMic() && allowed(c, android.Manifest.permission.RECORD_AUDIO); }
 
     static boolean hasCamera(Context c) {
         try {

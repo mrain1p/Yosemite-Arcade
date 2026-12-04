@@ -28,6 +28,24 @@ final class Party {
     static String host = "";
     static boolean hosting;
     static final List<String> members = new ArrayList<>();  // host first
+    /**
+     * The host has a controller or a phone pad on its TV, so it plays (player 1). With only the remote the host
+     * watches and the first member gets player 1: the party screen's seat chips say which it will be.
+     */
+    static boolean hostPlays = true;
+
+    /** A controller or a phone pad is on this TV now. */
+    static boolean playsHere() {
+        return PadBridge.connectedControllers() > 0 || !Phones.players().isEmpty();
+    }
+
+    /** The seat chips' order: who gets player 1, 2, ... in the game (the host first only when it plays). */
+    static List<String> seatOrder() {
+        List<String> out = new ArrayList<>(members);
+        boolean plays = hosting ? playsHere() : hostPlays;
+        if (!plays && out.size() > 1) out.remove(0);
+        return out;
+    }
     static final Set<String> ready = new HashSet<>();       // lower-case names
     static JSONObject next;        // the game up next: {rom_id, rom_name, platform}
     static JSONObject game;        // the game running: {rom_id, rom_name, platform, container, host}
@@ -522,6 +540,7 @@ final class Party {
 
     /** A member: the host ended the party. */
     private static void hostEnded() {
+        if (app != null) TogetherData.partyOver(app, id); // its invite leaves the inbox: nothing to join any more
         over();
         toast("The party ended");
         if (gameOver != null) gameOver.run();
@@ -630,6 +649,7 @@ final class Party {
         JSONArray rd = m.optJSONArray("ready");
         for (int i = 0; rd != null && i < rd.length(); i++) ready.add(rd.optString(i).toLowerCase(java.util.Locale.ROOT));
         open = m.optBoolean("open");
+        hostPlays = m.optBoolean("hostPlays", true);
         next = m.optJSONObject("next");
         suggested.clear();
         JSONArray sg = m.optJSONArray("suggested");
@@ -662,6 +682,7 @@ final class Party {
             m.put("members", new JSONArray(members));
             m.put("ready", new JSONArray(ready));
             m.put("open", open);
+            m.put("hostPlays", hostPlays = playsHere());
             if (next != null) m.put("next", next);
             if (game != null) m.put("game", game);
             if (!suggested.isEmpty()) m.put("suggested", new JSONArray(suggested));

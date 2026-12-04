@@ -177,7 +177,7 @@ public class GameActivity extends TvActivity {
         final JSONArray us = rom.optJSONArray("user_saves"), ust = rom.optJSONArray("user_states");
         Library.WORK.execute(() -> {
             final List<JSONObject> v = sib == null ? null : sib.length() == 0 ? new ArrayList<>() : GameData.versions(b, sib, 8);
-            final SaveArchives.Overview so = st && us != null && us.length() > 0 ? SaveArchives.overview(b, us, ust, 30, KEEP_SAVES) : null;
+            final SaveArchives.Overview so = st && us != null && us.length() > 0 ? SaveArchives.overview(b, us, ust, READ_SAVES, KEEP_SAVES) : null;
             final LibraryActivity.Playing p = st ? GameData.playing(b, want) : null;
             final long ms = GameData.playTime(b, want);
             runOnUiThread(() -> {
@@ -853,6 +853,8 @@ public class GameActivity extends TvActivity {
 
     /** In-game saves a tidy-up keeps (each as one copy), besides the ones save states use. */
     private static final int KEEP_SAVES = 5;
+    /** How many archives of a game are looked at, newest first (each costs one small request, once). */
+    private static final int READ_SAVES = 80;
     private LinearLayout savesHolder;
     private SaveArchives.Overview saveInfo;
 
@@ -864,7 +866,7 @@ public class GameActivity extends TvActivity {
         if (savesHolder == null) return;
         savesHolder.removeAllViews();
         SaveArchives.Overview o = saveInfo;
-        if (o == null || o.versions.isEmpty() || !streamed()) return;
+        if (o == null || o.versions.isEmpty() && o.spare.isEmpty() || !streamed()) return;
         boolean picker = data != null && data.savePicker;
         LinearLayout sec = section(Icons.I.SAVE, Look.BLUE, "Your in-game saves", picker ? "OK starts the game with one"
                 : "OK starts at the title screen with that save: load it in the game", true);
@@ -907,9 +909,9 @@ public class GameActivity extends TvActivity {
         if (o == null || o.spare.isEmpty()) return;
         final int n = o.spare.size();
         Dlg.confirm(this, "Remove " + n + (n == 1 ? " old in-game save copy?" : " old in-game save copies?"),
-                "Every quit stores a copy of the game's own saves, also when nothing changed. This keeps your newest "
+                "RomM stores a copy of the game's saves at every quit, also when nothing changed, and never removes one. This keeps your newest "
                         + o.keepNewest + " in-game saves (one copy each), the copies your save states use and the one the game "
-                        + "starts with next. The other " + n + " go from RomM for good.",
+                        + "starts with next. The other " + n + " go from RomM for good. Your save states stay.",
                 "Cancel", "Remove " + n + (n == 1 ? " copy" : " copies"), true, () -> {
                     final String b = base;
                     final int want = romId;
@@ -925,7 +927,7 @@ public class GameActivity extends TvActivity {
                             return;
                         }
                         java.util.Set<Integer> spareNow = new java.util.HashSet<>();
-                        for (JSONObject sv : SaveArchives.overview(b, us, fresh.optJSONArray("user_states"), 30, KEEP_SAVES).spare) spareNow.add(sv.optInt("id"));
+                        for (JSONObject sv : SaveArchives.overview(b, us, fresh.optJSONArray("user_states"), READ_SAVES, KEEP_SAVES).spare) spareNow.add(sv.optInt("id"));
                         final List<JSONObject> list = new ArrayList<>();
                         for (JSONObject sv : shown) if (spareNow.contains(sv.optInt("id"))) list.add(sv);
                         if (list.size() < shown.size()) DebugLog.add(this, DebugLog.EVENT, "Game page: tidy-up keeps " + (shown.size() - list.size()) + " copies that are needed since the page was read");

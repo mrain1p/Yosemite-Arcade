@@ -140,7 +140,7 @@ final class PartyCall {
             + "setInterval(function(){var out=[],mu=window.__arcMuted||[];Object.keys(peers).forEach(function(k){var o=peers[k];"
             + "if(o.audio)o.audio.muted=mu.indexOf(String(o.name||'').toLowerCase())>=0;"
             + "var tr=o.audio&&o.audio.srcObject?o.audio.srcObject.getAudioTracks()[0]:null;"
-            + "var mic=!!(tr&&tr.readyState==='live'&&!tr.muted);var t=document.getElementById('t-'+k);"
+            + "var mic=!!(tr&&tr.readyState==='live'&&!tr.muted)&&o.mic!==false;var t=document.getElementById('t-'+k);"
             + "var talk=mic&&(t?t.classList.contains('talk'):level(k,tr)>10);"
             + "out.push({n:String(o.name||''),mic:mic,cam:!!t,talk:talk});});"
             + "var me=document.getElementById('t-me');var mt=!!audioTrack&&level('me',audioTrack)>10;if(me)me.classList.toggle('talk',mt);"
@@ -341,7 +341,7 @@ final class PartyCall {
         Activity a = on;
         if (a == null) return;
         Store st = new Store(a);
-        boolean mic = st.sendMic() && LocalMedia.allowed(a, Manifest.permission.RECORD_AUDIO);
+        boolean mic = LocalMedia.micOn(a);
         boolean cam = st.sendCam() && LocalMedia.allowed(a, Manifest.permission.CAMERA);
         js("window.callMedia(" + mic + "," + cam + ")");
     }

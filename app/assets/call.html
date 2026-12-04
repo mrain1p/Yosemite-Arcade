@@ -67,11 +67,14 @@ async function media() {
       } catch (e) { log('camera ' + e); try { ArcadeCall.state('cam-failed'); } catch (x) { } }
     }
     if (!wantCam && videoTrack) { videoTrack.stop(); videoTrack = null; drop('me'); }
-    Object.keys(peers).forEach(function (k) { tracks(peers[k]); });
+    Object.keys(peers).forEach(function (k) { tracks(peers[k]); tell(peers[k]); });
   } finally {
     busy = false;
   }
 }
+
+// A line without a microphone looks the same to the other side as a quiet one: say which it is.
+function tell(o) { send(o.key, { kind: 'media', mic: !!audioTrack }); }
 
 function tracks(o) {
   o.pc.getTransceivers().forEach(function (t) {
@@ -103,7 +106,7 @@ function connect(key, name, offerer) {
   };
   pc.onconnectionstatechange = function () {
     log(name + ' ' + pc.connectionState);
-    if (pc.connectionState === 'connected') { clearTimeout(o.timer); o.timer = 0; }
+    if (pc.connectionState === 'connected') { clearTimeout(o.timer); o.timer = 0; tell(o); }
     if (pc.connectionState === 'failed' && o.offerer) retry(o);
   };
   if (offerer) {
@@ -132,6 +135,7 @@ function retry(o) {
 
 async function onSignal(o, m) {
   var pc = o.pc;
+  if (m.kind === 'media') { o.mic = !!m.mic; return; }
   if (m.kind === 'sdp') {
     if (m.d.type === 'offer' && o.offerer) {
       // both offered at once (shouldn't happen: the lower key offers); the higher key gives way
