@@ -48,6 +48,10 @@ final class HomeData {
         if (qi >= 0) { q = path.substring(qi + 1); path = path.substring(0, qi); }
         String url = base + path + (q == null ? "" : "?" + q);
         ImageCache.Hit hit = ImageCache.shared(c).get(url, path, q);
+        if (hit == null && ImageCache.shared(c).off()) { // nothing kept on the TV: straight from the server
+            hit = ImageCache.shared(c).direct(url);
+            return hit == null ? null : decode(hit, w, h);
+        }
         Bitmap bm = hit == null ? null : decode(hit, w, h);
         if (hit != null && bm == null) {
             // a stored copy that isn't a picture (cut short by a power loss, say) would stay blank for good,

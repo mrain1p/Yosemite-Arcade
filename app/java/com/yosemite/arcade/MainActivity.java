@@ -77,6 +77,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     /** A RomM page to open (a route such as /rom/12 or /search), asked for by Yosemite Arcade's library. */
     static final String EXTRA_ROUTE = "route";
     private String pendingRoute;
+    private String routeAsked; // the route onNewIntent just opened; onResume (which follows) forgets it
     private String libraryPage; // the RomM page the library opened: Back there returns to the library
     /**
      * The in-browser game Yosemite Arcade's own screens started (its rom id, 0: none). When it ends, however RomM
@@ -216,10 +217,13 @@ public class MainActivity extends Activity implements PadBridge.Listener {
             Store.Server s = store.active();
             boolean sameServer = server != null && s.id.equals(server.id)
                     && eq(s.local, server.local) && eq(s.remote, server.remote);
-            if (sameServer && isGameUrl(currentUrl)) pendingRebuild = true; // never cut a game short
+            // a page the library just asked for (Play on this TV): rebuild straight onto it, not onto the old page
+            if (sameServer && web != null && routeAsked != null && base != null) rebuildWith(null, Romm.origin(base) + routeAsked);
+            else if (sameServer && isGameUrl(currentUrl)) pendingRebuild = true; // never cut a game short
             else if (sameServer && web != null) rebuildKeepingPage();
             else connect();
         }
+        routeAsked = null;
     }
 
     @Override
@@ -291,6 +295,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
 
     /** Opens a RomM page asked for by the library (router push when RomM is up, else a load). */
     private void openRoute(String route) {
+        routeAsked = route;
         main.removeCallbacks(leaveStack);
         libraryGame = ejsRom(route);
         libraryPage = route.replaceAll("\\?.*$", "").replaceAll("/(ejs|stream)/?$", "").replaceAll("/+$", "");
