@@ -28,6 +28,12 @@ final class Phones {
     /** Told (on the main thread) when a phone joins, leaves or changes seat: the Players screen redraws. */
     static volatile Runnable onChange;
 
+    /** A game moved its players between seats: each phone hears the player number it has now. */
+    static void seatsChanged() {
+        PhoneHub h = hub;
+        if (h != null) h.seatsChanged();
+    }
+
     static void changed() {
         final Runnable r = onChange;
         if (r != null) MAIN.post(r);
@@ -123,6 +129,7 @@ final class Phones {
             return -1;
         }
         @Override public void releaseSlot(int slot, String name) { PhoneHub.Host g = game; if (g != null) g.releaseSlot(slot, name); }
+        @Override public int seatShown(int slot) { PhoneHub.Host g = game; return g == null ? slot + 1 : g.seatShown(slot); }
         @Override public void input(int slot, boolean button, int index, float value) {
             PhoneHub.Host g = game;
             if (g != null) g.input(slot, button, index, value);
