@@ -187,7 +187,7 @@ public final class PlayersPackOntoSeatsInOrder {
     }
 
     /**
-     * Suspected app bug (see T.KNOWN_FAILING). The joining phone has the LOWER number here, so it takes our seat
+     * Was an app bug until 0.27.1. The joining phone has the LOWER number here, so it takes our seat
      * and the phone that had it moves to an extra seat. The join must come after the other phone's leave.
      */
     public static void testAPhoneJoiningOnALowerNumberIsNotCutOffAgain() throws Exception {

@@ -24,13 +24,6 @@ public final class T {
      * is reported, so the list can't go stale quietly).
      */
     static final String[][] KNOWN_FAILING = {
-            {"PlayersPackOntoSeatsInOrder.testAPhoneJoiningOnALowerNumberIsNotCutOffAgain",
-                    "StreamInput.remap() walks the players in order and announces a phone inside the loop: when a phone joins on a"
-                    + " lower number than a phone already playing, its \"js,c\" for our seat goes out BEFORE the other phone's \"js,d\""
-                    + " for that same gamepad, so the server is told the pad left right after it joined"},
-            {"DaysAgoAreCalendarDays.testYesterdayIsStillYesterdayAfterTheClocksWentForward",
-                    "HomeFeed.ago / dayTag count days as (midnight - midnight) / 24 h. The day the clocks go forward is 23 h long, so"
-                    + " across it everything reads one day too recent (yesterday shows as today)"},
     };
 
     private T() { }

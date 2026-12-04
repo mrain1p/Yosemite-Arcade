@@ -191,9 +191,13 @@ final class StreamInput implements PadBridge.Direct {
         boolean all = forceRemap;
         forceRemap = false;
         boolean changed = false;
+        boolean[] moved = new boolean[PadBridge.SLOTS];
+        // first every leave, then every join: a phone that takes over a gamepad another phone had must not have its
+        // join followed by that phone's leave for the same gamepad
         for (int s = 0; s < PadBridge.SLOTS; s++) {
             if (!all && m[s] == map[s] && carrier[s] == via[s]) continue;
             changed = true;
+            moved[s] = true;
             boolean remoteHere = s == 0 && remoteAnnounced;
             if (announced[s] || remoteHere) send("js,d," + s); // the old way, while map / via still say so
             int[] nm = map.clone(); nm[s] = m[s]; map = nm;
@@ -203,7 +207,9 @@ final class StreamInput implements PadBridge.Direct {
             java.util.Arrays.fill(sentB[s], 0f);
             java.util.Arrays.fill(sentA[s], 0f);
             if (m[s] >= 0) lastSeat[s] = m[s] + 1;
-            if (external[s]) announce(s, "Phone: " + (extName[s] == null ? "phone" : extName[s]));
+        }
+        for (int s = 0; s < PadBridge.SLOTS; s++) {
+            if (moved[s] && external[s]) announce(s, "Phone: " + (extName[s] == null ? "phone" : extName[s]));
         }
         Runnable r = onSeats;
         if (changed && r != null) r.run();

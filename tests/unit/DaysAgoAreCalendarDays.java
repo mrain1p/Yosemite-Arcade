@@ -62,7 +62,7 @@ public final class DaysAgoAreCalendarDays {
     }
 
     /**
-     * Suspected app bug (see T.KNOWN_FAILING). The clocks went forward yesterday at 2 am, so yesterday was 23 hours
+     * Was an app bug until 0.27.1. The clocks went forward yesterday at 2 am, so yesterday was 23 hours
      * long. The zone is made up so that this is true on whatever day the test runs.
      */
     public static void testYesterdayIsStillYesterdayAfterTheClocksWentForward() {

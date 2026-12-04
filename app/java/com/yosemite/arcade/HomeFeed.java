@@ -450,7 +450,7 @@ final class HomeFeed {
         if (t <= 0) return "";
         Calendar now = Calendar.getInstance(), c = Calendar.getInstance();
         c.setTimeInMillis(t);
-        long days = (day(now) - day(c)) / 86_400_000L;
+        long days = days(now, c);
         if (days <= 0) return c.get(Calendar.HOUR_OF_DAY) >= 18 ? "tonight" : "today";
         if (days == 1) return "yesterday";
         if (days < 7) return days + " days ago";
@@ -464,11 +464,16 @@ final class HomeFeed {
         if (t <= 0) return null;
         Calendar now = Calendar.getInstance(), c = Calendar.getInstance();
         c.setTimeInMillis(t);
-        long days = (day(now) - day(c)) / 86_400_000L;
+        long days = days(now, c);
         if (days <= 0) return "Today";
         if (days == 1) return "Yesterday";
         if (days < 7) return new java.text.SimpleDateFormat("EEE", Locale.getDefault()).format(c.getTime());
         return new java.text.SimpleDateFormat("MMM d", Locale.getDefault()).format(c.getTime());
+    }
+
+    /** Calendar days between two moments. A day is 23 or 25 hours long when the clocks change: round, don't cut. */
+    private static long days(Calendar now, Calendar then) {
+        return Math.round((day(now) - day(then)) / 86_400_000.0);
     }
 
     private static long day(Calendar c) {
