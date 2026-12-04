@@ -37,6 +37,11 @@ colours from `Look`, never as literals.
 | Warning | amber, as a left stripe | things to know before going on |
 | Secondary | raised neutral button | everything else that is a button |
 | Tertiary | text only | least important |
+| Chosen | lavender bold text on a lavender-tinted pill (`LibraryUi.onFill`) | the open tab, the chosen filter or option. Never white-filled. |
+
+The top bar follows RomM's own: tabs are plain words inside one pill (LB / RB as quiet outlined keys at its
+ends), the open tab has the Chosen look, the right-hand items share one pill without fills of their own, and
+the player (face, name, small arrow) is a chip of its own at the far end.
 
 Switches are a track and knob (purple when on). **Focus is a white ring**, always, and never clipped by its
 container's padding. Seat colours: P1 `#9205F2`, P2 `#2F7BF6`, P3 `#1FA97A`, P4 `#FFB86B`; an empty seat is
