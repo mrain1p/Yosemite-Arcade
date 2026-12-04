@@ -1009,6 +1009,7 @@ public class SettingsActivity extends TvActivity {
                         () -> startActivity(new Intent(this, DebugActivity.class)))),
                 key("debug", kit.tog("Debug mode", "Logs presses and page changes", store.debug(), 84, on -> {
                     store.setDebug(on);
+                    DebugLog.shareCopy(this, on); // the adb-readable copy of the event log follows Debug mode
                     renderBody("debug", false);
                 }))), true);
 

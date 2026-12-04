@@ -74,11 +74,8 @@ final class DebugLog {
     private static void load(Context c) {
         if (lines != null) return;
         file = new File(c.getApplicationContext().getFilesDir(), "debug-log.txt");
-        try {
-            File ext = c.getApplicationContext().getExternalFilesDir(null);
-            if (ext != null) shared = new File(ext, "debug-log.txt");
-        } catch (Exception ignored) { }
         lines = new ArrayList<>();
+        shareCopy(c, new Store(c.getApplicationContext()).debug());
         try {
             if (file.isFile()) {
                 for (String l : new String(ImageCache.readFile(file), StandardCharsets.UTF_8).split("\n")) {
@@ -87,6 +84,26 @@ final class DebugLog {
             }
         } catch (Exception ignored) { }
         if (shared != null && !lines.isEmpty()) save(); // the adb-readable copy starts with the history
+    }
+
+    /**
+     * The copy in the shared folder exists only while Debug mode is on: on Android 10 and older other apps with
+     * the storage permission can read that folder, and the log holds names, games and the server's address.
+     * Switching Debug mode on writes the whole history there; switching it off deletes the copy.
+     */
+    static synchronized void shareCopy(Context c, boolean on) {
+        File ext = null;
+        try { ext = c.getApplicationContext().getExternalFilesDir(null); } catch (Exception ignored) { }
+        if (ext == null) { shared = null; return; }
+        File f = new File(ext, "debug-log.txt");
+        if (on) {
+            shared = f;
+            if (lines != null && !lines.isEmpty()) save();
+        } else {
+            shared = null;
+            final File gone = f;
+            WRITER.execute(() -> { gone.delete(); new File(gone.getPath() + ".tmp").delete(); });
+        }
     }
 
     /**

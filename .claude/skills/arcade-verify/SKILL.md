@@ -20,7 +20,8 @@ Device addresses, adb serials and which account each device is signed in as are 
    `input keyevent --longpress KEYCODE_BACK`. `tests\device\loop.ps1 keys ...` and `tests/device/d.sh` wrap this.
 4. Look: `tests\device\loop.ps1 shot NAME` (never `exec-out ... >` in Windows PowerShell: it mangles the
    picture). For a dialog's text without a picture, `tests/device/ui.sh`.
-5. Read the app's own event log (works on release builds):
+5. Read the app's own event log (works on release builds; the file is there only while Debug mode is on, and
+   switching it on writes the kept history):
    `adb shell cat /sdcard/Android/data/com.yosemite.arcade/files/debug-log.txt`; errors only:
    `grep -E '  (ERROR|CRASH|NETWORK)  '`. Live: `adb logcat -s ArcadeTV chromium:* AndroidRuntime:*`.
    Each stream leaves one line: `Native stream ended (...)` with frames, sound delay and dropouts.

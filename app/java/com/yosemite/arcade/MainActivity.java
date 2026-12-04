@@ -639,7 +639,11 @@ public class MainActivity extends Activity implements PadBridge.Listener {
                         } else if (m.startsWith("streamlink:")) {
                             String rest = m.substring(11);
                             int c = rest.indexOf(':');
-                            if (c > 0) showInvite(rest.substring(0, c), rest.substring(c + 1));
+                            // only from a page on this server (not a frame from elsewhere, or a sign-on provider's page)
+                            Store.Server sv = server;
+                            boolean ours = sv != null && sourceOrigin != null && sourceOrigin.getHost() != null
+                                    && (sameHost(sourceOrigin, sv.local) || sameHost(sourceOrigin, sv.remote) || sameHost(sourceOrigin, base));
+                            if (c > 0 && ours) showInvite(rest.substring(0, c), rest.substring(c + 1));
                         } else if (m.startsWith("edit:")) {
                             if (isMainFrame) pageEditing = m.endsWith("1");
                         } else if (m.startsWith("sound:")) {
