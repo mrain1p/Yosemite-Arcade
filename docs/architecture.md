@@ -116,7 +116,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `ArcadeApp`: the process's first class. While Debug mode is on it has Android log network calls on the main
   thread, unclosed streams and leaked screens (`adb logcat -s StrictMode`); log only, off otherwise.
 - `SettingsActivity`, `DeviceCheckActivity` (This TV), `ConnectionTestActivity`, `DebugActivity`, `DebugLog`
-  (the event log), `Updates` (GitHub releases, verified before install).
+  (the event log), `Updates` (GitHub releases, verified before install). A store's copy
+  (`build.ps1 -Store`: the manifest without `REQUEST_INSTALL_PACKAGES`) never checks or installs: every update
+  screen and chip asks `Updates.own` first. One source tree; the manifest line is the only difference.
 
 ## Where to read more
 

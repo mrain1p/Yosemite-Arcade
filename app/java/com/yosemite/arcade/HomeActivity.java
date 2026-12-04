@@ -250,9 +250,9 @@ public class HomeActivity extends TvActivity {
 
         // the three steps of the set-up
         LinearLayout steps = new LinearLayout(this);
-        String[][] st = {{"Pick your server", "Found on this network, or type its address"},
+        String[][] st = {{"Pick your server", "The RomM server you host yourself"},
                 {"Sign in", "Scan a code and sign in on your phone; nothing to type on the TV"},
-                {"Your library", "Your games, ready to play"}};
+                {"Your library", "Your own game collection, played from your server"}};
         for (int i = 0; i < st.length; i++) {
             LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
             if (i > 0) sl.leftMargin = t.px(24);
