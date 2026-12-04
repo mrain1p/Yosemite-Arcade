@@ -45,6 +45,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     static final String EXTRA_ROM = "rom", EXTRA_API = "api", EXTRA_STREAM = "streamOrigin",
             EXTRA_DIRECT = "directHost", EXTRA_NAME = "name",
             EXTRA_STATE = "state", // a save state picked on the game page: start from it, no picker
+            EXTRA_SAVE = "save",   // an in-game save picked on the game page: start with it, no picker
             EXTRA_INVITE = "invite", // a friend's player link (JoinActivity): join their game as a guest
             // a game someone on this server opened to others (the library's "Playing now" row): join it, no picker
             EXTRA_OPEN = "openToOthers", // this launch can be joined, whatever the setting says
@@ -359,12 +360,18 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         for (int id : session.resumableStates()) pickable.add(id);
         int forced = getIntent().getIntExtra(EXTRA_STATE, 0);
         if (forced > 0 && pickable.contains(forced)) { claim(forced, null, null); return; }
+        int forcedSave = getIntent().getIntExtra(EXTRA_SAVE, 0);
+        if (forcedSave > 0) {
+            main.post(() -> launch.setSub("Starting with the in-game save you picked"));
+            startWithSave(forcedSave);
+            return;
+        }
         if (getIntent().getBooleanExtra(EXTRA_FRESH, false)) {
             main.post(() -> launch.setSub("Starting fresh"));
             claim(null, null, null);
             return;
         }
-        final boolean askAlways = getIntent().getBooleanExtra(EXTRA_PICK, false);
+        final boolean askAlways = getIntent().getBooleanExtra(EXTRA_PICK, false) || store.resumeAsks();
         if (getIntent().getBooleanExtra(EXTRA_NEWEST, false) && !pickable.isEmpty()) {
             int newest = 0;
             for (int id : pickable) newest = Math.max(newest, id);
@@ -394,38 +401,56 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             c.picture = HomeData.image(this, apiOrigin, c.picUrl, i == 0 ? 980 : 330, i == 0 ? 380 : 160);
         }
         StreamScreens.Choice save = null;
-        String saveHash = "";
-        org.json.JSONArray saves = session.savePicker ? session.savesList() : new org.json.JSONArray();
+        JSONObject saveJson = null;
+        org.json.JSONArray saves = session.savesList();
+        final StreamScreens.Choice cont = states.isEmpty() ? null : states.get(0);
+        JSONObject paired = cont == null ? null : SaveArchives.pairedWith(stateJson.get(cont.stateId), saves);
         if (session.savePicker) {
+            // the newest in-game save RomM can boot (N64, PlayStation, ...): offered when it's newer than the state
             long newest = 0;
             for (int i = 0; i < saves.length(); i++) {
                 JSONObject sv = saves.optJSONObject(i);
                 if (sv == null) continue;
-                long t = StreamScreens.isoTime(str(sv, "updated_at").isEmpty() ? str(sv, "created_at") : str(sv, "updated_at"));
+                long t = SaveArchives.updated(sv);
                 if (t < newest) continue;
                 newest = t;
-                saveHash = str(sv, "content_hash");
+                saveJson = sv;
                 save = new StreamScreens.Choice();
                 save.saveId = sv.optInt("id");
                 save.time = t;
                 save.when = StreamScreens.when(t);
                 save.line = "The game's own save from " + lower(save.when) + (saves.length() > 1 ? " (newest of " + saves.length() + ")" : "");
             }
+            // a stream archive with no game save in it (only a copy of the state) is nothing to boot from
+            if (saveJson != null && "".equals(SaveArchives.card(apiOrigin, saveJson))) { save = null; saveJson = null; }
+        } else if (cont != null && paired != null) {
+            // GameCube, Wii, PS2: a state starts with the memory card from its own quit (cardForState). When the game
+            // saved after that (and the player quit without a save state), that newer card is a choice of its own.
+            JSONObject last = SaveArchives.latest(saves, str(paired, "emulator"));
+            if (last != null && last.optInt("id") != paired.optInt("id") && SaveArchives.created(last) > SaveArchives.created(paired) + 60_000
+                    && SaveArchives.differentCard(apiOrigin, last, paired)) {
+                saveJson = last;
+                save = new StreamScreens.Choice();
+                save.saveId = last.optInt("id");
+                save.time = SaveArchives.created(last);
+                save.when = StreamScreens.when(save.time);
+                save.title = "Use your newer in-game save";
+                save.line = "From " + lower(save.when) + ". Starts at the title screen with that memory card: load your save in the game.";
+            }
         }
         // Resume goes straight in; this screen only shows when there is a real choice: an in-game save newer than
-        // the newest save state (save and quit writes both at once, so "newer" means played on elsewhere), or an
-        // in-game save and no save state at all. A memory card on the console is a question of its own (claim, 428).
-        final StreamScreens.Choice cont = states.isEmpty() ? null : states.get(0);
+        // the newest save state (save and quit writes both at once, so "newer" means the game saved after the state
+        // and you quit without a save state), or an in-game save and no save state at all. A memory card on the
+        // console is a question of its own (claim, 428).
         final StreamScreens.Choice inGame = save;
         boolean newerSave = cont != null && inGame != null && inGame.time > cont.time + 120_000;
-        if (newerSave && !saveHash.isEmpty()) {
-            // RomM files a save archive on every exit, also "Quit without saving": a newer archive with the same
-            // content as the one filed with the state is no real choice
-            JSONObject paired = savePairedWith(stateJson.get(cont.stateId), saves);
-            if (paired != null && saveHash.equals(str(paired, "content_hash"))) newerSave = false;
+        if (newerSave && session.savePicker && paired != null && SaveArchives.sameCard(apiOrigin, saveJson, paired)) {
+            // RomM files a save archive on every exit, also "Quit without saving": one holding the same game save
+            // as the archive filed with the state is no real choice
+            newerSave = false;
         }
         boolean onlySave = cont == null && inGame != null;
-        if (!newerSave && !onlySave && !askAlways) {
+        if (!newerSave && !onlySave && (!askAlways || cont == null && inGame == null)) {
             if (cont != null) {
                 final String w = cont.when;
                 main.post(() -> launch.setSub("Continuing from your save state of " + lower(w)));
@@ -441,7 +466,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         for (StreamScreens.Choice c : states) if (c != cont) c.line = "Save state";
         final java.util.List<StreamScreens.Choice> others = states.size() > 1 ? states.subList(1, states.size()) : null;
         final int total = pickable.size();
-        final String warning = newerSave ? "This save is newer than your save state. Save and quit writes both at once." : null;
+        final String warning = !newerSave ? null : session.savePicker
+                ? "This save is newer than your save state. Save and quit writes both at once."
+                : "You saved in the game after this save state, then quit without one.";
         final String why = newerSave ? "Shown because your in-game save is newer than your save state. Resume skips this screen when there's nothing to choose."
                 : onlySave ? "Shown because this game has an in-game save and no save state yet. Resume skips this screen when there's nothing to choose."
                 : "Pick where to start. Resume goes straight to your newest save state.";
@@ -454,7 +481,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 launch.setSub(c.stateId != null ? "Continuing from your save state of " + lower(c.when)
                         : c.saveId != null ? "Starting with your in-game save of " + lower(c.when) : "Starting fresh");
                 if (c.stateId != null) startStateAt = c.time;
-                work.post(() -> claim(c.stateId, c.saveId, null));
+                if (c.saveId != null && !session.savePicker) work.post(() -> startWithSave(c.saveId));
+                else work.post(() -> claim(c.stateId, c.saveId, null));
             });
             root.addView(picker, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             picker.focusFirst();
@@ -471,65 +499,50 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      * the game with a stale picture of its memory card: GameCube games (Pikmin 2) then hang on their next save.
      */
     private Integer pairedSave(int stateId) {
-        JSONObject sv = savePairedWith(session.state(stateId), session.savesList());
+        JSONObject sv = SaveArchives.pairedWith(session.state(stateId), session.savesList());
         return sv == null ? null : sv.optInt("id");
-    }
-
-    /** Of RomM's save archives, the one filed at the same quit as this state (-5 s..+60 s, same emulator). */
-    private static JSONObject savePairedWith(JSONObject st, org.json.JSONArray saves) {
-        if (st == null || saves == null) return null;
-        long t = StreamScreens.isoTime(str(st, "created_at"));
-        if (t <= 0) return null;
-        String emu = str(st, "emulator");
-        JSONObject best = null;
-        long bestGap = Long.MAX_VALUE;
-        for (int i = 0; i < saves.length(); i++) {
-            JSONObject sv = saves.optJSONObject(i);
-            if (sv == null) continue;
-            String e = str(sv, "emulator");
-            if (!emu.isEmpty() && !e.isEmpty() && !emu.equals(e)) continue;
-            long gap = StreamScreens.isoTime(str(sv, "created_at")) - t;
-            if (gap < -5_000 || gap > 60_000) continue;
-            if (Math.abs(gap) < bestGap) { bestGap = Math.abs(gap); best = sv; }
-        }
-        return best;
     }
 
     /**
      * GameCube and other consoles without a save picker: RomM boots a state with the NEWEST save archive, and it
      * files one on every quit (also "Quit without saving"). A state then runs with a memory card from later on,
-     * and the game freezes on its next card read or write (Pikmin 2, 2026-12-03). RomM picks "newest" by the
-     * archive's last write, so writing the archive filed with this state back onto itself makes it the one RomM
-     * restores. Skipped when it already is, or when the newer archives hold the same card. Upstream: romm#5847.
+     * and the game freezes on its next card read or write (Pikmin 2, 2026-12-03). So the archive filed with this
+     * state is made the one RomM restores (makeRestored). Upstream: romm#5847.
      */
     private void cardForState(int stateId) {
         org.json.JSONArray saves = session.savesList();
-        JSONObject paired = savePairedWith(session.state(stateId), saves);
+        JSONObject paired = SaveArchives.pairedWith(session.state(stateId), saves);
         if (paired == null) return;
-        int pid = paired.optInt("id");
-        String emu = str(paired, "emulator");
-        JSONObject newest = null;
-        for (int i = 0; i < saves.length(); i++) {
-            JSONObject sv = saves.optJSONObject(i);
-            if (sv == null || !emu.equals(str(sv, "emulator")) || sv.optBoolean("missing_from_fs")) continue;
-            if (newest == null || newerSave(sv, newest)) newest = sv;
-        }
-        if (newest == null || newest.optInt("id") == pid) return;
-        String h = str(paired, "content_hash");
-        if (!h.isEmpty() && h.equals(str(newest, "content_hash"))) return;
-        main.post(() -> { if (launch != null) launch.setSub("Getting the memory card that goes with this save state"); });
-        long t0 = android.os.SystemClock.elapsedRealtime();
-        RommApi.Reply r = session.rewriteSave(pid, str(paired, "file_name"), new java.io.File(getCacheDir(), "card-" + pid + ".zip"));
-        DebugLog.add(this, r.ok() ? DebugLog.EVENT : DebugLog.ERROR, "Native stream: state " + stateId + " needs the memory card "
-                + pid + " from the same quit (newest was " + newest.optInt("id") + "): rewritten -> " + r.code
-                + " in " + (android.os.SystemClock.elapsedRealtime() - t0) + " ms");
+        makeRestored(paired, saves, "state " + stateId, "Getting the memory card that goes with this save state");
     }
 
-    /** RomM's order for "newest" save: last write, then id. */
-    private static boolean newerSave(JSONObject a, JSONObject b) {
-        long ta = StreamScreens.isoTime(str(a, "updated_at")), tb = StreamScreens.isoTime(str(b, "updated_at"));
-        if (ta != tb) return ta > tb;
-        return a.optInt("id") > b.optInt("id");
+    /**
+     * Starts with one in-game save picked on the game page or the start screen. With a save picker RomM boots it
+     * itself (save_id); elsewhere (GameCube, Wii U) the game starts fresh with that save made the one RomM restores.
+     */
+    private void startWithSave(int saveId) {
+        if (session.savePicker) { claim(null, saveId, null); return; }
+        org.json.JSONArray saves = session.savesList();
+        JSONObject sv = SaveArchives.byId(saves, saveId);
+        if (sv != null) makeRestored(sv, saves, "in-game save " + saveId, "Getting your in-game save ready");
+        claim(null, null, null);
+    }
+
+    /**
+     * RomM restores the archive written last (updated_at). Writing this one back onto itself (same bytes) makes it
+     * that one; skipped when it already is, or when the one RomM would restore holds the same game save files.
+     */
+    private void makeRestored(JSONObject want, org.json.JSONArray saves, String why, String sub) {
+        int pid = want.optInt("id");
+        JSONObject now = SaveArchives.restored(saves, str(want, "emulator"));
+        if (now == null || now.optInt("id") == pid) return;
+        if (SaveArchives.sameCard(apiOrigin, want, now)) return;
+        main.post(() -> { if (launch != null) launch.setSub(sub); });
+        long t0 = android.os.SystemClock.elapsedRealtime();
+        RommApi.Reply r = session.rewriteSave(pid, str(want, "file_name"), new java.io.File(getCacheDir(), "card-" + pid + ".zip"));
+        DebugLog.add(this, r.ok() ? DebugLog.EVENT : DebugLog.ERROR, "Native stream: " + why + ": made in-game save " + pid
+                + " the one RomM restores (was " + now.optInt("id") + ") -> " + r.code
+                + " in " + (android.os.SystemClock.elapsedRealtime() - t0) + " ms");
     }
 
     private void claim(final Integer stateId, Integer pickedSave, String cardImport) {
@@ -882,6 +895,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 // start from that save: whatever the first launch was told to start from no longer applies
                 Intent again = new Intent(getIntent()).putExtra(EXTRA_NEWEST, saved).putExtra(EXTRA_OPEN, open).putExtra(EXTRA_CLOSED, !open);
                 again.removeExtra(EXTRA_STATE);
+                again.removeExtra(EXTRA_SAVE);
                 again.removeExtra(EXTRA_FRESH);
                 again.removeExtra(EXTRA_PICK);
                 if (!open) again.removeExtra(EXTRA_LET_IN);
@@ -1453,6 +1467,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             m.whiteButton("Leave " + owner + " game", () -> { closeMenu(); endSession(false, "Left the session"); finish(); });
             m.hints("OK", "Choose", "Back", "Resume");
         } else {
+            // RomM keeps the game's own saves on every quit: only the save state is skipped (people read the red
+            // button as "lose everything since the last save state")
+            m.note(session.liveStates ? "Quit without saving skips the save state. What you saved inside the game is kept."
+                    : "Your in-game saves are kept either way.");
             m.whiteButton("Save and quit", this::saveAndQuit);
             m.quietDanger("Quit without saving", this::quitWithoutSaving);
             m.hints("OK", "Choose", "Back", "Resume", "Hold Select", "Opens this menu in a game");

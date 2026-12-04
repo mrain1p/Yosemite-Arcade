@@ -345,6 +345,17 @@ final class Library {
         a.startActivity(i);
     }
 
+    /** A stream that starts with one of the game's in-game saves (picked on the game page). */
+    static void playStreamSave(Activity a, Store store, int romId, int saveId) {
+        Store.Server s = store.active();
+        String b = base;
+        if (s == null || b == null || !store.nativeStreams()) { playStream(a, store, romId, 0); return; }
+        Intent i = streamIntent(a, s, romId, b);
+        DebugLog.add(a, DebugLog.EVENT, "Library: stream game " + romId + " with in-game save " + saveId);
+        i.putExtra(StreamActivity.EXTRA_SAVE, saveId);
+        a.startActivity(i);
+    }
+
     /**
      * Where a stream of this server goes, given the address RomM answers on (apiOrigin). The stream server's
      * pages need https, so the away address is used for it when it's https. At home that would loop out

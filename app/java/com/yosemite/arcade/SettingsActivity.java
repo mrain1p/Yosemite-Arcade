@@ -758,6 +758,11 @@ public class SettingsActivity extends TvActivity {
         kit.add(col, kit.sideCard(is4k() ? "Picture on this 4K TV" : "Picture on 4K TVs", "Streams arrive at 1080p either way. "
                 + "1080p keeps the menus at 60 fps.", mode), false);
 
+        LinearLayout resume = ui.seg(new String[]{"Go straight in", "Always ask"}, store.resumeAsks() ? 1 : 0, i -> store.setResumeAsks(i == 1));
+        keySeg("resume", resume);
+        kit.add(col, kit.sideCard("When you press Resume", "Straight in: the newest save state, and the start screen only "
+                + "when there's a choice (a newer in-game save). Always ask: pick a save state, an in-game save or a fresh start each time.", resume), false);
+
         LinearLayout stats = ui.seg(new String[]{"Off", "Simple", "Detailed"}, Math.max(0, Math.min(2, store.statsLevel())), i -> store.setStatsLevel(i));
         keySeg("stats", stats);
         kit.add(col, kit.sideCard("Stats on screen while you play", "A pill top left, or the full panel", stats), false);
