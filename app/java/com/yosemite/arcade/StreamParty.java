@@ -354,16 +354,18 @@ final class StreamParty {
         PlayMenu.Panel p = m.panel("Add a controller", "Turn it on and press any button. It takes the first free seat "
                 + "and this menu closes.");
         p.hints("Back", "Add player");
-        p.note("A controller this TV hasn't met yet needs pairing first, in the TV's Bluetooth settings. "
+        final boolean here = Pairing.here(a);
+        p.note(here ? "A controller this TV hasn't met yet needs pairing first. The game keeps running."
+                : "A controller this TV hasn't met yet needs pairing first, in the TV's Bluetooth settings. "
                 + "That closes the game: it saves first.");
         // not the first focus: a new controller's first press must not land on it (PadBridge keeps that press anyway)
-        p.row(Icons.I.PAD, "Pair a new controller", "saves and quits", false, LibraryUi.ROW_PLAIN, () ->
-                Dlg.confirm(a, "Save and pair a controller?", "The game saves and closes, then the TV's Bluetooth "
+        p.row(Icons.I.PAD, "Pair a new controller", here ? null : "saves and quits", false, LibraryUi.ROW_PLAIN, () ->
+                Pairing.start(a, () -> Dlg.confirm(a, "Save and pair a controller?", "The game saves and closes, then the TV's Bluetooth "
                         + "settings open. Start the game again once the controller is paired.", "Cancel", "Save and pair", false, () -> {
                     // leaving the screen saves and quits (StreamActivity.onStop)
                     try { a.startActivity(new android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)); }
                     catch (Exception e) { Overlays.notice(a, a.root, "This TV has no Bluetooth settings screen"); }
-                }));
+                })));
         m.push(p);
     }
 

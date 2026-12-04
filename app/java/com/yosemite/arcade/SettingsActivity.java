@@ -35,6 +35,12 @@ import java.util.Map;
  */
 public class SettingsActivity extends TvActivity {
 
+    @Override
+    public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        Pairing.onPermission(this, code, results);
+    }
+
     static final String EXTRA_SECTION = "section";
     /** What Back returns to, for the hints bar (the screen that opened Settings); none: "Leave Settings". */
     static final String EXTRA_BACK = "back";
