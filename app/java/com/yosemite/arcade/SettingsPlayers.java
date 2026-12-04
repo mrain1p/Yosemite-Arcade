@@ -73,6 +73,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         if (im != null) im.unregisterInputDeviceListener(this);
         listening = false;
         Phones.onChange = null;
+        Phones.nextSeat = -1; // a seat picked for "a phone" here holds only while this screen is up
     }
 
     @Override public void onInputDeviceAdded(int id) { changed(); }
@@ -91,11 +92,12 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         if (slot != phoneSlot && !Phones.move(phoneSlot, slot)) return false;
         // a controller remembered in that seat (switched on or not) waits without one; its options are kept
         Seat[] raw = seats();
+        Seat off = offIn(slot);
         if (raw[slot] != null) SettingsKit.freeSeat(a, raw[slot].descriptor);
         waitingSlot = -1;
         selected = slot;
         a.renderBody("seat_" + slot, false);
-        Toasts.show(a, (name == null ? "The phone" : name) + " is player " + (slot + 1), Toasts.OK);
+        Toasts.show(a, (name == null ? "The phone" : name) + " is player " + (slot + 1) + bumped(off, -1), Toasts.OK);
         return true;
     }
 
@@ -112,6 +114,9 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
             if (e.getAction() == KeyEvent.ACTION_UP) {
                 String name = dev.getName() == null ? "Controller" : dev.getName();
                 int slot = waitingSlot;
+                Seat off = offIn(slot);
+                JSONObject was = store.players().optJSONObject(dev.getDescriptor());
+                int oldSeat = was == null ? -1 : was.optInt("slot", -1);
                 // a controller without a seat of its own: whoever sits here has no old seat to move to. Store.assignPlayer
                 // would forget them (options too), so they keep their entry without a seat instead.
                 JSONObject mine = store.players().optJSONObject(dev.getDescriptor());
@@ -123,7 +128,8 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
                 waitingSlot = -1;
                 selected = slot;
                 a.renderBody("seat_" + slot, false);
-                Toasts.show(a, name + " is player " + (slot + 1), Toasts.OK);
+                Toasts.show(a, name + " is player " + (slot + 1)
+                        + (off != null && !off.descriptor.equals(dev.getDescriptor()) ? bumped(off, oldSeat) : ""), Toasts.OK);
             }
             return true;
         }
@@ -384,8 +390,8 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
 
     private View emptySeat(final int slot) {
         LinearLayout c = seatBase(slot, true, waitingSlot == slot, () -> {
-            waitingSlot = slot;
-            a.renderBody("seat_" + slot, false);
+            if (waitingSlot >= 0) { waitingSlot = slot; a.renderBody("seat_" + slot, false); return; }
+            addPlayer(slot);
         });
         FrameLayout box = new FrameLayout(a);
         box.setClipChildren(false);
@@ -419,6 +425,44 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         c.addView(box, bxl);
         c.setContentDescription("Add player " + (slot + 1));
         return c;
+    }
+
+    /** OK on an empty seat: how the new player plays. Only "A controller" waits for A (in the page, see waitPanel). */
+    private void addPlayer(final int slot) {
+        String[] labels = {"A controller · press A on it", "A phone · scan a code", "Someone on your server · invite them", "Pair a new controller"};
+        Icons.Icon[] icons = {Icons.I.PAD, Icons.I.PHONE, Icons.I.PEOPLE, Icons.I.PAD};
+        Ui.dialog(a, "Add player " + (slot + 1)).setSubtitle("How do they play?")
+                .setItems(labels, icons, (d, w) -> {
+                    d.dismiss();
+                    if (w == 0) {
+                        waitingSlot = slot;
+                        a.renderBody("seat_" + slot, false);
+                    } else if (w == 1) {
+                        Phones.nextSeat = slot; // the next phone to join sits here
+                        usePhone();
+                    } else if (w == 2) {
+                        // in a party, the party's invite picker; otherwise Play together, where a party starts
+                        if (Party.in()) PartyActivity.pickInvite(a);
+                        else a.startActivity(new Intent(a, TogetherActivity.class));
+                    } else pairController();
+                }).show();
+    }
+
+    private void pairController() {
+        try { a.startActivity(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)); }
+        catch (Exception e) { Toasts.show(a, "Pair it in the TV's own settings: Remotes & accessories", Toasts.WARN); }
+    }
+
+    /** A controller that's switched off but keeps this seat (not drawn on the cards), or null. */
+    private Seat offIn(int slot) {
+        Seat s = seats()[slot];
+        return s != null && s.device == null ? s : null;
+    }
+
+    /** "... · 8BitDo Lite 2 (off) takes a free seat when it's on" for a toast, or "" when nobody was there. */
+    private static String bumped(Seat off, int movedTo) {
+        if (off == null) return "";
+        return " · " + off.name + " (off) " + (movedTo >= 0 ? "moves to player " + (movedTo + 1) : "takes a free seat when it's on");
     }
 
     private View way(Icons.Icon icon, String label) {
@@ -563,8 +607,10 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
                 .setSingleChoiceItems(items, from, (dlg, w) -> {
                     dlg.dismiss();
                     if (w == from) return;
+                    Seat off = offIn(w);
                     if (s.phone) {
                         if (seats[w] != null && !seats[w].phone) SettingsKit.freeSeat(a, seats[w].descriptor);
+                        if (off != null) SettingsKit.freeSeat(a, off.descriptor);
                         if (!Phones.move(from, w)) { Toasts.show(a, s.name + " left", Toasts.WARN); a.renderBody("seat_" + from, false); return; }
                     } else if (seats[w] != null && seats[w].phone) {
                         Phones.move(w, from); // the phone takes the controller's old seat
@@ -572,7 +618,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
                     } else store.assignPlayer(s.descriptor, w, s.name);
                     selected = w;
                     a.renderBody("seat_" + w, false);
-                    Toasts.show(a, s.name + " is player " + (w + 1), Toasts.OK);
+                    Toasts.show(a, s.name + " is player " + (w + 1) + bumped(off, s.phone ? -1 : from), Toasts.OK);
                 }).show();
     }
 
@@ -580,19 +626,11 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         LinearLayout p = panel();
         View cancel = a.key("cancel", ui.button(LibraryUi.SECONDARY, "Cancel", null, LibraryUi.S_60S, this::cancelWait));
         p.addView(head(slot, "Press A on the controller for player " + (slot + 1),
-                s == null ? "Any controller on this TV, or a phone's pad. One that already has a seat moves here."
-                        : "Whoever presses A takes it, a controller or a phone. " + s.name + " moves to their old seat, or waits without one.",
+                s == null ? "Turn it on and press A. One that already has a seat moves here."
+                        : "Whoever presses A takes it. " + s.name + " moves to their old seat, or waits without one.",
                 cancel));
 
-        View pair = a.key("pair", ui.button(LibraryUi.SECONDARY, "Pair a Bluetooth controller", Icons.I.PAD, LibraryUi.S_60S, () -> {
-            try { a.startActivity(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)); }
-            catch (Exception e) { Toasts.show(a, "Pair it in the TV's own settings: Remotes & accessories", Toasts.WARN); }
-        }));
-        // as on the board: in a party, the party's invite picker; otherwise Play together, where a party starts
-        View invite = a.key("invite", ui.button(LibraryUi.SECONDARY, "Invite someone", Icons.I.PEOPLE, LibraryUi.S_60S, () -> {
-            if (Party.in()) PartyActivity.pickInvite(a);
-            else a.startActivity(new Intent(a, TogetherActivity.class));
-        }));
+        View pair = a.key("pair", ui.button(LibraryUi.SECONDARY, "Pair a Bluetooth controller", Icons.I.PAD, LibraryUi.S_60S, this::pairController));
         View moveTo = s == null || s.phone ? null : a.key("moveto", ui.button(LibraryUi.SECONDARY, "Move to another seat", null, LibraryUi.S_60S, () -> {
             waitingSlot = -1;
             selected = slot;
@@ -606,35 +644,14 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
             a.renderBody("seat_" + slot, false);
             Toasts.show(a, "Player " + (slot + 1) + " is free", Toasts.OK);
         }));
-        View phoneBtn = a.key("phone", ui.button(LibraryUi.SECONDARY, "Use a phone", Icons.I.PHONE, LibraryUi.S_60S, this::usePhone));
         firstBtn = pair; // Down from the seats lands here; Cancel (top right) is Right from the last button, or Back
         upToFirst = null;
-        LinearLayout acts = kit.controls(12, pair, phoneBtn, invite, moveTo, free);
+        LinearLayout acts = kit.controls(12, pair, moveTo, free);
         LinearLayout.LayoutParams al = LibraryUi.wrap();
         al.topMargin = kit.px(16) - kit.in;
         al.leftMargin = -kit.in;
         p.addView(acts, al);
-
-        TextView phone = ui.text(phonesLine(), 17, Look.MUTED, 400);
-        Look.lineHeight(phone, 1.4f);
-        LinearLayout.LayoutParams pl = LibraryUi.wrap();
-        pl.topMargin = kit.px(12) - kit.in;
-        p.addView(phone, pl);
         return p;
-    }
-
-    /** Phones on the app's phone page now, or how a phone joins. */
-    private static String phonesLine() {
-        java.util.Map<Integer, String> on = Phones.players();
-        if (on.isEmpty()) return "A phone on the TV's Wi-Fi can be a controller: Use a phone shows its code. It can join now or during a game.";
-        StringBuilder b = new StringBuilder("Phones here: ");
-        boolean firstOne = true;
-        for (java.util.Map.Entry<Integer, String> e : on.entrySet()) {
-            if (!firstOne) b.append(", ");
-            b.append(e.getValue()).append(" (player ").append(e.getKey() + 1).append(")");
-            firstOne = false;
-        }
-        return b.append(". They play in the next game; until then their pad works these menus, and A on it takes this seat.").toString();
     }
 
     /** The app's phone page as a big code: a phone joins now and plays in the next game (or this one). */

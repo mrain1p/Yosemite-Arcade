@@ -22,6 +22,9 @@ final class Phones {
     private static Context app;
     private static final android.os.Handler MAIN = new android.os.Handler(android.os.Looper.getMainLooper());
 
+    /** The seat (0-based) the next phone to join should get, chosen on Players & controllers; -1 = the first free. */
+    static volatile int nextSeat = -1;
+
     /** Told (on the main thread) when a phone joins, leaves or changes seat: the Players screen redraws. */
     static volatile Runnable onChange;
 
@@ -111,6 +114,8 @@ final class Phones {
             // a seat a controller that's switched on holds counts as taken too
             Map<Integer, String> taken = players();
             java.util.Set<Integer> pads = controllerSeats();
+            int want = nextSeat;
+            if (prefer < 0 && want >= 0 && want < PadBridge.SLOTS && !taken.containsKey(want) && !pads.contains(want)) { nextSeat = -1; return want; }
             if (prefer >= 0 && prefer < PadBridge.SLOTS && !taken.containsKey(prefer) && !pads.contains(prefer)) return prefer;
             for (int s = 1; s < PadBridge.SLOTS; s++) if (!taken.containsKey(s) && !pads.contains(s)) return s;
             if (!taken.containsKey(0) && !pads.contains(0)) return 0;
@@ -171,6 +176,7 @@ final class Phones {
     private static final java.util.Map<Integer, Long> downAt = new java.util.HashMap<>();
 
     private static void clearLobby() {
+        MAIN.post(Phones::stopRepeat);
         synchronized (held) {
             for (boolean[] b : held) java.util.Arrays.fill(b, false);
             for (int[] a : stick) java.util.Arrays.fill(a, 0);
@@ -244,6 +250,45 @@ final class Phones {
         else downAt.remove(code);
         final android.view.KeyEvent e = new android.view.KeyEvent(down ? t : d, t,
                 down ? android.view.KeyEvent.ACTION_DOWN : android.view.KeyEvent.ACTION_UP, code, 0);
+        // a held direction keeps moving, like the remote's: after 400 ms, every 100 ms
+        if (down && dirOf(code) != 0) startRepeat(code, t);
+        else if (!down && code == repeatCode) stopRepeat();
+        deliver(f, e);
+    }
+
+    private static Runnable repeater;
+    private static int repeatCode;
+
+    private static void startRepeat(final int code, final long downTime) {
+        stopRepeat();
+        repeatCode = code;
+        repeater = new Runnable() {
+            int n;
+            @Override public void run() {
+                TvActivity now = TvActivity.front();
+                if (repeater != this || now == null || game != null || !downAt.containsKey(code)) { if (repeater == this) stopRepeat(); return; }
+                deliver(now, new android.view.KeyEvent(downTime, android.os.SystemClock.uptimeMillis(),
+                        android.view.KeyEvent.ACTION_DOWN, code, ++n));
+                MAIN.postDelayed(this, 100);
+            }
+        };
+        MAIN.postDelayed(repeater, 400);
+    }
+
+    private static void stopRepeat() {
+        if (repeater != null) MAIN.removeCallbacks(repeater);
+        repeater = null;
+        repeatCode = 0;
+    }
+
+    private static int dirOf(int code) {
+        return code == android.view.KeyEvent.KEYCODE_DPAD_UP ? android.view.View.FOCUS_UP
+                : code == android.view.KeyEvent.KEYCODE_DPAD_DOWN ? android.view.View.FOCUS_DOWN
+                : code == android.view.KeyEvent.KEYCODE_DPAD_LEFT ? android.view.View.FOCUS_LEFT
+                : code == android.view.KeyEvent.KEYCODE_DPAD_RIGHT ? android.view.View.FOCUS_RIGHT : 0;
+    }
+
+    private static void deliver(final TvActivity f, final android.view.KeyEvent e) {
         if (!noInject) {
             KEYS.execute(() -> {
                 try {
@@ -267,10 +312,7 @@ final class Phones {
             return;
         }
         if (f.dispatchKeyEvent(e) || e.getAction() != android.view.KeyEvent.ACTION_DOWN) return;
-        int dir = code == android.view.KeyEvent.KEYCODE_DPAD_UP ? android.view.View.FOCUS_UP
-                : code == android.view.KeyEvent.KEYCODE_DPAD_DOWN ? android.view.View.FOCUS_DOWN
-                : code == android.view.KeyEvent.KEYCODE_DPAD_LEFT ? android.view.View.FOCUS_LEFT
-                : code == android.view.KeyEvent.KEYCODE_DPAD_RIGHT ? android.view.View.FOCUS_RIGHT : 0;
+        int dir = dirOf(code);
         android.view.View cur = f.getCurrentFocus();
         if (dir == 0 || cur == null) return;
         android.view.View next = cur.focusSearch(dir);
