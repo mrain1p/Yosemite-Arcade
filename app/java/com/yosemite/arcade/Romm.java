@@ -42,6 +42,14 @@ final class Romm {
         return s.substring(0, end).toLowerCase(Locale.US) + s.substring(end);
     }
 
+    /** What a server leaves out while none of its addresses is https. One wording, wherever its addresses show. */
+    static final String NO_HTTPS = "No https address yet: playing away from home, streamed games, and PSP, DOS and 3DS "
+            + "in the browser usually need one.";
+
+    static boolean isHttps(String address) {
+        return address != null && address.toLowerCase(Locale.US).startsWith("https://");
+    }
+
     static boolean hasScheme(String s) {
         String l = s.toLowerCase(Locale.US);
         return l.startsWith("http://") || l.startsWith("https://");

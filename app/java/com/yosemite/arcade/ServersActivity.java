@@ -517,6 +517,7 @@ public class ServersActivity extends TvActivity {
         } else {
             addressLine("Home", hasH, running, h);
             addressLine("Away", hasA, running, a);
+            if (!Romm.isHttps(home.value()) && !Romm.isHttps(away.value())) line(MARK_WARN, Romm.NO_HTTPS);
             if (!running) {
                 boolean bothOk = h != null && h.ok() && a != null && a.ok();
                 boolean clash = bothOk && !h.fingerprint.isEmpty() && !a.fingerprint.isEmpty() && !h.fingerprint.equals(a.fingerprint);

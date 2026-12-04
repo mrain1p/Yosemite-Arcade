@@ -40,7 +40,7 @@ public class HomeActivity extends TvActivity {
     private LibraryUi ui;
     private LinearLayout list;
     private TextView line, next, again;
-    private View typedRow;
+    private View typedRow, httpsNote;
     private final List<Choice> choices = new ArrayList<>();
     private Choice picked;
     private int found, scanPct;
@@ -181,18 +181,18 @@ public class HomeActivity extends TvActivity {
         col.setGravity(Gravity.CENTER_HORIZONTAL);
         col.setClipChildren(false);
         col.setClipToPadding(false);
-        col.setPadding(t.px(96), t.px(140), t.px(96), t.px(40));
+        col.setPadding(t.px(96), t.px(60), t.px(96), t.px(40));
         sv.addView(col, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // logo, eyebrow, the question, what to do
+        // logo (with the name), the question, what to do
         android.widget.ImageView logo = new android.widget.ImageView(this);
-        logo.setImageResource(R.drawable.logo_mark);
-        col.addView(logo, new LinearLayout.LayoutParams(t.px(96), t.px(96)));
-        col.addView(ui.eyebrow("Welcome"), centered(18));
+        logo.setImageResource(R.drawable.logo_lockup); // the mark with the name beside it, as wide as the picture is
+        logo.setAdjustViewBounds(true);
+        col.addView(logo, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, t.px(120)));
         TextView h = ui.text("Where is your RomM server?", 64, Look.TEXT, 700);
         h.setGravity(Gravity.CENTER);
         Look.lineHeight(h, 1f);
-        col.addView(h, centered(18));
+        col.addView(h, centered(28));
         line = t.body("");
         line.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(t.px(800), ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -217,6 +217,13 @@ public class HomeActivity extends TvActivity {
         // (how far the network search got is in the line above, not a row of its own: the board fits two rows)
         typedRow = row("Type an address", "http://… or https://…", true, this::typeAddress, null);
         list.addView(typedRow, rowLp());
+
+        // the picked server has no https address: what that leaves out, and that it can be added later
+        httpsNote = noHttpsNote();
+        httpsNote.setVisibility(View.GONE);
+        LinearLayout.LayoutParams hn = new LinearLayout.LayoutParams(t.px(800), ViewGroup.LayoutParams.WRAP_CONTENT);
+        hn.topMargin = t.px(14) - in;
+        col.addView(httpsNote, hn);
 
         // Next stays centred; "Search again" shows up at its right once the search of the network has ended
         LinearLayout actions = new LinearLayout(this);
@@ -251,7 +258,7 @@ public class HomeActivity extends TvActivity {
             steps.addView(step(i + 1, st[i][0], st[i][1]), sl);
         }
         LinearLayout.LayoutParams stl = new LinearLayout.LayoutParams(t.px(1100), ViewGroup.LayoutParams.WRAP_CONTENT);
-        stl.topMargin = t.px(18 + 40) - in;
+        stl.topMargin = t.px(18 + 26) - in;
         col.addView(steps, stl);
 
         if (!choices.isEmpty()) pick(choices.get(0), false);
@@ -353,7 +360,27 @@ public class HomeActivity extends TvActivity {
             x.mark.setText(x == c ? "● Picked" : "");
             x.mark.setVisibility(x == c ? View.VISIBLE : View.GONE);
         }
+        if (httpsNote != null) httpsNote.setVisibility(hasHttps(c) ? View.GONE : View.VISIBLE);
         if (say) Toasts.show(this, c.title + " picked", Toasts.OK);
+    }
+
+    private static boolean hasHttps(Choice c) {
+        return Romm.isHttps(c.home) || Romm.isHttps(c.away) || (c.probe != null && Romm.isHttps(c.probe.base))
+                || (c.saved != null && (Romm.isHttps(c.saved.local) || Romm.isHttps(c.saved.remote)));
+    }
+
+    /** A card with an amber stripe at its left (something to know before going on); nothing to press. */
+    private View noHttpsNote() {
+        LinearLayout n = new LinearLayout(this);
+        android.graphics.drawable.LayerDrawable l = new android.graphics.drawable.LayerDrawable(
+                new android.graphics.drawable.Drawable[]{ui.round(Look.AMBER, 18), ui.round(Look.CARD, 18)});
+        l.setLayerInset(1, t.px(6), 0, 0, 0);
+        n.setBackground(l);
+        n.setPadding(t.px(28), t.px(16), t.px(24), t.px(16));
+        TextView s = ui.text(Romm.NO_HTTPS + " Add it later in Settings › Server & sign-in.", 18, Look.MUTED, 400);
+        Look.lineHeight(s, 1.4f);
+        n.addView(s, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return n;
     }
 
     private void showLine() {
@@ -545,10 +572,14 @@ public class HomeActivity extends TvActivity {
         final TextView sw = Ui.button(this, SCHEMES[scheme], null, Look.CARD); // (inside the form dialog)
         sw.setTextSize(16);
         sw.setGravity(Gravity.CENTER);
+        sw.setSingleLine(true); // (a fixed width wrapped "https://" over three lines)
+        // a raised face: on the dialog's own colour it read as plain text, not as something to press
+        sw.setBackground(Look.control(this, Look.round(this, Look.RAISED, 14), 14, Look.CARD, Look.px(this, 3), Look.px(this, 3)));
+        sw.setMinWidth((int) Math.ceil(sw.getPaint().measureText(SCHEMES[1])) + sw.getPaddingLeft() + sw.getPaddingRight());
         sw.setOnClickListener(v -> { a.which = 1 - a.which; a.chosen = true; sw.setText(SCHEMES[a.which]); });
         a.rest = Ui.input(this, hint, "");
         a.rest.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
-        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(Look.px(this, 150), ViewGroup.LayoutParams.WRAP_CONTENT);
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         sl.rightMargin = Look.px(this, 12);
         row.addView(sw, sl);
         row.addView(a.rest, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
