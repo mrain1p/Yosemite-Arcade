@@ -12,7 +12,7 @@ body:
     attributes:
       label: What happened?
       description: What you did, what you expected, what you saw instead. A photo of the TV helps.
-      placeholder: "I picked a GameCube game and pressed Play. The loading screen showed step 2 and then went back to the game page."
+      placeholder: "I picked a game and pressed Play. The loading screen showed step 2 and then went back to the game page."
     validations:
       required: true
   - type: input

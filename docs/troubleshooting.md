@@ -13,7 +13,7 @@ What each feature needs on the server, the TV and the network is in the
 | What you see | What to try |
 |---|---|
 | The app doesn't find the server | Type its address, with the port if RomM has one (`http://192.168.x.x:8080`). The TV must be on the same network, or the address must be reachable from outside. |
-| "No https address yet" under the server | Not an error. Streamed games, playing away from home, and PSP, DOS and 3DS in the browser need an https address; the rest works without. |
+| "No https address yet" under the server | Not an error. Streamed games, playing away from home, and a few bigger systems in the browser need an https address; the rest works without. |
 | The phone can't open the sign-in page | The phone must be on the same Wi-Fi as the TV. Guest Wi-Fi networks often keep devices apart. |
 | "Approve with a code" fails | It needs RomM 5.4 or newer, and a device that is already signed in to RomM to approve it. |
 | Messages and parties say they are unavailable | At least one device on your server must be signed in with a password (the phone sign-in or typing on the TV). Devices signed in only with a code can join in, but can't open the room the others meet in. |
@@ -24,9 +24,9 @@ What each feature needs on the server, the TV and the network is in the
 |---|---|
 | The game opens and jumps straight back | This TV is signed in only with a code. Sign in again with the phone sign-in or by typing. |
 | Slow, with stretched sound | The TV box is too slow for that console, or it runs 32-bit apps only. Stream that console from the server if you can. |
-| Nintendo 64 won't start, or "out of memory" | A 32-bit TV box can't run the big consoles in its browser. Stream them. |
-| PSP, DOS or 3DS "Can't play here" | They need an https address, Android System WebView 156 or newer, and a `Document-Isolation-Policy` header on RomM's player pages. Or stream them. |
-| Every start downloads for a long time | On a plain `http://` address the TV can't keep the emulator between starts. An https address fixes it. |
+| A bigger system won't start, or "out of memory" | A 32-bit TV box can't run the big systems in its browser. Stream them. |
+| "Can't play here" on a system RomM's web player covers | A few systems (PSP, DOS and 3DS at the time of writing) need an https address, Android System WebView 156 or newer, and a `Document-Isolation-Policy` header on RomM's player pages. Or stream them. |
+| Every start takes a long time to load | On a plain `http://` address the TV can't keep RomM's web player between starts. An https address fixes it. |
 
 ## Streamed games (they run on the server)
 
@@ -34,8 +34,8 @@ What each feature needs on the server, the TV and the network is in the
 |---|---|
 | No Play button for a console you expected to stream | RomM doesn't list that console for streaming. That is set in RomM's `config.yml`, per stream seat. |
 | "The console is in use" | Every stream seat that has this console is busy. One game runs per seat. Try again, pick another game, or add a seat on the server. |
-| Loading never ends | Usually the server could not start the game: the file is missing on disk, or the emulator stopped. The stream seat's log on the server says which. |
-| Black picture | The emulator exited: most often a missing BIOS file on the seat, or a game file that emulator can't run. |
+| Loading never ends | Usually the server could not start the game: the file is missing on disk, or the game stopped at once. The stream seat's log on the server says which. |
+| Black picture | The game stopped on the server: something that console needs is missing on the seat, or the seat can't run that file. |
 | Picture stalls or breaks up now and then | Wi-Fi. Use 5 GHz or a network cable. Settings › Streaming & picture › Connection test measures your connection, and Stream picture 720p needs about half the data. |
 | Sound comes late | Set the TV box's sound to Stereo or PCM instead of surround / Dolby (Fire TV: Settings › Display & Sounds › Audio › Surround Sound › PCM). Switch on the TV's Game mode. |
 | Sound has gaps | The same Wi-Fi advice. The app adds a little delay by itself, and only after dropouts. |
@@ -54,7 +54,7 @@ What each feature needs on the server, the TV and the network is in the
 | What you see | What to try |
 |---|---|
 | A friend can't join your game | They need their own RomM account (an account can't join its own game), the game must be a streamed one, and **Others can join** must be Open. |
-| A closed Wii U or 3DS game can't be opened | These two consoles have no save states, so a running game there can't be opened to others afterwards. Start it with **Others can join: Open**. |
+| A closed game can't be opened to others | A few consoles have no save states, so a running game there can't be opened afterwards. Start it with **Others can join: Open**. |
 | No voice between games from a phone on mobile data | Between games the devices call each other directly, and some mobile networks block that. On Wi-Fi it works; in a game it goes through the stream and works everywhere. |
 | A friend shows up several seconds late | Their device is signed in only with a code, so it asks the server every few seconds instead of being told at once. |
 

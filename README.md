@@ -8,23 +8,33 @@
 Your own [RomM](https://github.com/rommapp/romm) game library on the TV, made for a remote or a game
 controller. For Android TV, Google TV and Fire TV.
 
-Yosemite Arcade is an unofficial community app, not affiliated with the RomM project. It ships with no
-server, no games and no catalogue: you point it at the RomM server you already run. Nothing is downloaded
-to the TV. Games either run on your server and are streamed to the TV, or run in the TV's built-in browser
-with RomM's own player.
+Yosemite Arcade is a client for a RomM server you run yourself, the way a Plex or Jellyfin app is a client
+for a media server: the library and the games are on your server, and this is the screen in front of it.
+It is a library browser and a stream player. **It is not an emulator and contains none.** It ships with no
+games, no system files, no catalogue and no store, and it cannot download anything: it starts empty and
+shows only what is on the server whose address you enter.
 
+An unofficial community app, not affiliated with the RomM project or with any console maker.
+
+<img src="docs/img/home.png" alt="Home: continue playing, jump back in, your consoles" width="100%">
 <p>
-  <img src="docs/img/welcome.png" alt="The welcome screen asks where your RomM server is" width="49%">
-  <img src="docs/img/players.png" alt="Players and controllers: four seats on the mountain, and a code to scan with a phone" width="49%">
+  <img src="docs/img/game.png" alt="A game page: play, who can join, screenshots" width="49%">
+  <img src="docs/img/console.png" alt="A console's page: resume, all games, continue playing" width="49%">
 </p>
+<p>
+  <img src="docs/img/players.png" alt="Players and controllers: four seats on the mountain, and a code to scan with a phone" width="49%">
+  <img src="docs/img/welcome.png" alt="The welcome screen asks where your RomM server is" width="49%">
+</p>
+
+The games, covers, studios and console names in these pictures are made up for the pictures.
 
 ## What it does
 
 - **Your library, TV-sized.** Home, Consoles, Collections and Search, with box art in each console's own
   shape. A game page with save states, in-game saves, manuals and screenshots.
-- **Two ways to play.** Streamed games run on your server (GameCube, PlayStation 2, Wii and whatever else
-  your server is set up for). In-browser games run on the TV itself (the classic consoles). The app picks
-  the way your server offers for each console.
+- **Two ways to play.** Streamed games run on your server, and only the picture and sound come to the TV.
+  In-browser games open in RomM's own web player, shown on the TV. The app picks the way your server
+  offers for each console.
 - **A game menu made for the couch.** Save and load states, save and quit, picture and sound options,
   who is playing. Hold Back on the remote or Select on a controller.
 - **Up to four players on one TV.** Controllers keep their seat. A phone becomes a controller by scanning
@@ -41,9 +51,9 @@ What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## What you need
 
-The short version: a RomM server gets you the library and the classic consoles. An https address and a
-stream seat on the server get you the bigger consoles and joining each other's games. A phone with the app
-gets you a microphone and a camera.
+The short version: a RomM server with your own games gets you the library and RomM's web player. An https
+address and a stream seat on the server get you streamed games and joining each other's games. A phone with
+the app gets you a microphone and a camera.
 
 ### The server, step by step
 
@@ -51,21 +61,21 @@ Each step adds to the one before.
 
 | Your server has | What works in Yosemite Arcade |
 |---|---|
-| **1. RomM, reachable at home** (a plain `http://` address is fine) and an account | The whole library: Home, Consoles, Collections, Search, favourites, game pages.<br>In-browser games for the classic consoles, on the TV.<br>Up to four players with controllers and phones.<br>Profiles. Messages, invites and parties between the TVs on your server. |
-| **2. An https address** (a domain with a certificate, usually through a reverse proxy) | Everything above from outside your home.<br>The address streamed games need (step 3).<br>PSP, DOS and 3DS in the browser (see the note below). |
-| **3. One stream seat** (RomM's game streaming, with one streaming container) | Streamed games: the consoles a TV can't run by itself.<br>Joining: a friend on their own TV plays in your game.<br>Voice and cameras during a game.<br>**One game at a time on the whole server.** The next person sees "The console is in use". |
-| **4. More stream seats** | One game per seat at the same time: two TVs can play two different games. Each seat needs the same emulators and BIOS files. |
+| **1. RomM, reachable at home** (a plain `http://` address is fine) and an account | The whole library: Home, Consoles, Collections, Search, favourites, game pages.<br>In-browser games, for the systems RomM's web player covers.<br>Up to four players with controllers and phones.<br>Profiles. Messages, invites and parties between the TVs on your server. |
+| **2. An https address** (a domain with a certificate, usually through a reverse proxy) | Everything above from outside your home.<br>The address streamed games need (step 3).<br>A few bigger systems in the browser (see the note below). |
+| **3. One stream seat** (RomM's game streaming, with one streaming container) | Streamed games: the server runs the game, the TV shows it.<br>Joining: a friend on their own TV plays in your game.<br>Voice and cameras during a game.<br>**One game at a time on the whole server.** The next person sees "The console is in use". |
+| **4. More stream seats** | One game per seat at the same time: two TVs can play two different games. Each seat is set up the same way. |
 
 - **RomM version.** Built and tested against RomM 5.4.1 to 5.5. Messages to someone whose app is closed,
   "Because you played" and the library filters need 5.5. Signing in with a code needs 5.4 or newer.
-- **Streaming is RomM's feature, not this app's.** Which consoles stream, which emulator runs them and the
-  BIOS files they need are set up on the server, in RomM's `config.yml` and on the stream seats. Follow
+- **Streaming is RomM's feature, not this app's.** Which consoles stream and what runs them is set up on
+  the server, in RomM's `config.yml` and on the stream seats. Follow
   [RomM's documentation](https://docs.romm.app) for that; Yosemite Arcade reads from RomM which consoles
   stream and shows those games with a Play button.
-- **PSP, DOS and 3DS in the browser** need three things together: an https address, a recent Android
-  System WebView on the TV (version 156 or newer), and a `Document-Isolation-Policy` header that your
-  proxy adds to RomM's player pages. Without them the app streams these consoles if your server does, or
-  says they can't run here.
+- **A few bigger systems in the browser** (PSP, DOS and 3DS at the time of writing) need three things
+  together: an https address, a recent Android System WebView on the TV (version 156 or newer), and a
+  `Document-Isolation-Policy` header that your proxy adds to RomM's player pages. Without them the app
+  streams these if your server does, or says they can't run here.
 - **Account.** An ordinary RomM user is enough for everything on this page. One thing needs an
   administrator account: a message to someone whose app is closed.
 
@@ -74,8 +84,8 @@ Each step adds to the one before.
 - Android TV, Google TV or Fire TV with **Android 7 or newer** (Fire OS 6 and up).
 - On the same network as the server, or anywhere once the server has an https address.
 - For streams: **5 GHz Wi-Fi or a network cable.** 2.4 GHz Wi-Fi stalls now and then.
-- A TV box that runs 32-bit apps only (the Google TV Streamer is one) can't play Nintendo 64 in its
-  browser and has less room for the bigger in-browser consoles. Stream those instead.
+- A TV box that runs 32-bit apps only (the Google TV Streamer is one) has less room for the bigger
+  systems in its browser. Stream those instead.
   **Settings › Updates & about › This TV** tells you what your device can do.
 
 ### Controllers and players
@@ -85,7 +95,7 @@ Each step adds to the one before.
 | Only the TV's remote | Browse everything, start a game and watch. In a party, a host with only the remote watches and the first friend is Player 1. |
 | One game controller | Play. Bluetooth controllers and anything else the TV sees as a game controller. |
 | Two to four controllers | Two to four players on this TV. Each controller keeps its seat and its own options (button labels, rumble, sticks). |
-| A phone on the same Wi-Fi as the TV | A touch controller: scan the code on **Players & controllers**. Nothing to install, any phone with a browser. On consoles with a keyboard or a touch screen (computers, DS, 3DS) the phone gives you those too. |
+| A phone on the same Wi-Fi as the TV | A touch controller: scan the code on **Players & controllers**. Nothing to install, any phone with a browser. On systems with a keyboard or a touch screen the phone gives you those too. |
 | Controllers and phones mixed | Up to four players in total. |
 
 Pairing a Bluetooth controller happens inside the app on Android 12 and newer. On older TVs and on Fire TV
@@ -134,9 +144,28 @@ Later versions install from inside the app: **Settings › Updates & about › C
   switch on the TV's Game mode. Settings › Streaming & picture has a 720p stream for slow connections.
 - **Fire TV app list.** After an update, "Your Apps & Channels" can show an old or empty picture for the
   app until the Fire TV restarts. The app itself is fine.
-- **Wii U and 3DS** have no save states, so a closed game there can't be opened to others afterwards.
+- **A few consoles have no save states.** A closed game there can't be opened to others afterwards.
 
 More, with what to try: [docs/troubleshooting.md](docs/troubleshooting.md).
+
+## Content and rights
+
+Yosemite Arcade supplies no games and no way to obtain any. It has no catalogue, no store, no search
+beyond your own server and no download: nothing is saved on the TV. On first launch it is empty.
+
+It is meant for a library that is yours: games you own and have backed up yourself, homebrew, and games
+that are free to share. What is in a RomM library, and the right to have it there, is
+the responsibility of whoever runs that server.
+
+It is not an emulator and does not include one. A streamed game runs on your server, with the software
+you installed there; the app shows the picture and sends your controller. An in-browser game opens in
+RomM's own web player, which your server provides. The app brings neither.
+
+This project does not condone or assist copyright infringement, and the app is not built in a way that
+would help: there is nothing to search, nothing to download and nothing to share.
+
+Console and game names are trademarks of their owners and appear only where needed to say what works.
+Yosemite Arcade is not affiliated with or endorsed by RomM or by any console or game maker.
 
 ## Safety
 
