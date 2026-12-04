@@ -1,7 +1,14 @@
 # Amazon Appstore (Fire TV) listing: copy-paste fields
 
 The file to upload is `YosemiteArcade-store.apk` (`.\build.ps1 -Store`): the copy that never updates itself.
-Pictures: `store/screenshots/` (every game, cover and console name in them is made up).
+
+| Field in the Amazon console | File |
+|---|---|
+| Small icon, 114 x 114 | `store/graphics/amazon-icon-114.png` |
+| Large icon, 512 x 512 | `store/graphics/amazon-icon-512.png` |
+| Fire TV app icon, 1280 x 720 | `store/graphics/tv-banner-1280x720.png` |
+| Fire TV background, 1920 x 1080 (no words: the store writes over it) | `store/graphics/firetv-background-1920x1080.png` |
+| Screenshots, 1920 x 1080 | `store/screenshots/01` to `05` (every game, cover and console name in them is made up) |
 
 ## App title
 

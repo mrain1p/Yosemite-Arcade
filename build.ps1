@@ -14,12 +14,19 @@
 #   .\build.ps1 -Store   builds YosemiteArcade-store.apk, the copy for an app store: the same code, with the
 #                        permission to install a download left out of its manifest. Without it the app never
 #                        looks for or installs its own updates (Updates.own); the store does that.
-param([switch]$Store)
+#   .\build.ps1 -Bundle  builds YosemiteArcade.aab, the store copy as an app bundle: the form Google Play
+#                        takes (it refuses an APK from a new app). Same steps up to d8, then bundletool and
+#                        jarsigner in place of zipalign and apksigner. Signed with the same key, which Play
+#                        treats as the upload key. bundletool is fetched once into .\libs like the libraries.
+#
+# The store copies build in .\build-store, so they never disturb a normal build in .\build.
+param([switch]$Store, [switch]$Bundle)
+if ($Bundle) { $Store = $true }
 
 $ErrorActionPreference = 'Stop'
 $root  = Split-Path -Parent $MyInvocation.MyCommand.Path
 $app   = Join-Path $root 'app'
-$build = Join-Path $root 'build'
+$build = Join-Path $root $(if ($Store) { 'build-store' } else { 'build' })
 $libs  = Join-Path $root 'libs'
 
 # ---- tools ---------------------------------------------------------------------
@@ -55,6 +62,7 @@ $androidJar = "$sdk\platforms\android-34\android.jar"
 $env:JAVA_HOME = $jdk
 $env:PATH = "$jdk\bin;$env:PATH"
 $javac = "$jdk\bin\javac.exe"; $jar = "$jdk\bin\jar.exe"; $keytool = "$jdk\bin\keytool.exe"
+$java = "$jdk\bin\java.exe"; $jarsigner = "$jdk\bin\jarsigner.exe"
 $aapt2 = "$bt\aapt2.exe"; $zipalign = "$bt\zipalign.exe"; $apksigner = "$bt\apksigner.bat"; $d8 = "$bt\d8.bat"
 
 Write-Host "JDK:        $jdk"
@@ -87,6 +95,13 @@ $zxing      = Get-Dep "$M/com/google/zxing/core/3.5.3/core-3.5.3.jar" 'zxing-cor
 $annotation = Get-Dep "$G/androidx/annotation/annotation-jvm/1.8.1/annotation-jvm-1.8.1.jar" 'annotation-1.8.1.jar'
 $jspecify   = Get-Dep "$M/org/jspecify/jspecify/1.0.0/jspecify-1.0.0.jar" 'jspecify-1.0.0.jar'
 $runtimeLibs = @($webkit, $core, $zxing)
+if ($Bundle) {
+    $bundletool = Get-ChildItem $libs -Filter 'bundletool-all-*.jar' | Sort-Object Name -Descending |
+                  Select-Object -First 1 -ExpandProperty FullName
+    if (-not $bundletool) {
+        $bundletool = Get-Dep 'https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar' 'bundletool-all-1.18.3.jar'
+    }
+}
 
 # ---- signing password ----------------------------------------------------------------
 $ksPath = Join-Path $root 'arcadetv-test.keystore'
@@ -117,7 +132,10 @@ if ($Store) {
     [IO.File]::WriteAllText($manifest, $cut)
     Write-Host '  store build: no install permission, no self-update'
 }
-& $aapt2 link -o "$build\unsigned.apk" -I $androidJar --manifest $manifest `
+# a bundle carries its resources and manifest as protobuf, not in the binary form an APK uses
+$linked = if ($Bundle) { "$build\proto.apk" } else { "$build\unsigned.apk" }
+$form = @(); if ($Bundle) { $form += '--proto-format' }
+& $aapt2 link @form -o $linked -I $androidJar --manifest $manifest `
     -R "$build\res.zip" --java "$build\gen" -A "$app\assets" --auto-add-overlay
 if ($LASTEXITCODE) { throw 'aapt2 link failed' }
 
@@ -158,6 +176,42 @@ if ($ndk) {
     Write-Host "  NDK $(Split-Path $ndk -Leaf): $($abis.Keys -join ', ')"
 } else {
     Write-Warning 'No Android NDK found (sdkmanager "ndk;30.0.16248370"): streams will use Java audio (higher delay).'
+}
+
+if ($Bundle) {
+    Write-Host '[5/6] app bundle (bundletool)'
+    # One module, "base": the linked output laid out the way a bundle wants it.
+    $stage = "$build\staging"
+    New-Item -ItemType Directory -Force "$stage\manifest", "$stage\dex" | Out-Null
+    Copy-Item "$build\proto.apk" "$build\proto.zip"
+    Expand-Archive "$build\proto.zip" "$build\extracted" -Force
+    Move-Item "$build\extracted\AndroidManifest.xml" "$stage\manifest\AndroidManifest.xml"
+    Move-Item "$build\extracted\resources.pb" "$stage\resources.pb"
+    foreach ($d in 'res', 'assets') { if (Test-Path "$build\extracted\$d") { Move-Item "$build\extracted\$d" "$stage\$d" } }
+    Copy-Item "$build\dex\classes*.dex" "$stage\dex"
+    if ($nativeLibs) { Copy-Item "$build\native\lib" "$stage\lib" -Recurse }
+    # jar, not Compress-Archive: bundletool wants forward slashes in the zip
+    & $jar cMf "$build\base.zip" -C $stage .
+    if ($LASTEXITCODE) { throw 'zipping the bundle module failed' }
+    $out = Join-Path $root 'YosemiteArcade.aab'
+    # bundletool squeezes everything unless told otherwise, and SoundPool can only open a sound that is stored
+    # as it is (aapt2 does that for an APK by itself). Without this the app stops at its first screen.
+    [IO.File]::WriteAllText("$build\bundle-config.json", '{"compression":{"uncompressedGlob":["res/raw/**"]}}')
+    & $java -jar $bundletool build-bundle "--modules=$build\base.zip" "--output=$out" "--config=$build\bundle-config.json" --overwrite
+    if ($LASTEXITCODE) { throw 'bundletool build-bundle failed' }
+    & $java -jar $bundletool validate "--bundle=$out" | Out-Null
+    if ($LASTEXITCODE) { throw 'bundletool validate failed' }
+
+    Write-Host '[6/6] sign (jarsigner)'
+    # Never a fresh key here: what goes to a store is signed with the key the app already has.
+    if (-not (Test-Path $ksPath)) { throw "No keystore at $ksPath. An app bundle is only ever signed with the existing key." }
+    & $jarsigner -keystore $ksPath -storepass:env ARCADETV_KEYSTORE_PASS -keypass:env ARCADETV_KEYSTORE_PASS `
+        -digestalg SHA-256 -sigalg SHA256withRSA $out arcadetv | Out-Null
+    if ($LASTEXITCODE) { throw 'jarsigner failed' }
+    & $jarsigner -verify $out | Out-Null
+    if ($LASTEXITCODE) { throw 'bundle verify failed' }
+    Write-Host "OK -> $out"
+    return
 }
 
 Write-Host '[5/6] package + zipalign'

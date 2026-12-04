@@ -59,12 +59,23 @@ permission to install a download left out of the manifest. `Updates.own` reads t
 GitHub and never installs anything; Updates & about says the store updates it. Stores refuse an app that
 updates itself, and Amazon re-signs the file, so the updater could not work there anyway.
 
-- Listing texts and pictures: `store/amazon/listing.md`, `store/play/listing.md`, `store/screenshots/`.
+`.\build.ps1 -Bundle` builds `YosemiteArcade.aab`: that store copy as an app bundle, the only form Google
+Play takes. Amazon takes the APK.
+
+- **Run `tests\device\bundle-check.ps1` on an emulator before any upload.** A bundle is packed by other
+  rules than the APK, so a bundle can be broken while the APK from the same code is fine: bundletool
+  squeezed the menu sounds, SoundPool could not open them, and the app stopped at its first screen. The
+  build now tells bundletool to leave `res/raw` alone; anything new that the app opens straight from its
+  package (a sound, a video) needs the same.
+- Listing texts: `store/amazon/listing.md`, `store/play/listing.md`, each with a table of which picture
+  goes into which field. Pictures: `store/graphics/` (icons, banner, backgrounds; made by
+  `design/logo/build_logo.py`, then copied) and `store/screenshots/`.
   The reviewer's server address, user and password go into the store's console only, never into the repo.
 - Pictures for a listing show a made-up library: `tests/device/demolib.py` (see `tests/device/README.md`).
-- Google Play wants an app bundle (`.aab`), which this build does not make yet; Wave TV's `build-aab.ps1` is
-  the model. What else stands in the way is in `design/backlog.md`, "Store build".
+  Stores refuse banners and screenshots with transparency: save them as plain RGB.
+- What still stands in the way of a first upload is in `design/backlog.md`, "Store build".
 - A store upload fixes the signing key for good. That decision is the owner's, before the first upload.
+- The store copies build in `build-store\`, so they never disturb a normal build going on in `build\`.
 
 ## After publishing
 

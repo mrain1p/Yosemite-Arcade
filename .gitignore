@@ -1,4 +1,6 @@
 build/
+build-store/
+*.aab
 *.keystore
 .keystore-pass
 YosemiteArcade.apk

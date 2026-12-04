@@ -206,7 +206,9 @@ git-ignored).
 
 An app store's copy: `.\build.ps1 -Store` (or `./build.sh --store`) builds `YosemiteArcade-store.apk`, the
 same code without the permission to install a download, so it never looks for or installs its own
-updates; the store does that. Listing texts and pictures for the stores are in [store/](store/).
+updates; the store does that. `.\build.ps1 -Bundle` builds the same copy as `YosemiteArcade.aab`, the app
+bundle Google Play takes (Windows only for now). Listing texts and pictures for the stores are in
+[store/](store/).
 
 Releasing: `.\release.ps1` builds, writes `YosemiteArcade.apk.sha256`, and publishes a GitHub release for
 the version in `app/AndroidManifest.xml` (needs the GitHub CLI, `gh`).

@@ -200,6 +200,10 @@ python tests/device/demolib.py            # port 8099; on an emulator the addres
 
 Use a device that is not signed in to the real server (a fresh emulator), and install the published version first, or the top bar shows "Update ready". Look at every picture before publishing it: a field the stand-in does not know to rewrite shows as it is.
 
+## Does the bundle for Google Play give a working app?
+
+**[`bundle-check.ps1`](bundle-check.ps1)** takes `YosemiteArcade.aab` (`.\build.ps1 -Bundle`), makes the app Google Play would make from it, installs it on the device in `ADB_SERIAL`, starts it and reads the crash log. It also checks that the installed app has no permission to install downloads. Run it before every upload: a bundle is packed by other rules than the APK and can be broken on its own. It leaves the store copy installed, so use an emulator, not the TV.
+
 ## Is the installed build healthy?
 
 **[`after-release.ps1`](after-release.ps1)** only reads: crashes Android still remembers, the error lines from the app's own event log, memory (with how many screens and web views are alive, which is where a leak shows), and the slow-frame share since the app started. `-Record <file.csv>` appends the numbers so the next pass has something to compare with. Run it after a release and after a long play session. The log holds times without dates, so old errors stay listed until the log rolls over.
