@@ -209,6 +209,7 @@ public class ConnectionTestActivity extends TvActivity {
         advice.body.setText("Checking…");
         t.tone(advice, ToolsUi.GOOD);
         final Store.Server s = store.active();
+        final boolean small = store.streamHeight() == 720;
         new Thread(() -> {
             final List<String> urgent = new ArrayList<>(), tips = new ArrayList<>();
             // 1. how the TV is connected
@@ -252,9 +253,15 @@ public class ConnectionTestActivity extends TvActivity {
                             + Math.round(r.spreadMs) + " ms" + (r.mbps >= 0 ? " · " + Math.round(r.mbps) + " Mbps" : ""), tone));
                     if (isHome) { homeDelay = r.delayMs; homeOk = true; } else awayDelay = r.delayMs;
                     if (r.mbps > bestMbps) { bestMbps = r.mbps; bestFrom = isHome ? "home" : "away"; }
-                    if (r.mbps >= 0 && r.mbps < 15) urgent.add("Data from " + Romm.shortForm(addr) + " is slow (about "
-                            + Math.round(r.mbps) + " Mbps). A 1080p stream needs about 16 Mbps, so expect a softer picture or "
-                            + "stutter. Stream picture 720p (Settings › Streaming & picture) needs about half. This is a rough guide.");
+                    // measured on the TV: a 1080p stream takes about 12 Mbps, a 720p one about 6.5
+                    if (r.mbps >= 0 && r.mbps < 15 && !small) urgent.add("Data from " + Romm.shortForm(addr) + " is slow (about "
+                            + Math.round(r.mbps) + " Mbps). A 1080p stream needs about 16 Mbps, so expect stutter. "
+                            + (r.mbps >= 8 ? "Recommended: set Stream picture to 720p (Settings › Streaming & picture). It needs "
+                            + "about half and looks almost the same." : "Stream picture 720p (Settings › Streaming & picture) "
+                            + "needs about 8 Mbps, which is still more than this.") + " This is a rough guide.");
+                    else if (r.mbps >= 0 && r.mbps < 8) urgent.add("Data from " + Romm.shortForm(addr) + " is slow (about "
+                            + Math.round(r.mbps) + " Mbps). Even a 720p stream needs about 8 Mbps, so expect stutter. "
+                            + "This is a rough guide.");
                     if (r.spreadMs > 25) urgent.add("The delay to " + Romm.shortForm(addr) + " jumps around a lot, which shows "
                             + "up as stutter. That's usually Wi-Fi interference or a busy network.");
                 }
@@ -267,9 +274,10 @@ public class ConnectionTestActivity extends TvActivity {
             final double mbps = bestMbps;
             final String from = bestFrom;
             ui(() -> {
-                if (mbps >= 0) t.set(speed, Math.round(mbps) + " Mbps", "A stream needs about 16 Mbps"
+                if (mbps >= 0) t.set(speed, Math.round(mbps) + " Mbps", (small ? "A 720p stream needs about 8 Mbps"
+                        : "A 1080p stream needs about 16 Mbps, 720p about 8")
                         + (from != null && s != null && s.local != null && s.remote != null ? " · " + from + " address" : ""),
-                        mbps < 15 ? ToolsUi.WARN : ToolsUi.PLAIN);
+                        mbps < (small ? 8 : 15) ? ToolsUi.WARN : ToolsUi.PLAIN);
                 else t.set(speed, "Unknown", "Couldn't be measured this time", ToolsUi.PLAIN);
             });
 
