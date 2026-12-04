@@ -2,6 +2,20 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.0 (2026-12-04)
+
+A top-to-bottom review of the app, and everything it found.
+
+- **New: Stream picture 720p.** For weak Wi-Fi and slow connections: about half the data, a slightly softer picture. Settings, Streaming & picture. The connection test recommends it when your connection is too slow for 1080p.
+- **Saves are safer.** A save is no longer lost when the server hiccups as you quit, and you are told when a save failed. Reopening a game continues from your newest save state. Tidy up checks with the server again before removing anything.
+- **Parties hold together.** Being signed in on two devices no longer breaks a party. Someone dropped by a connection gap comes back in by themselves. Signing in as someone else switches messages and parties at once.
+- **Joining.** "Let in" no longer restarts Wii U and 3DS games; a closed game there says it can't be opened. Friends' invites and a second controller recover when the stream server answers late.
+- **Phones as controllers.** They keep working after a change in Players & controllers, vibrate for their own player, get the seat "Add player" promised, and no longer take a playing controller's seat. Keyboard and mouse only go to phones that scanned this TV.
+- **Library.** Rows no longer vanish when the server is slow. Home keeps its backdrop after a colour or profile change. Picture cache Off still shows pictures. The previous server's games never show after a switch. The small cover in the hold-OK menu is no longer blank.
+- **RomM's website view.** "Play on this TV" starts the game without an extra OK. A hung in-browser game can be closed with Back. Back works on a single sign-on page.
+- **Smaller fixes.** "1080p picture" off takes effect at once; a manual that failed once opens again; backing out of a start no longer blocks the next game; two rare crashes are gone.
+- **Needs Android 7 or later now.**
+
 ## 0.26.9 (2026-12-04)
 
 - Players are labelled with the seat they really have in the game
