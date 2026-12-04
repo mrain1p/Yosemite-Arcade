@@ -2,6 +2,14 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.1 (2026-12-04)
+
+- **Yosemite Arcade has a logo.** A mountain with a flag on top and four players on the way up, one in each player colour. You see it as the app's picture on the Google TV and Fire TV home screen, as the icon on phones, and in the top corner of the library.
+- **Party notification.** On phones its small icon is the mountain now, not a blank square.
+- **Change seat shows who sits where.** Each seat in the list says whether it is yours now, free, or whose place you would swap with.
+- **Phones as controllers.** A phone that joins on a lower player number is no longer cut off again a moment later.
+- **"Yesterday" stays yesterday.** Day labels on Home are right across a clock change.
+
 ## 0.27.0 (2026-12-04)
 
 A top-to-bottom review of the app, and everything it found.

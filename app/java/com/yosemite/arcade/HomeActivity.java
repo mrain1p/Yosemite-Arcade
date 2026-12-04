@@ -185,9 +185,8 @@ public class HomeActivity extends TvActivity {
         sv.addView(col, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // logo, eyebrow, the question, what to do
-        FrameLayout logo = new FrameLayout(this);
-        logo.setBackground(ui.round(Look.ACCENT, 24));
-        logo.addView(ui.iconView(Icons.I.PAD, Look.WHITE, 48), new FrameLayout.LayoutParams(t.px(48), t.px(48), Gravity.CENTER));
+        android.widget.ImageView logo = new android.widget.ImageView(this);
+        logo.setImageResource(R.drawable.logo_mark);
         col.addView(logo, new LinearLayout.LayoutParams(t.px(96), t.px(96)));
         col.addView(ui.eyebrow("Welcome"), centered(18));
         TextView h = ui.text("Where is your RomM server?", 64, Look.TEXT, 700);
