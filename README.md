@@ -1,5 +1,7 @@
 # Yosemite Arcade
 
+<img src="docs/img/yosemite-arcade.png" alt="Yosemite Arcade: a mountain with a flag on top and four players on the way up" width="640">
+
 [![Buy me a coffee on Ko-fi](https://img.shields.io/badge/Ko--fi-Buy%20me%20a%20coffee-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/mrain1p)
 
 An unofficial community TV player for [RomM](https://github.com/rommapp/romm), the self-hosted

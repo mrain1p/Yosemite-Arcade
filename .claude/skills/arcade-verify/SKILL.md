@@ -46,6 +46,8 @@ Which tool answers which question: `tests/device/README.md`.
 - **Injected controller presses** (`adb shell input gamepad keyevent KEYCODE_BUTTON_A`) come from a virtual
   device and are rejected as "not a controller" unless the app's **Debug mode** is on (Settings → Updates &
   about). With debug off, only a real controller exercises `PadBridge`.
+  On the Fire TV (Fire OS 6) `input` drops the last argument when a source is named and knows no key names:
+  `input gamepad keyevent 96 0` sends A (96); `input gamepad keyevent KEYCODE_BUTTON_A` fails.
 - **Debug-mode start hooks** (fresh start of `.HomeActivity` only, so force-stop first):
   `--ei rom <id>` opens that game's page; `--es token <token>` signs in with a bearer token;
   `--es playing 'Name|Game|romId|platform|container'` fakes a "playing now" entry.
