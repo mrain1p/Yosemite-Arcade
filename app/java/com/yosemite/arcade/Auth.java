@@ -79,6 +79,18 @@ final class Auth {
         return false;
     }
 
+    /** Takes RomM's web sign-in for this server off the TV (both its addresses); the code sign-in stays. */
+    static void dropWeb(Store.Server s) {
+        if (s == null) return;
+        android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
+        for (String a : new String[]{s.local, s.remote}) {
+            String o = a == null ? null : Romm.origin(a);
+            if (o == null) continue;
+            for (String name : ROMM_COOKIES) cm.setCookie(o, name + "=; Path=/; Max-Age=0");
+        }
+        cm.flush();
+    }
+
     /** Signs this TV out of the active server completely: RomM's web sign-in and the code sign-in. */
     static void signOut(Context c) {
         Store store = new Store(c);

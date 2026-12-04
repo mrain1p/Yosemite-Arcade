@@ -207,7 +207,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     protected void onStop() {
         super.onStop();
         // Leaving the app mid-game (Home button): save and quit right away, like RomM's own page does.
-        if (!isFinishing() && !ending) { endSession(true, "Left the app"); finish(); }
+        // (still loading: nothing to save yet, and a save now could replace the last one; just free the console)
+        if (!isFinishing() && !ending) { endSession(playing, "Left the app"); finish(); }
     }
 
     @Override
@@ -780,6 +781,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         switch (type) {
             case "ask":
                 if (joined || inviteMode || !playing || ending) return false; // not ours to open: they hear "not now"
+                if (!openToOthers && !session.liveStates) { // opening a running game = save state, quit, start from it: not on this console
+                    answer(from, false, "can't open this game to others while it runs");
+                    DebugLog.add(this, DebugLog.EVENT, who + " asks to join (this console can't open a running game)");
+                    Overlays.notice(this, root, who + " asks to join  ·  this console can't open a running game. Start it with Others can join on.");
+                    return true;
+                }
                 if (!asking.contains(from)) asking.add(from);
                 DebugLog.add(this, DebugLog.EVENT, who + " asks to join");
                 Overlays.notice(this, root, who + " asks to join  ·  open the game menu to let them in");
@@ -833,6 +840,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     /** Someone asked to join: open the game to others if it isn't yet (a quick save and restart), then let them in. */
     private void letIn(String name) {
         asking.remove(name);
+        if (!openToOthers && !session.liveStates) { // (see the "ask" handler: it would start the game from boot)
+            answer(name, false, "can't open this game to others while it runs");
+            Overlays.notice(this, root, "This console can't reopen a running game. Start it with Others can join on.");
+            return;
+        }
         DebugLog.add(this, DebugLog.EVENT, "Letting " + name + " in");
         answer(name, true, null);
         if (openToOthers) {
@@ -871,7 +883,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      * again from that save with joining on (open) or off (closed: the people who joined drop out).
      */
     private void restartJoinable(final boolean open) {
-        if (ending || joined || inviteMode || session.claimedAt == null) return;
+        if (ending || joined || inviteMode || session.claimedAt == null || !session.liveStates) return;
         closeMenu();
         ending = true;
         logSummary(open ? "Reopening for others, saved" : "Closing to others, saved");
@@ -882,13 +894,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         Toasts.show(this, open ? "Saving, then opening your game to others…" : "Saving, then closing your game to others…", Toasts.INFO, 3500);
         final StreamSession s = session;
         new Thread(() -> {
-            RommApi.Reply r = s.saveAndExit(true);
-            if (r.code == 0) { // no answer: ask once more; never release over a save that may still be running
-                try { Thread.sleep(3000); } catch (InterruptedException ignored) { }
-                r = s.saveAndExit(true);
-            }
-            if (r.code >= 400) s.release();
-            final boolean saved = r.ok() && r.json().optBoolean("saved", true);
+            final StreamSession.End e = s.end(true);
+            final RommApi.Reply r = e.reply;
+            final boolean saved = e.saved;
             if (!saved) DebugLog.add(this, DebugLog.ERROR, "Native stream: save before opening to others failed (" + r.code + ")");
             main.post(() -> {
                 // this game only: the setting for future games (Settings > Streaming) stays as it is
@@ -1268,19 +1276,16 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             try { Hangout.send("game-over", new JSONObject().put("rom_id", romId), (java.util.List<String>) null); } catch (Exception ignored) { }
         }
         new Thread(() -> {
-            RommApi.Reply r = save ? s.saveAndExit(true) : s.release();
-            if (save && r.code == 0) {
-                // no answer (slow save, Wi-Fi blink): the server may still be saving. Ask once more; never
-                // follow an unanswered save with a release, which would throw the save away.
-                try { Thread.sleep(3000); } catch (InterruptedException ignored) { }
-                r = s.saveAndExit(true);
+            final StreamSession.End e = s.end(save); // (asks again when there is no answer; see there for what follows what)
+            final RommApi.Reply r = e.reply;
+            if (save && !e.saved) { // whatever the reason, the player hears it
+                final String what = r.ok() ? "The emulator didn't confirm the save."
+                        : StreamSession.again(r.code) ? "The server didn't answer the save."
+                        : "RomM couldn't save the game (" + r.code + ").";
+                main.post(() -> Toasts.show(getApplicationContext(), what + " Your latest progress may not be stored.", Toasts.WARN, 5000));
+                DebugLog.add(this, DebugLog.ERROR, "Native stream: not saved on quit: " + what);
             }
-            if (save && r.code >= 400) s.release(); // RomM refused the save: at least free the console
-            if (save && r.ok() && !r.json().optBoolean("saved", true)) {
-                main.post(() -> Toasts.show(this,
-                        "The emulator didn't confirm the save. Your latest progress may not be stored.", Toasts.WARN, 3500));
-                DebugLog.add(this, DebugLog.ERROR, "Native stream: the emulator didn't confirm the save on quit");
-            }
+            if (e.held) DebugLog.add(this, DebugLog.ERROR, "Native stream: no answer to the release; the console may stay held for a few minutes");
             if (!r.ok()) DebugLog.add(this, DebugLog.ERROR, "Native stream: " + (save ? "save and quit" : "release")
                     + " failed (" + r.code + " " + shortBody(r.body) + ")");
         }, "arcade-stream-end").start();

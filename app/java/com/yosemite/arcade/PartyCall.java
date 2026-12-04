@@ -188,6 +188,7 @@ final class PartyCall {
     static void end() {
         active = false;
         inCall.clear();
+        early.clear();
         people.clear();
         muted.clear();
         WebView w = web;
@@ -207,15 +208,34 @@ final class PartyCall {
     static void heard(String key, String name, boolean isOn) {
         if (key.isEmpty()) return;
         if (isOn) inCall.put(key, name); else inCall.remove(key);
+        java.util.List<JSONObject> waited = early.remove(key);
         if (active) peers();
+        if (isOn && active && pageReady && waited != null) {
+            for (JSONObject d : waited) js("window.callSignal(" + JSONObject.quote(key) + "," + JSONObject.quote(name) + "," + d + ")");
+        }
     }
 
     static boolean active() { return active; }
+
+    private static final java.util.Set<String> strangers = new java.util.HashSet<>(); // (logged once each)
+    private static final Map<String, java.util.List<JSONObject>> early = new HashMap<>(); // signals ahead of their "call on"
 
     // ---- the page ----------------------------------------------------------------------------------
 
     private static final Hangout.Signals SIGNALS = (key, name, data) -> {
         if (!active || !pageReady) return;
+        // only the people in our party whose call is on (they said so privately): anyone else in the hangout who
+        // sends a call offer gets no answer, so nobody outside the party hears or sees it
+        if (Party.in() && Party.has(name) && !inCall.containsKey(key)) { // their "my call is on" may be right behind this
+            java.util.List<JSONObject> l = early.get(key);
+            if (l == null) { if (early.size() >= 8) return; early.put(key, l = new java.util.ArrayList<>()); }
+            if (l.size() < 40) l.add(data);
+            return;
+        }
+        if (!Party.in() || !name.equalsIgnoreCase(inCall.get(key)) || !Party.has(name)) {
+            if (strangers.add(key) && web != null) DebugLog.add(web.getContext().getApplicationContext(), DebugLog.EVENT, "Party call: ignored a call from outside the call (" + name + ")");
+            return;
+        }
         js("window.callSignal(" + JSONObject.quote(key) + "," + JSONObject.quote(name) + "," + data + ")");
     };
 

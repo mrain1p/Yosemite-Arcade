@@ -178,6 +178,49 @@ final class StreamSession {
         return call("DELETE", "/api/streaming/sessions/" + platform + "?" + q() + "&save=false", null);
     }
 
+    /** How ending a game went. */
+    static final class End {
+        RommApi.Reply reply;  // the last answer to the save (or to the release, when nothing was to be saved)
+        boolean saved;        // RomM stored the game's state
+        boolean held;         // the console may still be claimed: no answer to the release either
+    }
+
+    /** No answer, or the server (or the proxy in front of it) is in trouble: not a "no". Worth asking again. */
+    static boolean again(int code) { return code == 0 || code >= 500; }
+
+    private static final long[] AGAIN_MS = {3000, 6000, 10_000};
+
+    private RommApi.Reply insist(boolean save) {
+        RommApi.Reply r;
+        for (int i = 0; ; i++) {
+            r = save ? saveAndExit(true) : release();
+            if (!again(r.code) || i >= AGAIN_MS.length) return r;
+            try { Thread.sleep(AGAIN_MS[i]); } catch (InterruptedException e) { return r; }
+        }
+    }
+
+    /**
+     * Ends the game on the server (blocking, up to a minute when the server is in trouble). save: save and exit;
+     * a save that got no answer or a server error is asked for again and never followed by a release, which would
+     * throw away a save still being written (architecture rule 8). Only a real refusal (4xx), or RomM saying it
+     * saved but didn't free the console, is followed by a release. Without save: a release, asked again until it
+     * is answered.
+     */
+    End end(boolean save) {
+        End e = new End();
+        e.reply = insist(save);
+        if (!save) { e.held = again(e.reply.code); return e; }
+        if (again(e.reply.code)) { e.held = true; return e; }
+        boolean free = true;
+        if (e.reply.ok()) {
+            JSONObject o = e.reply.json();
+            e.saved = o.optBoolean("saved", true);
+            free = o.optBoolean("released", true);
+        } else free = false; // RomM refused the save: at least free the console
+        if (!free) e.held = again(insist(false).code);
+        return e;
+    }
+
     private RommApi.Reply post(String what, String body) {
         return call("POST", "/api/streaming/sessions/" + platform + what + "?" + q(), body);
     }

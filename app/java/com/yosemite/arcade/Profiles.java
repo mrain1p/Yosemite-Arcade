@@ -169,7 +169,7 @@ final class Profiles {
             // the last person's party can't carry on as the new one (Settings asked before the sign-in opened)
             Presence.forgetMe();
             MAIN.post(() -> { if (Party.in()) Party.leave(); });
-            Hangout.retry();
+            Hangout.whoChanged(false); // the hangout carries a name: come back as this person
         }
     }
 
