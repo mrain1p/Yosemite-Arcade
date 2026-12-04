@@ -2,6 +2,13 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.4 (2026-12-04)
+
+- **Players & controllers has a new look.** The mountain from the logo shows the four seats: a seat that is taken lights up in its player colour, a free one is a dashed circle. The seat cards are smaller, so everything fits on one screen.
+- **Add a player, always in view.** The code to scan with a phone is on the page all the time, next to the seat you picked, with "Pair a controller" under it. No menu to open first.
+- **A controller's options in one list.** Button labels, rumble and the two sticks are four rows under each other.
+- **Welcome screen.** It says "Welcome" again, under the logo.
+
 ## 0.27.3 (2026-12-04)
 
 - **Pair a controller without leaving the app.** On Android 12 and newer, "Pair a controller" in Players & controllers looks for Bluetooth controllers itself: put the controller in pairing mode, pick it from the list, press a button to take a seat. It also works in the middle of a game, without closing it. Older TVs and Fire TV still open the TV's own Bluetooth settings.

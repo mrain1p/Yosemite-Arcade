@@ -181,18 +181,19 @@ public class HomeActivity extends TvActivity {
         col.setGravity(Gravity.CENTER_HORIZONTAL);
         col.setClipChildren(false);
         col.setClipToPadding(false);
-        col.setPadding(t.px(96), t.px(60), t.px(96), t.px(40));
+        col.setPadding(t.px(96), t.px(44), t.px(96), t.px(40));
         sv.addView(col, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // logo (with the name), the question, what to do
         android.widget.ImageView logo = new android.widget.ImageView(this);
         logo.setImageResource(R.drawable.logo_lockup); // the mark with the name beside it, as wide as the picture is
         logo.setAdjustViewBounds(true);
-        col.addView(logo, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, t.px(120)));
+        col.addView(logo, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, t.px(108)));
+        col.addView(ui.eyebrow("Welcome"), centered(20));
         TextView h = ui.text("Where is your RomM server?", 64, Look.TEXT, 700);
         h.setGravity(Gravity.CENTER);
         Look.lineHeight(h, 1f);
-        col.addView(h, centered(28));
+        col.addView(h, centered(12));
         line = t.body("");
         line.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(t.px(800), ViewGroup.LayoutParams.WRAP_CONTENT);

@@ -24,8 +24,9 @@ import java.util.Iterator;
 import java.util.List;
 
 /**
- * Settings › Players & controllers (board SettingsPlayers): four seat cards, the chosen seat's controller options
- * under them, and what every controller can do. OK on an empty seat (or Change seat › an empty one) waits for A on
+ * Settings › Players & controllers (board SettingsPlayers, then the logo canvas's "Players page"): the logo's
+ * mountain with the four seats on its slope, four seat cards, under them the chosen seat's controller options beside
+ * "Add a player" (the phone page's code, pairing), and what every controller can do. OK on an empty seat (or Change seat › an empty one) waits for A on
  * the controller that should take it; whoever had that seat moves to the controller's old one (Store.assignPlayer).
  * The wait is shown in the page, not in a dialog: dialogs take a controller's A for themselves.
  */
@@ -251,7 +252,17 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         View[] cards = new View[seats.length];
         for (int i = 0; i < seats.length; i++) cards[i] = a.key("seat_" + i, seats[i] == null ? emptySeat(i) : seatCard(i, seats[i]));
         cardViews = cards;
-        kit.add(col, kit.grid(16, 4, cards), true);
+        // the logo's mountain with the four seats on its slope, then the seats themselves
+        boolean[] taken = new boolean[seats.length];
+        for (int i = 0; i < seats.length; i++) taken[i] = seats[i] != null;
+        LinearLayout top = kit.hrow();
+        top.setGravity(Gravity.TOP);
+        LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(kit.px(CARD_H), kit.px(CARD_H));
+        ml.leftMargin = ml.topMargin = kit.in; // beside the cards' visible edges, not their ring room
+        ml.rightMargin = kit.px(16) - kit.in;
+        top.addView(new SeatMountain(a, taken), ml);
+        top.addView(kit.grid(16, 4, cards), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        kit.add(col, top, true);
 
         List<String> loose = unseated(seats());
         loose.addAll(phonesAside(seats));
@@ -261,12 +272,20 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
             kit.add(col, t, false, 14);
         }
 
-        firstBtn = secondBtn = null;
-        upToFirst = upToSecond = null;
-        if (waitingSlot >= 0) kit.add(col, waitPanel(waitingSlot, seats[waitingSlot]), false);
-        else if (selected >= 0 && seats[selected].phone) kit.add(col, phoneOptions(selected, seats[selected]), false);
-        else if (selected >= 0) kit.add(col, options(selected, seats[selected]), false);
-        else kit.add(col, nobody(), false);
+        firstBtn = secondBtn = pairBtn = null;
+        upToFirst = upToSecond = rightEnd = bottomRow = null;
+        // the chosen seat at the left, how a new player gets in at the right (always there: the phone code, pairing)
+        View left = waitingSlot >= 0 ? waitPanel(waitingSlot, seats[waitingSlot])
+                : selected >= 0 && seats[selected].phone ? phoneOptions(selected, seats[selected])
+                : selected >= 0 ? options(selected, seats[selected]) : nobody();
+        LinearLayout low = kit.hrow();
+        low.setGravity(Gravity.TOP);
+        low.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        // both MATCH_PARENT: a row of only such children takes the taller one's height and gives it to both
+        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(kit.px(372), ViewGroup.LayoutParams.MATCH_PARENT);
+        al.leftMargin = kit.px(16);
+        low.addView(addPanel(), al);
+        kit.add(col, low, false);
         linkFocus(cards, waitingSlot >= 0 ? waitingSlot : selected);
 
         kit.add(col, legend(), false);
@@ -280,6 +299,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
                             a.renderBody("seat_0", false);
                         })));
         kit.add(col, kit.controls(16, forget), true, 6);
+        linkSides(cards, forget);
         return "seat_" + (waitingSlot >= 0 ? waitingSlot : Math.max(0, selected));
     }
 
@@ -287,6 +307,26 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
     // would go from a seat straight past those buttons to the option row under it, so the steps are named here.
     private View firstBtn, secondBtn;          // the panel header's buttons (Change seat, Test / Cancel)
     private View[] upToFirst, upToSecond;      // option controls whose Up goes to those buttons
+    private View pairBtn;                      // "Pair a controller", in the Add a player panel at the right
+    private View[] rightEnd, bottomRow;        // the chosen seat's controls at its panel's right edge / in its last row
+
+    /**
+     * The two panels side by side: Right from the left panel's edge is "Pair a controller", Down from its last row is
+     * "Forget all controllers". Android's own search took the nearest view instead (Right from a button went up to a
+     * seat, Down from the last row went across to Pair).
+     */
+    private void linkSides(View[] cards, View forget) {
+        if (pairBtn == null) return;
+        int pair = idOf(pairBtn), last = idOf(forget);
+        View edge = null, low = null;
+        if (rightEnd != null) for (View v : rightEnd) if (v != null) { v.setNextFocusRightId(pair); edge = v; }
+        if (bottomRow != null) for (View v : bottomRow) if (v != null) { v.setNextFocusDownId(last); if (low == null) low = v; }
+        pairBtn.setNextFocusUpId(idOf(cards[cards.length - 1]));
+        pairBtn.setNextFocusDownId(last);
+        pairBtn.setNextFocusRightId(pair); // nothing is to its right (the search went up to a seat)
+        if (edge != null) pairBtn.setNextFocusLeftId(idOf(edge));
+        if (low != null) forget.setNextFocusUpId(idOf(low));
+    }
 
     private static int idOf(View v) {
         if (v.getId() == View.NO_ID) v.setId(View.generateViewId());
@@ -297,11 +337,11 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         if (firstBtn == null) return;
         int first = idOf(firstBtn);
         for (View c : cards) c.setNextFocusDownId(first);
-        if (seat >= 0 && seat < cards.length) {
-            int back = idOf(cards[seat]);
-            firstBtn.setNextFocusUpId(back);
-            if (secondBtn != null) secondBtn.setNextFocusUpId(back);
-        }
+        // back up to the chosen seat; with no seat chosen, to the first (the search alone would pick the rail: the
+        // mountain, not a seat, is straight above the panel's left end)
+        int back = idOf(cards[seat >= 0 && seat < cards.length ? seat : 0]);
+        firstBtn.setNextFocusUpId(back);
+        if (secondBtn != null) secondBtn.setNextFocusUpId(back);
         if (upToFirst != null) for (View v : upToFirst) if (v != null) v.setNextFocusUpId(first);
         if (upToSecond != null && secondBtn != null) {
             int second = idOf(secondBtn);
@@ -315,115 +355,81 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         return out;
     }
 
-    private Drawable seatFace(int slot, boolean empty, boolean sel) {
-        GradientDrawable g = ui.round(empty ? 0 : Look.CARD, 24);
+    private static final int CARD_H = 208; // the seat cards and the mountain beside them
+
+    private Drawable seatFace(int slot, boolean sel) {
+        GradientDrawable g = ui.round(Look.CARD, 24);
         if (sel) g.setStroke(kit.px(3), Look.SEATS[slot]);
-        else g.setStroke(Math.max(1, kit.px(empty ? 2 : 1)), Look.KEY);
+        else g.setStroke(Math.max(1, kit.px(1)), Look.KEY);
         return g;
     }
 
-    private LinearLayout seatBase(int slot, boolean empty, boolean sel, Runnable click) {
+    /** A seat card: its number (and how it's doing) at the top, who sits there at the bottom. */
+    private LinearLayout seatBase(int slot, boolean sel, View number, View status, String title, String sub, Runnable click) {
         LinearLayout c = kit.vcol();
-        c.setGravity(Gravity.CENTER_HORIZONTAL);
-        c.setBackground(Look.control(a, seatFace(slot, empty, sel), 24));
+        c.setBackground(Look.control(a, seatFace(slot, sel), 24));
         Look.noShadow(c);
-        c.setPadding(kit.px(22) + kit.in, kit.px(20) + kit.in, kit.px(22) + kit.in, kit.px(20) + kit.in);
-        c.setMinimumHeight(kit.px(318) + 2 * kit.in);
+        c.setPadding(kit.px(26) + kit.in, kit.px(22) + kit.in, kit.px(22) + kit.in, kit.px(22) + kit.in);
+        c.setMinimumHeight(kit.px(CARD_H) + 2 * kit.in);
+        LinearLayout top = kit.hrow();
+        top.addView(number, new LinearLayout.LayoutParams(kit.px(56), kit.px(56)));
+        top.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));
+        if (status != null) top.addView(status);
+        c.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        c.addView(new View(a), new LinearLayout.LayoutParams(1, 0, 1));
+        TextView who = ui.text(title, 24, Look.TEXT, 700);
+        who.setSingleLine(true);
+        who.setEllipsize(TextUtils.TruncateAt.END);
+        c.addView(who);
+        TextView sv = ui.text(sub, 17, Look.MUTED, 400);
+        sv.setSingleLine(true);
+        sv.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams svl = LibraryUi.wrap();
+        svl.topMargin = kit.px(4);
+        c.addView(sv, svl);
         ui.clickable(c, click);
         ui.lift(c);
         return c;
     }
 
+    /** The seat's number in a circle: its colour when someone sits there, dashed when it's free. */
+    private TextView number(int slot, boolean free) {
+        TextView t = ui.text(String.valueOf(slot + 1), 26, free ? Look.MUTED : Look.WHITE, 700);
+        t.setGravity(Gravity.CENTER);
+        GradientDrawable g = Look.oval(free ? 0 : Look.SEATS[slot]);
+        if (free) g.setStroke(kit.px(2), Look.FAINT, kit.px(6), kit.px(5));
+        t.setBackground(g);
+        return t;
+    }
+
     private View seatCard(final int slot, Seat s) {
         boolean sel = selected == slot && waitingSlot < 0 || waitingSlot == slot;
-        LinearLayout c = seatBase(slot, false, sel, () -> {
+        boolean on = s.device != null || s.phone;
+        LinearLayout st = kit.hrow();
+        if (on) st.addView(kit.dot(Look.GREEN, 9));
+        TextView stt = ui.text(on ? "Connected" : "Not connected", 17, on ? Look.GREEN : Look.DIM, 700);
+        LinearLayout.LayoutParams sl = LibraryUi.wrap();
+        sl.leftMargin = kit.px(6);
+        st.addView(stt, sl);
+        int pct = battery(s.device);
+        String sub = s.phone ? "Phone · next game" : !on ? "Keeps its seat"
+                : pct >= 0 ? "Controller · battery " + pct + "%" : "Controller";
+        LinearLayout c = seatBase(slot, sel, number(slot, false), st, s.name, sub, () -> {
             if (waitingSlot >= 0) { waitingSlot = slot; a.renderBody("seat_" + slot, false); return; }
             selected = slot;
             a.renderBody("seat_" + slot, false);
         });
-        LinearLayout top = kit.hrow();
-        top.addView(ui.seatChip("P" + (slot + 1), slot + 1));
-        top.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));
-        boolean on = s.device != null || s.phone;
-        if (on) top.addView(kit.dot(Look.GREEN, 9));
-        TextView st = ui.text(on ? "Connected" : "Not connected", 16, on ? Look.GREEN : Look.DIM, 700);
-        LinearLayout.LayoutParams sl = LibraryUi.wrap();
-        sl.leftMargin = kit.px(6);
-        top.addView(st, sl);
-        c.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        FrameLayout disc = new FrameLayout(a);
-        int col = Look.SEATS[slot];
-        GradientDrawable d = Look.oval((col & 0x00FFFFFF) | 0x33000000);
-        d.setStroke(kit.px(2), (col & 0x00FFFFFF) | 0x88000000);
-        disc.setBackground(d);
-        ImageView ic = new ImageView(a);
-        ic.setImageDrawable(Icons.draw(s.phone ? Icons.I.PHONE : Icons.I.PAD, on ? Look.TEXT : Look.MUTED));
-        disc.addView(ic, new FrameLayout.LayoutParams(kit.px(60), kit.px(60), Gravity.CENTER));
-        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(kit.px(104), kit.px(104));
-        dl.topMargin = kit.px(18);
-        dl.bottomMargin = kit.px(14);
-        c.addView(disc, dl);
-
-        TextView who = ui.text(s.name, 23, Look.TEXT, 700);
-        who.setGravity(Gravity.CENTER);
-        who.setMaxLines(2);
-        who.setEllipsize(TextUtils.TruncateAt.END);
-        Look.lineHeight(who, 1.2f);
-        c.addView(who);
-        int pct = battery(s.device);
-        String sub = s.phone ? "Phone · plays in the next game" : !on ? "Its seat and options are kept"
-                : pct >= 0 ? "Controller · battery " + pct + "%" : "Controller";
-        TextView sv = ui.text(sub, 16, Look.MUTED, 400);
-        sv.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams svl = LibraryUi.wrap();
-        svl.topMargin = kit.px(8);
-        c.addView(sv, svl);
-        if (pct >= 0) {
-            View bar = kit.bar(120, 8, Look.RAISED, pct <= 15 ? Look.AMBER : Look.GREEN, pct / 100f);
-            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(kit.px(120), kit.px(8));
-            bl.topMargin = kit.px(4);
-            c.addView(bar, bl);
-        }
         c.setContentDescription("Player " + (slot + 1) + ": " + s.name);
         return c;
     }
 
     private View emptySeat(final int slot) {
-        LinearLayout c = seatBase(slot, true, waitingSlot == slot, () -> {
+        boolean wait = waitingSlot == slot;
+        LinearLayout c = seatBase(slot, wait, number(slot, true), null,
+                wait ? "Press A" : "Add player " + (slot + 1), wait ? "On a controller or phone" : "Controller, phone or invite", () -> {
             if (waitingSlot >= 0) { waitingSlot = slot; a.renderBody("seat_" + slot, false); return; }
             addPlayer(slot);
         });
-        FrameLayout box = new FrameLayout(a);
-        box.setClipChildren(false);
-        LinearLayout mid = kit.vcol();
-        mid.setGravity(Gravity.CENTER_HORIZONTAL);
-        mid.addView(ui.emptySeat(slot + 1, false));
-        TextView who = ui.text(waitingSlot == slot ? "Press A on a controller or phone" : "Add player " + (slot + 1), 23, Look.LAVENDER, 700);
-        who.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams wl = LibraryUi.wrap();
-        wl.topMargin = kit.px(12);
-        mid.addView(who, wl);
-        LinearLayout ways = kit.hrow();
-        ways.addView(way(Icons.I.PAD, "Controller"));
-        ways.addView(way(Icons.I.PHONE, "Phone"));
-        ways.addView(way(Icons.I.PEOPLE, "Invite"));
-        LinearLayout.LayoutParams wyl = LibraryUi.wrap();
-        wyl.topMargin = kit.px(12);
-        mid.addView(ways, wyl);
-        box.addView(mid, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
-        TextView chip = ui.text("P" + (slot + 1), 19, Look.DIM, 800);
-        chip.setGravity(Gravity.CENTER);
-        chip.setPadding(kit.px(14), 0, kit.px(14), 0);
-        chip.setBackground(ui.round(Look.RAISED, 14));
-        // the three "ways" chips are wider than the card's inside (as on the board, where they run into its padding):
-        // the box reaches into the side padding so they show whole; the P chip keeps its place
-        FrameLayout.LayoutParams chl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, kit.px(40), Gravity.TOP | Gravity.START);
-        chl.leftMargin = kit.px(22);
-        box.addView(chip, chl);
-        LinearLayout.LayoutParams bxl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, kit.px(318) - kit.px(40));
-        bxl.leftMargin = bxl.rightMargin = -kit.px(22);
-        c.addView(box, bxl);
         c.setContentDescription("Add player " + (slot + 1));
         return c;
     }
@@ -467,21 +473,6 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
     private static String bumped(Seat off, int movedTo) {
         if (off == null) return "";
         return " · " + off.name + " (off) " + (movedTo >= 0 ? "moves to player " + (movedTo + 1) : "takes a free seat when it's on");
-    }
-
-    private View way(Icons.Icon icon, String label) {
-        TextView t = ui.text(label, 14, Look.MUTED, 400);
-        t.setSingleLine(true);
-        t.setGravity(Gravity.CENTER_VERTICAL);
-        t.setPadding(kit.px(9), 0, kit.px(9), 0);
-        t.setCompoundDrawables(Icons.draw(icon, Look.MUTED, kit.px(16)), null, null, null);
-        t.setCompoundDrawablePadding(kit.px(6));
-        t.setBackground(ui.round(Look.CARD, 15));
-        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, kit.px(30));
-        l.leftMargin = kit.px(3);
-        l.rightMargin = kit.px(3);
-        t.setLayoutParams(l);
-        return t;
     }
 
     private LinearLayout panel() {
@@ -537,7 +528,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         }));
         View test = a.key("test", ui.button(LibraryUi.PRIMARY, "Test this controller", Icons.I.PAD, LibraryUi.S_60P,
                 () -> a.startActivity(new Intent(a, ControllerTestActivity.class))));
-        String what = s.device == null ? "Not connected · its options apply when it's back" : "Controller · applies in streams and in games on this TV";
+        String what = "Player " + (slot + 1) + (s.device == null ? " · not connected, its options are kept" : " · options stay with this controller");
         p.addView(head(slot, s.name, what, move, test));
 
         final String d = s.descriptor;
@@ -554,14 +545,19 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         View rumble = rumble();
         firstBtn = move;
         secondBtn = test;
-        upToFirst = children(labels);
-        upToSecond = new View[]{rumble};
+        upToFirst = null;
+        upToSecond = children(labels); // the first row's control sits under "Test this controller"
+        rightEnd = new View[]{test, labels.getChildAt(labels.getChildCount() - 1), rumble, left.getChildAt(left.getChildCount() - 1),
+                right.getChildAt(right.getChildCount() - 1)};
+        bottomRow = children(right);
         LinearLayout rows = kit.vcol();
-        rows.addView(pair(kit.orow("Button labels", "Which face buttons are A and B", labels), kit.orow("Rumble", "On all controllers", rumble)));
-        View second = pair(kit.orow("Left stick", "Up and down", left), kit.orow("Right stick", "Camera up and down", right));
-        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        sl.topMargin = kit.px(12);
-        rows.addView(second, sl);
+        View[] each = {kit.orow("Button labels", "Which face buttons are A and B", labels), kit.orow("Rumble", "On all controllers", rumble),
+                kit.orow("Left stick", "Up and down", left), kit.orow("Right stick", "Camera up and down", right)};
+        for (int i = 0; i < each.length; i++) {
+            LinearLayout.LayoutParams el = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (i > 0) el.topMargin = kit.px(6);
+            rows.addView(each[i], el);
+        }
         LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rl.topMargin = kit.px(14) - kit.in;
         p.addView(rows, rl);
@@ -570,15 +566,6 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
 
     private void keySeg(String prefix, LinearLayout seg) {
         for (int i = 0; i < seg.getChildCount(); i++) a.key(prefix + "_" + i, seg.getChildAt(i));
-    }
-
-    private LinearLayout pair(View l, View r) {
-        LinearLayout row = kit.hrow();
-        row.addView(l, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        rl.leftMargin = kit.px(12);
-        row.addView(r, rl);
-        return row;
     }
 
     /** The rumble switch inside its option row: focusable, OK flips it. */
@@ -637,7 +624,6 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
                         : "Whoever presses A takes it. " + s.name + " moves to their old seat, or waits without one.",
                 cancel));
 
-        View pair = a.key("pair", ui.button(LibraryUi.SECONDARY, "Pair a Bluetooth controller", Icons.I.PAD, LibraryUi.S_60S, this::pairController));
         View moveTo = s == null || s.phone ? null : a.key("moveto", ui.button(LibraryUi.SECONDARY, "Move to another seat", null, LibraryUi.S_60S, () -> {
             waitingSlot = -1;
             selected = slot;
@@ -651,13 +637,17 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
             a.renderBody("seat_" + slot, false);
             Toasts.show(a, "Player " + (slot + 1) + " is free", Toasts.OK);
         }));
-        firstBtn = pair; // Down from the seats lands here; Cancel (top right) is Right from the last button, or Back
+        firstBtn = moveTo != null ? moveTo : cancel; // Down from the seats lands here
         upToFirst = null;
-        LinearLayout acts = kit.controls(12, pair, moveTo, free);
-        LinearLayout.LayoutParams al = LibraryUi.wrap();
-        al.topMargin = kit.px(16) - kit.in;
-        al.leftMargin = -kit.in;
-        p.addView(acts, al);
+        rightEnd = new View[]{cancel, free};
+        bottomRow = moveTo != null ? new View[]{moveTo, free} : new View[]{cancel};
+        if (moveTo != null) {
+            LinearLayout acts = kit.controls(12, moveTo, free);
+            LinearLayout.LayoutParams al = LibraryUi.wrap();
+            al.topMargin = kit.px(16) - kit.in;
+            al.leftMargin = -kit.in;
+            p.addView(acts, al);
+        }
         return p;
     }
 
@@ -676,14 +666,14 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         Ui.dialog(a, "Use a phone as a controller")
                 .setSubtitle("Scan with the phone's camera. It has to be on the same Wi-Fi as this TV. The phone gets a touch pad "
                         + "and keeps its player number from game to game.")
-                .setView(box).setPositiveButton("Done", (d, w) -> a.renderBody("phone", false)).show();
+                .setView(box).setPositiveButton("Done", (d, w) -> a.renderBody(a.focusedKey(), false)).show();
     }
 
     /** A phone's seat: change its seat, show the code again, or drop the phones. */
     private View phoneOptions(final int slot, final Seat s) {
         LinearLayout p = panel();
         View move = a.key("move", ui.button(LibraryUi.SECONDARY, "Change seat", null, LibraryUi.S_60S, () -> changeSeat(slot, s)));
-        View code = a.key("test", ui.button(LibraryUi.SECONDARY, "Show the code", Icons.I.PHONE, LibraryUi.S_60S, this::usePhone));
+        View code = a.key("test", ui.button(LibraryUi.SECONDARY, "Bigger code", Icons.I.PHONE, LibraryUi.S_60S, this::usePhone));
         View drop = a.key("drop", ui.button(LibraryUi.DANGER, "Remove the phones", null, LibraryUi.S_60S, () ->
                 Dlg.confirm(a, "Remove the phone players?", "Every phone drops, and the code changes: to play again a phone scans the new one.",
                         "Cancel", "Remove the phones", true, () -> {
@@ -692,9 +682,16 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
                             a.renderBody("seat_" + slot, false);
                             Toasts.show(a, "Phones removed", Toasts.OK);
                         })));
-        p.addView(head(slot, s.name, "Phone · plays in the next game. Until then its pad works these menus.", move, code, drop));
+        p.addView(head(slot, s.name, "Phone · plays in the next game. Until then its pad works these menus.", move, code));
+        LinearLayout acts = kit.controls(12, drop);
+        LinearLayout.LayoutParams al = LibraryUi.wrap();
+        al.topMargin = kit.px(16) - kit.in;
+        al.leftMargin = -kit.in;
+        p.addView(acts, al);
         firstBtn = move;
         secondBtn = code;
+        rightEnd = new View[]{code, drop};
+        bottomRow = new View[]{drop};
         return p;
     }
 
@@ -702,22 +699,111 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
     private View nobody() {
         LinearLayout p = panel();
         p.addView(ui.text("No controllers switched on", 24, Look.TEXT, 700));
-        TextView t = ui.text("Turn one on (one that played here before gets its seat back), or pair a new one in the TV's settings, "
-                + "or use a phone. The remote always works as player 1 when no controller has that seat.", 17, Look.MUTED, 400);
+        TextView t = ui.text("Turn one on (one that played here before gets its seat back), pair a new one, or scan the code with a "
+                + "phone. The remote always works as player 1 when no controller has that seat.", 17, Look.MUTED, 400);
         Look.lineHeight(t, 1.4f);
         LinearLayout.LayoutParams tl = LibraryUi.wrap();
         tl.topMargin = kit.px(6);
         p.addView(t, tl);
-        View pair = a.key("pair", ui.button(LibraryUi.SECONDARY, "Pair a Bluetooth controller", Icons.I.PAD, LibraryUi.S_60S, this::pairController));
         View test = a.key("test", ui.button(LibraryUi.SECONDARY, "Test a controller", null, LibraryUi.S_60S,
                 () -> a.startActivity(new Intent(a, ControllerTestActivity.class))));
-        View phoneBtn = a.key("phone", ui.button(LibraryUi.SECONDARY, "Use a phone", Icons.I.PHONE, LibraryUi.S_60S, this::usePhone));
-        LinearLayout acts = kit.controls(12, pair, phoneBtn, test);
+        firstBtn = test;
+        rightEnd = bottomRow = new View[]{test};
+        LinearLayout acts = kit.controls(12, test);
         LinearLayout.LayoutParams al = LibraryUi.wrap();
         al.topMargin = kit.px(16) - kit.in;
         al.leftMargin = -kit.in;
         p.addView(acts, al);
         return p;
+    }
+
+    private android.graphics.Bitmap code;   // the phone page's code as drawn in the Add a player panel
+    private String codeUrl;
+
+    /**
+     * How a new player gets in, always beside the chosen seat: the phone page's code (the page starts when this
+     * screen opens and stays up as after "Use a phone") and pairing a controller.
+     */
+    private View addPanel() {
+        LinearLayout p = panel();
+        p.addView(ui.eyebrow("Add a player"));
+        String url = Phones.start(a);
+        LinearLayout mid = kit.vcol();
+        mid.setGravity(Gravity.CENTER_HORIZONTAL);
+        if (url != null) {
+            if (code == null || !url.equals(codeUrl)) { code = Ui.qr(url, 520); codeUrl = url; }
+            ImageView q = new ImageView(a);
+            q.setImageBitmap(code);
+            q.setBackground(ui.round(Look.WHITE, 14));
+            q.setPadding(kit.px(10), kit.px(10), kit.px(10), kit.px(10));
+            q.setContentDescription("A code to scan with a phone");
+            mid.addView(q, new LinearLayout.LayoutParams(kit.px(196), kit.px(196)));
+        }
+        TextView h = ui.text(url != null ? "Scan to play from a phone" : "Phones can't join right now", 20, Look.TEXT, 700);
+        h.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams hl = LibraryUi.wrap();
+        hl.topMargin = kit.px(14);
+        mid.addView(h, hl);
+        TextView t = ui.text(url != null ? "On the same Wi-Fi as this TV" : "This TV isn't on a network phones can reach", 17, Look.MUTED, 400);
+        t.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams tl = LibraryUi.wrap();
+        tl.topMargin = kit.px(2);
+        mid.addView(t, tl);
+        View line = new View(a);
+        line.setBackgroundColor(Look.KEY);
+        LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, kit.px(1)));
+        ll.topMargin = kit.px(16);
+        ll.bottomMargin = kit.px(14) - kit.in;
+        mid.addView(line, ll);
+        pairBtn = a.key("pair", ui.button(LibraryUi.SECONDARY, "Pair a controller", Icons.I.PAD, LibraryUi.S_60S, this::pairController));
+        mid.addView(pairBtn);
+        LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ml.topMargin = kit.px(14);
+        p.addView(mid, ml);
+        return p;
+    }
+
+    /** The logo's mountain with the four seats on its slope: a seat that's taken in its colour, a free one dashed. */
+    private static final class SeatMountain extends View {
+        private static final float[][] AT = {{51.5f, 53}, {43, 68.5f}, {34.5f, 84}, {26, 99.5f}}; // in the picture's 108 units, top at 4
+        private static final int[] ON_WHITE = {Look.P1, Look.P2, Look.P3, 0xFFF08A24};            // P4 darker: it sits on white
+        private final boolean[] taken;
+        private final android.graphics.Bitmap scene;
+        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.FILTER_BITMAP_FLAG);
+
+        SeatMountain(Context c, boolean[] taken) {
+            super(c);
+            this.taken = taken;
+            scene = android.graphics.BitmapFactory.decodeResource(c.getResources(), R.drawable.players_mountain);
+            StringBuilder on = new StringBuilder(), free = new StringBuilder();
+            for (int i = 0; i < taken.length; i++) {
+                StringBuilder to = taken[i] ? on : free;
+                to.append(to.length() == 0 ? "" : ", ").append(i + 1);
+            }
+            setContentDescription("Seats taken: " + (on.length() == 0 ? "none" : on) + ". Free: " + (free.length() == 0 ? "none" : free) + ".");
+        }
+
+        @Override
+        protected void onDraw(android.graphics.Canvas cv) {
+            float w = getWidth(), u = w / 108f;
+            if (scene != null) cv.drawBitmap(scene, null, new android.graphics.RectF(0, 0, w, getHeight()), paint);
+            for (int i = 0; i < AT.length && i < taken.length; i++) {
+                float x = AT[i][0] * u, y = (AT[i][1] - 4) * u;
+                if (taken[i]) {
+                    paint.setStyle(android.graphics.Paint.Style.FILL);
+                    paint.setPathEffect(null);
+                    paint.setColor(ON_WHITE[i]);
+                    cv.drawCircle(x, y, 7.3f * u, paint);
+                } else {
+                    paint.setStyle(android.graphics.Paint.Style.STROKE);
+                    paint.setStrokeWidth(1.3f * u);
+                    paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{2.6f * u, 2.2f * u}, 0));
+                    paint.setColor(0xFFA48FCB);
+                    cv.drawCircle(x, y, 6.6f * u, paint);
+                }
+            }
+            paint.setPathEffect(null);
+        }
     }
 
     private View legend() {
