@@ -100,6 +100,12 @@ final class Messages {
     interface Text { void picked(String text); }
 
     /** A ready phrase, or your own words. */
+    /** A message as a card shows it: a reaction as it is, words in quotes. */
+    static String shown(String text) {
+        for (String r : REACTIONS) if (r.equals(text)) return text;
+        return "“" + text + "”";
+    }
+
     static void pickText(final Activity a, String title, final Text out) {
         final Dlg[] open = new Dlg[1];
         LinearLayout quick = new LinearLayout(a); // one press sends a reaction

@@ -255,6 +255,8 @@ public class SearchActivity extends TvActivity {
         right.addView(body, bl);
 
         grid = new GridView(this);
+        grid.setId(gridId);
+        grid.setNextFocusRightId(gridId); // Right at a row's end stays (else Android picks the console chips above)
         grid.setNumColumns(COLS);
         grid.setColumnWidth(ui.px(CW));
         grid.setStretchMode(GridView.NO_STRETCH);
@@ -441,6 +443,8 @@ public class SearchActivity extends TvActivity {
         return name;
     }
 
+    private final int gridId = View.generateViewId(); // the results' id, known before they are built
+
     /** The Console box (.ctl): All, then the consoles with matches, each with its count; as many as fit. */
     private void buildConsoles() {
         boolean hadFocus = controls.getChildAt(0).hasFocus();
@@ -492,6 +496,8 @@ public class SearchActivity extends TvActivity {
         LinearLayout next = ui.seg(names, on, LibraryUi.SEG_BOX, i -> pickConsole(i == 0 ? 0 : opts.get(i - 1).id));
         if (typed && allTotal >= 0) ui.segCount((TextView) next.getChildAt(0), allTotal);
         for (int i = 0; i < shown.size(); i++) if (shown.get(i).count >= 0) ui.segCount((TextView) next.getChildAt(i + 1), shown.get(i).count);
+        // Down from an option goes to the results (else the nearest thing below wins: the mic)
+        for (int i = 0; i < next.getChildCount(); i++) next.getChildAt(i).setNextFocusDownId(gridId);
         View box = ui.labelBox(Icons.I.PAD, "Console", next);
         // the new control goes in first and takes the focus before the old one leaves (else Android hands the
         // focus to the top bar for a moment)

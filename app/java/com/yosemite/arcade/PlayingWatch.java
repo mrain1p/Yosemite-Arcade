@@ -112,7 +112,7 @@ final class PlayingWatch {
                 e.from = who;
                 e.text = m.optString("text");
                 TogetherData.record(a, e);
-                card(a, "MESSAGE", who, who, "“" + m.optString("text") + "”", "Hold OK to reply", null, 20_000,
+                card(a, "MESSAGE", who, who, Messages.shown(m.optString("text")), "Hold OK to reply", null, 20_000,
                         () -> Messages.reply(a, base, from));
                 return true;
             }
