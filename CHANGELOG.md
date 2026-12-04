@@ -2,6 +2,13 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.3 (2026-12-04)
+
+- **Pair a controller without leaving the app.** On Android 12 and newer, "Pair a controller" in Players & controllers looks for Bluetooth controllers itself: put the controller in pairing mode, pick it from the list, press a button to take a seat. It also works in the middle of a game, without closing it. Older TVs and Fire TV still open the TV's own Bluetooth settings.
+- **A calmer top bar.** Home, Consoles, Collections and Search sit together in one pill, the way RomM's website does it; the tab you are on is lavender. LB and RB still switch tabs. Who is signed in shows as a small chip on the right.
+- **One colour for "chosen".** Filters and choices that are switched on use the same lavender everywhere.
+- **Welcome screen.** The first screen shows the full Yosemite Arcade logo, and says which things need an https address for your server.
+
 ## 0.27.2 (2026-12-04)
 
 - **The party screen says who really gets Player 1.** A host with only the remote watches, and the first friend plays as Player 1; the party screen now shows exactly that, on everyone's TV. Connect a controller and the host is Player 1 again.
