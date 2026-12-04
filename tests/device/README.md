@@ -159,6 +159,12 @@ ROMM_URL=http://<romm address> ARCADE_TOKEN_FILE=<token file> node tests/device/
 ROMM_URL=http://<romm address> ARCADE_TOKEN_FILE=<token file> node tests/device/fakeold.mjs 180 Oldie old
 ```
 
+**[`twodevices.mjs`](twodevices.mjs)** is one made-up person on two devices against a real party: one joins, the other stays out and answers the way an idle device does. It ends with `TWODEVICES OK` or says what dropped the person. Start a party and set it to Open on a device first.
+
+```
+ROMM_URL=http://<romm address> ARCADE_TOKEN_FILE=<token file> node tests/device/twodevices.mjs Zed
+```
+
 For the rest (a party from invite to game to quit) there is no shortcut: two devices on two accounts, driven with `tv.sh tv ...` and `tv.sh emu ...`, with `ui.sh` to tick the right person in a picker.
 
 ## Does the stream protocol work?

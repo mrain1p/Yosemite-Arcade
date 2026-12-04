@@ -411,13 +411,24 @@ public class SignInActivity extends TvActivity {
         setStatus("Signed in · opening your library", Look.GREEN);
         Library.WORK.execute(() -> {
             String b = Library.base(s);
+            if (b != null && token != null && Auth.webSignedIn(s)) {
+                // A website sign-in from before is still on this TV, and RomM goes by it first. When the code is
+                // another person's, it has to go, or the TV stays the last person with this code filed under them.
+                JSONObject web = Library.json(b + "/api/users/me");
+                String byWeb = web == null ? null : web.optString("username", null), byCode = RommApi.userOf(b, token);
+                if (byCode == null || !byCode.equalsIgnoreCase(byWeb)) {
+                    Auth.dropWeb(s);
+                    DebugLog.add(this, DebugLog.EVENT, "Sign-in: the code is someone else's than the website sign-in on this TV; that one was removed");
+                }
+            }
             JSONObject me = b == null ? null : Library.json(b + "/api/users/me");
             String who = me == null ? null : me.optString("username", null);
             runOnUiThread(() -> {
                 if (who != null) setStatus("Signed in as " + who + " · opening your library", Look.GREEN);
                 Toasts.show(this, who != null ? "Signed in as " + who : "Signed in", Toasts.OK);
                 // a password sign-in brings RomM's web sign-in: messages and parties can start now
-                if (token == null) { Hangout.retry(); PlayingWatch.now(); }
+                Hangout.whoChanged(false); // the hangout carries a name (and a password sign-in can open one now)
+                if (token == null) PlayingWatch.now();
                 main.postDelayed(() -> {
                     if (setup) { setResult(RESULT_OK); finish(); return; }
                     // opened from a screen (Settings, Play together): back to it

@@ -55,7 +55,7 @@ final class Hangout {
     private static volatile boolean wanted;
 
     // ------------------------------------------------------------------------------------------------
-    private static String base;
+    private static String base, lastBase;
     private static SelkiesSocket sock;
     private static volatile String room, me = "";
     private static String key = "";
@@ -125,6 +125,35 @@ final class Hangout {
             stop();
             start(b);
         });
+    }
+
+    /**
+     * Who this TV is on the server may have changed (signed out, signed in, maybe as someone else): the hangout
+     * carries a name from the moment it connected, so leave it and come back as the person signed in now. The same
+     * person still in the hangout stays.
+     * signedOut: nobody is signed in any more: leave at once (the sign-in that follows calls this again).
+     */
+    static void whoChanged(final boolean signedOut) {
+        thread().post(() -> {
+            final String b = base;
+            if (b == null) return;
+            if (!signedOut && room != null) { // (asked fresh: what the app remembers may still be the last person)
+                JSONObject u = Library.json(b + "/api/users/me");
+                if (u != null && RommApi.str(u, "username").equalsIgnoreCase(me)) return;
+            }
+            stop();
+            me = "";
+            MAIN.post(waiting::clear); // messages kept for the last person are theirs
+            if (signedOut) { base = b; tried = false; later(60_000); } // (a sign-in comes back here sooner)
+            else start(b);
+        });
+    }
+
+    /** This TV switched to another of its servers. b: that server's address when it is known already; else the
+     *  hangout is left now and the next screen brings the address (hold). */
+    static void server(final String b) {
+        MAIN.post(waiting::clear);
+        thread().post(() -> { if (b != null) start(b); else stop(); });
     }
 
     /** The other people with Yosemite Arcade open on this server (each name once), not those who chose to be hidden. */
@@ -265,6 +294,8 @@ final class Hangout {
     private static void start(String b) {
         if (b.equals(base) && sock != null) return;
         stop();
+        if (!b.equals(lastBase)) gameId = 0; // (the room hangs on a game of that server)
+        lastBase = b;
         base = b;
         retries = 0;
         tried = false;
@@ -284,6 +315,7 @@ final class Hangout {
         room = null;
         base = null;
         acks.clear();
+        aliveKeys = new java.util.HashSet<>();
         setPeople(new ArrayList<>());
     }
 
@@ -360,7 +392,7 @@ final class Hangout {
             JSONArray a = new JSONArray(t.substring(2));
             String ev = a.optString(0);
             if ("users-updated".equals(ev)) players(a.optJSONObject(1));
-            else if ("data-message".equals(ev)) incoming(a.opt(1));
+            else if ("data-message".equals(ev)) incoming(a.opt(1), false);
             else if ("webrtc-signal".equals(ev)) signalIn(a.optJSONObject(1));
         } catch (Exception ignored) { }
     }
@@ -499,6 +531,12 @@ final class Hangout {
     /** That connection is in the hangout now. */
     static boolean present(String key) { return sidByKey.containsKey(key); }
 
+    private static volatile Set<String> aliveKeys = new java.util.HashSet<>();
+
+    /** That one connection is in the hangout and says so (RomM alone may list one that is long gone). A person
+     *  can have several: one per device signed in as them. */
+    static boolean alive(String key) { return key != null && aliveKeys.contains(key); }
+
     /** Our own player key in the hangout ("" when not in it). Messages carry it as fromKey. */
     static String myKey() { return room == null ? "" : key; }
 
@@ -522,8 +560,12 @@ final class Hangout {
         for (Map.Entry<String, String> e : sidByKey.entrySet()) if (sender.equals(e.getValue())) from = e.getKey();
         if (from == null) return;
         if (data.optInt("arcade") == 1) { // a message for us alone (send() to named people), not a call signal
-            try { data.put("fromKey", from); } catch (Exception ignored) { } // the connection RomM says it came from
-            incoming(data);
+            try {
+                data.put("fromKey", from); // the connection RomM says it came from
+                String n = inRoom.get(from); // and the name RomM lists for it, not the one the message claims
+                if (n != null && !n.isEmpty()) data.put("from", n);
+            } catch (Exception ignored) { }
+            incoming(data, true);
             return;
         }
         final String k = from, n = inRoom.containsKey(from) ? inRoom.get(from) : "";
@@ -533,10 +575,12 @@ final class Hangout {
     private static void present() {
         long now = System.currentTimeMillis();
         List<String> out = new ArrayList<>();
+        Set<String> keys = new java.util.HashSet<>();
         for (Map.Entry<String, String> e : inRoom.entrySet()) {
             Long t = heard.get(e.getKey());
-            if (t != null && now - t < GONE_MS) out.add(e.getValue());
+            if (t != null && now - t < GONE_MS) { out.add(e.getValue()); keys.add(e.getKey()); }
         }
+        aliveKeys = keys;
         setPeople(out);
     }
 
@@ -559,10 +603,18 @@ final class Hangout {
         MAIN.post(() -> { for (Runnable r : watchers) r.run(); });
     }
 
-    private static void incoming(Object o) {
+    /** The only kinds that are sent to everyone (architecture rule 11); any other kind counts only when it came
+     *  privately, where RomM says which connection sent it. */
+    static boolean broadcastKind(String type) {
+        return "here".equals(type) || "party-open".equals(type) || "party-closed".equals(type) || "game-over".equals(type);
+    }
+
+    /** direct: sent to this connection alone (its fromKey and from are the sender's real ones), not to the room. */
+    private static void incoming(Object o, boolean direct) {
         if (!(o instanceof JSONObject)) return;
         final JSONObject m = (JSONObject) o;
         if (m.optInt("arcade") != 1 || key.equals(m.optString("fromKey"))) return;
+        if (!direct && !broadcastKind(m.optString("type"))) return;
         String id = m.optString("id");
         if (!seen.add(id)) return;
         if (seen.size() > 300) { Iterator<String> it = seen.iterator(); it.next(); it.remove(); }

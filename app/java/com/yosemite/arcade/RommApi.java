@@ -176,6 +176,26 @@ final class RommApi {
         return c;
     }
 
+    /** Who a code sign-in belongs to: asked with that token alone, without the website sign-in this TV may also
+     *  hold (RomM goes by the website sign-in first). null when RomM doesn't say. */
+    static String userOf(String base, String token) {
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(base + "/api/users/me").openConnection();
+            c.setConnectTimeout(5000);
+            c.setReadTimeout(10_000);
+            c.setRequestProperty("Accept", "application/json");
+            c.setRequestProperty("Authorization", "Bearer " + token);
+            if (c.getResponseCode() != 200) return null;
+            String n = str(new JSONObject(Romm.read(c.getInputStream())), "username");
+            return n.isEmpty() ? null : n;
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
     /** The body of a 200 answer, else null. */
     static String text(String url) {
         Reply r = get(url);

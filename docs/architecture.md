@@ -25,14 +25,20 @@ These are the invariants. A change that breaks one is wrong even when it works.
 6. **The signing key never changes.** A different key means every installed copy must be uninstalled.
 7. **No network on the main thread,** and anything that writes to a socket from several places goes through
    one sender thread (`PhoneHub`, `SelkiesSocket`).
-8. **A save is never thrown away by a retry.** An unanswered save-and-exit is retried; it is never followed
-   by a release. Back during a claim releases the console.
+8. **A save is never thrown away by a retry.** A save-and-exit that got no answer or a server error (5xx) is
+   asked again; it is never followed by a release. Only a real refusal (4xx), or RomM saying it saved but did
+   not free the console, is. `StreamSession.end` is the one place this is decided. Back during a claim
+   releases the console.
 9. **RomM publishes stream activity itself.** The app never reports a stream as "playing"; it only controls
    whether in-browser play is shared.
 10. **Guests send guest messages only.** A joined player never sends the host-only stream messages
     (`CLIENT_FRAME_ACK`, `LOST_FRAME`, `r,`) and only uses the gamepad index of the seat it was given.
 11. **Private things are sent privately.** In the hangout only `here`, `party-open`, `party-closed` and
-    `game-over` are broadcast; messages, invites and party state go to named connections.
+    `game-over` are broadcast; messages, invites and party state go to named connections. Receiving follows
+    the same rule: any other kind that arrives as a broadcast is dropped (`Hangout.broadcastKind`), and a
+    private message carries the name and connection RomM gives for its sender.
+    A person can be on several devices: a party knows its people by connection (`Party.at`, `hostKey`), so
+    what a device outside the party answers never counts for the one inside.
 12. **Changing who you are asks first.** Profile switch, sign-out, sign-in as someone else, server switch and
     reset all go through `Party.askFirst`, because they end or leave a running party.
 13. **One look.** Colours, sizes and type come from `Look`; sizes are design pixels at 1920 wide, scaled.

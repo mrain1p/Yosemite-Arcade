@@ -71,6 +71,7 @@ final class Party {
         host = Hangout.me();
         hosting = true;
         members.add(host);
+        asKey = Hangout.myKey();
         stay(c);
         DebugLog.add(c, DebugLog.EVENT, "Party: started");
     }
@@ -104,8 +105,10 @@ final class Party {
         members.add(from);
         members.add(Hangout.me());
         stay(c);
-        to(host, "party-join", null);
+        rejoin(); // (not in the hangout this moment: sent as soon as we are, see people())
         DebugLog.add(c, DebugLog.EVENT, "Party: joined " + from + "'s party");
+        MAIN.removeCallbacks(PEOPLE);
+        MAIN.post(PEOPLE); // a host who isn't there (an old invite): the party ends by itself after the usual wait
     }
 
     /** Host: open the party to everyone on Yosemite Arcade, or back to invited people only. */
@@ -206,6 +209,10 @@ final class Party {
         chat.clear();
         missing.clear();
         conns.clear();
+        at.clear();
+        doubt.clear();
+        hostKey = "";
+        asKey = "";
         open = false;
         MAIN.removeCallbacks(AD);
     }
@@ -437,7 +444,8 @@ final class Party {
                 try { Hangout.send("party-end", new JSONObject().put("pid", pid), from); } catch (Exception ignored) { }
             }
             if ("party-state".equals(type) && listsMe(m)) { // a party we aren't in (any more: Yosemite Arcade restarted) still lists us
-                try { Hangout.send("party-leave", new JSONObject().put("pid", pid), from); } catch (Exception ignored) { }
+                // ("stray": not a goodbye. Another device signed in as the same person may be the one in the party.)
+                try { Hangout.send("party-leave", new JSONObject().put("pid", pid).put("stray", true), from); } catch (Exception ignored) { }
             }
             return true;
         }
@@ -445,15 +453,19 @@ final class Party {
             case "party-join":
                 if (!hosting) return true;
                 if (!has(from)) { members.add(from); shout("", from + " joined the party"); } // (else: back after a drop)
-                if (!m.optString("fromKey").isEmpty()) { // the connection they joined from (see people())
+                if (!m.optString("fromKey").isEmpty()) { // the connection they are in the party from (see people())
                     java.util.Set<String> seen = new java.util.HashSet<>();
                     seen.add(m.optString("fromKey"));
                     conns.put(from.toLowerCase(java.util.Locale.ROOT), seen);
+                    at.put(from.toLowerCase(java.util.Locale.ROOT), m.optString("fromKey"));
+                    doubt.remove(from.toLowerCase(java.util.Locale.ROOT));
+                    missing.remove(from.toLowerCase(java.util.Locale.ROOT));
                 }
                 state();
                 break;
             case "party-leave":
                 if (!hosting || !has(from)) return true;
+                if (!theirOwn(from, m.optString("fromKey"), m.optBoolean("stray"))) return true;
                 remove(from);
                 shout("", from + " left the party");
                 state();
@@ -474,6 +486,7 @@ final class Party {
                 break;
             case "party-call": { // someone's voice / camera call switched on or off
                 boolean on = m.optBoolean("on");
+                if (!has(from)) return true; // only the people in this party
                 PartyCall.heard(m.optString("fromKey"), from, on);
                 if (on && m.optBoolean("ask") && PartyCall.active()) { // they just came: we're on too
                     try { to(from, "party-call", new JSONObject().put("on", true).put("ask", false)); } catch (Exception ignored) { }
@@ -482,12 +495,14 @@ final class Party {
             }
             case "party-end":
                 if (hosting || !from.equalsIgnoreCase(host)) return true;
-                over();
-                toast("The party ended");
-                if (gameOver != null) gameOver.run();
+                if (!hostSays(m.optString("fromKey"))) return true;
+                hostEnded();
                 break;
             case "party-state":
                 if (hosting || !from.equalsIgnoreCase(host)) return true;
+                hostKey = m.optString("fromKey"); // the host's connection: only it speaks for the party
+                missing.remove(host.toLowerCase(java.util.Locale.ROOT));
+                rejoin(); // (the host should know the connection we're on now)
                 read(m);
                 break;
             default:
@@ -495,6 +510,68 @@ final class Party {
         }
         touch();
         return true;
+    }
+
+    /** A member: the host ended the party. */
+    private static void hostEnded() {
+        over();
+        toast("The party ended");
+        if (gameOver != null) gameOver.run();
+    }
+
+    // ---- one person, several devices -------------------------------------------------------------
+    // Messages go to a name, so every device signed in as that person gets them, also one that isn't in the party.
+    // What such a device answers ("I'm not in that party", "that party is over") must not count for the device
+    // that is in it. So the host knows each member by the connection they joined from, and a member knows the
+    // host's connection; both say again when their own connection changes (a reconnect gets a new one).
+
+    private static final java.util.Map<String, String> at = new java.util.HashMap<>();    // host: member -> their connection in the party
+    private static final java.util.Map<String, String> doubt = new java.util.HashMap<>(); // host: member -> a connection that said "not in it"
+    private static String hostKey = ""; // a member: the host's connection ("" until its first party-state)
+    private static String asKey = "";   // our own connection as the others know it
+    private static final long DOUBT_MS = 8000;
+
+    /** A member: tells the host the connection we're in the party from (at the start, and after a reconnect). */
+    private static void rejoin() {
+        String mine = Hangout.myKey();
+        if (hosting || id == null || mine.isEmpty() || mine.equals(asKey)) return;
+        asKey = mine;
+        to(host, "party-join", null);
+    }
+
+    /** Host: is this "left the party" from the device that is in it? stray: an answer to our party-state. */
+    private static boolean theirOwn(final String name, final String fromKey, boolean stray) {
+        final String k = name.toLowerCase(java.util.Locale.ROOT), theirs = at.get(k);
+        if (theirs == null || theirs.equals(fromKey)) return true;
+        if (Hangout.alive(theirs)) return false; // another device of theirs; the one in the party is still here
+        if (!stray) return true;                 // they pressed Leave (on a connection newer than the one we knew)
+        // Their connection is gone and another one of theirs isn't in the party: a restart (they are out), or the
+        // same moment's reconnect of the device that is in (its party-join is on the way). Wait and see.
+        final String pid = id;
+        doubt.put(k, fromKey);
+        MAIN.postDelayed(() -> {
+            if (!hosting || pid == null || !pid.equals(id) || !fromKey.equals(doubt.get(k))) return;
+            doubt.remove(k);
+            String now = at.get(k);
+            if (now != null && !now.equals(fromKey) && Hangout.alive(now)) return; // back on a new connection
+            if (!has(name)) return;
+            remove(name);
+            shout("", name + " left the party");
+            state();
+            touch();
+        }, DOUBT_MS);
+        return false;
+    }
+
+    /** A member: is this "the party ended" from the host's device that runs it? */
+    private static boolean hostSays(String fromKey) {
+        if (hostKey.isEmpty()) { // nothing heard from the host yet: its party-state may be right behind this
+            final String pid = id;
+            MAIN.postDelayed(() -> { if (pid != null && pid.equals(id) && !hosting && hostKey.isEmpty()) { hostEnded(); touch(); } }, DOUBT_MS / 2);
+            return false;
+        }
+        // another device of the host's has no such party; if the hosting one is gone too, people() ends it
+        return hostKey.equals(fromKey);
     }
 
     private static boolean listsMe(JSONObject m) {
@@ -584,12 +661,19 @@ final class Party {
         long now = System.currentTimeMillis();
         if (!hosting) { // a member: the party ends when the host's Yosemite Arcade is gone for good
             String k = host.toLowerCase(java.util.Locale.ROOT);
-            if (Hangout.online(host)) {
-                if (missing.remove(k) != null) to(host, "party-join", null); // back: the host sends the party again
+            String sentAs = asKey;
+            rejoin(); // (our connection is new: the host hears which one we're on)
+            if (hostKey.isEmpty() ? Hangout.online(host) : Hangout.alive(hostKey)) {
+                if (missing.remove(k) != null && sentAs.equals(asKey)) to(host, "party-join", null); // back: the host sends the party again
                 return;
             }
             Long since = missing.get(k);
-            if (since == null) { missing.put(k, now); MAIN.postDelayed(PEOPLE, GRACE_MS + 500); }
+            if (since == null) {
+                missing.put(k, now);
+                MAIN.postDelayed(PEOPLE, GRACE_MS + 500);
+                // the host on a new connection we haven't heard from yet: ask for the party again
+                if (Hangout.online(host) && sentAs.equals(asKey) && !asKey.isEmpty()) to(host, "party-join", null);
+            }
             else if (now - since >= GRACE_MS) {
                 String h = host.isEmpty() ? "the host" : host;
                 over();
@@ -600,13 +684,16 @@ final class Party {
         }
         advertise(); // someone may have just come: they see an open party at once (at most every 10 s)
         boolean gone = false, back = false;
+        String mine = Hangout.myKey();
+        if (!mine.isEmpty() && !mine.equals(asKey)) { back = !asKey.isEmpty(); asKey = mine; } // our connection is new: the members hear it
         for (String n : new ArrayList<>(members)) {
             String k = n.toLowerCase(java.util.Locale.ROOT);
             if (n.equalsIgnoreCase(host)) continue;
             java.util.Set<String> seen = conns.get(k); // a new connection = their Yosemite Arcade restarted: the party tells it again
             if (seen == null) conns.put(k, seen = new java.util.HashSet<>());
             for (String c : Hangout.keysOf(n)) back |= seen.add(c) && seen.size() > 1;
-            if (Hangout.online(n)) { back |= missing.remove(k) != null; continue; }
+            String theirs = at.get(k); // (the connection they're in the party from; another device of theirs doesn't count)
+            if (theirs == null ? Hangout.online(n) : Hangout.alive(theirs)) { back |= missing.remove(k) != null; continue; }
             Long since = missing.get(k);
             if (since == null) {
                 missing.put(k, now);
@@ -636,6 +723,8 @@ final class Party {
     private static void remove(String n) {
         for (int i = members.size() - 1; i >= 0; i--) if (members.get(i).equalsIgnoreCase(n)) members.remove(i);
         ready.remove(n.toLowerCase(java.util.Locale.ROOT));
+        at.remove(n.toLowerCase(java.util.Locale.ROOT));
+        doubt.remove(n.toLowerCase(java.util.Locale.ROOT));
     }
 
     static List<String> others() {

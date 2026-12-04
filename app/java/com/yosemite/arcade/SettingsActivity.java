@@ -392,6 +392,8 @@ public class SettingsActivity extends TvActivity {
                         + "The sign-in screen opens next.", "Cancel", "Sign out", true, () -> {
                     if (Party.in()) Party.leave();
                     Auth.signOut(this); // RomM's web sign-in and this TV's code sign-in
+                    Presence.forgetMe();
+                    Hangout.whoChanged(true); // out of the hangout too: it carries that person's name
                     Profiles.forgetActive(this); // and that person's profile on this TV
                     store.touch(); // the website view reloads on return
                     SettingsKit.forget(); // the server card asks who is signed in again
@@ -455,6 +457,7 @@ public class SettingsActivity extends TvActivity {
         Auth.load(this); // that server's own code sign-in, before the card asks who is signed in
         SettingsKit.forget();
         Store.Server act = store.active();
+        Hangout.server(act == null ? null : Library.known(act)); // the hangout is that server's
         signInSeen = act == null ? "" : act.id + "|" + store.token(act.id);
         Toasts.show(this, "Using " + s.displayName() + " · OK again to edit it", Toasts.OK);
         renderBody("srv_" + s.id, false);
