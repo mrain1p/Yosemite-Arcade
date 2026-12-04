@@ -609,6 +609,11 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
                     dlg.dismiss();
                     if (w == from) return;
                     Seat off = offIn(w);
+                    if (Phones.inGame() && (s.phone || seats[w] != null && seats[w].phone)) {
+                        // the running game seats the phones: nothing is moved (or freed) now
+                        Toasts.show(a, "Phones change seats after the game", Toasts.WARN);
+                        return;
+                    }
                     if (s.phone) {
                         if (seats[w] != null && !seats[w].phone) SettingsKit.freeSeat(a, seats[w].descriptor);
                         if (off != null) SettingsKit.freeSeat(a, off.descriptor);

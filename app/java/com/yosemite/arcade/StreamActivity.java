@@ -538,6 +538,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      * itself (save_id); elsewhere (GameCube, Wii U) the game starts fresh with that save made the one RomM restores.
      */
     private void startWithSave(int saveId) {
+        if (ending) return; // Back already: nothing is rewritten or claimed
         if (session.savePicker) { claim(null, saveId, null); return; }
         org.json.JSONArray saves = session.savesList();
         JSONObject sv = SaveArchives.byId(saves, saveId);
@@ -563,6 +564,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     }
 
     private void claim(final Integer stateId, Integer pickedSave, String cardImport) {
+        if (ending) return; // Back in the first seconds: the console is never asked for
         step(0, null);
         openToOthers = getIntent().getBooleanExtra(EXTRA_OPEN, false)
                 || (store.playWithOthers() && !getIntent().getBooleanExtra(EXTRA_CLOSED, false));
@@ -573,6 +575,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
         if (stateId != null && pickedSave == null && !session.savePicker) cardForState(stateId);
         final Integer saveId = pickedSave;
+        if (ending) return; // (Back while the memory card was being made ready)
         RommApi.Reply first = session.claim(stateId, saveId, cardImport, openToOthers);
         if (first.code == 400 && saveId != null && stateId != null) {
             // "This emulator always restores the newest save": start from the state alone, as before 0.24.4

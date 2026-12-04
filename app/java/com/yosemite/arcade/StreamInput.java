@@ -427,6 +427,14 @@ final class StreamInput implements PadBridge.Direct {
     /** How many players this TV can put into the game: every slot as the host (extra seats), our seats as a guest. */
     synchronized int seats() { return allowed == null || seatMaker != null ? PadBridge.SLOTS : Math.min(allowed.length, PadBridge.SLOTS); }
 
+    /** False when every seat this TV may use already has a player (a guest TV holds the seats the host gave it). */
+    synchronized boolean roomForOne() {
+        if (allowed == null || seatMaker != null) return true;
+        int n = 0;
+        for (int s = 0; s < PadBridge.SLOTS; s++) if (active(s)) n++;
+        return n < allowed.length;
+    }
+
     /** Our local pad for a stream gamepad index (rumble), or -1. */
     synchronized int localFor(int streamIndex) {
         int[] m = map;

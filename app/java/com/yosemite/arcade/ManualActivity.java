@@ -106,6 +106,7 @@ public class ManualActivity extends TvActivity {
                     status.setVisibility(View.GONE);
                     show(0, false);
                 } catch (Exception e) {
+                    f.delete(); // not kept: the next try asks the server again
                     status.setText("This manual can't be shown on the TV");
                 }
             });
@@ -137,6 +138,14 @@ public class ManualActivity extends TvActivity {
         return l;
     }
 
+    private static boolean isPdf(File f) {
+        try (InputStream in = new java.io.FileInputStream(f)) {
+            byte[] b = new byte[1024];
+            int n = in.read(b);
+            return n > 4 && new String(b, 0, n, "ISO-8859-1").contains("%PDF-");
+        } catch (Exception e) { return false; }
+    }
+
     private File fetch(String url) {
         File out = new File(getCacheDir(), "manual-" + Integer.toHexString(url.hashCode()) + ".pdf");
         if (out.isFile() && out.length() > 0) return out;
@@ -153,6 +162,7 @@ public class ManualActivity extends TvActivity {
                 int n;
                 while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
             }
+            if (!isPdf(tmp)) { tmp.delete(); return null; } // an error page or a sign-in page, not the manual
             return tmp.renameTo(out) ? out : null;
         } catch (Exception e) {
             return null;

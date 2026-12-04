@@ -43,6 +43,9 @@ final class Phones {
      * Between games: moves the phone in seat `from` to seat `to` (0-based); a phone already in `to` gets `from`.
      * Not while a game holds the phones (the game seats them). False when there's no phone in `from`.
      */
+    /** True while a running game holds the phones (it seats them; seats can't be swapped from Settings). */
+    static boolean inGame() { return game != null; }
+
     static boolean move(int from, int to) {
         PhoneHub h = hub();
         return game == null && h != null && h.move(from, to);
