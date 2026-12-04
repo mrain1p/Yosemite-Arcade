@@ -5,7 +5,7 @@ description: Cut a Yosemite Arcade release — bump the version in both places, 
 
 # Release Yosemite Arcade
 
-The in-app updater reads GitHub releases of `mrain1p/yosemite-arcade` and installs `YosemiteArcade.apk` only
+The in-app updater reads GitHub releases of `mrain1p/Yosemite-Arcade` and installs `YosemiteArcade.apk` only
 when the package, a newer `versionCode`, the same signing certificate and the published SHA-256 all check out.
 So a release is the APK, its `.sha256`, and notes people will read on their TV.
 

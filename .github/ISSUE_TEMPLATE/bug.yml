@@ -1,0 +1,72 @@
+name: Something doesn't work
+description: A game that won't start, a black picture, no sound, a controller or phone that does nothing, a crash.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. Every setup is different (your server, your TV, your network), so the
+        details below are what makes a problem findable. Please leave out passwords and your server's address.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, what you saw instead. A photo of the TV helps.
+      placeholder: "I picked a GameCube game and pressed Play. The loading screen showed step 2 and then went back to the game page."
+    validations:
+      required: true
+  - type: input
+    id: app
+    attributes:
+      label: Yosemite Arcade version
+      description: Settings › Updates & about shows it.
+      placeholder: "0.27.4"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      description: The TV or stick (and the phone, if one was involved).
+      placeholder: "Google TV Streamer · Fire TV Stick 4K · Pixel 8"
+    validations:
+      required: true
+  - type: input
+    id: romm
+    attributes:
+      label: RomM version
+      description: RomM's website shows it in its own settings.
+      placeholder: "5.5.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What were you doing?
+      options:
+        - Signing in or finding the server
+        - Browsing the library
+        - A streamed game (it runs on the server)
+        - A game in the browser (it runs on the TV)
+        - Controllers or phones as controllers
+        - Playing together (joining, parties, messages, voice, camera)
+        - Updating the app
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Recent errors & events
+      description: >
+        Settings › Updates & about › Recent errors & events lists what the app noticed. Type the lines from around
+        the time it happened, or attach a photo of that screen.
+    validations:
+      required: false
+  - type: textarea
+    id: network
+    attributes:
+      label: Anything about your setup that may matter
+      description: Wi-Fi or cable, at home or away, http or https address, how many stream seats the server has.
+    validations:
+      required: false

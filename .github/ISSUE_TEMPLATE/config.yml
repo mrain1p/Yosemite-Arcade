@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A problem with RomM itself
+    url: https://github.com/rommapp/romm/issues
+    about: The library, scanning, metadata, RomM's website or its stream server belong to the RomM project. Yosemite Arcade is a separate, unofficial app.
+  - name: What you need and how to set it up
+    url: https://github.com/mrain1p/Yosemite-Arcade#what-you-need
+    about: Which features need what on the server, the TV and the network.

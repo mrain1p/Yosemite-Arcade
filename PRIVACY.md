@@ -50,4 +50,4 @@ the release notes.
 
 ## Contact
 
-Open an issue at <https://github.com/mrain1p/yosemite-arcade/issues>.
+Open an issue at <https://github.com/mrain1p/Yosemite-Arcade/issues>.
