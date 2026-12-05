@@ -45,7 +45,11 @@ final class PlayMenu extends FrameLayout {
 
     private final Activity a;
     final LibraryUi ui;
-    private final LinearLayout side, list, bottom, faces;
+    private final LinearLayout side, list, bottom, faces, tabBar, peopleRow;
+    private TextView[] tabViews = {};
+    private String[] tabNames = {};
+    private int tabOn;
+    private View safe; // the bottom's white button (Save and quit): where Down from the last row goes
     private final ImageView cover;
     private final TextView eyebrow, title, line1, line2, who;
     private final FrameLayout hintsHolder;
@@ -72,6 +76,15 @@ final class PlayMenu extends FrameLayout {
         side.setClipToPadding(false);
         side.setClipChildren(false);
         addView(side, new LayoutParams(px(640), h - px(100), Gravity.TOP | Gravity.START));
+
+        // Game | Party (stream games): the top bar's look, one pill with LB / RB at its ends. Hidden until tabs().
+        tabBar = new LinearLayout(a);
+        tabBar.setGravity(Gravity.CENTER_VERTICAL);
+        tabBar.setClipChildren(false);
+        tabBar.setClipToPadding(false);
+        tabBar.setPadding(px(25) - Look.inset(a), 0, 0, px(22) - Look.inset(a));
+        tabBar.setVisibility(GONE);
+        side.addView(tabBar);
 
         LinearLayout head = new LinearLayout(a);
         head.setPadding(px(25), 0, px(18), 0);
@@ -120,6 +133,7 @@ final class PlayMenu extends FrameLayout {
         LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(48));
         pl.topMargin = px(10);
         side.addView(people, pl);
+        peopleRow = people;
 
         ScrollView sv = new ScrollView(a);
         sv.setVerticalScrollBarEnabled(false);
@@ -186,6 +200,108 @@ final class PlayMenu extends FrameLayout {
         return this;
     }
 
+    // ---- tabs ----------------------------------------------------------------------------------------------
+
+    /**
+     * The sidebar's tabs. OK on one, or LB / RB (the caller's keys), opens it: the caller then empties the sidebar
+     * with clear(), fills it again and calls ready() or focusTab(). dot: something new waits on the last tab.
+     */
+    void tabs(String[] names, int on, boolean dot, final Ui.ChoiceListener l) {
+        tabBar.removeAllViews();
+        tabBar.setVisibility(VISIBLE);
+        tabNames = names;
+        tabOn = on;
+        int in = Look.inset(a);
+        LinearLayout track = new LinearLayout(a);
+        track.setGravity(Gravity.CENTER_VERTICAL);
+        track.setClipChildren(false);
+        track.setClipToPadding(false);
+        GradientDrawable bg = ui.round(Look.CARD, 999);
+        bg.setStroke(Math.max(1, px(1)), Look.KEY);
+        track.setBackground(new android.graphics.drawable.InsetDrawable(bg, in - px(6)));
+        TextView lb = ui.key("LB", 32, 17);
+        LinearLayout.LayoutParams kl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(32));
+        kl.leftMargin = in + px(4);
+        track.addView(lb, kl);
+        tabViews = new TextView[names.length];
+        for (int i = 0; i < names.length; i++) {
+            final int idx = i;
+            TextView t = ui.text(names[i], 19, i == on ? Look.LAVENDER : Look.MUTED, i == on ? 700 : 400);
+            t.setGravity(Gravity.CENTER);
+            t.setSingleLine(true);
+            t.setPadding(px(22) + in, 0, px(22) + in, 0);
+            t.setBackground(Look.control(a, i == on ? ui.round(LibraryUi.onFill(), 999) : new GradientDrawable(), 999, Look.CARD, px(3), px(4)));
+            Look.noShadow(t);
+            ui.clickable(t, () -> { if (idx != tabOn && l != null) l.onChoice(idx); });
+            Look.lift(t, 1f);
+            t.setContentDescription(names[i] + " tab");
+            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(48) + 2 * in);
+            tl.leftMargin = i == 0 ? px(6) - in : -2 * in + px(4);
+            track.addView(t, tl);
+            tabViews[i] = t;
+        }
+        TextView rb = ui.key("RB", 32, 17);
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(32));
+        rl.leftMargin = px(6) - in;
+        rl.rightMargin = in + px(4);
+        track.addView(rb, rl);
+        tabBar.addView(track);
+        dot(dot);
+    }
+
+    /** A blue dot on the last tab: something came in there (a message) while another tab is open. */
+    void dot(boolean on) {
+        if (tabViews.length == 0) return;
+        int last = tabViews.length - 1;
+        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(tabNames[last]);
+        if (on && tabOn != last) {
+            sb.append("  \u25CF");
+            sb.setSpan(new android.text.style.ForegroundColorSpan(Look.BLUE), sb.length() - 1, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            sb.setSpan(new android.text.style.RelativeSizeSpan(.6f), sb.length() - 1, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        tabViews[last].setText(sb);
+    }
+
+    /** Empties the sidebar under the tabs (rows, bottom buttons, faces) to fill it for another tab. */
+    void clear() {
+        list.removeAllViews();
+        bottom.removeAllViews();
+        faces.removeAllViews();
+        who.setText("");
+        peopleRow.setVisibility(VISIBLE);
+        firstRow = null;
+        safe = null;
+    }
+
+    /** The Party tab lists everyone in its rows: no row of faces under the header. */
+    void noFaces() { peopleRow.setVisibility(GONE); }
+
+    /** The row to focus when the sidebar is shown, instead of its first one (Reply, after a message). */
+    void startOn(Row r) { if (r != null) firstRow = r.view; }
+
+    /** After filling: where Down from the last row goes, and the first row gets the focus. */
+    void ready() {
+        // Down from the last row goes to the safe button (Save and quit), never to the red Quit without saving
+        // that Android's own search picked when it sat closer below
+        View last = null;
+        for (int i = list.getChildCount() - 1; i >= 0 && last == null; i--) {
+            View v = list.getChildAt(i);
+            if (v.isFocusable() && v.getVisibility() == VISIBLE) last = v;
+        }
+        if (safe != null && last != null && safe.isFocusable()) {
+            if (safe.getId() == NO_ID) safe.setId(generateViewId());
+            last.setNextFocusDownId(safe.getId());
+        }
+        if (firstRow != null) firstRow.requestFocus();
+        else if (tabViews.length > 0) tabViews[tabOn].requestFocus();
+    }
+
+    /** After a tab was opened with OK on it: the focus stays on that tab. */
+    void focusTab() {
+        ready();
+        if (tabViews.length > 0) tabViews[tabOn].requestFocus();
+    }
+
     void setCover(Bitmap b) { if (b != null) cover.setImageBitmap(Library.whole(b, px(96), px(134))); }
 
     /** Up to four overlapping faces (44 px, 3 px dark ring) and "You · Sam · Alex". */
@@ -232,6 +348,57 @@ final class PlayMenu extends FrameLayout {
         return r;
     }
 
+    /** Someone in a seat: face in the seat's colour, name, "player 2 · phone" at the right (not focusable). */
+    void person(String name, int color, String value) {
+        LinearLayout r = personRow(name, value);
+        String me = Hangout.me();
+        String face = "You".equals(name) && me != null && !me.isEmpty() ? me : name;
+        r.addView(ui.avatar(face, color, 40, 17, 0), 0, new LinearLayout.LayoutParams(px(40), px(40)));
+        list.addView(r);
+    }
+
+    /** What someone said: up to two lines, the name in lavender. */
+    void said(String name, String text) {
+        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
+        if (name != null && !name.isEmpty()) {
+            sb.append(name, new android.text.style.ForegroundColorSpan(SUB), 0);
+            sb.append("  ");
+        }
+        sb.append(text);
+        TextView t = ui.text("", 18, Look.SOFT, 400);
+        t.setText(sb);
+        t.setMaxLines(2);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        Look.lineHeight(t, 1.35f);
+        t.setPadding(px(25), px(2), px(25), px(8));
+        list.addView(t);
+    }
+
+    /** One press sends: a row of small buttons (reactions). */
+    void quick(String[] labels, final Ui.ChoiceListener l) {
+        LinearLayout r = new LinearLayout(a);
+        r.setClipChildren(false);
+        r.setClipToPadding(false);
+        int in = Look.inset(a);
+        r.setPadding(px(18), 0, px(18), 0);
+        for (int i = 0; i < labels.length; i++) {
+            final int idx = i;
+            TextView b = ui.text(labels[i], labels[i].length() > 1 && labels[i].charAt(0) < 0x2000 ? 19 : 24, Look.TEXT, 700);
+            b.setGravity(Gravity.CENTER);
+            b.setBackground(Look.control(a, ui.round(Look.RAISED, 14), 14, SIDE_GAP, px(3), px(4)));
+            Look.noShadow(b);
+            ui.clickable(b, () -> l.onChoice(idx));
+            Look.lift(b, 1f);
+            b.setContentDescription("Send " + labels[i]);
+            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, px(52) + 2 * in, 1);
+            if (i > 0) bl.leftMargin = px(8) - 2 * in;
+            r.addView(b, bl);
+        }
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rl.topMargin = -in;
+        list.addView(r, rl);
+    }
+
     /** A plain line under a section head (the guest's "Saving, discs and opening to others are Sam's."). */
     void note(String s) { list.addView(note(s, 17, Look.MUTED)); }
 
@@ -247,6 +414,7 @@ final class PlayMenu extends FrameLayout {
         ui.clickable(t, click);
         Look.lift(t, 1f);
         bottom.addView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(64) + 2 * in));
+        safe = t;
         return t;
     }
 
@@ -262,7 +430,7 @@ final class PlayMenu extends FrameLayout {
         ui.clickable(t, click);
         Look.lift(t, 1f);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(64) + 2 * in);
-        lp.leftMargin = px(10) - 2 * in;
+        if (bottom.getChildCount() > 0) lp.leftMargin = px(10) - 2 * in;
         bottom.addView(t, lp);
         return t;
     }
@@ -280,19 +448,7 @@ final class PlayMenu extends FrameLayout {
     /** Over the game: full screen, Resume focused. */
     void show(FrameLayout root) {
         root.addView(this, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        // Down from the last row goes to the safe button (Save and quit), never to the red Quit without saving
-        // that Android's own search picked when it sat closer below
-        View safe = bottom.getChildCount() > 0 ? bottom.getChildAt(0) : null;
-        View last = null;
-        for (int i = list.getChildCount() - 1; i >= 0 && last == null; i--) {
-            View v = list.getChildAt(i);
-            if (v.isFocusable() && v.getVisibility() == VISIBLE) last = v;
-        }
-        if (safe != null && last != null && safe.isFocusable()) {
-            if (safe.getId() == NO_ID) safe.setId(generateViewId());
-            last.setNextFocusDownId(safe.getId());
-        }
-        if (firstRow != null) firstRow.requestFocus();
+        ready();
     }
 
     boolean isOpen() { return !closed && getParent() != null; }
@@ -424,6 +580,8 @@ final class PlayMenu extends FrameLayout {
             list.addView(r);
         }
 
+        private LinearLayout personRow(String name, String value) { return PlayMenu.this.personRow(name, value); }
+
         /** An empty seat: dashed circle with its number. */
         void emptySeat(int number, String value) {
             LinearLayout r = personRow("Empty seat", value);
@@ -458,27 +616,28 @@ final class PlayMenu extends FrameLayout {
 
         void add(View v) { list.addView(v); if (first == null && v.isFocusable()) first = v; }
 
-        private LinearLayout personRow(String name, String value) {
-            LinearLayout r = new LinearLayout(a);
-            r.setGravity(Gravity.CENTER_VERTICAL);
-            r.setPadding(px(25), 0, px(25), 0);
-            r.setMinimumHeight(px(48));
-            r.setTag(PERSON);
-            TextView n = ui.text(name, 22, Look.TEXT, 500);
-            n.setSingleLine(true);
-            n.setEllipsize(TextUtils.TruncateAt.END);
-            LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-            nl.leftMargin = px(16);
-            r.addView(n, nl);
-            if (value != null) {
-                TextView v = ui.text(value, 18, Look.MUTED, 400);
-                v.setSingleLine(true);
-                LinearLayout.LayoutParams vl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                vl.leftMargin = px(16);
-                r.addView(v, vl);
-            }
-            return r;
+    }
+
+    private LinearLayout personRow(String name, String value) {
+        LinearLayout r = new LinearLayout(a);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(px(25), 0, px(25), 0);
+        r.setMinimumHeight(px(48));
+        r.setTag(PERSON);
+        TextView n = ui.text(name, 22, Look.TEXT, 500);
+        n.setSingleLine(true);
+        n.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        nl.leftMargin = px(16);
+        r.addView(n, nl);
+        if (value != null) {
+            TextView v = ui.text(value, 18, Look.MUTED, 400);
+            v.setSingleLine(true);
+            LinearLayout.LayoutParams vl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            vl.leftMargin = px(16);
+            r.addView(v, vl);
         }
+        return r;
     }
 
     interface Step { void step(int by); }

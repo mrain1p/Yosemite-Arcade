@@ -97,6 +97,14 @@ final class Messages {
         pickText(a, how + name, t -> send(a, base, to, t, null, null, null, null));
     }
 
+    /** Straight to one person, no dialog (a reaction from the game menu). */
+    static void sendTo(Activity a, String base, String name, String text) {
+        if (a.isFinishing() || name == null || name.isEmpty() || text == null || text.isEmpty()) return;
+        List<Object[]> to = new ArrayList<>();
+        to.add(new Object[]{name, null, true});
+        send(a, base, to, text, null, null, null, null);
+    }
+
     interface Text { void picked(String text); }
 
     /** A ready phrase, or your own words. */
