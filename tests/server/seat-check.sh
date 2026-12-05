@@ -90,6 +90,14 @@ for slug, name in DS:
 # Consoles the image's table does not have: the whole entry was added by hand, so "no entry" means MISSING.
 ADDED = {"acpc", "pocket-challenge-v2"}
 CHECKS.append(("acpc", "Amstrad CPC: entry added, core cap32", [("core", "core", "cap32")]))
+# .m3u first: a game folder's .m3u carries the start command for a disk that does not start by itself
+CHECKS.append(("acpc", "Amstrad CPC: .m3u first in the extension list",
+               [("eq", "extensions", "['.m3u', '.dsk', '.sna', '.cdt', '.cpr']")]))
+# .m3u first: a multi-disk game folder is launched from its playlist, so the core gets every disk of the game
+CHECKS.append(("amiga", "Amiga: .m3u first in the extension list",
+               [("eq", "extensions", "['.m3u', '.adf', '.adz', '.dms', '.ipf', '.hdf', '.hdz', '.lha']")]))
+# 2 MB chip memory: a playlist fills four drives, which use up an Amiga 500's own chip memory
+CHECKS.append(("amiga", "Amiga: 2 MB chip memory (puae_chipmem_size 4)", [("eq", "puae_chipmem_size", "4")]))
 CHECKS.append(("pocket-challenge-v2", "Pocket Challenge V2: entry added under RomM's slug, core mednafen_wswan",
                [("core", "core", "mednafen_wswan")]))
 

@@ -36,7 +36,9 @@ These survive a restart but **not a re-create or an image update**. After either
 | Where (inside each seat) | What | Why |
 |---|---|---|
 | broker package `retroarch_platforms.json` | `sega-pico` core `picodrive`; `sega32` six-button pads; `psx` D-pad on the left stick; DS layout / mic / lid / camera labels off | black screen on Pico; pad defaults; on-screen labels |
-| same file | whole entries added: `acpc` (core `cap32`) and `pocket-challenge-v2` (the image's `benesse-pocket-challenge-v2` entry under RomM's slug) | the table had no entry for these slugs, so the games could not stream |
+| same file | whole entries added: `acpc` (core `cap32`, `.m3u` first in its extensions: start files for disks that don't autostart) and `pocket-challenge-v2` (the image's `benesse-pocket-challenge-v2` entry under RomM's slug) | the table had no entry for these slugs, so the games could not stream |
+| same file | `amiga`: `.m3u` moved to the front of its extensions | a multi-disk game folder starts from its playlist, so the core gets every disk; with `.m3u` last the seat starts disk 1 alone |
+| same file | `amiga` core options: `puae_chipmem_size` `"4"` (2 MB chip memory; `"2"` would cut an Amiga 1200 to 1 MB) | a playlist fills four drives and they use up an Amiga 500's own chip memory, so a game stops loading |
 | `/defaults/labwc.xml` | window rule for Azahar: no decoration, maximised | 3DS started in a small window |
 | `/opt/azahar/AppRun` | `QT_QPA_PLATFORM=wayland` | 3DS picture |
 
@@ -51,8 +53,24 @@ Don't send labwc a reload signal on a live seat; the stream service then refuses
 - Azahar `qt-config.ini`: update check off (value **and** its `\default=false`: a citra-style config ignores
   a value while its default flag is true), Vulkan instead of OpenGL (OpenGL presented black), status bar off.
 - Cemu: update check off.
+- Eden (Switch): the owner's `prod.keys` and `title.keys` in `/config/.local/share/eden/keys/` on **both**
+  seats. Never print or commit their contents.
+- Eden `qt-config.ini` (each with its `\default=false`; edit only while Eden is not running, it rewrites the
+  file on exit; backup `qt-config.ini.bak-20261205`): `gui_force_x11=true` and `gui_hide_backend_warning=true`
+  (without them a "Wayland detected" question blocks every launch and the stream stays on Eden's empty
+  window), `check_for_updates=false`, `resolution_setup=6` (2x; the log names it `Res2X`),
+  `max_anisotropy=5` (16x), `use_asynchronous_shaders=true`. Players 1-4 come bound to the seat's four
+  virtual pads; buttons are by position (right-hand button = Switch A). No Switch firmware is installed:
+  a game that needs it says so in `/config/.local/share/eden/log/eden_log.txt`.
+- Eden updates and DLC come from the library, not from an install: `Paths\external_content_dirs\size=1` and
+  `Paths\external_content_dirs\1\path=/romm/library/roms/switch` in the same `qt-config.ini` on **both** seats
+  (backup `qt-config.ini.bak-20261205-extdirs`). A Switch game is a folder: base file on top, updates in
+  `update/`, DLC in `dlc/`. Eden's launcher starts `.xci` / `.nsp` only, never a `.7z`. Proof an update is in:
+  the log line "Booting game ... | <version>". The first launch after the folder changes scans it (about 45 s).
 - BIOS files go in RetroArch's `system` folder on **both** seats, keeping sub-folders. The list of what is
   missing: `design/bios/BIOS-list.md`.
+- `capsimg.so` (64-bit Linux build) sits in that same `system` folder on **both** seats. Without it the Amiga
+  core reads no `.ipf` disk: every Amiga game stays on the Kickstart "insert disk" hand.
 
 ## Adding a console to streaming
 
@@ -81,6 +99,11 @@ Don't send labwc a reload signal on a live seat; the stream service then refuses
 - A game that streams black at 0 fps: check that exact file in the seat's log before blaming the app. A
   patched or bad dump can crash the core on every launch; another copy of the game works.
 - "rom path does not exist" from the broker: the file is gone from the library folder while RomM still lists it.
+- An Amiga game folder that stops at `Unable to load ...: Error code 103` while its boot disk alone loads: the
+  playlist fills four drives, and they use up an Amiga 500's chip memory. First check the seat still has the
+  2 MB chip memory setting (table above; `seat-check.sh`). With it set and a game still short of memory, name
+  that game's playlist `<folder> (A1200).m3u` and rescan it; the core reads the model from the name. Tags
+  that need a Kickstart the seats lack (`(A500PLUS)`, `(A600)`) end on a grey screen.
 
 ## What counts as done
 
