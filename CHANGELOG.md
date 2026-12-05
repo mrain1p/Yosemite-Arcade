@@ -2,6 +2,14 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.9 (2026-12-04)
+
+**Load state asks first.** Loading a save state throws away what you played since. It used to happen on one press of the row right under Save state; now it asks, and opens on Cancel.
+
+**A tidier game menu.** The row for seats is called Players & invites for everyone, the same name as the page it opens, and says how many seats are free. Picture & sound no longer sits under a heading with its own name. The volume row no longer shows a muted speaker while the sound is on.
+
+**Small things.** Forget all controllers is red, like every other choice that removes something. The controller button at the top says "Players & controllers · none switched on" instead of "0 connected".
+
 ## 0.27.8 (2026-12-04)
 
 - **The game menu has two tabs: Game and Party.** Game is the game itself: resume, save and load, picture and sound, quitting. Party is the people: who has which seat, the last message with Reply, six reactions you send with one press, the party's next game, your microphone, and who may join. LB and RB switch, or press OK on a tab.

@@ -317,7 +317,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         linkFocus(cards, chosenCard);
 
         kit.add(col, legend(), false);
-        View forget = a.key("forget", ui.button(LibraryUi.TERTIARY, "Forget all controllers", null, () ->
+        View forget = a.key("forget", ui.button(LibraryUi.DANGER, "Forget all controllers", null, () ->
                 Dlg.confirm(a, "Forget all controllers?", "Every controller loses its seat and its options. They take free seats again when used.",
                         "Cancel", "Forget all", true, () -> {
                             store.forgetPlayers();

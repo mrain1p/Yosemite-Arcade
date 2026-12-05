@@ -1430,7 +1430,7 @@ final class LibraryUi {
     private void showPads(FrameLayout pads) {
         int n = PadBridge.connectedControllers();
         setBadge(pads, n);
-        setTooltip(pads, "Controllers · " + n + " connected");
+        setTooltip(pads, "Players & controllers · " + (n == 0 ? "none switched on" : n + " switched on"));
     }
 
     static String togetherLabel(int playing) {

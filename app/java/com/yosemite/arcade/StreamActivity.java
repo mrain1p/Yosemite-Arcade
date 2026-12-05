@@ -1519,8 +1519,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                     false, LibraryUi.ROW_PLAIN, this::emulatorMenu);
         }
 
-        m.head("Picture & sound");
-        guestMenu = !host;
+        guestMenu = !host; // (no head of its own: one row under a head with its own name read as two things)
         soundRow = m.row(Icons.I.SLIDERS, "Picture & sound", soundSummary(), true, LibraryUi.ROW_PLAIN, this::showSound);
 
         if (!host) {
@@ -1580,9 +1579,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         for (StreamParty.Person x : here) m.person(x.name, x.color, x.value);
         // (one row for the free seats: phones by code, controllers, invites and links are all in that panel)
         java.util.List<Integer> free = party.freeSeats(here);
-        if (!free.isEmpty()) m.row(Icons.I.PLUS, "Add player " + free.get(0), free.size() == 1 ? "controller, phone or friend"
-                : free.size() + " seats free", true, LibraryUi.ROW_PLAIN, party::showInvites);
-        else m.row(Icons.I.PEOPLE, "Players & invites", here.size() + " here", true, LibraryUi.ROW_PLAIN, party::showInvites);
+        // (named as the panel it opens, for host and guest alike: "Add player 2" opened a panel that offered "Add player 2" again)
+        m.row(Icons.I.PEOPLE, "Players & invites", free.isEmpty() ? here.size() + " here"
+                : free.size() == 1 ? "1 seat free" : free.size() + " seats free", true, LibraryUi.ROW_PLAIN, party::showInvites);
         if (host) { // who may take a seat: with the seats
             final PlayMenu.Row open = m.switchRow(Icons.I.LOCK, "Others can join", "Open", "Closed", openToOthers, null);
             open.view.setOnClickListener(v -> othersCanJoin());
@@ -1721,7 +1720,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         PlayMenu.Panel p = m.panel("Picture & sound", "For this game and the next ones.");
         p.hints("OK", "Change", "Left Right", "Volume", "Back", "Game menu");
         final PlayMenu.Row[] vol = new PlayMenu.Row[1];
-        vol[0] = p.slider(Icons.I.MUTE, "Volume", volumePct, by -> setVolume(volumePct + by * 10, vol[0]),
+        vol[0] = p.slider(Icons.I.SOUND, "Volume", volumePct, by -> setVolume(volumePct + by * 10, vol[0]),
                 () -> setVolume(volumePct > 0 ? 0 : (unmutedPct > 0 ? unmutedPct : 100), vol[0]));
         p.head("Picture");
         final PlayMenu.Row pic = p.row(Icons.I.PICTURE, "Picture", store.smoothPacing() ? "Smooth" : "Lowest delay", false, LibraryUi.ROW_PLAIN, null);
@@ -1890,6 +1889,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     }
 
     private void stateSlot(boolean save, int slot) {
+        if (save) { stateSlotNow(true, slot); return; }
+        // loading throws away what was played since: one press on the row under "Save state" did it without a word
+        Dlg.confirm(this, "Load this state?", "The game jumps back to where the state was saved. What you played since then is lost.",
+                "Cancel", "Load state", true, () -> stateSlotNow(false, slot));
+    }
+
+    private void stateSlotNow(boolean save, int slot) {
         closeMenu();
         Overlays.notice(this, root, save ? "Saving state…" : "Loading state…");
         work.post(() -> {

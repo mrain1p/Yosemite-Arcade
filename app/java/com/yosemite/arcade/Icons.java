@@ -75,6 +75,7 @@ final class Icons {
         static final Icon LOAD = ic("M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 8v5l3 2", null, 1.8f);
         static final Icon MENU = ic("M4 7h16M4 12h16M4 17h16", null, 1.8f, false, true);
         static final Icon DISC = ic("M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0zM9.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0z", null, 1.8f, true, true);
+        static final Icon SOUND = ic("M4 9v6h4l5 4V5L8 9zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11", null, 1.8f);
         static final Icon MUTE = ic("M4 9v6h4l5 4V5L8 9zM17 9l4 6M21 9l-4 6", null, 1.8f);
         static final Icon PHONE = ic("M9 2.5h6a2 2 0 0 1 2 2v15a2 2 0 0 1 -2 2h-6a2 2 0 0 1 -2 -2v-15a2 2 0 0 1 2 -2zM11 18h2", null, 1.8f, true, true);
         static final Icon PLUS = ic("M12 5v14M5 12h14", null, 2.2f, false, true);
