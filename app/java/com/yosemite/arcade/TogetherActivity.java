@@ -183,7 +183,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         int at = sec == null ? -1 : col.indexOfChild(sec);
         android.graphics.Rect r = new android.graphics.Rect(0, 0, v.getWidth(), v.getHeight());
         try { col.offsetDescendantRectToMyCoords(v, r); } catch (IllegalArgumentException e) { return; }
-        int top = r.top, bottom = r.bottom, room = ui.px(Look.SCROLL_BOTTOM - Look.SCROLL_TOP);
+        int top = r.top, bottom = r.bottom, room = Look.scrollBottom(this) - ui.px(Look.SCROLL_TOP);
         if (at >= 0) {
             View rowEnd = sec instanceof HorizontalScrollView ? sec
                     : at + 1 < col.getChildCount() && col.getChildAt(at + 1) instanceof HorizontalScrollView ? col.getChildAt(at + 1) : null;
@@ -197,10 +197,11 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         }
         int[] loc = new int[2];
         sc.getLocationOnScreen(loc);
+        loc[1] = Math.round(loc[1] / Device.scale(this)); // shown scaled (a Fold opened): into this screen's own px
         int y0 = loc[1] + col.getTop() - sc.getScrollY(); // the column's top on screen
         int sy = sc.getScrollY(), target = sy;
         if (y0 + top < ui.px(Look.SCROLL_TOP)) target = sy - (ui.px(Look.SCROLL_TOP) - (y0 + top));
-        else if (y0 + bottom > ui.px(Look.SCROLL_BOTTOM)) target = sy + (y0 + bottom - ui.px(Look.SCROLL_BOTTOM));
+        else if (y0 + bottom > Look.scrollBottom(this)) target = sy + (y0 + bottom - Look.scrollBottom(this));
         target = Math.max(0, Math.min(target, Math.max(0, col.getHeight() - sc.getHeight())));
         if (target == sy) return;
         android.animation.ObjectAnimator an = android.animation.ObjectAnimator.ofInt(sc, "scrollY", target).setDuration(Look.SCROLL_MS);

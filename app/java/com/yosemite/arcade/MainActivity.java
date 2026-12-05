@@ -169,6 +169,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        Device.enter(this);
         store = new Store(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         root = new FrameLayout(this);
@@ -270,6 +271,13 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         ((InputManager) getSystemService(Context.INPUT_SERVICE)).unregisterInputDeviceListener(deviceListener);
         destroyWebView();
         super.onDestroy();
+    }
+
+    /** A folding phone opened or closed mid-game: the game keeps running; what opens next is sized for the new window. */
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration c) {
+        super.onConfigurationChanged(c);
+        Device.resized(this);
     }
 
     @Override

@@ -138,6 +138,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        Device.enter(this);
         store = new Store(this);
         Auth.load(this);
         romId = getIntent().getIntExtra(EXTRA_ROM, 0);
@@ -2093,6 +2094,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         else if (!playing) leave();
         else if (emuMenuOpen) emulatorMenu();
         else openMenu();
+    }
+
+    /** A folding phone opened or closed mid-game: the game keeps running; what opens next is sized for the new window. */
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration c) {
+        super.onConfigurationChanged(c);
+        Device.resized(this);
     }
 
     void closeMenu() {

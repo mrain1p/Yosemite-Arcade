@@ -136,27 +136,35 @@
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
 
         <activity android:name=".ServersActivity" android:exported="false"
-            android:theme="@style/AppTheme" android:configChanges="keyboard|keyboardHidden|navigation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
+            android:theme="@style/AppTheme" android:screenOrientation="landscape"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
         <activity android:name=".SettingsActivity" android:exported="false"
-            android:theme="@style/AppTheme" android:configChanges="keyboard|keyboardHidden|navigation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
+            android:theme="@style/AppTheme" android:screenOrientation="landscape"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
         <activity android:name=".ControllerTestActivity" android:exported="false"
-            android:theme="@style/AppTheme" android:configChanges="keyboard|keyboardHidden|navigation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
+            android:theme="@style/AppTheme" android:screenOrientation="landscape"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
         <activity android:name=".PlayersActivity" android:exported="false"
-            android:theme="@style/AppTheme" android:configChanges="keyboard|keyboardHidden|navigation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
+            android:theme="@style/AppTheme" android:screenOrientation="landscape"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
         <activity android:name=".ConnectionTestActivity" android:exported="false"
-            android:theme="@style/AppTheme" android:configChanges="keyboard|keyboardHidden|navigation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
+            android:theme="@style/AppTheme" android:screenOrientation="landscape"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
 
         <activity android:name=".DeviceCheckActivity" android:exported="false"
-            android:theme="@style/AppTheme" android:configChanges="keyboard|keyboardHidden|navigation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
+            android:theme="@style/AppTheme" android:screenOrientation="landscape"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
 
         <activity android:name=".ProfilesActivity" android:exported="false"
-            android:theme="@style/AppTheme" android:configChanges="keyboard|keyboardHidden|navigation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
+            android:theme="@style/AppTheme" android:screenOrientation="landscape"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
         <!-- starts the app again after switching profiles: a process of its own, ends the main one -->
         <activity android:name=".RestartActivity" android:exported="false" android:process=":restart"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" android:noHistory="true" />
 
         <activity android:name=".DebugActivity" android:exported="false"
-            android:theme="@style/AppTheme" android:configChanges="keyboard|keyboardHidden|navigation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
+            android:theme="@style/AppTheme" android:screenOrientation="landscape"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
 
         <service
             android:name=".PartyService"

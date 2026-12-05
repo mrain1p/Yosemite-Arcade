@@ -507,7 +507,7 @@ final class PlayingWatch {
         MAIN.removeCallbacks(hide);
         UiSounds.popup(a, true);
         FrameLayout root = (FrameLayout) a.getWindow().getDecorView();
-        final float k = a.getResources().getDisplayMetrics().widthPixels / 1920f;
+        final float k = Look.k(a);
         int ac = accent(eyebrow);
         FrameLayout c = new FrameLayout(a);
         GradientDrawable bg = new GradientDrawable();
@@ -602,10 +602,12 @@ final class PlayingWatch {
                 int dotAt = rest.indexOf("  \u00b7  ");
                 if (dotAt >= 0) { or = rest.substring(dotAt + 5).trim(); rest = rest.substring(0, dotAt); }
                 if (!rest.isEmpty()) rest = Character.toUpperCase(rest.charAt(0)) + rest.substring(1);
+                final boolean finger = Device.touch(a); // a phone or tablet: the card is tapped
+                if (finger && or != null && or.startsWith("or hold Select")) or = null;
                 LinearLayout act = new LinearLayout(a);
                 act.setGravity(Gravity.CENTER_VERTICAL);
                 act.setPadding(0, Math.round(10 * k), 0, 0);
-                TextView key = line(a, "Hold OK", 17 * k, actColor, true);
+                TextView key = line(a, finger ? "Tap" : "Hold OK", 17 * k, actColor, true);
                 key.setGravity(Gravity.CENTER);
                 key.setPadding(Math.round(13 * k), 0, Math.round(13 * k), 0);
                 key.setBackground(Look.round(a, actColor == Look.GREEN ? Look.GREEN_BG : Look.tint(actColor), 12));
@@ -661,6 +663,13 @@ final class PlayingWatch {
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
         lp.setMargins(0, 0, Math.round(48 * k), Math.round(120 * k));
         c.setFocusable(false);
+        // by finger the card itself is the button for its offer (the newest card only: an older one's offer has gone)
+        final long tappable = android.os.SystemClock.uptimeMillis() + 220 + TAP_GRACE_MS;
+        if (action != null && Device.touch(a)) c.setOnClickListener(v -> {
+            if (c != cardView || cardAction != action || android.os.SystemClock.uptimeMillis() < tappable) return;
+            hideCard();
+            action.run();
+        });
         c.setAlpha(0f);
         c.setTranslationY(30 * k);
         root.addView(c, lp);
@@ -686,7 +695,7 @@ final class PlayingWatch {
     /** Puts the older cards above the newest one (or in its place when it has gone), right edges in line. */
     private static void restack() {
         if (older.isEmpty()) return;
-        float k = older.get(0).getResources().getDisplayMetrics().widthPixels / 1920f;
+        float k = Look.k(older.get(0).getContext());
         int y = Math.round(120 * k), gap = Math.round(12 * k);
         if (cardUp()) y += cardView.getHeight() + gap;
         for (View v : older) {
@@ -695,6 +704,9 @@ final class PlayingWatch {
             y += v.getHeight() + gap;
         }
     }
+
+    /** By finger: how long a card has to have been in full view before a tap takes its offer (joining, leaving a party). */
+    private static final long TAP_GRACE_MS = 600;
 
     private static final int CARD_W = 600, POSTER_W = 112, POSTER_H = 152; // the box art on a card, in design px
 

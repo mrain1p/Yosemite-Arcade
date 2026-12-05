@@ -3,6 +3,9 @@
 # before accepting it. Format: File | compiler message | symbol | location
 AudioEngine.java | cannot find symbol | variable PERFORMANCE_MODE_LOW_LATENCY | class AudioTrack
 ControllerTestActivity.java | cannot find symbol | method setDefaultFocusHighlightEnabled(boolean) | variable col of type LinearLayout
+Device.java | cannot find symbol | method getCurrentWindowMetrics() | interface WindowManager
+Device.java | cannot find symbol | variable LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES | class LayoutParams
+Device.java | cannot find symbol | variable layoutInDisplayCutoutMode | variable lp of type LayoutParams
 DeviceCheckActivity.java | cannot find symbol | method isHardwareAccelerated() | variable ci of type MediaCodecInfo
 DeviceCheckActivity.java | cannot find symbol | method setDefaultFocusHighlightEnabled(boolean) | variable sv of type ScrollView
 DeviceCheckActivity.java | cannot find symbol | variable SOC_MODEL | class Build

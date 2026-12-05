@@ -26,7 +26,7 @@ import android.widget.TextView;
 /**
  * The redesign's shared look (canvas "Yosemite Arcade redesign review"): colours, type, motion and the focus ring.
  * Static and Context-based, so the dp screens (Ui), the overlays and the stream screens use it without a LibraryUi.
- * Sizes are design px at 1920 wide: px(v) = round(v * widthPixels / 1920).
+ * Sizes are design px at 1920 wide: px(v) = round(v * window width / 1920) (see k).
  */
 final class Look {
     private Look() { }
@@ -66,7 +66,16 @@ final class Look {
     static final float DIM_ROW = .40f, DIM_TILE = .45f;
     static final int SCROLL_TOP = 150, SCROLL_BOTTOM = 980; // the focused row stays inside these (design px)
 
-    static float k(Context c) { return c.getResources().getDisplayMetrics().widthPixels / 1920f; }
+    /**
+     * One design px in real px. The one size rule: screens are drawn 1920 design px wide, so this is the width
+     * our screens have, over 1920 (on a TV the display's width, in the hand our window's: Device). How tall a
+     * screen is in design px follows from its shape: 1080 on a TV, less on a sideways phone, more on an open
+     * folding one. A page takes the height there is; nothing may assume 1080.
+     */
+    static float k(Context c) { return Device.width(c) / 1920f; }
+
+    /** The line a focused row's bottom stays above, in real px: 980 of a TV's 1080, the same distance from the bottom anywhere else. */
+    static int scrollBottom(Context c) { return Device.tv(c) ? px(c, SCROLL_BOTTOM) : Device.height(c) - px(c, 1080 - SCROLL_BOTTOM); }
 
     static int px(Context c, float v) { return Math.round(v * k(c)); }
 
@@ -253,18 +262,21 @@ final class Look {
         Context c = sv.getContext();
         int[] loc = new int[2];
         sv.getLocationOnScreen(loc);
+        float s = Device.scale(c); // a screen shown scaled (a Fold opened): the screen's px into the layout's
+        loc[0] = Math.round(loc[0] / s);
+        loc[1] = Math.round(loc[1] / s);
         View child = ((android.view.ViewGroup) sv).getChildAt(0);
         if (sv instanceof ScrollView) {
             int sy = sv.getScrollY(), target = sy;
             if (loc[1] + r.top - sy < px(c, SCROLL_TOP)) target = loc[1] + r.top - px(c, SCROLL_TOP);
-            else if (loc[1] + r.bottom - sy > px(c, SCROLL_BOTTOM)) target = loc[1] + r.bottom - px(c, SCROLL_BOTTOM);
+            else if (loc[1] + r.bottom - sy > scrollBottom(c)) target = loc[1] + r.bottom - scrollBottom(c);
             target = Math.max(0, Math.min(target, Math.max(0, child.getHeight() - sv.getHeight() + sv.getPaddingTop() + sv.getPaddingBottom())));
             if (target == sy) return;
             ObjectAnimator an = ObjectAnimator.ofInt(sv, "scrollY", target).setDuration(SCROLL_MS);
             an.setInterpolator(EASE);
             an.start();
         } else {
-            int sx = sv.getScrollX(), target = sx, w = c.getResources().getDisplayMetrics().widthPixels;
+            int sx = sv.getScrollX(), target = sx, w = Device.width(c);
             if (loc[0] + r.left - sx < px(c, 96)) target = loc[0] + r.left - px(c, 96);
             else if (loc[0] + r.right - sx > w - px(c, 96)) target = loc[0] + r.right - (w - px(c, 96));
             target = Math.max(0, Math.min(target, Math.max(0, child.getWidth() - sv.getWidth() + sv.getPaddingLeft() + sv.getPaddingRight())));

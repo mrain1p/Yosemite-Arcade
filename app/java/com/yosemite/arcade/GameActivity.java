@@ -1028,7 +1028,7 @@ public class GameActivity extends TvActivity {
         bl.bottomMargin = ui.px(40);
         box.addView(bar, bl);
         final int[] at = {start};
-        final int w = getResources().getDisplayMetrics().widthPixels, h = getResources().getDisplayMetrics().heightPixels;
+        final int w = Device.width(this), h = Device.height(this);
         final Runnable show = () -> {
             Library.picture(this, iv, shots.optString(at[0]), w, h);
             count.setText("Screenshot " + (at[0] + 1) + " of " + shots.length());

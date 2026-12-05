@@ -97,7 +97,7 @@ final class Overlays {
 
         Panel show() {
             boolean side = gravity != Gravity.CENTER;
-            int h = a.getResources().getDisplayMetrics().heightPixels;
+            int h = Device.height(a);
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Ui.dp(a, side ? 400 : 480),
                     side ? h - Ui.dp(a, 48) : ViewGroup.LayoutParams.WRAP_CONTENT, gravity | Gravity.CENTER_VERTICAL);
             lp.setMargins(Ui.dp(a, 24), Ui.dp(a, 24), Ui.dp(a, 24), Ui.dp(a, 24));

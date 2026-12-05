@@ -193,6 +193,7 @@ final class Ui {
         e.setHint(hint);
         e.setText(value == null ? "" : value);
         e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        if (Device.touch(c)) e.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI); // sideways phone: type in our field, not in a full-screen box
         e.setTextColor(TEXT);
         e.setHintTextColor(Look.DIM);
         e.setBackgroundTintList(ColorStateList.valueOf(ACCENT));
@@ -284,8 +285,11 @@ final class Ui {
 
     /** Full screen, no system bars (the game screens). */
     @SuppressWarnings("deprecation")
-    static void immersive(Activity a) {
-        a.getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+    static void immersive(Activity a) { immersive(a.getWindow()); }
+
+    @SuppressWarnings("deprecation")
+    static void immersive(android.view.Window w) {
+        w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
                 | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                 | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
     }
