@@ -37,6 +37,10 @@ within hours of each other share one story: the newer entry absorbs the earlier 
 
 ## Traps already paid for
 
+- **The README and the landing page say what the app does.** `README.md` (feature tour, install) and
+  `docs/index.html` (the GitHub Pages site) describe what a release ships. A feature added, renamed or
+  dropped gets its line there in the same release. When a pictured screen or controller changes, make the
+  pictures again with `python design/landing/build.py` (needs Chrome; people and games in them are made up).
 - **Other work in this folder.** If the checkout holds someone's unfinished changes, build the release from
   a clean worktree on a branch cut from the last tag plus your commits, then merge to `main`. Stage files by
   name, never `git add -A`, when other work is present.
