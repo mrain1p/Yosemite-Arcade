@@ -695,8 +695,21 @@ final class LibraryUi {
         IconButton(Activity a) { super(a); }
 
         @Override protected void onDetachedFromWindow() {
-            hideTip();
+            dropTip();
             super.onDetachedFromWindow();
+        }
+
+        /**
+         * While the window takes its views down, the tooltip must not be pulled out of its parent: that parent is
+         * walking its children at that moment and then finds a hole (a crash on Back with the tooltip showing,
+         * 0.27.7). It is taken out right after instead; in a window that is closing nothing is left to take out.
+         */
+        void dropTip() {
+            final View t = tip;
+            tip = null;
+            if (t == null || !(t.getParent() instanceof ViewGroup)) return;
+            final ViewGroup p = (ViewGroup) t.getParent();
+            p.post(() -> { if (t.getParent() == p) p.removeView(t); });
         }
 
         void hideTip() {
@@ -1331,7 +1344,7 @@ final class LibraryUi {
             }
             @Override public void onViewDetachedFromWindow(View v) {
                 if (im != null) im.unregisterInputDeviceListener(padsChanged);
-                ((IconButton) pads).hideTip();
+                ((IconButton) pads).dropTip();
             }
         });
 
