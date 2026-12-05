@@ -38,22 +38,20 @@ shows only what is on the server whose address you enter. An unofficial communit
 the RomM project or with any console maker.
 
 <img src="docs/img/home.png" alt="Home: continue playing, jump back in, your consoles" width="100%">
-<p>
-  <img src="docs/img/game.png" alt="A game page: play, who can join, screenshots" width="49%">
-  <img src="docs/img/console.png" alt="A console's page: resume, all games, continue playing" width="49%">
-</p>
-<p>
-  <img src="docs/img/players.png" alt="Players and controllers: four seats on the mountain, and a code to scan with a phone" width="49%">
-  <img src="docs/img/welcome.png" alt="The welcome screen asks where your RomM server is" width="49%">
-</p>
 
-The games, covers, studios and console names in these pictures are made up for the pictures.
+<sub>Every game, cover, studio, console name and person in these pictures is made up for the pictures. The phone,
+party and in-game pictures are drawn from the app's own screens and controllers.</sub>
 
 ## Features
 
 ### Phones
 
 **A controller in every pocket, a handheld in every hand.**
+
+<p>
+  <img src="docs/img/phone-mode.png" alt="Phone mode held upright: Sam, Alex and Jo on camera above the game, the controller below, Mic and Camera switched on" width="23%">
+  <img src="docs/img/phone-controller.png" alt="A phone as a GameCube-style controller in its browser: Player 2, Mic on, Camera on, Chat with two new messages" width="74%">
+</p>
 
 - **Any phone is a controller.** Scan the code on the TV and the phone becomes a touch controller drawn
   for the console you are playing: a Genesis pad for Genesis, an N64 pad for N64, close to fifty layouts
@@ -73,6 +71,8 @@ The games, covers, studios and console names in these pictures are made up for t
 
 ### Parties and playing together
 
+<img src="docs/img/party.png" alt="The party screen on the TV: Riley, Sam and Alex on camera in their seats, seat 4 free, the chat with reactions, and the host's pick up next with Start for everyone" width="100%">
+
 - **See who is playing.** Play together shows everyone on your server, what they are playing, and whether
   their game is open to join.
 - **Join a friend's game from your own TV.** Their game, your controller, a real player seat. The host
@@ -91,7 +91,13 @@ The games, covers, studios and console names in these pictures are made up for t
   app, a phone controller, or a USB mic or webcam on the TV box.
 - **Hidden when you want.** Keep playing without showing up in anyone's list.
 
+<img src="docs/img/tv-game.png" alt="A game on the TV with the party in it: Sam, Alex and Jo on camera in the top-right corner, Sam talking, and Sam's message in a card at the bottom right" width="100%">
+
+<sub>During a game: the party on camera in the corner, and a message as a card you answer from the game menu.</sub>
+
 ### Playing
+
+<img src="docs/img/game.png" alt="A game page: play, who can join, save states and screenshots" width="100%">
 
 - **Its own stream player.** Streamed games run on your server and only picture and sound travel, through
   a low-latency player built for TV boxes. 1080p, or 720p for weak Wi-Fi; a connection test tells you
@@ -107,6 +113,8 @@ The games, covers, studios and console names in these pictures are made up for t
 
 ### Four players on one TV
 
+<img src="docs/img/players.png" alt="Players and controllers: four seats on the mountain, and a code to scan with a phone" width="100%">
+
 - **Seats that stay put.** Up to four controllers and phones, mixed. Each controller keeps its seat and its
   own options: button labels, rumble, both sticks.
 - **Pair without leaving the app.** On Android 12 and newer, "Pair a controller" finds Bluetooth
@@ -115,6 +123,8 @@ The games, covers, studios and console names in these pictures are made up for t
   on the page.
 
 ### Your library
+
+<img src="docs/img/console.png" alt="A console's page: resume, all games, continue playing" width="100%">
 
 - **Home** with Continue playing, Jump back in, "Because you played" and Recommended for you.
   **Consoles**, **Collections** and **Search**, with filters and sorting.
@@ -125,6 +135,8 @@ The games, covers, studios and console names in these pictures are made up for t
 - **Your own collections**, made on the TV.
 
 ### Profiles and sign-in
+
+<img src="docs/img/welcome.png" alt="The welcome screen asks where your RomM server is" width="60%">
 
 - **Profiles.** Several RomM accounts on one TV, with a "Who's playing?" screen.
 - **Sign in without typing on the TV.** Scan a code and type your password on your phone, or approve the
@@ -231,8 +243,7 @@ Camera buttons, serve a copy of the app's phone page from your RomM server's htt
 
 ## Install
 
-The app is not in an app store yet. You install the file from this page, and from then on it updates
-itself.
+You install the file from this page once, and from then on the app updates itself.
 
 **The download link** (always the newest version):
 `https://github.com/mrain1p/Yosemite-Arcade/releases/latest/download/YosemiteArcade.apk`
@@ -301,8 +312,6 @@ favourites live on your RomM server.
 - **A stream has no pause.** The game runs on the server; Save and quit keeps your place.
 - **Sound late or choppy?** Set the TV box's sound to Stereo or PCM instead of surround / Dolby, and
   switch on the TV's Game mode. Settings › Streaming & picture has a 720p stream for slow connections.
-- **Fire TV app list.** After an update, "Your Apps & Channels" can show an old or empty picture for the
-  app until the Fire TV restarts. The app itself is fine.
 - **A few consoles have no save states.** A closed game there can't be opened to others afterwards.
 - **Something wrong?** **Settings › Updates & about › Recent errors & events** shows what the app
   noticed.
@@ -361,12 +370,6 @@ Needs JDK 17, Android SDK build-tools 35+ and `platforms;android-34`. On the fir
 its few libraries (androidx webkit/core, zxing) from Google's and Maven Central's repositories into
 `libs/`. Signing uses a keystore you provide (`arcadetv-test.keystore` + `.keystore-pass`, both
 git-ignored).
-
-An app store's copy: `.\build.ps1 -Store` (or `./build.sh --store`) builds `YosemiteArcade-store.apk`, the
-same code without the permission to install a download, so it never looks for or installs its own
-updates; the store does that. `.\build.ps1 -Bundle` builds the same copy as `YosemiteArcade.aab`, the app
-bundle Google Play takes (Windows only for now). Listing texts and pictures for the stores are in
-[store/](store/).
 
 Releasing: `.\release.ps1` builds, writes `YosemiteArcade.apk.sha256`, and publishes a GitHub release for
 the version in `app/AndroidManifest.xml` (needs the GitHub CLI, `gh`).
