@@ -391,7 +391,7 @@ public class PartyActivity extends TvActivity {
         t.mic.setImageDrawable(Icons.draw(muted ? Icons.I.MUTE : Icons.I.MIC, mic && !muted ? Look.GREEN_TEXT : Look.MUTED, ui.px(18)));
         List<String> bits = new ArrayList<>();
         bits.add(t.host ? "Host" : "Member");
-        if (t.me) bits.add("this TV");
+        if (t.me) bits.add(Device.here(this));
         if (muted) bits.add("Muted for you");
         else if (talk) bits.add("Talking");
         else if (cam) bits.add("Camera on");
@@ -506,7 +506,7 @@ public class PartyActivity extends TvActivity {
         names.setGravity(Gravity.CENTER_VERTICAL);
         names.setPadding(ui.px(18), 0, ui.px(16), 0);
         names.addView(TogetherUi.one(ui, name, 22, Look.TEXT, 700));
-        TextView sub = TogetherUi.one(ui, here ? "Phone controller  ·  plays on this TV" : "Phone controller  ·  on " + whose + "’s TV", 15, Look.MUTED, 400);
+        TextView sub = TogetherUi.one(ui, here ? "Phone controller  ·  plays on " + Device.here(this) : "Phone controller  ·  on " + whose + "’s TV", 15, Look.MUTED, 400);
         LinearLayout.LayoutParams sl = LibraryUi.wrap();
         sl.topMargin = ui.px(3);
         names.addView(sub, sl);

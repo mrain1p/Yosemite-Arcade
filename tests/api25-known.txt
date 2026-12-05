@@ -39,6 +39,7 @@ StreamActivity.java | cannot find symbol | variable FRAME_RATE_COMPATIBILITY_FIX
 StreamActivity.java | incompatible types: int cannot be converted to MotionEvent |  | 
 StreamScreens.java | cannot find symbol | class RenderEffect | package android.graphics
 StreamTouchPad.java | cannot find symbol | class VibrationEffect | package android.os
+StreamTouchPad.java | cannot find symbol | variable Type | class WindowInsets
 TogetherUi.java | cannot find symbol | class RenderEffect | package android.graphics
 Ui.java | cannot find symbol | variable WIFI_MODE_FULL_LOW_LATENCY | class WifiManager
 Updates.java | cannot find symbol | variable GET_SIGNING_CERTIFICATES | class PackageManager

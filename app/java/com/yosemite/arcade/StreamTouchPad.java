@@ -39,6 +39,9 @@ final class StreamTouchPad {
     private boolean pageReady, shown, started;
     private String loaded = "";
     private String name = "Phone";
+    /** Upright, while the keyboard is up (the chat's field): the pad sits this many px higher, on the keyboard. */
+    private int lift;
+    private final android.view.ViewTreeObserver.OnGlobalLayoutListener keys = this::keyboard;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     StreamTouchPad(StreamActivity a, String slug) {
@@ -68,6 +71,8 @@ final class StreamTouchPad {
     void start() {
         if (started) return;
         started = true;
+        // the game screen is full screen, so the keyboard lies over the chat's field: the pad moves up instead
+        if (a.root != null) a.root.getViewTreeObserver().addOnGlobalLayoutListener(keys);
         boolean pad = false;
         for (int s = 0; s < PadBridge.SLOTS && a.pads != null; s++) pad |= a.pads.present(s);
         if (pad) refresh(); else show();
@@ -113,6 +118,7 @@ final class StreamTouchPad {
     void stop() {
         release();
         shown = false;
+        if (a.root != null) a.root.getViewTreeObserver().removeOnGlobalLayoutListener(keys);
         try { web.destroy(); } catch (Exception ignored) { }
     }
 
@@ -121,6 +127,29 @@ final class StreamTouchPad {
         if (!visible() || h <= w) return 0;
         float d = a.getResources().getDisplayMetrics().density, s = Math.min(w / d / 390f, MAX);
         return Math.round((BAR_DP + faceH * s) * d);
+    }
+
+    /** The keyboard came or went: upright, the pad rides on top of it (the picture behind may be covered meanwhile). */
+    private void keyboard() {
+        View r = a.root;
+        if (r == null) return;
+        int k = 0, h = r.getHeight();
+        if (shown && h > r.getWidth()) {
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.view.WindowInsets in = r.getRootWindowInsets();
+                if (in != null) k = in.getInsets(android.view.WindowInsets.Type.ime()).bottom;
+            } else {
+                android.graphics.Rect f = new android.graphics.Rect();
+                r.getWindowVisibleDisplayFrame(f);
+                int[] at = new int[2];
+                r.getLocationOnScreen(at);
+                k = at[1] + h - f.bottom;
+            }
+            if (k < h / 6) k = 0; // a navigation bar or a gap, not a keyboard
+        }
+        if (k == lift) return;
+        lift = k;
+        refresh();
     }
 
     private boolean visible() {
@@ -134,9 +163,10 @@ final class StreamTouchPad {
         if (on) {
             boolean tall = h > w;
             ViewGroup.LayoutParams old = web.getLayoutParams();
-            int ph = tall ? height(w, h) : ViewGroup.LayoutParams.MATCH_PARENT;
-            if (old == null || old.height != ph) {
+            int ph = tall ? height(w, h) : ViewGroup.LayoutParams.MATCH_PARENT, up = tall ? lift : 0;
+            if (!(old instanceof FrameLayout.LayoutParams) || old.height != ph || ((FrameLayout.LayoutParams) old).bottomMargin != up) {
                 FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ph, Gravity.BOTTOM);
+                lp.bottomMargin = up;
                 web.setLayoutParams(lp);
             }
             load(tall);
