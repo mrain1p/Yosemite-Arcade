@@ -49,6 +49,9 @@ final class Device {
     /** A phone or a tablet: used by finger. */
     static boolean touch(Context c) { return !tv(c); }
 
+    /** The device the app runs on, as the player calls it: "this TV", "this tablet" or "this phone". */
+    static String here(Context c) { return tv(c) ? "this TV" : tablet(c) ? "this tablet" : "this phone"; }
+
     /** A tablet, or a folding phone while it is open (it changes as it folds: ask each time). */
     static boolean tablet(Context c) {
         return touch(c) && c.getResources().getConfiguration().smallestScreenWidthDp >= 600;

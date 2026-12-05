@@ -1417,7 +1417,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private void askQuit() {
         boolean room = partyGame && Party.in() && Party.hosting;
         Dlg.confirm(this, "Quit without saving?", (session.liveStates ? "The save state is skipped. What you saved inside the game is kept."
-                        : "Your in-game saves are kept.") + (room ? " Everyone goes back to the party room." : ""),
+                        : "Your in-game saves are kept.") + (room ? " Everyone goes back to the party room."
+                        : roomTalk() ? " The game ends for everyone in it." : ""),
                 "Keep playing", "Quit without saving", true, this::quitWithoutSaving);
     }
 
@@ -1618,6 +1619,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             // in a party the host's quit takes everyone back to the party room: the button says so
             boolean room = partyGame && Party.in() && Party.hosting;
             if (room) m.bottomNote("Party room: saves, and everyone comes back with you");
+            else if (roomTalk()) m.bottomNote("Quitting ends the game for everyone in it");
             m.whiteButton(room ? "Party room" : "Save and quit", this::saveAndQuit);
             m.quietDanger(room ? "Quit" : "Quit without saving", this::askQuit);
             m.hints("OK", "Choose", "LB RB", "Game / Party", "Back", "Resume");
@@ -1632,7 +1634,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         java.util.List<StreamParty.Person> here = party.whoIsHere();
         java.util.List<String> others = new java.util.ArrayList<>();
         if (Party.in()) others.addAll(Party.others());
-        else for (StreamParty.Person p : here) if (!p.you && !"This TV".equals(p.name) && !others.contains(p.name)) others.add(p.name);
+        else for (StreamParty.Person p : here) if (!p.you && !p.local && !others.contains(p.name)) others.add(p.name);
         if (Party.in()) {
             int n = Party.members.size();
             m.header("", n <= 1 ? "Your party" : "Party of " + n, (Party.hosting ? "You host" : Party.host + " hosts") + " · " + (Party.open ? "open to friends" : "invited people only"), null);
@@ -1662,16 +1664,17 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (at != null) seatLine(m, n, at, canWrite);
             else if (free.contains(n)) m.seat(n, 0, null, n == free.get(0) ? "controller, phone or friend" : null, true, () -> party.addPlayer(seat));
         }
-        // the conversation as it went: the party's chat, else what was written to you in this game
-        m.head(Party.in() ? "Chat · the party" : "Chat");
+        // the conversation as it went: the party's chat, else this game's (the room, and what was written to you)
+        final boolean room = roomTalk();
+        m.head(Party.in() ? "Chat · the party" : room ? "Chat · everyone in this game" : "Chat");
         final String me = Hangout.me();
         java.util.List<String[]> lines = Party.in() ? Party.chat : talk;
         for (int i = Math.max(0, lines.size() - 4); i < lines.size(); i++) {
             String from = lines.get(i)[0];
             boolean mine = from == null || "You".equals(from) || me != null && from.equalsIgnoreCase(me);
-            m.bubble(from, Messages.shown(lines.get(i)[1]), mine);
+            m.bubble(from, said(from, lines.get(i)[1]), mine);
         }
-        if (lines.isEmpty()) m.note(Party.in() ? "Nothing said yet." : "Messages from friends show here.");
+        if (lines.isEmpty()) m.note(Party.in() || room ? "Nothing said yet." : "Messages from friends show here.");
         if (lastFrom != null && canWrite) {
             final String who = lastFrom;
             PlayMenu.Row reply = m.row(Icons.I.CHAT, "Reply to " + who, null, false, LibraryUi.ROW_PLAIN,
@@ -1679,26 +1682,28 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (start == null && unreadFrom) start = reply;
         }
         unreadFrom = false;
-        if (Party.in() || canWrite) {
-            m.row(Icons.I.CHAT, "Message", Party.in() ? (canWrite ? "the party or one person" : "the party") : "someone on your server", true,
+        final boolean group = Party.in() || room; // the party, or everyone in this game
+        final String groupName = Party.in() ? "the party" : "everyone in this game";
+        if (group || canWrite) {
+            m.row(Icons.I.CHAT, "Message", group ? (canWrite ? groupName + " or one person" : groupName) : "someone on your server", true,
                     LibraryUi.ROW_PLAIN, () -> {
-                        final Runnable toParty = () -> { closeMenu(); Messages.pickText(this, "Say what to the party?", Party::say); };
+                        final Runnable toGroup = () -> { closeMenu(); Messages.pickText(this, "Say what to " + groupName + "?", this::chatSay); };
                         final Runnable toOne = () -> { closeMenu(); Messages.compose(this, apiOrigin, null); };
-                        if (!Party.in()) toOne.run();
-                        else if (!canWrite) toParty.run();
-                        else Ui.dialog(this, "Message who?").setItems(new String[]{"The party", "One person…"},
-                                    (d, w) -> (w == 0 ? toParty : toOne).run()).show();
+                        if (!group) toOne.run();
+                        else if (!canWrite) toGroup.run();
+                        else Ui.dialog(this, "Message who?").setItems(new String[]{Party.in() ? "The party" : "Everyone in this game", "One person…"},
+                                    (d, w) -> (w == 0 ? toGroup : toOne).run()).show();
                     });
         }
-        final String to = Party.in() ? null : lastFrom; // one press: to the party, else to who wrote last
-        if (Party.in() || to != null && canWrite) {
+        final String to = group ? null : lastFrom; // one press: to the party or this game, else to who wrote last
+        if (group || to != null && canWrite) {
             m.quick(Messages.REACTIONS, i -> {
                 String r = Messages.REACTIONS[i];
-                if (to == null) { if (!Party.in()) return; Party.say(r); }
+                if (to == null) chatSay(r);
                 else { Messages.sendTo(this, apiOrigin, to, r); talk.add(new String[]{"You", r}); }
-                Overlays.notice(this, root, "Sent " + r + (to == null ? " to the party" : " to " + to));
+                Overlays.notice(this, root, "Sent " + r + " to " + (to == null ? groupName : to));
             });
-            m.note("One press sends it to " + (to == null ? "the party" : to) + ".");
+            m.note("One press sends it to " + (to == null ? groupName : to) + ".");
         }
 
         // talking out loud and being seen: one place (it was the Party tab, Players & invites and Picture & sound)
@@ -1755,11 +1760,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private final java.util.List<String[]> talk = new java.util.ArrayList<>();
     private boolean unreadFrom; // the menu was opened for a message: it starts on Reply
 
-    /** One seat line: "P2  Sam  on their TV". OK on someone else writes to them. */
+    /** One seat line: "P2  Sam  on their own screen" (a TV or a phone of theirs). OK on someone else writes to them. */
     private void seatLine(PlayMenu m, int n, final StreamParty.Person x, boolean canWrite) {
-        String v = x.value == null ? (x.you ? null : "on their TV") : x.value;
+        String v = x.value == null ? (x.you ? null : "on their own screen") : x.value;
         if (n > 0 && v != null && v.startsWith("player ")) { int dot = v.indexOf(" · "); v = dot < 0 ? null : v.substring(dot + 3); }
-        Runnable write = x.you || !canWrite || "This TV".equals(x.name) || "phone".equals(x.value) ? null
+        // (a phone on this TV's Wi-Fi carries a name typed on it, not an account: nobody to write to)
+        boolean phone = x.value != null && (x.value.equals("phone") || x.value.endsWith(" · phone"));
+        Runnable write = x.you || !canWrite || x.local || phone ? null
                 : () -> { closeMenu(); Messages.message(this, apiOrigin, x.name); };
         if (n > 0) m.seat(n, x.color, x.name, v, false, write);
         else { PlayMenu.Row r = m.seat(0, x.color, x.name, v, false, write); ((android.widget.TextView) r.view.getChildAt(0)).setText("–"); }
@@ -1982,23 +1989,40 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         for (int i = Math.max(0, lines.size() - 8); i < lines.size(); i++) {
             String from = lines.get(i)[0];
             boolean mine = from == null || "You".equals(from) || me != null && from.equalsIgnoreCase(me);
-            out.put(new org.json.JSONArray().put(from == null ? "You" : from).put(Messages.shown(lines.get(i)[1])).put(mine));
+            out.put(new org.json.JSONArray().put(from == null ? "You" : from).put(said(from, lines.get(i)[1])).put(mine));
         }
         return out.toString();
     }
 
-    /** Who a line typed on the phone goes to: the party, else whoever wrote last; null = nobody yet. */
+    /** A chat line as shown: words in quotes, a reaction as it is, and the party's own news ("Sam joined") plain. */
+    private static String said(String from, String text) {
+        return from != null && from.isEmpty() ? text : Messages.shown(text);
+    }
+
+    /** Who a line goes to, here and in the menu: the party, else everyone in this game (the stream room), else whoever
+     *  wrote last; null = nobody yet. */
     String chatTo() {
         if (Party.in()) return "the party";
+        if (roomTalk()) return "everyone in this game";
         return lastFrom != null && Messages.canWrite(apiOrigin) ? lastFrom : null;
     }
 
-    /** Sends a line typed on the phone (as the menu's Message and Reply do). Main thread. */
+    /** Not in a party, and someone else shares this game: the game's own chat is the conversation. */
+    private boolean roomTalk() { return !Party.in() && party != null && party.roomHasOthers(); }
+
+    /** Sends a line typed on the phone or picked in the menu, to whoever chatTo() names. Main thread. */
     void chatSay(String text) {
         text = text == null ? "" : text.trim();
         if (text.isEmpty()) return;
         if (Party.in()) Party.say(text);
+        else if (roomTalk()) { party.sayToRoom(text); talk.add(new String[]{"You", text}); }
         else if (chatTo() != null) { Messages.sendTo(this, apiOrigin, lastFrom, text); talk.add(new String[]{"You", text}); }
+    }
+
+    /** A line said in this game's room (another player, a phone): the conversation shows it. Main thread. */
+    void heard(String from, String text) {
+        talk.add(new String[]{from, text});
+        if (panel != null && panel.top() == null && menuTab == 1) { fillMenu(panel); panel.ready(); }
     }
 
     @Override

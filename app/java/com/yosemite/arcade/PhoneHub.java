@@ -25,7 +25,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * links (they work from anywhere). Everything sits behind a random secret in the path.
  *
  * Phone -> TV (text): "hello,<name>" (wants a controller) | "b,<index>,<value>" | "a,<index>,<value>" |
- * "chat,<text>" | "k,<key>,<0|1>" | "m,<dx>,<dy>" | "mb,<mask>" | "ping".  Pad faces are served from assets/pads.  TV -> phone: "slot,<1-4>" | "full" | "chat,<from>,<text>" | "rumble,<ms>" | "bye".
+ * "chat,<text>" | "k,<key>,<0|1>" | "m,<dx>,<dy>" | "mb,<mask>" | "ping".  Pad faces are the flat assets pad_<Family>.html / .json (+ pad_index.json, pad_touch.js).  TV -> phone: "slot,<1-4>" | "full" | "chat,<from>,<text>" | "rumble,<ms>" | "bye".
  * HTTP: "info" (game, console, slug, players, host, seats [{n, name, phone}], seatsKnown, free) | "cover" (box art) |
  * "invite?type=participant|readonly".
  */

@@ -65,6 +65,24 @@ final class StreamParty {
         while (chatLines.size() > 4) chatLines.removeFirst();
     }
 
+    /** Someone else is in this game's stream room (a guest TV, a phone on the server's page; for a guest, the host):
+     *  then the game's own chat reaches them, no party or message thread needed. */
+    boolean roomHasOthers() {
+        RoomLink r = room;
+        if (r == null) return false;
+        if (a.joined || a.inviteMode) return true; // a guest is always with its host (the room's list leaves the host out)
+        return !r.people().isEmpty();
+    }
+
+    /** A line to everyone in this game: the stream room (other TVs, phones on the server's page) and this TV's own phones. */
+    void sayToRoom(String text) {
+        if (text == null || text.trim().isEmpty()) return;
+        RoomLink r = room;
+        if (r != null) r.chat(text.trim());
+        String me = Hangout.me();
+        if (hub != null) hub.broadcastChat(me == null || me.isEmpty() ? "Host" : me, text.trim());
+    }
+
     // ---- phones on the stream server's page and this TV's menu --------------------------------------------
     // Such a phone plays through the stream, so this TV never sees its presses. Two small frames ride the room's
     // media channel (the server passes on any frame type; our pages and TVs skip the ones they don't know):
@@ -174,6 +192,7 @@ final class StreamParty {
                 a.main.post(() -> {
                     Overlays.notice(a, a.root, from + ":  " + text);
                     rememberChat(from, text);
+                    a.heard(from, text);
                     if (room != null) room.chat(from + ": " + text);
                 });
             }
@@ -233,8 +252,17 @@ final class StreamParty {
     static final class Person {
         String name, value;
         int color;
-        boolean you;   // this TV (the first controller here, or the remote)
+        boolean you;   // this device (the first controller here, or the remote)
+        boolean local; // a controller, the remote or the finger pad on this device: nobody to write to
         int seat;      // 1-based player number, 0 = none (watching / talking)
+    }
+
+    /** A row for something on this device itself, named as the player calls it ("This TV", "This phone"). */
+    private Person local(int seat, String what) {
+        String h = Device.here(a);
+        Person p = person(Character.toUpperCase(h.charAt(0)) + h.substring(1), seat, what);
+        p.local = true;
+        return p;
     }
 
     /** Everyone in this game: this TV's controllers (or its remote), phones on its Wi-Fi, people in the stream room. */
@@ -247,17 +275,19 @@ final class StreamParty {
         for (int s : mine) if (guestSeat == 0 || s < guestSeat) guestSeat = s;
         for (int s = 0; s < PadBridge.SLOTS; s++) {
             if (!a.pads.present(s)) continue;
-            out.add(person("This TV", host ? a.seatOf(s) : out.isEmpty() ? guestSeat : 0, a.pads.name(s)));
+            out.add(local(host ? a.seatOf(s) : out.isEmpty() ? guestSeat : 0, a.pads.name(s)));
         }
         // a phone or tablet playing by finger (StreamTouchPad): its seat is this device's own, so it is "You" too
         int touch = a.touchPad == null ? -1 : a.touchPad.slot();
-        if (touch >= 0) out.add(person("This TV", host ? a.seatOf(touch) : out.isEmpty() ? guestSeat : 0, "touch controller"));
+        if (touch >= 0) out.add(local(host ? a.seatOf(touch) : out.isEmpty() ? guestSeat : 0, "touch controller"));
         if (!a.pads.present(0) && (a.input == null || !a.input.isExternal(0))) {
             boolean watching = guestHeld.contains(1);
             // the remote drives the first seat only while nobody else plays here
-            boolean remoteSeat = host && !watching && (a.input == null || !a.input.anyPlayers());
-            out.add(0, person("This TV", remoteSeat ? a.seatOf(0) : !host && out.isEmpty() ? guestSeat : 0,
-                    watching ? "TV remote · watching" : "TV remote"));
+            // (a phone or tablet has no remote: with its finger controller hidden it only watches)
+            boolean tv = Device.tv(a);
+            boolean remoteSeat = tv && host && !watching && (a.input == null || !a.input.anyPlayers());
+            out.add(0, local(remoteSeat ? a.seatOf(0) : !host && out.isEmpty() ? guestSeat : 0,
+                    !tv ? "watching" : watching ? "TV remote · watching" : "TV remote"));
         }
         if (!out.isEmpty()) { out.get(0).you = true; out.get(0).name = "You"; }
         java.util.Map<Integer, String> phones = hub == null ? new java.util.TreeMap<>() : hub.players();
@@ -277,6 +307,7 @@ final class StreamParty {
                 if (you.seat == 0 && seat > 0) {
                     Person p = person("You", seat, you.value);
                     p.you = true;
+                    p.local = true;
                     out.set(0, p);
                 }
                 continue;
@@ -551,6 +582,7 @@ final class StreamParty {
                     @Override public void onChat(String from, String text) {
                         Overlays.notice(a, a.root, from + ":  " + text);
                         rememberChat(from, text);
+                        a.heard(from, text);
                         if (hub != null) hub.broadcastChat(from, text);
                     }
                     @Override public boolean isHost() { return !a.joined; }
