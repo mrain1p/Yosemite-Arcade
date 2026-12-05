@@ -32,6 +32,7 @@ final class Look {
     private Look() { }
 
     // ---- surfaces and text
+    static final int PANEL_SOLID = 0xFF100D16;
     static final int PAGE = 0xFF0C0B0F, PAGE_DARK_TEXT = 0xFF141118, CARD = 0xFF18151D, RAISED = 0xFF2A2534,
             KEY = 0xFF342E3F, DEEP = 0xFF463E55, HBAR_LINE = 0xFF26202D, OROW = 0xFF100E13, OROW_SEG = 0xFF1D1923,
             STICK_BASE = 0xFF1A1720, TEXT = 0xFFF5F3F8, SOFT = 0xFFECE8F3, MUTED = 0xFFADA5BB, DIM = 0xFF8C8499,

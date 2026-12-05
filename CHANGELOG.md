@@ -2,6 +2,20 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.10 (2026-12-04)
+
+**A calmer game menu.** The panel is solid now, with a clean edge, and its top is one line: the game and how long you have played. The Game tab holds only game things.
+
+**Seats you can read at a glance.** The Party tab always shows the four seats, seat first: P1 You, P2 your friend, then the free ones. OK on a free seat adds a player there; OK on a friend writes to them.
+
+**A real chat.** The Party tab shows the conversation as it went, yours on the right. One Message row writes to the party or to one person, and the reactions say who gets them.
+
+**Voice and camera in one place.** Your microphone, your camera and "Friends on the TV" sit together on the Party tab.
+
+**The phone code is always at hand.** It is on the Party tab and on the party screen. A phone that lost its page scans again.
+
+**Back to the party room.** When you host a party, the quit button is called Party room: it saves, and everyone comes back with you. Quit without saving asks first and says what is kept. A guest in a party has one Leave button that asks: this game, or the party too.
+
 ## 0.27.9 (2026-12-04)
 
 **Load state asks first.** Loading a save state throws away what you played since. It used to happen on one press of the row right under Save state; now it asks, and opens on Cancel.

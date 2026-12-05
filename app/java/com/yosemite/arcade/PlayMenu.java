@@ -49,6 +49,7 @@ final class PlayMenu extends FrameLayout {
     private TextView[] tabViews = {};
     private String[] tabNames = {};
     private int tabOn;
+    private final TextView bottomNote;
     private View safe; // the bottom's white button (Save and quit): where Down from the last row goes
     private final ImageView cover;
     private final TextView eyebrow, title, line1, line2, who;
@@ -149,6 +150,10 @@ final class PlayMenu extends FrameLayout {
         sl.topMargin = px(6);
         side.addView(sv, sl);
 
+        bottomNote = ui.text("", 17, Look.MUTED, 400);
+        bottomNote.setPadding(px(25), px(8), px(25), 2 * Look.inset(a) + px(4));
+        bottomNote.setVisibility(GONE);
+        side.addView(bottomNote);
         bottom = new LinearLayout(a);
         bottom.setGravity(Gravity.CENTER_VERTICAL);
         bottom.setPadding(px(18), 0, px(18), 0);
@@ -262,13 +267,78 @@ final class PlayMenu extends FrameLayout {
         tabViews[last].setText(sb);
     }
 
+    private boolean compact;
+
+    /** A short header: the title and one line. No cover, no eyebrow, no row of faces (the stream game's menu). */
+    void compact() {
+        compact = true;
+        cover.setVisibility(GONE);
+        eyebrow.setVisibility(GONE);
+        ((View) title.getParent()).setPadding(0, 0, 0, 0);
+        title.setPadding(0, 0, 0, 0);
+        ((View) title.getParent().getParent()).setPadding(px(25), 0, px(18), px(16));
+        peopleRow.setVisibility(GONE);
+    }
+
+    /** A line over the bottom buttons that says what the first one does ("Party room: saves, and everyone comes back with you"). */
+    void bottomNote(String s) {
+        bottomNote.setText(s == null ? "" : s);
+        bottomNote.setVisibility(s == null ? GONE : VISIBLE);
+    }
+
+    /** Anything else in the sidebar's list (the phone code). */
+    void add(View v) { list.addView(v); }
+
+    /**
+     * One of the four seats, seat first: "P2  Sam  on their TV". name null: a free seat (dashed circle with its number).
+     * click null: just shown, not a stop for the focus.
+     */
+    Row seat(int number, int color, String name, String value, boolean chev, Runnable click) {
+        Row r = row(list, SIDE_GAP, null, name == null ? "Free seat" : name, value, chev && click != null, LibraryUi.ROW_PLAIN, click);
+        TextView chip = ui.text(name == null ? String.valueOf(number) : "P" + number, 17, name == null ? Look.MUTED : Look.WHITE, 700);
+        chip.setGravity(Gravity.CENTER);
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        if (name == null) { g.setColor(0); g.setStroke(Math.max(1, px(2)), Look.FAINT, px(5), px(4)); } else g.setColor(color);
+        chip.setBackground(g);
+        r.view.addView(chip, 0, new LinearLayout.LayoutParams(px(40), px(40)));
+        ((LinearLayout.LayoutParams) r.label.getLayoutParams()).leftMargin = px(14);
+        if (name == null) r.label.setTextColor(Look.MUTED);
+        if (click == null) { r.view.setFocusable(false); r.view.setClickable(false); }
+        else if (firstRow == null) firstRow = r.view;
+        return r;
+    }
+
+    /** A line of the chat: theirs at the left with the name over it, yours at the right. */
+    void bubble(String who, String text, boolean mine) {
+        LinearLayout col = new LinearLayout(a);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(mine ? Gravity.END : Gravity.START);
+        col.setPadding(px(25), px(2), px(25), px(6));
+        if (!mine && who != null && !who.isEmpty()) {
+            TextView n = ui.text(who, 17, Look.MUTED, 400);
+            n.setPadding(px(4), 0, 0, px(2));
+            col.addView(n);
+        }
+        TextView t = ui.text(text, 19, Look.TEXT, 400);
+        t.setMaxLines(3);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        t.setMaxWidth(px(440));
+        Look.lineHeight(t, 1.3f);
+        t.setPadding(px(16), px(8), px(16), px(8));
+        t.setBackground(ui.round(mine ? LibraryUi.onFill() : Look.RAISED, 18));
+        col.addView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        list.addView(col);
+    }
+
     /** Empties the sidebar under the tabs (rows, bottom buttons, faces) to fill it for another tab. */
     void clear() {
         list.removeAllViews();
         bottom.removeAllViews();
         faces.removeAllViews();
         who.setText("");
-        peopleRow.setVisibility(VISIBLE);
+        bottomNote(null);
+        peopleRow.setVisibility(compact ? GONE : VISIBLE);
         firstRow = null;
         safe = null;
     }
@@ -404,12 +474,13 @@ final class PlayMenu extends FrameLayout {
 
     /** Bottom of the sidebar: white "Save and quit" (or "Leave Sam's game"). */
     TextView whiteButton(String label, Runnable click) {
-        TextView t = ui.text(label, 21, Look.PAGE_DARK_TEXT, 700);
+        TextView t = ui.text(label, 21, Look.TEXT, 700);
         t.setSingleLine(true);
         t.setGravity(Gravity.CENTER);
         int in = Look.inset(a);
-        t.setPadding(px(36) + in, 0, px(36) + in, 0);
-        t.setBackground(Look.control(a, ui.round(Look.TEXT, 999), 999, SIDE_GAP, px(3), px(4)));
+        t.setPadding(px(30) + in, 0, px(30) + in, 0);
+        // (the app's ordinary secondary button: a white pill was a look no other screen has)
+        t.setBackground(Look.control(a, ui.round(Look.RAISED, 999), 999, SIDE_GAP, px(3), px(4)));
         Look.noShadow(t);
         ui.clickable(t, click);
         Look.lift(t, 1f);
@@ -420,12 +491,12 @@ final class PlayMenu extends FrameLayout {
 
     /** Bottom of the sidebar: quiet red "Quit without saving" (text only). */
     TextView quietDanger(String label, Runnable click) {
-        TextView t = ui.text(label, 21, Look.RED, 400);
+        TextView t = ui.text(label, 21, Look.RED, 700);
         t.setSingleLine(true);
         t.setGravity(Gravity.CENTER);
         int in = Look.inset(a);
-        t.setPadding(px(12) + in, 0, px(12) + in, 0);
-        t.setBackground(Look.control(a, new GradientDrawable(), 999, SIDE_GAP, px(3), px(4)));
+        t.setPadding(px(24) + in, 0, px(24) + in, 0);
+        t.setBackground(Look.control(a, Look.outline(a, Look.RED, 999, 2), 999, SIDE_GAP, px(3), px(4)));
         Look.noShadow(t);
         ui.clickable(t, click);
         Look.lift(t, 1f);
@@ -914,11 +985,19 @@ final class PlayMenu extends FrameLayout {
 
         @Override protected void onBoundsChange(Rect b) {
             float w = Math.max(1, b.width());
-            p.setShader(new LinearGradient(b.left, 0, b.right, 0, new int[]{0xF50B0612, 0xF50B0612, 0x730B0612, 0x400B0612},
-                    new float[]{0, Math.min(1, edge / w), Math.min(1, mid / w), 1}, Shader.TileMode.CLAMP));
+            // a solid panel with an edge (values at the rows' right end sat on the moving game), the game dimmed beside it
+            float e = Math.min(1, edge / w);
+            p.setShader(new LinearGradient(b.left, 0, b.right, 0, new int[]{Look.PANEL_SOLID, Look.PANEL_SOLID, 0x800B0612, 0x400B0612},
+                    new float[]{0, e, e, 1}, Shader.TileMode.CLAMP));
+            line.setColor(Look.KEY);
         }
 
-        @Override public void draw(Canvas c) { c.drawRect(getBounds(), p); }
+        private final Paint line = new Paint();
+
+        @Override public void draw(Canvas c) {
+            c.drawRect(getBounds(), p);
+            c.drawRect(getBounds().left + edge, getBounds().top, getBounds().left + edge + Math.max(1, edge / 640), getBounds().bottom, line);
+        }
         @Override public void setAlpha(int alpha) { p.setAlpha(alpha); }
         @Override public void setColorFilter(ColorFilter f) { p.setColorFilter(f); }
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }

@@ -716,8 +716,35 @@ public class PartyActivity extends TvActivity {
             tx.addView(go, gl);
         }
         float tx0 = RIGHT_X + 24 + 180 + 30;
-        TogetherUi.put(ui, page, tx, tx0, TOP_Y + 24, RIGHT_X + RIGHT_W - 24 - tx0, 252, false);
+        // the phone code, always here: someone whose phone lost its page scans again without leaving the party
+        String url = Phones.start(this);
+        float codeW = url == null ? 0 : 372;
+        TogetherUi.put(ui, page, tx, tx0, TOP_Y + 24, RIGHT_X + RIGHT_W - 24 - tx0 - (codeW > 0 ? codeW + 24 : 0), 252, false);
+        if (url == null) return;
+        if (phoneCode == null || !url.equals(phoneCodeUrl)) { phoneCode = Ui.qr(url, 420); phoneCodeUrl = url; }
+        LinearLayout pc = new LinearLayout(this);
+        pc.setGravity(Gravity.CENTER_VERTICAL);
+        pc.setBackground(ui.round(Look.RAISED, 18));
+        pc.setPadding(ui.px(14), ui.px(14), ui.px(14), ui.px(14));
+        android.widget.ImageView q = new android.widget.ImageView(this);
+        q.setImageBitmap(phoneCode);
+        q.setBackground(ui.round(Look.WHITE, 10));
+        q.setPadding(ui.px(6), ui.px(6), ui.px(6), ui.px(6));
+        pc.addView(q, new LinearLayout.LayoutParams(ui.px(132), ui.px(132)));
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.setPadding(ui.px(14), 0, 0, 0);
+        TextView eb2 = ui.text("Phones", 15, Look.LAVENDER, 700);
+        Look.caps(eb2, .14f);
+        words.addView(eb2);
+        words.addView(ui.text("Scan to play or talk", 20, Look.TEXT, 700));
+        words.addView(ui.text("Lost the page? Scan again.", 17, Look.MUTED, 400));
+        pc.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        TogetherUi.put(ui, page, pc, RIGHT_X + RIGHT_W - 24 - codeW, TOP_Y + 24 + 45, codeW, 162, false);
     }
+
+    private android.graphics.Bitmap phoneCode; // the phones' code on the Up next card
+    private String phoneCodeUrl;
 
     /** The board's .startall: 64 high, 22 px words, 30 at the sides. */
     private void startSize(TextView b) {
