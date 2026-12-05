@@ -249,6 +249,9 @@ final class StreamParty {
             if (!a.pads.present(s)) continue;
             out.add(person("This TV", host ? a.seatOf(s) : out.isEmpty() ? guestSeat : 0, a.pads.name(s)));
         }
+        // a phone or tablet playing by finger (StreamTouchPad): its seat is this device's own, so it is "You" too
+        int touch = a.touchPad == null ? -1 : a.touchPad.slot();
+        if (touch >= 0) out.add(person("This TV", host ? a.seatOf(touch) : out.isEmpty() ? guestSeat : 0, "touch controller"));
         if (!a.pads.present(0) && (a.input == null || !a.input.isExternal(0))) {
             boolean watching = guestHeld.contains(1);
             // the remote drives the first seat only while nobody else plays here
@@ -539,6 +542,7 @@ final class StreamParty {
                 if (a.ending || room != null) return;
                 roomMedia = new RoomMedia(a, a.root, StreamScreens.scale(a), a.store.roomMedia());
                 final RoomMedia rm = roomMedia;
+                a.placePicture(); // on a phone held upright its cameras go above the picture
                 room = new RoomLink(a.streamOrigin, a.station, a.directHost, rt, new RoomLink.Events() {
                     @Override public void onPeople(String text) {
                         Overlays.notice(a, a.root, text);

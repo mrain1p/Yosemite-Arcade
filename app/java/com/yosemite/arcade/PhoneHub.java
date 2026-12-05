@@ -280,10 +280,10 @@ final class PhoneHub {
             Lan.respond(out, 200, "text/html; charset=utf-8", asset("phone.html"));
             return;
         }
-        if (rest.matches("pad_[A-Za-z0-9]+\\.(html|json)")) {
+        if (rest.matches("pad_[A-Za-z0-9]+\\.(html|json|js)")) { // the faces, and their touch rules (pad_touch.js)
             byte[] body;
             try { body = asset(rest); /* the same flat names the server copy of the page uses */ } catch (Exception missing) { Lan.respond(out, 404, "text/plain", "Not found".getBytes(StandardCharsets.UTF_8)); return; }
-            Lan.respond(out, 200, rest.endsWith(".html") ? "text/html; charset=utf-8" : "application/json", body);
+            Lan.respond(out, 200, rest.endsWith(".html") ? "text/html; charset=utf-8" : rest.endsWith(".js") ? "text/javascript; charset=utf-8" : "application/json", body);
             return;
         }
         if (rest.equals("info")) {

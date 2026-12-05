@@ -34,7 +34,10 @@ const srv = http.createServer((q, r) => {
   const u = new URL(q.url, 'http://x');
   const rest = u.pathname.replace(/^\/s\//, '');
   if (rest === '') { r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return r.end(readFileSync(path.join(assets, 'phone.html'))); }
-  if (/^pad_[A-Za-z0-9]+\.(html|json)$/.test(rest) && existsSync(path.join(assets, rest))) { r.writeHead(200); return r.end(readFileSync(path.join(assets, rest))); }
+  if (/^pad_[A-Za-z0-9]+\.(html|json|js)$/.test(rest) && existsSync(path.join(assets, rest))) { // (pad_touch.js: the touch rules)
+    r.writeHead(200, rest.endsWith('.js') ? { 'content-type': 'text/javascript; charset=utf-8' } : {});
+    return r.end(readFileSync(path.join(assets, rest)));
+  }
   if (rest === 'info') { if (mode === 'none') { r.writeHead(500); return r.end(); } r.writeHead(200, { 'content-type': 'application/json' }); return r.end(JSON.stringify(info)); }
   if (rest === 'invite') { r.writeHead(200, { 'content-type': 'application/json' }); return r.end(JSON.stringify({ url: 'https://example.test/streaming/?invite=abc' + u.searchParams.get('type') })); }
   r.writeHead(404); r.end();
