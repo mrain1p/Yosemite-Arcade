@@ -160,6 +160,14 @@ public class HomeActivity extends TvActivity {
         if (playing != null && store.debug()) LibraryActivity.debugPlaying = playing;
         int rom = getIntent().getIntExtra("rom", 0);
         if (rom > 0 && store.debug()) Library.openPage(this, rom);
+        // test hook (debug mode only): --ez party true opens a party of this TV's own a few seconds in (the app
+        // itself only starts one by inviting someone, and a test often has nobody to invite)
+        if (getIntent().getBooleanExtra("party", false) && store.debug()) {
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                android.app.Activity f = PlayingWatch.front();
+                if (f != null) f.startActivity(Party.screen(f));
+            }, 8000);
+        }
         finish();
     }
 

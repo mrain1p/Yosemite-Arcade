@@ -37,6 +37,7 @@ final class Phones {
     static void changed() {
         final Runnable r = onChange;
         if (r != null) MAIN.post(r);
+        MAIN.post(Party::phonesChanged); // a party shows every TV's phone players
         idleSoon();
     }
 

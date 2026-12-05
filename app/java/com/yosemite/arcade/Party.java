@@ -39,11 +39,66 @@ final class Party {
         return PadBridge.connectedControllers() > 0 || !Phones.players().isEmpty();
     }
 
-    /** The seat chips' order: who gets player 1, 2, ... in the game (the host first only when it plays). */
+    /** Phone controllers per TV: lower-case member name -> the names of the phones on that person's TV. The host
+     *  keeps the map and sends it round (party-state); a member tells the host its own (party-phones). */
+    static final java.util.Map<String, List<String>> phones = new java.util.LinkedHashMap<>();
+    /** Who is on the host TV's player numbers, in order: "" = the host with a controller, else a phone's name. */
+    static final List<String> hostSeats = new ArrayList<>();
+
+    /** This TV's place in the seat order (Seats.arrange puts its own controllers and phones there): a host with only
+     *  the remote watches and has none. A member's list has the host's players spelled out, see seatChips. */
     static List<String> seatOrder() {
+        if (!hosting) return seatChips();
         List<String> out = new ArrayList<>(members);
-        boolean plays = hosting ? playsHere() : hostPlays;
-        if (!plays && out.size() > 1) out.remove(0);
+        if (!playsHere() && out.size() > 1) out.remove(0);
+        return out;
+    }
+
+    /** The seat chips: who gets player 1, 2, ... in the game. The host's TV seats every controller and phone it
+     *  has ("Sam (phone)" for a phone); every other TV has the one seat the host gives it. */
+    static List<String> seatChips() {
+        if (hosting) hostSeatsNow();
+        List<String> out = new ArrayList<>();
+        for (int i = 0; i < members.size(); i++) {
+            String m = members.get(i);
+            if (i > 0) { out.add(m); continue; }
+            for (String s : hostSeats) out.add(s.isEmpty() ? m : phoneName(s));
+        }
+        if (out.isEmpty() && !members.isEmpty()) out.add(members.get(0)); // alone with the remote: still its party
+        return out;
+    }
+
+    /** Host: reads who is on this TV's player numbers now. */
+    private static void hostSeatsNow() {
+        hostSeats.clear();
+        if (app != null) for (Seats.Seat s : Seats.here(new Store(app))) if (s != null) hostSeats.add(s.phone ? s.name : "");
+        if (hostSeats.isEmpty() && playsHere()) hostSeats.add(""); // a controller that has no number yet
+    }
+
+    /** The phones on this TV changed (one joined, left): the party hears it. Main thread. */
+    static void phonesChanged() {
+        if (id == null) return;
+        List<String> mine = new ArrayList<>(Phones.players().values());
+        String me = Hangout.me().toLowerCase(java.util.Locale.ROOT);
+        if (mine.isEmpty()) phones.remove(me); else phones.put(me, mine);
+        if (hosting) state();
+        else try { to(host, "party-phones", new JSONObject().put("names", new JSONArray(mine))); } catch (Exception ignored) { }
+        touch();
+    }
+
+    /** The phones on name's TV, as the party knows them (this TV's own: as they are now). */
+    static List<String> phonesOf(String name) {
+        if (name.equalsIgnoreCase(Hangout.me())) return new ArrayList<>(Phones.players().values());
+        List<String> l = phones.get(name.toLowerCase(java.util.Locale.ROOT));
+        return l == null ? new ArrayList<String>() : l;
+    }
+
+    private static List<String> names(JSONArray a) {
+        List<String> out = new ArrayList<>();
+        for (int i = 0; a != null && i < a.length() && out.size() < 4; i++) {
+            String n = a.optString(i).replace('\n', ' ').replace('\r', ' ').trim();
+            if (!n.isEmpty()) out.add(n.length() > 24 ? n.substring(0, 24) : n);
+        }
         return out;
     }
     static final Set<String> ready = new HashSet<>();       // lower-case names
@@ -231,6 +286,8 @@ final class Party {
         hosting = false;
         members.clear();
         ready.clear();
+        phones.clear();
+        hostSeats.clear();
         next = null;
         game = null;
         suggested.clear();
@@ -536,6 +593,14 @@ final class Party {
                 if (m.optBoolean("on")) ready.add(from.toLowerCase(java.util.Locale.ROOT)); else ready.remove(from.toLowerCase(java.util.Locale.ROOT));
                 state();
                 break;
+            case "party-phones": { // a member's TV: the phones that are controllers there
+                if (!hosting || !has(from)) return true;
+                List<String> theirs = names(m.optJSONArray("names"));
+                if (theirs.isEmpty()) phones.remove(from.toLowerCase(java.util.Locale.ROOT));
+                else phones.put(from.toLowerCase(java.util.Locale.ROOT), theirs);
+                state();
+                break;
+            }
             case "party-chat": {
                 String by = m.optString("by"); // written on a phone that is a controller on their TV
                 String who = by.trim().isEmpty() ? from : phoneName(by);
@@ -689,6 +754,29 @@ final class Party {
         for (int i = 0; rd != null && i < rd.length(); i++) ready.add(rd.optString(i).toLowerCase(java.util.Locale.ROOT));
         open = m.optBoolean("open");
         hostPlays = m.optBoolean("hostPlays", true);
+        hostSeats.clear();
+        if (m.has("hostSeats")) {
+            JSONArray hs = m.optJSONArray("hostSeats");
+            for (int i = 0; hs != null && i < hs.length() && i < 4; i++) {
+                String s = hs.optString(i).replace('\n', ' ').trim();
+                hostSeats.add(s.length() > 24 ? s.substring(0, 24) : s);
+            }
+        } else if (hostPlays) hostSeats.add(""); // (a host on an older version)
+        phones.clear();
+        JSONObject ph = m.optJSONObject("phones");
+        if (ph != null) for (java.util.Iterator<String> it = ph.keys(); it.hasNext(); ) {
+            String k = it.next();
+            List<String> l = names(ph.optJSONArray(k));
+            if (!l.isEmpty()) phones.put(k.toLowerCase(java.util.Locale.ROOT), l);
+        }
+        // the host has our phones wrong (we just came, or it missed a change): tell it; ours are what they are
+        String meKey = Hangout.me().toLowerCase(java.util.Locale.ROOT);
+        List<String> mine = new ArrayList<>(Phones.players().values());
+        List<String> told = phones.get(meKey);
+        if (!mine.equals(told == null ? new ArrayList<String>() : told)) {
+            try { to(host, "party-phones", new JSONObject().put("names", new JSONArray(mine))); } catch (Exception ignored) { }
+        }
+        if (mine.isEmpty()) phones.remove(meKey); else phones.put(meKey, mine);
         next = m.optJSONObject("next");
         suggested.clear();
         JSONArray sg = m.optJSONArray("suggested");
@@ -722,6 +810,17 @@ final class Party {
             m.put("ready", new JSONArray(ready));
             m.put("open", open);
             m.put("hostPlays", hostPlays = playsHere());
+            hostSeatsNow();
+            m.put("hostSeats", new JSONArray(hostSeats));
+            List<String> mine = new ArrayList<>(Phones.players().values());
+            String meKey = Hangout.me().toLowerCase(java.util.Locale.ROOT);
+            if (mine.isEmpty()) phones.remove(meKey); else phones.put(meKey, mine);
+            JSONObject ph = new JSONObject();
+            for (String n : members) { // (someone who left takes their phones along)
+                List<String> l = phones.get(n.toLowerCase(java.util.Locale.ROOT));
+                if (l != null && !l.isEmpty()) ph.put(n.toLowerCase(java.util.Locale.ROOT), new JSONArray(l));
+            }
+            if (ph.length() > 0) m.put("phones", ph);
             if (next != null) m.put("next", next);
             if (game != null) m.put("game", game);
             if (!suggested.isEmpty()) m.put("suggested", new JSONArray(suggested));
