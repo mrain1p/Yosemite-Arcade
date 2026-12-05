@@ -75,6 +75,18 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private StreamScreens.ResumePicker picker;
     StreamScreens.StatsOverlay statsView;
     private android.graphics.Bitmap coverArt;
+    private volatile byte[] coverJpeg;
+    volatile boolean inFront; // resumed: the game (or its menu) is what the TV shows
+
+    /** The game's cover for the phone page, or null while there is none. Any thread. */
+    byte[] coverBytes() {
+        byte[] b = coverJpeg;
+        android.graphics.Bitmap art = coverArt;
+        if (b != null || art == null || art.isRecycled()) return b;
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        try { art.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out); } catch (RuntimeException gone) { return null; }
+        return coverJpeg = out.toByteArray();
+    }
     String platformName = "", emulator = "";
     PlayMenu panel;           // the game menu (sidebar + panels), or null
     String serverName = "your server";
@@ -178,6 +190,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     @Override
     protected void onResume() {
         super.onResume();
+        inFront = true;
         Toasts.reattach(this); // a toast from the screen before stays up here
         if (pads != null) pads.reloadOptions();
         hideSystemUi();
@@ -195,6 +208,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     @Override
     protected void onPause() {
+        inFront = false;
         if (Party.gameLines == partyLines) Party.gameLines = null;
         Hangout.unlisten(hang);
         pads.releaseAll();
@@ -2067,6 +2081,18 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     /** Back in the menu: leave a sub-view, else close it. */
     void closePanel() {
         if (panel != null && !panel.back()) panel.close();
+    }
+
+    /**
+     * Back that did not come as a key (a phone's pad working the menu): what the Back key does here. Without this,
+     * Android's own Back closed the whole game.
+     */
+    @Override
+    public void onBackPressed() {
+        if (panel != null) closePanel();
+        else if (!playing) leave();
+        else if (emuMenuOpen) emulatorMenu();
+        else openMenu();
     }
 
     void closeMenu() {

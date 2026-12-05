@@ -319,7 +319,7 @@
       var g = artGrad(j.game);
       $('art').style.background = g; $('glow').style.background = g;
       $('artTitle').textContent = j.game || '';
-      if (!direct) {
+      {
         var img = $('cover');
         img.onload = function () {
           if (info.game !== j.game) return; // the game ended while its picture loaded
@@ -327,7 +327,8 @@
           $('glow').style.background = 'url("' + img.src + '") center / cover';
         };
         img.onerror = function () { img.hidden = true; $('artTitle').hidden = false; };
-        img.src = base + 'cover?g=' + encodeURIComponent(j.game || '');
+        if (!direct) img.src = base + 'cover?g=' + encodeURIComponent(j.game || '');
+        else if (hp.a && hp.a.indexOf('..') < 0) img.src = location.origin + '/assets/romm/resources/' + hp.a.replace(/^\/+/, '');
       }
     }
     room(j);
@@ -664,10 +665,26 @@
     }
     setSlot(idx + 1);
   }
+  // The TV's menu: while it is open the TV says so on the room socket (frame type 0x50, every second), and this
+  // pad's buttons and left stick go to the TV (type 0x51) instead of the game, so the pad works the menu.
+  var menuUntil = 0;
+  function tvMenu() { return Date.now() < menuUntil; }
+  function menuIn(buf) {
+    var open = new Uint8Array(buf, 10, 1)[0] === 1, was = tvMenu();
+    menuUntil = open ? Date.now() + 2500 : 0;
+    if (open && !was) releaseAll(); // nothing stays held in the game under the menu
+  }
+  function padToTv(kind, i, v) {
+    if (!D.room || D.room.readyState !== 1) return;
+    var f = new Uint8Array(12);
+    f[8] = 0x51; f[9] = kind; f[10] = i; f[11] = kind ? (Math.round(v * 100) & 0xFF) : (v ? 1 : 0);
+    D.room.send(f.buffer);
+  }
   function directOut() {
-    var downAt = {}, keysDown = {};
+    var downAt = {}, keysDown = {}, toTv = {}, axTv = {};
     return {
       button: function (i, v) {
+        if (v ? tvMenu() : toTv[i]) { toTv[i] = !!v; padToTv(0, i, v); return; } // a press that went to the TV ends there
         if (D.idx < 0) return;
         // a quick tap is held long enough for the game to see it (a game frame or more)
         if (v) { downAt[i] = Date.now(); selSend('js,b,' + D.idx + ',' + i + ',1'); return; }
@@ -675,7 +692,10 @@
         if (wait <= 0) selSend('js,b,' + at + ',' + i + ',0');
         else setTimeout(function () { if (!buttons[i]) selSend('js,b,' + at + ',' + i + ',0'); }, wait);
       },
-      axis: function (i, v) { if (D.idx >= 0) selSend('js,a,' + D.idx + ',' + i + ',' + v); },
+      axis: function (i, v) {
+        if (i < 2 && (v ? tvMenu() : axTv[i])) { axTv[i] = !!v; padToTv(1, i, v); return; }
+        if (D.idx >= 0) selSend('js,a,' + D.idx + ',' + i + ',' + v);
+      },
       key: function (k, v) {   // a release only for a press that went out (the first touch asks for the keyboard)
         var s = keysym(k); if (!s) return;
         if (v) { if (haveKeys()) { keysDown[s] = 1; selSend('kd,' + s); } }
@@ -849,6 +869,7 @@
     if (buf.byteLength < 10) return;
     var id = idText.decode(new Uint8Array(buf, 0, 8)), type = new Uint8Array(buf, 8, 1)[0];
     if (id === media.myMedia) return;
+    if (type === 0x50) { if (buf.byteLength >= 11) menuIn(buf); return; }
     if (type === 2 || type === 4) {
       if (!media.voices || !media.ctx) return;
       var sp = speaker(id);

@@ -76,6 +76,12 @@ final class RoomMedia {
     }
 
     /** Who's in the room now (media id -> person). Any thread. */
+    /** This person's phone scanned this TV's own code (it is in the room with the TV). Any thread. */
+    boolean byTheTv(String mediaId) {
+        Person p = people.get(mediaId);
+        return p != null && p.local;
+    }
+
     void setPeople(Map<String, Person> p) {
         people = p;
         synchronized (voices) {

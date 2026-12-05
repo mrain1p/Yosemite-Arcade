@@ -48,6 +48,10 @@ within hours of each other share one story: the newer entry absorbs the earlier 
   Both files are git-ignored and stay that way.
 - **A dev build blocks the updater.** A device carrying a build numbered above the release won't be offered
   it. Say so when you leave one installed.
+- **The phone page has a second copy on the server.** RomM serves `app/assets/phone.html` and the `pad_*`
+  files to phones that scan the code away from the TV's page (mic and camera need https). A release that
+  changes any of them uploads them again (the command is in `.claude/OPERATOR.local.md`; it is a server
+  change, so it needs the owner's yes). The link carries `?v=<version>`, so phones fetch the new page.
 - **Renames keep internal names.** See rule 15 in `docs/architecture.md`.
 - Native sound library: `build.ps1` step 4b needs the NDK; a missing NDK silently falls back to the slower
   sound path on device.

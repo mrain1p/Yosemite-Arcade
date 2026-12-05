@@ -106,6 +106,7 @@ public class PartyActivity extends TvActivity {
         Party.onChange(refresh);
         Hangout.watch(refresh);
         PartyCall.peopleChanged = people;
+        Phones.onChange = refresh; // a phone joins or leaves: its seat tile
         render();
         PartyService.askToNotify(this);
     }
@@ -116,6 +117,7 @@ public class PartyActivity extends TvActivity {
         if (ui != null) {
             Party.onChange(null);
             Hangout.unwatch(refresh);
+            if (Phones.onChange == refresh) Phones.onChange = null;
             if (PartyCall.peopleChanged == people) PartyCall.peopleChanged = null;
             PartyCall.cards(this, null); // the other screens show the pictures floating again
             cardsSent = "";
@@ -246,6 +248,8 @@ public class PartyActivity extends TvActivity {
         String me = Hangout.me();
         List<String> all = new ArrayList<>(Party.members);
         int shown = all.size() > 4 ? 3 : all.size();
+        // phones that are controllers on this TV sit in the free tiles (they play on this TV's stream)
+        List<String> phones = new ArrayList<>(Phones.players().values());
         for (int i = 0; i < 4; i++) {
             float x = LEFT_X + (i % 2) * (TILE_W + GAP), y = TOP_Y + (i / 2) * (TILE_H + GAP);
             View v;
@@ -254,6 +258,8 @@ public class PartyActivity extends TvActivity {
                 v = member(m, i, m.equalsIgnoreCase(Party.host), m.equalsIgnoreCase(me), x, y);
             } else if (i == 3 && all.size() > 4) {
                 v = more(all.subList(3, all.size()));
+            } else if (all.size() <= 4 && i - shown < phones.size()) {
+                v = phoneSeat(phones.get(i - shown), i);
             } else {
                 v = emptySeat(i + 1);
             }
@@ -452,6 +458,46 @@ public class PartyActivity extends TvActivity {
             acts.add(() -> { PartyCall.mute(name, !muted); people.run(); });
         }
         Ui.dialog(this, me ? "You" : name).setItems(items.toArray(new String[0]), icons.toArray(new Icons.Icon[0]), (d, w) -> acts.get(w).run()).show();
+    }
+
+    /** A phone that is a controller on this TV: a tile of its own, in the look of a person's tile. OK opens
+     *  Players & controllers, where its seat can be changed. */
+    private View phoneSeat(String name, int seat) {
+        int color = Look.SEATS[seat % 4];
+        TogetherUi.Card c = TogetherUi.card(ui, TILE_W, TILE_H, 22, TogetherUi.cardFace(ui, 22), () ->
+                startActivity(new android.content.Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_SECTION, "players")));
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        FrameLayout stage = new FrameLayout(this);
+        GradientDrawable glow = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{(color & 0x00FFFFFF) | 0x55000000, Look.CARD});
+        glow.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        glow.setGradientRadius(ui.px(200));
+        glow.setGradientCenter(.5f, .55f);
+        stage.setBackground(glow);
+        stage.addView(ui.avatar(name, color, 96, 40, 0), new FrameLayout.LayoutParams(ui.px(96), ui.px(96), Gravity.CENTER));
+        ImageView ph = new ImageView(this);
+        ph.setImageDrawable(Icons.draw(Icons.I.PHONE, Look.MUTED, ui.px(18)));
+        int pp = (ui.px(36) - ui.px(18)) / 2;
+        ph.setPadding(pp, pp, pp, pp);
+        FrameLayout.LayoutParams pl = new FrameLayout.LayoutParams(ui.px(36), ui.px(36), Gravity.TOP | Gravity.END);
+        pl.topMargin = ui.px(12);
+        pl.rightMargin = ui.px(12);
+        stage.addView(ph, pl);
+        col.addView(stage, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(STAGE_H)));
+        LinearLayout names = new LinearLayout(this);
+        names.setOrientation(LinearLayout.VERTICAL);
+        names.setGravity(Gravity.CENTER_VERTICAL);
+        names.setPadding(ui.px(18), 0, ui.px(16), 0);
+        names.addView(TogetherUi.one(ui, name, 22, Look.TEXT, 700));
+        TextView sub = TogetherUi.one(ui, "Phone controller  ·  plays on this TV", 15, Look.MUTED, 400);
+        LinearLayout.LayoutParams sl = LibraryUi.wrap();
+        sl.topMargin = ui.px(3);
+        names.addView(sub, sl);
+        col.addView(names, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        c.inner.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        ui.lift(c.outer, 1f);
+        ids.put(c.outer, "ph" + name);
+        return c.outer;
     }
 
     private View emptySeat(int n) {

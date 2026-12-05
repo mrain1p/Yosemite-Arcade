@@ -92,6 +92,12 @@ final class Phones {
         return h == null ? new java.util.TreeMap<Integer, String>() : h.players();
     }
 
+    /** A line of the party's chat for the phones waiting between games (in a game the room's chat reaches them). */
+    static void partyChat(String from, String text) {
+        PhoneHub h = hub();
+        if (h != null && game == null) h.broadcastChat(from, text);
+    }
+
     /** A game takes the phones: each one is seated by it (its old number first) and its pad follows the console. */
     static PhoneHub attach(Context c, PhoneHub.Host g) {
         start(c);
@@ -157,10 +163,22 @@ final class Phones {
         @Override public int seatShown(int slot) { PhoneHub.Host g = game; return g == null ? slot + 1 : g.seatShown(slot); }
         @Override public void input(int slot, boolean button, int index, float value) {
             PhoneHub.Host g = game;
-            if (g != null) g.input(slot, button, index, value);
-            else lobbyInput(slot, button, index, value);
+            if (g == null) { lobbyInput(slot, button, index, value); return; }
+            boolean off = button ? value <= 0.5f : Math.abs(value) < 0.35f;
+            if (g.menu() == null) {
+                g.input(slot, button, index, value);
+                if (off) forget(slot, button, index); // held since the menu was open: it is up now
+                return;
+            }
+            // the game's menu is open: the pad works it like a remote; the game still hears every release
+            if (off) g.input(slot, button, index, value);
+            lobbyInput(slot, button, index, value);
         }
-        @Override public void chat(String from, String text) { PhoneHub.Host g = game; if (g != null) g.chat(from, text); }
+        @Override public void chat(String from, String text) {
+            PhoneHub.Host g = game;
+            if (g != null) g.chat(from, text);
+            else MAIN.post(() -> Party.sayFromPhone(from, text)); // between games: the party's chat, when there is a party
+        }
         @Override public void key(String name, boolean down) { PhoneHub.Host g = game; if (g != null) g.key(name, down); }
         @Override public void mouse(int dx, int dy) { PhoneHub.Host g = game; if (g != null) g.mouse(dx, dy); }
         @Override public void mouseButtons(int mask) { PhoneHub.Host g = game; if (g != null) g.mouseButtons(mask); }
@@ -199,12 +217,33 @@ final class Phones {
         return out;
     }
 
-    // ---- between games: a phone's pad works our screens like a remote ----------------------------------------
+    // ---- between games, and while a game's menu is open: a phone's pad works our screens like a remote --------
     // D-pad / left stick move, A = OK (on Players & controllers while a seat waits: takes that seat), B = Back,
     // X / Y / LB / RB as on a controller. Only while one of our screens is in front.
 
-    private static final boolean[][] held = new boolean[PadBridge.SLOTS][17];
-    private static final int[][] stick = new int[PadBridge.SLOTS][2]; // left stick: -1 / 0 / 1 per axis
+    private static final int ROOM_PADS = 4;
+    // (rows past the player seats: phones on the stream server's page, which reach us through the game's room)
+    private static final boolean[][] held = new boolean[PadBridge.SLOTS + ROOM_PADS][17];
+    private static final int[][] stick = new int[PadBridge.SLOTS + ROOM_PADS][2]; // left stick: -1 / 0 / 1 per axis
+    private static final java.util.List<String> roomPads = new java.util.ArrayList<>();
+
+    /**
+     * A press from a phone on the stream server's own page (it plays through the stream, not through this TV): it
+     * works the game's menu while that is open, like a phone on the TV's page. id: who, in the game's room.
+     */
+    static void roomInput(String id, boolean button, int index, float value) {
+        int row;
+        synchronized (roomPads) {
+            int i = roomPads.indexOf(id);
+            if (i < 0) { roomPads.add(id); i = roomPads.size() - 1; }
+            row = PadBridge.SLOTS + i % ROOM_PADS;
+        }
+        boolean off = button ? value <= 0.5f : Math.abs(value) < 0.35f;
+        PhoneHub.Host g = game;
+        if (g == null || g.menu() == null) { if (off) forget(row, button, index); return; }
+        lobbyInput(row, button, index, value);
+    }
+
     private static final java.util.concurrent.ExecutorService KEYS = java.util.concurrent.Executors.newSingleThreadExecutor();
     private static volatile boolean noInject; // Android refused injecting: work the screen directly
     private static final java.util.Map<Integer, Long> downAt = new java.util.HashMap<>();
@@ -218,7 +257,7 @@ final class Phones {
     }
 
     private static void lobbyInput(int slot, boolean button, int index, float value) {
-        if (slot < 0 || slot >= PadBridge.SLOTS) return;
+        if (slot < 0 || slot >= held.length) return;
         synchronized (held) { lobbyInputLocked(slot, button, index, value); }
     }
 
@@ -239,6 +278,33 @@ final class Phones {
         stick[slot][index] = dir;
         if (now != 0) press(slot, axisKey(index, now), false);
         if (dir != 0) press(slot, axisKey(index, dir), true);
+    }
+
+    /** A press that went to a menu ended in the game: nothing to send, only not held any more. */
+    private static void forget(int slot, boolean button, int index) {
+        if (slot < 0 || slot >= held.length) return;
+        final int code;
+        synchronized (held) {
+            if (button) {
+                if (index < 0 || index >= 17 || !held[slot][index]) return;
+                held[slot][index] = false;
+                code = buttonKey(index);
+            } else {
+                if (index != 0 && index != 1 || stick[slot][index] == 0) return;
+                code = axisKey(index, stick[slot][index]);
+                stick[slot][index] = 0;
+            }
+        }
+        MAIN.post(() -> {
+            downAt.remove(code == android.view.KeyEvent.KEYCODE_BUTTON_A ? android.view.KeyEvent.KEYCODE_DPAD_CENTER : code);
+            if (code == repeatCode) stopRepeat();
+        });
+    }
+
+    /** The screen the pads work now: ours in front between games, the game's own while its menu is open. Null: none. */
+    private static android.app.Activity screen() {
+        PhoneHub.Host g = game;
+        return g == null ? TvActivity.front() : g.menu();
     }
 
     /** Between games: everything this phone still holds is let go (it left, or dropped off the Wi-Fi). */
@@ -280,12 +346,12 @@ final class Phones {
 
     private static void press(final int slot, final int code, final boolean down) {
         MAIN.post(() -> {
-            TvActivity f = TvActivity.front();
-            if (f == null || game != null) return;
+            android.app.Activity f = screen();
+            if (f == null) return;
             int k = code;
             if (k == android.view.KeyEvent.KEYCODE_BUTTON_A) {
                 // a pop-up that is open gets the A (its buttons), not the seat under it
-                if (Dlg.topFor(f) == null && f instanceof SettingsActivity && ((SettingsActivity) f).phoneA(slot, players().get(slot), down)) return;
+                if (slot < PadBridge.SLOTS && Dlg.topFor(f) == null && f instanceof SettingsActivity && ((SettingsActivity) f).phoneA(slot, players().get(slot), down)) return;
                 k = android.view.KeyEvent.KEYCODE_DPAD_CENTER;
             }
             send(f, k, down);
@@ -293,7 +359,7 @@ final class Phones {
     }
 
     /** Main thread. Through Android's input (focus moves exactly as with the remote), else into the screen itself. */
-    private static void send(final TvActivity f, final int code, final boolean down) {
+    private static void send(final android.app.Activity f, final int code, final boolean down) {
         long t = android.os.SystemClock.uptimeMillis();
         Long d = downAt.get(code);
         if (down) downAt.put(code, t);
@@ -316,8 +382,8 @@ final class Phones {
         repeater = new Runnable() {
             int n;
             @Override public void run() {
-                TvActivity now = TvActivity.front();
-                if (repeater != this || now == null || game != null || !downAt.containsKey(code)) { if (repeater == this) stopRepeat(); return; }
+                android.app.Activity now = screen();
+                if (repeater != this || now == null || !downAt.containsKey(code)) { if (repeater == this) stopRepeat(); return; }
                 deliver(now, new android.view.KeyEvent(downTime, android.os.SystemClock.uptimeMillis(),
                         android.view.KeyEvent.ACTION_DOWN, code, ++n));
                 MAIN.postDelayed(this, 100);
@@ -339,7 +405,7 @@ final class Phones {
                 : code == android.view.KeyEvent.KEYCODE_DPAD_RIGHT ? android.view.View.FOCUS_RIGHT : 0;
     }
 
-    private static void deliver(final TvActivity f, final android.view.KeyEvent e) {
+    private static void deliver(final android.app.Activity f, final android.view.KeyEvent e) {
         if (!noInject) {
             KEYS.execute(() -> {
                 try {
@@ -348,7 +414,7 @@ final class Phones {
                     noInject = true;
                     Context c = app;
                     if (c != null) DebugLog.add(c, DebugLog.EVENT, "Phone pads work the menus directly (Android refused their key presses: " + refused + ")");
-                    MAIN.post(() -> { TvActivity now = TvActivity.front(); if (now != null) direct(now, e); });
+                    MAIN.post(() -> { android.app.Activity now = screen(); if (now != null) direct(now, e); });
                 }
             });
             return;
@@ -361,7 +427,7 @@ final class Phones {
      * Another window over the screen (the full-screen screenshots, Android's own) gets nothing: the press would
      * land on the screen hidden under it.
      */
-    private static void direct(TvActivity f, android.view.KeyEvent e) {
+    private static void direct(android.app.Activity f, android.view.KeyEvent e) {
         int code = e.getKeyCode();
         Dlg d = Dlg.topFor(f);
         if (d == null && !f.hasWindowFocus()) return;

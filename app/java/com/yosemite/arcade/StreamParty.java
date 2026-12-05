@@ -65,6 +65,40 @@ final class StreamParty {
         while (chatLines.size() > 4) chatLines.removeFirst();
     }
 
+    // ---- phones on the stream server's page and this TV's menu --------------------------------------------
+    // Such a phone plays through the stream, so this TV never sees its presses. Two small frames ride the room's
+    // media channel (the server passes on any frame type; our pages and TVs skip the ones they don't know):
+    //   FRAME_MENU, from the TV: [id 8][0x50][0][1 = the menu is open, 0 = closed], repeated while it is open
+    //   FRAME_PAD, from a phone while the menu is open: [id 8][0x51][0 button / 1 axis][index][value]
+    // Only a phone that scanned this TV's own code may work the menu (RoomLink's "by the TV" proof).
+    static final int FRAME_MENU = 0x50, FRAME_PAD = 0x51;
+    private boolean menuSaid;
+    private long menuSaidAt;
+
+    private final Runnable menuBeat = new Runnable() {
+        @Override public void run() {
+            RoomLink r = room;
+            if (r == null || a.ending) return;
+            PhoneHub.Host h = phoneHost;
+            boolean open = phonePage != null && h != null && h.menu() != null;
+            long now = android.os.SystemClock.uptimeMillis();
+            if (open != menuSaid || open && now - menuSaidAt > 700) {
+                byte[] f = new byte[11];
+                f[8] = FRAME_MENU;
+                f[10] = (byte) (open ? 1 : 0);
+                if (r.sendMedia(f)) { menuSaid = open; menuSaidAt = now; }
+            }
+            a.main.postDelayed(this, 250);
+        }
+    };
+
+    private void roomPad(RoomMedia rm, byte[] d) {
+        String id = new String(d, 0, 8, java.nio.charset.StandardCharsets.US_ASCII);
+        if (!rm.byTheTv(id)) return;
+        boolean button = d[9] == 0;
+        Phones.roomInput(id, button, d[10] & 0xFF, button ? d[11] : d[11] / 100f);
+    }
+
     /** This game's side of the app-wide phone page (Phones): attached while the game runs. */
     PhoneHub.Host phoneHost;
 
@@ -107,6 +141,11 @@ final class StreamParty {
                 return got[0];
             }
             @Override public int seatShown(int slot) { return a.seatOf(slot); }
+            @Override public byte[] cover() { return a.coverBytes(); }
+            @Override public android.app.Activity menu() {
+                if (!a.inFront) return TvActivity.front(); // one of our screens over the game (Players & controllers)
+                return a.panel != null || !a.playing ? a : null;
+            }
             @Override public void releaseSlot(int slot, String name) {
                 a.main.post(() -> {
                     int seat = a.seatOf(slot);
@@ -170,8 +209,17 @@ final class StreamParty {
         String slug = a.romJson == null ? "" : a.romJson.optString("platform_slug");
         phonePage = a.streamOrigin + path + "?v=" + Uri.encode(BuildInfo.VERSION) + "#i=" + Uri.encode(play)
                 + (watch != null ? "&w=" + Uri.encode(watch) : "") + "&g=" + Uri.encode(slug)
-                + "&n=" + Uri.encode(a.gameName == null ? "" : a.gameName) + "&c=" + Uri.encode(a.platformName == null ? "" : a.platformName);
+                + "&n=" + Uri.encode(a.gameName == null ? "" : a.gameName) + "&c=" + Uri.encode(a.platformName == null ? "" : a.platformName)
+                + coverParam();
         DebugLog.add(a, DebugLog.EVENT, "Phone page: on the stream server (mic and camera work there)");
+    }
+
+    /** "&a=<the cover's path under RomM's resources>" for the page's game picture, or "". */
+    private String coverParam() {
+        String c = a.romJson == null ? "" : RommApi.str(a.romJson, "path_cover_large");
+        if (c.isEmpty() && a.romJson != null) c = RommApi.str(a.romJson, "path_cover_small");
+        c = c.replaceFirst("^/?(assets/romm/resources/)?", "");
+        return c.isEmpty() || c.contains("..") ? "" : "&a=" + Uri.encode(c);
     }
 
     static String inviteParam(String link) {
@@ -510,7 +558,10 @@ final class StreamParty {
                         return in == null ? new java.util.HashSet<>() : in.heldSlots();
                     }
                     @Override public void mediaPeople(java.util.Map<String, RoomMedia.Person> people) { rm.setPeople(people); }
-                    @Override public void mediaFrame(byte[] data, int len) { rm.onFrame(data, len); }
+                    @Override public void mediaFrame(byte[] data, int len) {
+                        if (len >= 12 && (data[8] & 0xFF) == FRAME_PAD) { roomPad(rm, data); return; }
+                        rm.onFrame(data, len);
+                    }
                     @Override public void keyframeWanted() { LocalMedia m = mine; if (m != null) m.keyframe(); }
                     @Override public void roomOpen() { LocalMedia m = mine; if (m != null) m.announce(); }
                     @Override public void guestSlots(java.util.Set<Integer> slots) {
@@ -524,6 +575,7 @@ final class StreamParty {
                     }
                 });
                 room.start();
+                a.main.postDelayed(menuBeat, 250);
                 // this device's own microphone / camera (a phone with Yosemite Arcade, a TV with a USB mic or webcam)
                 final RoomLink r2 = room;
                 mine = new LocalMedia(a, new LocalMedia.Sink() {
