@@ -1039,12 +1039,13 @@ final class LibraryUi {
             if (i > 0) {
                 View line = new View(a);
                 line.setBackgroundColor(KEY);
-                LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(Math.max(1, px(1)), h - 2 * in);
-                ll.leftMargin = -in;
-                track.addView(line, ll);
+                track.addView(line, new LinearLayout.LayoutParams(Math.max(1, px(1)), h - 2 * in));
             }
+            // the overlap is on the sections, not on the line: a row adds a negative margin up only for a view
+            // wider than it, so a 1 px line with one left the pill longer than its sections
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(stretch ? 0 : ViewGroup.LayoutParams.WRAP_CONTENT, h, stretch ? 1 : 0);
             if (i > 0) lp.leftMargin = -in;
+            if (i < views.length - 1) lp.rightMargin = -in;
             track.addView(views[i], lp);
         }
     }

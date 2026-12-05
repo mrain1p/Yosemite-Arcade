@@ -83,6 +83,11 @@ RomM never lets an account join its own session. Testing a join needs a second a
   talk-only people, and unseats someone whose phone has been offline 20 s.
 - Media frames on the room socket: `[8-byte id][type]...`: 1 VP8 (+ key byte), 2 Opus 48 kHz mono, 3 config,
   4 PCM16 16 kHz. `audio_state` / `video_state`, `keyframe_request`.
+- Two frame types of our own ride the same relay (the server passes any type on; RomM's web player ignores
+  them). `0x50` from the TV, id all zero: `[flags][open]`, 1 while the TV's game menu is open, repeated every
+  0.7 s while it is. `0x51` from a phone on the https page: `[kind][index][value]`, kind 0 button (value 0/1),
+  1 stick axis (value = hundredths, signed); the TV takes it only from a phone it knows is "by the TV" and
+  uses it as remote keys for its menu.
 
 ## What each emulator already maps
 

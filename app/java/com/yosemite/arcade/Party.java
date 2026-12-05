@@ -262,8 +262,25 @@ final class Party {
         if (id == null || text.isEmpty()) return;
         touched = true;
         addChat(Hangout.me(), text);
+        Phones.partyChat(Hangout.me(), text);
         try { to(others(), "party-chat", new JSONObject().put("text", text)); } catch (Exception ignored) { }
         touch();
+    }
+
+    /** A phone that is a controller on this TV wrote in its chat between games: the party reads it under the
+     *  phone player's name (the phones here already have it from the phone page). Main thread. */
+    static void sayFromPhone(String name, String text) {
+        if (id == null || text.isEmpty()) return;
+        touched = true;
+        shout(phoneName(name), text);
+        try { to(others(), "party-chat", new JSONObject().put("text", text).put("by", name)); } catch (Exception ignored) { }
+        touch();
+    }
+
+    /** How a phone player is named in the party's chat. */
+    static String phoneName(String name) {
+        String n = name.replace('\n', ' ').replace('\r', ' ').trim();
+        return (n.length() > 24 ? n.substring(0, 24) : n) + " (phone)";
     }
 
     static boolean isReady(String name) { return ready.contains(name.toLowerCase(java.util.Locale.ROOT)); }
@@ -519,9 +536,13 @@ final class Party {
                 if (m.optBoolean("on")) ready.add(from.toLowerCase(java.util.Locale.ROOT)); else ready.remove(from.toLowerCase(java.util.Locale.ROOT));
                 state();
                 break;
-            case "party-chat":
-                shout(from, m.optString("text"));
+            case "party-chat": {
+                String by = m.optString("by"); // written on a phone that is a controller on their TV
+                String who = by.trim().isEmpty() ? from : phoneName(by);
+                shout(who, m.optString("text"));
+                Phones.partyChat(who, m.optString("text"));
                 break;
+            }
             case "party-call": { // someone's voice / camera call switched on or off
                 boolean on = m.optBoolean("on");
                 if (!has(from)) return true; // only the people in this party

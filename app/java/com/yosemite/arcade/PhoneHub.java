@@ -59,6 +59,11 @@ final class PhoneHub {
         /** The game's box art as PNG / JPEG bytes, or null (the page draws a coloured tile). Off the main thread. */
         default byte[] cover() { return null; }
         /**
+         * The screen the phones' pads should work now instead of the game (its menu is open, it is loading, another
+         * of our screens is over it), or null while they play. Any thread.
+         */
+        default android.app.Activity menu() { return null; }
+        /**
          * Who holds each player seat (player number 1-4 -> name), TV controllers and guests included, or null when
          * unknown (the page then lists only the phones). Off the main thread.
          */

@@ -2,6 +2,18 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.13 (2026-12-05)
+
+**Mic and camera on a phone controller.** Scan the phone code in a game and the controller's top bar now has Mic and Camera buttons, so someone playing on a phone can talk and be seen without installing anything. This needs the phone page on your RomM server's https address; without it the code opens the TV's own page as before.
+
+**A phone controller works the TV's menus.** While the game menu is open, the phone's stick or D-pad moves through it and B closes it, instead of steering the game behind it. Back on a phone no longer closes the whole game.
+
+**Phones on the party screen.** A phone that scans the code on the party screen gets a seat tile of its own, and what it types shows in the party chat. Party chat also appears on the phone.
+
+**Game art on the phone.** The phone's first page shows the game's cover instead of a placeholder.
+
+**Fixed:** a row of tabs or filters that was wider than its sections left a gap at the end.
+
 ## 0.27.12 (2026-12-05)
 
 **Start a game on another disc.** A game that comes on several discs or disks now has "Start on another disc" under More (the three dots on its page, or hold OK on its cover). Pick the disc and the game starts there. That is the way to the second disk of an Amiga or other home computer game, and to the extra disks some games keep for an intro or an installer. Save and quit, and Resume brings the game back on the disc you picked.
