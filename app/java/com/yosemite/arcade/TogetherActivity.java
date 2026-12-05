@@ -102,7 +102,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         col.setClipChildren(false);
         sc.addView(col);
         content.addView(sc, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        ui.mountHints(root, content, "OK", "Join or choose", "Hold OK", "More", "LB RB", "Library tabs", "Back", "Your library");
+        ui.mountHints(root, content, "OK", "Join or choose", "Hold OK", "More", "LB RB", "Library tabs", "Back", "Library");
         setContentView(root);
         root.getViewTreeObserver().addOnGlobalFocusChangeListener((was, now) -> follow(now));
 
