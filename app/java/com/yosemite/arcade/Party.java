@@ -74,7 +74,15 @@ final class Party {
     /** The party screen, told when anything changed (main thread). */
     static void onChange(Runnable r) { changed = r; }
 
-    private static void touch() { Runnable r = changed; if (r != null) r.run(); }
+    /** Players & controllers while it is up: its seat cards follow the party (main thread). */
+    static Runnable seatsChanged;
+
+    private static void touch() {
+        Runnable r = changed;
+        if (r != null) r.run();
+        r = seatsChanged;
+        if (r != null) r.run();
+    }
 
     static void hook(Context c) {
         app = c.getApplicationContext();
