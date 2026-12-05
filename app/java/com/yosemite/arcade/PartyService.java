@@ -79,8 +79,7 @@ public class PartyService extends Service {
      */
     static void askToNotify(android.app.Activity a) {
         if (Build.VERSION.SDK_INT < 33 || !Party.in()) return;
-        if ((a.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_TYPE_MASK)
-                == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION) return;
+        if (Device.tv(a)) return;
         String perm = "android.permission.POST_NOTIFICATIONS";
         if (a.checkSelfPermission(perm) == android.content.pm.PackageManager.PERMISSION_GRANTED) return;
         android.content.SharedPreferences p = a.getSharedPreferences("party", MODE_PRIVATE);

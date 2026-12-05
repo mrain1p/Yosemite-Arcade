@@ -167,8 +167,9 @@ final class TrailerPlayer {
             slot.getLocationInWindow(p);
             layer.getLocationInWindow(l);
             lp = new FrameLayout.LayoutParams(slot.getWidth(), slot.getHeight());
-            lp.leftMargin = p[0] - l[0];
-            lp.topMargin = p[1] - l[1];
+            float s = Device.scale(a); // the screen shown scaled (a Fold opened): window px into the layout's
+            lp.leftMargin = Math.round((p[0] - l[0]) / s);
+            lp.topMargin = Math.round((p[1] - l[1]) / s);
         }
         frame.setLayoutParams(lp);
     }

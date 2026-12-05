@@ -12,8 +12,63 @@ import android.view.View;
 public class TvActivity extends Activity {
     @Override
     protected void onCreate(android.os.Bundle b) {
+        Device.enter(this); // on a phone or tablet: sideways, the whole display, measured before any view is sized
+        builtW = Device.windowWidth(this);
         Look.applyAccent(this); // before the screen builds its views
         super.onCreate(b);
+    }
+
+    /**
+     * The window width this screen was built for, for good: its sizes (and its LibraryUi's) come from it. On a
+     * phone or tablet a later window of another width shows the screen scaled (fit), never built again.
+     */
+    private int builtW;
+
+    int builtWidth() { return builtW; }
+
+    /** A folding phone opened or closed, or split screen resized: the screen follows the new window (see fit). */
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration c) {
+        super.onConfigurationChanged(c);
+        Device.resized(this);
+        fit(); // compared with what this screen was built for: another screen may have measured the new size first
+    }
+
+    /**
+     * On a phone or tablet whose window changed width since this screen was built: the screen as built, scaled to
+     * the new width. Every screen is 1920 design px wide, so that is the picture a fresh build would give, and
+     * nothing in it starts again: what is typed, a sign-in code, a party, a search, a download all carry on.
+     * A taller or shorter window gives the page more or less height (pages take the height there is). The whole
+     * content area is scaled, so layers a screen adds beside its root (a trailer, the party's camera) come along.
+     */
+    private void fit() {
+        if (!Device.touch(this) || builtW == 0) return;
+        View content = findViewById(android.R.id.content);
+        if (content == null || content.getLayoutParams() == null) return;
+        int w = Device.windowWidth(this), h = Device.windowHeight(this);
+        boolean same = w == builtW;
+        float s = same ? 1f : w / (float) builtW;
+        content.setPivotX(0);
+        content.setPivotY(0);
+        content.setScaleX(s);
+        content.setScaleY(s);
+        android.view.ViewGroup.LayoutParams lp = content.getLayoutParams();
+        lp.width = same ? android.view.ViewGroup.LayoutParams.MATCH_PARENT : builtW;
+        lp.height = same ? android.view.ViewGroup.LayoutParams.MATCH_PARENT : Math.round(h / s);
+        content.setLayoutParams(lp);
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean has) {
+        super.onWindowFocusChanged(has);
+        if (has) Device.edges(getWindow()); // the system bars came back with the keyboard or a dialog: away again
+    }
+
+    /** A finger counts as "someone is here" for the idle screen, and a tap takes it away like any press. */
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+        if (IdleScreen.touch(e)) return true;
+        return super.dispatchTouchEvent(e);
     }
 
     /** The screen of ours in front now (resumed), or null: phones between games work its menus. Main thread. */

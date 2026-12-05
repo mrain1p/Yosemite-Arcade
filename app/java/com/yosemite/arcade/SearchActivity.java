@@ -266,6 +266,8 @@ public class SearchActivity extends TvActivity {
         grid.setClipToPadding(false);
         grid.setClipChildren(false);
         grid.setPadding(ui.px(10), ui.px(16), ui.px(10), ui.px(120));
+        // by finger a fling leaves half rows above the grid: cut them at its top, not over the title and the pills
+        if (Device.touch(this)) grid.setClipBounds(new android.graphics.Rect(-100_000, 0, 100_000, 100_000));
         grid.setVerticalScrollBarEnabled(false);
         grid.setOverScrollMode(View.OVER_SCROLL_NEVER);
         adapter = new ResultAdapter();
@@ -286,6 +288,13 @@ public class SearchActivity extends TvActivity {
             @Override public void onNothingSelected(android.widget.AdapterView<?> p) { }
         });
         grid.setOnFocusChangeListener((v, has) -> { View s = grid.getSelectedView(); if (s != null) adapter.mark(s, has); });
+        // by finger nothing is selected: the next page loads as the list is scrolled near its end
+        grid.setOnScrollListener(new android.widget.AbsListView.OnScrollListener() {
+            @Override public void onScrollStateChanged(android.widget.AbsListView v, int state) { }
+            @Override public void onScroll(android.widget.AbsListView v, int first, int visible, int count) {
+                if (v.isInTouchMode() && count > 0 && first + visible >= count - 2 * COLS) loadMore();
+            }
+        });
         LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(ui.px(COLS * CW + (COLS - 1) * 24 + 20), 0, 1);
         gl.topMargin = ui.px(14 + 6 - 16);
         gl.leftMargin = -ui.px(10);

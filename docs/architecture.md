@@ -41,7 +41,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
     what a device outside the party answers never counts for the one inside.
 12. **Changing who you are asks first.** Profile switch, sign-out, sign-in as someone else, server switch and
     reset all go through `Party.askFirst`, because they end or leave a running party.
-13. **One look.** Colours, sizes and type come from `Look`; sizes are design pixels at 1920 wide, scaled.
+13. **One look.** Colours, sizes and type come from `Look`; sizes are design pixels at 1920 wide, scaled
+    (`Look.k`, from `Device.width`). Only a TV is 1080 design px tall: a page takes the height there is, and
+    layout never reads the display's own size (`Device.width` / `Device.height` instead).
     One primary (purple) action per screen; green means live people; red means something is lost; focus is
     a white ring.
 14. **Assets are flat.** aapt2 on Windows stores asset sub-folders with backslashes and Android can't open
@@ -49,6 +51,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
 15. **Internal names stay.** Package `com.yosemite.arcade`, the page bridge object `ArcadeTV`, the logcat tag
     `ArcadeTV`, the `arcade_tv` invite key, prefs names and the keystore alias are not user-visible and are
     not renamed.
+16. **One check for TV or hand-held.** `Device.tv()` / `Device.touch()`, nowhere else. Every hand-held
+    difference sits behind it, so a TV runs the code it always ran. On hand-held a screen is never rebuilt
+    for a new window size (a Fold opening): `TvActivity` scales the built screen to the new width instead.
 
 ## Map by area
 
@@ -112,6 +117,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `PageAudio` (native sound for in-browser games), `BackgroundMusic`, `Overlays`, `HomeData`.
 
 ### Shared look and pieces
+- `Device` (TV or phone / tablet, the window's size, full screen on hand-held).
 - `Look` (tokens), `Ui`, `Dlg` (pop-ups; a window of their own), `Toasts`, `Icons`, `UiSounds`, `Sounds`,
   `IdleScreen`, `SettingsKit`, `ToolsUi`, `ImageCache`.
 

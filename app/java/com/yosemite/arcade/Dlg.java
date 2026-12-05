@@ -83,6 +83,7 @@ final class Dlg extends Dialog {
         root.setFocusable(false);
         root.setClipChildren(false);
         if (owner != null) root.setSystemUiVisibility(owner.getWindow().getDecorView().getSystemUiVisibility());
+        Device.edges(w); // on a phone or tablet: the whole display, like the screen under it
         setContentView(root);
     }
 
@@ -430,7 +431,7 @@ final class Dlg extends Dialog {
                     if (i == 0) primary = b;
                 }
                 box.addView(bar);
-            } else if (items != null) {
+            } else if (items != null && Device.tv(c)) { // by finger a row is tapped and Back is the phone's: no legend
                 String ok = okWord != null ? okWord : mode == 1 ? "Pick" : mode == 2 ? "Tick" : "Choose";
                 String back = backWord != null ? backWord : mode == 1 ? "Keep as it is" : mode == 2 ? "Save and close" : "Close";
                 LinearLayout foot = new LinearLayout(c);

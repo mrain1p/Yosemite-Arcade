@@ -48,7 +48,7 @@ final class LibraryUi {
 
     LibraryUi(Activity a) {
         this.a = a;
-        k = a.getResources().getDisplayMetrics().widthPixels / 1920f;
+        k = Look.k(a);
     }
 
     int px(float v) { return Math.round(v * k); }
@@ -1203,6 +1203,7 @@ final class LibraryUi {
         bg.setLayerInset(1, 0, Math.max(1, px(1)), 0, 0);
         bar.setBackground(bg);
         bar.setFocusable(false);
+        if (Device.touch(a)) bar.setVisibility(View.GONE); // a legend of buttons says nothing to a finger: the page gets the room
         for (int i = 0; i + 1 < pairs.length; i += 2) {
             LinearLayout item = new LinearLayout(a);
             item.setGravity(Gravity.CENTER_VERTICAL);
@@ -1215,12 +1216,18 @@ final class LibraryUi {
         return bar;
     }
 
-    /** content above (995 high), the hints bar (85) at the bottom. */
+    /**
+     * How tall a page's content is: on a TV the 995 above the hints bar; on a phone or tablet all the height there
+     * is (no hints bar there, and the screen is not 1080 design px tall).
+     */
+    int contentHeight() { return Device.tv(a) ? px(995) : ViewGroup.LayoutParams.MATCH_PARENT; }
+
+    /** content above (995 high on a TV), the hints bar (85) at the bottom. */
     void mountHints(FrameLayout root, View content, String... pairs) {
-        if (content.getParent() == null) root.addView(content, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(995), Gravity.TOP));
+        if (content.getParent() == null) root.addView(content, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, contentHeight(), Gravity.TOP));
         else {
             ViewGroup.LayoutParams p = content.getLayoutParams();
-            p.height = px(995);
+            p.height = contentHeight();
             content.setLayoutParams(p);
         }
         root.addView(hints(pairs), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(85), Gravity.BOTTOM));

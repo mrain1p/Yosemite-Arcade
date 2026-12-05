@@ -613,7 +613,7 @@ public class HomeActivity extends TvActivity {
                 .setPositiveButton("Check", (dlg, w) -> check(home.target(), away.target(), name.getText().toString()))
                 .setNegativeButton("Cancel", null));
         // Done on the keyboard in the home address: most servers have just that one, so it checks at once
-        home.rest.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        home.rest.setImeOptions(EditorInfo.IME_ACTION_DONE | home.rest.getImeOptions());
         home.rest.setOnEditorActionListener((v, action, e) -> {
             boolean done = action == EditorInfo.IME_ACTION_DONE
                     || (e != null && e.getKeyCode() == KeyEvent.KEYCODE_ENTER && e.getAction() == KeyEvent.ACTION_UP);

@@ -77,6 +77,21 @@ final class IdleScreen {
         return true;
     }
 
+    /** Every touch on our screens: true when it only took the idle screen away (the whole tap is used up). */
+    static boolean touch(android.view.MotionEvent e) {
+        lastPress = SystemClock.uptimeMillis();
+        if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) tapAway = shown != null;
+        if (!tapAway) return false;
+        int act = e.getActionMasked();
+        if (act == android.view.MotionEvent.ACTION_UP || act == android.view.MotionEvent.ACTION_CANCEL) {
+            tapAway = false;
+            hide(true);
+        }
+        return true;
+    }
+
+    private static boolean tapAway; // this touch began on the idle screen
+
     // ---- showing ---------------------------------------------------------------------------------
 
     private static int px(Activity a, float v) { return Look.px(a, v); }
@@ -136,7 +151,7 @@ final class IdleScreen {
         cl.rightMargin = px(a, 96);
         f.addView(clock, cl);
 
-        TextView hint = text(a, "Yosemite Arcade  ·  press any button", 20, Look.DIM, 500);
+        TextView hint = text(a, Device.touch(a) ? "Yosemite Arcade  ·  tap to go on" : "Yosemite Arcade  ·  press any button", 20, Look.DIM, 500);
         FrameLayout.LayoutParams hl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
         hl.bottomMargin = px(a, 64);
         hl.rightMargin = px(a, 96);

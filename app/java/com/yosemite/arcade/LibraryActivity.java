@@ -265,7 +265,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         buildBackdrop();
         FrameLayout content = new FrameLayout(this);
         content.setClipChildren(false);
-        root.addView(content, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(995), Gravity.TOP));
+        root.addView(content, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.contentHeight(), Gravity.TOP));
         // a newer Yosemite Arcade was found (the once-a-day check): say so here until it's installed
         String found = store.updateFound();
         ui.updateLabel = found.isEmpty() || Updates.compare(found, BuildInfo.VERSION) <= 0 ? null : "Update " + found;

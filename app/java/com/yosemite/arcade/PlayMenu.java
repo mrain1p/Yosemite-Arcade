@@ -65,7 +65,7 @@ final class PlayMenu extends FrameLayout {
         this.a = a;
         ui = new LibraryUi(a);
         setClickable(true); // nothing behind it gets touched
-        int h = a.getResources().getDisplayMetrics().heightPixels;
+        int h = Device.height(a);
 
         View shade = new View(a);
         shade.setBackground(new Shade(px(640), px(900)));
@@ -190,7 +190,7 @@ final class PlayMenu extends FrameLayout {
         addView(hintsHolder, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(100), Gravity.BOTTOM));
     }
 
-    int px(float v) { return Look.px(a, v); }
+    int px(float v) { return ui.px(v); } // the size the menu was built at, also if the window changes while it is open
 
     // ---- the sidebar's header ---------------------------------------------------------------------------
 
@@ -538,6 +538,26 @@ final class PlayMenu extends FrameLayout {
         return true;
     }
 
+    /** With a panel open, a touch on the dimmed sidebar is the menu's own: a tap there steps back, like B. */
+    @Override
+    public boolean onInterceptTouchEvent(android.view.MotionEvent e) {
+        return !stack.isEmpty() && e.getX() < px(640);
+    }
+
+    /** A tap on the game beside the menu closes it; one on the dimmed sidebar steps back; the menu's own empty room does nothing. */
+    @Override
+    public boolean onTouchEvent(android.view.MotionEvent e) {
+        if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP && !stack.isEmpty() && e.getX() < px(640)) {
+            back();
+            return true;
+        }
+        if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP && e.getX() > px(640 + (stack.isEmpty() ? 0 : 620))) {
+            close();
+            return true;
+        }
+        return super.onTouchEvent(e);
+    }
+
     void close() {
         if (closed) return;
         closed = true;
@@ -725,7 +745,7 @@ final class PlayMenu extends FrameLayout {
         side.setAlpha(.45f);
         side.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         stack.add(p);
-        int h = a.getResources().getDisplayMetrics().heightPixels;
+        int h = Device.height(a);
         LayoutParams lp = new LayoutParams(px(620), h - px(100), Gravity.TOP | Gravity.START);
         lp.leftMargin = px(640);
         addView(p.view, lp);
@@ -743,7 +763,7 @@ final class PlayMenu extends FrameLayout {
         p.crumb.setText(below == null ? "Game menu" : below.title);
         p.opener = old.opener;
         stack.add(p);
-        int h = a.getResources().getDisplayMetrics().heightPixels;
+        int h = Device.height(a);
         LayoutParams lp = new LayoutParams(px(620), h - px(100), Gravity.TOP | Gravity.START);
         lp.leftMargin = px(640);
         addView(p.view, lp);

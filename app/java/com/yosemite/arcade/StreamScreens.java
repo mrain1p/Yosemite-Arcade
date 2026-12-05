@@ -41,7 +41,7 @@ final class StreamScreens {
 
     // ---- shared helpers -------------------------------------------------------------------------
 
-    static float scale(Activity a) { return a.getResources().getDisplayMetrics().widthPixels / 1920f; }
+    static float scale(Activity a) { return Look.k(a); }
 
     static TextView text(Activity a, float k, String s, float px, int color, boolean bold) {
         TextView t = new TextView(a);
