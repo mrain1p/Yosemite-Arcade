@@ -28,6 +28,22 @@ final class GameData {
 
     private GameData() { }
 
+    /** The game's disc files in disc order (RomM's own list: Discs); one entry or none for a one-file game. */
+    static List<JSONObject> discs(JSONObject rom) {
+        List<JSONObject> all = new ArrayList<>(), out = new ArrayList<>();
+        List<String> names = new ArrayList<>(), cats = new ArrayList<>();
+        JSONArray files = rom == null ? null : rom.optJSONArray("files");
+        for (int i = 0; files != null && i < files.length(); i++) {
+            JSONObject f = files.optJSONObject(i);
+            if (f == null) continue;
+            all.add(f);
+            names.add(RommApi.str(f, "file_name"));
+            cats.add(RommApi.str(f, "category"));
+        }
+        for (int i : Discs.order(names, cats)) out.add(all.get(i));
+        return out;
+    }
+
     /** null: the game couldn't be read. withSimilar: also RomM's similar games (first load only). */
     static GameData load(Store.Server s, int romId, boolean withSimilar) {
         String b = Library.base(s);

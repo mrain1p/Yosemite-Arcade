@@ -2,6 +2,12 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.12 (2026-12-05)
+
+**Start a game on another disc.** A game that comes on several discs or disks now has "Start on another disc" under More (the three dots on its page, or hold OK on its cover). Pick the disc and the game starts there. That is the way to the second disk of an Amiga or other home computer game, and to the extra disks some games keep for an intro or an installer. Save and quit, and Resume brings the game back on the disc you picked.
+
+**PlayStation games change discs while you play.** When a PlayStation game asks for the next disc, open the game menu, pick Emulator menu, then Disc Control: eject, choose the disc, insert. Your memory card stays in, and the game opens on that disc next time. This is why PlayStation games have no "Start on another disc": started that way, a later disc would come with an empty memory card.
+
 ## 0.27.11 (2026-12-04)
 
 **Tabs that look like tabs.** A row of tabs is now one pill cut into sections by thin lines, and the open one is filled from edge to edge. In the game menu, Game and Party are two halves across the whole panel. The choices in Settings and the Sort and Filter rows look the same way.

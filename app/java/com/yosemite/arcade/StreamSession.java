@@ -28,6 +28,7 @@ final class StreamSession {
     boolean savePicker;      // the game can boot from a chosen in-game save (claim with save_id)
     boolean discSwap, manualDiscSwap; // swap disc through RomM / only from the emulator's own menu
     int maxSlots;            // save-state slots besides the autosave slot (capabilities.max_slots)
+    int startDisc;           // a multi-disc game: the disc file (RomM file id) the next claim names, 0 none
     String emulator = "";    // "retroarch", "dolphin", ... (RetroArch has a menu the stream server can open)
 
     StreamSession(String apiOrigin, int romId) {
@@ -116,6 +117,7 @@ final class StreamSession {
             if (stateId != null) b.put("state_id", stateId);
             if (saveId != null) b.put("save_id", saveId);
             if (cardImport != null) b.put("card_import", cardImport);
+            if (startDisc > 0) b.put("disc_file_id", startDisc);
             RommApi.Reply r = call("POST", "/api/streaming/sessions", b.toString());
             if (r.ok()) {
                 JSONObject o = r.json();

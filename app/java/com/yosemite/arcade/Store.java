@@ -209,6 +209,22 @@ final class Store {
     boolean playWithOthers() { return p.getBoolean("playWithOthers", false); }
     void setPlayWithOthers(boolean on) { p.edit().putBoolean("playWithOthers", on).apply(); }
 
+    /**
+     * Streams: the disc a multi-disc game is on since "Start on another disc" ({RomM file id, since when on
+     * RomM's clock in ms}; {0, 0} none). RomM starts a save state on the disc it was made on only when the claim
+     * names a disc, and its state list does not say which disc that is: so the app remembers, and names it for
+     * states made after that start.
+     */
+    long[] streamDisc(String server, int romId) {
+        String[] v = p.getString("disc." + server + "." + romId, "").split(",");
+        try { return v.length == 2 ? new long[]{Long.parseLong(v[0]), Long.parseLong(v[1])} : new long[]{0, 0}; }
+        catch (NumberFormatException e) { return new long[]{0, 0}; }
+    }
+    void setStreamDisc(String server, int romId, int fileId, long since) {
+        if (fileId <= 0) p.edit().remove("disc." + server + "." + romId).apply();
+        else p.edit().putString("disc." + server + "." + romId, fileId + "," + since).apply();
+    }
+
     /** Streams: Resume opens the start screen every time (false: only when there is a real choice). */
     boolean resumeAsks() { return p.getBoolean("resumeAsks", false); }
     void setResumeAsks(boolean on) { p.edit().putBoolean("resumeAsks", on).apply(); }
