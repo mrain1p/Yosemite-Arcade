@@ -78,12 +78,12 @@ final class PlayMenu extends FrameLayout {
         side.setClipChildren(false);
         addView(side, new LayoutParams(px(640), h - px(100), Gravity.TOP | Gravity.START));
 
-        // Game | Party (stream games): the top bar's look, one pill with LB / RB at its ends. Hidden until tabs().
+        // Game | Party (stream games): the top bar's look, one pill cut in two across the sidebar, LB / RB outside it.
         tabBar = new LinearLayout(a);
         tabBar.setGravity(Gravity.CENTER_VERTICAL);
         tabBar.setClipChildren(false);
         tabBar.setClipToPadding(false);
-        tabBar.setPadding(px(25) - Look.inset(a), 0, 0, px(22) - Look.inset(a));
+        tabBar.setPadding(px(25), 0, px(18), px(22) - Look.inset(a));
         tabBar.setVisibility(GONE);
         side.addView(tabBar);
 
@@ -221,36 +221,31 @@ final class PlayMenu extends FrameLayout {
         track.setGravity(Gravity.CENTER_VERTICAL);
         track.setClipChildren(false);
         track.setClipToPadding(false);
-        GradientDrawable bg = ui.round(Look.CARD, 999);
-        bg.setStroke(Math.max(1, px(1)), Look.KEY);
-        track.setBackground(new android.graphics.drawable.InsetDrawable(bg, in - px(6)));
-        TextView lb = ui.key("LB", 32, 17);
-        LinearLayout.LayoutParams kl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(32));
-        kl.leftMargin = in + px(4);
-        track.addView(lb, kl);
+        track.setBackground(ui.sectionTrack(Look.CARD, true));
+        TextView lb = ui.key("LB", 36, 17);
+        ui.quietKey(lb);
+        tabBar.addView(lb);
         tabViews = new TextView[names.length];
         for (int i = 0; i < names.length; i++) {
             final int idx = i;
-            TextView t = ui.text(names[i], 19, i == on ? Look.LAVENDER : Look.MUTED, i == on ? 700 : 400);
+            TextView t = ui.text(names[i], 20, Look.MUTED, 400);
             t.setGravity(Gravity.CENTER);
             t.setSingleLine(true);
-            t.setPadding(px(22) + in, 0, px(22) + in, 0);
-            t.setBackground(Look.control(a, i == on ? ui.round(LibraryUi.onFill(), 999) : new GradientDrawable(), 999, Look.CARD, px(3), px(4)));
             Look.noShadow(t);
             ui.clickable(t, () -> { if (idx != tabOn && l != null) l.onChoice(idx); });
             Look.lift(t, 1f);
             t.setContentDescription(names[i] + " tab");
-            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(48) + 2 * in);
-            tl.leftMargin = i == 0 ? px(6) - in : -2 * in + px(4);
-            track.addView(t, tl);
+            t.setLayoutParams(new LinearLayout.LayoutParams(0, px(52) + 2 * in));
+            ui.sectionLook(t, i == 0, i == names.length - 1, i == on, Look.MUTED, 400, Look.PANEL_SOLID);
             tabViews[i] = t;
         }
-        TextView rb = ui.key("RB", 32, 17);
-        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(32));
-        rl.leftMargin = px(6) - in;
-        rl.rightMargin = in + px(4);
-        track.addView(rb, rl);
-        tabBar.addView(track);
+        ui.sections(track, tabViews, true);
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        tl.leftMargin = tl.rightMargin = px(10) - in;
+        tabBar.addView(track, tl);
+        TextView rb = ui.key("RB", 36, 17);
+        ui.quietKey(rb);
+        tabBar.addView(rb);
         dot(dot);
     }
 

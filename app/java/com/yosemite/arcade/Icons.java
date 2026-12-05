@@ -57,7 +57,7 @@ final class Icons {
         private I() { }
         static final Icon PLAY = ic(null, "M7 4l13 8-13 8z", 0);
         static final Icon HEART = ic("M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.6-7 10-7 10z", null, 2, true, false);
-        static final Icon GEAR = ic("M8.8 12a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0 -6.4 0zM12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1", null, 2, false, true);
+        static final Icon GEAR = ic("M10.22 5.02L10.38 2.54L13.62 2.54L13.78 5.02L15.67 5.81L17.54 4.16L19.84 6.46L18.19 8.33L18.98 10.22L21.46 10.38L21.46 13.62L18.98 13.78L18.19 15.67L19.84 17.54L17.54 19.84L15.67 18.19L13.78 18.98L13.62 21.46L10.38 21.46L10.22 18.98L8.33 18.19L6.46 19.84L4.16 17.54L5.81 15.67L5.02 13.78L2.54 13.62L2.54 10.38L5.02 10.22L5.81 8.33L4.16 6.46L6.46 4.16L8.33 5.81zM8.9 12a3.1 3.1 0 1 0 6.2 0a3.1 3.1 0 1 0 -6.2 0z", null, 1.8f); // a cog: eight teeth and the hole (it was a circle with rays, which read as a sun)
         static final Icon PEOPLE = ic("M5.5 8a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0zM2.5 20a6.5 6.5 0 0 1 13 0M14.4 9a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0zM15.5 14.2a5.3 5.3 0 0 1 6 5.3", null, 2, false, true);
         static final Icon SEARCH = ic("M4.5 11a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0 -13 0zM16 16l5 5", null, 2.2f, false, true);
         static final Icon PAD = ic("M6.5 7h11a4.5 4.5 0 0 1 4.4 5.4l-.9 4.2A2.5 2.5 0 0 1 16.8 18L14 15h-4l-2.8 3a2.5 2.5 0 0 1-4.2-1.4l-.9-4.2A4.5 4.5 0 0 1 6.5 7zM8 10v4M6 12h4",

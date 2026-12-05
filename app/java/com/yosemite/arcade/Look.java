@@ -164,7 +164,6 @@ final class Look {
 
     /** off / on: the face without and with focus (two instances: both are drawn while the state fades). */
     static Drawable control(Context c, Drawable off, Drawable on, float radius, int gapColor, int gapW, int ringW) {
-        int in = gapW + ringW;
         int r = px(c, radius);
         GradientDrawable gap = new GradientDrawable();
         gap.setColor(0);
@@ -174,7 +173,12 @@ final class Look {
         ring.setColor(0);
         ring.setStroke(ringW, WHITE);
         ring.setCornerRadius(r + gapW + ringW / 2f);
-        // face -> gap -> ring, so a face's glow never tints the ring
+        return focusStates(off, on, gap, ring, gapW, ringW);
+    }
+
+    /** face -> gap -> ring while focused or pressed (so a face's glow never tints the ring), the face alone otherwise. */
+    private static Drawable focusStates(Drawable off, Drawable on, Drawable gap, Drawable ring, int gapW, int ringW) {
+        int in = gapW + ringW;
         LayerDrawable focused = new LayerDrawable(new Drawable[]{on, gap, ring});
         focused.setLayerInset(0, in, in, in, in);
         focused.setLayerInset(1, ringW, ringW, ringW, ringW);
@@ -188,6 +192,27 @@ final class Look {
         s.addState(new int[]{android.R.attr.state_pressed}, focused);
         s.addState(new int[]{}, plain);
         return s;
+    }
+
+    /**
+     * One section of a pill that is cut into sections by lines (a tab, an option of a choice): the fill reaches the
+     * section's edges, rounded only where the section is the pill's own end, and the focus ring has the same shape.
+     * r: the pill's corner radius in px (half its height). The view keeps inset() of room around the section.
+     */
+    static Drawable section(Context c, int fill, boolean first, boolean last, float r, int gapColor) {
+        int gapW = px(c, 3), ringW = px(c, 4);
+        return focusStates(sectionShape(fill, 0, 0, first, last, r, 0), sectionShape(fill, 0, 0, first, last, r, 0),
+                sectionShape(0, gapW, gapColor, first, last, r + gapW / 2f, gapW / 2f),
+                sectionShape(0, ringW, WHITE, first, last, r + gapW + ringW / 2f, gapW + ringW / 2f), gapW, ringW);
+    }
+
+    private static GradientDrawable sectionShape(int fill, int strokeW, int stroke, boolean first, boolean last, float end, float inner) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(fill);
+        if (strokeW > 0) g.setStroke(strokeW, stroke);
+        float l = first ? end : inner, r = last ? end : inner;
+        g.setCornerRadii(new float[]{l, l, r, r, r, r, l, l});
+        return g;
     }
 
     /** A control's outline would cast a shadow when it rises on focus: controls have none. */
