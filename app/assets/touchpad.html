@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<!-- The controller on the app's own game screen, on a phone or tablet (StreamTouchPad). Upright: the small bar, then the
+     console's upright face, under the picture. Sideways: the sideways face, see-through, over the picture.
+     Touches follow the same rules as the phone page (pad_touch.js); presses go to the app (ArcadePad). -->
+<style>
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+body { font-family: Roboto, system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+#pad { position: fixed; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; overflow: hidden; }
+body.tall #pad { background: #0C0A10; }
+#stage { position: absolute; left: 0; top: 0; width: 844px; height: 390px; transform-origin: 0 0; overflow: hidden; pointer-events: none; font-family: Roboto, system-ui, sans-serif; }
+#stage button { pointer-events: none; transition: transform .05s, filter .05s; }
+#stage [data-c].on { transform: translateY(3px) !important; filter: brightness(.82); }
+#stage svg[data-kid].on { filter: brightness(.82) drop-shadow(0 2px 3px rgba(0,0,0,.35)) !important; }
+body.wide #stage { opacity: .5; }
+body.wide #stage .stagebg { display: none; }
+#bar { position: absolute; left: 0; top: 0; right: 0; height: 44px; display: flex; align-items: center; gap: 6px; padding: 0 8px; box-sizing: border-box; }
+body.tall #bar { background: #17131F; border-top: 1px solid #2A2435; }
+body.wide #bar { left: 0; right: auto; padding: 6px 10px; height: auto; } /* the top right is the cameras' corner */
+#bar button { font: 500 14px Roboto, system-ui, sans-serif; color: #F5F3F8; background: #2A2435; border: 0; border-radius: 999px; height: 32px; padding: 0 12px; white-space: nowrap; }
+body.wide #bar button { background: rgba(42, 36, 53, .7); }
+#bar button:active { background: #3A3348; }
+#bar button.on, body.wide #bar button.on { background: #3DDC97; color: #08150F; }
+#bar button.open { background: #4A3F5E; }
+#bar button[hidden] { display: none; }
+#bar .grow { flex: 1; }
+#bar .name { color: #ADA5BB; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+body.wide #bar .name, body.wide #bar .grow { display: none; }
+#chat { position: absolute; left: 0; right: 0; bottom: 0; display: none; flex-direction: column; background: #17131F; border-top: 1px solid #2A2435; box-sizing: border-box; padding: 10px 12px; gap: 8px; touch-action: pan-y; }
+#chat.on { display: flex; }
+#lines { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; font-size: 15px; color: #F5F3F8; }
+#lines .l { max-width: 85%; padding: 6px 10px; border-radius: 12px; background: #2A2435; align-self: flex-start; word-wrap: break-word; }
+#lines .l.me { align-self: flex-end; background: #4B2A72; }
+#lines .l b { display: block; font-size: 12px; color: #ADA5BB; font-weight: 500; }
+#lines .empty { color: #ADA5BB; font-size: 14px; }
+#to { font-size: 12px; color: #ADA5BB; }
+#reacts { display: flex; gap: 6px; flex-wrap: wrap; }
+#reacts button, #send { font: 500 16px Roboto, system-ui, sans-serif; color: #F5F3F8; background: #2A2435; border: 0; border-radius: 999px; height: 36px; padding: 0 12px; }
+#say { display: flex; gap: 8px; margin: 0; }
+#say input { flex: 1; min-width: 0; font: 16px Roboto, system-ui, sans-serif; color: #F5F3F8; background: #0C0A10; border: 1px solid #2A2435; border-radius: 999px; padding: 0 14px; height: 38px; outline: none; }
+#send { background: linear-gradient(#B13BFF, #7A03CF); }
+</style>
+</head>
+<body class="tall">
+<div id="pad"><div id="stage"></div>
+  <div id="bar"><button id="menu">Menu</button><button id="chatBtn">Chat</button><button id="mic" hidden>Mic</button><button id="cam" hidden>Camera</button><span class="grow"></span><span class="name" id="name"></span><button id="hide">Hide</button></div>
+  <div id="chat"><div id="to"></div><div id="lines"></div><div id="reacts"></div>
+    <form id="say"><input id="text" maxlength="300" autocomplete="off" placeholder="Say something"><button id="send">Send</button></form></div>
+</div>
+<script src="pad_touch.js"></script>
+<script>
+(function () {
+  var A = window.ArcadePad, $ = function (i) { return document.getElementById(i); };
+  var face = null, opts = null;
+  var out = {
+    button: function (i, v) { A.b(i, v); },
+    axis: function (i, v) { A.a(i, v); },
+    key: function (k, v) { A.k(k, v ? 1 : 0); },
+    mouse: function (dx, dy) { A.m(dx, dy); },
+    mouseMask: function (m) { A.mb(m); }
+  };
+  var touch = PadTouch({ surface: $('pad'), stage: $('stage'), out: function () { return out; },
+    buzz: function (ms) { A.buzz(ms); }, skip: function (t) { return t.closest('#bar,#chat'); } });
+
+  function layout() {
+    if (!face) return;
+    var W = window.innerWidth, H = window.innerHeight, st = $('stage'), c = $('chat');
+    c.style.top = (opts.tall ? 44 : 52) + 'px';
+    c.style.left = '0';
+    c.style.right = opts.tall ? '0' : 'auto';
+    c.style.width = opts.tall ? '' : Math.min(420, W) + 'px';
+    if (opts.tall) {
+      // the face as drawn for a 390-wide phone, at most opts.max css px per design px; on a wider screen the right
+      // hand's pieces go to the right edge and the middle ones to the middle (the face's --tr / --tc)
+      var s = Math.min(W / face.w, opts.max), bar = 44, tr = Math.max(0, W / s - face.w);
+      st.style.width = (face.w + tr) + 'px'; st.style.height = face.h + 'px';
+      st.style.setProperty('--tr', tr + 'px'); st.style.setProperty('--tc', (tr / 2) + 'px');
+      st.style.transform = 'translate(0px,' + bar + 'px) scale(' + s + ')';
+      touch.frame(s, 0, bar, tr, tr / 2);
+    } else {
+      var s2 = Math.min(W / 844, H / 390), ox = (W - 844 * s2) / 2, oy = H - 390 * s2;
+      st.style.width = '844px'; st.style.height = '390px';
+      st.style.transform = 'translate(' + ox + 'px,' + oy + 'px) scale(' + s2 + ')';
+      touch.frame(s2, ox, oy, 0, 0);
+    }
+  }
+  window.addEventListener('resize', layout);
+
+  window.TP = {
+    /** A face (its html and touch map) and how to show it: {tall, max, name, mic, cam}. */
+    load: function (html, map, o) {
+      opts = o;
+      document.body.className = o.tall ? 'tall' : 'wide';
+      face = touch.load(html.replace(/Space Grotesk, Inter, /g, 'Roboto, '), map);
+      face.w = face.w || 844; face.h = face.h || 390;
+      $('name').textContent = o.name || '';
+      $('mic').hidden = !o.mic; $('cam').hidden = !o.cam;
+      layout();
+    },
+    /** Mic and camera on or off. */
+    media: function (mic, cam) { $('mic').classList.toggle('on', !!mic); $('cam').classList.toggle('on', !!cam); },
+    releaseAll: function () { touch.releaseAll(); }
+  };
+  $('menu').onclick = function () { touch.releaseAll(); chatOpen(false); A.menu(); };
+  $('hide').onclick = function () { touch.releaseAll(); chatOpen(false); A.hide(); };
+  $('mic').onclick = function () { A.mic(); };
+  $('cam').onclick = function () { A.cam(); };
+
+  // ---- chat: over the controller while it is open; the game keeps running ----
+  var REACT = ['👍', '😂', '🎉', '😮', '❤️', 'GG'], poll = 0, shown = '';
+  function esc(t) { return String(t).replace(/[&<>"]/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]; }); }
+  function chatFill() {
+    var j = {}; try { j = JSON.parse(A.chat()); } catch (e) { }
+    var key = JSON.stringify(j), lines = j.lines || [];
+    if (key === shown) return;
+    shown = key;
+    $('to').textContent = j.to ? 'To ' + j.to : 'Messages from friends show here. You can write back once someone has written to you.';
+    $('say').style.display = j.to ? '' : 'none';
+    $('reacts').style.display = j.to ? '' : 'none';
+    var L = $('lines');
+    L.innerHTML = lines.length ? lines.map(function (l) {
+      return '<div class="l' + (l[2] ? ' me' : '') + '">' + (l[2] ? '' : '<b>' + esc(l[0]) + '</b>') + esc(l[1]) + '</div>';
+    }).join('') : '<div class="empty">Nothing said yet.</div>';
+    L.scrollTop = L.scrollHeight;
+  }
+  function chatOpen(on) {
+    $('chat').classList.toggle('on', on);
+    $('chatBtn').classList.toggle('open', on);
+    clearInterval(poll);
+    if (on) { touch.releaseAll(); shown = ''; chatFill(); poll = setInterval(chatFill, 1000); }
+    else $('text').blur();
+  }
+  $('reacts').innerHTML = REACT.map(function (r) { return '<button type="button">' + r + '</button>'; }).join('');
+  Array.prototype.forEach.call($('reacts').children, function (b) { b.onclick = function () { A.say(b.textContent); setTimeout(chatFill, 300); }; });
+  $('chatBtn').onclick = function () { chatOpen(!$('chat').classList.contains('on')); };
+  $('say').onsubmit = function (e) {
+    e.preventDefault();
+    var t = $('text').value.trim();
+    if (!t) return;
+    A.say(t);
+    $('text').value = '';
+    setTimeout(chatFill, 300);
+  };
+  A.ready();
+})();
+</script>
+</body>
+</html>

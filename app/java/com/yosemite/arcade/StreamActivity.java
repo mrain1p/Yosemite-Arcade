@@ -71,6 +71,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     FrameLayout root;
     private SurfaceView surfaceView;
+    /** Phone or tablet: the controller on the screen, once the game runs (null on a TV, and before). */
+    StreamTouchPad touchPad;
+    private int videoW = 16, videoH = 9; // the stream's picture size (its shape is what counts)
+    private int fixedW, fixedH;          // the picture buffer's size, once set (phone or tablet)
+    private boolean menuAfterTurn;       // upright: the game menu opens once the screen has turned sideways
     StreamScreens.Launch launch;
     private StreamScreens.ResumePicker picker;
     StreamScreens.StatsOverlay statsView;
@@ -251,6 +256,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
         Hangout.unlisten(hang);
         Hangout.release(this);
+        if (touchPad != null) touchPad.stop();
         ((InputManager) getSystemService(Context.INPUT_SERVICE)).unregisterInputDeviceListener(deviceListener);
         workThread.quitSafely();
         super.onDestroy();
@@ -267,6 +273,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (mine != null) mine.stop();
         // the phones stay on the app's phone page, waiting for the next game with their number
         if (party.hub != null) { Phones.detach(party.phoneHost); party.hub = null; }
+        if (touchPad != null) touchPad.hide(); // its seat goes with the game
         video.stop();
         audio.stop();
         updateWifiLock(false);
@@ -291,6 +298,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             @Override public void surfaceChanged(SurfaceHolder h, int f, int w, int hh) { }
             @Override public void surfaceDestroyed(SurfaceHolder h) { video.setSurface(null); }
         });
+
+        if (Device.touch(this)) {
+            // a phone or tablet: the picture goes where the controller leaves room, in the game's shape
+            root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> main.post(this::placePicture));
+            surfaceView.setOnClickListener(v -> { if (touchPad != null) touchPad.show(); });
+        }
 
         launch = new StreamScreens.Launch(this);
         launch.setSteps("Reserving a console on your server", "Starting the emulator", "Connecting picture and sound",
@@ -1082,6 +1095,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (party.hub != null) for (java.util.Map.Entry<Integer, String> e : party.hub.players().entrySet()) {
             input.externalConnect(e.getKey(), e.getValue()); // phone players keep their places after a reconnect
         }
+        if (touchPad != null) touchPad.reconnected(input); // and so does the controller on this phone's screen
         openedAt = 0;
         socket.connect(tcpHost, port, tls ? host : null, host + (u.getPort() > 0 ? ":" + u.getPort() : ""),
                 station + "/stream/api/websockets", new String[]{"selkies", "selkies.token." + b64}, streamOrigin);
@@ -1301,6 +1315,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         main.post(() -> {
             gotPicture = true;
             reconnects = 0;
+            if (w > 0 && h > 0) { videoW = w; videoH = h; placePicture(); }
             firstFrameAt = System.currentTimeMillis();
             DebugLog.add(this, DebugLog.EVENT, "Native stream: picture " + w + "x" + h + " after "
                     + (firstFrameAt - startedAt) / 1000 + " s · decoder " + video.decoderName() + " · sound " + audio.output);
@@ -1335,6 +1350,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 gameRuns();
                 launch.setVisibility(View.GONE);
                 root.requestFocus();
+                if (Device.touch(StreamActivity.this)) {
+                    if (touchPad == null) {
+                        touchPad = new StreamTouchPad(StreamActivity.this, romJson == null ? "" : romJson.optString("platform_slug"));
+                        root.addView(touchPad.view(), 1, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                    }
+                    touchPad.start();
+                    placePicture();
+                }
                 // a host's first closed game while someone else is on: say once that friends can only ask
                 if (!joined && !inviteMode && !openToOthers && !partyGame && !Hangout.names().isEmpty()
                         && UiPrefs.once(StreamActivity.this, "closedGame"))
@@ -1490,6 +1513,19 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     void openMenu() {
         if (panel != null) { closeMenu(); return; }
         if (ending) return; // saving to reopen the game, or quitting: nothing in the menu applies any more
+        if (touchPad != null && root.getHeight() > root.getWidth()) {
+            // upright: the menu is laid out sideways, so the screen turns first (placePicture opens it then)
+            if (menuAfterTurn) return;
+            menuAfterTurn = true;
+            orient();
+            main.postDelayed(() -> { if (menuAfterTurn) { menuAfterTurn = false; showMenu(); } }, 1500); // didn't turn
+            return;
+        }
+        showMenu();
+    }
+
+    private void showMenu() {
+        if (panel != null || ending) return;
         StreamInput held = input;
         if (held != null) held.releaseRemote(); // the menu takes the remote's key-ups from here
         final PlayMenu m = new PlayMenu(this);
@@ -1499,10 +1535,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         final boolean host = !joined && !inviteMode;
         // a message or someone asking to join is why the menu was opened: start on the Party tab, on the answer
         menuTab = unread || host && !asking.isEmpty() ? 1 : 0;
-        m.onClose = () -> { if (panel == m) panel = null; statsShown(); soundRow = null; micRow = null; pads.setSuspended(false); root.requestFocus(); };
+        m.onClose = () -> { if (panel == m) panel = null; statsShown(); soundRow = null; micRow = null; pads.setSuspended(false); root.requestFocus(); placePicture(); };
         pads.setSuspended(true);
         fillMenu(m);
         m.show(root);
+        placePicture();
     }
 
     private int menuTab;       // the game menu's open tab: 0 Game, 1 Party
@@ -1931,7 +1968,37 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (on && !ok) Overlays.notice(this, root, mine.problem);
         else if (on) Overlays.notice(this, root, cam ? "Your camera is on: the others see you" : "Your mic is on: the others hear you");
         if (row != null && row.sw != null) row.sw.show(mineOn(cam), true);
+        if (touchPad != null) touchPad.media(); // the controller's bar shows Mic and Camera on or off
         DebugLog.add(this, DebugLog.EVENT, (cam ? "Your camera " : "Your mic ") + (on && ok ? "on" : "off"));
+    }
+
+    // ---- the chat on a phone's controller bar (StreamTouchPad) ----
+
+    /** The conversation as the menu's Party tab shows it, last lines: [[from, text, mine]...]. Main thread. */
+    String chatLines() {
+        org.json.JSONArray out = new org.json.JSONArray();
+        String me = Hangout.me();
+        java.util.List<String[]> lines = Party.in() ? Party.chat : talk;
+        for (int i = Math.max(0, lines.size() - 8); i < lines.size(); i++) {
+            String from = lines.get(i)[0];
+            boolean mine = from == null || "You".equals(from) || me != null && from.equalsIgnoreCase(me);
+            out.put(new org.json.JSONArray().put(from == null ? "You" : from).put(Messages.shown(lines.get(i)[1])).put(mine));
+        }
+        return out.toString();
+    }
+
+    /** Who a line typed on the phone goes to: the party, else whoever wrote last; null = nobody yet. */
+    String chatTo() {
+        if (Party.in()) return "the party";
+        return lastFrom != null && Messages.canWrite(apiOrigin) ? lastFrom : null;
+    }
+
+    /** Sends a line typed on the phone (as the menu's Message and Reply do). Main thread. */
+    void chatSay(String text) {
+        text = text == null ? "" : text.trim();
+        if (text.isEmpty()) return;
+        if (Party.in()) Party.say(text);
+        else if (chatTo() != null) { Messages.sendTo(this, apiOrigin, lastFrom, text); talk.add(new String[]{"You", text}); }
     }
 
     @Override
@@ -2096,7 +2163,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         else openMenu();
     }
 
-    /** A folding phone opened or closed mid-game: the game keeps running; what opens next is sized for the new window. */
+    /**
+     * A folding phone opened or closed, or the phone turned, mid-game: the game keeps running; what opens next is
+     * sized for the new window, and the picture and the controller follow (placePicture, from the new layout).
+     */
     @Override
     public void onConfigurationChanged(android.content.res.Configuration c) {
         super.onConfigurationChanged(c);
@@ -2105,6 +2175,66 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     void closeMenu() {
         if (panel != null) panel.close();
+    }
+
+    /**
+     * Phone or tablet (a TV keeps the whole screen, as always): the picture in the room the controller leaves, cut to
+     * the game's own shape (StreamTouchPad.shape: the black bars beside a 4:3 game are not shown upright), and the
+     * screen free to turn while the game runs. Runs after every layout of the screen; changes only what is different.
+     */
+    void placePicture() {
+        if (!Device.touch(this) || root == null || surfaceView == null) return;
+        int w = root.getWidth(), h = root.getHeight();
+        if (w <= 0 || h <= 0) return;
+        if (touchPad != null) touchPad.refresh();
+        orient();
+        if (menuAfterTurn && w > h) { menuAfterTurn = false; main.post(this::showMenu); }
+        boolean tall = h > w;
+        int padH = touchPad == null ? 0 : touchPad.height(w, h), room = h - padH;
+        // a DS's lower screen is cut off only while the controller sits there; hidden, both screens show
+        float[] sh = StreamTouchPad.shape(romJson == null ? "" : romJson.optString("platform_slug"), tall && padH > 0);
+        float f = videoW / (float) videoH, c = sh[0];
+        float cw = c < f ? c / f : 1f, ch = c > f ? f / c : 1f;      // the game inside the stream's picture
+        float x0 = (1 - cw) / 2, x1 = x0 + cw, y0 = (1 - ch) / 2 + sh[1] * ch, y1 = (1 - ch) / 2 + sh[2] * ch;
+        float shape = (x1 - x0) * f / (y1 - y0);                       // what is shown: its width over its height
+        float pw = w, ph = w / shape;
+        if (ph > room) { ph = room; pw = ph * shape; }
+        float pl = (w - pw) / 2, pt = padH > 0 ? room - ph : (room - ph) / 2; // upright: right on the controller
+        // upright, friends' cameras take the free room above the picture; sideways the corner, as on a TV
+        RoomMedia rm = party.roomMedia;
+        if (rm != null) rm.place(tall && padH > 0 ? new android.graphics.Rect(0, 0, w, Math.round(pt)) : null);
+        float fw = pw / (x1 - x0), fh = ph / (y1 - y0);                    // the whole stream picture, bars and all
+        int lw = Math.round(fw), lh = Math.round(fh), ll = Math.round(pl - x0 * fw), lt = Math.round(pt - y0 * fh);
+        // the decoder draws at the stream's own size and the display scales that to the view: a picture that moves
+        // or changes size (the phone turned) never waits for the decoder to catch up with a new buffer size
+        if (gotPicture && (fixedW != videoW || fixedH != videoH)) {
+            fixedW = videoW;
+            fixedH = videoH;
+            surfaceView.getHolder().setFixedSize(videoW, videoH);
+        }
+        ViewGroup.LayoutParams old = surfaceView.getLayoutParams();
+        if (old instanceof FrameLayout.LayoutParams) {
+            FrameLayout.LayoutParams o = (FrameLayout.LayoutParams) old;
+            if (o.width == lw && o.height == lh && o.leftMargin == ll && o.topMargin == lt) return;
+        }
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(lw, lh, Gravity.TOP | Gravity.START);
+        lp.leftMargin = ll;
+        lp.topMargin = lt;
+        surfaceView.setLayoutParams(lp);
+    }
+
+    /**
+     * Phone or tablet: while the game runs the screen turns with the phone (upright: picture on top, controller
+     * below), respecting the phone's own rotation lock. Loading, a problem, the game menu and the end stay
+     * sideways, as they are laid out.
+     */
+    private void orient() {
+        if (!Device.touch(this)) return;
+        boolean free = playing && !ending && panel == null && !menuAfterTurn && (launch == null || launch.getVisibility() != View.VISIBLE);
+        int want = free ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;
+        if (getRequestedOrientation() != want) {
+            try { setRequestedOrientation(want); } catch (IllegalStateException ignored) { }
+        }
     }
 
     // ---- input ------------------------------------------------------------------------------------
@@ -2151,7 +2281,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             }
             return super.dispatchKeyEvent(e);
         }
-        if (fromPad) { pads.setSuspended(false); if (pads.onKey(e)) return true; }
+        if (fromPad) {
+            if (touchPad != null && e.getAction() == KeyEvent.ACTION_DOWN) touchPad.controllerUsed();
+            pads.setSuspended(false);
+            if (pads.onKey(e)) return true;
+        }
         if (e.getKeyCode() == KeyEvent.KEYCODE_BACK || e.getKeyCode() == KeyEvent.KEYCODE_MENU) {
             if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) {
                 if (emuMenuOpen && e.getKeyCode() == KeyEvent.KEYCODE_BACK) emulatorMenu(); // close RetroArch's menu first

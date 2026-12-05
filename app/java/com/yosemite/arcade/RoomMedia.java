@@ -69,6 +69,50 @@ final class RoomMedia {
         main.postDelayed(sweep, 1000);
     }
 
+    /** Where the camera tiles go: null = the top-right corner, as on a TV; else a row in this box (px of the root). */
+    private android.graphics.Rect box;
+
+    /**
+     * A phone held upright: the tiles in a row in the free room above the game's picture, as big as it allows
+     * (a box too small for them leaves them in the corner). Main thread.
+     */
+    void place(android.graphics.Rect r) {
+        if (r == null ? box == null : r.equals(box)) return;
+        box = r == null ? null : new android.graphics.Rect(r);
+        arrange();
+    }
+
+    /** Main thread: the tiles where place() said, at the size that fits there. */
+    private void arrange() {
+        int n;
+        synchronized (tiles) { n = Math.max(1, tiles.size()); }
+        float gap = 14 * k, tw = 256 * k, th = 192 * k;
+        float s = box == null ? 1f : Math.min(Math.min((box.height() - 2 * gap) / th, (box.width() - (n + 1) * gap) / (n * tw)), 3f);
+        boolean row = box != null && th * s >= 90; // smaller than that, the corner is better
+        column.setOrientation(row ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        for (int i = 0; i < column.getChildCount(); i++) {
+            LinearLayout.LayoutParams t = (LinearLayout.LayoutParams) column.getChildAt(i).getLayoutParams();
+            t.bottomMargin = row ? 0 : Math.round(gap);
+            t.rightMargin = row && i < column.getChildCount() - 1 ? Math.round(gap) : 0;
+        }
+        FrameLayout.LayoutParams lp;
+        if (row) {
+            // its own size, unscaled (the scale shrinks it after): measured against the screen it would squeeze the last tile
+            lp = new FrameLayout.LayoutParams(Math.round(n * tw + (n - 1) * gap), Math.round(th), Gravity.TOP | Gravity.START);
+            lp.leftMargin = Math.round(box.left + (box.width() - (n * tw + (n - 1) * gap) * s) / 2);
+            lp.topMargin = Math.round(box.top + (box.height() - th * s) / 2);
+        } else {
+            s = 1f;
+            lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+            lp.setMargins(0, Math.round(28 * k), Math.round(32 * k), 0);
+        }
+        column.setPivotX(0);
+        column.setPivotY(0);
+        column.setScaleX(s);
+        column.setScaleY(s);
+        column.setLayoutParams(lp);
+    }
+
     void setMode(int m) {
         mode = m;
         if ((m & VOICES) == 0) synchronized (voices) { for (Voice v : voices.values()) v.release(); voices.clear(); }
@@ -327,6 +371,7 @@ final class RoomMedia {
             lp.bottomMargin = Math.round(14 * k);
             column.addView(t.box, lp);
         }
+        if (box != null) arrange(); // one more in the row: sizes again
     }
 
     /** Main thread, tiles locked. */
@@ -335,6 +380,7 @@ final class RoomMedia {
         if (t == null) return;
         column.removeView(t.box); // its TextureView's surface goes away -> decoder closed
         t.close();
+        if (box != null) main.post(this::arrange);
     }
 
     /** Once a second: cameras that stopped (turned off, phone locked) go away; a ring shows who's talking. */
