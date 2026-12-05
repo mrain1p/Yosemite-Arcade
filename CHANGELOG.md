@@ -2,14 +2,14 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
-## 0.27.7 (2026-12-04)
+## 0.27.8 (2026-12-04)
 
 - **The game menu has two tabs: Game and Party.** Game is the game itself: resume, save and load, picture and sound, quitting. Party is the people: who has which seat, the last message with Reply, six reactions you send with one press, the party's next game, your microphone, and who may join. LB and RB switch, or press OK on a tab.
 - **A message takes you to the answer.** When a message or someone asking to join pops up during a game, the menu opens on the Party tab with the message in view and Reply already picked.
 - **Every screen shows the same seats.** In a party, the On this TV card and Players & controllers now show who really holds players 1 to 4, the same as the party screen. A friend's seat is marked Party, and a green chip takes you to the party.
 - **End or leave the party from the game.** It asks first. Your own game keeps running.
 - **A long message shows whole.** The corner card grows up to five lines and stays longer. Cards that arrive together stack instead of covering each other.
-- **Fixed:** with only the remote, a party said you were player 1 and then had you watching (the TV's built-in remote was taken for a controller); a guest with only the remote was listed twice; messages could stop arriving after two TVs opened the app at the same moment.
+- **Fixed:** pressing Back while the controller button at the top was picked closed the app; with only the remote, a party said you were player 1 and then had you watching (the TV's built-in remote was taken for a controller); a guest with only the remote was listed twice; messages could stop arriving after two TVs opened the app at the same moment.
 
 ## 0.27.6 (2026-12-04)
 
