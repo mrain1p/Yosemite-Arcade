@@ -1034,13 +1034,17 @@ final class LibraryUi {
      */
     void sections(LinearLayout track, View[] views, boolean stretch) {
         int in = inset();
+        // The lines are the row's own dividers, drawn by it: the track's children are its sections and nothing
+        // else, so child i is option i for every screen that reads a pill (line views between them once made
+        // Search cast a line to an option, and others focus or press the wrong one).
+        GradientDrawable line = new GradientDrawable();
+        line.setColor(KEY);
+        line.setSize(Math.max(1, px(1)), 1);
+        track.setDividerDrawable(line);
+        track.setDividerPadding(in); // as tall as the faces: the sections keep `in` of ring room above and below
+        track.setShowDividers(LinearLayout.SHOW_DIVIDER_MIDDLE);
         for (int i = 0; i < views.length; i++) {
             int h = views[i].getLayoutParams().height;
-            if (i > 0) {
-                View line = new View(a);
-                line.setBackgroundColor(KEY);
-                track.addView(line, new LinearLayout.LayoutParams(Math.max(1, px(1)), h - 2 * in));
-            }
             // the overlap is on the sections, not on the line: a row adds a negative margin up only for a view
             // wider than it, so a 1 px line with one left the pill longer than its sections
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(stretch ? 0 : ViewGroup.LayoutParams.WRAP_CONTENT, h, stretch ? 1 : 0);

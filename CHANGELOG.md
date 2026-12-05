@@ -2,6 +2,12 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.15 (2026-12-05)
+
+**Search works again.** Since 0.27.11, typing a few letters in Search closed the app and reopened it in the library. Results now show as before, with the consoles and their counts above them.
+
+**Choices land on the right option.** A games list opens on the sort you chose, and Up from the grid goes back to it, instead of the one beside it or nowhere. The same slip is gone from the other rows of choices (the consoles' Sort and Show, the party's game picker, http / https on a server's address).
+
 ## 0.27.14 (2026-12-05)
 
 **Everyone in the party sees phone players.** A phone that is a controller on someone's TV now has its seat tile on every party screen, not only on the TV it is connected to. When all four tiles are taken, it is named on its person's tile instead.
