@@ -249,7 +249,16 @@ public class PartyActivity extends TvActivity {
         List<String> all = new ArrayList<>(Party.members);
         int shown = all.size() > 4 ? 3 : all.size();
         // phones that are controllers on this TV sit in the free tiles (they play on this TV's stream)
-        List<String> phones = new ArrayList<>(Phones.players().values());
+        // (this TV's first, then the others'); with no tile free they are named on their person's tile instead
+        List<String[]> phones = new ArrayList<>(); // {phone's name, whose TV}
+        for (String n : Party.phonesOf(me)) phones.add(new String[]{n, me});
+        for (String m : all) if (!m.equalsIgnoreCase(me)) for (String n : Party.phonesOf(m)) phones.add(new String[]{n, m});
+        int free = all.size() > 4 ? 0 : 4 - all.size();
+        noTile.clear();
+        for (int i = free; i < phones.size(); i++) {
+            String k = phones.get(i)[1].toLowerCase(java.util.Locale.ROOT);
+            noTile.put(k, (noTile.containsKey(k) ? noTile.get(k) + ", " : "") + phones.get(i)[0]);
+        }
         for (int i = 0; i < 4; i++) {
             float x = LEFT_X + (i % 2) * (TILE_W + GAP), y = TOP_Y + (i / 2) * (TILE_H + GAP);
             View v;
@@ -259,7 +268,7 @@ public class PartyActivity extends TvActivity {
             } else if (i == 3 && all.size() > 4) {
                 v = more(all.subList(3, all.size()));
             } else if (all.size() <= 4 && i - shown < phones.size()) {
-                v = phoneSeat(phones.get(i - shown), i);
+                v = phoneSeat(phones.get(i - shown)[0], phones.get(i - shown)[1], i);
             } else {
                 v = emptySeat(i + 1);
             }
@@ -388,6 +397,8 @@ public class PartyActivity extends TvActivity {
         else if (cam) bits.add("Camera on");
         else if (mic) bits.add("Mic on");
         if (Party.game != null && t.name.equalsIgnoreCase(Party.host)) bits.add("playing");
+        String withPhones = noTile.get(t.name.toLowerCase(java.util.Locale.ROOT));
+        if (withPhones != null) bits.add("+ " + withPhones + " on a phone");
         // the camera switch lives in your tile's menu (Y is the mic): say so where you look for it
         if (t.me && !cam && !talk && LocalMedia.hasCamera(this)) bits.add("OK: camera");
         t.sub.setText(TextUtils.join("  ·  ", bits));
@@ -460,12 +471,18 @@ public class PartyActivity extends TvActivity {
         Ui.dialog(this, me ? "You" : name).setItems(items.toArray(new String[0]), icons.toArray(new Icons.Icon[0]), (d, w) -> acts.get(w).run()).show();
     }
 
-    /** A phone that is a controller on this TV: a tile of its own, in the look of a person's tile. OK opens
-     *  Players & controllers, where its seat can be changed. */
-    private View phoneSeat(String name, int seat) {
+    /** Phone players with no tile of their own: lower-case name of their TV's person -> "Sam, Ana". */
+    private final java.util.Map<String, String> noTile = new java.util.HashMap<>();
+
+    /** A phone that is a controller on a TV in the party: a tile of its own, in the look of a person's tile. OK on
+     *  one of this TV's opens Players & controllers, where its seat can be changed. */
+    private View phoneSeat(String name, final String whose, int seat) {
         int color = Look.SEATS[seat % 4];
-        TogetherUi.Card c = TogetherUi.card(ui, TILE_W, TILE_H, 22, TogetherUi.cardFace(ui, 22), () ->
-                startActivity(new android.content.Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_SECTION, "players")));
+        final boolean here = whose.equalsIgnoreCase(Hangout.me());
+        TogetherUi.Card c = TogetherUi.card(ui, TILE_W, TILE_H, 22, TogetherUi.cardFace(ui, 22), () -> {
+            if (here) startActivity(new android.content.Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_SECTION, "players"));
+            else memberMenu(whose, false); // someone else's phone: its TV's person is who you can reach
+        });
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         FrameLayout stage = new FrameLayout(this);
@@ -489,14 +506,14 @@ public class PartyActivity extends TvActivity {
         names.setGravity(Gravity.CENTER_VERTICAL);
         names.setPadding(ui.px(18), 0, ui.px(16), 0);
         names.addView(TogetherUi.one(ui, name, 22, Look.TEXT, 700));
-        TextView sub = TogetherUi.one(ui, "Phone controller  ·  plays on this TV", 15, Look.MUTED, 400);
+        TextView sub = TogetherUi.one(ui, here ? "Phone controller  ·  plays on this TV" : "Phone controller  ·  on " + whose + "’s TV", 15, Look.MUTED, 400);
         LinearLayout.LayoutParams sl = LibraryUi.wrap();
         sl.topMargin = ui.px(3);
         names.addView(sub, sl);
         col.addView(names, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         c.inner.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         ui.lift(c.outer, 1f);
-        ids.put(c.outer, "ph" + name);
+        ids.put(c.outer, "ph" + whose + "/" + name);
         return c.outer;
     }
 
@@ -847,8 +864,8 @@ public class PartyActivity extends TvActivity {
         LinearLayout row = new LinearLayout(this);
         int max = TogetherData.maxPlayers(romId);
         int count = max >= 2 ? Math.min(4, max) : 4;
-        java.util.List<String> order = Party.seatOrder();
-        if (order.size() < Party.members.size()) { // the host watches: say so, in front of the seats
+        java.util.List<String> order = Party.seatChips();
+        if (Party.hostSeats.isEmpty() && Party.members.size() > 1) { // the host watches: say so, in front of the seats
             TextView w = ui.text(Party.hosting ? "You watch with the remote  ·  connect a controller to play"
                     : Party.host + " watches", 16, Look.MUTED, 500);
             LinearLayout.LayoutParams wl = LibraryUi.wrap();

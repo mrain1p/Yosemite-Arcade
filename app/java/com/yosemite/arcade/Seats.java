@@ -69,7 +69,12 @@ final class Seats {
     }
 
     /** The seats now: the controllers that are switched on and the phones here, and the party when there is one. */
-    static Seat[] now(Store store) {
+    static Seat[] now(Store store) { return of(store, party()); }
+
+    /** This TV's own controllers and phones on their player numbers, the party left out. */
+    static Seat[] here(Store store) { return of(store, null); }
+
+    private static Seat[] of(Store store, List<String> order) {
         String[] local = new String[PadBridge.SLOTS];
         boolean[] phone = new boolean[PadBridge.SLOTS];
         java.util.Set<String> on = new java.util.HashSet<>();
@@ -92,7 +97,7 @@ final class Seats {
             int slot = e.getKey();
             if (slot >= 0 && slot < local.length && local[slot] == null) { local[slot] = e.getValue(); phone[slot] = true; }
         }
-        return arrange(local, phone, party(), Hangout.me(), Party.hosting);
+        return arrange(local, phone, order, Hangout.me(), Party.hosting);
     }
 
     /** The party's seat order, or null when not in one. */

@@ -2,6 +2,14 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.14 (2026-12-05)
+
+**Everyone in the party sees phone players.** A phone that is a controller on someone's TV now has its seat tile on every party screen, not only on the TV it is connected to. When all four tiles are taken, it is named on its person's tile instead.
+
+**The P1 to P4 chips count phones.** A phone on the host's TV gets its own player number on the party screen, so the chips show the seats the game will really give.
+
+TVs on an older version still work in the same party; they just don't show other TVs' phone players until they update.
+
 ## 0.27.13 (2026-12-05)
 
 **Mic and camera on a phone controller.** Scan the phone code in a game and the controller's top bar now has Mic and Camera buttons, so someone playing on a phone can talk and be seen without installing anything. This needs the phone page on your RomM server's https address; without it the code opens the TV's own page as before.
