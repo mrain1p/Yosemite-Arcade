@@ -820,6 +820,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 return true;
             case "msg":
                 lastFrom = from;
+                lastText = m.optString("text");
+                unread = true;
+                if (panel != null && panel.top() == null) { // the menu is open: the Party tab shows it, or gets a dot
+                    if (this.menuTab == 1) { fillMenu(panel); panel.ready(); } else panel.dot(true);
+                }
                 // (long enough to read it all: nobody opens the menu mid-game for the rest)
                 PlayingWatch.gameCard(this, "MESSAGE", who, who, Messages.shown(m.optString("text")), "Open the game menu to reply",
                         10_000 + 50L * Math.max(0, m.optString("text").length() - 60));
@@ -1432,10 +1437,43 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         panel = m;
         statsShown();
         final boolean host = !joined && !inviteMode;
+        // a message or someone asking to join is why the menu was opened: start on the Party tab, on the answer
+        menuTab = unread || host && !asking.isEmpty() ? 1 : 0;
+        m.onClose = () -> { if (panel == m) panel = null; statsShown(); soundRow = null; micRow = null; pads.setSuspended(false); root.requestFocus(); };
+        pads.setSuspended(true);
+        fillMenu(m);
+        m.show(root);
+    }
+
+    private int menuTab;       // the game menu's open tab: 0 Game, 1 Party
+    private boolean unread;    // a message came in that the Party tab hasn't shown yet
+    private String lastText;   // what lastFrom wrote
+    private PlayMenu.Row micRow; // the Party tab's microphone switch (Y flips it)
+
+    /** LB / RB, or OK on a tab. */
+    private void menuTab(int tab, boolean onTab) {
+        PlayMenu m = panel;
+        if (m == null || m.top() != null || tab == menuTab || tab < 0 || tab > 1) return;
+        menuTab = tab;
+        fillMenu(m);
+        if (onTab) m.focusTab(); else m.ready();
+    }
+
+    /** The sidebar for the open tab. Game: this game and its picture. Party: who is here, talking, the party. */
+    private void fillMenu(final PlayMenu m) {
+        final boolean host = !joined && !inviteMode;
         String other = getIntent().getStringExtra(EXTRA_JOIN_HOST);
         if (other == null || other.isEmpty()) other = inviteHost;
         final String whose = other == null || other.isEmpty() ? "your friend" : other;
         final String owner = whose.equals("your friend") ? "your friend's" : whose + "'s";
+        m.clear();
+        soundRow = null;
+        micRow = null;
+        if (menuTab == 1) unread = false;
+        m.tabs(new String[]{"Game", "Party"}, menuTab, unread, i -> menuTab(i, true));
+        m.setCover(coverArt);
+        if (menuTab == 1) { partyTab(m, host, whose, owner); return; }
+
         String eyebrow = !host ? (whose.equals("your friend") ? "A friend's game" : owner + " game") : "Your game";
         String where = inviteMode ? "streamed from " + owner + " server" : "streamed from " + serverName;
         String l1 = joinWords(platformName, host ? displayEmulator() : null, where);
@@ -1444,7 +1482,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 : (gameRunsAt > 0 ? StreamScreens.duration(now - gameRunsAt) + partOfDay(now) : "Starting")
                 + (lastSavedAt > 0 ? " · saved " + StreamScreens.clock(lastSavedAt) : "");
         m.header(eyebrow, gameName.isEmpty() ? "Game menu" : gameName, l1, l2);
-        m.setCover(coverArt);
         java.util.List<StreamParty.Person> here = party.whoIsHere();
         java.util.List<String> names = new java.util.ArrayList<>();
         java.util.List<Integer> colors = new java.util.ArrayList<>();
@@ -1482,28 +1519,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                     false, LibraryUi.ROW_PLAIN, this::emulatorMenu);
         }
 
-        m.head("People");
-        if (!asking.isEmpty() && host) {
-            final String who = asking.get(0);
-            m.row(Icons.I.PEOPLE, "Let " + who + " in", asking.size() > 1 ? "+" + (asking.size() - 1) + " more asking" : "asks to join",
-                    false, PlayMenu.ROW_GREEN, () -> letIn(who));
-            m.row(Icons.I.CLOCK, "Not now", "tells " + who, false, LibraryUi.ROW_PLAIN,
-                    () -> { asking.remove(who); answer(who, false, "can't let you in right now"); closeMenu(); });
-        }
-        if (lastFrom != null) {
-            final String who = lastFrom;
-            m.row(Icons.I.CHAT, "Reply to " + who, null, false, LibraryUi.ROW_PLAIN, () -> { closeMenu(); Messages.reply(this, apiOrigin, who); });
-        }
-        m.row(Icons.I.PEOPLE, "Players & invites", here.size() + " here", true, LibraryUi.ROW_PLAIN, party::showInvites);
-        if (Party.in()) m.row(Icons.I.SPARKLE, "Party", Party.members.size() + " in it", true, LibraryUi.ROW_PLAIN, this::showParty);
-        if (host) { // as drawn: right under Players & invites (and the party)
-            final PlayMenu.Row open = m.switchRow(Icons.I.LOCK, "Others can join", "Open", "Closed", openToOthers, null);
-            open.view.setOnClickListener(v -> othersCanJoin());
-        }
-        if (Messages.canWrite(apiOrigin)) {
-            m.row(Icons.I.CHAT, "Send a message", null, false, LibraryUi.ROW_PLAIN, () -> { closeMenu(); Messages.compose(this, apiOrigin, null); });
-        }
-
         m.head("Picture & sound");
         guestMenu = !host;
         soundRow = m.row(Icons.I.SLIDERS, "Picture & sound", soundSummary(), true, LibraryUi.ROW_PLAIN, this::showSound);
@@ -1517,7 +1532,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                     + (seat > 0 ? "Your pad is player " + seat + "." : input != null && input.seats() == 0
                     ? "You're watching until " + whose + " gives you a seat." : "You have a player seat."));
             m.whiteButton("Leave " + owner + " game", () -> { closeMenu(); endSession(false, "Left the session"); finish(); });
-            m.hints("OK", "Choose", "Back", "Resume");
+            m.hints("OK", "Choose", "LB RB", "Game / Party", "Back", "Resume");
         } else {
             // RomM keeps the game's own saves on every quit: only the save state is skipped (people read the red
             // button as "lose everything since the last save state")
@@ -1525,11 +1540,124 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                     : "Your in-game saves are kept either way.");
             m.whiteButton("Save and quit", this::saveAndQuit);
             m.quietDanger("Quit without saving", this::quitWithoutSaving);
-            m.hints("OK", "Choose", "Back", "Resume", "Hold Select", "Opens this menu in a game");
+            m.hints("OK", "Choose", "LB RB", "Game / Party", "Back", "Resume", "Hold Select", "Opens this menu in a game");
         }
-        m.onClose = () -> { if (panel == m) panel = null; statsShown(); soundRow = null; pads.setSuspended(false); root.requestFocus(); };
-        pads.setSuspended(true);
-        m.show(root);
+    }
+
+    /**
+     * The Party tab: the people side of a game in one place. Who holds which seat (the seats the stream really
+     * gave), the last thing said with its answer, the party's next game, your microphone, and who may join.
+     */
+    private void partyTab(final PlayMenu m, final boolean host, String whose, String owner) {
+        java.util.List<StreamParty.Person> here = party.whoIsHere();
+        java.util.List<String> others = new java.util.ArrayList<>();
+        if (Party.in()) others.addAll(Party.others());
+        else for (StreamParty.Person p : here) if (!p.you && !"This TV".equals(p.name) && !others.contains(p.name)) others.add(p.name);
+        String title = others.isEmpty() ? "Just you so far" : "You and " + (others.size() == 1 ? others.get(0)
+                : others.size() == 2 ? others.get(0) + " and " + others.get(1) : others.get(0) + " and " + (others.size() - 1) + " more");
+        String game = gameName.isEmpty() ? "a game" : gameName;
+        if (Party.in()) {
+            int n = Party.members.size();
+            m.header((Party.hosting ? "Your party" : Party.host + "'s party") + " · " + (n <= 4 ? n + " of 4 here" : n + " here")
+                            + " · " + (Party.open ? "open" : "invite only"), title,
+                    "Playing " + game, Party.hosting ? "You are the host" : Party.host + " is the host");
+        } else {
+            m.header("Play together", title, "Playing " + game,
+                    !host ? "In " + owner + " game" : openToOthers ? "Others can join your game" : "Your game is closed to others");
+        }
+        m.noFaces();
+
+        PlayMenu.Row start = null;
+        if (!asking.isEmpty() && host) {
+            final String who = asking.get(0);
+            start = m.row(Icons.I.PEOPLE, "Let " + who + " in", asking.size() > 1 ? "+" + (asking.size() - 1) + " more asking" : "asks to join",
+                    false, PlayMenu.ROW_GREEN, () -> letIn(who));
+            m.row(Icons.I.CLOCK, "Not now", "tells " + who, false, LibraryUi.ROW_PLAIN,
+                    () -> { asking.remove(who); answer(who, false, "can't let you in right now"); closeMenu(); });
+        }
+
+        m.head("Seats");
+        for (StreamParty.Person x : here) m.person(x.name, x.color, x.value);
+        // (one row for the free seats: phones by code, controllers, invites and links are all in that panel)
+        java.util.List<Integer> free = party.freeSeats(here);
+        if (!free.isEmpty()) m.row(Icons.I.PLUS, "Add player " + free.get(0), free.size() == 1 ? "controller, phone or friend"
+                : free.size() + " seats free", true, LibraryUi.ROW_PLAIN, party::showInvites);
+        else m.row(Icons.I.PEOPLE, "Players & invites", here.size() + " here", true, LibraryUi.ROW_PLAIN, party::showInvites);
+        if (host) { // who may take a seat: with the seats
+            final PlayMenu.Row open = m.switchRow(Icons.I.LOCK, "Others can join", "Open", "Closed", openToOthers, null);
+            open.view.setOnClickListener(v -> othersCanJoin());
+        }
+
+        m.head("Talk");
+        if (Party.in()) {
+            java.util.List<String[]> chat = Party.chat;
+            for (int i = Math.max(0, chat.size() - 2); i < chat.size(); i++) m.said(chat.get(i)[0], chat.get(i)[1]);
+        }
+        if (lastFrom != null) {
+            final String who = lastFrom;
+            if (lastText != null) m.said(who, Messages.shown(lastText));
+            PlayMenu.Row reply = m.row(Icons.I.CHAT, "Reply to " + who, null, false, LibraryUi.ROW_PLAIN,
+                    () -> { closeMenu(); Messages.reply(this, apiOrigin, who); });
+            if (start == null) start = reply;
+        }
+        if (Party.in()) {
+            m.row(Icons.I.CHAT, "Say something", "to the party", false, LibraryUi.ROW_PLAIN,
+                    () -> { closeMenu(); Messages.pickText(this, "Say what to the party?", Party::say); });
+        }
+        if (Messages.canWrite(apiOrigin)) {
+            m.row(Icons.I.CHAT, "Send a message", Party.in() ? "to one person" : null, false, LibraryUi.ROW_PLAIN,
+                    () -> { closeMenu(); Messages.compose(this, apiOrigin, null); });
+        }
+        final String to = Party.in() ? null : lastFrom; // one press: to the party, else to who wrote last
+        if (Party.in() || to != null && Messages.canWrite(apiOrigin)) {
+            m.quick(Messages.REACTIONS, i -> {
+                String r = Messages.REACTIONS[i];
+                if (to == null) { if (!Party.in()) return; Party.say(r); }
+                else Messages.sendTo(this, apiOrigin, to, r);
+                Overlays.notice(this, root, "Sent " + r + (to == null ? " to the party" : " to " + to));
+            });
+        }
+
+        final boolean mic = LocalMedia.hasMic(this);
+        if (mic) { // talking out loud: with the rest of the talk
+            final PlayMenu.Row[] r = new PlayMenu.Row[1];
+            r[0] = m.switchRow(Icons.I.MIC, "Your microphone", "On", "Off", mineOn(false), () -> toggleMine(false, r[0]));
+            micRow = r[0];
+        }
+
+        if (Party.in()) {
+            m.head("Party");
+            m.row(Icons.I.PLAY, Party.hosting ? "Pick the next game" : "Suggest the next game",
+                    Party.hosting ? "up next once this one ends" : "the host picks", false, LibraryUi.ROW_PLAIN,
+                    () -> { closeMenu(); nextGame(); });
+            m.row(Icons.I.PLUS, "Invite people", "to the party", true, LibraryUi.ROW_PLAIN,
+                    () -> { closeMenu(); PartyActivity.pickInvite(this); });
+        }
+        if (start != null) m.startOn(start);
+
+        if (!host) m.whiteButton("Leave " + owner + " game", () -> { closeMenu(); endSession(false, "Left the session"); finish(); });
+        if (Party.in()) m.quietDanger(Party.hosting ? "End the party" : "Leave the party", () -> leaveParty(host));
+        if (mic) m.hints("OK", "Choose", "Y", "Microphone", "LB RB", "Game / Party", "Back", "Resume");
+        else m.hints("OK", "Choose", "LB RB", "Game / Party", "Back", "Resume");
+    }
+
+    /** From the Party tab. The host ends it for everyone; a member in the party's game leaves that game with it. */
+    private void leaveParty(final boolean host) {
+        if (!Party.in()) return;
+        final boolean hosting = Party.hosting, out = partyGame && !host;
+        Dlg.confirm(this, hosting ? "End the party for everyone?" : "Leave the party?",
+                hosting ? "Everyone in it goes back to their own screens" + (partyGame ? ", out of this game too" : "") + ". Your game keeps running."
+                        : out ? "You leave " + Party.host + "'s game too. The party goes on without you."
+                        : "It goes on without you. Your game keeps running.",
+                "Stay in the party", hosting ? "End the party" : "Leave the party", true, () -> {
+                    closeMenu();
+                    Party.gameOver = null;
+                    Party.leave();
+                    Party.leftGame();
+                    partyGame = false; // nothing of the party's to tidy when this game ends
+                    DebugLog.add(this, DebugLog.EVENT, "Native stream: " + (hosting ? "party ended" : "party left") + " from the game menu");
+                    if (out) { endSession(false, "Left the party"); finish(); }
+                });
     }
 
     private PlayMenu.Row soundRow; // the sidebar's Picture & sound row: its summary follows the panel's changes
@@ -1652,42 +1780,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     private String frameLabel() {
         return store.frameRateAuto() ? "Auto · game " + (video.game30() ? 30 : 60) : "60";
-    }
-
-    /** The game menu's Party panel: who is in it, its last lines, Say something, Invite people. */
-    private void showParty() {
-        final PlayMenu m = panel;
-        if (m == null || !Party.in()) return;
-        PlayMenu.Panel p = m.panel("Party", (Party.hosting ? "Your party" : Party.host + "'s party") + ". The game keeps running.");
-        for (String n : Party.members) {
-            boolean isHost = n.equalsIgnoreCase(Party.host);
-            boolean ready = Party.ready.contains(n.toLowerCase(java.util.Locale.ROOT));
-            p.person(n, Look.face(n), isHost ? "host" : ready ? "ready" : null);
-        }
-        p.note(Party.hosting ? "You're the host: you pick the next game and start it for everyone. Anyone can suggest one."
-                : Party.host + " is the host: picks the next game and starts it for everyone. You can suggest one.");
-        if (!Party.suggested.isEmpty()) {
-            p.head("Suggested for next");
-            for (int i = 0; i < Party.suggested.size() && i < 3; i++) {
-                org.json.JSONObject o = Party.suggested.get(i);
-                p.line(o.optString("rom_name") + "  ·  by " + Party.byLine(o));
-            }
-        }
-        p.head("Chat");
-        java.util.List<String[]> chat = Party.chat;
-        if (chat.isEmpty()) p.note("Nothing said yet.");
-        for (int i = Math.max(0, chat.size() - 4); i < chat.size(); i++) {
-            String[] c = chat.get(i);
-            p.line(c[0].isEmpty() ? c[1] : c[0] + "  " + c[1]);
-        }
-        p.row(Icons.I.CHAT, "Say something", "to the party", false, LibraryUi.ROW_PLAIN,
-                () -> { closeMenu(); Messages.pickText(this, "Say what to the party?", Party::say); });
-        p.row(Icons.I.PLAY, Party.hosting ? "Pick the next game" : "Suggest the next game",
-                Party.hosting ? "up next once this one ends" : "the host picks", false, LibraryUi.ROW_PLAIN,
-                () -> { closeMenu(); nextGame(); });
-        p.row(Icons.I.PLUS, "Invite people", "to the party", true, LibraryUi.ROW_PLAIN,
-                () -> { closeMenu(); PartyActivity.pickInvite(this); });
-        m.push(p);
     }
 
     /** From the game: the party's next game. The host picks (suggestions first), anyone else suggests. */
@@ -1913,6 +2005,16 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
         if (panel != null) {
             UiSounds.key(this, getWindow(), e); // the game menu (not the game itself)
+            int key = e.getKeyCode();
+            boolean first = e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0;
+            if (key == KeyEvent.KEYCODE_BUTTON_L1 || key == KeyEvent.KEYCODE_BUTTON_R1) { // the tabs, as on Home
+                if (first) menuTab(key == KeyEvent.KEYCODE_BUTTON_R1 ? 1 : 0, false);
+                return true;
+            }
+            if (key == KeyEvent.KEYCODE_BUTTON_Y && micRow != null && panel.top() == null) { // the Party tab's microphone
+                if (first) toggleMine(false, micRow);
+                return true;
+            }
             if (fromPad) { // A presses, B closes; D-pad and sticks move focus natively
                 int k = e.getKeyCode();
                 if (k == KeyEvent.KEYCODE_BUTTON_A || k == KeyEvent.KEYCODE_BUTTON_B) {

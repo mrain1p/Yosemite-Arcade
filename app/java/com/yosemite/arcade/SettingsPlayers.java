@@ -250,11 +250,37 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
             for (int i = 0; i < seats.length; i++) if (seats[i] != null) { selected = i; break; }
         }
         View[] cards = new View[seats.length];
-        for (int i = 0; i < seats.length; i++) cards[i] = a.key("seat_" + i, seats[i] == null ? emptySeat(i) : seatCard(i, seats[i]));
+        boolean[] taken = new boolean[seats.length];
+        int chosenCard = waitingSlot >= 0 ? waitingSlot : selected; // the card of the chosen seat (its place in the row)
+        Seats.Seat[] game = inParty(seats);
+        if (game == null) {
+            for (int i = 0; i < seats.length; i++) {
+                cards[i] = a.key("seat_" + i, seats[i] == null ? emptySeat(i, i) : seatCard(i, i, seats[i], false));
+                taken[i] = seats[i] != null;
+            }
+        } else {
+            // in a party the cards are the game's seats (as the party screen's chips): this TV's players packed in
+            // order, friends after them. Each card of ours still knows which player it is here (its options, its key)
+            kit.add(col, partyChip(), true);
+            int free = 0;
+            for (int i = 0; i < game.length; i++) {
+                Seats.Seat g = game[i];
+                taken[i] = g != null && !g.spare;
+                if (g != null && g.slot >= 0) {
+                    cards[i] = a.key("seat_" + g.slot, seatCard(g.slot, i, seats[g.slot], g.spare));
+                    if (g.slot == chosenCard) chosenCard = i;
+                } else if (g != null) {
+                    cards[i] = a.key("seat_p" + i, personCard(i, g));
+                } else {
+                    while (free < seats.length && seats[free] != null) free++;
+                    int slot = Math.min(free++, seats.length - 1);
+                    cards[i] = a.key("seat_" + slot, emptySeat(slot, i));
+                    if (slot == chosenCard) chosenCard = i;
+                }
+            }
+        }
         cardViews = cards;
         // the logo's mountain with the four seats on its slope, then the seats themselves
-        boolean[] taken = new boolean[seats.length];
-        for (int i = 0; i < seats.length; i++) taken[i] = seats[i] != null;
         LinearLayout top = kit.hrow();
         top.setGravity(Gravity.TOP);
         LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(kit.px(CARD_H), kit.px(CARD_H));
@@ -286,7 +312,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         al.leftMargin = kit.px(16);
         low.addView(addPanel(), al);
         kit.add(col, low, false);
-        linkFocus(cards, waitingSlot >= 0 ? waitingSlot : selected);
+        linkFocus(cards, chosenCard);
 
         kit.add(col, legend(), false);
         View forget = a.key("forget", ui.button(LibraryUi.TERTIARY, "Forget all controllers", null, () ->
@@ -402,7 +428,50 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         return t;
     }
 
-    private View seatCard(final int slot, Seat s) {
+    /** The game's seats while a party is on (Seats), else null: the cards then show this TV's own player numbers. */
+    private static Seats.Seat[] inParty(Seat[] shown) {
+        java.util.List<String> order = Seats.party();
+        if (order == null) return null;
+        String[] names = new String[shown.length];
+        boolean[] phone = new boolean[shown.length];
+        for (int i = 0; i < shown.length; i++) if (shown[i] != null) { names[i] = shown[i].name; phone[i] = shown[i].phone; }
+        return Seats.arrange(names, phone, order, Hangout.me(), Party.hosting);
+    }
+
+    /** "Your party · 2 here · invited people only ›": green (people who are here), opens the party screen. */
+    private View partyChip() {
+        int n = Party.members.size();
+        TextView t = ui.text((Party.hosting ? "Your party" : Party.host + "'s party") + "  ·  " + n + " here  ·  "
+                + (Party.open ? "open" : "invited people only") + "  ›", 17, Look.GREEN, 700);
+        t.setSingleLine(true);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(kit.px(18) + kit.in, 0, kit.px(18) + kit.in, 0);
+        t.setBackground(Look.control(a, ui.round(Look.GREEN_BG, 999), 999));
+        Look.noShadow(t);
+        ui.clickable(t, () -> a.startActivity(Party.screen(a)));
+        ui.lift(t);
+        t.setContentDescription("Your party");
+        LinearLayout row = kit.hrow();
+        row.setGravity(Gravity.END);
+        row.addView(a.key("party_chip", t), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, kit.px(44) + 2 * kit.in));
+        return row;
+    }
+
+    /** A seat someone holds who isn't a controller or phone here: a friend in the party, or you with the remote. */
+    private View personCard(final int at, Seats.Seat g) {
+        TextView tag = ui.text(g.friend ? "PARTY" : "YOU", 15, Look.LAVENDER, 700);
+        Look.caps(tag, .12f);
+        tag.setPadding(kit.px(10), kit.px(3), kit.px(10), kit.px(3));
+        tag.setBackground(ui.round(Look.tint(Look.LAVENDER), 999));
+        TextView face = ui.avatar(g.friend ? g.name : Hangout.me(), Look.SEATS[at], 56, 24, 0);
+        LinearLayout c = seatBase(at, false, face, tag, g.friend ? g.name : "You",
+                "Player " + (at + 1) + (g.friend ? " · on their TV" : " · TV remote"), () -> a.startActivity(Party.screen(a)));
+        c.setContentDescription("Player " + (at + 1) + ": " + (g.friend ? g.name : "you"));
+        return c;
+    }
+
+    /** slot: which player here; at: the card's place in the row (the same unless a party is on). */
+    private View seatCard(final int slot, int at, Seat s, boolean spare) {
         boolean sel = selected == slot && waitingSlot < 0 || waitingSlot == slot;
         boolean on = s.device != null || s.phone;
         LinearLayout st = kit.hrow();
@@ -412,25 +481,25 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         sl.leftMargin = kit.px(6);
         st.addView(stt, sl);
         int pct = battery(s.device);
-        String sub = s.phone ? "Phone · next game" : !on ? "Keeps its seat"
+        String sub = spare ? "Sits out · one player per TV in a friend's game" : s.phone ? "Phone · next game" : !on ? "Keeps its seat"
                 : pct >= 0 ? "Controller · battery " + pct + "%" : "Controller";
-        LinearLayout c = seatBase(slot, sel, number(slot, false), st, s.name, sub, () -> {
+        LinearLayout c = seatBase(at, sel, number(at, spare), st, s.name, sub, () -> {
             if (waitingSlot >= 0) { waitingSlot = slot; a.renderBody("seat_" + slot, false); return; }
             selected = slot;
             a.renderBody("seat_" + slot, false);
         });
-        c.setContentDescription("Player " + (slot + 1) + ": " + s.name);
+        c.setContentDescription("Player " + (at + 1) + ": " + s.name);
         return c;
     }
 
-    private View emptySeat(final int slot) {
+    private View emptySeat(final int slot, int at) {
         boolean wait = waitingSlot == slot;
-        LinearLayout c = seatBase(slot, wait, number(slot, true), null,
-                wait ? "Press A" : "Add player " + (slot + 1), wait ? "On a controller or phone" : "Controller, phone or invite", () -> {
+        LinearLayout c = seatBase(at, wait, number(at, true), null,
+                wait ? "Press A" : "Add player " + (at + 1), wait ? "On a controller or phone" : "Controller, phone or invite", () -> {
             if (waitingSlot >= 0) { waitingSlot = slot; a.renderBody("seat_" + slot, false); return; }
             addPlayer(slot);
         });
-        c.setContentDescription("Add player " + (slot + 1));
+        c.setContentDescription("Add player " + (at + 1));
         return c;
     }
 

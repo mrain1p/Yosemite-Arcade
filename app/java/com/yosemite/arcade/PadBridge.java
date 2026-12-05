@@ -153,6 +153,10 @@ final class PadBridge {
      */
     static boolean isController(InputDevice dev) {
         if (dev == null || dev.isVirtual()) return false;
+        // Google TV's own "virtual-remote" (the phone app's remote) says it is external and has A B X Y: it made
+        // every party think its host had a controller (the host was promised player 1, then watched)
+        String named = dev.getName();
+        if (named != null && named.startsWith("virtual-")) return false;
         int s = dev.getSources();
         if ((s & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) return true;
         if ((s & InputDevice.SOURCE_GAMEPAD) != InputDevice.SOURCE_GAMEPAD) return false;

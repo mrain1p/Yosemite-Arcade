@@ -67,6 +67,8 @@ small thumbnails always use `Library.cover`.
 - **Tabs open on OK, Down or LB/RB, not on focus.** Up and Down move by rows and a row remembers its item.
   Back steps out one level and never into a sign-in page.
 - **A console in use** offers: Try again, Pick another game, Play on this TV instead, Back.
+- **The game menu has two tabs** (LB / RB, or OK on one): Game (this game, its picture, quitting) and Party
+  (seats, talk, the party). After a message card or an ask to join it opens on Party, on the answer.
 - **Invites live in Players & invites**: On this TV, On your server, Elsewhere.
 - **Invite means "into what I am doing now"**: in a game, into the game; otherwise into the party, which the first
   invite creates. Play together has three cards by where the other person is: On this TV, With friends, Messages.

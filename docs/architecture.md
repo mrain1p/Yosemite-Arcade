@@ -76,7 +76,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `SelkiesSocket`: the websocket client. `VideoPipe`: hardware H.264 decode and frame pacing.
   `AudioEngine` + `NativeAudio` + `app/jni/arcadeaudio.c`: Opus to a low-latency output with an adaptive queue.
 - `StreamInput`: controllers, remote and phones to stream gamepad messages; packs local players onto seats.
-- `StreamScreens` (loading, start screen, stats overlay), `PlayMenu` (game menu).
+- `StreamScreens` (loading, start screen, stats overlay), `PlayMenu` (game menu: a Game tab and a Party tab in a stream).
 - `StreamParty` (phones, room, invites, adding players), `RoomLink` (the stream room: who is here, chat,
   seating guests), `RoomMedia` (friends' voices and cameras), `LocalMedia` (our mic and camera),
   `ExtraSeat` (a seat of its own for each extra local player), `StationApi`, `SetupTips`.
@@ -90,6 +90,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
 
 ### Players, controllers and phones
 - `PadBridge`: controllers to a standard gamepad state, four sticky seats, per-controller options.
+- `Seats`: who holds players 1-4 before a game (this TV's controllers and phones, and the party's seat order).
+  Play together's "On this TV" card and the seat cards of Players & controllers read it; in a game the truth is
+  `StreamParty.whoIsHere`.
 - `Covers`: how game covers are shaped (the Cover shape setting): a row tile or page cover as wide as its art,
   a console's grid in that console's box shape, or equal tiles with the art whole (`Library.cover`).
 - `Pairing`: pairs a Bluetooth controller inside the app (Android 12+; a dialog, so a running stream keeps

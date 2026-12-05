@@ -565,53 +565,33 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
     private View playersCard() {
         LinearLayout live = liveBox();
         live.setPadding(ui.px(12), ui.px(10), ui.px(12), ui.px(10));
-        String[] who = seats();
-        int n = 0;
-        for (String w : who) if (w != null) n++;
+        Seats.Seat[] who = Seats.now(store); // the same seats as the party screen and Players & controllers
         for (int i = 0; i < who.length; i++) {
+            Seats.Seat s = who[i];
             LinearLayout r = new LinearLayout(this);
             r.setGravity(Gravity.CENTER_VERTICAL);
             TextView key = ui.text("P" + (i + 1), 14, Look.WHITE, 700);
             key.setGravity(Gravity.CENTER);
             key.setPadding(ui.px(7), 0, ui.px(7), 0);
-            key.setBackground(ui.round(0x33FFFFFF, 8));
+            // a seat someone holds wears its colour, as on the party screen's chips
+            key.setBackground(ui.round(s == null || s.spare ? 0x33FFFFFF : Look.SEATS[i], 8));
             r.addView(key, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(26)));
-            TextView nm = TogetherUi.one(ui, who[i] == null ? "Empty" : who[i], 17, Look.WHITE, 400);
+            TextView nm = TogetherUi.one(ui, s == null ? "Empty" : s.spare ? Seats.line(s) + " · sits out" : Seats.line(s), 17, Look.WHITE, 400);
             LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
             nl.leftMargin = ui.px(10);
             r.addView(nm, nl);
-            if (who[i] == null) r.setAlpha(.5f); // an empty seat: the whole row at half
+            if (s == null) r.setAlpha(.5f); // an empty seat: the whole row at half
             LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
             live.addView(r, rl);
         }
-        return bigCard("players", 0xFF2C64C9, 0xFF16336B, Icons.I.PAD, n + " of 4", "On this TV",
-                "People in the room: controllers and phones", live, () -> startActivity(new Intent(this, PlayersActivity.class).putExtra(SettingsActivity.EXTRA_BACK, "Play together")));
-    }
-
-    /** Players 1-4 on this TV as the Players screen shows them: controllers that are switched on, then phones in
-     *  the seats left. A controller with no seat yet isn't counted: it takes the next free seat when it's used. */
-    private String[] seats() {
-        String[] out = new String[PadBridge.SLOTS];
-        java.util.Set<String> on = new java.util.HashSet<>();
-        for (int id : android.view.InputDevice.getDeviceIds()) {
-            android.view.InputDevice dev = android.view.InputDevice.getDevice(id);
-            if (dev != null && (PadBridge.isController(dev) || PadBridge.fakePads && dev.isVirtual())) on.add(dev.getDescriptor());
-        }
-        JSONObject all = store.players();
-        Iterator<String> it = all.keys();
-        while (it.hasNext()) {
-            String d = it.next();
-            JSONObject o = all.optJSONObject(d);
-            int slot = o == null ? -1 : o.optInt("slot", -1);
-            if (slot < 0 || slot >= out.length || out[slot] != null || !on.contains(d)) continue;
-            String name = o.optString("name", "");
-            out[slot] = name.isEmpty() ? "Controller" : name;
-        }
-        for (Map.Entry<Integer, String> e : Phones.players().entrySet()) {
-            int slot = e.getKey();
-            if (slot >= 0 && slot < out.length && out[slot] == null) out[slot] = e.getValue() + " (phone)";
-        }
-        return out;
+        boolean friends = false;
+        for (Seats.Seat s : who) friends |= s != null && s.friend;
+        // (a host with only the remote has no seat in the party's game: the first friend is player 1)
+        boolean watching = friends && Party.hosting && !Party.playsHere();
+        return bigCard("players", 0xFF2C64C9, 0xFF16336B, Icons.I.PAD, Seats.taken(who) + " of 4", "On this TV",
+                watching ? "You watch with the remote · a controller or phone gets you a seat"
+                        : friends ? "Controllers and phones here, and your party" : "People in the room: controllers and phones", live,
+                () -> startActivity(new Intent(this, PlayersActivity.class).putExtra(SettingsActivity.EXTRA_BACK, "Play together")));
     }
 
     private View messageCard() {

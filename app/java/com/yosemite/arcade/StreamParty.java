@@ -220,6 +220,16 @@ final class StreamParty {
             if (seat > 0 && extra.contains(seat)) continue; // our own extra seats: already listed as this TV's controllers
             // a guest TV is in the room's list itself (the room leaves out only the host): that's "You" above
             if (!host && seat > 0 && mine.contains(seat)) continue;
+            // ...also with only the remote (it holds no slot of its own): one row, with the seat the room gave us
+            if (!host && name.equalsIgnoreCase(Hangout.me()) && !out.isEmpty() && out.get(0).you) {
+                Person you = out.get(0);
+                if (you.seat == 0 && seat > 0) {
+                    Person p = person("You", seat, you.value);
+                    p.you = true;
+                    out.set(0, p);
+                }
+                continue;
+            }
             out.add(person(name, seat, seat > 0 ? null : role));
         }
         if (!host) { // a guest's room list has no host: put them first, as drawn ("Sam · you · Alex")
@@ -227,6 +237,17 @@ final class StreamParty {
             if (h == null || h.isEmpty()) h = a.inviteHost;
             if (h != null && !h.isEmpty()) out.add(0, person(h, 0, "host"));
         }
+        return out;
+    }
+
+    /** The seats nobody holds, 1-based: the host can add a player to each (none on a guest's TV). */
+    java.util.List<Integer> freeSeats(java.util.List<Person> here) {
+        java.util.List<Integer> out = new java.util.ArrayList<>();
+        if (a.joined || a.inviteMode || a.input == null) return out;
+        java.util.Set<Integer> taken = new java.util.HashSet<>();
+        for (Person x : here) if (x.seat > 0) taken.add(x.seat);
+        int seatCount = Math.min(4, a.input.seats());
+        for (int s = 1; s <= seatCount; s++) if (!taken.contains(s) && !guestHeld.contains(s)) out.add(s);
         return out;
     }
 
@@ -268,15 +289,11 @@ final class StreamParty {
         }
         p.head("Who's here");
         java.util.List<Person> here = whoIsHere();
-        java.util.Set<Integer> taken = new java.util.HashSet<>();
-        for (Person x : here) {
-            p.person(x.name, x.color, x.value);
-            if (x.seat > 0) taken.add(x.seat);
-        }
+        for (Person x : here) p.person(x.name, x.color, x.value);
         PlayMenu.Row firstSeat = null;
-        if (hosting && a.input != null) {
-            for (int s = 1; s <= seatCount; s++) if (!taken.contains(s) && !guestHeld.contains(s)) {
-                final int seat = s;
+        {
+            for (final int seat : freeSeats(here)) {
+                final int s = seat;
                 PlayMenu.Row r = p.row(Icons.I.PLUS, "Add player " + s, "controller, phone or friend", true,
                         LibraryUi.ROW_PLAIN, () -> addPlayer(seat));
                 if (firstSeat == null) firstSeat = r;
