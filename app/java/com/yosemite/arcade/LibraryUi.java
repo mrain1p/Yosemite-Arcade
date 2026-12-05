@@ -986,12 +986,7 @@ final class LibraryUi {
         track.setClipChildren(false);
         track.setClipToPadding(false);
         int fill = variant == SEG_COMPACT ? Look.OROW_SEG : variant == SEG_BOX ? Look.PAGE : CARD;
-        GradientDrawable bg = round(fill, PILL);
-        if (variant == SEG_TABS) bg.setStroke(Math.max(1, px(1)), KEY);
-        // the track's own padding (6) is smaller than the options' ring room (7): the track is drawn 1 px inside
-        LayerDrawable lb = new LayerDrawable(new Drawable[]{bg});
-        lb.setLayerInset(0, px(1), px(1), px(1), px(1));
-        track.setBackground(lb);
+        track.setBackground(sectionTrack(fill, true));
         float h = variant == SEG_COMPACT ? 46 : 48, size = variant == SEG_COMPACT ? 18 : 19, pad = variant == SEG_COMPACT ? 18 : 22;
         final int[] chosen = {on};
         final TextView[] views = new TextView[options.length];
@@ -1008,21 +1003,75 @@ final class LibraryUi {
                 for (int j = 0; j < views.length; j++) segStyle(views[j], j == idx);
                 if (l != null) l.onChoice(idx);
             });
-            lift(t);
+            lift(t, 1f); // a section stays in its place: grown, it would cover the lines beside it
             views[i] = t;
+            sectionEnds.put(t, (i == 0 ? 1 : 0) | (i == options.length - 1 ? 2 : 0));
+            t.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(h) + 2 * in));
             segStyle(t, i == on);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(h) + 2 * in);
-            lp.leftMargin = i == 0 ? px(6) - in + px(1) : px(4) - 2 * in;
-            if (i == options.length - 1) lp.rightMargin = px(6) - in + px(1);
-            track.addView(t, lp);
         }
+        sections(track, views, false);
         return track;
     }
 
+    // ---- a pill cut into sections: tabs and choices (the top bar, the game menu, seg()) ---------------------
+
+    /** Which end of its pill a section is: bit 1 = the first, bit 2 = the last. */
+    private final java.util.Map<View, Integer> sectionEnds = new java.util.WeakHashMap<>();
+
+    /** The pill behind a row of sections: drawn where the sections' faces are, inside their ring room. */
+    Drawable sectionTrack(int fill, boolean line) {
+        GradientDrawable bg = round(fill, PILL);
+        if (line) bg.setStroke(Math.max(1, px(1)), KEY);
+        int in = inset();
+        LayerDrawable d = new LayerDrawable(new Drawable[]{bg});
+        d.setLayerInset(0, in, in, in, in);
+        return d;
+    }
+
+    /**
+     * Puts sections side by side in their track: faces touch, with one line between two. Each view has its height
+     * set (the face's height + 2 x inset()); stretch gives every section the same share of the track's width.
+     */
+    void sections(LinearLayout track, View[] views, boolean stretch) {
+        int in = inset();
+        for (int i = 0; i < views.length; i++) {
+            int h = views[i].getLayoutParams().height;
+            if (i > 0) {
+                View line = new View(a);
+                line.setBackgroundColor(KEY);
+                LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(Math.max(1, px(1)), h - 2 * in);
+                ll.leftMargin = -in;
+                track.addView(line, ll);
+            }
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(stretch ? 0 : ViewGroup.LayoutParams.WRAP_CONTENT, h, stretch ? 1 : 0);
+            if (i > 0) lp.leftMargin = -in;
+            track.addView(views[i], lp);
+        }
+    }
+
+    /** A section's look: the chosen one is filled edge to edge (onFill) with lavender bold words. gap: what is behind the pill. */
+    void sectionLook(TextView t, boolean first, boolean last, boolean on, int offColor, int offWeight, int gap) {
+        sectionEnds.put(t, (first ? 1 : 0) | (last ? 2 : 0));
+        ViewGroup.LayoutParams lp = t.getLayoutParams();
+        float r = lp != null && lp.height > 0 ? (lp.height - 2 * inset()) / 2f : px(24);
+        t.setBackground(Look.section(a, on ? onFill() : 0x00000000, first, last, r, gap));
+        // starts in its state at once: the focus fade of a fresh drawable never got drawn on the TV
+        t.getBackground().jumpToCurrentState();
+        t.invalidate();
+        int color = on ? Look.LAVENDER : offColor;
+        t.setTextColor(color);
+        t.setTypeface(Look.font(on ? 700 : offWeight));
+        for (Drawable d : t.getCompoundDrawables()) if (d != null) d.setColorFilter(tintFilter(color));
+    }
+
+    private void sectionLook(TextView t, boolean on, int offColor, int offWeight, int gap) {
+        Integer e = sectionEnds.get(t);
+        int ends = e == null ? 0 : e;
+        sectionLook(t, (ends & 1) != 0, (ends & 2) != 0, on, offColor, offWeight, gap);
+    }
+
     private void segStyle(TextView t, boolean on) {
-        t.setBackground(Look.control(a, on ? round(onFill(), PILL) : new GradientDrawable(), PILL));
-        t.setTextColor(on ? Look.LAVENDER : MUTED);
-        t.setTypeface(Look.font(on ? 700 : 400));
+        sectionLook(t, on, MUTED, 400, Look.PAGE);
         CharSequence cur = t.getText();
         if (cur instanceof Spanned) {
             ForegroundColorSpan[] sp = ((Spanned) cur).getSpans(0, cur.length(), ForegroundColorSpan.class);
@@ -1211,50 +1260,43 @@ final class LibraryUi {
         logo.setFocusable(false);
         bar.addView(logo, new LinearLayout.LayoutParams(px(52), px(52)));
 
-        // the tabs pill: padding 6 and gap 6 are less than the tabs' ring room, so rings overlap (the focused one on top)
+        // the tabs: one pill cut into sections by lines, the open one filled; LB / RB outside it, at its ends
         LinearLayout tabs = new LinearLayout(a);
         tabs.setGravity(Gravity.CENTER_VERTICAL);
         tabs.setClipChildren(false);
         tabs.setClipToPadding(false);
-        GradientDrawable pbg = round(Look.CARD_85, 34);
-        pbg.setStroke(Math.max(1, px(1)), KEY);
-        LayerDrawable pl = new LayerDrawable(new Drawable[]{pbg});
-        int edge = in - px(6); // the pill's edge sits this far inside the tabs' outer bounds
-        pl.setLayerInset(0, edge, edge, edge, edge);
-        tabs.setBackground(pl);
+        tabs.setBackground(sectionTrack(Look.CARD_85, true));
         TextView lb = key("LB", 40, 17);
         quietKey(lb);
-        ((LinearLayout.LayoutParams) lb.getLayoutParams()).leftMargin = edge + px(6);
-        tabs.addView(lb);
+        ((LinearLayout.LayoutParams) lb.getLayoutParams()).leftMargin = px(16);
+        bar.addView(lb);
         int count = b.tabs == null ? 0 : b.tabs.length;
+        TextView[] secs = new TextView[count + (b.search != null ? 1 : 0)];
         for (int i = 0; i < count; i++) {
             final int idx = i;
-            TextView t = chipI(i < TAB_ICONS.length ? TAB_ICONS[i] : null, b.tabs[i], C_TAB, () -> { if (b.pick != null) b.pick.pick(idx); });
             // A tab opens with OK or Down (and LB / RB), not by passing over it on the way to Search or Settings.
-            LinearLayout.LayoutParams tl = (LinearLayout.LayoutParams) t.getLayoutParams();
-            tl.leftMargin = i == 0 ? px(6) - in : px(6) - 2 * in;
-            tabs.addView(t, tl);
-            if (into != null && i < into.length) into[i] = t;
-            styleTab(t, i == b.open);
+            secs[i] = chipI(i < TAB_ICONS.length ? TAB_ICONS[i] : null, b.tabs[i], C_TAB, () -> { if (b.pick != null) b.pick.pick(idx); });
+            if (into != null && i < into.length) into[i] = secs[i];
         }
         if (b.search != null) {
             // Search sits with the tabs: Right from the last tab (or RB past it) reaches it
-            TextView s = chipI(Icons.I.SEARCH, "Search", C_TAB, b.search);
-            s.setTag("search");
-            LinearLayout.LayoutParams sl = (LinearLayout.LayoutParams) s.getLayoutParams();
-            sl.leftMargin = count == 0 ? px(6) - in : px(6) - 2 * in;
-            tabs.addView(s, sl);
-            styleTab(s, b.open == 3);
+            secs[count] = chipI(Icons.I.SEARCH, "Search", C_TAB, b.search);
+            secs[count].setTag("search");
         }
+        for (int i = 0; i < secs.length; i++) {
+            lift(secs[i], 1f);
+            secs[i].getLayoutParams().height = px(60) + 2 * in; // as tall as the pill on the right
+            sectionEnds.put(secs[i], (i == 0 ? 1 : 0) | (i == secs.length - 1 ? 2 : 0));
+            styleTab(secs[i], i < count ? i == b.open : b.open == 3);
+        }
+        sections(tabs, secs, false);
+        LinearLayout.LayoutParams tpl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tpl.leftMargin = px(8) - in;
+        bar.addView(tabs, tpl);
         TextView rb = key("RB", 40, 17);
         quietKey(rb);
-        LinearLayout.LayoutParams rl = (LinearLayout.LayoutParams) rb.getLayoutParams();
-        rl.leftMargin = px(6) - in;
-        rl.rightMargin = edge + px(6);
-        tabs.addView(rb);
-        LinearLayout.LayoutParams tpl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(48) + 2 * in);
-        tpl.leftMargin = px(16 + 8) - edge;
-        bar.addView(tabs, tpl);
+        ((LinearLayout.LayoutParams) rb.getLayoutParams()).leftMargin = px(8) - in;
+        bar.addView(rb);
 
         bar.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));
 
@@ -1271,7 +1313,16 @@ final class LibraryUi {
         gl.setLayerInset(0, in - px(6), in - px(4), in - px(6), in - px(4));
         group.setBackground(gl);
         bar = group;
-        final int gap = px(8) - 2 * in; // between items inside the pill (rings overlap, the focused one on top)
+        // between items inside the pill: a line, as between the tabs (rings overlap, the focused one on top)
+        final int gap = px(4) - in - Math.max(1, px(1));
+        final LinearLayout group0 = group;
+        final Runnable line = () -> {
+            View v = new View(a);
+            v.setBackgroundColor(KEY);
+            LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(Math.max(1, px(1)), px(60));
+            ll.leftMargin = px(4) - in;
+            group0.addView(v, ll);
+        };
 
         boolean first = true;
         if (updateLabel != null) {
@@ -1320,12 +1371,13 @@ final class LibraryUi {
         clickable(togetherChip, together);
         lift(togetherChip);
         LinearLayout.LayoutParams tgl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(52) + 2 * in);
-        if (!first) tgl.leftMargin = gap;
+        if (!first) { line.run(); tgl.leftMargin = gap; }
         bar.addView(togetherChip, tgl);
         setTogether(togetherCount);
 
         final Runnable players = () -> a.startActivity(new android.content.Intent(a, PlayersActivity.class).putExtra(SettingsActivity.EXTRA_BACK, SettingsActivity.backFrom(a)));
         final FrameLayout pads = iconButton(Icons.I.PAD, "", players);
+        line.run();
         ((LinearLayout.LayoutParams) pads.getLayoutParams()).leftMargin = gap;
         plain(pads);
         bar.addView(pads);
@@ -1351,6 +1403,7 @@ final class LibraryUi {
         // who's playing: this person's face; opens the picker (switch, or "+" to add someone)
         boolean ready = updateLabel != null;
         FrameLayout gear = iconButton(Icons.I.GEAR, ready ? "Settings · update ready" : "Settings", b.settings);
+        line.run();
         ((LinearLayout.LayoutParams) gear.getLayoutParams()).leftMargin = gap;
         plain(gear);
         bar.addView(gear);
@@ -1388,7 +1441,7 @@ final class LibraryUi {
     }
 
     /** LB / RB at the ends of the tabs: there, but not louder than the tabs. */
-    private void quietKey(TextView k) {
+    void quietKey(TextView k) {
         GradientDrawable g = round(0x00000000, 12);
         g.setStroke(Math.max(1, px(1.5f)), Look.DEEP);
         k.setBackground(g);
@@ -1466,9 +1519,8 @@ final class LibraryUi {
         togetherChip.setBackground(Look.control(a, round(green ? Look.GREEN_BG : 0x00000000, PILL), PILL));
     }
 
-    /** The open tab has the chosen look; the others are plain words on the bar's pill, as on RomM's bar. */
+    /** The open tab's section of the pill is filled; the others are plain words on it. */
     void styleTab(TextView t, boolean on) {
-        if (on) chipOn(t, true);
-        else chipFace(t, 0x00000000, SOFT, 500);
+        sectionLook(t, on, SOFT, 500, Look.PAGE);
     }
 }

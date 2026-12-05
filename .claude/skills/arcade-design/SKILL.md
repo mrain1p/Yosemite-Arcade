@@ -37,11 +37,14 @@ colours from `Look`, never as literals.
 | Warning | amber, as a left stripe | things to know before going on |
 | Secondary | raised neutral button | everything else that is a button |
 | Tertiary | text only | least important |
-| Chosen | lavender bold text on a lavender-tinted pill (`LibraryUi.onFill`) | the open tab, the chosen filter or option. Never white-filled. |
+| Chosen | lavender bold text on a lavender-tinted fill (`LibraryUi.onFill`) | the open tab, the chosen filter or option. Never white-filled. |
 
-The top bar follows RomM's own: tabs are plain words inside one pill (LB / RB as quiet outlined keys at its
-ends), the open tab has the Chosen look, the right-hand items share one pill without fills of their own, and
-the player (face, name, small arrow) is a chip of its own at the far end.
+**A group of tabs or choices is one pill cut into sections by thin lines** (`LibraryUi.sections`, `sectionLook`;
+`seg()` uses them): the chosen section is filled edge to edge, rounded only at the pill's own ends, and the
+focus ring has the section's shape. Never a pill inside a pill. LB / RB are quiet outlined keys outside the
+pill, at its ends. In the game menu the two tabs are halves across the panel. The top bar's right-hand items
+share one pill, divided by the same lines, without fills of their own; the player (face, name, small arrow) is
+a chip of its own at the far end.
 
 Switches are a track and knob (purple when on). **Focus is a white ring**, always, and never clipped by its
 container's padding. Seat colours: P1 `#9205F2`, P2 `#2F7BF6`, P3 `#1FA97A`, P4 `#FFB86B`; an empty seat is

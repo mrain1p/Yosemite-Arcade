@@ -2,6 +2,14 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.11 (2026-12-04)
+
+**Tabs that look like tabs.** A row of tabs is now one pill cut into sections by thin lines, and the open one is filled from edge to edge. In the game menu, Game and Party are two halves across the whole panel. The choices in Settings and the Sort and Filter rows look the same way.
+
+**LB and RB step aside.** They sit outside the tabs now, in quiet grey, so they read as a hint and not as two more tabs.
+
+**A tidier top bar.** Play together, controllers and settings are divided by the same thin lines, and the settings button is a gear again (it looked like a sun).
+
 ## 0.27.10 (2026-12-04)
 
 **A calmer game menu.** The panel is solid now, with a clean edge, and its top is one line: the game and how long you have played. The Game tab holds only game things.
