@@ -5,17 +5,37 @@
 [![Latest release](https://img.shields.io/github/v/release/mrain1p/Yosemite-Arcade?label=release)](../../releases/latest)
 [![Buy me a coffee on Ko-fi](https://img.shields.io/badge/Ko--fi-Buy%20me%20a%20coffee-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/mrain1p)
 
-Yosemite Arcade connects to your own self-hosted [RomM](https://github.com/rommapp/romm) server at home
-and puts your personal game collection on the TV, made for a remote or a game controller. For Android TV,
-Google TV and Fire TV.
+**Your game collection on the TV, your friends in the room, and a controller in every pocket.**
+
+Yosemite Arcade connects to your own self-hosted [RomM](https://github.com/rommapp/romm) server and puts
+your personal game collection on the TV, made for a remote or a game controller. Phones join in as
+controllers or as a whole handheld, and friends on other TVs play in your game, talk and see each other.
+For **Android TV, Google TV, Fire TV**, and **Android phones and tablets**.
+
+<p align="center">
+  <b><a href="#features">Features</a></b> ·
+  <b><a href="#what-you-need">What you need</a></b> ·
+  <b><a href="#install">Install</a></b> ·
+  <b><a href="#first-launch">First launch</a></b> ·
+  <b><a href="#good-to-know">Good to know</a></b> ·
+  <b><a href="#safety-and-privacy">Safety &amp; privacy</a></b> ·
+  <b><a href="#content-and-rights">Content &amp; rights</a></b> ·
+  <b><a href="#build">Build</a></b>
+  <br>
+  📱 <a href="#phones">Phones</a> ·
+  🎉 <a href="#parties-and-playing-together">Parties</a> ·
+  🎮 <a href="#playing">Playing</a> ·
+  🕹️ <a href="#four-players-on-one-tv">Four players</a> ·
+  📚 <a href="#your-library">Library</a> ·
+  👤 <a href="#profiles-and-sign-in">Profiles</a>
+</p>
 
 Yosemite Arcade is a client for a RomM server you run yourself, the way a Plex or Jellyfin app is a client
 for a media server: the library and the games are on your server, and this is the screen in front of it.
 It is a library browser and a stream player. **It is not an emulator and contains none.** It ships with no
 games, no system files, no catalogue and no store, and it cannot download anything: it starts empty and
-shows only what is on the server whose address you enter.
-
-An unofficial community app, not affiliated with the RomM project or with any console maker.
+shows only what is on the server whose address you enter. An unofficial community app, not affiliated with
+the RomM project or with any console maker.
 
 <img src="docs/img/home.png" alt="Home: continue playing, jump back in, your consoles" width="100%">
 <p>
@@ -29,32 +49,97 @@ An unofficial community app, not affiliated with the RomM project or with any co
 
 The games, covers, studios and console names in these pictures are made up for the pictures.
 
-## What it does
+## Features
 
-- **Your library, TV-sized.** Home, Consoles, Collections and Search, with box art in each console's own
-  shape. A game page with save states, in-game saves, manuals and screenshots.
-- **Two ways to play.** Streamed games run on your server, and only the picture and sound come to the TV.
-  In-browser games open in RomM's own web player, shown on the TV. The app picks the way your server
-  offers for each console.
-- **A game menu made for the couch.** Save and load states, save and quit, picture and sound options,
-  who is playing. Hold Back on the remote or Select on a controller.
-- **Up to four players on one TV.** Controllers keep their seat. A phone becomes a controller by scanning
-  a code: no app to install, and the touch pad is drawn for the console you are playing.
-- **Play together.** See who on your server is playing, join their game from your own TV, send messages
-  and invites, start a party, talk and see each other.
+### Phones
+
+**A controller in every pocket, a handheld in every hand.**
+
+- **Any phone is a controller.** Scan the code on the TV and the phone becomes a touch controller drawn
+  for the console you are playing: a Genesis pad for Genesis, an N64 pad for N64, close to fifty layouts
+  in all. Nothing to install, any phone with a browser. It vibrates for its own player, holds its D-pad,
+  and works the TV's menus between games too.
+- **More than buttons.** Home computers get the phone's keyboard and a mouse; DS and 3DS games get the
+  touch screen. The phone shows the game's cover and the party chat, and has **Mic and Camera buttons**,
+  so someone playing on a phone can talk and be seen without installing anything
+  ([needs the phone page on your server](#the-phone-page-on-your-server)).
+- **Phone mode: play on the phone itself.** Install the app on an Android phone or tablet and it becomes
+  a handheld: every screen of the TV app, full screen and by finger. Start a streamed game and the
+  console's controller sits under the picture when you hold the phone upright, or see-through over it
+  sideways. The bar has Menu, Chat, Mic and Camera, and your friends' cameras fill the room above the
+  picture. Foldables keep everything running when they open or close. A Bluetooth or clip-on controller
+  works too.
+- **Phones count as players.** A phone takes a real seat (P1 to P4), and everyone in the party sees it.
+
+### Parties and playing together
+
+- **See who is playing.** Play together shows everyone on your server, what they are playing, and whether
+  their game is open to join.
+- **Join a friend's game from your own TV.** Their game, your controller, a real player seat. The host
+  decides: Open lets friends straight in; Closed means they ask first, and the host gets a card to let
+  them in.
+- **Parties.** Invite friends and a party starts. The party screen shows the four seats, who has which,
+  and the controllers and phones behind them. Anyone can suggest a game from the library, the host picks,
+  and the whole party goes in together. Save and go back to the party room, and everyone comes with you.
+  Parties stay open when you leave the app, and someone dropped by a connection gap comes back in by
+  themselves.
+- **Messages and quick reactions.** Private messages, invites and party chat, with a row of one-press
+  reactions (👍 😂 🎉 😮 ❤️ GG). A message during a game arrives as a corner card, and the game menu opens
+  on it with Reply ready.
+- **Voice and cameras.** Talk and see each other before, between and during games. Every TV in the party
+  plays the others' voices and shows their cameras. Your microphone and camera: an Android phone with the
+  app, a phone controller, or a USB mic or webcam on the TV box.
+- **Hidden when you want.** Keep playing without showing up in anyone's list.
+
+### Playing
+
+- **Its own stream player.** Streamed games run on your server and only picture and sound travel, through
+  a low-latency player built for TV boxes. 1080p, or 720p for weak Wi-Fi; a connection test tells you
+  which. In-browser games open in RomM's own web player, full screen on the TV. The app picks whichever
+  way your server offers for each console.
+- **A game menu made for the couch.** Two tabs: **Game** (resume, save and load states, picture and sound,
+  save and quit) and **Party** (the four seats, the chat, reactions, voice and camera, who may join).
+  Hold Back on the remote or Select on a controller.
+- **Saves you can trust.** Save states, in-game saves, and Resume that brings you back to your newest one.
+  A save that fails tells you so. Tidy up clears the old copies RomM keeps.
+- **Multi-disc games.** Start on any disc or disk, and change discs in a PlayStation game while you play
+  without losing your memory card.
+
+### Four players on one TV
+
+- **Seats that stay put.** Up to four controllers and phones, mixed. Each controller keeps its seat and its
+  own options: button labels, rumble, both sticks.
+- **Pair without leaving the app.** On Android 12 and newer, "Pair a controller" finds Bluetooth
+  controllers itself, even in the middle of a game.
+- **Players & controllers** shows the four seats lit in their player colours, with the phone code always
+  on the page.
+
+### Your library
+
+- **Home** with Continue playing, Jump back in, "Because you played" and Recommended for you.
+  **Consoles**, **Collections** and **Search**, with filters and sorting.
+- **Box art in its own shape.** Wide N64 boxes, square Game Boy ones, tall GameCube ones, or equal tiles
+  if you prefer.
+- **A game page** with play time, save states, in-game saves, manuals and screenshots. Favourite any game
+  with one button from anywhere.
+- **Your own collections**, made on the TV.
+
+### Profiles and sign-in
+
 - **Profiles.** Several RomM accounts on one TV, with a "Who's playing?" screen.
 - **Sign in without typing on the TV.** Scan a code and type your password on your phone, or approve the
   TV from a device that is already signed in.
-- **Updates itself.** The app checks this repository's releases and installs a new version after checking
-  it (see [Safety](#safety)).
+- **Finds your server.** The app looks for RomM on your network, or you enter its address.
+- **Updates itself.** The app checks this repository's releases and installs a new version only after
+  checking it (see [Safety and privacy](#safety-and-privacy)).
 
 What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## What you need
 
-The short version: a RomM server with your own games gets you the library and RomM's web player. An https
-address and a stream seat on the server get you streamed games and joining each other's games. A phone with
-the app gets you a microphone and a camera.
+The short version: a RomM server with your own games gets you the library, RomM's web player, and phones
+as controllers. An https address and a stream seat on the server get you streamed games, joining each
+other's games, and playing on a phone. A phone with the app gets you a microphone and a camera.
 
 ### The server, step by step
 
@@ -64,7 +149,7 @@ Each step adds to the one before.
 |---|---|
 | **1. RomM, reachable at home** (a plain `http://` address is fine) and an account | The whole library: Home, Consoles, Collections, Search, favourites, game pages.<br>In-browser games, for the systems RomM's web player covers.<br>Up to four players with controllers and phones.<br>Profiles. Messages, invites and parties between the TVs on your server. |
 | **2. An https address** (a domain with a certificate, usually through a reverse proxy) | Everything above from outside your home.<br>The address streamed games need (step 3).<br>A few bigger systems in the browser (see the note below). |
-| **3. One stream seat** (RomM's game streaming, with one streaming container) | Streamed games: the server runs the game, the TV shows it.<br>Joining: a friend on their own TV plays in your game.<br>Voice and cameras during a game.<br>**One game at a time on the whole server.** The next person sees "The console is in use". |
+| **3. One stream seat** (RomM's game streaming, with one streaming container) | Streamed games: the server runs the game, the TV or phone shows it.<br>Joining: a friend on their own TV or phone plays in your game.<br>Voice and cameras during a game.<br>**One game at a time on the whole server.** The next person sees "The console is in use". |
 | **4. More stream seats** | One game per seat at the same time: two TVs can play two different games. Each seat is set up the same way. |
 
 - **RomM version.** Built and tested against RomM 5.4.1 to 5.5. Messages to someone whose app is closed,
@@ -78,7 +163,8 @@ Each step adds to the one before.
   `Document-Isolation-Policy` header that your proxy adds to RomM's player pages. Without them the app
   streams these if your server does, or says they can't run here.
 - **Account.** An ordinary RomM user is enough for everything on this page. One thing needs an
-  administrator account: a message to someone whose app is closed.
+  administrator account: a message to someone whose app is closed. Each person who plays together needs
+  **their own RomM account**.
 
 ### The TV
 
@@ -89,6 +175,14 @@ Each step adds to the one before.
   systems in its browser. Stream those instead.
   **Settings › Updates & about › This TV** tells you what your device can do.
 
+### The phone or tablet
+
+| To | You need |
+|---|---|
+| Use it as a controller for a TV | Any phone with a browser, on the same Wi-Fi as the TV. Nothing to install. |
+| Talk and be seen from the controller | The phone page on your server (below), or the app installed on an Android phone. |
+| Play on the phone itself (phone mode) | An Android phone or tablet with **Android 7 or newer** and the app installed, plus a stream seat (step 3). Wi-Fi at home, or anywhere the https address reaches; mobile data works where the stream gets through. |
+
 ### Controllers and players
 
 | You have | What you can do |
@@ -96,7 +190,7 @@ Each step adds to the one before.
 | Only the TV's remote | Browse everything, start a game and watch. In a party, a host with only the remote watches and the first friend is Player 1. |
 | One game controller | Play. Bluetooth controllers and anything else the TV sees as a game controller. |
 | Two to four controllers | Two to four players on this TV. Each controller keeps its seat and its own options (button labels, rumble, sticks). |
-| A phone on the same Wi-Fi as the TV | A touch controller: scan the code on **Players & controllers**. Nothing to install, any phone with a browser. On systems with a keyboard or a touch screen the phone gives you those too. |
+| A phone on the same Wi-Fi as the TV | A touch controller: scan the code on **Players & controllers**. On systems with a keyboard or a touch screen the phone gives you those too. |
 | Controllers and phones mixed | Up to four players in total. |
 
 Pairing a Bluetooth controller happens inside the app on Android 12 and newer. On older TVs and on Fire TV
@@ -111,12 +205,10 @@ the app opens the TV's own Bluetooth settings.
 | Reach someone whose app is closed | RomM 5.5 and an administrator account on the sending side. |
 | Join someone's game | A stream seat (step 3 above). Each person has **their own RomM account**: RomM never lets an account join its own game. The game is set to **Others can join: Open**. |
 | Hear your friends and see their cameras | Nothing extra. Every TV in the party plays them. |
-| Talk | A microphone. TVs rarely have one, so: **an Android phone with Yosemite Arcade installed**, or a USB microphone or webcam plugged into the TV box. |
-| Be seen | A camera: the same phone with the app, or a USB webcam on the TV box. |
-| Play with friends who are not at your home | An https address for your server. They install Yosemite Arcade on their own TV or Android phone and sign in with their own account. |
+| Talk | A microphone. TVs rarely have one, so: **an Android phone with Yosemite Arcade installed**, a phone controller with the phone page on your server, or a USB microphone or webcam plugged into the TV box. |
+| Be seen | A camera: the same phone, or a USB webcam on the TV box. |
+| Play with friends who are not at your home | An https address for your server. They install Yosemite Arcade on their own TV or Android phone and sign in with their own account. A friend with only a phone plays on the phone. |
 
-- A phone that only scanned the code (the browser page) is a controller. For its microphone and camera,
-  install the app on it.
 - Android asks for the microphone and camera the first time you switch them on. Both are off until you do.
 - Before and between games, the party's devices call each other directly. On the same network that just
   works. Across the internet it uses the connection helpers set in RomM (`EJS_NETPLAY_ICE_SERVERS`); a
@@ -124,19 +216,85 @@ the app opens the TV's own Bluetooth settings.
   they work wherever the stream works.
 - In-browser games are for the people in front of that TV. Friends elsewhere can't join them.
 
+### The phone page on your server
+
+Optional. A phone that scans the code gets its controller from the TV itself. That page has no microphone
+and no camera, because a browser only allows those on an https address. To give phone controllers Mic and
+Camera buttons, serve a copy of the app's phone page from your RomM server's https address:
+
+- Copy `app/assets/phone.html` and every `app/assets/pad_*` file from this repository (same version as the
+  app) so that your reverse proxy serves them at `https://your-romm-address/arcade-tv/`.
+- That's all: the app looks for `/arcade-tv/phone.html` on its own and, when it is there, the codes it
+  shows point to it. Copy the files again when you update the app.
+- RomM 5.5 switches scripts off in its own resources folder, so serve the files from your proxy, not from
+  there.
+
 ## Install
 
-1. Download `YosemiteArcade.apk` from [Releases](../../releases/latest).
-2. Put it on the device:
-   - **Google TV / Android TV:** with the **Downloader** app (enter the release link), or from a computer
-     with `adb install YosemiteArcade.apk`.
-   - **Fire TV:** the same, after switching on **Settings › My Fire TV › Developer options › Install
-     unknown apps** for Downloader.
-   - **Android phone:** open the release link in the phone's browser and install the file. The app is laid
-     out for a TV, so on a phone it is there for the party: your voice, your camera, messages.
-3. Open Yosemite Arcade, let it find your RomM server on the network or enter its address, and sign in.
+The app is not in an app store yet. You install the file from this page, and from then on it updates
+itself.
 
-Later versions install from inside the app: **Settings › Updates & about › Check for updates**.
+**The download link** (always the newest version):
+`https://github.com/mrain1p/Yosemite-Arcade/releases/latest/download/YosemiteArcade.apk`
+
+### Google TV and Android TV
+
+1. Install **Downloader** (by AFTVnews) from the Play Store on the TV.
+2. Allow it to install apps: **Settings › Apps › Security & restrictions › Unknown sources**, switch on
+   Downloader. (On some TVs: Settings › Device preferences › Security & restrictions.)
+3. Open Downloader, type the download link above, and install.
+
+### Fire TV
+
+1. Install **Downloader** from the Amazon Appstore (search "Downloader").
+2. **Settings › My Fire TV › Developer options › Install unknown apps**, switch on Downloader. No
+   Developer options? Go to **Settings › My Fire TV › About**, select your device's name seven times,
+   then go back.
+3. Open Downloader, type the download link above, and install.
+
+### Android phone or tablet
+
+1. Open the download link in the phone's browser.
+2. Open the downloaded file. The first time, Android asks to allow your browser to install apps: allow it.
+3. Install. On a phone the app is a handheld: the library by finger, streamed games with the controller on
+   screen, and your voice, camera and messages in the party.
+
+### From a computer
+
+With the TV or phone in developer mode and on the same network:
+
+```sh
+adb connect <device-address>
+adb install YosemiteArcade.apk
+```
+
+### Check the download (optional)
+
+Each release has `YosemiteArcade.apk.sha256` next to the app. To compare on a computer:
+
+```powershell
+Get-FileHash YosemiteArcade.apk -Algorithm SHA256
+```
+
+## First launch
+
+1. **Find your server.** The app looks for RomM on your network. If it doesn't find it, type the address,
+   with the port if RomM has one (`http://192.168.x.x:8080`), or your https address.
+2. **Sign in.** Scan the code with your phone and type your password there (the phone must be on the same
+   Wi-Fi), approve the TV from a device that is already signed in, or type on the TV. Signing in with a
+   password, not only with a code, is what opens messages and parties.
+3. **Add players.** **Players & controllers** (the controller button at the top) pairs controllers and
+   shows the code for phones.
+4. **More people on this TV?** Each one adds their own RomM account as a profile, and the TV asks
+   "Who's playing?".
+5. **Play together.** In the top bar: who is playing, invites, messages and parties.
+
+**Updating:** the app looks once a day and shows an **Update** chip in the library when a new version is
+out, or check yourself in **Settings › Updates &
+about › Check for updates**. It shows what's new before you install.
+
+**Removing:** uninstall it like any other app. Nothing else is left on the device: games, saves and
+favourites live on your RomM server.
 
 ## Good to know
 
@@ -146,13 +304,27 @@ Later versions install from inside the app: **Settings › Updates & about › C
 - **Fire TV app list.** After an update, "Your Apps & Channels" can show an old or empty picture for the
   app until the Fire TV restarts. The app itself is fine.
 - **A few consoles have no save states.** A closed game there can't be opened to others afterwards.
+- **Something wrong?** **Settings › Updates & about › Recent errors & events** shows what the app
+  noticed.
 
 More, with what to try: [docs/troubleshooting.md](docs/troubleshooting.md).
+
+## Safety and privacy
+
+- The app only opens your RomM server's own pages (plus a single sign-on provider while signing in).
+  Links that lead elsewhere are blocked.
+- Web pages get no access to the device's files or to other apps' data.
+- No backups of app data leave the device (`allowBackup` is off).
+- An update is installed only if the download is Yosemite Arcade, newer than the installed version,
+  **signed with the same key** as the installed app, and matches the SHA-256 checksum published with the
+  release. Android's own installer then checks the signature again and asks you to confirm.
+- **Yosemite Arcade collects nothing and sends nothing to its developer.** Voice, cameras and messages go
+  between your own devices, through your server and the connection helpers it is set up with. See [PRIVACY.md](PRIVACY.md).
 
 ## Content and rights
 
 Yosemite Arcade supplies no games and no way to obtain any. It has no catalogue, no store, no search
-beyond your own server and no download: nothing is saved on the TV. On first launch it is empty.
+beyond your own server and no download: nothing is saved on the device. On first launch it is empty.
 
 It is meant for a library that is yours: games you own and have backed up yourself, homebrew, and games
 that are free to share. What is in a RomM library, and the right to have it there, is
@@ -167,20 +339,6 @@ would help: there is nothing to search, nothing to download and nothing to share
 
 Console and game names are trademarks of their owners and appear only where needed to say what works.
 Yosemite Arcade is not affiliated with or endorsed by RomM or by any console or game maker.
-
-## Safety
-
-- The app only opens your RomM server's own pages (plus a single sign-on provider while signing in).
-  Links that lead elsewhere are blocked.
-- Web pages get no access to the TV's files or to other apps' data.
-- No backups of app data leave the TV (`allowBackup` is off).
-- An update is installed only if the download is Yosemite Arcade, newer than the installed version,
-  **signed with the same key** as the installed app, and matches the SHA-256 checksum published with the
-  release. Android's own installer then checks the signature again and asks you to confirm.
-
-## Privacy
-
-Yosemite Arcade collects nothing and sends nothing to its developer. See [PRIVACY.md](PRIVACY.md).
 
 ## Problems and ideas
 

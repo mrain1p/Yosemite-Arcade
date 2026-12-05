@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yosemite Arcade · your RomM game collection on the TV, with friends</title>
+<meta name="description" content="A TV and phone app for your own self-hosted RomM server: your game collection on Android TV, Google TV and Fire TV, phones as controllers or a handheld, parties, messages, voice and cameras.">
+<meta property="og:title" content="Yosemite Arcade">
+<meta property="og:description" content="Your game collection on the TV, your friends in the room, and a controller in every pocket. For your own RomM server.">
+<meta property="og:image" content="https://mrain1p.github.io/Yosemite-Arcade/img/yosemite-arcade.png">
+<meta name="theme-color" content="#0C0A10">
+<link rel="icon" type="image/png" href="img/favicon.png">
+<style>
+  :root {
+    --page: #0C0A10; --card: #17131F; --raised: #2A2435; --line: #2E2839;
+    --text: #F5F3F8; --muted: #ADA5BB; --lav: #D7C2FB;
+    --p1: #9205F2; --p2: #2F7BF6; --p3: #1FA97A; --p4: #FFB86B;
+    --live: #3DDC97; --loss: #FF6B81;
+    --grad: linear-gradient(135deg, #B13BFF 0%, #9205F2 45%, #7A03CF 100%);
+    --r: 18px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 76px; }
+  body {
+    margin: 0; background: var(--page); color: var(--text);
+    font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--lav); }
+  img { max-width: 100%; height: auto; display: block; }
+  .gallery { align-items: start; }
+  .wrap { max-width: 1140px; margin: 0 auto; padding: 0 24px; }
+  h1, h2, h3 { line-height: 1.15; margin: 0 0 .5em; letter-spacing: -.01em; }
+  h2 { font-size: clamp(30px, 4vw, 44px); }
+  h3 { font-size: 21px; }
+  p { margin: 0 0 1em; }
+  .muted { color: var(--muted); }
+  .eyebrow { color: var(--lav); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; font-size: 13px; margin-bottom: 10px; }
+
+  /* top bar + contents */
+  .top { position: sticky; top: 0; z-index: 10; background: rgba(12,10,16,.86); backdrop-filter: blur(12px);
+         border-bottom: 1px solid var(--line); }
+  .top .wrap { display: flex; align-items: center; gap: 18px; height: 64px; }
+  .brand { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; font-weight: 800; white-space: nowrap; }
+  .brand svg { width: 34px; height: 34px; }
+  .toc { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; margin-left: auto;
+         background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 4px; }
+  .toc::-webkit-scrollbar { display: none; }
+  .toc a { color: var(--muted); text-decoration: none; font-size: 14.5px; font-weight: 600; padding: 7px 14px;
+           border-radius: 999px; white-space: nowrap; transition: background .15s, color .15s; }
+  .toc a:hover, .toc a.on { color: #fff; background: var(--raised); }
+  .toc a.on { background: #3B2A55; color: var(--lav); }
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 13px 24px; border-radius: 999px;
+         font-weight: 700; text-decoration: none; color: #fff; border: 1px solid var(--line); background: var(--card); }
+  .btn.primary { background: var(--grad); border: 0; box-shadow: 0 8px 30px rgba(146,5,242,.4); }
+  .btn.small { padding: 8px 16px; font-size: 14.5px; }
+  .top .btn { flex: none; }
+
+  /* hero */
+  .hero { position: relative; overflow: hidden; padding: 80px 0 40px; }
+  .hero::before { content: ""; position: absolute; inset: -40% -10% auto; height: 120%;
+                  background: radial-gradient(ellipse at 50% 30%, rgba(146,5,242,.38), transparent 60%); pointer-events: none; }
+  .hero .wrap { position: relative; display: grid; grid-template-columns: 1.05fr 1fr; gap: 48px; align-items: center; }
+  .hero h1 { font-size: clamp(40px, 5.6vw, 66px); font-weight: 850; }
+  .hero h1 em { font-style: normal; background: linear-gradient(90deg, #E2CCFF, #B13BFF); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hero .lead { font-size: 20px; color: #DCD6E6; max-width: 34em; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; margin: 26px 0 18px; }
+  .devices { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { font-size: 13.5px; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; background: var(--card); }
+  .shot { border-radius: var(--r); overflow: hidden; border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0,0,0,.55); }
+  .tv { position: relative; }
+  .tv .shot { border: 10px solid #000; border-radius: 16px; }
+  .tv::after { content: ""; display: block; width: 26%; height: 10px; margin: 0 auto; background: #1b1722; border-radius: 0 0 8px 8px; }
+  .hero .phone { position: absolute; right: -18px; bottom: -34px; width: 31%; }
+
+  /* phone mock (CSS-drawn) */
+  .phone { background: #000; border-radius: 30px; padding: 9px; box-shadow: 0 24px 60px rgba(0,0,0,.6), 0 0 0 1px #2c2635; }
+  .phone .scr { background: #110E17; border-radius: 22px; overflow: hidden; aspect-ratio: 9 / 19.5; display: flex; flex-direction: column; }
+  .phone .cams { display: flex; gap: 5%; padding: 9% 6% 4%; }
+  .phone .cam { flex: 1; aspect-ratio: 1; border-radius: 22%; position: relative; }
+  .phone .cam::after { content: ""; position: absolute; left: 32%; top: 22%; width: 36%; height: 36%; border-radius: 50%; background: rgba(255,255,255,.55); box-shadow: 0 1.6em 0 .35em rgba(255,255,255,.35); }
+  .phone .cam { overflow: hidden; }
+  .phone .game { aspect-ratio: 4 / 3; background: linear-gradient(#5DB7FF 0 58%, #4CB050 58% 70%, #8A5A2B 70%); position: relative; }
+  .phone .game::before { content: ""; position: absolute; left: 18%; bottom: 30%; width: 9%; height: 15%; background: #E43B3B; border-radius: 3px; box-shadow: 0 -40% 0 -10% #FFD07A; }
+  .phone .game::after { content: ""; position: absolute; right: 16%; bottom: 30%; width: 18%; height: 22%; background: #3DAA3D; border-radius: 40% 40% 0 0; }
+  .phone .bar { display: flex; justify-content: space-around; padding: 4% 4%; }
+  .phone .bar i { width: 13%; aspect-ratio: 1; border-radius: 50%; background: var(--raised); }
+  .phone .bar i.g { background: var(--live); opacity: .85; }
+  .phone .pad { flex: 1; position: relative; }
+  .phone .dpad { position: absolute; left: 12%; top: 22%; width: 30%; aspect-ratio: 1;
+    background: linear-gradient(#3a3346,#3a3346) center/34% 100% no-repeat, linear-gradient(#3a3346,#3a3346) center/100% 34% no-repeat; }
+  .phone .ab { position: absolute; right: 10%; top: 20%; width: 36%; aspect-ratio: 1.2; }
+  .phone .ab b { position: absolute; width: 44%; aspect-ratio: 1; border-radius: 50%; background: var(--p1); }
+  .phone .ab b:first-child { right: 0; top: 0; } .phone .ab b:last-child { left: 0; bottom: 0; background: #B13BFF; }
+  .phone .ss { position: absolute; left: 50%; bottom: 18%; transform: translateX(-50%); display: flex; gap: 8%; width: 30%; }
+  .phone .ss i { flex: 1; height: 7px; border-radius: 9px; background: #3a3346; }
+
+  section { padding: 90px 0; }
+  section.alt { background: linear-gradient(180deg, #110E17, #0C0A10); border-block: 1px solid #19151F; }
+  .head { max-width: 46em; margin-bottom: 40px; }
+  .head p { font-size: 19px; color: #CFC8DA; }
+
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: center; }
+  .split.rev > :first-child { order: 2; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 24px 24px 20px; }
+  .card h3 { display: flex; align-items: center; gap: 12px; }
+  .card p { color: #CFC8DA; margin: 0; font-size: 16px; }
+  .ico { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font-size: 21px; background: var(--raised); }
+  .new { font-size: 11.5px; font-weight: 800; letter-spacing: .08em; color: #0C0A10; background: var(--live); border-radius: 999px; padding: 2px 9px; vertical-align: middle; margin-left: 6px; }
+
+  ul.ticks { list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; }
+  ul.ticks li { padding-left: 34px; position: relative; color: #DCD6E6; }
+  ul.ticks li::before { content: ""; position: absolute; left: 0; top: 4px; width: 20px; height: 20px; border-radius: 50%;
+     background: var(--p1) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5.5 10.5l3 3 6-7' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/100%; }
+  ul.ticks b { color: #fff; }
+
+  /* phone trio */
+  .phones { display: flex; gap: 26px; justify-content: center; align-items: flex-end; }
+  .phones .phone { width: 210px; }
+  .phones .phone:nth-child(2) { width: 240px; }
+  .phone.side { width: 330px !important; }
+  .phone.side .scr { aspect-ratio: 19.5 / 9; flex-direction: row; position: relative; }
+  .phone.side .game { aspect-ratio: auto; flex: 1; }
+  .phone.side .over { position: absolute; inset: 0; opacity: .55; }
+  .caption { text-align: center; font-size: 14px; color: var(--muted); margin-top: 12px; }
+  .pagepad { background: #F2EEF8; }
+
+  /* party mock */
+  .party { background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 22px; box-shadow: 0 30px 80px rgba(0,0,0,.5); }
+  .party .title { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; font-weight: 700; }
+  .seats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+  .seat { border-radius: 14px; padding: 12px 10px; text-align: center; background: var(--raised); font-size: 13.5px; }
+  .seat .dot { width: 42px; height: 42px; border-radius: 50%; margin: 0 auto 8px; display: grid; place-items: center; font-weight: 800; color: #fff; }
+  .seat small { display: block; color: var(--muted); font-size: 12px; }
+  .seat.free .dot { border: 2px dashed #5a5068; color: #8a8098; }
+  .chat { display: grid; gap: 8px; margin-bottom: 14px; }
+  .msg { max-width: 78%; padding: 8px 13px; border-radius: 14px; font-size: 14.5px; background: var(--raised); }
+  .msg.me { justify-self: end; background: #3B2A55; }
+  .msg small { display: block; color: var(--muted); font-size: 11.5px; }
+  .reacts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .reacts span { background: var(--raised); border-radius: 999px; padding: 6px 12px; font-size: 15px; }
+  .live { display: inline-flex; align-items: center; gap: 7px; color: var(--live); font-size: 13.5px; font-weight: 700; }
+  .live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--live); box-shadow: 0 0 10px var(--live); }
+
+  .gallery { display: grid; grid-template-columns: 1.4fr 1fr; gap: 18px; }
+  .gallery .stack { display: grid; gap: 18px; }
+
+  /* steps */
+  .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; counter-reset: s; }
+  .step { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 22px; position: relative; }
+  .step::before { counter-increment: s; content: counter(s); position: absolute; top: -14px; left: 20px; width: 30px; height: 30px;
+                  border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 14px; background: var(--grad); }
+  .step h3 { font-size: 18px; margin-top: 6px; }
+  .step p { font-size: 15px; color: #CFC8DA; margin: 0; }
+  .step:nth-child(1)::before { background: var(--p1); } .step:nth-child(2)::before { background: var(--p2); }
+  .step:nth-child(3)::before { background: var(--p3); } .step:nth-child(4)::before { background: var(--p4); color: #2a1a05; }
+
+  .install { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .install ol { margin: 0; padding-left: 20px; color: #DCD6E6; font-size: 15.5px; }
+  .install li { margin-bottom: 6px; }
+  code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: .9em; background: var(--raised); padding: 2px 7px; border-radius: 6px; color: #fff; white-space: nowrap; }
+  .link-box code { white-space: normal; word-break: break-all; }
+  .link-box { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; background: var(--card); border: 1px solid var(--line);
+              border-radius: var(--r); padding: 16px 20px; margin-bottom: 22px; }
+  .link-box code { font-size: 15px; padding: 6px 10px; }
+
+  .note { background: #15111C; border: 1px solid var(--line); border-left: 4px solid var(--p1); border-radius: 12px; padding: 18px 22px; color: #CFC8DA; font-size: 15.5px; }
+  .note b { color: #fff; }
+
+  footer { padding: 50px 0 70px; border-top: 1px solid #19151F; color: var(--muted); font-size: 14.5px; }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 24px; justify-content: space-between; }
+  footer nav { display: flex; flex-wrap: wrap; gap: 18px; }
+
+  @media (max-width: 960px) {
+    .hero .wrap, .split { grid-template-columns: 1fr; }
+    .split.rev > :first-child { order: 0; }
+    .steps, .install { grid-template-columns: 1fr 1fr; }
+    .gallery { grid-template-columns: 1fr; }
+    .top .btn { display: none; }
+  }
+  @media (max-width: 620px) {
+    body { font-size: 16px; }
+    section { padding: 64px 0; }
+    .steps, .install { grid-template-columns: 1fr; }
+    .phones .phone:not(:nth-child(2)) { display: none; }
+    .hero .phone { width: 34%; right: -6px; }
+    .brand span { display: none; }
+    .seats { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="Yosemite Arcade, back to top">
+      <svg viewBox="0 0 108 108" aria-hidden="true"><defs><linearGradient id="lg" gradientUnits="userSpaceOnUse" x1="23.67" y1="-11.04" x2="84.33" y2="119.04"><stop offset="0" stop-color="#B13BFF"/><stop offset=".45" stop-color="#9205F2"/><stop offset="1" stop-color="#5E06A8"/></linearGradient><clipPath id="lc"><rect width="108" height="108" rx="24"/></clipPath></defs><g clip-path="url(#lc)"><rect width="108" height="108" fill="url(#lg)"/><path d="M-30 152V100L12 66 24 78 60 110V152Z" fill="#5A07A6" opacity=".75"/><path d="M60 152V104L98 62 112 76V152Z" fill="#5A07A6" opacity=".75"/><path d="M60 30V11" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="M60 11.8C64.6 9.6 69 15 75.6 12.6V22C69 24.4 64.6 19 60 21.2Z" fill="#FFB86B"/><path d="M-14 116L60 30 74 52 82 44 126 116Z" fill="#D7C2FB" stroke="#D7C2FB" stroke-width="3" stroke-linejoin="round"/><path d="M-14 116L60 30 61 52 66 68 61 116Z" fill="#fff" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><circle cx="30" cy="92" r="6.2" fill="#F08A24"/><circle cx="37" cy="79" r="6.2" fill="#1FA97A"/><circle cx="44" cy="66" r="6.2" fill="#2F7BF6"/><circle cx="51" cy="53" r="6.2" fill="#9205F2"/></g></svg>
+      <span>Yosemite Arcade</span>
+    </a>
+    <nav class="toc" aria-label="Contents">
+      <a href="#phones">Phones</a>
+      <a href="#parties">Parties</a>
+      <a href="#playing">Playing</a>
+      <a href="#players">Four players</a>
+      <a href="#library">Library</a>
+      <a href="#how">How it works</a>
+      <a href="#install">Install</a>
+    </nav>
+    <a class="btn primary small" href="https://github.com/mrain1p/Yosemite-Arcade/releases/latest">Download</a>
+  </div>
+</header>
+
+<main id="top">
+
+<section class="hero">
+  <div class="wrap">
+    <div>
+      <div class="eyebrow">For your own RomM server</div>
+      <h1>Your game collection on the TV. <em>Your friends in the room.</em></h1>
+      <p class="lead">Yosemite Arcade puts the games on your self-hosted <a href="https://github.com/rommapp/romm">RomM</a> server on the big screen.
+        Phones become controllers or a whole handheld, and friends on other TVs join your game, talk and see each other.</p>
+      <div class="cta">
+        <a class="btn primary" href="#install">Get Yosemite Arcade</a>
+        <a class="btn" href="#phones">See what it does</a>
+      </div>
+      <div class="devices">
+        <span class="chip">Android TV</span><span class="chip">Google TV</span><span class="chip">Fire TV</span>
+        <span class="chip">Android phones &amp; tablets</span><span class="chip">Free &amp; open source</span>
+      </div>
+    </div>
+    <div class="tv">
+      <div class="shot"><img src="img/home.png" alt="Home screen: continue playing, jump back in, and your consoles" width="1280" height="720"></div>
+      <div class="phone" aria-hidden="true">
+        <div class="scr">
+          <div class="cams"><div class="cam" style="background:#2F7BF6"></div><div class="cam" style="background:#1FA97A"></div></div>
+          <div class="game"></div>
+          <div class="bar"><i></i><i></i><i class="g"></i><i class="g"></i><i></i></div>
+          <div class="pad"><div class="dpad"></div><div class="ab"><b></b><b></b></div><div class="ss"><i></i><i></i></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- PHONES -->
+<section id="phones" class="alt">
+  <div class="wrap">
+    <div class="head">
+      <div class="eyebrow">📱 Phones</div>
+      <h2>A controller in every pocket. A handheld in every hand.</h2>
+      <p>Whoever walks in with a phone can play. Scan a code and it is a controller; install the app and the phone is the console.</p>
+    </div>
+    <div class="split">
+      <div>
+        <div class="phones" aria-hidden="true">
+          <div>
+            <div class="phone"><div class="scr pagepad">
+              <div class="pad" style="background:#ECE6F5"><div class="dpad" style="top:38%;width:34%;background:linear-gradient(#2a2433,#2a2433) center/34% 100% no-repeat,linear-gradient(#2a2433,#2a2433) center/100% 34% no-repeat"></div><div class="ab" style="top:36%"><b style="background:#E43B3B"></b><b style="background:#F0B400"></b></div><div class="ss" style="bottom:30%"><i style="background:#9a90a8"></i><i style="background:#9a90a8"></i></div></div>
+            </div></div>
+            <div class="caption">Scan a code: a controller</div>
+          </div>
+          <div>
+            <div class="phone"><div class="scr">
+              <div class="cams"><div class="cam" style="background:#2F7BF6"></div><div class="cam" style="background:#1FA97A"></div><div class="cam" style="background:#FFB86B"></div></div>
+              <div class="game"></div>
+              <div class="bar"><i></i><i></i><i class="g"></i><i class="g"></i><i></i></div>
+              <div class="pad"><div class="dpad"></div><div class="ab"><b></b><b></b></div><div class="ss"><i></i><i></i></div></div>
+            </div></div>
+            <div class="caption">Phone mode: upright, with friends</div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <ul class="ticks">
+          <li><b>Any phone is a controller.</b> Scan the code on the TV: a touch pad drawn for the console you are playing, close to fifty layouts. No app, any browser.</li>
+          <li><b>Keyboard, mouse and touch.</b> Home computers get the phone's keyboard and a mouse; DS and 3DS games get the touch screen.</li>
+          <li><b>Talk and be seen from the controller.</b> Mic and Camera buttons, the party chat and the game's cover, right on the phone.</li>
+          <li><b>Phone mode <span class="new">NEW</span></b> Install the app on an Android phone or tablet and play there: the controller under the picture held upright, see-through over it sideways, friends' cameras above.</li>
+          <li><b>Real seats.</b> A phone is Player 1 to 4 like any controller, and everyone in the party sees it.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- PARTIES -->
+<section id="parties">
+  <div class="wrap">
+    <div class="split rev">
+      <div>
+        <div class="eyebrow">🎉 Parties &amp; playing together</div>
+        <h2>Couch co-op, even when the couch is in another town.</h2>
+        <p class="muted" style="font-size:19px">Everyone on your server, one button away. Invite friends, pick a game together, and play in the same game from your own TVs.</p>
+        <ul class="ticks">
+          <li><b>See who is playing</b> and what, and whether their game is open.</li>
+          <li><b>Join a friend's game</b> from your own TV, on a real player seat. Open lets friends straight in; Closed means they ask first.</li>
+          <li><b>Parties.</b> Four seats, anyone suggests a game from the library, the host picks, everyone goes in together and comes back to the party room together.</li>
+          <li><b>Messages and reactions.</b> Private messages, invites, party chat, and one-press 👍 😂 🎉 😮 ❤️ GG. A message mid-game is a corner card with Reply ready.</li>
+          <li><b>Voice and cameras</b> before, between and during games, on every TV in the party.</li>
+          <li><b>Hidden</b> when you'd rather play alone.</li>
+        </ul>
+      </div>
+      <div>
+        <div class="party" aria-label="A party screen, drawn for this page">
+          <div class="title"><span>Saturday night party</span><span class="live">3 here</span></div>
+          <div class="seats">
+            <div class="seat"><div class="dot" style="background:var(--p1)">P1</div>You<small>controller</small></div>
+            <div class="seat"><div class="dot" style="background:var(--p2)">P2</div>Sam<small>their TV</small></div>
+            <div class="seat"><div class="dot" style="background:var(--p3)">P3</div>Alex<small>phone</small></div>
+            <div class="seat free"><div class="dot">P4</div>Free<small>invite</small></div>
+          </div>
+          <div class="chat">
+            <div class="msg"><small>Sam</small>Kart or the puzzle one?</div>
+            <div class="msg"><small>Alex</small>Kart. I'm on my phone 📱</div>
+            <div class="msg me">Starting it, everyone in 🏁</div>
+          </div>
+          <div class="reacts"><span>👍</span><span>😂</span><span>🎉</span><span>😮</span><span>❤️</span><span>GG</span></div>
+        </div>
+        <p class="caption">Drawn for this page. The names are made up.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- PLAYING -->
+<section id="playing" class="alt">
+  <div class="wrap">
+    <div class="head">
+      <div class="eyebrow">🎮 Playing</div>
+      <h2>Made for a couch, a remote and a controller.</h2>
+      <p>Games run on your server and stream to the TV through the app's own low-latency player. Or they open in RomM's web player, right on the TV. The app picks what your server offers.</p>
+    </div>
+    <div class="grid">
+      <div class="card"><h3><span class="ico">📡</span>Its own stream player</h3><p>Built for TV boxes. 1080p, or 720p for weak Wi-Fi; a connection test tells you which.</p></div>
+      <div class="card"><h3><span class="ico">⏸️</span>A two-tab game menu</h3><p><b>Game</b>: resume, save and load states, picture and sound. <b>Party</b>: seats, chat, reactions, voice, who may join.</p></div>
+      <div class="card"><h3><span class="ico">💾</span>Saves you can trust</h3><p>Save states, in-game saves, Resume to your newest. A failed save says so. Tidy up clears RomM's old copies.</p></div>
+      <div class="card"><h3><span class="ico">💿</span>Multi-disc games</h3><p>Start on any disc or disk. Swap PlayStation discs mid-game and keep your memory card.</p></div>
+      <div class="card"><h3><span class="ico">🌐</span>In-browser games too</h3><p>Systems RomM's web player covers open full screen on the TV, at full speed.</p></div>
+      <div class="card"><h3><span class="ico">🔄</span>Updates itself</h3><p>Checks once a day, shows what's new, and installs only a download signed with the same key.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- PLAYERS -->
+<section id="players">
+  <div class="wrap">
+    <div class="split">
+      <div class="shot"><img src="img/players.png" alt="Players and controllers: four seats on the mountain, and a code to scan with a phone" loading="lazy" width="1280" height="720"></div>
+      <div>
+        <div class="eyebrow">🕹️ Four players on one TV</div>
+        <h2>Four seats on the mountain.</h2>
+        <ul class="ticks">
+          <li><b>Controllers and phones, mixed,</b> up to four players.</li>
+          <li><b>Seats that stay put.</b> Each controller keeps its seat and its own options: button labels, rumble, both sticks.</li>
+          <li><b>Pair in the app.</b> On Android 12 and newer, Bluetooth controllers pair without leaving it, even mid-game.</li>
+          <li><b>The phone code is always on the page.</b> Hand someone a phone, they scan, they play.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- LIBRARY -->
+<section id="library" class="alt">
+  <div class="wrap">
+    <div class="head">
+      <div class="eyebrow">📚 Your library</div>
+      <h2>Your collection, TV-sized.</h2>
+      <p>Home, Consoles, Collections and Search, with box art in each console's own shape. Profiles for everyone in the house, and sign-in by phone so nobody types a password with a remote.</p>
+    </div>
+    <div class="gallery">
+      <div class="shot"><img src="img/game.png" alt="A game page: play, who can join, screenshots" loading="lazy" width="1280" height="720"></div>
+      <div class="stack">
+        <div class="shot"><img src="img/console.png" alt="A console's page: resume, all games, continue playing" loading="lazy" width="1280" height="720"></div>
+        <div class="shot"><img src="img/welcome.png" alt="The welcome screen asks where your RomM server is" loading="lazy" width="1280" height="720"></div>
+      </div>
+    </div>
+    <div class="grid" style="margin-top:26px">
+      <div class="card"><h3><span class="ico">🏠</span>A home that knows you</h3><p>Continue playing, Jump back in, "Because you played" and Recommended for you.</p></div>
+      <div class="card"><h3><span class="ico">📦</span>Box art in its own shape</h3><p>Wide N64 boxes, square Game Boy ones, tall GameCube ones, or equal tiles.</p></div>
+      <div class="card"><h3><span class="ico">👤</span>Profiles and phone sign-in</h3><p>Several RomM accounts on one TV with "Who's playing?". Sign in by scanning a code.</p></div>
+    </div>
+    <p class="muted" style="font-size:14px;margin-top:18px">The games, covers, studios and console names in these pictures are made up for the pictures.</p>
+  </div>
+</section>
+
+<!-- HOW -->
+<section id="how">
+  <div class="wrap">
+    <div class="head">
+      <div class="eyebrow">How it works</div>
+      <h2>The screen in front of your server.</h2>
+      <p>Like a Plex or Jellyfin app is for a media server: the library and the games live on your RomM server, and Yosemite Arcade is how you play them on the TV. Each step on the server adds more.</p>
+    </div>
+    <div class="steps">
+      <div class="step"><h3>RomM at home</h3><p>The whole library, in-browser games, four players with controllers and phones, profiles, messages and parties.</p></div>
+      <div class="step"><h3>An https address</h3><p>Everything from outside your home, and the address streaming needs.</p></div>
+      <div class="step"><h3>A stream seat</h3><p>Streamed games, joining friends' games, voice and cameras in game, and phone mode.</p></div>
+      <div class="step"><h3>More seats</h3><p>One game per seat at once: two TVs, two different games.</p></div>
+    </div>
+    <div class="note" style="margin-top:26px">
+      <b>It is not an emulator and contains none.</b> Yosemite Arcade ships with no games, no system files, no catalogue and no store, and it cannot download anything. It starts empty and shows only what is on your server: games you own and backed up yourself, homebrew, and games that are free to share.
+      Built for RomM 5.4.1 to 5.5. An unofficial community app, not affiliated with RomM or any console maker.
+      The details of what needs what: <a href="https://github.com/mrain1p/Yosemite-Arcade#what-you-need">What you need</a>.
+    </div>
+  </div>
+</section>
+
+<!-- INSTALL -->
+<section id="install" class="alt">
+  <div class="wrap">
+    <div class="head">
+      <div class="eyebrow">Install</div>
+      <h2>On the TV in a few minutes.</h2>
+      <p>Free. Not in an app store yet: you install the file once, and from then on it updates itself.</p>
+    </div>
+    <div class="link-box">
+      <span>Download link, always the newest:</span>
+      <code>github.com/mrain1p/Yosemite-Arcade/releases/latest/download/YosemiteArcade.apk</code>
+      <a class="btn primary small" href="https://github.com/mrain1p/Yosemite-Arcade/releases/latest">All releases</a>
+    </div>
+    <div class="install">
+      <div class="card"><h3><span class="ico">📺</span>Google TV · Android TV</h3>
+        <ol><li>Install <b>Downloader</b> from the Play Store.</li>
+          <li>Settings › Apps › Security &amp; restrictions › Unknown sources: allow Downloader.</li>
+          <li>In Downloader, type the link above and install.</li></ol></div>
+      <div class="card"><h3><span class="ico">🔥</span>Fire TV</h3>
+        <ol><li>Install <b>Downloader</b> from the Appstore.</li>
+          <li>Settings › My Fire TV › Developer options › Install unknown apps: allow Downloader. (No Developer options? Select the device's name in About seven times.)</li>
+          <li>In Downloader, type the link above and install.</li></ol></div>
+      <div class="card"><h3><span class="ico">📱</span>Phone · tablet</h3>
+        <ol><li>Open the link in the phone's browser.</li>
+          <li>Open the file; allow the browser to install apps when Android asks.</li>
+          <li>Install, open, and sign in.</li></ol></div>
+    </div>
+    <div class="grid" style="margin-top:18px">
+      <div class="card"><h3><span class="ico">1</span>Find your server</h3><p>The app looks for RomM on your network, or you type its address (with the port, like <code>http://192.168.x.x:8080</code>).</p></div>
+      <div class="card"><h3><span class="ico">2</span>Sign in by phone</h3><p>Scan the code and type your password on the phone, or approve the TV from a signed-in device.</p></div>
+      <div class="card"><h3><span class="ico">3</span>Add players and friends</h3><p>Players &amp; controllers pairs controllers and shows the phone code. Play together is in the top bar.</p></div>
+    </div>
+    <p class="muted" style="margin-top:22px">Needs Android 7 or newer (Fire OS 6 and up). For streams: 5 GHz Wi-Fi or a network cable, and the TV's sound on Stereo or PCM with Game mode on.
+      Full guide and troubleshooting in the <a href="https://github.com/mrain1p/Yosemite-Arcade#install">README</a>.</p>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>Yosemite Arcade · free, MIT licensed · collects nothing, sends nothing to its developer.<br>
+      Console and game names are trademarks of their owners. Not affiliated with RomM or any console or game maker.</div>
+    <nav>
+      <a href="https://github.com/mrain1p/Yosemite-Arcade">GitHub</a>
+      <a href="https://github.com/mrain1p/Yosemite-Arcade/blob/main/CHANGELOG.md">What's new</a>
+      <a href="https://github.com/mrain1p/Yosemite-Arcade/blob/main/PRIVACY.md">Privacy</a>
+      <a href="https://github.com/mrain1p/Yosemite-Arcade/issues/new/choose">Report a problem</a>
+      <a href="https://ko-fi.com/mrain1p">Buy me a coffee ☕</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+  // Light up the contents entry for the section in view.
+  (function () {
+    var links = Array.prototype.slice.call(document.querySelectorAll('.toc a'));
+    if (!('IntersectionObserver' in window)) return;
+    var byId = {};
+    links.forEach(function (a) { byId[a.getAttribute('href').slice(1)] = a; });
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) {
+        if (!e.isIntersecting) return;
+        links.forEach(function (a) { a.classList.remove('on'); });
+        var a = byId[e.target.id];
+        if (a) { a.classList.add('on'); a.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+      });
+    }, { rootMargin: '-40% 0px -55% 0px' });
+    Object.keys(byId).forEach(function (id) { var s = document.getElementById(id); if (s) io.observe(s); });
+  })();
+</script>
+</body>
+</html>
