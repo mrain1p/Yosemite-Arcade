@@ -66,6 +66,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         InputManager im = (InputManager) a.getSystemService(Context.INPUT_SERVICE);
         if (im != null) { im.registerInputDeviceListener(this, null); listening = true; }
         Phones.onChange = this::changed; // a phone joins, leaves or changes seat
+        Party.seatsChanged = this::changed; // someone joins or leaves the party
     }
 
     void stop() {
@@ -74,6 +75,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         if (im != null) im.unregisterInputDeviceListener(this);
         listening = false;
         Phones.onChange = null;
+        Party.seatsChanged = null;
         Phones.nextSeat = -1; // a seat picked for "a phone" here holds only while this screen is up
     }
 
@@ -767,7 +769,9 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         LinearLayout p = panel();
         p.addView(ui.text("No controllers switched on", 24, Look.TEXT, 700));
         TextView t = ui.text("Turn one on (one that played here before gets its seat back), pair a new one, or scan the code with a "
-                + "phone. The remote always works as player 1 when no controller has that seat.", 17, Look.MUTED, 400);
+                + "phone. " + (Seats.party() != null && Party.hosting && Party.members.size() > 1
+                ? "With only the remote you watch the party's game: the first friend is player 1."
+                : "The remote always works as player 1 when no controller has that seat."), 17, Look.MUTED, 400);
         Look.lineHeight(t, 1.4f);
         LinearLayout.LayoutParams tl = LibraryUi.wrap();
         tl.topMargin = kit.px(6);
