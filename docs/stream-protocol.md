@@ -6,11 +6,24 @@ Facts learned by building the native player. `<origin>` is the server's https or
 
 ## Starting and ending a session (RomM API, signed in)
 
-1. `POST /api/streaming/sessions {rom_id, state_id?, save_id?, memory_card_id?, card_import?, multiplayer}`
+1. `POST /api/streaming/sessions {rom_id, state_id?, save_id?, memory_card_id?, card_import?, disc_file_id?, multiplayer}`
    - 202 `{platform, container, label, rom_name, claimed_at}`
    - 409 = every seat for that console is busy; body `{detail: {rom_name, claimed_at, draining}}`
    - 428 = memory-card decision needed; retry with `card_import: adopt | discard`
    - 400 on `save_id` for emulators that always restore the newest save (Dolphin, PCSX2): retry without it
+   - `disc_file_id` = the disc of a multi-disc game folder to start on (a file id from the game's `files`;
+     400 "File is not a disc of this ROM" for anything else: `Discs` keeps the app's list equal to RomM's).
+     A console with disc swap starts its playlist on that disc. Any other console starts that file alone,
+     and with a `state_id` it starts the disc the state was made on instead. **Without `disc_file_id` such a
+     console starts a state on the game's first disc, whatever disc the state was made on**, and the state
+     list does not say which disc that is: the app remembers the picked disc (`Store.streamDisc`) and names
+     it again for states made after that start.
+     **A file started alone has its own memory card where the emulator names the card after the started
+     file** (PlayStation: `Game (Disc 2).srm` appears beside the restored `Game.srm`, empty), so the game
+     page offers no start disc there (`Discs.startsOnAnyDisc`). Their way to another disc is the play menu's
+     "Emulator menu", RetroArch's Disc Control (Eject Disc, Current Disc Index, Insert Disc): the card stays,
+     and RetroArch writes the disc into `Game.ldci`, which RomM keeps with the save and restores, so the
+     next start from the playlist is on that disc.
 2. Poll `GET /api/streaming/sessions/{platform}/status?claimed_at=` until `host` is set.
    **`host` is JSON null until ready; org.json's `optString` returns the text "null": use `isNull`.**
    Status `ended` means RomM aborted the launch: stop waiting.

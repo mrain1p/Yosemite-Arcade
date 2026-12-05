@@ -369,6 +369,17 @@ final class Library {
         a.startActivity(i);
     }
 
+    /** A stream that starts on one disc of a multi-disc game (picked on the game page), without a save state. */
+    static void playStreamDisc(Activity a, Store store, int romId, int fileId) {
+        Store.Server s = store.active();
+        String b = base;
+        if (s == null || b == null || !store.nativeStreams()) { playStream(a, store, romId, 0); return; }
+        Intent i = streamIntent(a, s, romId, b);
+        DebugLog.add(a, DebugLog.EVENT, "Library: stream game " + romId + " on disc file " + fileId);
+        i.putExtra(StreamActivity.EXTRA_DISC, fileId);
+        a.startActivity(i);
+    }
+
     /**
      * Where a stream of this server goes, given the address RomM answers on (apiOrigin). The stream server's
      * pages need https, so the away address is used for it when it's https. At home that would loop out

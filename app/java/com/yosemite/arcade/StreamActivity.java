@@ -46,6 +46,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             EXTRA_DIRECT = "directHost", EXTRA_NAME = "name",
             EXTRA_STATE = "state", // a save state picked on the game page: start from it, no picker
             EXTRA_SAVE = "save",   // an in-game save picked on the game page: start with it, no picker
+            EXTRA_DISC = "disc",   // a disc picked on the game page (RomM file id): start on it, no save state
             EXTRA_INVITE = "invite", // a friend's player link (JoinActivity): join their game as a guest
             // a game someone on this server opened to others (the library's "Playing now" row): join it, no picker
             EXTRA_OPEN = "openToOthers", // this launch can be joined, whatever the setting says
@@ -381,6 +382,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             startWithSave(forcedSave);
             return;
         }
+        final int onDisc = discNumber(getIntent().getIntExtra(EXTRA_DISC, 0));
+        if (onDisc > 0) {
+            pickedDisc = getIntent().getIntExtra(EXTRA_DISC, 0);
+            main.post(() -> launch.setSub("Starting on disc " + onDisc));
+            claim(null, null, null);
+            return;
+        }
         if (getIntent().getBooleanExtra(EXTRA_FRESH, false)) {
             main.post(() -> launch.setSub("Starting fresh"));
             claim(null, null, null);
@@ -583,7 +591,15 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (stateId != null && pickedSave == null && !session.savePicker) cardForState(stateId);
         final Integer saveId = pickedSave;
         if (ending) return; // (Back while the memory card was being made ready)
+        // a multi-disc game: the disc picked for this start, or the disc this save state was made on
+        session.startDisc = stateId == null ? pickedDisc : discOfState(stateId);
         RommApi.Reply first = session.claim(stateId, saveId, cardImport, openToOthers);
+        if (first.code == 400 && session.startDisc > 0 && first.body != null && first.body.contains("disc")) {
+            // "File is not a disc of this ROM": the game's files changed since the disc was picked or remembered
+            DebugLog.add(this, DebugLog.EVENT, "Native stream: RomM refused disc file " + session.startDisc + ", starting without one");
+            session.startDisc = 0;
+            first = session.claim(stateId, saveId, cardImport, openToOthers);
+        }
         if (first.code == 400 && saveId != null && stateId != null) {
             // "This emulator always restores the newest save": start from the state alone, as before 0.24.4
             DebugLog.add(this, DebugLog.EVENT, "Native stream: RomM refused the in-game save with the state (" + first.code + "), starting from the state alone");
@@ -628,7 +644,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             return;
         }
         if (ending) { session.release(); return; } // Back while the claim was on its way: free the console
-        DebugLog.add(this, DebugLog.EVENT, "Native stream: claimed " + session.platform + " (" + session.label + ") for " + gameName);
+        DebugLog.add(this, DebugLog.EVENT, "Native stream: claimed " + session.platform + " (" + session.label + ") for " + gameName
+                + (session.startDisc > 0 ? " on disc " + discNumber(session.startDisc) : ""));
+        // the game is on that disc from now on; any start that names no disc puts it back on its first
+        if (session.startDisc > 0) currentDisc = Math.max(1, discNumber(session.startDisc));
+        if (session.startDisc == 0) store.setStreamDisc(serverId(), romId, 0, 0);
+        else if (stateId == null) store.setStreamDisc(serverId(), romId, session.startDisc, StreamScreens.isoTime(session.claimedAt));
         step(1, "Usually about 20 seconds");
         long until = System.currentTimeMillis() + 120_000;
         while (!ending && System.currentTimeMillis() < until) {
@@ -942,6 +963,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 again.removeExtra(EXTRA_SAVE);
                 again.removeExtra(EXTRA_FRESH);
                 again.removeExtra(EXTRA_PICK);
+                if (saved) again.removeExtra(EXTRA_DISC); // (not saved: it starts over, on the disc that was picked)
                 if (!open) again.removeExtra(EXTRA_LET_IN);
                 if (isFinishing() || stopped) { finish(); return; } // they left meanwhile (Home): saved, and it stays quit
                 restarting = true;
@@ -1714,7 +1736,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private boolean guestMenu;     // the open menu is a guest's (summary without the picture setting, as drawn)
     String inviteHost;             // a friend's game from an invite link: their name
     private long startStateAt;     // the save state this game started from (Load state's value until you save)
-    private int currentDisc = 1;   // the disc in the console (1 at the start, then the last one swapped to)
+    private int currentDisc = 1;   // the disc in the console (the one it started on, then the last one swapped to)
+    private int pickedDisc;        // "Start on another disc": the disc file this start names (RomM file id), 0 none
 
     /** " tonight" / " today": "1 h 12 min tonight". */
     private static String partOfDay(long now) {
@@ -1950,19 +1973,35 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         });
     }
 
-    /** The game's disc files (multi-disc games), from RomM's game details. */
+    /** The game's disc files (multi-disc games) in disc order, from RomM's game details. */
     private org.json.JSONArray discFiles() {
         org.json.JSONArray out = new org.json.JSONArray();
-        org.json.JSONArray files = romJson == null ? null : romJson.optJSONArray("files");
-        if (files == null) return out;
-        for (int i = 0; i < files.length(); i++) {
-            JSONObject f = files.optJSONObject(i);
-            if (f == null) continue;
-            String n = str(f, "file_name").toLowerCase(java.util.Locale.ROOT);
-            if (n.endsWith(".m3u") || n.endsWith(".txt") || n.endsWith(".nfo")) continue;
-            out.put(f);
-        }
+        for (JSONObject f : GameData.discs(romJson)) out.put(f);
         return out;
+    }
+
+    /** Which disc of the game a file is (1 = first), 0 when it is not one of its discs or the game has one disc. */
+    private int discNumber(int fileId) {
+        org.json.JSONArray discs = discFiles();
+        for (int i = 0; fileId > 0 && discs.length() > 1 && i < discs.length(); i++) {
+            if (discs.optJSONObject(i).optInt("id") == fileId) return i + 1;
+        }
+        return 0;
+    }
+
+    private String serverId() { Store.Server s = store.active(); return s == null ? "" : s.id; }
+
+    /**
+     * The disc to name when a game starts from this save state: the one the game was put on with "Start on
+     * another disc", when the state was made after that (Store.streamDisc says why the app has to remember); 0
+     * for any other state.
+     */
+    private int discOfState(int stateId) {
+        long[] on = store.streamDisc(serverId(), romId);
+        if (on[0] <= 0 || discNumber((int) on[0]) == 0) return 0;
+        JSONObject st = session.state(stateId);
+        long made = st == null ? 0 : StreamScreens.isoTime(str(st, "updated_at").isEmpty() ? str(st, "created_at") : str(st, "updated_at"));
+        return made > 0 && made >= on[1] ? (int) on[0] : 0;
     }
 
     private void showDiscs(org.json.JSONArray discs) {

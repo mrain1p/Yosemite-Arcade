@@ -786,6 +786,11 @@ public class GameActivity extends TvActivity {
             runs.add(() -> Library.playStream(this, store, romId, 0));
             // "Start fresh" (board) needs the stream screen to take a "no save" start: until StreamActivity has
             // one, the start screen above offers it (a row here would only open that same screen)
+            final List<JSONObject> discs = GameData.discs(rom);
+            if (discs.size() > 1 && Discs.startsOnAnyDisc(slug())) {
+                labels.add("Start on another disc"); icons.add(Icons.I.DISC); notes.add(discs.size() + " discs");
+                runs.add(() -> pickDisc(discs));
+            }
         }
         if (st && tv) {
             labels.add("Play on this TV instead"); icons.add(Icons.I.TV); notes.add("nothing streamed"); // one line in the 560 card
@@ -804,6 +809,23 @@ public class GameActivity extends TvActivity {
                 .setItemNotes(notes.toArray(new String[0]));
         if (!hidden) b.setDangerItem(labels.indexOf("Hide this game"));
         b.show();
+    }
+
+    /** "Start on another disc": the game's discs in order; OK starts the stream on that one, without a save state. */
+    private void pickDisc(final List<JSONObject> discs) {
+        String folder = RommApi.str(rom, "fs_name");
+        String[] labels = new String[discs.size()], notes = new String[discs.size()];
+        Icons.Icon[] icons = new Icons.Icon[discs.size()];
+        for (int i = 0; i < labels.length; i++) {
+            labels[i] = "Disc " + (i + 1);
+            notes[i] = Discs.tail(RommApi.str(discs.get(i), "file_name"), folder);
+            icons[i] = Icons.I.DISC;
+        }
+        Ui.dialog(this, "Start on which disc?")
+                .setMessage("The game starts on that disc, not from a save state.")
+                .setItems(labels, icons, (d, w) -> Library.playStreamDisc(this, store, romId, discs.get(w).optInt("id")))
+                .setItemNotes(notes)
+                .show();
     }
 
     /** Suggested / put up next: the banner's party button has done its job and goes (focus back on Play). */
