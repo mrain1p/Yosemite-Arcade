@@ -261,6 +261,9 @@ final class StreamParty {
         return p;
     }
 
+    /** The phone page's address for a code, once looked for (findPhonePage); null when this TV has none. */
+    String phoneLink() { return !phoneProbed ? null : phonePage != null ? phonePage + "&tv=" + RoomLink.localKey() : hubUrl; }
+
     /**
      * Players & invites (board MenuPlayers): one QR for phones here (the TV's own page: play as a controller, watch
      * and talk, share links), who's here with their seats, the last chat line, invites (people on your server,
@@ -327,7 +330,7 @@ final class StreamParty {
         }
         // on the first empty seat when there is one (adding a player is why most people come here), else as drawn
         p.first = firstSeat != null ? firstSeat.view : links.view;
-        boolean mic = LocalMedia.hasMic(a), cam = LocalMedia.hasCamera(a);
+        boolean mic = false, cam = false; // (your mic and camera are on the Party tab, under Voice & camera)
         if (mic || cam) {
             p.head("You");
             if (mic) {
