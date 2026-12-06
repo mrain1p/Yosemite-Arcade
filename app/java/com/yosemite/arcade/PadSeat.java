@@ -1,0 +1,431 @@
+package com.yosemite.arcade;
+
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Base64;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+
+/**
+ * This phone as a controller in a game on a TV (no picture): a player seat of its own on the stream server, taken
+ * the way the phone page's direct mode takes one (phone.html) and the way {@link ExtraSeat} does for the TV's extra
+ * players. The invite from the TV's code gives a seat token; the room (names, chat, voices and cameras, the TV's
+ * menu frames) and the stream socket (this seat's gamepad only, the picture stopped) open with it, and the host's
+ * {@link RoomLink} hands it the next free player number.
+ *
+ * Connection: the stream socket comes back after 1, 2, 4, 8, then 15 s. When it fails twice, or closes within 5 s
+ * of opening, the seat itself is asked for: a real refusal (401 / 403 / 404 / 409) means the seat is gone, and a
+ * new one is taken with the same invite; no answer at all means no network, and it keeps waiting. Two minutes
+ * without a connection end it. Rule 10: guest messages only, and only the gamepad index the server gave.
+ */
+final class PadSeat {
+
+    /** What happens to the seat. On the main thread unless it says otherwise. */
+    interface Listener {
+        /** The stream's gamepad index this phone drives now (player = index + 1); -1 = no player seat (yet). */
+        void seated(int index);
+        /** A line about who came, left or got a seat. */
+        void people(String text);
+        void chat(String from, String text);
+        /** The TV's game menu opened or closed (while open, presses go to the TV: {@link #padFrame}). */
+        void tvMenu(boolean open);
+        /** The stream connection is up (seat known) or down (trying again). */
+        void connection(boolean up);
+        /** The game buzzes this player's controller. */
+        void rumble(int ms);
+        /** After this phone asked for keys and mouse (a key or the mouse touched): they are its now, or another phone's. */
+        void keys(boolean mine);
+        /** The seat is over for good (the game ended, the code is refused, the connection is lost): why, for the player. */
+        void ended(String why);
+        /** Who's in the room by media id, for RoomMedia (any thread). */
+        default void mediaPeople(Map<String, RoomMedia.Person> people) { }
+        /** Someone's voice or camera frame, for RoomMedia (the room's reader thread; the buffer is reused). */
+        default void mediaFrame(byte[] data, int len) { }
+        /** Someone (new) wants a full camera picture from us, for LocalMedia (any thread). */
+        default void keyframeWanted() { }
+        /** The room is (again) open: say our mic and camera state, for LocalMedia (any thread). */
+        default void roomOpen() { }
+    }
+
+    /** How long the seat waits for a connection before it gives up. */
+    static final long LOST_MS = 120_000;
+    private static final long[] AGAIN_MS = {1000, 2000, 4000, 8000, 15_000};
+
+    private final android.content.Context app;
+    private final PadLink link;
+    private final String name, host;
+    private final Listener l;
+    private final Handler main = new Handler(Looper.getMainLooper());
+
+    // the seat (main thread, except where volatile)
+    private volatile String token, me = "";
+    private volatile RoomLink room;
+    private volatile SelkiesSocket socket;
+    private volatile StreamInput input;
+    private volatile int idx = -1;
+    private volatile boolean stopped, wantKeys, hasKeys;
+    private boolean up, checking, ended;
+    private int fails;
+    private long openedAt, downSince;
+    /** From the seat context: the game's name and the host's name ("" when not said). */
+    volatile String gameName = "", hostName = "";
+
+    /**
+     * name: what the host and friends see (at most 25 characters go out). The host's device word in the player's
+     * messages is the code's (d=), "TV" when it doesn't say (as the phone page does).
+     */
+    PadSeat(android.content.Context c, PadLink link, String name, Listener l) {
+        this.app = c.getApplicationContext();
+        this.link = link;
+        this.name = name == null || name.trim().isEmpty() ? "Phone" : name.trim();
+        this.host = link.dev.isEmpty() ? "TV" : link.dev;
+        this.l = l;
+    }
+
+    // ---- taking the seat -----------------------------------------------------------------------------
+
+    /** Takes the seat and connects. Network: call it off the main thread (Library.WORK). */
+    void open() {
+        StationApi.Seat s = StationApi.seat(link.origin, link.station, link.invite);
+        if (stopped) return;
+        String refused = refusal(s, host);
+        if (refused != null) { main.post(() -> end(refused)); return; }
+        main.post(() -> start(s));
+    }
+
+    /** What to tell the player when a seat is refused, or null when it was given. */
+    static String refusal(StationApi.Seat s, String host) {
+        if (s.code == 409) return "The game on the " + host + " has ended. Start one, then scan its code again.";
+        if (s.code == 401 || s.code == 403 || s.code == 404) return "That code doesn't work any more (the game was restarted). Scan the " + host + "'s code again.";
+        if (s.code == 429) return "Every player seat in this game is taken.";
+        if (s.code == 0) return "Couldn't reach the game's server. Check this phone's internet.";
+        if (s.code != 200 || s.userToken.isEmpty()) return "The game's server said no (" + s.code + ").";
+        if ("readonly".equals(s.userPermission)) return "That code is for watching. Scan the " + host + "'s code to play.";
+        return null;
+    }
+
+    /** Main thread: a (new) seat token: the room and the stream socket, both fresh. */
+    private void start(StationApi.Seat s) {
+        if (stopped) return;
+        token = s.userToken;
+        me = s.userPublicId;
+        if (!s.gameName.isEmpty()) gameName = s.gameName;
+        if (!s.controllerName.isEmpty()) hostName = s.controllerName;
+        hasKeys = false;
+        wantKeys = false;
+        RoomLink old = room;
+        if (old != null) old.stop(); // its token is dead: it would come back on its own forever
+        room = new RoomLink(link.origin, link.station, null, token, events);
+        room.start();
+        connect();
+        main.removeCallbacks(beat);
+        main.postDelayed(beat, 500);
+    }
+
+    // ---- presses ---------------------------------------------------------------------------------------
+
+    /** A button or stick to the game (this seat's own gamepad). Any thread. */
+    void press(boolean button, int i, float v) {
+        StreamInput in = input;
+        if (in != null && idx >= 0) in.externalInput(0, button, i, v);
+    }
+
+    /**
+     * Keys and mouse reach the whole emulator, so the host gives them only to a phone that scanned its own code, and
+     * to one phone at a time (the last that asked). The first key or mouse touch asks; false while they aren't ours.
+     */
+    boolean key(String k, boolean down) {
+        if (!keysOk()) return false;
+        StreamInput in = input;
+        if (in != null) in.key(k, down);
+        return true;
+    }
+
+    boolean mouse(int dx, int dy) {
+        if (!keysOk()) return false;
+        StreamInput in = input;
+        if (in != null) in.mouse(Math.max(-200, Math.min(200, dx)), Math.max(-200, Math.min(200, dy)));
+        return true;
+    }
+
+    boolean mouseButtons(int mask) {
+        if (!keysOk()) return false;
+        StreamInput in = input;
+        if (in != null) in.mouseButtons(mask & 7);
+        return true;
+    }
+
+    /** Any thread: true when keys and mouse are this phone's; else asks for them once (the room's answer comes later). */
+    private boolean keysOk() {
+        if (hasKeys) return true;
+        if (!wantKeys && link.byTheTv()) main.post(() -> { if (!wantKeys) { wantKeys = true; wants(); } });
+        return false;
+    }
+
+    /**
+     * While the TV's menu is open: a press for the menu instead of the game ([8 id][0x51][kind][index][value]),
+     * kind 0 a button (value 0/1), 1 a stick axis (hundredths). The TV takes it only from a phone it knows is by it.
+     */
+    boolean padFrame(int kind, int i, float v) {
+        RoomLink r = room;
+        return r != null && r.sendMedia(padBytes(kind, i, v));
+    }
+
+    /** Home: the game menu opens or closes on the TV whose code this was. False when the code has no TV number. */
+    boolean homeFrame() {
+        RoomLink r = room;
+        return r != null && link.byTheTv() && r.sendMedia(homeBytes(Integer.parseInt(link.tv)));
+    }
+
+    /** [8 id][0x51][kind][index][value], as phone.html's padToTv builds it (the server stamps the id). */
+    static byte[] padBytes(int kind, int i, float v) {
+        byte[] f = new byte[12];
+        f[8] = (byte) StreamParty.FRAME_PAD;
+        f[9] = (byte) kind;
+        f[10] = (byte) i;
+        f[11] = (byte) (kind == 0 ? (v > 0 ? 1 : 0) : (Math.round(v * 100) & 0xFF));
+        return f;
+    }
+
+    /** [8 id][0x52][0][the TV's number hi][lo], as phone.html's home() builds it. */
+    static byte[] homeBytes(int tv) {
+        byte[] f = new byte[12];
+        f[8] = (byte) StreamParty.FRAME_HOME;
+        f[10] = (byte) ((tv >> 8) & 0xFF);
+        f[11] = (byte) (tv & 0xFF);
+        return f;
+    }
+
+    /** A chat line to everyone in this game. */
+    void chat(String text) {
+        RoomLink r = room;
+        if (r != null) r.chat(text);
+    }
+
+    /** A room action (mic and camera state). */
+    void action(JSONObject m) {
+        RoomLink r = room;
+        if (r != null) r.action(m);
+    }
+
+    /** Our own voice or camera frame. */
+    boolean sendMedia(byte[] frame) {
+        RoomLink r = room;
+        return r != null && r.sendMedia(frame);
+    }
+
+    int index() { return idx; }
+
+    /** The player leaves: the pad goes from the game, both sockets close. */
+    void stop() {
+        stopped = true;
+        main.removeCallbacksAndMessages(null);
+        StreamInput in = input;
+        if (in != null) in.externalGone(0); // js,d: the server lets go of everything held
+        SelkiesSocket s = socket;
+        if (s != null) s.close();
+        RoomLink r = room;
+        if (r != null) r.stop();
+    }
+
+    private void end(String why) {
+        if (ended) return;
+        ended = true;
+        stop();
+        l.ended(why);
+    }
+
+    // ---- the room ----------------------------------------------------------------------------------------
+
+    /** What this phone asks of the host: 2 a controller, 3 one that wants keys too; height: the TV's number or 1. */
+    private void wants() {
+        RoomLink r = room;
+        if (r == null) return;
+        try {
+            r.action(new JSONObject().put("action", "client_resolution").put("width", wantKeys && link.byTheTv() ? 3 : 2)
+                    .put("height", link.byTheTv() ? Integer.parseInt(link.tv) : 1));
+        } catch (Exception ignored) { }
+    }
+
+    private final RoomLink.Events events = new RoomLink.Events() {
+        @Override public void onPeople(String text) { l.people(text); }
+        @Override public void onChat(String from, String text) { l.chat(from, text); }
+        @Override public void roomOpen() {
+            main.post(() -> {
+                RoomLink r = room;
+                if (r == null || stopped) return;
+                try { r.action(new JSONObject().put("action", "set_username").put("username", name.length() > 25 ? name.substring(0, 25) : name)); }
+                catch (Exception ignored) { }
+                wants();
+            });
+            l.roomOpen();
+        }
+        @Override public void viewers(JSONArray viewers) {
+            // our own line says whether the stream's keyboard and mouse are ours
+            for (int i = 0; i < viewers.length(); i++) {
+                JSONObject v = viewers.optJSONObject(i);
+                if (v == null || me.isEmpty() || !me.equals(v.optString("publicId"))) continue;
+                boolean mk = v.optBoolean("has_mk");
+                main.post(() -> {
+                    if (mk == hasKeys || stopped) return;
+                    hasKeys = mk;
+                    if (wantKeys) l.keys(mk);
+                    if (!mk) wantKeys = false;
+                });
+            }
+        }
+        @Override public void mediaPeople(Map<String, RoomMedia.Person> people) { l.mediaPeople(people); }
+        @Override public void mediaFrame(byte[] data, int len) {
+            int type = len >= 9 ? data[8] & 0xFF : -1;
+            if (type == StreamParty.FRAME_MENU) { if (len >= 11) { boolean open = data[10] == 1; main.post(() -> l.tvMenu(open)); } return; }
+            if (type == StreamParty.FRAME_PAD || type == StreamParty.FRAME_HOME) return; // other phones' presses for a TV
+            l.mediaFrame(data, len);
+        }
+        @Override public void keyframeWanted() { l.keyframeWanted(); }
+        @Override public void sessionEnded() { end("The game ended"); }
+    };
+
+    // ---- the stream socket (this seat's gamepad) -------------------------------------------------------
+
+    private void connect() {
+        if (stopped) return;
+        Uri u = Uri.parse(link.origin);
+        boolean tls = "https".equals(u.getScheme());
+        int port = u.getPort() > 0 ? u.getPort() : (tls ? 443 : 80);
+        String h = u.getHost();
+        String b64 = Base64.encodeToString(token.getBytes(StandardCharsets.UTF_8), Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+        Conn c = new Conn();
+        SelkiesSocket s = new SelkiesSocket(c);
+        c.s = s;
+        StreamInput in = new StreamInput(s);
+        in.setAllowed(new int[0]); // nothing is announced before the server says which seat is ours
+        in.externalConnect(0, name);
+        socket = s;
+        input = in;
+        openedAt = 0;
+        s.connect(h, port, tls ? h : null, h + (u.getPort() > 0 ? ":" + u.getPort() : ""),
+                link.station + "/stream/api/websockets", new String[]{"selkies", "selkies.token." + b64}, link.origin);
+    }
+
+    /**
+     * Every 500 ms: the pad's keep-alive (the server lets go of held controls after 2 s without a word), and the end
+     * after LOST_MS without a connection (a socket that never answers closes on its own, but the clock is here).
+     */
+    private final Runnable beat = new Runnable() {
+        @Override public void run() {
+            if (stopped) return;
+            StreamInput in = input;
+            if (in != null && up) in.keepAlive();
+            if (!up && downSince > 0 && android.os.SystemClock.uptimeMillis() - downSince >= LOST_MS) { end("Lost the connection to the game"); return; }
+            main.postDelayed(this, 500);
+        }
+    };
+
+    /** One stream socket's events; a replaced socket's late ones are dropped. */
+    private final class Conn implements SelkiesSocket.Listener {
+        volatile SelkiesSocket s;
+
+        private boolean current() { return s != null && s == socket && !stopped; }
+
+        @Override public void onOpen(String protocol) { main.post(() -> { if (current()) openedAt = android.os.SystemClock.uptimeMillis(); }); }
+
+        @Override
+        public void onText(String t) {
+            if (!current()) return;
+            if (t.startsWith("AUTH_SUCCESS")) s.sendText("STOP_VIDEO"); // a controller: no picture
+            if (t.startsWith("AUTH_SUCCESS,") || t.startsWith("ROLE_UPDATE,")) {
+                final int at = slotOf(t.substring(t.indexOf(',') + 1));
+                main.post(() -> { if (current()) seat(at); });
+            } else if (t.startsWith("rumble,")) {
+                String[] f = t.split(",");
+                try {
+                    if (f.length >= 5 && Integer.parseInt(f[1].trim()) == idx) {
+                        int ms = Math.round(Float.parseFloat(f[4]));
+                        main.post(() -> l.rumble(ms));
+                    }
+                } catch (Exception ignored) { }
+            }
+        }
+
+        @Override public void onBinary(byte[] data, int len) { } // the game's sound and picture: not used here
+
+        @Override public void onClosed(String why) { main.post(() -> { if (current()) closed(); }); }
+    }
+
+    /** The seat's gamepad index from AUTH_SUCCESS / ROLE_UPDATE's JSON ({slot: N} or {slot: [N]}, 1-based), or -1. */
+    static int slotOf(String json) {
+        try {
+            Object sl = new JSONObject(json).opt("slot");
+            if (sl instanceof Number) return ((Number) sl).intValue() - 1;
+            if (sl instanceof JSONArray && ((JSONArray) sl).length() > 0) return ((JSONArray) sl).optInt(0) - 1;
+        } catch (Exception ignored) { }
+        return -1;
+    }
+
+    /** Main thread: the server said which gamepad is ours (or none). */
+    private void seat(int at) {
+        if (stopped) return;
+        StreamInput in = input;
+        if (in != null) in.setAllowed(at >= 0 ? new int[]{at} : new int[0]);
+        fails = 0;
+        downSince = 0;
+        boolean was = up;
+        up = true;
+        if (!was) l.connection(true);
+        if (at != idx) {
+            idx = at;
+            l.seated(at);
+        }
+    }
+
+    /** Main thread: the stream socket closed (or never opened): try again, and ask after the seat when it looks gone. */
+    private void closed() {
+        long now = android.os.SystemClock.uptimeMillis();
+        boolean quick = openedAt > 0 && now - openedAt < 5000;
+        socket = null;
+        input = null;
+        if (up) { up = false; l.connection(false); }
+        if (downSince == 0) downSince = now;
+        if (idx >= 0) { idx = -1; l.seated(-1); }
+        fails++;
+        if (fails >= 2 || quick) check();
+        main.postDelayed(this::connect, AGAIN_MS[Math.min(fails - 1, AGAIN_MS.length - 1)]);
+    }
+
+    /**
+     * Is the seat still there? Asked off the main thread. A real refusal: the seat is gone (the game restarted, or
+     * the host's server let it go), so a new one is taken with the same invite. No answer: no network, keep waiting.
+     */
+    private void check() {
+        if (checking) return;
+        checking = true;
+        final String t = token;
+        Library.WORK.execute(() -> {
+            int code = StationApi.status(link.origin, t, "GET", link.station + "/api/session/context");
+            StationApi.Seat fresh = gone(code) ? StationApi.seat(link.origin, link.station, link.invite) : null;
+            main.post(() -> {
+                checking = false;
+                if (stopped || !t.equals(token)) return;
+                if (fresh == null) return; // still ours, or no network: the socket tries again
+                if (fresh.code == 0) return; // the network went meanwhile: try again later
+                String refused = refusal(fresh, host);
+                if (refused != null) { end(refused); return; }
+                DebugLog.add(app, DebugLog.EVENT, "Controller only: the seat was gone, took a new one");
+                SelkiesSocket old = socket;
+                socket = null;
+                input = null;
+                if (old != null) old.close();
+                main.removeCallbacksAndMessages(null); // the old socket's next try, and the beat (start posts it again)
+                start(fresh);
+            });
+        });
+    }
+
+    /** A status that means the seat is no more (not: no network, or the server busy). */
+    static boolean gone(int code) { return code == 401 || code == 403 || code == 404 || code == 409; }
+}

@@ -101,6 +101,15 @@ RomM never lets an account join its own session. Testing a join needs a second a
   as a marker: width 1 talk-only, 2 controller, 3 controller that wants keys; height 1, or, when opened from
   the TV's own QR, the number from that QR (`RoomLink.LOCAL`, 1000 to 16384: the server drops sizes above 16384). Only that number makes a
   phone "by the TV" for the host: keyboard and mouse, and its voice not played on the TV).
+- `session_ended` on the room socket: the host quit (the phone page and the app's controller screen end there).
+- The app's controller-only seat (`PadSeat`, a phone as the controller in a game on a TV) takes a seat as the
+  phone page's direct mode does: `?invite=` from the TV's code, the room (`set_username`, `client_resolution`
+  width 2, height the code's `tv=` number or 1), the stream socket with `STOP_VIDEO` after `AUTH_SUCCESS`, and only
+  the gamepad index `AUTH_SUCCESS` / `ROLE_UPDATE` give. It asks for width 3 (keys and mouse) only on the first key
+  or mouse touch and only with a `tv=` number, and sends keys and mouse only while its own viewer line says
+  `has_mk`. While `0x50` says the TV's menu is open its presses go as `0x51`; Home goes as `0x52`. When its stream
+  socket keeps failing it asks `GET <station>/api/session/context?token=`: 401 / 403 / 404 / 409 mean the seat is
+  gone (a new one with the same invite), no answer means no network (keep waiting, 2 minutes at most).
 - A guest arrives with `slot: null`; the host (`RoomLink.seatGuests`) gives the next free slot, skips
   talk-only people, and unseats someone whose phone has been offline 20 s.
 - Media frames on the room socket: `[8-byte id][type]...`: 1 VP8 (+ key byte), 2 Opus 48 kHz mono, 3 config,
