@@ -1456,13 +1456,40 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     }
 
     private boolean small; // this game is streamed at 720p
+    /** Phone or tablet: this game's picture size, fixed at its first connect (null before it). */
+    private Boolean firstSmall;
+    /** Phone or tablet: that first connect was on a metered network (mobile data, a hotspot). */
+    private volatile boolean metered;
+
+    /** Phone or tablet, on the connect thread: the picture for this connect (StreamPicture). */
+    private boolean handHeldSmall() {
+        boolean guest = joined || inviteMode, first = firstSmall == null;
+        if (first) metered = onMeteredNetwork();
+        boolean s = StreamPicture.small(false, guest, store.streamHeight() == 720, metered, store.mobileHeight(), firstSmall);
+        if (first) {
+            firstSmall = s;
+            if (metered) DebugLog.add(this, DebugLog.EVENT, guest ? "Native stream: mobile data, the host picks the size"
+                    : "Native stream: mobile data, " + (s ? "720p" : "1080p"));
+        }
+        return s;
+    }
+
+    private boolean onMeteredNetwork() {
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            return cm != null && cm.isActiveNetworkMetered();
+        } catch (Exception e) {
+            return false;
+        }
+    }
 
     @Override
     public void onOpen(String protocol) {
         openedAt = System.currentTimeMillis();
         try {
             // Settings > Streaming & picture > Stream picture: 720p is half the data, for slow connections
-            small = store.streamHeight() == 720;
+            if (Device.tv(this)) small = store.streamHeight() == 720;
+            else small = handHeldSmall(); // and On mobile data, for a game of our own
             JSONObject s = new JSONObject().put("encoder", "h264enc").put("framerate", 60)
                     .put("video_bitrate", small ? 8000 : 16000).put("audio_bitrate", 128000).put("rate_control_mode", "cbr")
                     .put("useCssScaling", false).put("displayScale", 1)
@@ -1624,8 +1651,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 .setMessage(attempt > 0 ? stopped + "Your game is still running on the server, so nothing is lost yet."
                         : stopped + "The connection to your server keeps dropping. Check "
                         + (Device.tv(this) ? "the TV" : Device.here(this)) + "'s network, then reconnect. "
-                        + (joined || small ? "" : "On a slow connection, Stream picture 720p (Settings › Streaming & picture) "
-                        + "needs about half the data. ")
+                        + (joined || small ? "" : "On a slow connection, " + (metered ? "On mobile data" : "Stream picture")
+                        + " 720p (Settings › Streaming & picture) needs about half the data. ")
                         + "Save and quit stores your game if the server can still be reached.")
                 .setDisc(Dlg.DISC_WARN)
                 .setPositiveButton("Reconnect", (d, w) -> { lostDlg = null; pads.setSuspended(false); reconnectNow(); })
@@ -1735,8 +1762,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                     touchPad.start();
                     placePicture();
                 }
+                // a phone's first game of its own on mobile data: say once what it streams at (never blocks the game)
+                if (metered && !joined && !inviteMode && UiPrefs.once(StreamActivity.this, "mobileData"))
+                    PlayingWatch.gameCard(StreamActivity.this, "MOBILE DATA", null,
+                            small ? "Streaming at 720p on mobile data" : "Streaming at 1080p on mobile data",
+                            small ? "About 3.6 GB an hour (1080p: about 7 GB)" : "About 7 GB an hour (720p: about 3.6 GB)",
+                            "Change it in Settings › Streaming & picture", 12_000);
                 // a host's first closed game while someone else is on: say once that friends can only ask
-                if (!joined && !inviteMode && !openToOthers && !partyGame && !Hangout.names().isEmpty()
+                else if (!joined && !inviteMode && !openToOthers && !partyGame && !Hangout.names().isEmpty()
                         && UiPrefs.once(StreamActivity.this, "closedGame"))
                     PlayingWatch.gameCard(StreamActivity.this, "OTHERS CAN JOIN: CLOSED", null, "Friends can only ask to join",
                             "Closed is how every game starts", "To open it: game menu, Others can join", 12_000);
@@ -2816,6 +2849,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     private long sFramesNew;
     private Boolean wired;
+    private boolean cellular; // a phone or tablet on mobile data (the stats say so; a TV never is)
 
     /** The overlay's numbers in words (board "Stream · Stats overlay"). */
     private void showStats(int fpsShown, int fpsIn, int gameFps, double mbps, double dec, int sound) {
@@ -2833,6 +2867,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
                 android.net.NetworkCapabilities nc = cm.getNetworkCapabilities(cm.getActiveNetwork());
                 wired = nc != null && nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET);
+                cellular = Device.touch(this) && nc != null && nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR);
             } catch (Exception e) {
                 wired = false;
             }
@@ -2845,9 +2880,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                                 : thirty ? ": stream at 60, each game frame sent twice" : ": stream at 60") },
                 { sd + " behind the picture", audio.underruns() + " dropouts \u00b7 queue " + audio.queueMs() + " ms (target "
                         + audio.targetMs() + ") \u00b7 " + audio.output },
-                { String.format(java.util.Locale.ROOT, "%.1f Mbps \u00b7 %s", mbps, wired ? "Ethernet" : "Wi-Fi"),
+                { String.format(java.util.Locale.ROOT, "%.1f Mbps \u00b7 %s", mbps, wired ? "Ethernet" : cellular ? "Mobile data" : "Wi-Fi"),
                         (triedDirect ? "Straight to your server (home route)" : "Through your server's web address")
-                                + (wired ? "" : " \u00b7 Ethernet is steadier") },
+                                + (wired || cellular ? "" : " \u00b7 Ethernet is steadier") },
         };
         String simple = (evenCadence ? "30 fps" : fpsShown + " fps") + "  \u00b7  sound " + sd
                 + String.format(java.util.Locale.ROOT, "  \u00b7  %.1f Mbps", mbps);
