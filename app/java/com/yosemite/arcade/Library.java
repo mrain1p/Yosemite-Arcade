@@ -32,6 +32,9 @@ final class Library {
     private Library() { }
 
     static final ExecutorService WORK = Executors.newFixedThreadPool(3);
+    /** Changes the player makes (favorites, collections, a game's status): one at a time, so RomM gets them in the
+     *  order they were pressed. On WORK, a quick add-then-remove could land as remove-then-add. */
+    static final ExecutorService WRITES = Executors.newSingleThreadExecutor();
     /** For work that may take minutes (RomM's slow game rows and whoever waits for them): never one of WORK's three. */
     static final ExecutorService SLOW = Executors.newCachedThreadPool();
     private static final ExecutorService PICS = Executors.newFixedThreadPool(4);
@@ -159,10 +162,10 @@ final class Library {
         JSONArray cont = sc == null || !sc.optBoolean("enabled") ? null : sc.optJSONArray("containers");
         if (cont != null) for (int i = 0; i < cont.length(); i++) {
             JSONObject o = cont.optJSONObject(i);
-            if (o != null && !o.optString("platform").isEmpty()) {
-                out.add(o.optString("platform"));
-                if (!o.optString("label").isEmpty()) emulators.put(o.optString("platform"), o.optString("label"));
-            }
+            String p = RommApi.str(o, "platform"), label = RommApi.str(o, "label");
+            if (p.isEmpty()) continue;
+            out.add(p);
+            if (!label.isEmpty()) emulators.put(p, label);
         }
         // read again every few minutes: a console switched to streaming on the server shows up without a restart
         if (sc != null) { streamedBase = base; streamed = out; streamedUntil = System.currentTimeMillis() + STREAMED_MS; return out; }
@@ -228,8 +231,8 @@ final class Library {
                 }
             }
             g.marks = marks(o.optJSONArray("regions"), o.optJSONArray("languages"));
-            g.platform = o.optString("platform_slug", "");
-            g.platformName = o.optString("platform_display_name", o.optString("platform_name", g.platform));
+            g.platform = RommApi.str(o, "platform_slug");
+            g.platformName = RommApi.str(o, "platform_display_name", RommApi.str(o, "platform_name", g.platform));
             g.cover = o.isNull("path_cover_large") ? "" : o.optString("path_cover_large", "");
             if (g.cover.isEmpty() && !o.isNull("path_cover_small")) g.cover = o.optString("path_cover_small", "");
             JSONObject ru = o.optJSONObject("rom_user");
