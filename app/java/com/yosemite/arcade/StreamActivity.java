@@ -1219,8 +1219,25 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                     if (inviteMode) Overlays.notice(this, root, a.length == 0 ? "You're watching. The host can give you a player seat." : "You're player " + (a[0] + 1));
                 }
             });
-        } catch (Exception ignored) { }
+        } catch (Exception e) {
+            main.post(() -> unrestricted("its seat message couldn't be read"));
+        }
     }
+
+    /**
+     * The host's fallback when the stream server names no seat (a bare AUTH_SUCCESS, an unreadable one, or none 3 s
+     * after connecting): every index is ours, as before seats existed, so the pads never sit dead. A guest keeps
+     * waiting: without a seat it only watches. Main thread.
+     */
+    private void unrestricted(String why) {
+        StreamInput in = input;
+        if (in == null || in.seated() || joined || inviteMode || ending) return;
+        DebugLog.add(this, DebugLog.EVENT, "Native stream: the stream server " + why + ", pads go on every index");
+        in.setAllowed(null);
+        in.onPadsChanged(pads);
+    }
+
+    private final Runnable seatFallback = () -> unrestricted("named no seat 3 s after connecting");
 
     /** "An administrator (admin) ended your streaming session. Reason: …" from RomM's termination. */
     private static String endedText(JSONObject t, String fallback) {
@@ -1553,6 +1570,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             main.post(ackTick);
             main.removeCallbacks(keepAlive);
             main.postDelayed(keepAlive, 500);
+            main.removeCallbacks(seatFallback);
+            if (!joined && !inviteMode) main.postDelayed(seatFallback, 3000);
             main.removeCallbacks(pictureWatchdog);
             pictureSince = System.currentTimeMillis();
             pictureAsks = 0;
@@ -1632,6 +1651,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
         if (t.contains("\"server_settings\"") && t.startsWith("{")) { noteServerSettings(t); return; }
         if (t.startsWith("AUTH_SUCCESS,") || t.startsWith("ROLE_UPDATE,")) seats(t.substring(t.indexOf(',') + 1));
+        else if (t.equals("AUTH_SUCCESS")) main.post(() -> unrestricted("signed in with no seat named"));
         if (t.startsWith("AUTH_SUCCESS") || t.startsWith("MODE ") || t.startsWith("{\"type\": \"stream_resolution\"")
                 || t.startsWith("{\"type\":\"stream_resolution\"")) {
             if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Native stream: " + (t.length() > 120 ? t.substring(0, 120) : t));
