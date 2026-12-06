@@ -250,6 +250,35 @@ public class CollectionsActivity extends TvActivity {
 
     // ---- banners -------------------------------------------------------------------------------------
 
+    /**
+     * A collection's covers as RomM lists them (path_covers_large, else path_covers_small), each picture once, at
+     * most `max`. RomM's list can name one picture several times (seen on developer banners and the Favorites
+     * tile). Used by these banners and by the library's collection tiles.
+     */
+    static List<String> distinctCovers(JSONObject o, int max) {
+        JSONArray a = o == null ? null : o.optJSONArray("path_covers_large");
+        if (a == null || a.length() == 0) a = o == null ? null : o.optJSONArray("path_covers_small");
+        List<String> paths = new ArrayList<>();
+        if (a != null) for (int i = 0; i < a.length(); i++) paths.add(a.isNull(i) ? null : a.optString(i, ""));
+        return distinctCovers(paths, max);
+    }
+
+    /**
+     * The same for a plain list: empty and "null" entries skipped, a path counted once whatever its "?..." part
+     * (the same file with another ?ts= is the same picture), the first of each kept in order, at most `max`.
+     */
+    static List<String> distinctCovers(List<String> paths, int max) {
+        List<String> out = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (String p : paths) {
+            if (out.size() >= max) break;
+            if (p == null || p.isEmpty() || "null".equals(p)) continue;
+            int q = p.indexOf('?');
+            if (seen.add(q < 0 ? p : p.substring(0, q))) out.add(p);
+        }
+        return out;
+    }
+
     /** Covers on a banner: {right, top, rotation} in design px (back to front). */
     private static final float[][] FAN = {{-14, 22, 10}, {62, 10, 3}, {136, 30, -6}};
 
@@ -267,17 +296,16 @@ public class CollectionsActivity extends TvActivity {
             ((View) c[4]).setBackground(banner(h));
             ((TextView) c[1]).setText(name);
             ((TextView) c[2]).setText(LibraryUi.games(o.optInt("rom_count")));
-            JSONArray p = o.optJSONArray("path_covers_large");
-            if (p == null || p.length() == 0) p = o.optJSONArray("path_covers_small");
+            List<String> p = distinctCovers(o, 3);
             ImageView[] covers = (ImageView[]) c[0];
-            int n = p == null ? 0 : Math.min(3, p.length());
+            int n = p.size();
             for (int i = 0; i < 3; i++) {
                 // fewer than three: the front ones first
                 int j = i - (3 - n);
                 if (j < 0) { covers[i].setVisibility(View.INVISIBLE); covers[i].setImageDrawable(null); covers[i].setTag(null); continue; }
                 covers[i].setVisibility(View.VISIBLE);
                 covers[i].setBackground(BrowseUi.grad(h, ui.px(10)));
-                Library.cover(CollectionsActivity.this, covers[i], p.optString(j), ui.px(92), ui.px(128));
+                Library.cover(CollectionsActivity.this, covers[i], p.get(j), ui.px(92), ui.px(128));
             }
             mark(convert, grid.hasFocus() && grid.getSelectedItemPosition() == pos);
             return convert;
