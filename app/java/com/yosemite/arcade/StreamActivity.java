@@ -3221,7 +3221,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         int w = root.getWidth(), h = root.getHeight();
         if (w <= 0 || h <= 0) return;
         if (touchPad != null) touchPad.refresh();
-        orient();
+        Device.turn(this); // free to turn (turns()); asks only when something else changed it
         boolean tall = h > w;
         formPages(w, tall);
         // the phone turned with the game menu open: the menu is made again for the new way up (it places the picture)
@@ -3276,21 +3276,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         return small ? new int[]{1280, 720} : new int[]{1920, 1080};
     }
 
-    /** Phone or tablet: the game screen turns with the phone, from loading to the end (Device.enter asks for it). */
-    @Override public boolean turns() { return true; }
-
     /**
-     * Phone or tablet: the whole game screen turns with the phone (upright: picture on top, controller below),
-     * respecting the phone's own rotation lock. The game menu is made again for the new way up (reopenMenu); the
-     * loading steps, a problem and the start screen are laid out again (formPages). Nothing runs again for a turn.
+     * Phone or tablet: the whole game screen turns with the phone (upright: picture on top, controller below), from
+     * loading to the end, respecting the phone's own rotation lock (declared fullUser, so it opens the way the phone
+     * is held; Device.turn keeps it so). The game menu is made again for the new way up (reopenMenu); the loading
+     * steps, a problem and the start screen are laid out again (formPages). Nothing runs again for a turn.
      */
-    private void orient() {
-        if (!Device.touch(this)) return;
-        int want = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER;
-        if (getRequestedOrientation() != want) {
-            try { setRequestedOrientation(want); } catch (IllegalStateException ignored) { }
-        }
-    }
+    @Override public boolean turns() { return true; }
 
     /**
      * Phone or tablet, after a layout: the loading steps and a problem (Launch.arrange) and the start screen (made again
