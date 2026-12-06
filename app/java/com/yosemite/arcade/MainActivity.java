@@ -44,6 +44,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -143,6 +144,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     private android.net.wifi.WifiManager.WifiLock wifiLock;
     private Sounds sounds;
     private ImageCache pictures;
+    private CoreCache cores;
     private final BackgroundMusic music = new BackgroundMusic(() -> isGameUrl(currentUrl));
     private final Runnable hideBadge = () -> { if (badge != null && !menuOpen()) badge.setVisibility(View.GONE); };
     private FrameLayout menuHint;
@@ -178,6 +180,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         pads = new PadBridge(this, store.slots());
         sounds = new Sounds(this);
         pictures = ImageCache.shared(this);
+        cores = CoreCache.shared(this);
         tvJsTemplate = readAsset("tv.js");
         ((InputManager) getSystemService(Context.INPUT_SERVICE)).registerInputDeviceListener(deviceListener, main);
         if (store.active() == null) { goHome(); finish(); return; } // setup lives on the Yosemite Arcade home screen
@@ -212,6 +215,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         hintDue = true;
         if (web != null && !currentUrl.isEmpty()) main.postDelayed(() -> { if (hintDue) showMenuHint(); }, 600);
         pictures = ImageCache.shared(this); // picks up a changed size limit
+        cores = CoreCache.shared(this);
         if (isStreamUrl(currentUrl)) updateWifiLock(true); else if (base != null && !isGameUrl(currentUrl)) startMusic(false);
         String players = store.players().toString();
         if (!players.equals(lastPlayers)) { lastPlayers = players; pads.resetSlots(); } // Players screen changed who's who
@@ -499,13 +503,17 @@ public class MainActivity extends Activity implements PadBridge.Listener {
                         "The server answered with an error (" + res.getStatusCode() + "). RomM may be restarting.");
             }
 
-            /** RomM library pictures come from Yosemite Arcade's picture cache (shared by home and away). */
+            /** RomM library pictures come from Yosemite Arcade's picture cache (shared by home and away), and an
+             *  in-browser game's emulator core from the app's copy (CoreCache), while a page of this server asks. */
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
                 Uri u = req.getUrl();
-                if (!ImageCache.handles(req.getMethod(), u.getPath())) return null;
                 Store.Server s = server;
-                if (s == null || !(sameHost(u, s.local) || sameHost(u, s.remote))) return null;
+                if (s == null || u.getHost() == null) return null;
+                boolean toServer = sameHost(u, s.local) || sameHost(u, s.remote);
+                if (CoreCache.handles(req.getMethod(), u.getHost(), u.getPath(), toServer)) return core(req, toServer);
+                if (!ImageCache.handles(req.getMethod(), u.getPath())) return null;
+                if (!toServer) return null;
                 ImageCache.Hit hit = pictures.get(u.toString(), u.getPath(), u.getEncodedQuery());
                 if (hit == null) return null;
                 return new WebResourceResponse(hit.mime, null, 200, "OK", ImageCache.headers(hit), hit.body);
@@ -574,7 +582,8 @@ public class MainActivity extends Activity implements PadBridge.Listener {
                         // RomM's page animation, cancelled because the native player is in front: harmless
                         || msg.contains("Transition was aborted because of invalid state"));
                 if (m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR && !expected) {
-                    String src = m.sourceId() == null ? "" : m.sourceId().replaceFirst("^https?://[^/]+", "");
+                    // the file and line only: no host, and no query (a stream page's address carries its room token)
+                    String src = m.sourceId() == null ? "" : m.sourceId().replaceFirst("^https?://[^/]+", "").replaceFirst("[?#].*", "");
                     DebugLog.add(MainActivity.this, DebugLog.ERROR, msg + (src.isEmpty() ? "" : "   [" + src + ":" + m.lineNumber() + "]"));
                 } else if (msg != null && msg.startsWith("[arcade] ")) {
                     DebugLog.add(MainActivity.this, DebugLog.EVENT, msg.substring(9));
@@ -599,6 +608,20 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         root.addView(web, 0, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         web.requestFocus();
+    }
+
+    /** An emulator core from the app's copy, when the page asking is on this server (null: the web view loads it). */
+    private WebResourceResponse core(WebResourceRequest req, boolean toServer) {
+        Store.Server s = server;
+        Uri page = Uri.parse(currentUrl);
+        if (s == null || cores == null || page.getHost() == null || !(sameHost(page, s.local) || sameHost(page, s.remote))) return null;
+        CoreCache.Hit h = cores.get(req.getUrl().toString(), toServer);
+        if (h == null) return null;
+        Map<String, String> rh = req.getRequestHeaders();
+        String origin = rh == null ? null : rh.get("Origin") != null ? rh.get("Origin") : rh.get("origin");
+        String file = req.getUrl().getLastPathSegment();
+        DebugLog.add(this, DebugLog.EVENT, "Emulator core " + file + (h.fromCopy ? ": the kept copy" : ": fetched, kept once whole"));
+        return new WebResourceResponse(h.mime, null, 200, "OK", CoreCache.headers(h, origin), h.body);
     }
 
     /** Controller shim in every frame + the message channel it listens on. */
@@ -626,6 +649,12 @@ public class MainActivity extends Activity implements PadBridge.Listener {
                         }
                         String m = message.getData();
                         if (m == null) return;
+                        // a frame on this server (RomM's pages, its EmulatorJS player, its stream player); not a frame
+                        // from elsewhere or a sign-on provider's page. Only "hello" is open to every frame: padshim
+                        // needs it there for controllers, and it only gets pad snapshots back.
+                        Store.Server sv = server;
+                        boolean ours = sv != null && sourceOrigin != null && sourceOrigin.getHost() != null
+                                && (sameHost(sourceOrigin, sv.local) || sameHost(sourceOrigin, sv.remote) || sameHost(sourceOrigin, base));
                         if (m.equals("hello")) {
                             synchronized (frames) {
                                 if (!frames.contains(reply)) frames.add(reply);
@@ -633,31 +662,27 @@ public class MainActivity extends Activity implements PadBridge.Listener {
                             reply.postMessage(pads.snapshotJson());
                             if (store.stats() && isStreamUrl(currentUrl)) reply.postMessage("{\"stats\":true}");
                         } else if (m.startsWith("rumble:")) {
-                            if (!store.rumble()) return;
+                            if (!ours || !store.rumble()) return;
                             String[] f = m.split(":");
                             try {
                                 pads.rumble(Integer.parseInt(f[1]), Integer.parseInt(f[2]),
                                         Float.parseFloat(f[3]), Float.parseFloat(f[4]), 1f);
                             } catch (Exception ignored) { }
                         } else if (m.startsWith("stats:")) {
-                            showStats(m.substring(6));
+                            if (ours) showStats(m.substring(6));
                         } else if (m.startsWith("toobig:")) {
                             String[] f = m.split(":", 3);
                             if (isMainFrame && f.length == 3) offerStreamInstead(f[1], f[2]);
                         } else if (m.startsWith("streamui:")) {
-                            onStreamUi(m.substring(9));
+                            if (ours) onStreamUi(m.substring(9));
                         } else if (m.startsWith("streamlink:")) {
                             String rest = m.substring(11);
                             int c = rest.indexOf(':');
-                            // only from a page on this server (not a frame from elsewhere, or a sign-on provider's page)
-                            Store.Server sv = server;
-                            boolean ours = sv != null && sourceOrigin != null && sourceOrigin.getHost() != null
-                                    && (sameHost(sourceOrigin, sv.local) || sameHost(sourceOrigin, sv.remote) || sameHost(sourceOrigin, base));
                             if (c > 0 && ours) showInvite(rest.substring(0, c), rest.substring(c + 1));
                         } else if (m.startsWith("edit:")) {
                             if (isMainFrame) pageEditing = m.endsWith("1");
                         } else if (m.startsWith("sound:")) {
-                            if (store.sounds()) sounds.play(m.endsWith("select"));
+                            if (ours && store.sounds()) sounds.play(m.endsWith("select"));
                         }
                     }
                 });
@@ -806,6 +831,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         if (phones == null) phones = new PagePhones(this, pads, new PagePhones.Host() {
             @Override public String gameUrl() { return isPlayerUrl(currentUrl) ? currentUrl : ""; }
             @Override public void notice(String text) { Overlays.notice(MainActivity.this, root, text); }
+            @Override public void playersChanged() { refreshMenuPeople(); }
         });
         return phones;
     }
@@ -859,6 +885,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
             // waiting in "Add player" for a controller: it's in, back to the game
             PlayMenu.Panel top = gameMenu == null ? null : gameMenu.top();
             if (top != null && top.title != null && top.title.startsWith("Add ")) closeAll();
+            else refreshMenuPeople();
         });
     }
 
@@ -867,6 +894,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         main.post(() -> {
             Overlays.notice(this, root, "Player " + (slot + 1) + " disconnected  ·  their spot is kept");
             showBadge(4000);
+            refreshMenuPeople();
         });
     }
 
@@ -1088,21 +1116,8 @@ public class MainActivity extends Activity implements PadBridge.Listener {
                 });
             }, "arcade-menu-game").start();
         }
-        // who's playing: "You" (the first controller, or the remote), other controllers, phones ("You · Sam's phone")
-        java.util.List<String> names = new java.util.ArrayList<>(), words = new java.util.ArrayList<>();
-        java.util.List<Integer> colors = new java.util.ArrayList<>();
+        menuFaces(m);
         java.util.Map<Integer, String> onPhones = phones == null ? new java.util.TreeMap<>() : phones.players();
-        String me = Hangout.me() == null || Hangout.me().isEmpty() ? "You" : Hangout.me();
-        for (int s = 0; s < PadBridge.SLOTS; s++) {
-            String phone = onPhones.get(s);
-            boolean pad = pads.present(s), remote = s == 0 && !pad && phone == null;
-            if (!pad && phone == null && !remote) continue;
-            boolean you = names.isEmpty() && phone == null;
-            names.add(you ? me : phone != null ? phone : pads.name(s));
-            words.add(you ? "You" : phone != null ? phone + "'s phone" : pads.name(s));
-            colors.add(Look.SEATS[s % Look.SEATS.length]);
-        }
-        m.people(names, colors, android.text.TextUtils.join(" · ", words));
 
         m.resume(this::closeAll);
         boolean emu = c.optBoolean("emuMenu");
@@ -1118,11 +1133,8 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         if (three) m.row(Icons.I.LEAVE, "Leave this game", null, false, LibraryUi.ROW_PLAIN, () -> streamDo("leave", null));
 
         m.head("People");
-        if (player) {
-            int n = onPhones.size();
-            m.row(Icons.I.PEOPLE, "Players & invites", n > 0 ? n + (n == 1 ? " phone" : " phones") : "phones", true,
-                    LibraryUi.ROW_PLAIN, this::showPhonePlayers);
-        }
+        menuPhonesRow = !player ? null : m.row(Icons.I.PEOPLE, "Players & invites", phonesWord(onPhones.size()), true,
+                LibraryUi.ROW_PLAIN, this::showPhonePlayers);
         m.row(Icons.I.PAD, "Players & controllers", null, true, LibraryUi.ROW_PLAIN,
                 () -> { closeAll(); startActivity(new Intent(this, PlayersActivity.class)); });
 
@@ -1139,9 +1151,45 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         if (c.optBoolean("stop")) m.quietDanger("Quit without saving", () -> streamDo("stop", null));
         else if (c.optBoolean("leave") && c.optBoolean("saveExit")) m.quietDanger("Leave this game", () -> streamDo("leave", null));
         m.hints("OK", "Choose", "Back", "Resume", "Hold Select", "Opens this menu in a game");
-        m.onClose = () -> { if (gameMenu == m) gameMenu = null; menuClosed(); };
+        m.onClose = () -> { if (gameMenu == m) { gameMenu = null; menuPhonesRow = null; } menuClosed(); };
         menuOpening();
         m.show(root);
+    }
+
+    /** who's playing: "You" (the first controller, or the remote), other controllers, phones ("You · Sam's phone") */
+    private void menuFaces(PlayMenu m) {
+        java.util.List<String> names = new java.util.ArrayList<>(), words = new java.util.ArrayList<>();
+        java.util.List<Integer> colors = new java.util.ArrayList<>();
+        java.util.Map<Integer, String> onPhones = phones == null ? new java.util.TreeMap<>() : phones.players();
+        String me = Hangout.me() == null || Hangout.me().isEmpty() ? "You" : Hangout.me();
+        for (int s = 0; s < PadBridge.SLOTS; s++) {
+            String phone = onPhones.get(s);
+            boolean pad = pads.present(s), remote = s == 0 && !pad && phone == null;
+            if (!pad && phone == null && !remote) continue;
+            boolean you = names.isEmpty() && phone == null;
+            names.add(you ? me : phone != null ? phone : pads.name(s));
+            words.add(you ? "You" : phone != null ? phone + "'s phone" : pads.name(s));
+            colors.add(Look.SEATS[s % Look.SEATS.length]);
+        }
+        m.people(names, colors, android.text.TextUtils.join(" · ", words));
+    }
+
+    private static String phonesWord(int n) { return n > 0 ? n + (n == 1 ? " phone" : " phones") : "phones"; }
+
+    private PlayMenu.Row menuPhonesRow; // the game menu's "Players & invites" row (in-browser games on this device)
+
+    /**
+     * A phone or controller came or went while the game menu is open: its faces, the phones count, and an open
+     * Players & invites panel show who is here now (they were read once, when the menu opened). Main thread.
+     */
+    private void refreshMenuPeople() {
+        PlayMenu m = gameMenu;
+        if (m == null) return;
+        menuFaces(m);
+        int n = phones == null ? 0 : phones.players().size();
+        if (menuPhonesRow != null && menuPhonesRow.value != null) menuPhonesRow.value.setText(phonesWord(n));
+        PlayMenu.Panel top = m.top();
+        if (top != null && "Players & invites".equals(top.title)) { m.back(); showPhonePlayers(); }
     }
 
     private void menuHeader(PlayMenu m, boolean player, int rom) {
@@ -1152,7 +1200,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
                 menuSavedAt > 0 ? "saved " + StreamScreens.clock(menuSavedAt) : null) : null;
         m.header(player ? "Game on " + Device.here(this) : "Streamed in RomM's player",
                 known && menuName != null && !menuName.isEmpty() ? menuName : "Game menu",
-                joinWords(platform, player ? "EmulatorJS" : "RomM's own stream player"),
+                joinWords(BrowseUi.plainConsoleName(platform), player ? "EmulatorJS" : "RomM's own stream player"),
                 // as drawn: "1 h 12 min tonight · saved 8:40 PM" (games on this TV also say they're paused)
                 played == null ? (player ? "Paused while this menu is open" : "The game keeps running")
                         : played + (player ? " · paused" : ""));
@@ -1279,11 +1327,9 @@ public class MainActivity extends Activity implements PadBridge.Listener {
                     Dlg.confirm(this, "Remove a phone player?",
                             "Every phone is dropped and gets a new code to scan. Controllers keep their seats.",
                             "Cancel", "Remove and make a new code", true, () -> {
-                                phones().restart();
+                                phones().restart(); // (its playersChanged() draws this panel again with the new code)
                                 Overlays.notice(this, root, "Phones removed · scan the new code to come back");
                                 DebugLog.add(this, DebugLog.EVENT, "Phone players removed (in-browser game)");
-                                PlayMenu.Panel top = gameMenu == m ? m.top() : null;
-                                if (top != null && "Players & invites".equals(top.title)) { m.back(); showPhonePlayers(); }
                             }));
         }
         p.row(Icons.I.PAD, "Players & controllers", null, true, LibraryUi.ROW_PLAIN,

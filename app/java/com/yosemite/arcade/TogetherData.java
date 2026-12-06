@@ -279,6 +279,7 @@ final class TogetherData {
     /** One invite or message that reached this TV. kind: invite (a game), msg, party (a party invite). */
     static final class Entry {
         String kind = "", from = "", text = "", game = "", platform = "", container = "", host = "", pid = "";
+        String hostKey = ""; // a party invite from its host: the host's connection then (RomM named it)
         int romId;
         long at;
 
@@ -286,7 +287,7 @@ final class TogetherData {
             JSONObject o = new JSONObject();
             try {
                 o.put("kind", kind).put("from", from).put("text", text).put("game", game).put("platform", platform)
-                        .put("container", container).put("host", host).put("pid", pid).put("rom", romId).put("at", at);
+                        .put("container", container).put("host", host).put("pid", pid).put("hostKey", hostKey).put("rom", romId).put("at", at);
             } catch (Exception ignored) { }
             return o;
         }
@@ -301,6 +302,7 @@ final class TogetherData {
             e.container = o.optString("container");
             e.host = o.optString("host");
             e.pid = o.optString("pid");
+            e.hostKey = o.optString("hostKey");
             e.romId = o.optInt("rom");
             e.at = o.optLong("at");
             return e;

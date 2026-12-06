@@ -27,18 +27,23 @@ Facts learned by building the native player. `<origin>` is the server's https or
      **A file started alone has its own memory card where the emulator names the card after the started
      file** (PlayStation: `Game (Disc 2).srm` appears beside the restored `Game.srm`, empty), so the game
      page offers no start disc there (`Discs.startsOnAnyDisc`). Their way to another disc is the play menu's
-     "Emulator menu", RetroArch's Disc Control (Eject Disc, Current Disc Index, Insert Disc): the card stays,
-     and RetroArch writes the disc into `Game.ldci`, which RomM keeps with the save and restores, so the
-     next start from the playlist is on that disc.
+     "Swap disc" row (shown for a multi-disc RetroArch game even when RomM's `supports_disc_swap` is false, as
+     for acpc and psx): it opens RetroArch's menu and says to use its Disc Control (Eject Disc, Current Disc
+     Index, Insert Disc). The card stays, and RetroArch writes the disc into `Game.ldci`, which RomM keeps with
+     the save and restores, so the next start from the playlist is on that disc.
 2. Poll `GET /api/streaming/sessions/{platform}/status?claimed_at=` until `host` is set.
    **`host` is JSON null until ready; org.json's `optString` returns the text "null": use `isNull`.**
-   Status `ended` means RomM aborted the launch: stop waiting.
+   Status `ended`, or a 404, means RomM aborted the launch: stop waiting. Its reason (the seat's "rom path does
+   not exist") never reaches this route; the game's `missing_from_fs` (`GET /api/roms/{id}`) is checked before
+   the claim and again after such an end.
    **It answers `active` (with `host`) only for the signed-in user's own game, matched on the user id, with no
    admin reach.** So it is how the app proves a running game is yours before offering it back or ending it
    (`StreamSession.ownSession`). It doesn't give the container and doesn't look at staleness.
    Only a 404 or a status other than `active` says the game is over; no answer (or a 5xx) says nothing, and
    `active` with `host` null is your game still starting (`Lockout.ownState`).
-3. `POST .../{platform}/heartbeat?container=&claimed_at=` every 15 s or the claim goes stale.
+3. `POST .../{platform}/heartbeat?container=&claimed_at=` every 15 s or the claim goes stale, starting right
+   after the claim: also while the room starts (step 2), when the app reads only the status, not the
+   heartbeat's answer (it may not say `active` yet).
    **Stale = 180 s without a heartbeat.** RomM's reaper (every minute, skipped during its restart grace), or
    your next claim on that console, then saves the game and frees the seat; a teardown that fails before the
    stop puts the session back. So a game left behind by an app that died locks you out for about 3 to 4
@@ -101,7 +106,8 @@ RomM never lets an account join its own session. Testing a join needs a second a
 - Seats: `AUTH_SUCCESS` / `ROLE_UPDATE {role, slot}`. The server holds **one gamepad slot per member** and
   refuses any other index (`DENIED gamepad input ... does not match slot N` in the seat's log). The app maps
   its local players onto the seats it holds, in order, and opens an `ExtraSeat` (a participant of its own)
-  for each extra local player.
+  for each extra local player. **No `js,` message goes out before the first seat message** (`StreamInput.seated`):
+  pads are announced once the seat is known. A host that gets no readable seat within 3 s takes every index.
 - Guests (joined by invite or RomM join) send no `CLIENT_FRAME_ACK`, `LOST_FRAME`, `r,` or absolute `m,`.
 
 ## The session and room API (per station)
@@ -134,13 +140,15 @@ RomM never lets an account join its own session. Testing a join needs a second a
 - Media frames on the room socket: `[8-byte id][type]...`: 1 VP8 (+ key byte), 2 Opus 48 kHz mono, 3 config,
   4 PCM16 16 kHz. `audio_state` / `video_state`, `keyframe_request`.
 - Three frame types of our own ride the same relay (the server passes any type on; RomM's web player ignores
-  them). `0x50` from the TV, id all zero: `[flags][open]`, 1 while the TV's game menu is open, repeated every
-  0.7 s while it is. `0x51` from a phone on the https page: `[kind][index][value]`, kind 0 button (value 0/1),
-  1 stick axis (value = hundredths, signed); the TV takes it only from a phone it knows is "by the TV" and
-  uses it as remote keys for its menu. `0x52` from a phone on the https page opened from a TV's QR, when Home is
-  pressed: `[0][TV number hi][lo]` (the QR's `&tv=` number): only the TV whose `RoomLink.LOCAL` it carries
-  opens or closes its game menu (frames reach the whole room); the host also needs the phone "by the TV", a
-  guest TV can only check the number. Home never goes to the seat as Guide from our pages or the app's touch
+  them). `0x50` from a TV (host or guest: every TV in the game sends it), id all zero:
+  `[flags][open][TV number hi][lo]`, open 1 while that TV's game menu is open, repeated every 0.7 s while it is;
+  a phone heeds only the one carrying the number from the QR it scanned. `0x51` from a phone on the https page:
+  `[kind][index][value]`, kind 0 button (value 0/1), 1 stick axis (value = hundredths, signed); a TV takes it
+  only from a phone whose room number is that TV's own `RoomLink.LOCAL` (`RoomLink.scannedHere`; a guest TV
+  checks it too) and uses it as remote keys for its menu. `0x52` from a phone on the https page opened from a
+  TV's QR, when Home is pressed: `[0][TV number hi][lo]` (the QR's `&tv=` number): only the TV whose
+  `RoomLink.LOCAL` it carries opens or closes its game menu (frames reach the whole room), and only for a phone
+  that scanned it (`scannedHere`; the host also counts three wrong numbers). Home never goes to the seat as Guide from our pages or the app's touch
   controller; a phone away from any TV opens its own page menu instead.
 
 ## What each emulator already maps

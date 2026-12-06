@@ -117,7 +117,7 @@ The rest open the real page in a headless Chrome at phone size, so they test the
 node tests/device/padtest.mjs http://<tv address>:<port>/<secret>/ A wait:1500 Start drag:Stick:40:0 drag:Stick#2:0:40
 ```
 
-**[`padrun.sh`](padrun.sh)** wraps it into one console's pad end to end: start a game on the TV, open the phone QR, read it, run `padtest.mjs`, take before and after screenshots, quit without saving. Needs Debug mode for the start hook. **Its key paths through the game menu were written for the 0.17 menu, which has been rebuilt since.** Set `QR_KEYS`, `QR_CLOSE_KEYS` and `QUIT_KEYS` after walking the menu once, or it presses the wrong buttons. You still have to look at the screenshots to know the game reacted.
+**[`padrun.sh`](padrun.sh)** wraps it into one console's pad end to end: start a game on the TV, open the phone QR, read it, run `padtest.mjs`, take before and after screenshots, quit without saving. Needs Debug mode for the start hook. Its key paths are for the game menu with Game and Party tabs: the QR through the Party tab's first free seat, Add player, A phone; the quit through the bottom of the Game tab and the "Quit without saving?" question. They assume the host alone, player 2 free and nobody asking to join (the header says each step; override with `QR_KEYS`, `QR_CLOSE_KEYS`, `QUIT_KEYS`). It stops without pressing more keys when the game isn't in front or the screenshot holds no QR ("NO QR"), and says "STILL IN THE GAME" when the quit keys didn't end it. You still have to look at the screenshots to know the game reacted.
 
 ```
 tests/device/padrun.sh <rom id> n64 A wait:1500 Start wait:1500
@@ -213,6 +213,12 @@ For the rest (a party from invite to game to quit) there is no shortcut: two dev
 
 ```
 node tests/device/selkies-probe.mjs <origin> <token> 10
+```
+
+**[`seatplay.py`](../server/seatplay.py)** does the whole round on its own: claims a game as the test account, connects with the probe, presses keyboard keys or moves the mouse in rounds, and takes the seat's own picture after each round, then saves and quits into the test account's slot. Use it for "does this keyboard game take the keys" or "does this seat fix show", with no device in the way. The server address, the https origin, the ssh alias and the token file come from the environment (`ROMM_URL`, `ROMM_ORIGIN`, `SEAT_SSH`, `TOKEN_FILE`; values in `.claude/OPERATOR.local.md`). Key names work in a round (`tap:Return`, `tap:F1`, `tap:space`).
+
+```
+python tests/server/seatplay.py "manic miner" zxs shots/mm --keys "tap:space;tap:Return|wait:500|tap:Right"
 ```
 
 **[`streamstats.mjs`](streamstats.mjs)** and **[`wscapture.mjs`](wscapture.mjs)** look at RomM's own **web** stream player inside the app's web view: one samples its frame rate, bitrate and sound queue each second, the other records what it sends and receives. They are the reference for how the web player behaves, kept from when the native player was built against it. They say nothing about the native player, which reports its own numbers in the app's event log ("Native stream ended ...") and stats overlay.

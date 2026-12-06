@@ -52,6 +52,7 @@ public final class PlayersPackOntoSeatsInOrder {
     public static void testWithoutASeatListPlayersKeepTheirOwnNumber() throws Exception {
         Line line = new Line();
         StreamInput in = new StreamInput(line.socket);
+        in.setAllowed(null);                      // AUTH_SUCCESS as the controller: every index is ours
         in.externalConnect(3, "Bo");
         in.externalInput(3, true, 0, 1f);
         T.eq(Arrays.asList(connect(3, "Phone: Bo"), "js,b,3,0,1"), line.sent(), "player 4 is gamepad 3");
@@ -214,6 +215,7 @@ public final class PlayersPackOntoSeatsInOrder {
         android.os.Handler.forget();
         Line line = new Line();
         StreamInput in = new StreamInput(line.socket);
+        in.setAllowed(null);                      // AUTH_SUCCESS as the controller: every index is ours
         in.externalConnect(1, "Ana");
         line.sent();
         try {
@@ -231,6 +233,7 @@ public final class PlayersPackOntoSeatsInOrder {
         android.os.Handler.forget();
         Line line = new Line();
         StreamInput in = new StreamInput(line.socket);
+        in.setAllowed(null);                      // AUTH_SUCCESS as the controller: every index is ours
         in.externalConnect(1, "Ana");
         line.sent();
         try {
@@ -246,6 +249,7 @@ public final class PlayersPackOntoSeatsInOrder {
         android.os.Handler.forget();
         Line line = new Line();
         StreamInput in = new StreamInput(line.socket);
+        in.setAllowed(null);                      // AUTH_SUCCESS as the controller: every index is ours
         in.externalConnect(1, "Ana");
         try {
             android.os.SystemClock.set(5_000);
@@ -261,6 +265,7 @@ public final class PlayersPackOntoSeatsInOrder {
     public static void testTheSameValueIsNotSentTwice() throws Exception {
         Line line = new Line();
         StreamInput in = new StreamInput(line.socket);
+        in.setAllowed(null);                      // AUTH_SUCCESS as the controller: every index is ours
         in.externalConnect(1, "Ana");
         line.sent();
         in.externalInput(1, false, 0, 0.25f);
@@ -275,6 +280,7 @@ public final class PlayersPackOntoSeatsInOrder {
     public static void testADroppedPhoneLetsGoOfItsKeysAndMouse() throws Exception {
         Line line = new Line();
         StreamInput in = new StreamInput(line.socket);
+        in.setAllowed(null);                      // AUTH_SUCCESS as the controller: every index is ours
         in.externalConnect(1, "Ana");
         in.key("space", true);
         in.key("a", true);

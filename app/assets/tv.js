@@ -31,8 +31,8 @@
  *      streams use RomM's stream toolbar (save/load state, disc, mute, volume,
  *      save & exit, stop); in-browser games use EmulatorJS's menu bar with RomM's
  *      "Save and quit" / "Quit", and pause while the menu is open. Also for
- *      in-browser games on a TV: no touch controls (a phone keeps them), OK presses START GAME, and
- *      EmulatorJS's loader waits until RomM has set the game up.
+ *      in-browser games on a TV: no touch controls (a phone keeps them), OK presses START GAME,
+ *      EmulatorJS's loader waits until RomM has set the game up, and the game fills the screen.
  *   7. RomM's home through its router (Back's last step)
  *   8. Optional navigation sound cues, played by the shell
  *   9. Focus keeper: the TV WebView moves focus by itself when pages change;
@@ -228,6 +228,17 @@
   if (!cfg.touch) css += '.ejs_virtualGamepad_parent,.ejs_virtualGamepad_open{display:none!important;}';
   /* streaming-only: a TV can't download a game, so RomM's Download buttons would do nothing */
   css += '.r-v2-game-btn--action-download{display:none!important;}';
+  /* an in-browser game fills the screen (6b): the player's box covers the page, and the boxes it sits in give up
+     what would hold it inside them (a transform, a filter, a stacking order) */
+  css += '.arcade-ejs-full{position:fixed!important;top:0!important;left:0!important;right:0!important;bottom:0!important;' +
+    'width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;margin:0!important;' +
+    'padding:0!important;border:0!important;border-radius:0!important;transform:none!important;' +
+    'z-index:2147483000!important;background:#000!important;}' +
+    '.arcade-ejs-up{transform:none!important;filter:none!important;backdrop-filter:none!important;' +
+    '-webkit-backdrop-filter:none!important;perspective:none!important;contain:none!important;' +
+    'will-change:auto!important;z-index:auto!important;isolation:auto!important;opacity:1!important;}' +
+    'html.arcade-ejs-on,html.arcade-ejs-on body{overflow:hidden!important;}' +
+    '.arcade-ejs-full.arcade-ejs-under{z-index:auto!important;}';
 
   whenParsed(addStyle);
 
@@ -545,6 +556,7 @@
      play) it can run first and start an emulator with no game and no core: START GAME
      then fails with "Error downloading core (undefined...)". Hold the loader back until
      the settings are there. */
+  var ejsLoaded = false; // EmulatorJS's loader went into this page (6b: from then on the game fills the screen)
   (function () {
     var isLoader = function (n) {
       return n && n.tagName === 'SCRIPT' && /emulatorjs.*\/loader\.js|\/loader\.js(\?|$)/.test(n.src || '');
@@ -564,7 +576,7 @@
         waited += 50;
         if (ready() || waited > 10000) {
           clearInterval(t);
-          if (tooBig()) refuse(); else insert.apply(parent, args);
+          if (tooBig()) refuse(); else { ejsLoaded = true; noFullscreenRequest(); insert.apply(parent, args); }
         }
       }, 50);
     };
@@ -573,6 +585,7 @@
       Node.prototype[m] = function (node) {
         if (isLoader(node) && !ready()) { hold(orig, this, arguments); return node; }
         if (isLoader(node) && tooBig()) { refuse(); return node; }
+        if (isLoader(node)) { ejsLoaded = true; noFullscreenRequest(); }
         return orig.apply(this, arguments);
       };
     });
@@ -586,6 +599,59 @@
     e.preventDefault();
     e.stopImmediatePropagation();
   }, true);
+
+  /* ---- 6b. an in-browser game fills the screen ----------------------------------------------
+     EmulatorJS asks for full screen when the game starts. Chromium grants that only right after a real press, and
+     the app's own start (6c: arcadeplay, a controller's Start) is a script's click: the request was refused
+     ("Permissions check failed") and the game stayed small inside RomM's page. So the request is turned off and the
+     player's box covers the whole page instead, the same picture full screen gave (the game keeps its shape inside
+     it). EmulatorJS's menu bar and a phone's touch pad sit inside that box and stay; the game menu is the app's own.
+     A dialog RomM opens outside the box (a question on Quit) shows above it. */
+  function noFullscreenRequest() { // also just before the loader goes in: RomM may have deleted these after a game
+    ['EJS_fullscreenOnLoaded', 'EJS_fullscreenOnLoad'].forEach(function (k) {
+      try {
+        var d = Object.getOwnPropertyDescriptor(window, k);
+        if (!d || !d.get) Object.defineProperty(window, k, { configurable: true, get: function () { return false; }, set: function () { } });
+      } catch (e) { }
+    });
+  }
+  noFullscreenRequest();
+  (function () {
+    var box = null;
+    var undo = function () {
+      if (!box) return;
+      box.classList.remove('arcade-ejs-full', 'arcade-ejs-under');
+      var up = document.querySelectorAll('.arcade-ejs-up');
+      for (var i = 0; i < up.length; i++) up[i].classList.remove('arcade-ejs-up');
+      document.documentElement.classList.remove('arcade-ejs-on');
+      box = null;
+    };
+    // EmulatorJS has built its player in the box (its start button, the game's canvas): not RomM's launch screen
+    var built = function (el) {
+      return el.classList.contains('ejs_parent') || !!el.querySelector('.ejs_game,.ejs_start_button,canvas');
+    };
+    var dialogOutside = function () {
+      var ds = document.querySelectorAll('[role="dialog"],[role="alertdialog"]');
+      for (var i = 0; i < ds.length; i++) if (!box.contains(ds[i]) && visible(ds[i])) return true;
+      return false;
+    };
+    setInterval(function () {
+      if (!isPlayer()) ejsLoaded = false;
+      var sel = isPlayer() && typeof window.EJS_player === 'string' ? window.EJS_player : null;
+      var el = null;
+      try { el = sel && (ejsLoaded || emulator()) ? document.querySelector(sel) : null; } catch (e) { }
+      if (el && !(el.isConnected && built(el))) el = null;
+      if (el && el === box) { el.classList.toggle('arcade-ejs-under', dialogOutside()); return; }
+      undo();
+      if (!el) return;
+      box = el;
+      el.classList.add('arcade-ejs-full');
+      for (var p = el.parentElement; p && p !== document.documentElement; p = p.parentElement) p.classList.add('arcade-ejs-up');
+      document.documentElement.classList.add('arcade-ejs-on');
+      try { window.dispatchEvent(new Event('resize')); } catch (e) { } // EmulatorJS sizes its canvas on resize
+      console.log('[arcade] in-browser game fills the screen');
+    }, 300);
+  })();
 
   /* ---- 6c. Yosemite Arcade's game page starts the game itself ----------------------------
      Library.playOnTv opens /rom/ID/ejs?arcadeplay=1: RomM's launch screen (states, Play) is skipped by pressing

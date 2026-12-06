@@ -160,8 +160,13 @@ final class StreamSession {
 
     /** status: "active" with host "/streaming/?token=…" when the room is ready; extraction_phase while it starts. */
     JSONObject status() {
-        RommApi.Reply r = call("GET", "/api/streaming/sessions/" + platform + "/status?claimed_at=" + enc(claimedAt), null);
+        RommApi.Reply r = statusReply();
         return r.ok() ? r.json() : null;
+    }
+
+    /** The status call's whole answer: a 404 says the game is over (no game of yours with this claim). */
+    RommApi.Reply statusReply() {
+        return call("GET", "/api/streaming/sessions/" + platform + "/status?claimed_at=" + enc(claimedAt), null);
     }
 
     /** What RomM said about your own game with a claimed_at (see ownSession). */

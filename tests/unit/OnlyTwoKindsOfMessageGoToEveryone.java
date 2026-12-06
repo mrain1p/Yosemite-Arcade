@@ -1,0 +1,57 @@
+package com.yosemite.arcade;
+
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * Architecture rule 11: in the hangout only "here" and "party-open" are sent to the whole room. Everything else,
+ * game-over and party-closed included, counts only when it came privately, where RomM says which connection sent
+ * it; and a message always counts under the name RomM lists for that connection, never one written in it.
+ * Review 2026-12-04 (X1, X3): party messages sent to the room under someone else's name were taken as real.
+ * 2026-12-06: game-over and party-closed still came from the room, so a copied name could end a joined game.
+ */
+public class OnlyTwoKindsOfMessageGoToEveryone {
+    public static void testTheTwoRoomKinds() {
+        for (String t : new String[]{"here", "party-open"}) T.yes(Hangout.broadcastKind(t), t);
+    }
+
+    public static void testGameOverAndPartyClosedAreNotTakenFromTheRoom() {
+        for (String t : new String[]{"game-over", "party-closed"}) T.no(Hangout.broadcastKind(t), t);
+    }
+
+    public static void testPartyMessagesAreNotTakenFromTheRoom() {
+        for (String t : new String[]{"party-state", "party-end", "party-leave", "party-join", "party-call", "party-chat", "party-invite"})
+            T.no(Hangout.broadcastKind(t), t);
+    }
+
+    public static void testMessagesAndInvitesAreNotTakenFromTheRoom() {
+        for (String t : new String[]{"msg", "invite", "ask", "answer", ""}) T.no(Hangout.broadcastKind(t), t);
+    }
+
+    private static Map<String, String> listed() {
+        Map<String, String> m = new HashMap<>();
+        m.put("alice#k1", "Alice");
+        m.put("bob#k2", "Bob");
+        return m;
+    }
+
+    public static void testARoomMessageCountsUnderTheListedName() {
+        T.eq("Alice", Hangout.senderName(false, "party-open", "alice#k1", listed()), "listed connection");
+    }
+
+    public static void testARoomMessageFromAnUnlistedConnectionIsDropped() {
+        T.eq(null, Hangout.senderName(false, "party-open", "mallory#k9", listed()), "not on RomM's list");
+        T.eq(null, Hangout.senderName(false, "here", "mallory#k9", listed()), "a beacon waits for RomM's list");
+        T.eq(null, Hangout.senderName(false, "party-open", "", listed()), "no connection at all");
+    }
+
+    public static void testABroadcastPartyClosedIsDroppedEvenFromAListedConnection() {
+        T.eq(null, Hangout.senderName(false, "party-closed", "alice#k1", listed()), "room party-closed");
+        T.eq(null, Hangout.senderName(false, "game-over", "alice#k1", listed()), "room game-over");
+    }
+
+    public static void testAPrivateMessageCountsOnlyUnderTheListedName() {
+        T.eq("Bob", Hangout.senderName(true, "game-over", "bob#k2", listed()), "private game-over");
+        T.eq(null, Hangout.senderName(true, "msg", "mallory#k9", listed()), "RomM lists no name for it");
+    }
+}
