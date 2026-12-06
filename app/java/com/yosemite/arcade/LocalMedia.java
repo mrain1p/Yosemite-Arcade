@@ -56,6 +56,7 @@ final class LocalMedia {
     private CameraDevice camera;
     private MediaCodec venc;
     private Surface vin;
+    private CameraTurn turn; // a phone's camera turned upright on the graphics chip (null: sent as it comes)
     private volatile long lastKey;
     String problem = ""; // why the last start failed, for a notice
 
@@ -259,8 +260,25 @@ final class LocalMedia {
         } catch (Exception ignored) { }
     }
 
-    @SuppressWarnings("MissingPermission")
+    /**
+     * A phone or tablet sends its camera turned the right way up (CameraTurn); if the graphics chip can't, or on a
+     * TV (a USB webcam), the camera's picture goes to the encoder as it comes.
+     */
     private void openCamera() throws Exception {
+        if (CameraTurn.use(app)) {
+            try {
+                openCamera(true);
+                return;
+            } catch (Exception e) {
+                DebugLog.add(app, DebugLog.EVENT, "Your camera: turning not available (" + e.getMessage() + ")");
+                closeCamera();
+            }
+        }
+        openCamera(false);
+    }
+
+    @SuppressWarnings("MissingPermission")
+    private void openCamera(boolean turned) throws Exception {
         CameraManager cm = (CameraManager) app.getSystemService(Context.CAMERA_SERVICE);
         String id = null, external = null, any = null;
         for (String c : cm.getCameraIdList()) {
@@ -273,21 +291,19 @@ final class LocalMedia {
         if (id == null) throw new IllegalStateException("no camera");
         CameraCharacteristics ch = cm.getCameraCharacteristics(id);
         StreamConfigurationMap map = ch.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
-        Size[] sizes = map == null ? null : map.getOutputSizes(MediaCodec.class);
-        if (sizes == null || sizes.length == 0) sizes = map == null ? null : map.getOutputSizes(android.graphics.SurfaceTexture.class);
-        if (sizes == null || sizes.length == 0) throw new IllegalStateException("no camera sizes");
-        Size best = null; // small (the tiles are 256x192): about 320 wide, 4:3 preferred
-        for (Size s : sizes) {
-            if (s.getWidth() < 240 || s.getWidth() > 720) continue;
-            boolean fourThree = Math.abs(s.getWidth() * 3 - s.getHeight() * 4) < 8;
-            if (best == null) { best = s; continue; }
-            boolean bestFT = Math.abs(best.getWidth() * 3 - best.getHeight() * 4) < 8;
-            if (fourThree && !bestFT || fourThree == bestFT && Math.abs(s.getWidth() - 320) < Math.abs(best.getWidth() - 320)) best = s;
+        Size[] sizes;
+        if (turned) sizes = map == null ? null : map.getOutputSizes(android.graphics.SurfaceTexture.class); // into the turn's texture
+        else {
+            sizes = map == null ? null : map.getOutputSizes(MediaCodec.class);
+            if (sizes == null || sizes.length == 0) sizes = map == null ? null : map.getOutputSizes(android.graphics.SurfaceTexture.class);
         }
-        if (best == null) best = sizes[sizes.length - 1];
+        if (sizes == null || sizes.length == 0) throw new IllegalStateException("no camera sizes");
+        // small (the tiles are 256x192): about 320 wide; turned, about 640, so the middle cut of an upright picture keeps detail
+        Size best = turned ? pick(sizes, 640, 1280) : pick(sizes, 320, 720);
         int w = best.getWidth() & ~1, h = best.getHeight() & ~1;
 
-        MediaFormat f = MediaFormat.createVideoFormat("video/x-vnd.on2.vp8", w, h);
+        // turned, the picture sent is always 320 x 240 (CameraTurn cuts and scales into it)
+        MediaFormat f = MediaFormat.createVideoFormat("video/x-vnd.on2.vp8", turned ? CameraTurn.W : w, turned ? CameraTurn.H : h);
         f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
         f.setInteger(MediaFormat.KEY_BIT_RATE, 400_000);
         f.setInteger(MediaFormat.KEY_FRAME_RATE, 20);
@@ -301,41 +317,50 @@ final class LocalMedia {
         camThread.start();
         final Handler h2 = new Handler(camThread.getLooper());
         final MediaCodec enc = venc;
-        h2.post(new Runnable() { // encoded pictures out to the room
-            final MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+        final MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+        final Runnable drain = () -> { // encoded pictures out to the room (throws once the encoder stopped)
+            int oi;
+            while ((oi = enc.dequeueOutputBuffer(info, 0)) >= 0) {
+                if ((info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 && info.size > 0) {
+                    ByteBuffer ob = enc.getOutputBuffer(oi);
+                    byte[] fr = new byte[10 + info.size];
+                    fr[8] = 1;
+                    fr[9] = (byte) ((info.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0 ? 1 : 0);
+                    ob.position(info.offset);
+                    ob.get(fr, 10, info.size);
+                    if (!sink.frame(fr) && fr[9] == 1) lastKey = 0; // a lost full picture: ask for the next one
+                }
+                enc.releaseOutputBuffer(oi, false);
+            }
+        };
+        h2.post(new Runnable() {
             @Override public void run() {
                 if (venc != enc) return;
                 try {
-                    int oi;
-                    while ((oi = enc.dequeueOutputBuffer(info, 0)) >= 0) {
-                        if ((info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 && info.size > 0) {
-                            ByteBuffer ob = enc.getOutputBuffer(oi);
-                            byte[] fr = new byte[10 + info.size];
-                            fr[8] = 1;
-                            fr[9] = (byte) ((info.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0 ? 1 : 0);
-                            ob.position(info.offset);
-                            ob.get(fr, 10, info.size);
-                            if (!sink.frame(fr) && fr[9] == 1) lastKey = 0; // a lost full picture: ask for the next one
-                        }
-                        enc.releaseOutputBuffer(oi, false);
-                    }
+                    drain.run();
                 } catch (Exception e) {
                     return; // stopped
                 }
                 h2.postDelayed(this, 10);
             }
         });
+        if (turned) {
+            Integer so = ch.get(CameraCharacteristics.SENSOR_ORIENTATION), facing = ch.get(CameraCharacteristics.LENS_FACING);
+            turn = CameraTurn.start(h2, app, vin, w, h, so == null ? 0 : so, facing != null && facing == CameraCharacteristics.LENS_FACING_FRONT,
+                    () -> { if (venc == enc) try { drain.run(); } catch (Exception ignored) { } }, this::failCamera);
+        }
+        final Surface target = turned ? turn.input() : vin; // what the camera draws into
         final Range<Integer> fps = lowFps(ch);
         cm.openCamera(id, new CameraDevice.StateCallback() {
             @Override public void onOpened(CameraDevice c) {
                 if (!camOn || venc != enc) { c.close(); return; } // switched off while it opened
                 camera = c;
                 try {
-                    c.createCaptureSession(Collections.singletonList(vin), new CameraCaptureSession.StateCallback() {
+                    c.createCaptureSession(Collections.singletonList(target), new CameraCaptureSession.StateCallback() {
                         @Override public void onConfigured(CameraCaptureSession s) {
                             try {
                                 CaptureRequest.Builder b = c.createCaptureRequest(CameraDevice.TEMPLATE_RECORD);
-                                b.addTarget(vin);
+                                b.addTarget(target);
                                 if (fps != null) b.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, fps);
                                 s.setRepeatingRequest(b.build(), null, h2);
                             } catch (Exception e) { failCamera(e); }
@@ -347,6 +372,19 @@ final class LocalMedia {
             @Override public void onDisconnected(CameraDevice c) { c.close(); failCamera(null); }
             @Override public void onError(CameraDevice c, int error) { c.close(); failCamera(null); }
         }, h2);
+    }
+
+    /** A camera size about near px wide (at least 240, at most most), 4:3 preferred; else the last one listed. */
+    private static Size pick(Size[] sizes, int near, int most) {
+        Size best = null;
+        for (Size s : sizes) {
+            if (s.getWidth() < 240 || s.getWidth() > most) continue;
+            boolean fourThree = Math.abs(s.getWidth() * 3 - s.getHeight() * 4) < 8;
+            if (best == null) { best = s; continue; }
+            boolean bestFT = Math.abs(best.getWidth() * 3 - best.getHeight() * 4) < 8;
+            if (fourThree && !bestFT || fourThree == bestFT && Math.abs(s.getWidth() - near) < Math.abs(best.getWidth() - near)) best = s;
+        }
+        return best != null ? best : sizes[sizes.length - 1];
     }
 
     /** A frame rate range of about 15-24 (enough for a face; less to send). */
@@ -373,6 +411,9 @@ final class LocalMedia {
     }
 
     private void closeCamera() {
+        CameraTurn tn = turn;
+        turn = null;
+        if (tn != null) tn.release(); // stops drawing now; its graphics go on the camera thread, before it ends
         CameraDevice c = camera;
         camera = null;
         if (c != null) try { c.close(); } catch (Exception ignored) { }

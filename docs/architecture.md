@@ -87,7 +87,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `StreamInput`: controllers, remote and phones to stream gamepad messages; packs local players onto seats.
 - `StreamScreens` (loading, start screen, stats overlay), `PlayMenu` (game menu: a Game tab and a Party tab in a stream).
 - `StreamParty` (phones, room, invites, adding players), `RoomLink` (the stream room: who is here, chat,
-  seating guests), `RoomMedia` (friends' voices and cameras), `LocalMedia` (our mic and camera),
+  seating guests), `RoomMedia` (friends' voices and cameras), `LocalMedia` (our mic and camera; on a phone or
+  tablet the camera goes through `CameraTurn`, which turns it upright on the graphics chip, with `CameraFrame`'s
+  plain geometry; Debug mode only until a device check),
   `ExtraSeat` (a seat of its own for each extra local player), `StationApi`, `SetupTips`.
 
 ### Playing together
