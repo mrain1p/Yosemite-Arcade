@@ -764,10 +764,10 @@ public class GameActivity extends TvActivity {
             String who = players.isEmpty() ? "" : players + ": ";
             // "closed" rather than the board's "hidden": Hidden is the separate Visibility setting in this app
             text = multi ? who + (open ? "people on your server can join when you start it" : "it's closed, so nobody can join")
-                    : who + (open ? "friends on your server can watch and talk while you play" : "it's closed, so nobody can watch");
+                    : who + (open ? "people on your server can watch and talk while you play" : "it's closed, so nobody can watch");
             dot = open ? Look.GREEN : Look.DIM;
         } else if (onTv()) {
-            text = "Runs on " + Device.here(this) + ": friends elsewhere can't join this one. Phones in the room can play.";
+            text = "Runs on " + Device.here(this) + ": people elsewhere can't join this one. Phones in the room can play.";
             dot = Look.DIM;
         } else {
             text = howLine();

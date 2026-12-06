@@ -587,13 +587,13 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         final List<Icons.Icon> icons = new ArrayList<>();
         final List<Runnable> acts = new ArrayList<>();
         if (s.media()) { // (the TV's Wi-Fi page has no voices to play)
-            items.add("Friends' voices on " + Device.here(this) + ": " + (voices ? "On" : "Off"));
+            items.add("Others' voices on " + Device.here(this) + ": " + (voices ? "On" : "Off"));
             icons.add(Icons.I.PEOPLE);
             acts.add(() -> {
                 UiPrefs.setPadVoices(this, link.byTheTv(), !voices);
                 RoomMedia rm = roomMedia;
                 if (rm != null) rm.setMode(RoomMedia.CAMERAS | (!voices ? RoomMedia.VOICES : 0));
-                notice(!voices ? "Friends' voices play here" : "Friends' voices are off here");
+                notice(!voices ? "Others' voices play here" : "Others' voices are off here");
             });
         }
         items.add("Leave the game");

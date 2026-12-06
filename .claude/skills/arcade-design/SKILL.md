@@ -78,7 +78,7 @@ small thumbnails always use `Library.cover`.
   (seats, talk, the party). After a message card or an ask to join it opens on Party, on the answer.
 - **Invites live in Players & invites**: On this TV (On this phone / tablet in the hand), On your server, Elsewhere.
 - **Invite means "into what I am doing now"**: in a game, into the game; otherwise into the party, which the first
-  invite creates. Play together has three cards by where the other person is: On this TV, With friends, Messages.
+  invite creates. Play together has three cards by where the other person is: On this TV, People, Messages.
 - **Dialogs** are the app's own card (`Dlg`), open on the safe choice ("Stay in the party", "Cancel"), and a
   form opens without the keyboard; OK on a field brings it up.
 - **Notices come to you**: a corner card (bottom right) with "Hold OK to ..." for anything about other

@@ -136,7 +136,7 @@ body.wide:not(.solid) #bar .name, body.wide:not(.solid) #bar .grow { display: no
     var key = JSON.stringify(j), lines = j.lines || [];
     if (key === shown) return;
     shown = key;
-    $('to').textContent = j.to ? 'To ' + j.to : 'Messages from friends show here. You can write back once someone has written to you.';
+    $('to').textContent = j.to ? 'To ' + j.to : 'Messages from people on your server show here. You can write back once someone has written to you.';
     $('say').style.display = j.to ? '' : 'none';
     $('reacts').style.display = j.to ? '' : 'none';
     var L = $('lines');

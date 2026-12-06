@@ -1081,7 +1081,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         return first;
     }
 
-    /** Friends are playing: a person card per game on the server, Join (open) / Ask to join (private). */
+    /** People are playing: a person card per game on the server, Join (open) / Ask to join (private). */
     private View friendsRow(LinearLayout col) {
         if (data.playing.isEmpty()) return null;
         LinearLayout s = section(col, 28);
@@ -1092,7 +1092,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         s.addView(band, bl);
         LinearLayout.LayoutParams hl = LibraryUi.wrap();
         hl.leftMargin = ui.px(28);
-        band.addView(tiles.head(Icons.I.PEOPLE, Look.GREEN, "Friends are playing", "on your server right now"), hl);
+        band.addView(tiles.head(Icons.I.PEOPLE, Look.GREEN, "People are playing", "on your server right now"), hl);
         HomeTiles.Strip st = tiles.strip(28, 24);
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         sl.topMargin = ui.px(2);

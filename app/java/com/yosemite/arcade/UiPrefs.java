@@ -43,7 +43,7 @@ final class UiPrefs {
 
     /** Row id: Your consoles. */
     static final String ROW_CONSOLES = "con";
-    /** Row id: Friends are playing. */
+    /** Row id: People are playing (the id stays "friends": saved Home layouts use it). */
     static final String ROW_FRIENDS = "friends";
     /** Row id: Because you played. */
     static final String ROW_BECAUSE = "rec";
@@ -58,7 +58,7 @@ final class UiPrefs {
     /** Every Home row id in the default order. */
     static final String[] HOME_ROWS = {ROW_CONSOLES, ROW_FRIENDS, ROW_BECAUSE, ROW_NEW, ROW_RANDOM, ROW_FAVORITES, ROW_LIBRARY};
     /** Names shown in Settings, same order as HOME_ROWS. */
-    static final String[] HOME_ROW_NAMES = {"Your consoles", "Friends are playing", "Because you played", "Recently added",
+    static final String[] HOME_ROW_NAMES = {"Your consoles", "People are playing", "Because you played", "Recently added",
             "Random pick & anniversaries", "Favorites", "Your library"};
     /** Rows hidden until the user shows them. */
     static final String[] HOME_HIDDEN_DEFAULT = {};

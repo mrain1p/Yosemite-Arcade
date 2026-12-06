@@ -11,7 +11,7 @@ import org.json.JSONObject;
  * mode uses (PhoneHub): "info" first (a page that doesn't answer it is not a controller code: the TV's Join with a
  * link page, say), then the socket at "ws": hello with our name, a player number (slot), presses as text. The TV
  * holds a quick tap long enough itself and turns presses into its remote's keys while its own menu is open, so
- * nothing else is needed here. No room: no mic, camera or friends' voices on this route.
+ * nothing else is needed here. No room: no mic, camera or others' voices on this route.
  *
  * Between games the TV says "wait": the face and the number stay. A new game says "game": the console's face follows.
  * A dropped connection is tried again three times over about 10 s (a Wi-Fi blink), then it ends; back on, it asks
