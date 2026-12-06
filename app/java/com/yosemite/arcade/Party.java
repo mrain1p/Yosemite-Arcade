@@ -739,12 +739,21 @@ final class Party {
     }
 
     /** A member: is this "the party ended" from the host's device that runs it? */
-    private static boolean hostSays(String fromKey) {
+    private static boolean hostSays(final String fromKey) {
         if (hostKey.isEmpty()) {
-            // the host's connection isn't known yet: the host's only connection in the hangout counts; with more
-            // than one under that name, the next party-state says which is the host's (endFrom is checked then)
-            if (onlyConnection(Hangout.keysOf(host), fromKey)) return true;
+            // the host's connection isn't known yet: the host's only live connection in the hangout counts (RomM
+            // may still list a gone one). With more than one, a party-state names the host's (endFrom is checked
+            // then); a party that is over sends none, so with none in a few seconds the end stands.
+            if (fromKey.isEmpty()) return false;
+            if (onlyConnection(liveKeys(Hangout.keysOf(host)), fromKey)) return true;
             endFrom = fromKey;
+            final String pid = id;
+            MAIN.postDelayed(() -> {
+                if (!endStands(pid, id, hosting, hostKey, endFrom, fromKey)) return;
+                endFrom = "";
+                hostEnded();
+                touch();
+            }, DOUBT_MS / 2);
             return false;
         }
         // another device of the host's has no such party; if the hosting one is gone too, people() ends it
@@ -764,6 +773,21 @@ final class Party {
     /** fromKey is the one connection the hangout lists under that name. */
     static boolean onlyConnection(java.util.Set<String> keys, String fromKey) {
         return keys.size() == 1 && keys.contains(fromKey);
+    }
+
+    private static java.util.Set<String> liveKeys(java.util.Set<String> keys) {
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        for (String k : keys) if (Hangout.alive(k)) out.add(k);
+        return out;
+    }
+
+    /**
+     * A party-end that came before the host's connection was known, a few seconds on: it ends the party unless a
+     * party-state named the host's connection since (that decided it), another party-end came after it (its own
+     * wait decides), or this TV is in another party now.
+     */
+    static boolean endStands(String pid, String id, boolean hosting, String hostKey, String endFrom, String fromKey) {
+        return pid != null && pid.equals(id) && !hosting && hostKey.isEmpty() && !fromKey.isEmpty() && fromKey.equals(endFrom);
     }
 
     private static boolean listsMe(JSONObject m) {
