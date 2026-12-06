@@ -630,7 +630,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         if (Device.touch(this)) { // a phone or tablet: also the controller for a game on a TV, by its code
             items = new String[]{items[0], items[1], items[2], "Use " + Device.here(this) + " as a controller"};
             icons = new Icons.Icon[]{icons[0], icons[1], icons[2], Icons.I.PAD};
-            about += " The code on a TV's screen makes " + Device.here(this) + " a controller in its game.";
+            about += " The code in a game's Players & invites makes " + Device.here(this) + " a controller in that game.";
         }
         Ui.dialog(this, "With friends").setSubtitle(about)
                 .setItems(items, icons, (d, w) -> {

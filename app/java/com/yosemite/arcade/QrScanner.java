@@ -53,7 +53,7 @@ import java.util.EnumMap;
 import java.util.Map;
 
 /**
- * Scans a TV's controller code with this phone's back camera (Camera2 and zxing, both already in the app), or takes a
+ * Scans a game's controller code (on a TV, phone or tablet) with this phone's back camera (Camera2 and zxing, both already in the app), or takes a
  * pasted link. Only a code {@link PadLink} reads is handed on; any other code says so and scanning goes on. A phone or
  * tablet screen (never on a TV); its owner passes on the screen's life ({@link #resume}, {@link #pause}) and the
  * camera permission's answer ({@link #permission}). The camera is open only while the scanner shows, and it is closed
@@ -120,7 +120,7 @@ final class QrScanner extends FrameLayout {
         eyebrow.setTypeface(Typeface.DEFAULT_BOLD);
         eyebrow.setLetterSpacing(0.16f);
         panel.addView(eyebrow);
-        TextView title = text("Scan the code on the TV", 22, Look.TEXT);
+        TextView title = text("Scan the game's code", 22, Look.TEXT); // (on a TV, a phone or a tablet that hosts it)
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setPadding(0, dp(4), 0, 0);
         panel.addView(title);

@@ -89,7 +89,7 @@ public class JoinActivity extends TvActivity {
         left.addView(body, bl);
         TextView small = ui.text("Works anywhere: the game streams from your friend’s server. Nothing is saved here. "
                 + (Device.tv(this) ? "(To use a phone as a controller instead: Settings › Players & controllers › Use a phone.)"
-                : "(A code from a TV's screen pasted here makes " + Device.here(this) + " a controller in that game, with no picture.)"), 19, Look.DIM, 400);
+                : "(A game's controller code pasted here makes " + Device.here(this) + " a controller in that game, with no picture.)"), 19, Look.DIM, 400);
         Look.lineHeight(small, 1.4f);
         LinearLayout.LayoutParams sl = LibraryUi.wrap();
         sl.topMargin = ui.px(18);
