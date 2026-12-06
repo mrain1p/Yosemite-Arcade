@@ -250,24 +250,17 @@ final class BrowseUi {
 
     /** "Today", "Yesterday", "Nov 30" for games added in the last two weeks (null otherwise). */
     static String addedTag(JSONObject o) {
-        long t = o == null ? 0 : StreamScreens.isoTime(o.optString("created_at", ""));
+        return addedTag(o == null ? 0 : StreamScreens.isoTime(o.optString("created_at", "")));
+    }
+
+    /** The same for a moment in ms. */
+    static String addedTag(long t) {
         if (t <= 0) return null;
-        java.util.Calendar now = java.util.Calendar.getInstance(), then = java.util.Calendar.getInstance();
-        then.setTimeInMillis(t);
-        long days = (startOfDay(now) - startOfDay(then)) / 86_400_000L;
+        long days = HomeFeed.calendarDaysAgo(t);
         if (days <= 0) return "Today";
         if (days == 1) return "Yesterday";
         if (days < 14) return new java.text.SimpleDateFormat("MMM d", Locale.getDefault()).format(new java.util.Date(t));
         return null;
-    }
-
-    private static long startOfDay(java.util.Calendar c) {
-        java.util.Calendar d = (java.util.Calendar) c.clone();
-        d.set(java.util.Calendar.HOUR_OF_DAY, 0);
-        d.set(java.util.Calendar.MINUTE, 0);
-        d.set(java.util.Calendar.SECOND, 0);
-        d.set(java.util.Calendar.MILLISECOND, 0);
-        return d.getTimeInMillis();
     }
 
     // ---- a cover ------------------------------------------------------------------------------------

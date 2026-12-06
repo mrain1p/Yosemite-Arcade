@@ -448,9 +448,9 @@ final class HomeFeed {
     /** "tonight", "yesterday", "2 days ago", "last week", "Nov 3". */
     static String ago(long t) {
         if (t <= 0) return "";
-        Calendar now = Calendar.getInstance(), c = Calendar.getInstance();
+        Calendar c = Calendar.getInstance();
         c.setTimeInMillis(t);
-        long days = days(now, c);
+        long days = calendarDaysAgo(t);
         if (days <= 0) return c.get(Calendar.HOUR_OF_DAY) >= 18 ? "tonight" : "today";
         if (days == 1) return "yesterday";
         if (days < 7) return days + " days ago";
@@ -462,17 +462,22 @@ final class HomeFeed {
     /** The day a game arrived, as a tag: "Today", "Yesterday", "Tue", "Nov 30". */
     static String dayTag(long t) {
         if (t <= 0) return null;
-        Calendar now = Calendar.getInstance(), c = Calendar.getInstance();
+        Calendar c = Calendar.getInstance();
         c.setTimeInMillis(t);
-        long days = days(now, c);
+        long days = calendarDaysAgo(t);
         if (days <= 0) return "Today";
         if (days == 1) return "Yesterday";
         if (days < 7) return new java.text.SimpleDateFormat("EEE", Locale.getDefault()).format(c.getTime());
         return new java.text.SimpleDateFormat("MMM d", Locale.getDefault()).format(c.getTime());
     }
 
-    /** Calendar days between two moments. A day is 23 or 25 hours long when the clocks change: round, don't cut. */
-    private static long days(Calendar now, Calendar then) {
+    /**
+     * Calendar days from moment t to now on the TV's clock (0 today, 1 yesterday, negative ahead). A day is 23 or
+     * 25 hours long when the clocks change: round, don't cut. Every "today / yesterday" in the app goes through here.
+     */
+    static long calendarDaysAgo(long t) {
+        Calendar now = Calendar.getInstance(), then = Calendar.getInstance();
+        then.setTimeInMillis(t);
         return Math.round((day(now) - day(then)) / 86_400_000.0);
     }
 
