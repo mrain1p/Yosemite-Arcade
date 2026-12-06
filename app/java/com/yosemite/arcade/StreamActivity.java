@@ -221,10 +221,17 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         Hangout.listen(hang);
         Party.gameLines = partyLines;
         if (touchPad != null) touchPad.resume(); // (a folding phone's hinge is listened to while the game shows)
+        // decided here, not in comeBack (onStart): only by onResume has an Allow tap's intent arrived (onNewIntent)
+        boolean card = askCardPending;
+        askCardPending = false;
         if (allowPending != null) { // Allow on a phone's "can I join?" notification brought the game back: let them in now
             final String n = allowPending;
             allowPending = null;
             main.post(() -> allowFromNotification(n));
+        } else if (card && !asking.isEmpty() && !ending) {
+            String who = asking.get(0);
+            PlayingWatch.gameCard(this, "ASK TO JOIN", who, who + " asks to join", openToOthers ? "Others can join your game" : "Your game is closed to others",
+                    "Open the game menu to let them in", 12_000);
         }
     }
 
@@ -233,6 +240,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     /** NotifyOpen's Allow: the game comes forward with this action and the asker's name. */
     static final String ACTION_ALLOW = "com.yosemite.arcade.ALLOW", EXTRA_ALLOW = "allow";
     private String allowPending; // Allow tapped: let them in once the game is in front again
+    private boolean askCardPending; // back from away: show the ASK TO JOIN card once in front, unless Allow brought us back
 
     @Override
     protected void onNewIntent(Intent i) {
@@ -362,11 +370,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         PartyService.back(this);
         // asked to join while away: the notification goes, the game's own card and menu take over (Allow: it lets them in)
         for (String n : asking) Notify.askDone(this, n);
-        if (!asking.isEmpty() && allowPending == null) {
-            String who = asking.get(0);
-            PlayingWatch.gameCard(this, "ASK TO JOIN", who, who + " asks to join", openToOthers ? "Others can join your game" : "Your game is closed to others",
-                    "Open the game menu to let them in", 12_000);
-        }
+        askCardPending = !asking.isEmpty(); // the game's card, shown in onResume once it is known whether Allow brought us back
         SelkiesSocket s = socket;
         if (s != null) s.setSilence(15_000);
         if (party.roomMedia != null) party.roomMedia.pause(false);
