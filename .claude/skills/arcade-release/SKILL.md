@@ -67,8 +67,9 @@ permission to install a download left out of the manifest. `Updates.own` reads t
 GitHub and never installs anything; Updates & about says the store updates it. Stores refuse an app that
 updates itself, and Amazon re-signs the file, so the updater could not work there anyway.
 
-`.\build.ps1 -Bundle` builds `YosemiteArcade.aab`: that store copy as an app bundle, the only form Google
-Play takes. Amazon takes the APK.
+`.\build.ps1 -Bundle` (or `./build.sh --bundle`) builds `YosemiteArcade.aab`: that store copy as an app
+bundle, the only form Google Play takes. Amazon takes the APK. Both sign it only with the existing key and
+stop if the keystore is missing.
 
 - **Run `tests\device\bundle-check.ps1` on an emulator before any upload.** A bundle is packed by other
   rules than the APK, so a bundle can be broken while the APK from the same code is fine: bundletool
