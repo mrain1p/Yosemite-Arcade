@@ -33,6 +33,10 @@ import java.io.InputStream;
  * Remote: Left / Right turn the pages, OK steps 2x / 3x / fit, the D-pad moves around while zoomed, Back zooms
  * out first, then goes back to the game page. Controller: LB / RB turn, A steps the zoom, right stick up/down or
  * the triggers zoom smoothly, left stick moves around.
+ *
+ * By finger (a phone or tablet): swipe across to turn, pinch to zoom around the fingers, drag while zoomed,
+ * double tap steps the zoom, and the arrows turn when tapped. Upright on a phone it shows one page at a time,
+ * as wide as the screen; a turn keeps the page you were on and never fetches the manual again.
  */
 public class ManualActivity extends TvActivity {
 
@@ -58,11 +62,19 @@ public class ManualActivity extends TvActivity {
     private float zoom = 1f, cx = .5f, cy = .5f, tZoom = 1f, tCx = .5f, tCy = .5f;
     private float stickX, stickY, stickZoom; // live controller input
     private boolean ticking;
+    /** One page at a time (upright on a phone) instead of the booklet's spreads. */
+    private boolean single;
+    // upright: the pages' box sits under the line on top and over the arrows (design px)
+    private static final float NARROW_TOP = 100, NARROW_FOOT = 160;
+
+    @Override
+    public boolean turns() { return true; }
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         ui = new LibraryUi(this);
+        single = Look.narrow(this);
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Look.PAGE);
         FrameLayout content = new FrameLayout(this);
@@ -89,6 +101,13 @@ public class ManualActivity extends TvActivity {
 
         ui.mountHints(root, content, "Left Right", "Pages", "OK", "Zoom 2x · 3x · fit", "Stick", "Pan", "Back", "Game page");
         setContentView(root);
+        if (Device.touch(this)) {
+            top.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            prev.setOnClickListener(v -> turn(-1));
+            next.setOnClickListener(v -> turn(1));
+            fingers();
+            arrange();
+        }
         arrows();
 
         final String url = getIntent().getStringExtra(EXTRA_URL);
@@ -127,6 +146,39 @@ public class ManualActivity extends TvActivity {
         return f;
     }
 
+    /**
+     * In the hand, for the form the screen is in: sideways the arrows where the board has them; upright at the
+     * screen's sides along the bottom, under the page, and the line on top no wider than the page.
+     */
+    private void arrange() {
+        if (!Look.narrow(this)) {
+            prev.setLayoutParams(arrowAt(266));
+            next.setLayoutParams(arrowAt(1654));
+            top.setMaxWidth(Integer.MAX_VALUE);
+            return;
+        }
+        int in = ui.inset(), s = ui.px(76) + 2 * in, e = ui.px(Look.edge(this)) - in, low = ui.px(40) - in;
+        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(s, s, Gravity.BOTTOM | Gravity.START);
+        l.leftMargin = e;
+        l.bottomMargin = low;
+        prev.setLayoutParams(l);
+        FrameLayout.LayoutParams r = new FrameLayout.LayoutParams(s, s, Gravity.BOTTOM | Gravity.END);
+        r.rightMargin = e;
+        r.bottomMargin = low;
+        next.setLayoutParams(r);
+        top.setMaxWidth(ui.px(Look.dw(this) - 2 * Look.edge(this)));
+    }
+
+    /** The phone turned (or a Fold opened or closed): the same page, laid out for the new shape, from the open PDF. */
+    @Override
+    protected void onResize(int form, boolean newForm) {
+        arrange();
+        boolean was = single;
+        single = Look.narrow(this);
+        if (pdf == null || !(newForm || single)) return; // wide stays the board, shown scaled
+        show(spreadOf(firstOf(spread, was), single), false);
+    }
+
     private FrameLayout.LayoutParams arrowAt(float centreX) {
         int in = ui.inset(), s = ui.px(76) + 2 * in;
         FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(s, s, Gravity.TOP | Gravity.START);
@@ -156,14 +208,23 @@ public class ManualActivity extends TvActivity {
 
     private int pages() { return pdf == null ? 0 : pdf.getPageCount(); }
 
-    private int spreads() { return pages() <= 1 ? 1 : 1 + pages() / 2; }
+    private int spreads() { return spreadCount(pages(), single); }
 
     /** The spread's pages, 0-based: {first, last} (the same when it's one page). */
     private int[] pagesOf(int s) {
         if (s <= 0) return new int[]{0, 0};
-        int first = 2 * s - 1;
-        return new int[]{first, Math.min(first + 1, pages() - 1)};
+        int first = firstOf(s, single);
+        return new int[]{first, single ? first : Math.min(first + 1, pages() - 1)};
     }
+
+    /** How many spreads a manual of this many pages has: the cover alone, then two by two; or one page each. */
+    static int spreadCount(int pages, boolean single) { return single ? Math.max(1, pages) : pages <= 1 ? 1 : 1 + pages / 2; }
+
+    /** The first page (0-based) of spread s. */
+    static int firstOf(int s, boolean single) { return s <= 0 ? 0 : single ? s : 2 * s - 1; }
+
+    /** The spread that shows page p (0-based): how a turn keeps the page you were on. */
+    static int spreadOf(int p, boolean single) { return p <= 0 ? 0 : single ? p : (p + 1) / 2; }
 
     private String pagesLabel(int s, boolean capital) {
         int[] p = pagesOf(s);
@@ -213,7 +274,9 @@ public class ManualActivity extends TvActivity {
         for (int i = 0; i < n; i++) {
             try (PdfRenderer.Page pg = pdf.openPage(i == 0 ? a : b)) { ratio[i] = pg.getWidth() / (float) Math.max(1, pg.getHeight()); }
         }
-        float h = ui.px(BOX_H) * RENDER, gap = n == 2 ? ui.px(GAP) * RENDER : 0, m = ui.px(SHADOW) * RENDER;
+        float[] bx = box();
+        float boxH = single ? Math.min(bx[3], bx[2] / Math.max(.01f, ratio[0])) : bx[3]; // upright: no taller than the width allows
+        float h = boxH * RENDER, gap = n == 2 ? ui.px(GAP) * RENDER : 0, m = ui.px(SHADOW) * RENDER;
         float w = h * ratio[0] + (n == 2 ? gap + h * ratio[1] : 0);
         double over = Math.sqrt((double) (w + 2 * m) * (h + 2 * m) * 4 / (24 << 20)); // a wide fold-out (or a 4K screen) stays under ~24 MB
         float k = over > 1 ? (float) (1 / over) : 1f;
@@ -277,13 +340,30 @@ public class ManualActivity extends TvActivity {
         next.setPressed(lastNext);
     }
 
+    /**
+     * The box the pages fit at 1x, in px: {centre x, centre y, width, height}. The board's; upright on a phone the
+     * screen between its edges, under the line on top and over the arrows.
+     */
+    private float[] box() {
+        if (!single) return new float[]{ui.px(BOX_L + BOX_W / 2f), ui.px(BOX_T + BOX_H / 2f), ui.px(BOX_W), ui.px(BOX_H)};
+        float w = Device.width(this), h = Device.height(this), e = ui.px(Look.edge(this)), t = ui.px(NARROW_TOP), f = ui.px(NARROW_FOOT);
+        return new float[]{w / 2f, (t + h - f) / 2f, Math.max(1f, w - 2 * e), Math.max(1f, h - t - f)};
+    }
+
+    /** Screen px per px of the pages' bitmap at 1x (the pages fit the box; their shadow room around them). */
+    private float fit() {
+        float[] b = box();
+        return Math.min(b[2] / Math.max(1f, shown.getWidth() - 2 * margin), b[3] / Math.max(1f, shown.getHeight() - 2 * margin));
+    }
+
     /** Puts the spread on screen for the current zoom and centre point (centred on the board's box). */
     private void apply() {
         if (shown == null || page.getWidth() == 0) return;
         float vw = page.getWidth(), vh = page.getHeight(), bw = shown.getWidth(), bh = shown.getHeight();
-        float ax = ui.px(BOX_L + BOX_W / 2f), ay = ui.px(BOX_T + BOX_H / 2f);
+        float[] b = box();
+        float ax = b[0], ay = b[1];
         // the pages (not their shadow room) fit the box; the room is the same on every side, so the centre holds
-        float fit = Math.min(ui.px(BOX_W) / Math.max(1f, bw - 2 * margin), ui.px(BOX_H) / Math.max(1f, bh - 2 * margin)), s = fit * zoom;
+        float fit = fit(), s = fit * zoom;
         // keep the spread covering the screen where it can; centred where it's smaller than the screen
         float halfW = vw / 2f / (bw * s), halfH = vh / 2f / (bh * s);
         cx = halfW >= .5f ? .5f : Math.max(halfW, Math.min(1 - halfW, cx));
@@ -338,6 +418,80 @@ public class ManualActivity extends TvActivity {
         tCx = clamp01(cx + dx * step);
         tCy = clamp01(cy + dy * step);
         kick();
+    }
+
+    // ---- by finger -------------------------------------------------------------------------------------
+
+    private float downX, downY;
+    private boolean pinched; // this touch zoomed: lifting it never turns the page
+
+    /** Swipe, pinch, drag and double tap on the pages (a phone or tablet only). */
+    private void fingers() {
+        final android.view.ScaleGestureDetector pinch = new android.view.ScaleGestureDetector(this,
+                new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                    @Override public boolean onScale(android.view.ScaleGestureDetector d) {
+                        pinched = true;
+                        zoomAround(d.getScaleFactor(), d.getFocusX(), d.getFocusY());
+                        return true;
+                    }
+                });
+        final android.view.GestureDetector g = new android.view.GestureDetector(this, new android.view.GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onDown(MotionEvent e) { return true; }
+
+            @Override public boolean onScroll(MotionEvent e1, MotionEvent e2, float dx, float dy) {
+                if (pinch.isInProgress() || tZoom <= 1.01f || shown == null) return false;
+                float s = fit() * zoom;
+                cx = tCx = clamp01(cx + dx / (shown.getWidth() * s));
+                cy = tCy = clamp01(cy + dy / (shown.getHeight() * s));
+                apply();
+                tCx = cx;
+                tCy = cy;
+                return true;
+            }
+
+            @Override public boolean onDoubleTap(MotionEvent e) {
+                if (shown == null) return true;
+                boolean from1 = tZoom <= 1.01f;
+                float[] at = pagesPoint(e.getX(), e.getY());
+                zoomStep(true);
+                if (from1) { tCx = clamp01(at[0]); tCy = clamp01(at[1]); } // in on the place tapped
+                return true;
+            }
+        });
+        final float min = 48 * getResources().getDisplayMetrics().density;
+        page.setOnTouchListener((v, e) -> {
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) { downX = e.getX(); downY = e.getY(); pinched = false; }
+            pinch.onTouchEvent(e);
+            g.onTouchEvent(e);
+            if (e.getActionMasked() == MotionEvent.ACTION_UP && !pinched && tZoom <= 1.01f) {
+                int step = Device.swipeStep(e.getX() - downX, e.getY() - downY, min);
+                if (step != 0) turn(step);
+            }
+            return true;
+        });
+    }
+
+    /** The point of the pages (0..1 across and down the bitmap) under x, y on screen. */
+    private float[] pagesPoint(float x, float y) {
+        float[] b = box();
+        float s = fit() * zoom, px = zoom > 1.001f ? page.getWidth() / 2f : b[0], py = zoom > 1.001f ? page.getHeight() / 2f : b[1];
+        return new float[]{cx + (x - px) / (shown.getWidth() * s), cy + (y - py) / (shown.getHeight() * s)};
+    }
+
+    /** A pinch: the zoom times f, the point under the fingers staying under them. */
+    private void zoomAround(float f, float fx, float fy) {
+        if (shown == null) return;
+        float[] at = pagesPoint(fx, fy), b = box();
+        zoom = tZoom = clampZoom(zoom * f);
+        float s = fit() * zoom, px = zoom > 1.001f ? page.getWidth() / 2f : b[0], py = zoom > 1.001f ? page.getHeight() / 2f : b[1];
+        cx = clamp01(at[0] - (fx - px) / (shown.getWidth() * s));
+        cy = clamp01(at[1] - (fy - py) / (shown.getHeight() * s));
+        if (zoom <= 1.001f) { cx = cy = .5f; }
+        apply();
+        tCx = cx;
+        tCy = cy;
+        hint();
+        arrows();
     }
 
     @Override

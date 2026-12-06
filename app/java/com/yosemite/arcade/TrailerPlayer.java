@@ -24,6 +24,8 @@ import java.util.Map;
  * video, then Full screen / Open in YouTube / Close. YouTube's own embeddable player in a small WebView (the only
  * allowed way to play YouTube outside its app). X or ⏯ plays / pauses; in full screen OK plays / pauses and
  * ◀ ▶ jump 10 s; Back leaves full screen, then closes. "Open in YouTube" for videos that block embedding.
+ * By finger the rows are tapped and the keys line is hidden; in full screen a tap shows a bar (Play / pause,
+ * back and ahead 10 s, Leave full screen) for 3 s.
  */
 final class TrailerPlayer {
 
@@ -40,6 +42,8 @@ final class TrailerPlayer {
     private final LibraryUi ui;
     private View before;      // what had focus on the page: it gets it back when the pop-up closes
     private Runnable onClose;
+    private ViewGroup fingerBar; // by finger, in full screen: the player's buttons, shown by a tap
+    private final Runnable hideBar = () -> { if (fingerBar != null) fingerBar.setVisibility(View.GONE); };
 
     TrailerPlayer(Activity a, FrameLayout host, String videoId) { this(a, host, videoId, null); }
 
@@ -76,9 +80,8 @@ final class TrailerPlayer {
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         card.addView(t);
 
-        // upright on a phone: the card as wide as the page between its edges, the video 16:9 of what is inside it
-        int cardW = Look.narrow(a) ? Math.round(Look.dw(a)) - 2 * Look.edge(a) : 720;
-        int slotW = cardW - 72, slotH = Look.narrow(a) ? Math.round(slotW * 9 / 16f) : 365;
+        int[] size = sizes();
+        int cardW = size[0], slotW = size[1], slotH = size[2];
         slot = new View(a);
         slot.setBackground(ui.round(Color.BLACK, 16));
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ui.px(slotW), ui.px(slotH));
@@ -109,6 +112,7 @@ final class TrailerPlayer {
         LinearLayout.LayoutParams kl = LibraryUi.wrap();
         kl.topMargin = ui.px(16);
         card.addView(keys, kl);
+        if (Device.touch(a)) keys.setVisibility(View.GONE); // the rows are tapped: no keys to tell
 
         layer.addView(card, new FrameLayout.LayoutParams(ui.px(cardW), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
 
@@ -136,9 +140,70 @@ final class TrailerPlayer {
         frame.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         layer.addView(frame, new FrameLayout.LayoutParams(ui.px(slotW), ui.px(slotH)));
         slot.addOnLayoutChangeListener((v, l, tp, r, bt, ol, ot, or, ob) -> place());
+        if (Device.touch(a)) fingers();
 
         host.addView(layer, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         full.requestFocus();
+    }
+
+    /**
+     * The card's width, the video's width and height in design px: 720 / 648 x 365; upright on a phone as wide as
+     * the page between its edges, the video 16:9 of what is inside it.
+     */
+    private int[] sizes() {
+        int cardW = Look.narrow(a) ? Math.round(Look.dw(a)) - 2 * Look.edge(a) : 720;
+        int slotW = cardW - 72, slotH = Look.narrow(a) ? Math.round(slotW * 9 / 16f) : 365;
+        return new int[]{cardW, slotW, slotH};
+    }
+
+    /** The phone turned under the pop-up: the card and the video's place take the new width; the video plays on. */
+    void resized() {
+        if (layer == null) return;
+        int[] size = sizes();
+        ViewGroup.LayoutParams cl = card.getLayoutParams();
+        cl.width = ui.px(size[0]);
+        card.setLayoutParams(cl);
+        ViewGroup.LayoutParams sl = slot.getLayoutParams();
+        sl.width = ui.px(size[1]);
+        sl.height = ui.px(size[2]);
+        slot.setLayoutParams(sl); // place() follows the slot's new layout
+    }
+
+    /**
+     * By finger in full screen: a tap on the video shows a bar of the player's buttons at the top for 3 s (the
+     * video's own controls still get the tap). The buttons do what the keys do.
+     */
+    private void fingers() {
+        LibraryUi.FlowRow bar = new LibraryUi.FlowRow(a, ui.px(12), ui.px(12));
+        bar.setPadding(ui.px(24), ui.px(24), ui.px(24), ui.px(24));
+        bar.addView(fingerButton("Play / pause", () -> js("if(v.paused)v.play();else v.pause();")));
+        bar.addView(fingerButton("Back 10 s", () -> js("v.currentTime=Math.max(0,v.currentTime-10);")));
+        bar.addView(fingerButton("Ahead 10 s", () -> js("v.currentTime=v.currentTime+10;")));
+        bar.addView(fingerButton("Leave full screen", this::toggleFull));
+        bar.setElevation(ui.px(26)); // over the video
+        bar.setVisibility(View.GONE);
+        fingerBar = bar;
+        layer.addView(bar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP));
+        final android.view.GestureDetector taps = new android.view.GestureDetector(a, new android.view.GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onSingleTapUp(android.view.MotionEvent e) {
+                if (fullScreen) showBar();
+                return false;
+            }
+        });
+        web.setOnTouchListener((v, e) -> { taps.onTouchEvent(e); return false; }); // the player gets every touch too
+    }
+
+    private View fingerButton(String label, final Runnable run) {
+        TextView b = ui.button(LibraryUi.SECONDARY, label, null, LibraryUi.S_76, () -> { run.run(); if (fullScreen) showBar(); });
+        b.setLayoutParams(new ViewGroup.MarginLayoutParams(b.getLayoutParams()));
+        return b;
+    }
+
+    private void showBar() {
+        if (fingerBar == null) return;
+        fingerBar.setVisibility(View.VISIBLE);
+        fingerBar.removeCallbacks(hideBar);
+        fingerBar.postDelayed(hideBar, 3000);
     }
 
     private View row(Icons.Icon icon, String label, Runnable click) {
@@ -184,6 +249,7 @@ final class TrailerPlayer {
         card.setAlpha(fullScreen ? 0f : 1f);
         layer.setBackgroundColor(fullScreen ? Color.BLACK : 0xCC0C0B0F);
         if (fullLabel != null) fullLabel.setText(fullScreen ? "Leave full screen" : "Full screen");
+        if (fingerBar != null && !fullScreen) { fingerBar.removeCallbacks(hideBar); fingerBar.setVisibility(View.GONE); }
         place();
         full.requestFocus();
     }
@@ -200,6 +266,7 @@ final class TrailerPlayer {
     void close() {
         if (layer == null) return;
         try { web.loadUrl("about:blank"); web.destroy(); } catch (Exception ignored) { }
+        if (fingerBar != null) { fingerBar.removeCallbacks(hideBar); fingerBar = null; }
         host.removeView(layer);
         layer = null;
         if (before != null && before.isAttachedToWindow() && before.isShown()) before.requestFocus();

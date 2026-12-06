@@ -98,6 +98,7 @@ public class GameActivity extends TvActivity {
      */
     @Override
     protected void onResize(int form, boolean newForm) {
+        if (trailer != null && trailer.showing()) trailer.resized(); // the pop-up takes the new width; the video plays on
         if (!newForm || rom == null || scroll == null) return;
         if (trailer != null && trailer.showing()) { pendingRender = true; return; }
         render(false);
@@ -1112,16 +1113,19 @@ public class GameActivity extends TvActivity {
         box.addView(scrim, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(200), Gravity.BOTTOM));
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.addView(ui.key("Left Right"));
+        final boolean touch = Device.touch(this); // by finger: swipe to page, tap to close; the line is only the count
+        if (!touch) bar.addView(ui.key("Left Right"));
         final TextView count = ui.text("", 21, Look.SOFT, 400);
         count.setShadowLayer(ui.px(8), 0, ui.px(2), 0xB3000000);
         bar.addView(count);
-        TextView back = ui.key("Back");
-        ((LinearLayout.LayoutParams) back.getLayoutParams()).leftMargin = ui.px(30);
-        bar.addView(back);
-        TextView close = ui.text("Close", 21, Look.SOFT, 400);
-        close.setShadowLayer(ui.px(8), 0, ui.px(2), 0xB3000000);
-        bar.addView(close);
+        if (!touch) {
+            TextView back = ui.key("Back");
+            ((LinearLayout.LayoutParams) back.getLayoutParams()).leftMargin = ui.px(30);
+            bar.addView(back);
+            TextView close = ui.text("Close", 21, Look.SOFT, 400);
+            close.setShadowLayer(ui.px(8), 0, ui.px(2), 0xB3000000);
+            bar.addView(close);
+        }
         FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         bl.bottomMargin = ui.px(40);
@@ -1146,7 +1150,25 @@ public class GameActivity extends TvActivity {
             show.run();
             return true;
         });
+        if (touch) {
+            final float min = 48 * getResources().getDisplayMetrics().density;
+            final int slop = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
+            final float[] down = new float[2];
+            box.setOnTouchListener((v, e) -> {
+                if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) { down[0] = e.getX(); down[1] = e.getY(); }
+                else if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
+                    float dx = e.getX() - down[0], dy = e.getY() - down[1];
+                    int step = Device.swipeStep(dx, dy, min);
+                    if (step != 0) {
+                        at[0] = (at[0] + step + shots.length()) % shots.length();
+                        show.run();
+                    } else if (Math.abs(dx) < slop && Math.abs(dy) < slop) d.dismiss(); // a tap closes it
+                }
+                return true;
+            });
+        }
         d.show();
+        if (touch) Device.edges(d.getWindow()); // the whole screen, as every other window in the hand
     }
 
     // ---- about this game ----------------------------------------------------------------------------
