@@ -315,7 +315,8 @@ final class StreamParty {
     /**
      * Everyone in this game: this TV's controllers, phones on its Wi-Fi, people in the stream room. The TV remote is
      * never a player or a row: with no controller and no finger pad here, one "You" row says this device watches (a
-     * guest's TV: the seat the host's game gave it, "no controller yet").
+     * guest's TV: the seat the host's game gave it, "no controller yet"; a phone on this TV's page that plays that
+     * seat holds it instead, and this device watches).
      */
     java.util.List<Person> whoIsHere() {
         java.util.List<Person> out = new java.util.ArrayList<>();
@@ -334,12 +335,19 @@ final class StreamParty {
         if (out.isEmpty()) {
             // a guest's TV keeps the seat the host's game gives it (the room list below names it); its words never
             // become "player 2 · watching". A phone or tablet with its finger controller hidden watches, as before.
-            boolean seatHere = !host && Device.tv(a) && a.input != null && a.input.seats() > 0;
-            out.add(local(host ? 0 : guestSeat, seatHere ? "no controller yet" : "watching"));
+            // a phone on this TV's page may already play our seat: then this device itself only watches
+            boolean phonePlays = a.input != null && a.input.anyPlayers();
+            boolean seatHere = !host && !phonePlays && Device.tv(a) && a.input != null && a.input.seats() > 0;
+            out.add(local(host || phonePlays ? 0 : guestSeat, seatHere ? "no controller yet" : "watching"));
         }
         if (!out.isEmpty()) { out.get(0).you = true; out.get(0).name = "You"; }
         java.util.Map<Integer, String> phones = hub == null ? new java.util.TreeMap<>() : hub.players();
-        for (java.util.Map.Entry<Integer, String> e : phones.entrySet()) out.add(person(e.getValue(), host ? a.seatOf(e.getKey()) : 0, "phone"));
+        // a guest TV's one seat goes to the phone that plays it when nothing here does
+        int guestPhoneSeat = !host && out.get(0).seat == 0 ? guestSeat : 0;
+        for (java.util.Map.Entry<Integer, String> e : phones.entrySet()) {
+            out.add(person(e.getValue(), host ? a.seatOf(e.getKey()) : guestPhoneSeat, "phone"));
+            guestPhoneSeat = 0;
+        }
         java.util.Set<Integer> extra = a.input == null ? new java.util.HashSet<>() : a.input.extraSlots();
         if (room != null) for (String r : room.people()) {
             int dot = r.lastIndexOf(" · ");
