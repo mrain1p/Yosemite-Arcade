@@ -326,9 +326,9 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
             title.setText(game);
         }
         String where = PadRoute.on(s == null ? "" : s.host(), dev());
-        sub.setText(console.isEmpty() ? Character.toUpperCase(where.charAt(0)) + where.substring(1) : console + " · " + where);
-        chip.setText(idx >= 0 ? "Player " + (idx + 1) : "No seat yet");
-        chip.setBackground(Look.round(this, idx >= 0 ? Look.SEATS[idx % Look.SEATS.length] : Look.RAISED, 26));
+        put(sub, console.isEmpty() ? Character.toUpperCase(where.charAt(0)) + where.substring(1) : console + " · " + where);
+        if (put(chip, idx >= 0 ? "Player " + (idx + 1) : "No seat yet"))
+            chip.setBackground(Look.round(this, idx >= 0 ? Look.SEATS[idx % Look.SEATS.length] : Look.RAISED, 26));
         String st;
         if (!up) st = everUp ? "Reconnecting…" : "Connecting…";
         else if (route.menuOpen(SystemClock.uptimeMillis())) st = "The " + dev() + "'s menu is open: this controller works it";
@@ -336,8 +336,15 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         else if (idx < 0) st = "Waiting for a free player seat";
         else if (s != null && !s.media()) st = "Through the " + dev() + "'s Wi-Fi: no mic or camera here";
         else st = "";
-        status.setText(st);
+        put(status, st);
         status.setTextColor(!up && everUp ? Look.AMBER : Look.MUTED);
+    }
+
+    /** Sets a line's words when they changed (the header is asked every second: no new layout for the same words). */
+    private static boolean put(TextView t, String s) {
+        if (s.contentEquals(t.getText())) return false;
+        t.setText(s);
+        return true;
     }
 
     /** The host's device word for text read here ("the TV's menu"). */
