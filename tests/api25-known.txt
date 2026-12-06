@@ -21,6 +21,7 @@ Notify.java | cannot find symbol | class NotificationChannel | package android.a
 Notify.java | cannot find symbol | method getNotificationChannel(String) | variable nm of type NotificationManager
 Notify.java | cannot find symbol | method setGroupConversation(boolean) | variable st of type MessagingStyle
 Notify.java | cannot find symbol | method setTimeoutAfter(long) | variable b of type Builder
+Notify.java | cannot find symbol | variable FLAG_MUTABLE | class PendingIntent
 Notify.java | cannot find symbol | variable GROUP_ALERT_SUMMARY | class Notification
 Notify.java | constructor Builder in class Builder cannot be applied to given types; |  | 
 PadBridge.java | cannot find symbol | class BatteryState | package android.hardware

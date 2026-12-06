@@ -45,6 +45,7 @@ public class NotifyOpen extends Activity {
         String kind = str(i, EXTRA_KIND), from = str(i, EXTRA_FROM), pid = str(i, EXTRA_PID);
         JSONObject m = null;
         try { if (i.getStringExtra(EXTRA_M) != null) m = new JSONObject(i.getStringExtra(EXTRA_M)); } catch (Exception ignored) { }
+        if ("join".equals(str(i, EXTRA_ACT)) && join(kind, from, pid, m)) return;
         switch (kind) {
             case "msg": {
                 // every message of theirs still waiting is in Play together's inbox now, and no corner card follows
@@ -74,6 +75,53 @@ public class NotifyOpen extends Activity {
                 return;
             default:
                 together();
+        }
+    }
+
+    /**
+     * The Join button: straight in, the same as joining from Play together (a party's own game follows the party).
+     * False when it can't from here (the server's address isn't known in a fresh start, already in another party):
+     * the tap's screen then opens instead, where the inbox has it.
+     */
+    private boolean join(String kind, String from, String pid, JSONObject m) {
+        Store.Server s = new Store(this).active();
+        String base = s == null ? null : Library.known(s);
+        switch (kind) {
+            case "invite": {
+                if (m == null || base == null) return false;
+                Hangout.take(m.optString("id")); // (no corner card for it after the game)
+                LibraryActivity.Playing p = new LibraryActivity.Playing();
+                p.host = m.optString("host", from);
+                p.game = m.optString("rom_name");
+                p.romId = m.optInt("rom_id");
+                p.platform = m.optString("platform");
+                p.container = m.optString("container");
+                p.joinable = true;
+                p.streamed = true;
+                if (p.romId <= 0) return false;
+                DebugLog.add(this, DebugLog.EVENT, "Join from a notification: " + p.host + "'s game " + p.romId);
+                PlayingWatch.join(this, p, base);
+                return true;
+            }
+            case "party-invite": {
+                if (m == null || pid.isEmpty()) return false;
+                Hangout.take(m.optString("id"));
+                if (Party.in() && !pid.equals(Party.id)) { // already in a party: Play together asks first
+                    TogetherData.Entry e = Notify.entry(kind, from, m);
+                    if (e != null) TogetherData.record(this, e);
+                    return false;
+                }
+                if (!Party.in()) Party.join(this, pid, m.optString("host", from));
+                startActivity(Party.screen(this));
+                return true;
+            }
+            case "pgame":
+                if (!Party.in() || !pid.equals(Party.id)) return false;
+                if (Party.game != null && !Party.inGame && base != null) { DebugLog.add(this, DebugLog.EVENT, "Join the party's game from a notification"); Party.follow(this); }
+                else startActivity(Party.screen(this));
+                return true;
+            default:
+                return false;
         }
     }
 

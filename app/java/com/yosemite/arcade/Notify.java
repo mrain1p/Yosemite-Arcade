@@ -59,7 +59,7 @@ final class Notify {
     static final Application.ActivityLifecycleCallbacks WATCH = new Application.ActivityLifecycleCallbacks() {
         @Override public void onActivityCreated(Activity a, Bundle b) {
             app = a.getApplicationContext();
-            if (a instanceof StreamActivity) game = new WeakReference<>(a);
+            if (a instanceof StreamActivity) { game = new WeakReference<>(a); MAIN.post(Notify::withoutJoin); }
         }
         @Override public void onActivityStarted(Activity a) { started++; }
         @Override public void onActivityResumed(Activity a) { if (a instanceof StreamActivity) gameFront = true; }
@@ -124,23 +124,19 @@ final class Notify {
         cancel(c, "inv:" + low(host) + ":" + romId, ID_INVITE);
     }
 
-    private static void post(Context c, String type, String from, JSONObject m) {
+    private static void post(Context c, String type, String from, JSONObject m) { post(c, type, from, m, false); }
+
+    /** again: the same notification once more (its buttons changed), without a sound. */
+    private static void post(Context c, String type, String from, JSONObject m, boolean again) {
         String who = from == null || from.isEmpty() ? "Someone" : from;
         String tag = tag(type, from, m);
         if (tag == null) return;
+        boolean join = game() == null; // with a game running, a tap only brings it back (see NotifyOpen)
         Notification.Builder b;
         switch (type) {
-            case "msg": {
-                String text = m.optString("text");
-                String key = ChatLog.personKey(from);
-                b = builder(c, CH_MSG, false, "New message");
-                b.setStyle(conversation(c, key, null, who, text)).setContentTitle(who).setContentText(Messages.shown(text))
-                        .setCategory(Notification.CATEGORY_MESSAGE);
-                int n = ChatStore.unread(c, key);
-                if (n > 1) b.setNumber(n);
-                b.setContentIntent(open(c, "msg", tag, ID_MSG, from, "", m, null));
-                break;
-            }
+            case "msg":
+                message(c, from, m, null, again);
+                return;
             case "invite": {
                 int rom = m.optInt("rom_id");
                 String game = m.optString("rom_name");
@@ -150,15 +146,19 @@ final class Notify {
                         .setCategory(Notification.CATEGORY_SOCIAL);
                 if (Build.VERSION.SDK_INT >= 26) b.setTimeoutAfter(30 * 60_000L); // a game invite is old news by then
                 b.setContentIntent(open(c, "invite", tag, ID_INVITE, from, "", m, null));
+                if (join) b.addAction(button(c, "Join", open(c, "invite", tag, ID_INVITE, from, "", m, "join")));
+                offers.put(tag, new Object[]{type, from, m});
                 break;
             }
             case "party-invite": {
                 String host = m.optString("host", from);
                 b = builder(c, CH_INVITE, false, "Party invite");
                 b.setContentTitle(who + " invites you")
-                        .setContentText(host.equalsIgnoreCase(from) ? "to a party · talk, pick a game, play together" : "to " + host + "’s party")
+                        .setContentText(host.equalsIgnoreCase(from) ? "to a party \u00b7 talk, pick a game, play together" : "to " + host + "\u2019s party")
                         .setCategory(Notification.CATEGORY_SOCIAL);
                 b.setContentIntent(open(c, "party-invite", tag, ID_INVITE, from, m.optString("pid"), m, null));
+                if (join) b.addAction(button(c, "Join the party", open(c, "party-invite", tag, ID_INVITE, from, m.optString("pid"), m, "join")));
+                offers.put(tag, new Object[]{type, from, m});
                 break;
             }
             case "answer": {
@@ -171,7 +171,29 @@ final class Notify {
             default:
                 return;
         }
+        if (again) b.setOnlyAlertOnce(true);
         show(c, tag, idOf(type), b);
+    }
+
+    /**
+     * A person's conversation as a notification: its last lines from the chat history and a Reply typed right in it.
+     * m: the newest message (null after a reply); note: a line under it instead of the conversation ("Not sent ...");
+     * quiet: an update of the one that is up (after a reply), no sound.
+     */
+    static void message(Context c, String from, JSONObject m, String note, boolean quiet) {
+        if (c == null || Device.tv(c) || from == null || from.isEmpty()) return;
+        String tag = "msg:" + low(from), key = ChatLog.personKey(from);
+        String text = m == null ? "" : m.optString("text");
+        Notification.Builder b = builder(c, CH_MSG, false, "New message");
+        b.setContentTitle(from).setCategory(Notification.CATEGORY_MESSAGE);
+        if (note != null) b.setContentText(note).setStyle(new Notification.BigTextStyle().bigText(note));
+        else b.setStyle(conversation(c, key, null, from, text)).setContentText(Messages.shown(text));
+        int n = ChatStore.unread(c, key);
+        if (n > 1 && note == null && !quiet) b.setNumber(n);
+        b.setContentIntent(open(c, "msg", tag, ID_MSG, from, "", m, null));
+        b.addAction(reply(c, "msg", tag, ID_MSG, from, "", "Reply to " + from));
+        if (quiet) b.setOnlyAlertOnce(true);
+        show(c, tag, ID_MSG, b);
     }
 
     // ---- the party -------------------------------------------------------------------------------------------
@@ -180,14 +202,23 @@ final class Notify {
      *  ("Jo joined the party") updates the same notification quietly. */
     static void partyLine(Context c, String pid, String host, String from, String text) {
         if (c == null || Device.tv(c) || pid == null || visible()) return;
+        party(c, pid, host, from, text, null, from == null || from.isEmpty());
+    }
+
+    /** The party's conversation as a notification, with a line typed right in it. note: instead of the conversation
+     *  ("The party is over"); quiet: no sound (news, or an update after our own line). */
+    static void party(Context c, String pid, String host, String from, String text, String note, boolean quiet) {
+        if (c == null || Device.tv(c) || pid == null) return;
         boolean news = from == null || from.isEmpty();
-        String tag = "party:" + pid, title = (host == null || host.isEmpty() ? "The" : host + "’s") + " party";
-        Notification.Builder b = builder(c, CH_NEWS, news, "Party chat");
-        b.setStyle(conversation(c, ChatLog.partyKey(pid), title, news ? "Party" : from, text))
-                .setContentTitle(title).setContentText(news ? text : from + ": " + text)
-                .setCategory(Notification.CATEGORY_MESSAGE);
-        if (news) b.setOnlyAlertOnce(true);
+        String tag = "party:" + pid, title = (host == null || host.isEmpty() ? "The" : host + "\u2019s") + " party";
+        Notification.Builder b = builder(c, CH_NEWS, quiet, "Party chat");
+        b.setContentTitle(title).setCategory(Notification.CATEGORY_MESSAGE);
+        if (note != null) b.setContentText(note).setStyle(new Notification.BigTextStyle().bigText(note));
+        else b.setStyle(conversation(c, ChatLog.partyKey(pid), title, news ? "Party" : from, text))
+                .setContentText(news ? text : from + ": " + text);
+        if (quiet) b.setOnlyAlertOnce(true);
         b.setContentIntent(open(c, "party", tag, ID_PARTY, from, pid, null, null));
+        if (note == null && Party.in() && pid.equals(Party.id)) b.addAction(reply(c, "party", tag, ID_PARTY, host, pid, "Write to the party"));
         show(c, tag, ID_PARTY, b);
     }
 
@@ -195,11 +226,67 @@ final class Notify {
     static void partyGame(Context c, String pid, String started) {
         if (c == null || Device.tv(c) || pid == null) return;
         if (visible()) return; // a screen of ours offers it (the corner card, the party screen)
+        partyGame(c, pid, started, false);
+    }
+
+    private static void partyGame(Context c, String pid, String started, boolean again) {
         String tag = "pgame:" + pid;
         Notification.Builder b = builder(c, CH_INVITE, false, "Party game");
         b.setContentTitle(started).setContentText("Open the party to join").setCategory(Notification.CATEGORY_SOCIAL);
         b.setContentIntent(open(c, "pgame", tag, ID_PGAME, "", pid, null, null));
+        if (game() == null) b.addAction(button(c, "Join", open(c, "pgame", tag, ID_PGAME, "", pid, null, "join")));
+        if (again) b.setOnlyAlertOnce(true);
+        offers.put(tag, new Object[]{"pgame", pid, started});
         show(c, tag, ID_PGAME, b);
+    }
+
+    // ---- buttons ---------------------------------------------------------------------------------------------
+
+    /** Notifications with a Join button, by tag: {type, from, message} or {"pgame", pid, line}. Main thread. */
+    private static final java.util.Map<String, Object[]> offers = new java.util.HashMap<>();
+
+    /** A game came up: the Join buttons go from what is up (two games at once can't be), quietly. Main thread. */
+    private static void withoutJoin() {
+        Context c = app;
+        NotificationManager nm = c == null ? null : nm(c);
+        if (nm == null) return;
+        try {
+            for (StatusBarNotification s : nm.getActiveNotifications()) {
+                Object[] o = s.getTag() == null ? null : offers.get(s.getTag());
+                if (o == null) continue;
+                if ("pgame".equals(o[0])) partyGame(c, (String) o[1], (String) o[2], true);
+                else post(c, (String) o[0], (String) o[1], (JSONObject) o[2], true);
+            }
+        } catch (Exception ignored) { }
+        offers.keySet().retainAll(activeTags(nm));
+    }
+
+    private static Set<String> activeTags(NotificationManager nm) {
+        Set<String> out = new java.util.HashSet<>();
+        try { for (StatusBarNotification s : nm.getActiveNotifications()) if (s.getTag() != null) out.add(s.getTag()); } catch (Exception ignored) { }
+        return out;
+    }
+
+    private static Notification.Action button(Context c, String label, PendingIntent pi) {
+        return new Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(c, R.drawable.ic_stat_arcade), label, pi).build();
+    }
+
+    /** A Reply typed in the notification itself: it goes to NotifyReceiver (a broadcast: nothing opens). */
+    private static Notification.Action reply(Context c, String kind, String tag, int nid, String name, String pid, String label) {
+        Intent i = new Intent(c, NotifyReceiver.class)
+                .setAction("reply:" + tag)
+                .putExtra(NotifyOpen.EXTRA_KIND, kind)
+                .putExtra(NotifyOpen.EXTRA_TAG, tag)
+                .putExtra(NotifyOpen.EXTRA_NID, nid)
+                .putExtra(NotifyOpen.EXTRA_FROM, name == null ? "" : name)
+                .putExtra(NotifyOpen.EXTRA_PID, pid == null ? "" : pid)
+                .putExtra(EXTRA_WHO, whoNow(c));
+        // the typed words are added to this intent by Android: it must be changeable (Android 12+ asks to say so)
+        int pf = Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0;
+        PendingIntent pi = PendingIntent.getBroadcast(c, ("reply|" + tag).hashCode(), i, pf | PendingIntent.FLAG_UPDATE_CURRENT);
+        android.app.RemoteInput in = new android.app.RemoteInput.Builder(NotifyReceiver.KEY).setLabel(label).build();
+        return new Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(c, R.drawable.ic_stat_arcade), label, pi)
+                .addRemoteInput(in).setAllowGeneratedReplies(true).build();
     }
 
     /** The party's game can't be joined from a notification any more (joined, ended, offered on a screen). */

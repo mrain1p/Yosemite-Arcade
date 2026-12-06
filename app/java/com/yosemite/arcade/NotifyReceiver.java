@@ -1,0 +1,69 @@
+package com.yosemite.arcade;
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Bundle;
+
+import org.json.JSONObject;
+
+/**
+ * A Reply typed in one of our notifications (a person's message, or the party's chat). Nothing opens: the words go
+ * straight out through the hangout, and the notification is posted again with them in it (Android keeps a spinner
+ * on it until then). A reply made for someone else (a profile switch since) is refused and the notification goes.
+ * Main thread (a broadcast's onReceive); nothing in here waits on the network.
+ */
+public class NotifyReceiver extends BroadcastReceiver {
+
+    /** The RemoteInput's key. */
+    static final String KEY = "reply";
+
+    @Override
+    public void onReceive(Context c, Intent i) {
+        if (c == null || i == null || Device.tv(c)) return;
+        String kind = str(i, NotifyOpen.EXTRA_KIND), name = str(i, NotifyOpen.EXTRA_FROM), pid = str(i, NotifyOpen.EXTRA_PID);
+        String tag = str(i, NotifyOpen.EXTRA_TAG);
+        int nid = i.getIntExtra(NotifyOpen.EXTRA_NID, 0);
+        if (!Notify.isFor(c, i)) { Notify.cancel(c, tag, nid); return; }
+        Bundle r = android.app.RemoteInput.getResultsFromIntent(i);
+        CharSequence typed = r == null ? null : r.getCharSequence(KEY);
+        String text = typed == null ? "" : typed.toString().trim();
+        if (text.length() > 200) text = text.substring(0, 200); // (as the message dialog cuts it)
+        if ("msg".equals(kind)) toPerson(c, name, text);
+        else if ("party".equals(kind)) toParty(c, pid, name, text);
+    }
+
+    private static void toPerson(Context c, String name, String text) {
+        if (name.isEmpty()) return;
+        if (text.isEmpty()) { Notify.message(c, name, null, null, true); return; }
+        boolean sent = false;
+        if (Hangout.online(name) && !Hangout.tooOld(name)) { // they just wrote: their Yosemite Arcade is open
+            try { sent = Hangout.send("msg", new JSONObject().put("text", text), name); } catch (Exception ignored) { }
+        }
+        if (!sent) {
+            Notify.message(c, name, null, "Not sent to " + name + ": open Yosemite Arcade to send it.", true);
+            return;
+        }
+        ChatStore.said(c, name, text, "");
+        ChatStore.read(c, ChatLog.personKey(name));
+        // what of theirs still waited is answered now: no corner card for it later, and it is in the inbox
+        for (JSONObject x : Hangout.takeFrom("msg", name)) TogetherData.record(c, Notify.entry("msg", name, x));
+        Notify.message(c, name, null, null, true);
+        DebugLog.add(c, DebugLog.EVENT, "Replied from a notification");
+    }
+
+    private static void toParty(Context c, String pid, String host, String text) {
+        if (!Party.in() || !pid.equals(Party.id)) {
+            Notify.party(c, pid, host, "", "", "The party is over. Your line wasn't sent.", true);
+            return;
+        }
+        if (!text.isEmpty()) Party.say(text);
+        ChatStore.read(c, ChatLog.partyKey(pid));
+        Notify.party(c, pid, Party.host, Hangout.me(), text, null, true);
+    }
+
+    private static String str(Intent i, String k) {
+        String s = i.getStringExtra(k);
+        return s == null ? "" : s;
+    }
+}
