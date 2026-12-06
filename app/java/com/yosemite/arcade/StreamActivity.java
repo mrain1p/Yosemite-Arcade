@@ -1480,7 +1480,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             int[] allowed;
             // The host is unrestricted only when the server gives it no slot; since the Dec 2026 stream server it
             // holds one slot like everyone else and other indexes are refused ("DENIED gamepad input"). There a host
-            // with no slot gave its own to a guest (the remote steps aside for a phone): it holds none, and players
+            // with no slot gave its own to a guest (a phone took player 1): it holds none, and players
             // here get seats of their own (extra seats) instead of driving the guest's.
             boolean host = "controller".equals(o.optString("role"));
             if (host && (o.isNull("slot") || !o.has("slot"))) allowed = store.hostHoldsSlot(serverId()) ? new int[0] : null;
@@ -1869,7 +1869,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         socket.silenceTimeoutMs = 15_000; // a stream sends picture or sound all the time: 15 s of nothing = reconnect
         StreamInput before = input;
         input = new StreamInput(socket);
-        input.onSeats = () -> main.post(Phones::seatsChanged); // phones show the player number the game gives them
+        input.onSeats = () -> { main.post(Phones::seatsChanged); main.post(this::nobodyNote); }; // phones show the player number the game gives them
         // the host's TV: players beyond our one seat get seats of their own (kept across a reconnect)
         if (!joined) input.setSeatMaker(seatMaker, before == null ? null : before.extraSeats());
         input.setGuestP1(party.guestHeld.contains(1));
@@ -2218,6 +2218,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 party.startPhoneHub();
                 gameRuns();
                 launch.setVisibility(View.GONE);
+                nobodyNote();
                 root.requestFocus();
                 if (Device.touch(StreamActivity.this)) {
                     if (touchPad == null) {
@@ -2561,7 +2562,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             for (int s : seats) if (seat == 0 || s < seat) seat = s;
             m.note("Saving, discs and opening to others are " + owner + ". "
                     + (seat > 0 ? "Your pad is player " + seat + "." : input != null && input.seats() == 0
-                    ? "You're watching until " + whose + " gives you a seat." : "You have a player seat."));
+                    ? "You're watching until " + whose + " gives you a seat."
+                    : "You have a player seat." + (Device.tv(this) ? " " + NOBODY_NOTE + "." : "")));
             m.whiteButton(Party.in() ? "Leave…" : "Leave " + owner + " game", () -> leaveAsk(owner));
             m.hints("OK", "Choose", "LB RB", "Game / Party", "Back", "Resume");
         } else {
@@ -3405,6 +3407,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     @Override
     public void onPlayerJoined(int slot, String name, boolean rejoined) {
         main.post(() -> {
+            nobodyNote();
             Overlays.notice(this, root, "Player " + seatOf(slot) + (rejoined ? " is back" : " joined") + "  ·  " + name);
             // waiting in "Add player" for a controller: it's in, back to the game
             PlayMenu m = panel;
@@ -3415,7 +3418,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     @Override
     public void onPlayerLeft(int slot, String name) {
-        main.post(() -> Overlays.notice(this, root, "Player " + seatOf(slot) + " disconnected  ·  their spot is kept"));
+        main.post(() -> { nobodyNote(); Overlays.notice(this, root, "Player " + seatOf(slot) + " disconnected  ·  their spot is kept"); });
     }
 
     /** The player number the game gives local slot `slot` (players are packed onto our seats in order), 1-based. */
@@ -3468,6 +3471,40 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      *  status pill, and not behind the game menu, where it showed through faintly next to the game's header. */
     private void statsShown() {
         statsView.setAlpha(launch.getVisibility() == View.VISIBLE || panel != null ? 0f : 1f);
+        nobodyNote(); // (every second with the stats tick, and when the menu opens or closes)
+    }
+
+    /** What a TV's game screen and a guest's menu say while nobody plays here: the remote is no player. */
+    static final String NOBODY_NOTE = "To play, connect a controller or scan the menu's code with a phone";
+    private TextView nobodyNote;
+
+    /**
+     * A TV with nobody playing here (no controller, no phone, no extra seat; the remote is no player) says so plainly,
+     * top right over the game: quiet, never focused, gone behind a menu and as soon as anyone plays here. Not while
+     * a guest on the https page holds a seat (a watch party), and not when this TV has no seat to play on. Main thread.
+     */
+    void nobodyNote() {
+        StreamInput in = input;
+        boolean show = Device.tv(this) && playing && !ending && panel == null && !emuMenuOpen
+                && launch.getVisibility() != View.VISIBLE && in != null && in.seated() && in.seats() > 0
+                && !in.anyPlayers() && party.guestHeld.isEmpty();
+        if (!show) { if (nobodyNote != null) nobodyNote.setVisibility(View.GONE); return; }
+        if (nobodyNote == null) {
+            nobodyNote = new LibraryUi(this).text(NOBODY_NOTE, 19, Look.MUTED, 400);
+            nobodyNote.setGravity(Gravity.CENTER_VERTICAL);
+            nobodyNote.setPadding(Look.px(this, 20), Look.px(this, 12), Look.px(this, 20), Look.px(this, 12));
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setColor(Look.CARD_92);
+            bg.setCornerRadius(Look.px(this, 16));
+            nobodyNote.setBackground(bg);
+            nobodyNote.setFocusable(false);
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+            lp.setMargins(0, Look.px(this, 24), Look.px(this, 48), 0);
+            // under the loading screen and the menu: they cover it by themselves
+            root.addView(nobodyNote, Math.max(0, root.indexOfChild(launch)), lp);
+        }
+        nobodyNote.setVisibility(View.VISIBLE);
     }
 
     private long sFramesNew;
