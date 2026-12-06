@@ -2657,6 +2657,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private void emulatorMenu() {
         closeMenu();
         final boolean opening = !emuMenuOpen;
+        if (!opening && input != null) input.releaseRemoteMenuKeys();
         work.post(() -> {
             String r = party.roomCall("POST", station + "/api/session/menu", null);
             DebugLog.add(this, DebugLog.EVENT, "Native stream: emulator menu " + (opening ? "open" : "close")
@@ -2833,8 +2834,27 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             }
             return true;
         }
+        if (!fromPad && input != null && playing && emuMenuOpen) { // RetroArch's own menu: the remote works it as a keyboard
+            String name = remoteMenuKey(e.getKeyCode());
+            if (name != null) {
+                if (e.getRepeatCount() == 0) input.remoteMenuKey(name, e.getAction() == KeyEvent.ACTION_DOWN);
+                return true;
+            }
+        }
         if (!fromPad && input != null && playing && input.onRemoteKey(e, pads)) return true;
         return super.dispatchKeyEvent(e);
+    }
+
+    /** The remote's key in the emulator's menu as a keyboard key (StreamInput.keysym), or null. */
+    private static String remoteMenuKey(int code) {
+        switch (code) {
+            case KeyEvent.KEYCODE_DPAD_UP: return "up";
+            case KeyEvent.KEYCODE_DPAD_DOWN: return "down";
+            case KeyEvent.KEYCODE_DPAD_LEFT: return "left";
+            case KeyEvent.KEYCODE_DPAD_RIGHT: return "right";
+            case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: return "return";
+            default: return null;
+        }
     }
 
     @Override
