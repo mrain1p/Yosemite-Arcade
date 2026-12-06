@@ -187,12 +187,13 @@ final class Messages {
         Library.WORK.execute(() -> {
             List<String> direct = new ArrayList<>(), names = new ArrayList<>(), missed = new ArrayList<>(), old = new ArrayList<>();
             List<Integer> notify = new ArrayList<>();
+            List<String> notifyNames = new ArrayList<>();
             for (Object[] u : to) {
                 String n = (String) u[0];
                 names.add(n);
                 if (Hangout.online(n) && Hangout.tooOld(n)) old.add(n); // their Yosemite Arcade can't receive it
                 else if (Hangout.online(n)) direct.add(n);
-                else if (u[1] != null) { try { notify.add(Integer.parseInt((String) u[1])); } catch (Exception ignored) { } }
+                else if (u[1] != null) { try { notify.add(Integer.parseInt((String) u[1])); notifyNames.add(n); } catch (Exception ignored) { } }
                 else missed.add(n);
             }
             boolean ok = true;
@@ -202,6 +203,10 @@ final class Messages {
                 } catch (Exception e) { ok = false; }
             }
             int code = notify.isEmpty() ? 200 : Presence.send(base, notify, title, body, link, data);
+            if (hangout == null) { // a phone's chat history keeps what went out (an invite is not a chat line)
+                if (ok) for (String n : direct) ChatStore.said(a, n, title, "");
+                if (code >= 200 && code < 300) for (String n : notifyNames) ChatStore.said(a, n, title, "");
+            }
             names.removeAll(old);
             final String say = !old.isEmpty() ? needsUpdate(old) + (direct.isEmpty() && notify.isEmpty() ? "" : " Sent to the others.")
                     : !ok || code < 200 || code >= 300

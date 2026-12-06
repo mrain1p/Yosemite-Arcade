@@ -319,6 +319,7 @@ final class PlayingWatch {
                 e.text = body.isEmpty() ? title : title.isEmpty() ? body : title + ": " + body;
                 e.at = age > 0 && age < 24 * 3600_000L ? System.currentTimeMillis() - age : 0;
                 TogetherData.record(a, e);
+                if (!from.isEmpty()) ChatStore.heard(a, from, e.text, "romm:" + id, System.currentTimeMillis() - Math.max(0, age)); // (a phone's chat history)
                 card(a, "MESSAGE", from.isEmpty() ? null : from, from.isEmpty() ? title : from, from.isEmpty() ? null : title,
                         body.isEmpty() ? null : "“" + body + "”", others(now, null), 15_000, null);
             }
