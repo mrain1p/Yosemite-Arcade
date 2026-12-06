@@ -28,6 +28,9 @@ import java.util.concurrent.TimeUnit;
  * the way the phone is held now and cut to the middle 4:3 (CameraFrame works out where), always 320 x 240 sideways
  * as friends' tiles expect. Nothing changes for the receivers.
  *
+ * The same picture, mirrored as a mirror is, can also be drawn into your own picture of yourself on screen
+ * (setPreview): it never leaves the device.
+ *
  * Everything runs on the camera's own thread (the one given). A step the graphics chip refuses throws from start():
  * LocalMedia then sends the camera's picture as it comes, as before. A TV (a USB webcam) never uses this.
  */
@@ -38,7 +41,7 @@ final class CameraTurn implements SurfaceTexture.OnFrameAvailableListener, Displ
 
     /**
      * Set true once a device check showed the turn working: a friend sees you the right way up in all four holds.
-     * Until then the turn is used only in Debug mode.
+     * Until then the turn (and the picture of yourself, which comes from it) is used only in Debug mode.
      */
     static final boolean CHECKED = false;
 
@@ -61,16 +64,18 @@ final class CameraTurn implements SurfaceTexture.OnFrameAvailableListener, Displ
     private final Failed onFail;
     private final DisplayManager dm;
     private final Runnable beforeFrame;
+    private final Context app;
     private EGLDisplay dpy = EGL14.EGL_NO_DISPLAY;
     private EGLContext ctx = EGL14.EGL_NO_CONTEXT;
     private EGLConfig cfg;
-    private EGLSurface out = EGL14.EGL_NO_SURFACE;
+    private EGLSurface out = EGL14.EGL_NO_SURFACE, self = EGL14.EGL_NO_SURFACE;
+    private int selfW, selfH;
     private int prog, tex, aPos, aTex;
     private SurfaceTexture st;
     private Surface in;
     private volatile int displayDeg;
     private volatile boolean released;
-    private boolean failed;
+    private boolean failed, noted;
     private final float[] m = new float[16];
     private final FloatBuffer pos = floats(new float[]{-1, -1, 1, -1, -1, 1, 1, 1}), uv = floats(new float[8]);
 
@@ -105,7 +110,8 @@ final class CameraTurn implements SurfaceTexture.OnFrameAvailableListener, Displ
         this.front = front;
         this.onFail = onFail;
         this.beforeFrame = beforeFrame;
-        dm = (DisplayManager) c.getApplicationContext().getSystemService(Context.DISPLAY_SERVICE);
+        app = c.getApplicationContext();
+        dm = (DisplayManager) app.getSystemService(Context.DISPLAY_SERVICE);
         try {
             dpy = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY);
             if (dpy == null || dpy == EGL14.EGL_NO_DISPLAY) throw egl("eglGetDisplay");
@@ -150,6 +156,37 @@ final class CameraTurn implements SurfaceTexture.OnFrameAvailableListener, Displ
     /** What the camera draws into. */
     Surface input() { return in; }
 
+    /**
+     * Your own picture of yourself: also drawn into target (w x h px), mirrored; null stops it. Any thread. done runs
+     * once the turn no longer draws into the old target (on the camera thread, or at once when the turn is gone).
+     */
+    void setPreview(final SurfaceTexture target, final int w, final int hh, final Runnable done) {
+        boolean posted = !released && h.post(() -> {
+            dropSelf();
+            if (target != null && !released && !failed) {
+                try {
+                    EGLSurface e = EGL14.eglCreateWindowSurface(dpy, cfg, target, new int[]{EGL14.EGL_NONE}, 0);
+                    if (e == null || e == EGL14.EGL_NO_SURFACE) throw egl("eglCreateWindowSurface (you)");
+                    self = e;
+                    selfW = w;
+                    selfH = hh;
+                } catch (Exception ex) {
+                    note("Your camera: the picture of yourself didn't start (" + ex.getMessage() + ")");
+                }
+            }
+            if (done != null) done.run();
+        });
+        if (!posted && done != null) done.run();
+    }
+
+    private void dropSelf() {
+        if (self != EGL14.EGL_NO_SURFACE) {
+            if (out != EGL14.EGL_NO_SURFACE) EGL14.eglMakeCurrent(dpy, out, out, ctx);
+            EGL14.eglDestroySurface(dpy, self);
+        }
+        self = EGL14.EGL_NO_SURFACE;
+    }
+
     @Override public void onFrameAvailable(SurfaceTexture s) {
         if (released || failed) return;
         if (beforeFrame != null) beforeFrame.run();
@@ -163,6 +200,17 @@ final class CameraTurn implements SurfaceTexture.OnFrameAvailableListener, Displ
         } catch (Exception e) {
             failed = true;
             if (!released && onFail != null) onFail.failed(e);
+            return;
+        }
+        if (self != EGL14.EGL_NO_SURFACE) {
+            try {
+                if (!EGL14.eglMakeCurrent(dpy, self, self, ctx)) throw egl("eglMakeCurrent (you)");
+                draw(selfW, selfH, CameraFrame.corners(m, bw, bh, sensor, front, displayDeg, selfW / (float) Math.max(1, selfH), true));
+                if (!EGL14.eglSwapBuffers(dpy, self)) throw egl("eglSwapBuffers (you)");
+            } catch (Exception e) {
+                note("Your camera: the picture of yourself stopped (" + e.getMessage() + ")");
+                dropSelf();
+            }
         }
     }
 
@@ -206,6 +254,7 @@ final class CameraTurn implements SurfaceTexture.OnFrameAvailableListener, Displ
         released = true;
         if (dm != null) try { dm.unregisterDisplayListener(this); } catch (Exception ignored) { }
         if (dpy != EGL14.EGL_NO_DISPLAY) {
+            dropSelf();
             if (out != EGL14.EGL_NO_SURFACE && ctx != EGL14.EGL_NO_CONTEXT) {
                 EGL14.eglMakeCurrent(dpy, out, out, ctx);
                 if (prog != 0) GLES20.glDeleteProgram(prog);
@@ -265,6 +314,12 @@ final class CameraTurn implements SurfaceTexture.OnFrameAvailableListener, Displ
 
     private static IllegalStateException egl(String what) {
         return new IllegalStateException(what + ": EGL error 0x" + Integer.toHexString(EGL14.eglGetError()));
+    }
+
+    private void note(String s) {
+        if (noted) return; // once per camera start
+        noted = true;
+        DebugLog.add(app, DebugLog.EVENT, s);
     }
 
     private static FloatBuffer floats(float[] v) {

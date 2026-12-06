@@ -632,6 +632,7 @@ final class StreamParty {
                     @Override public boolean frame(byte[] f) { return r2.sendMedia(f); }
                     @Override public void state(String kind, boolean on) {
                         try { r2.action(new JSONObject().put("action", kind + "_state").put("state", on ? 1 : 0)); } catch (Exception ignored) { }
+                        if ("video".equals(kind) && Device.touch(a)) a.main.post(() -> selfView(on)); // a phone sees itself
                     }
                 });
                 if (LocalMedia.micOn(a)) mine.setMic(true);
@@ -640,6 +641,46 @@ final class StreamParty {
             if (a.store.debug()) DebugLog.add(a, DebugLog.EVENT, "Native stream: room context role " + RommApi.str(o, "userRole")
                     + ", emulator " + RommApi.str(o, "emulator"));
         } catch (Exception ignored) { }
+    }
+
+    /** A phone or tablet: your own picture of yourself among the camera tiles while your camera is on (null: none). */
+    private android.view.TextureView selfPic;
+
+    /**
+     * A phone or tablet: while your camera is on (and turned upright, CameraTurn) your own picture shows first among
+     * the camera tiles, mirrored, labelled "You"; never sent anywhere. Main thread.
+     */
+    private void selfView(boolean on) {
+        LocalMedia m = mine;
+        RoomMedia rm = roomMedia;
+        if (rm == null) return;
+        boolean want = on && m != null && m.camOn() && m.turned() && !a.ending;
+        if (want == (selfPic != null)) return;
+        if (!want) {
+            selfPic = null;
+            rm.self(null); // its surface goes: the drawing into it stops (below)
+            return;
+        }
+        final android.view.TextureView v = new android.view.TextureView(a);
+        v.setSurfaceTextureListener(new android.view.TextureView.SurfaceTextureListener() {
+            @Override public void onSurfaceTextureAvailable(android.graphics.SurfaceTexture st, int w, int h) {
+                LocalMedia lm = mine;
+                if (lm != null && selfPic == v) lm.preview(st, w, h, null);
+            }
+            @Override public void onSurfaceTextureSizeChanged(android.graphics.SurfaceTexture st, int w, int h) {
+                LocalMedia lm = mine;
+                if (lm != null && selfPic == v) lm.preview(st, w, h, null);
+            }
+            @Override public boolean onSurfaceTextureDestroyed(android.graphics.SurfaceTexture st) {
+                LocalMedia lm = mine;
+                if (lm == null) return true;
+                lm.preview(null, 0, 0, st::release); // let go only once nothing draws into it any more
+                return false;
+            }
+            @Override public void onSurfaceTextureUpdated(android.graphics.SurfaceTexture st) { }
+        });
+        selfPic = v;
+        rm.self(v);
     }
 
     private Boolean padKeys;
