@@ -110,7 +110,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
   it): the busy screen's choices, and the saves and quits under way that a new screen waits for.
 - `SelkiesSocket`: the websocket client. `VideoPipe`: hardware H.264 decode and frame pacing.
   `AudioEngine` + `NativeAudio` + `app/jni/arcadeaudio.c`: Opus to a low-latency output with an adaptive queue.
-- `StreamInput`: controllers, remote and phones to stream gamepad messages; packs local players onto free seats; a player keeps its seat while it plays (someone joining or leaving moves nobody).
+- `StreamInput`: controllers and phones to stream gamepad messages; packs local players onto free seats; a player keeps its seat while it plays (someone joining or leaving moves nobody). The TV remote is never a player (no seat, never listed); it moves the TV's own seat only while nobody plays here (`remoteKey`, `dropFallback`).
 - `StreamScreens` (loading, start screen, stats overlay; `StatsVerdict` words it, network and sound apart), `PlayMenu` (game menu: a Game tab and a Party tab in a stream).
 - `StreamParty` (phones, room, invites, adding players; on a phone a tap on a Friends-elsewhere code sends it with
   Android's share sheet, `Ui.share`, while the game waits its 2 minutes), `RoomLink` (the stream room: who is here, chat,
@@ -159,6 +159,11 @@ These are the invariants. A change that breaks one is wrong even when it works.
   person closed Yosemite Arcade.
 
 ### Players, controllers and phones
+- **The TV remote is never a player.** It works menus (the app's screens, the game menu, RetroArch's menu) and holds
+  no seat; no screen lists it as a player or counts it. The first controller or phone here is player 1, so "Add player
+  N" is the seat the joiner gets. With nobody here a TV's game screen says so (`StreamActivity.nobodyNote`) and the
+  remote's D-pad and OK quietly move the TV's own seat until anyone plays. A phone or tablet's own touch controls are
+  a player ("You · this phone"); they are not the remote.
 - `PadBridge`: controllers to a standard gamepad state, four sticky seats, per-controller options.
 - `Seats`: who holds players 1-4 before a game (this TV's controllers and phones, and the party's seat order).
   Play together's "On this TV" card and the seat cards of Players & controllers read it; in a game the truth is
