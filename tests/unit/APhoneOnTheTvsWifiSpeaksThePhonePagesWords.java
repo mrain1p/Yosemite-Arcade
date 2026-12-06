@@ -11,6 +11,16 @@ public final class APhoneOnTheTvsWifiSpeaksThePhonePagesWords {
         T.eq(PadLan.Msg.SLOT, m.kind, "a seat");
         T.eq(2, m.n, "player 2");
         T.eq(0, PadLan.Msg.read("slot,0").n, "no seat");
+        T.eq(-1, m.seat, "an older TV names no seat index");
+    }
+
+    public static void testTheTvsSeatIndexIsKeptForAReconnect() {
+        PadLan.Msg m = PadLan.Msg.read("slot,3,1");
+        T.eq(PadLan.Msg.SLOT, m.kind, "a seat");
+        T.eq(3, m.n, "player 3, as the game shows it");
+        T.eq(1, m.seat, "the TV's seat index");
+        T.eq(1, PhoneHub.helloSeat("Sam," + m.seat), "the TV reads it back from hello");
+        T.eq(-1, PhoneHub.helloSeat("Sam,-1"), "no seat yet");
     }
 
     public static void testTheTvsOtherWords() {
