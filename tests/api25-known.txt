@@ -6,6 +6,7 @@ ControllerTestActivity.java | cannot find symbol | method setDefaultFocusHighlig
 Device.java | cannot find symbol | method getCurrentWindowMetrics() | interface WindowManager
 Device.java | cannot find symbol | variable LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES | class LayoutParams
 Device.java | cannot find symbol | variable layoutInDisplayCutoutMode | variable lp of type LayoutParams
+Device.java | cannot find symbol | variable Type | class WindowInsets
 DeviceCheckActivity.java | cannot find symbol | method isHardwareAccelerated() | variable ci of type MediaCodecInfo
 DeviceCheckActivity.java | cannot find symbol | method setDefaultFocusHighlightEnabled(boolean) | variable sv of type ScrollView
 DeviceCheckActivity.java | cannot find symbol | variable SOC_MODEL | class Build
@@ -40,7 +41,6 @@ StreamActivity.java | incompatible types: int cannot be converted to MotionEvent
 StreamScreens.java | cannot find symbol | class RenderEffect | package android.graphics
 StreamTouchPad.java | cannot find symbol | class VibrationEffect | package android.os
 StreamTouchPad.java | cannot find symbol | method hasAmplitudeControl() | variable v of type Vibrator
-StreamTouchPad.java | cannot find symbol | variable Type | class WindowInsets
 TogetherUi.java | cannot find symbol | class RenderEffect | package android.graphics
 Ui.java | cannot find symbol | variable WIFI_MODE_FULL_LOW_LATENCY | class WifiManager
 Updates.java | cannot find symbol | variable GET_SIGNING_CERTIFICATES | class PackageManager

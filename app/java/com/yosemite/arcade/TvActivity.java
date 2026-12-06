@@ -9,13 +9,25 @@ import android.view.View;
  * A presses the selected item, B goes back; the D-pad and sticks move focus
  * (Android does that natively).
  */
-public class TvActivity extends Activity {
+public class TvActivity extends Activity implements Device.Turning {
     @Override
     protected void onCreate(android.os.Bundle b) {
-        Device.enter(this); // on a phone or tablet: sideways, the whole display, measured before any view is sized
+        Device.enter(this); // on a phone or tablet: sideways (or free to turn), the whole display, measured before any view is sized
         builtW = Device.windowWidth(this);
+        int h = Device.windowHeight(this);
+        builtK = Device.kFor(Device.tv(this), turns(), builtW, h, getResources().getDisplayMetrics().density);
+        form = formNow();
+        seenW = builtW;
+        seenH = h;
         Look.applyAccent(this); // before the screen builds its views
         super.onCreate(b);
+    }
+
+    /** A screen that turns, made wide: it is 1920 design px wide from the start, shown scaled to the window (fit). */
+    @Override
+    protected void onPostCreate(android.os.Bundle b) {
+        super.onPostCreate(b);
+        if (turns()) fit();
     }
 
     /**
@@ -26,34 +38,84 @@ public class TvActivity extends Activity {
 
     int builtWidth() { return builtW; }
 
-    /** A folding phone opened or closed, or split screen resized: the screen follows the new window (see fit). */
+    /**
+     * True when this screen has an upright layout and turns with the phone (Device.Turning). Off by default: the
+     * screen stays sideways on a phone or tablet. A TV never asks.
+     */
+    @Override
+    public boolean turns() { return false; }
+
+    /** One design px in real px, fixed when the screen was made (Device.kFor): a turn never changes it. */
+    private float builtK;
+
+    float builtK() { return builtK; }
+
+    /** The form the screen is laid out in now: Device.WIDE, or Device.NARROW (a screen that turns, held upright). */
+    private int form;
+
+    int form() { return form; }
+
+    private int formNow() {
+        if (Device.tv(this) || !turns()) return Device.WIDE;
+        return Device.formFor(Device.windowWidth(this) / builtK);
+    }
+
+    /** The width in px the screen lays itself out in now: the one it was built for, or for its form (Device.layoutWidth). */
+    int layoutWidth() {
+        return turns() ? Device.layoutWidth(form, Device.windowWidth(this), builtK) : builtW;
+    }
+
+    /** The window size the screen last laid itself out for (in the hand). */
+    private int seenW, seenH;
+
+    /**
+     * A folding phone opened or closed, split screen resized, or (on a screen that turns) the phone turned: the
+     * screen follows the new window (see fit), and a screen that turns is told (onResize).
+     */
     @Override
     public void onConfigurationChanged(android.content.res.Configuration c) {
         super.onConfigurationChanged(c);
         Device.resized(this);
+        int was = form;
+        form = formNow();
         fit(); // compared with what this screen was built for: another screen may have measured the new size first
+        if (!Device.touch(this) || !turns()) return;
+        int w = Device.windowWidth(this), h = Device.windowHeight(this);
+        if (w == seenW && h == seenH && form == was) return;
+        seenW = w;
+        seenH = h;
+        onResize(form, form != was);
     }
 
     /**
+     * A screen that turns, in the hand: its window is another size now (turned, a Fold opened or closed, split
+     * screen), and newForm when it went from upright to wide or back. The screen re-arranges what it has (never
+     * builds itself again from scratch, never asks the server again) and re-places what it sized from
+     * Device.width / height. Sizes stay what they were: the design pixel does not change.
+     */
+    protected void onResize(int form, boolean newForm) { }
+
+    /**
      * On a phone or tablet whose window changed width since this screen was built: the screen as built, scaled to
-     * the new width. Every screen is 1920 design px wide, so that is the picture a fresh build would give, and
+     * the new width. A wide screen is 1920 design px wide, so that is the picture a fresh build would give, and
      * nothing in it starts again: what is typed, a sign-in code, a party, a search, a download all carry on.
      * A taller or shorter window gives the page more or less height (pages take the height there is). The whole
      * content area is scaled, so layers a screen adds beside its root (a trailer, the party's camera) come along.
+     * A screen that turns, held upright, takes the window as it is (narrow: not scaled).
      */
     private void fit() {
         if (!Device.touch(this) || builtW == 0) return;
         View content = findViewById(android.R.id.content);
         if (content == null || content.getLayoutParams() == null) return;
-        int w = Device.windowWidth(this), h = Device.windowHeight(this);
-        boolean same = w == builtW;
-        float s = same ? 1f : w / (float) builtW;
+        int w = Device.windowWidth(this), h = Device.windowHeight(this), lw = layoutWidth();
+        boolean same = w == lw;
+        float s = same ? 1f : w / (float) lw;
         content.setPivotX(0);
         content.setPivotY(0);
         content.setScaleX(s);
         content.setScaleY(s);
         android.view.ViewGroup.LayoutParams lp = content.getLayoutParams();
-        lp.width = same ? android.view.ViewGroup.LayoutParams.MATCH_PARENT : builtW;
+        lp.width = same ? android.view.ViewGroup.LayoutParams.MATCH_PARENT : lw;
         lp.height = same ? android.view.ViewGroup.LayoutParams.MATCH_PARENT : Math.round(h / s);
         content.setLayoutParams(lp);
         followKeyboard(content, !same);

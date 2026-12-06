@@ -73,10 +73,98 @@ final class Look {
      * folding one. A page takes the height there is; nothing may assume 1080. The game screen held upright
      * counts from its long side (Device.unitWidth), so what is drawn over the game keeps its sideways size.
      */
-    static float k(Context c) { return Device.unitWidth(c) / 1920f; }
+    static float k(Context c) {
+        float t = Device.turningK(c); // in the hand, a screen that turns: a fixed size on the glass (Device.kFor)
+        return t > 0 ? t : Device.unitWidth(c) / 1920f;
+    }
 
     /** How wide the window is in design px (1920 sideways; less on the game screen held upright). */
     static float designWidth(Context c) { return Device.windowWidth(c) / k(c); }
+
+    /**
+     * How wide the page is in design px: 1920 on a TV and on every wide screen (shown scaled to the window), the
+     * window's own width upright on a phone (about 820; 700 on a closed Fold).
+     */
+    static float dw(Context c) { return Device.width(c) / k(c); }
+
+    /** The form the page lays itself out in: Device.WIDE (a TV always) or Device.NARROW (upright on a phone). */
+    static int form(Context c) { return Device.form(c); }
+
+    static boolean narrow(Context c) { return Device.form(c) == Device.NARROW; }
+
+    /** The page's side margin in design px: 96 wide (the TV's), 40 upright on a phone. */
+    static int edge(Context c) { return narrow(c) ? 40 : 96; }
+
+    /** The smallest tap target a narrow page shows (about 44 dp), and its text floors, in design px. */
+    static final int TAP_N = 88, BODY_N = 24, SMALL_N = 20;
+
+    /** A text size in design px, raised to the narrow floor upright on a phone; the TV and wide pages keep it. */
+    static float text(Context c, float size, float floor) { return narrow(c) ? Math.max(size, floor) : size; }
+
+    /** How many tiles tileW wide, gap apart, fit across the page between its edges. */
+    static int columns(Context c, float tileW, float gap) {
+        return Device.columns(dw(c) - 2 * edge(c), tileW, gap);
+    }
+
+    /**
+     * Where a page is scrolled to, as one of its marked views (tag set with {@link #mark}) and how far its top is
+     * from the top of what shows. A screen that re-arranges (a turn) takes it before and puts it back after
+     * ({@link #restore}): by finger nothing has focus to follow, and a raw scroll position lands elsewhere once the
+     * page has another height.
+     */
+    static final class Anchor {
+        final Object key;
+        final int offset;
+
+        Anchor(Object key, int offset) { this.key = key; this.offset = offset; }
+    }
+
+    /** Tags v as a place a turn can come back to (its key: anything with a stable equals, a game id, a row name). */
+    static void mark(View v, Object key) { v.setTag(R_ANCHOR, key); }
+
+    private static final int R_ANCHOR = R.id.anchor;
+
+    /** The marked view nearest the top of what sv shows, or null (nothing marked, or not laid out). */
+    static Anchor anchor(ScrollView sv) {
+        if (sv == null || sv.getChildCount() == 0) return null;
+        java.util.ArrayList<View> marked = new java.util.ArrayList<>();
+        collect(sv.getChildAt(0), marked);
+        if (marked.isEmpty()) return null;
+        int[] tops = new int[marked.size()], bottoms = new int[marked.size()];
+        for (int i = 0; i < marked.size(); i++) {
+            int y = topIn(sv, marked.get(i));
+            tops[i] = y;
+            bottoms[i] = y + marked.get(i).getHeight();
+        }
+        int i = Device.anchorOf(tops, bottoms, sv.getScrollY());
+        return i < 0 ? null : new Anchor(marked.get(i).getTag(R_ANCHOR), tops[i] - sv.getScrollY());
+    }
+
+    /** After the page re-arranged and was laid out: scrolls sv so the anchor's view is where it was. */
+    static void restore(final ScrollView sv, final Anchor a) {
+        if (sv == null || a == null) return;
+        sv.post(() -> {
+            if (sv.getChildCount() == 0) return;
+            java.util.ArrayList<View> marked = new java.util.ArrayList<>();
+            collect(sv.getChildAt(0), marked);
+            for (View v : marked) if (a.key.equals(v.getTag(R_ANCHOR))) { sv.scrollTo(0, Math.max(0, topIn(sv, v) - a.offset)); return; }
+        });
+    }
+
+    private static void collect(View v, java.util.List<View> into) {
+        if (v.getVisibility() != View.VISIBLE) return;
+        if (v.getTag(R_ANCHOR) != null) into.add(v);
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) collect(g.getChildAt(i), into);
+        }
+    }
+
+    private static int topIn(ScrollView sv, View v) {
+        Rect r = new Rect(0, 0, 0, 0);
+        try { sv.offsetDescendantRectToMyCoords(v, r); } catch (IllegalArgumentException e) { return 0; }
+        return r.top;
+    }
 
     /** The line a focused row's bottom stays above, in real px: 980 of a TV's 1080, the same distance from the bottom anywhere else. */
     static int scrollBottom(Context c) { return Device.tv(c) ? px(c, SCROLL_BOTTOM) : Device.height(c) - px(c, 1080 - SCROLL_BOTTOM); }
@@ -280,9 +368,9 @@ final class Look {
             an.setInterpolator(EASE);
             an.start();
         } else {
-            int sx = sv.getScrollX(), target = sx, w = Device.width(c);
-            if (loc[0] + r.left - sx < px(c, 96)) target = loc[0] + r.left - px(c, 96);
-            else if (loc[0] + r.right - sx > w - px(c, 96)) target = loc[0] + r.right - (w - px(c, 96));
+            int sx = sv.getScrollX(), target = sx, w = Device.width(c), e = px(c, edge(c));
+            if (loc[0] + r.left - sx < e) target = loc[0] + r.left - e;
+            else if (loc[0] + r.right - sx > w - e) target = loc[0] + r.right - (w - e);
             target = Math.max(0, Math.min(target, Math.max(0, child.getWidth() - sv.getWidth() + sv.getPaddingLeft() + sv.getPaddingRight())));
             if (target == sx) return;
             ObjectAnimator an = ObjectAnimator.ofInt(sv, "scrollX", target).setDuration(SCROLL_MS);

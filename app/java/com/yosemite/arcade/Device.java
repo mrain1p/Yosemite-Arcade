@@ -18,9 +18,9 @@ import android.view.WindowManager;
  *
  * On a TV nothing in this class does anything: sizes come from the display as they always have.
  * In the hand, every screen of ours calls {@link #enter} before it builds its views. That keeps the screen
- * sideways (upright comes screen by screen, as each gets an upright layout), takes the whole display (no
- * system bars, the camera cut-out's side included) and measures the window, which is what a design pixel is
- * worked out from ({@link Look#k}).
+ * sideways, or lets it turn with the phone when it has an upright layout ({@link Turning}), takes the whole
+ * display (no system bars, the camera cut-out's side included) and measures the window, which is what a design
+ * pixel is worked out from ({@link Look#k}).
  */
 final class Device {
     private Device() { }
@@ -58,6 +58,12 @@ final class Device {
     /** "TV", "tablet" or "phone": the noun alone, for text read on ANOTHER device ("the TV", "the phone"). */
     static String kind(Context c) { return tv(c) ? "TV" : tablet(c) ? "tablet" : "phone"; }
 
+    /**
+     * Words that tell how to do something: the remote's or controller's keys on a TV, the finger's in the hand
+     * ("OK opens it" / "Tap it to open it"). The one place a page's own text picks between the two.
+     */
+    static String say(Context c, String keys, String finger) { return tv(c) ? keys : finger; }
+
     /** A tablet, or a folding phone while it is open (it changes as it folds: ask each time). */
     static boolean tablet(Context c) {
         return touch(c) && c.getResources().getConfiguration().smallestScreenWidthDp >= 600;
@@ -69,8 +75,63 @@ final class Device {
      * What it builds later then matches what it built first.
      */
     static int width(Context c) {
-        int b = built(c);
-        return b > 0 ? b : windowWidth(c);
+        TvActivity t = built(c);
+        return t != null ? t.layoutWidth() : windowWidth(c);
+    }
+
+    /**
+     * A screen of ours that may turn with the phone (one with an upright layout): it says so, and in the hand
+     * {@link #enter} then lets the phone's own rotation decide. Its design pixel is a fixed size on the glass
+     * ({@link #kFor}), so a turn never makes it bigger or smaller: it re-arranges instead (TvActivity.onResize).
+     */
+    interface Turning { boolean turns(); }
+
+    /** On a phone or tablet: one design pixel is this many dp on a screen that turns (one knob, set by hand). */
+    static final float HAND_DP = 0.5f;
+
+    /** The two forms a screen lays itself out in: upright on a phone, and everything else (a TV always). */
+    static final int NARROW = 0, WIDE = 2;
+
+    /** Below this many design px wide a screen that turns takes its upright (narrow) form. */
+    static final int NARROW_BELOW = 1100;
+
+    /**
+     * One design px in real px. On a TV and on a screen that stays sideways: the width over 1920, as always. On a
+     * screen that turns: a fixed size on the glass (density x HAND_DP), the same held either way, but never so
+     * small that the long side holds more than 1920 design px (a big tablet).
+     */
+    static float kFor(boolean tv, boolean turns, int w, int h, float density) {
+        if (tv || !turns) return w / 1920f;
+        return Math.max(density * HAND_DP, Math.max(w, h) / 1920f);
+    }
+
+    /** The form for a window this many design px wide. */
+    static int formFor(float designWidth) { return designWidth < NARROW_BELOW ? NARROW : WIDE; }
+
+    /**
+     * The width in px a screen lays itself out in, for its form: narrow takes the window as it is; wide is always
+     * 1920 design px (the TV's layouts assume it), shown scaled to the window (TvActivity.fit).
+     */
+    static int layoutWidth(int form, int windowW, float k) {
+        return form == NARROW ? windowW : Math.round(1920 * k);
+    }
+
+    /** How many tiles tileW wide with gap between them fit in a row of room design px (at least one). */
+    static int columns(float room, float tileW, float gap) {
+        return Math.max(1, (int) Math.floor((room + gap) / (tileW + gap)));
+    }
+
+    /**
+     * Which of a page's marked views a turn keeps in sight (Look.anchor): the first whose foot is below the top
+     * of what shows (scrollY), in the order given (top to bottom). -1 when none is.
+     */
+    static int anchorOf(int[] tops, int[] bottoms, int scrollY) {
+        int best = -1;
+        for (int i = 0; i < tops.length; i++) {
+            if (bottoms[i] <= scrollY) continue;
+            if (best < 0 || tops[i] < tops[best]) best = i;
+        }
+        return best;
     }
 
     /**
@@ -103,7 +164,8 @@ final class Device {
 
     /** The height a screen lays itself out in, in px (the window's, in the screen's own px when it is scaled). */
     static int height(Context c) {
-        int b = built(c), ww = windowWidth(c);
+        TvActivity t = built(c);
+        int b = t != null ? t.layoutWidth() : 0, ww = windowWidth(c);
         return b > 0 && b != ww ? Math.round(windowHeight(c) * (float) b / ww) : windowHeight(c);
     }
 
@@ -112,8 +174,55 @@ final class Device {
      * position read from the screen (getLocationOnScreen) divided by it is a position in the layout.
      */
     static float scale(Context c) {
-        int b = built(c);
-        return b > 0 ? windowWidth(c) / (float) b : 1f;
+        TvActivity t = built(c);
+        return t != null ? windowWidth(c) / (float) t.layoutWidth() : 1f;
+    }
+
+    /**
+     * In the hand: the design pixel of a screen that turns (and of a dialog over one), or 0 for every other
+     * context (a TV, a screen that stays sideways, the game screen), which counts from its width (Look.k).
+     */
+    static float turningK(Context c) {
+        if (tv(c)) return 0;
+        Activity a = c instanceof Activity ? (Activity) c : activity(c);
+        if (!(a instanceof TvActivity) || !((TvActivity) a).turns()) return 0;
+        if (a == c) return ((TvActivity) a).builtK();
+        return kFor(false, true, windowWidth(c), windowHeight(c), c.getResources().getDisplayMetrics().density);
+    }
+
+    /**
+     * The form a context lays itself out in: WIDE on a TV and on every screen that stays sideways; on a screen
+     * that turns (and a dialog over one), NARROW while it is held upright on a phone.
+     */
+    static int form(Context c) {
+        if (tv(c)) return WIDE;
+        Activity a = c instanceof Activity ? (Activity) c : activity(c);
+        if (a instanceof TvActivity) {
+            TvActivity t = (TvActivity) a;
+            if (a == c || !t.turns()) return t.form();
+            return formFor(windowWidth(c) / turningK(c));
+        }
+        return WIDE;
+    }
+
+    /**
+     * How high the keyboard stands over a full-screen window, in px (0 when it is down, or when what is there is
+     * a navigation bar or a gap rather than a keyboard). Android 11+ says it; before, the part the window has
+     * visible tells.
+     */
+    static int keyboardHeight(android.view.View r) {
+        int k, h = r.getHeight();
+        if (Build.VERSION.SDK_INT >= 30) {
+            android.view.WindowInsets in = r.getRootWindowInsets();
+            k = in == null ? 0 : in.getInsets(android.view.WindowInsets.Type.ime()).bottom;
+        } else {
+            Rect f = new Rect();
+            r.getWindowVisibleDisplayFrame(f);
+            int[] at = new int[2];
+            r.getLocationOnScreen(at);
+            k = at[1] + h - f.bottom;
+        }
+        return k < h / 6 ? 0 : k;
     }
 
     /**
@@ -141,19 +250,28 @@ final class Device {
         return tv(c) || h == 0 ? c.getResources().getDisplayMetrics().heightPixels : h;
     }
 
-    /** In the hand: the window width the screen c was built for, or 0 (a TV, or not one of our screens). */
-    private static int built(Context c) {
-        return c instanceof TvActivity && touch(c) ? ((TvActivity) c).builtWidth() : 0;
+    /** In the hand: c when it is one of our screens (its layout width is its own), or null (a TV, or any other context). */
+    private static TvActivity built(Context c) {
+        return c instanceof TvActivity && touch(c) && ((TvActivity) c).builtWidth() > 0 ? (TvActivity) c : null;
     }
 
     /** First thing in onCreate of every screen of ours, before any view is built. Does nothing on a TV. */
     static void enter(Activity a) {
         if (tv(a)) return;
+        boolean turns = a instanceof Turning && ((Turning) a).turns();
         try {
-            a.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE); // sideways, either way up
+            a.setRequestedOrientation(turns ? ActivityInfo.SCREEN_ORIENTATION_FULL_USER    // as the phone's own lock says
+                    : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);                // sideways, either way up
         } catch (IllegalStateException e) { /* Android 8.0 refuses this for a see-through window: stays as declared */ }
         edges(a.getWindow());
         measure(a);
+        // a screen that stays sideways, opened while the phone is still upright (from one that turns): measured
+        // as it will be once Android has turned it, so it is not built upright and then blown up
+        if (!turns && a instanceof TvActivity && h > w && !a.isInMultiWindowMode()) {
+            int t = w;
+            w = h;
+            h = t;
+        }
     }
 
     /**
