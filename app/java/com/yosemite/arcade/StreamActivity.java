@@ -2109,19 +2109,49 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (panel != null || ending) return;
         StreamInput held = input;
         if (held != null) held.releaseRemote(); // the menu takes the remote's key-ups from here
-        final PlayMenu m = new PlayMenu(this);
-        m.compact();
-        // a phone or tablet held upright: the menu is a sheet in the controller's place, the picture above it
-        if (Device.touch(this) && root.getHeight() > root.getWidth()) m.sheet(menuHeight());
+        final PlayMenu m = newMenu();
         panel = m;
         statsShown();
         final boolean host = !joined && !inviteMode;
         // a message or someone asking to join is why the menu was opened: start on the Party tab, on the answer
         menuTab = unread || host && !asking.isEmpty() ? 1 : 0;
-        m.onClose = () -> { if (panel == m) panel = null; statsShown(); soundRow = null; micRow = null; pads.setSuspended(false); root.requestFocus(); placePicture(); };
         pads.setSuspended(true);
         fillMenu(m);
         m.show(root);
+        placePicture();
+    }
+
+    /** A game menu for the way the screen is held now (upright on a phone or tablet: the sheet), its closing wired. */
+    private PlayMenu newMenu() {
+        final PlayMenu m = new PlayMenu(this);
+        m.compact();
+        // a phone or tablet held upright: the menu is a sheet in the controller's place, the picture above it
+        if (Device.touch(this) && root.getHeight() > root.getWidth()) m.sheet(menuHeight());
+        m.onClose = () -> { if (panel == m) panel = null; statsShown(); soundRow = null; micRow = null; pads.setSuspended(false); root.requestFocus(); placePicture(); };
+        return m;
+    }
+
+    /**
+     * The phone turned with the game menu open: the menu is made again for the new way up (the sheet, or the sidebar),
+     * on the same tab, in place of the old one. The old one goes without its closing (onClose): the controllers stay
+     * held back, no seat or press is let go, and the picture is placed once for the new menu. The game runs on.
+     */
+    private void reopenMenuIfTurned() {
+        PlayMenu old = panel;
+        if (old == null || root == null || !old.isOpen() || old.sheet() == root.getHeight() > root.getWidth()) return; // done already
+        reopenMenu();
+    }
+
+    private void reopenMenu() {
+        PlayMenu old = panel;
+        if (old == null || ending || isFinishing()) return;
+        old.onClose = null;
+        old.close();
+        PlayMenu m = newMenu();
+        panel = m;
+        fillMenu(m);
+        m.show(root);
+        DebugLog.add(this, DebugLog.EVENT, "Game menu: made again for the phone turned " + (m.sheet() ? "upright" : "sideways"));
         placePicture();
     }
 
@@ -2810,6 +2840,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (touchPad != null) touchPad.refresh();
         orient();
         boolean tall = h > w;
+        // the phone turned with the game menu open: the menu is made again for the new way up (it places the picture)
+        if (panel != null && panel.isOpen() && panel.sheet() != tall && !ending) { main.post(this::reopenMenuIfTurned); return; }
         // the upright game menu sits where the controller was (the controller hides while the menu is open)
         int padH = panel != null && panel.sheet() ? panel.sheetHeight() : touchPad == null ? 0 : touchPad.height(w, h), room = h - padH;
         // a DS's lower screen is cut off only while the controller sits there; hidden, both screens show
@@ -2846,16 +2878,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     /**
      * Phone or tablet: while the game runs the screen turns with the phone (upright: picture on top, controller
-     * below), respecting the phone's own rotation lock. Loading, a problem, the sideways game menu and the end stay
-     * sideways, as they are laid out; the upright game menu stays upright while it is open (turning the phone would
-     * build it again).
+     * below), respecting the phone's own rotation lock. The game menu turns too (it is made again for the new way up:
+     * reopenMenu). Loading, a problem and the end stay sideways, as they are laid out.
      */
     private void orient() {
         if (!Device.touch(this)) return;
-        boolean free = playing && !ending && panel == null && (launch == null || launch.getVisibility() != View.VISIBLE);
-        boolean sheet = !free && !ending && panel != null && panel.sheet();
+        boolean front = !ending && (launch == null || launch.getVisibility() != View.VISIBLE);
+        boolean free = front && (playing && panel == null || panel != null && panel.isOpen());
         int want = free ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
-                : sheet ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
                 : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;
         if (getRequestedOrientation() != want) {
             try { setRequestedOrientation(want); } catch (IllegalStateException ignored) { }
