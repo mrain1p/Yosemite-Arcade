@@ -164,16 +164,14 @@ final class Phones {
         @Override public int claimSlot(String name, int prefer) {
             PhoneHub.Host g = game;
             if (g != null) return g.claimSlot(name, prefer);
-            // the lobby: its old number when no other phone has it, else the first free from player 2
-            // (player 1 is usually this TV's controller; the remote is never a player)
-            // a seat a controller that's switched on holds counts as taken too
+            // the lobby: its old number when no other phone has it, else the first free seat (from player 1: the
+            // remote is never a player; a seat a switched-on controller holds counts as taken)
             Map<Integer, String> taken = players();
             java.util.Set<Integer> pads = controllerSeats();
             int want = nextSeat;
             if (prefer < 0 && want >= 0 && want < PadBridge.SLOTS && !taken.containsKey(want) && !pads.contains(want)) { nextSeat = -1; return want; }
             if (prefer >= 0 && prefer < PadBridge.SLOTS && !taken.containsKey(prefer) && !pads.contains(prefer)) return prefer;
-            for (int s = 1; s < PadBridge.SLOTS; s++) if (!taken.containsKey(s) && !pads.contains(s)) return s;
-            if (!taken.containsKey(0) && !pads.contains(0)) return 0;
+            for (int s = 0; s < PadBridge.SLOTS; s++) if (!taken.containsKey(s) && !pads.contains(s)) return s;
             for (int s = 0; s < PadBridge.SLOTS; s++) if (!taken.containsKey(s)) return s;
             return -1;
         }
