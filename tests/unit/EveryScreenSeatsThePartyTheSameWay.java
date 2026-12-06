@@ -51,9 +51,25 @@ public final class EveryScreenSeatsThePartyTheSameWay {
         T.eq("Sam · on their TV | - | - | -", show(s), "as the party screen's seat chips");
     }
 
-    public static void testAloneInAPartyTheRemoteHoldsPlayerOne() {
-        Seats.Seat[] s = Seats.arrange(local(), null, Arrays.asList("Mia"), "Mia", true);
-        T.eq("You · TV remote | - | - | -", show(s), "the remote plays when nobody else does");
+    /** 2026-12-06: the TV remote is never a player. Alone in a party, a host with only the remote holds no seat. */
+    public static void testAloneInAPartyAHostWithOnlyTheRemoteHasNoSeat() {
+        List<String> order = Party.seatOrder(Arrays.asList("Mia"), false);
+        T.eq(0, order.size(), "the host leaves the seat order, alone too");
+        Seats.Seat[] s = Seats.arrange(local(), null, order, "Mia", true);
+        T.eq("- | - | - | -", show(s), "player 1 is free for the first controller or phone");
+        T.eq(0, Seats.taken(s), "nobody holds a seat");
+    }
+
+    public static void testAHostWhoPlaysStaysFirstAndOneWhoDoesntLeavesTheOrder() {
+        T.eq(Arrays.asList("Mia", "Sam"), Party.seatOrder(Arrays.asList("Mia", "Sam"), true), "a controller here: the host is player 1");
+        T.eq(Arrays.asList("Sam"), Party.seatOrder(Arrays.asList("Mia", "Sam"), false), "only the remote: the friend is player 1");
+    }
+
+    public static void testTheSeatChipsHoldNobodyForAHostWithOnlyTheRemote() {
+        T.eq(0, Party.seatChips(Arrays.asList("Mia"), Arrays.<String>asList()).size(), "alone: no chip for the remote");
+        T.eq(Arrays.asList("Sam"), Party.seatChips(Arrays.asList("Mia", "Sam"), Arrays.<String>asList()), "the friend is P1");
+        T.eq(Arrays.asList("Mia", "Sam"), Party.seatChips(Arrays.asList("Mia", "Sam"), Arrays.asList("")), "a controller: the host is P1");
+        T.eq(Arrays.asList("Ana (phone)", "Sam"), Party.seatChips(Arrays.asList("Mia", "Sam"), Arrays.asList("Ana")), "a phone: it is P1");
     }
 
     public static void testAControllerKeptAsPlayerThreeMovesUpInAParty() {
@@ -69,7 +85,7 @@ public final class EveryScreenSeatsThePartyTheSameWay {
 
     public static void testOnAMembersTvTheHostComesFirst() {
         Seats.Seat[] s = Seats.arrange(local(), null, Arrays.asList("Mia", "Sam"), "Sam", false);
-        T.eq("Mia · on their TV | You · TV remote | - | -", show(s), "a guest's remote gets a seat");
+        T.eq("Mia · on their TV | You · no controller yet | - | -", show(s), "a member's TV keeps its seat, the remote is never named");
     }
 
     /** A friend's game gives each TV one seat: a member's second controller has none. */

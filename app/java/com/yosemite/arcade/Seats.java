@@ -10,7 +10,8 @@ import java.util.List;
  *
  * Not in a party: this TV's controllers and phones, each on the player number it is remembered as here.
  * In a party: the order the party's game will seat people (Party.seatOrder): this TV's players packed in order
- * where its own name stands, friends on the seats after them. A host with only the remote watches and has no seat.
+ * where its own name stands, friends on the seats after them. The TV remote is never a player: a host with no
+ * controller or phone watches and has no seat; a member's TV keeps the seat the host gives it ("no controller yet").
  */
 final class Seats {
 
@@ -19,7 +20,8 @@ final class Seats {
         int slot = -1;    // this TV's own player number (0-3) for a controller or phone here, else -1
         boolean phone;    // a phone on this TV's phone page
         boolean friend;   // someone in the party, on their own TV
-        boolean remote;   // this TV with only its remote
+        boolean ownSeat;  // this device holding its own seat with no controller or phone here (a member's TV, or a
+                          // phone or tablet playing by finger)
         boolean spare;    // a second player on a member's TV: a friend's game seats one player per TV
     }
 
@@ -47,7 +49,7 @@ final class Seats {
                 if (mine.isEmpty()) {
                     Seat x = new Seat();
                     x.name = n;
-                    x.remote = true;
+                    x.ownSeat = true;
                     all.add(x);
                 } else {
                     used = hosting ? mine.size() : 1; // a member's TV has the one seat the host gives it
@@ -110,12 +112,12 @@ final class Seats {
     }
 
     /**
-     * One line for a seat: "Sam · on their TV", "Ana (phone)", "You · TV remote", "8BitDo Pro 2". On a phone or
-     * tablet: "Sam · on their own" (their device is not known) and "You · this phone".
+     * One line for a seat: "Sam · on their TV", "Ana (phone)", "You · no controller yet", "8BitDo Pro 2". On a phone
+     * or tablet: "Sam · on their own" (their device is not known) and "You · this phone".
      */
     static String line(android.content.Context c, Seat s) {
         if (s.friend) return s.name + (Device.tv(c) ? " · on their TV" : " · on their own");
-        if (s.remote) return Device.tv(c) ? "You · TV remote" : "You · " + Device.here(c);
+        if (s.ownSeat) return Device.tv(c) ? "You · no controller yet" : "You · " + Device.here(c);
         return s.phone ? s.name + " (phone)" : s.name;
     }
 }
