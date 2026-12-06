@@ -31,6 +31,7 @@ final class PadLan implements PadConn {
     private volatile String gameName = "", hostName = "", devWord = "TV";
     private boolean ended, up;
     private int fails, idx = -1;
+    private volatile int seat = -1; // the TV's index of our seat, asked for again on a reconnect ("hello,<name>,<seat>")
 
     PadLan(android.content.Context c, PadLink link, String name, PadSeat.Listener l) {
         this.link = link;
@@ -128,6 +129,8 @@ final class PadLan implements PadConn {
     static final class Msg {
         static final int OTHER = 0, SLOT = 1, WAIT = 2, GAME = 3, FULL = 4, CHAT = 5, RUMBLE = 6, BYE = 7;
         final int kind, n;
+        /** For "slot,N,S": S, the TV's own index of the seat (asked for again after a reconnect); else -1. */
+        int seat = -1;
         final String from, text;
 
         private Msg(int kind, int n, String from, String text) {
@@ -137,10 +140,15 @@ final class PadLan implements PadConn {
             this.text = text;
         }
 
-        /** "slot,2", "wait", "game", "full", "chat,Sam,hi, there", "rumble,120", "bye". */
+        /** "slot,2,1" (the number the game shows, then the TV's seat index; an older TV sends "slot,2"), "wait", "game", "full", "chat,Sam,hi, there", "rumble,120", "bye". */
         static Msg read(String m) {
             if (m == null) return new Msg(OTHER, 0, "", "");
-            if (m.startsWith("slot,")) return new Msg(SLOT, num(m.substring(5)), "", "");
+            if (m.startsWith("slot,")) {
+                String[] f = m.substring(5).split(",");
+                Msg s = new Msg(SLOT, num(f[0]), "", "");
+                if (f.length > 1) s.seat = num(f[1]);
+                return s;
+            }
             if (m.equals("wait")) return new Msg(WAIT, 0, "", "");
             if (m.equals("game")) return new Msg(GAME, 0, "", "");
             if (m.equals("full")) return new Msg(FULL, 0, "", "");
@@ -166,7 +174,7 @@ final class PadLan implements PadConn {
 
         @Override public void onOpen(String protocol) {
             if (!current()) return;
-            s.sendText("hello," + name);
+            s.sendText("hello," + name + "," + seat);
             main.post(() -> {
                 if (!current()) return;
                 fails = 0;
@@ -190,6 +198,7 @@ final class PadLan implements PadConn {
         switch (m.kind) {
             case Msg.SLOT:
                 int at = m.n > 0 ? m.n - 1 : -1; // the number the game shows (0: none)
+                seat = m.n > 0 ? m.seat : -1;
                 if (at != idx) { idx = at; l.seated(at); }
                 break;
             case Msg.WAIT: l.lobby(true); break;
