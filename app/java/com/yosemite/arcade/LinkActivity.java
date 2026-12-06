@@ -1,0 +1,57 @@
+package com.yosemite.arcade;
+
+import android.app.Activity;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Bundle;
+
+/**
+ * A friend's invite link coming in from another app on a phone or tablet: shared to Yosemite Arcade (a chat app's
+ * Share, as text), or tapped where Android offers the app for it (a /streaming link; Android 12 and later never
+ * opens an unchecked web link in an app by itself, so there Share and JoinActivity's Paste are the ways in).
+ * No screen of its own: it finds the link (InviteLinks) and hands it to JoinActivity, where Join stays one tap: a
+ * link from a chat app never starts a stream by itself. A tapped /streaming link that isn't an invite goes back to
+ * the browser.
+ * Switched off in the manifest and switched on only on hand-held devices (ArcadeApp), so a TV never offers it.
+ */
+public class LinkActivity extends Activity {
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        try { handle(getIntent()); } catch (Exception e) { DebugLog.add(this, DebugLog.EVENT, "Invite link: " + e.getClass().getSimpleName()); }
+        finish();
+        overridePendingTransition(0, 0);
+    }
+
+    private void handle(Intent i) {
+        if (i == null || Device.tv(this)) return;
+        String text = null;
+        boolean tapped = false;
+        if (Intent.ACTION_SEND.equals(i.getAction())) {
+            CharSequence t = i.getCharSequenceExtra(Intent.EXTRA_TEXT);
+            text = t == null ? null : t.toString();
+        } else if (Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null) {
+            text = i.getDataString();
+            tapped = true;
+        }
+        String link = InviteLinks.find(text);
+        if (link == null) {
+            if (tapped) toBrowser(i.getData());
+            else Toasts.show(getApplicationContext(), "There's no invite link in that.", Toasts.INFO, 3500);
+            return;
+        }
+        DebugLog.add(this, DebugLog.EVENT, "Invite link " + (tapped ? "opened" : "shared") + " from another app: " + Uri.parse(link).getHost());
+        startActivity(new Intent(this, JoinActivity.class).putExtra(JoinActivity.EXTRA_LINK, link)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); // (into our own task, not the sharing app's)
+    }
+
+    /** Not an invite: the page it is opens where it would have without us (a browser), never in a loop back here. */
+    private void toBrowser(Uri u) {
+        Intent view = new Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE);
+        Intent pick = Intent.createChooser(view, null);
+        pick.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, new ComponentName[]{new ComponentName(this, LinkActivity.class)});
+        try { startActivity(pick); } catch (Exception ignored) { }
+    }
+}

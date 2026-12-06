@@ -94,7 +94,13 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `Hangout` (a RomM netplay room used as the message bus between devices), `Messages`.
 - `Party`, `PartyActivity`, `PartyService` (keeps a party alive in the background), `PartyCall` +
   `assets/call.html` (voice and video between games).
-- `TogetherActivity`, `TogetherData`, `TogetherUi`, `JoinActivity` (join with a link).
+- `TogetherActivity`, `TogetherData`, `TogetherUi`, `JoinActivity` (join with a link; on a phone a Paste link button
+  instead of the code to scan, and the field filled from a shared link).
+- `InviteLinks` (plain Java): a friend's invite link found in any text (a player link with any station path, or the
+  phone page's form given back as a player link; never a TV's controller code with tv=). `LinkActivity`: an invite
+  link shared to the app or tapped in another app goes to `JoinActivity` (Join stays one tap). Off in the manifest
+  and switched on by `ArcadeApp` in the hand only, so a TV never offers it. Android 12+ never opens an unchecked web
+  link in an app by itself: there Share and Paste are the ways in.
 - `ChatStore` (a phone's chat history: messages and party lines, one file per server and person signed in, kept 30
   days; `Hangout.deliver` is where every incoming message is kept) and `ChatLog` (its limits and unread count, plain
   Java). `TogetherData`'s inbox stays as it is (the last day's invites and messages for Play together). Nothing on a TV.
