@@ -534,16 +534,31 @@ final class StreamParty {
                     Overlays.notice(a, a.root, "The stream server didn't make an invite link");
                     return;
                 }
-                PlayMenu.Panel p = m.panel("Links for friends elsewhere",
-                        "They scan one with a phone. The game streams from your server, so it works from anywhere.");
+                // a phone or tablet: a tap sends the link in a chat app (the game waits 2 minutes meanwhile); the code
+                // stays for people in the room. A TV: OK shows the code bigger, as always.
+                final boolean hand = Device.touch(a);
+                PlayMenu.Panel p = m.panel("Links for friends elsewhere", hand
+                        ? "Tap one to send it in a chat app. People here can scan it. The game streams from your server, so it works from anywhere."
+                        : "They scan one with a phone. The game streams from your server, so it works from anywhere.");
                 p.hints("OK", "Show bigger", "Back", "Players & invites");
                 if (player != null) p.add(m.qrCard(Ui.qr(player, 360), "Join as a player", "A seat and a touch pad for this console.",
-                        () -> PlayMenu.bigQr(a, "Join as a player", player)));
+                        () -> { if (!hand || !shareInvite(player, "as a player")) PlayMenu.bigQr(a, "Join as a player", player); }));
                 if (viewer != null) p.add(m.qrCard(Ui.qr(viewer, 360), "Watch", "Picture and sound, chat and voice. No controller.",
-                        () -> PlayMenu.bigQr(a, "Watch", viewer)));
+                        () -> { if (!hand || !shareInvite(viewer, "to watch")) PlayMenu.bigQr(a, "Watch", viewer); }));
                 m.push(p);
             });
         });
+    }
+
+    /**
+     * A phone or tablet: an invite link sent through Android's share sheet ("Join my game of Mario Kart: <link>").
+     * False when nothing here can send text (the code shows bigger instead).
+     */
+    private boolean shareInvite(String link, String how) {
+        String game = a.gameName == null || a.gameName.isEmpty() ? "" : " of " + a.gameName;
+        String text = ("as a player".equals(how) ? "Join my game" + game : "Watch my game" + game) + ": " + link;
+        DebugLog.add(a, DebugLog.EVENT, "Invite link shared from the game menu (" + how + ")");
+        return Ui.share(a, text, "Send the invite");
     }
 
     /** The stream server's session context: our token for its own calls (invites, menu), our role, the emulator. */

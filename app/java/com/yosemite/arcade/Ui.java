@@ -2,6 +2,7 @@ package com.yosemite.arcade;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -211,6 +212,22 @@ final class Ui {
                         | android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
         d.show();
         return d;
+    }
+
+    /**
+     * A phone or tablet: Android's share sheet with this text (a chat app, Messages, mail). False when nothing on the
+     * device takes plain text. Leaving for the chat app puts a game in the background: the game keeper holds it for
+     * 2 minutes (StreamActivity.goAway).
+     */
+    static boolean share(Activity a, String text, String title) {
+        if (a == null || text == null || Device.tv(a)) return false;
+        Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);
+        try {
+            a.startActivity(Intent.createChooser(send, title));
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     /** The app's dialog (Dlg): same builder calls as Android's AlertDialog, the redesign's look. */
