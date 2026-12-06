@@ -1,6 +1,11 @@
 package com.yosemite.arcade;
 
+import android.content.ComponentName;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.graphics.Paint;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -329,7 +334,7 @@ public class SearchActivity extends TvActivity {
         kl.leftMargin = ui.px(6);
         f.addView(caret, kl);
         f.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
-        boolean voice = !getPackageManager().queryIntentActivities(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH), 0).isEmpty();
+        boolean voice = voiceIntent() != null;
         if (voice) {
             ImageView m = new ImageView(this);
             m.setId(View.generateViewId());
@@ -673,13 +678,80 @@ public class SearchActivity extends TvActivity {
     }
 
     private void voice() {
+        Intent named = voiceIntent();
         try {
-            startActivityForResult(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say a game's name"), REQ_VOICE);
+            startActivityForResult(named != null ? named : speechIntent(), REQ_VOICE);
         } catch (Exception e) {
-            Toasts.show(this, "Voice search isn't available on this TV");
+            // the speech screen picked didn't open: once more as Android would pick it, then the toast
+            boolean opened = false;
+            if (named != null) {
+                try {
+                    startActivityForResult(speechIntent(), REQ_VOICE);
+                    opened = true;
+                } catch (Exception ignored) { }
+            }
+            if (!opened) Toasts.show(this, "Voice search isn't available on this TV");
         }
+    }
+
+    private static Intent speechIntent() {
+        return new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say a game's name");
+    }
+
+    /**
+     * The speech screen to open, named, so Android never asks which app (a device with two speech apps and no
+     * default showed its chooser): the default when one is set, else the TV's own (see pickRecognizer). null:
+     * nothing here does speech (no mic, no voice hint).
+     */
+    private Intent voiceIntent() {
+        Intent i = speechIntent();
+        PackageManager pm = getPackageManager();
+        List<ResolveInfo> all;
+        try {
+            all = pm.queryIntentActivities(i, 0);
+        } catch (RuntimeException e) {
+            return null;
+        }
+        List<ActivityInfo> can = new ArrayList<>();
+        if (all != null) for (ResolveInfo r : all) {
+            ActivityInfo a = r.activityInfo;
+            if (a != null && (a.exported || getPackageName().equals(a.packageName))) can.add(a);
+        }
+        if (can.isEmpty()) return null;
+        ActivityInfo pick = null;
+        // a default set by the user: one of these (else what comes back is Android's chooser)
+        ResolveInfo def = pm.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY);
+        if (def != null && def.activityInfo != null) {
+            for (ActivityInfo a : can) if (a.packageName.equals(def.activityInfo.packageName) && a.name.equals(def.activityInfo.name)) pick = a;
+        }
+        if (pick == null) {
+            String[] pkgs = new String[can.size()];
+            boolean[] system = new boolean[can.size()];
+            for (int k = 0; k < can.size(); k++) {
+                pkgs[k] = can.get(k).packageName;
+                ApplicationInfo app = can.get(k).applicationInfo;
+                system[k] = app != null && (app.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
+            }
+            pick = can.get(Math.max(0, pickRecognizer(pkgs, system)));
+        }
+        return i.setComponent(new ComponentName(pick.packageName, pick.name));
+    }
+
+    /** Speech apps known to be the device's own, best first: Android TV / Google TV, Google, Google's speech. */
+    private static final String[] RECOGNIZERS = {"com.google.android.katniss", "com.google.android.googlequicksearchbox", "com.google.android.tts"};
+
+    /**
+     * Which of these speech apps (packages, and whether each came with the device) to open when none is the
+     * default: a known one, then Amazon's (Fire TV), then any that came with the device, then the first. -1: none.
+     */
+    static int pickRecognizer(String[] packages, boolean[] system) {
+        if (packages == null || packages.length == 0) return -1;
+        for (String known : RECOGNIZERS) for (int i = 0; i < packages.length; i++) if (known.equals(packages[i])) return i;
+        for (int i = 0; i < packages.length; i++) if (packages[i] != null && packages[i].startsWith("com.amazon.")) return i;
+        for (int i = 0; i < packages.length; i++) if (system != null && i < system.length && system[i]) return i;
+        return 0;
     }
 
     @Override
@@ -1052,7 +1124,7 @@ public class SearchActivity extends TvActivity {
         if (!query.toString().trim().isEmpty() || title == null) return;
         int n = SearchFilters.libraryTotal();
         setTitle(n > 0 ? "Type to search " + String.format(java.util.Locale.getDefault(), "%,d", n) + " games" : "Type to search your library", hintLine());
-        boolean voice = !getPackageManager().queryIntentActivities(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH), 0).isEmpty();
+        boolean voice = voiceIntent() != null;
         // Fire TV has no speech screen for apps (its voice button goes to Alexa): don't promise voice there
         body.setText(voice ? "Results appear as you type. A real keyboard or the remote’s voice button works too."
                 : "Results appear as you type. A real keyboard works too.");
