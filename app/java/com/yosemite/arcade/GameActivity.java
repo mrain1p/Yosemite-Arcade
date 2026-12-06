@@ -329,7 +329,8 @@ public class GameActivity extends TvActivity {
         back.setAlpha(0.6f);
         back.setCropToPadding(true); // CENTER_CROP draws past the view's own bounds when nothing above clips (the page doesn't)
         JSONArray shots = rom.optJSONArray("merged_screenshots");
-        String bg = shots != null && shots.length() > 0 ? shots.optString(0) : rom.optString("path_cover_large");
+        String bg = shots == null || shots.isNull(0) ? "" : shots.optString(0, "");
+        if (bg.isEmpty()) bg = RommApi.str(rom, "path_cover_large");
         Library.picture(this, back, bg, ui.px(960), ui.px(540));
         hero.addView(back, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(560)));
         View side = new View(this);
@@ -355,7 +356,7 @@ public class GameActivity extends TvActivity {
         String cover = rom.isNull("path_cover_large") ? "" : rom.optString("path_cover_large", "");
         ImageView posterArt = null;
         if (cover.isEmpty()) {
-            TextView t = ui.text(rom.optString("name"), 28, LibraryUi.TEXT, 700);
+            TextView t = ui.text(gameName(), 28, LibraryUi.TEXT, 700);
             t.setPadding(ui.px(20), 0, ui.px(20), ui.px(22));
             poster.addView(t, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
         } else {
@@ -381,7 +382,7 @@ public class GameActivity extends TvActivity {
         if (released > 0) eye.append(" · ").append(utc("yyyy").format(new java.util.Date(released)));
         // the info column: 14 between its parts, 6 more above the buttons
         info.addView(ui.eyebrow(eye.toString()), LibraryUi.wrap());
-        String name = rom.optString("name");
+        String name = gameName();
         TextView title = ui.text(name, 72, LibraryUi.TEXT, 700); // always 72 on one line; a long name is cut
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
@@ -501,9 +502,12 @@ public class GameActivity extends TvActivity {
         return hero;
     }
 
+    /** The game's name as its tile shows it (RomM's name can be null: then the file's name, cleaned up). */
+    private String gameName() { return Library.Game.from(rom).name; }
+
     private String platformName() {
         String platform = rom.isNull("platform_custom_name") ? "" : rom.optString("platform_custom_name", "");
-        if (platform.isEmpty()) platform = rom.optString("platform_display_name", slug());
+        if (platform.isEmpty()) platform = RommApi.str(rom, "platform_display_name", slug());
         return platform;
     }
 
@@ -804,7 +808,7 @@ public class GameActivity extends TvActivity {
         runs.add(this::hideOrShow);
         labels.add("Open in RomM"); icons.add(Icons.I.WEB); notes.add("RomM's own page for this game");
         runs.add(() -> Library.openRoute(this, "/rom/" + romId));
-        Dlg.Builder b = Ui.dialog(this, rom.optString("name"))
+        Dlg.Builder b = Ui.dialog(this, gameName())
                 .setItems(labels.toArray(new String[0]), icons.toArray(new Icons.Icon[0]), (d, w) -> runs.get(w).run())
                 .setItemNotes(notes.toArray(new String[0]));
         if (!hidden) b.setDangerItem(labels.indexOf("Hide this game"));
@@ -844,7 +848,7 @@ public class GameActivity extends TvActivity {
             saveProps("Shown again in your library");
             return;
         }
-        Dlg.confirm(this, "Hide " + rom.optString("name") + "?",
+        Dlg.confirm(this, "Hide " + gameName() + "?",
                 "It leaves your library lists in RomM, on every device. This page's ··· menu shows it again.",
                 "Cancel", "Hide", true, () -> {
                     hidden = true;
@@ -1193,7 +1197,7 @@ public class GameActivity extends TvActivity {
         LinkedHashSet<String> aka = new LinkedHashSet<>(strings(rom.optJSONArray("alternative_names")));
         JSONObject igdb = rom.optJSONObject("igdb_metadata");
         if (igdb != null) aka.addAll(strings(igdb.optJSONArray("alternative_names")));
-        aka.remove(rom.optString("name"));
+        aka.remove(RommApi.str(rom, "name"));
         String akaLine = aka.isEmpty() ? "" : "Also known as " + TextUtils.join(", ", new ArrayList<>(aka).subList(0, Math.min(4, aka.size())));
         String files = files();
         if (!files.isEmpty()) foot.add(files);
@@ -1474,7 +1478,7 @@ public class GameActivity extends TvActivity {
     private void openTrailer() {
         String video = rom.isNull("youtube_video_id") ? "" : rom.optString("youtube_video_id", "");
         if (video.isEmpty()) return;
-        final TrailerPlayer tp = new TrailerPlayer(this, root, video, rom.optString("name"));
+        final TrailerPlayer tp = new TrailerPlayer(this, root, video, gameName());
         tp.setOnClose(() -> {
             if (trailer != tp) return; // dropped by the page itself (it's being rebuilt)
             trailer = null;
@@ -1492,10 +1496,10 @@ public class GameActivity extends TvActivity {
     }
 
     private void openManual() {
-        String manual = rom.optString("path_manual", "");
+        String manual = RommApi.str(rom, "path_manual");
         startActivity(new Intent(this, ManualActivity.class)
                 .putExtra(ManualActivity.EXTRA_URL, base + ImageCache.RESOURCES + manual.replaceFirst("^/?(assets/romm/resources/)?", ""))
-                .putExtra(ManualActivity.EXTRA_TITLE, rom.optString("name")));
+                .putExtra(ManualActivity.EXTRA_TITLE, gameName()));
     }
 
     // ---- other versions -------------------------------------------------------------------------------
@@ -1999,7 +2003,7 @@ public class GameActivity extends TvActivity {
         if (a != null) for (int i = 0; i < a.length(); i++) {
             JSONObject o = a.optJSONObject(i);
             if (o == null) continue;
-            String cat = o.optString("category", ""), r = o.optString("rating", "");
+            String cat = RommApi.str(o, "category"), r = RommApi.str(o, "rating");
             if (!r.isEmpty() && (cat.equalsIgnoreCase("ESRB") || cat.equalsIgnoreCase("PEGI"))) out.add(cat.toUpperCase(Locale.US) + " " + r);
         }
         return out;
