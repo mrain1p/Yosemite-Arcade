@@ -139,7 +139,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
   forward); so does a Join button (never a broadcast: Android 12+ won't start a screen from one). Join buttons go
   while a game runs. A Reply typed in a notification goes to `NotifyReceiver`, which sends it through the hangout
   itself (`Hangout.send`, not `Messages.send`, so the TV's send path stays as it is). `PartyService`'s ongoing
-  notification is separate. Nothing on a TV.
+  notification is separate. While a phone's game waits for its player (the 2-minute wait), "can I join?" is a
+  notification on its own channel (Asks to join your game) with Allow (through `NotifyOpen`: the game comes forward and
+  lets them in, `StreamActivity.onNewIntent`) and Not now (`NotifyReceiver`, answered by the game). Nothing on a TV.
 - `Outbox` + `OutboxQueue` (plain Java): on a phone, a message to someone who isn't on waits (a day at most, 20 a
   person, per server and person signed in) and goes 2 s after they say "here" in the hangout. A TV still says the
   person closed Yosemite Arcade.

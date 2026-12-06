@@ -220,6 +220,47 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         main.postDelayed(statsTick, 1000);
         Hangout.listen(hang);
         Party.gameLines = partyLines;
+        if (allowPending != null) { // Allow on a phone's "can I join?" notification brought the game back: let them in now
+            final String n = allowPending;
+            allowPending = null;
+            main.post(() -> allowFromNotification(n));
+        }
+    }
+
+    // ---- a phone's "can I join?" notification while its player stepped away (Notify.askToJoin) ----------------
+
+    /** NotifyOpen's Allow: the game comes forward with this action and the asker's name. */
+    static final String ACTION_ALLOW = "com.yosemite.arcade.ALLOW", EXTRA_ALLOW = "allow";
+    private String allowPending; // Allow tapped: let them in once the game is in front again
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i); // (getIntent stays this game's own: its extras describe the game)
+        if (i != null && ACTION_ALLOW.equals(i.getAction()) && Device.touch(this)) {
+            String n = i.getStringExtra(EXTRA_ALLOW);
+            if (n != null && !n.isEmpty()) allowPending = n;
+        }
+    }
+
+    /** Allow, in front again: the same as the menu's "Let them in" (a closed game saves and opens to others). */
+    private void allowFromNotification(String name) {
+        if (ending || !playing || isFinishing()) return;
+        String asked = null;
+        for (String n : asking) if (n.equalsIgnoreCase(name)) asked = n;
+        if (asked == null) return; // answered meanwhile (the menu, Not now) or no longer waiting
+        DebugLog.add(this, DebugLog.EVENT, "Allow from a notification: " + asked);
+        letIn(asked);
+    }
+
+    /** Not now on that notification (NotifyReceiver): they hear so, and the game stops waiting on them. Main thread. */
+    void notNow(String name) {
+        String asked = null;
+        for (String n : asking) if (n.equalsIgnoreCase(name)) asked = n;
+        if (asked == null) return;
+        asking.remove(asked);
+        Notify.askDone(this, asked);
+        answer(asked, false, "can't let you in right now");
+        DebugLog.add(this, DebugLog.EVENT, "Not now from a notification: " + asked);
     }
 
     /** Party chat during the game: a notice over the picture (the game menu's Party button answers). */
@@ -318,6 +359,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         awayWatching = false;
         releaseAwayLock();
         PartyService.back(this);
+        // asked to join while away: the notification goes, the game's own card and menu take over (Allow: it lets them in)
+        for (String n : asking) Notify.askDone(this, n);
+        if (!asking.isEmpty() && allowPending == null) {
+            String who = asking.get(0);
+            PlayingWatch.gameCard(this, "ASK TO JOIN", who, who + " asks to join", openToOthers ? "Others can join your game" : "Your game is closed to others",
+                    "Open the game menu to let them in", 12_000);
+        }
         SelkiesSocket s = socket;
         if (s != null) s.setSilence(15_000);
         if (party.roomMedia != null) party.roomMedia.pause(false);
@@ -362,7 +410,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         dismissLost();
         if (!ending) endSession(true, "Closed");
         teardown();
-        for (String n : asking) answer(n, false, "has ended their game");
+        for (String n : asking) { answer(n, false, "has ended their game"); Notify.askDone(this, n); }
         asking.clear();
         if (partyGame) {
             if (Party.hosting && !joined) { // everyone in the party goes back to it, the host too (also when started from the library)
@@ -1286,7 +1334,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private final java.util.List<String> asking = new java.util.ArrayList<>(); // asked to join, not answered yet
 
     private final Hangout.Listener hang = (type, from, m) -> {
-        if (awayAt != 0 && !"game-over".equals(type)) return false; // a phone's player stepped away: it waits for them
+        // a phone's player stepped away: it waits for them (an ask to join becomes a notification with Allow / Not now)
+        if (awayAt != 0 && !"game-over".equals(type) && !"ask".equals(type)) return false;
         String who = from.isEmpty() ? "Someone" : from;
         switch (type) {
             case "ask":
@@ -1305,6 +1354,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 }
                 if (!asking.contains(from)) asking.add(from);
                 DebugLog.add(this, DebugLog.EVENT, who + " asks to join");
+                if (awayAt != 0) { // (a phone, the game waiting for its player): Android's notification asks them
+                    Notify.askToJoin(this, from, gameName, openToOthers);
+                    return true;
+                }
                 PlayingWatch.gameCard(this, "ASK TO JOIN", who, who + " asks to join", "Your game is closed to others", "Open the game menu to let them in", 12_000);
                 return true;
             case "msg":
@@ -1378,6 +1431,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     /** Someone asked to join: open the game to others if it isn't yet (a quick save and restart), then let them in. */
     private void letIn(String name) {
         asking.remove(name);
+        Notify.askDone(this, name); // (a phone: its "can I join?" notification goes)
         if (opennessUnknown) {
             answer(name, false, "can't open this game to others right now");
             Overlays.notice(this, root, "Started on another device: Others can join can't be changed here");
@@ -2272,7 +2326,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             start = m.row(Icons.I.PEOPLE, "Let " + who + " in", asking.size() > 1 ? "+" + (asking.size() - 1) + " more asking" : "asks to join",
                     false, PlayMenu.ROW_GREEN, () -> letIn(who));
             m.row(Icons.I.CLOCK, "Not now", "tells " + who, false, LibraryUi.ROW_PLAIN,
-                    () -> { asking.remove(who); answer(who, false, "can't let you in right now"); closeMenu(); });
+                    () -> { asking.remove(who); Notify.askDone(this, who); answer(who, false, "can't let you in right now"); closeMenu(); });
         }
 
         // always four lines, seat first: who holds it and with what, or a free seat (OK adds a player there)
