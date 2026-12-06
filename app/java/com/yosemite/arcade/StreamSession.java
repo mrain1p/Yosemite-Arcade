@@ -164,17 +164,26 @@ final class StreamSession {
         return r.ok() ? r.json() : null;
     }
 
+    /** What RomM said about your own game with a claimed_at (see ownSession). */
+    static final class Own {
+        final int state;          // Lockout.MINE, STARTING, ENDED or NO_ANSWER
+        final JSONObject status;  // RomM's status when MINE (its host has the room), else null
+        Own(int state, JSONObject status) { this.state = state; this.status = status; }
+    }
+
     /**
-     * Your own game on that console with that claimed_at, still running with its room ready: RomM's status, or
-     * null. RomM's status route finds only the signed-in user's own game (no admin reach), so this is the one
-     * proof a running game may be offered back or ended.
+     * Your own game on that console with that claimed_at: running with its room ready (MINE, with RomM's status),
+     * still starting, ended, or no answer. RomM's status route finds only the signed-in user's own game (no admin
+     * reach), so MINE is the one proof a running game may be offered back or ended; only ENDED says it is over.
      */
-    JSONObject ownSession(String platformSlug, String claimed) {
-        if (!slug(platformSlug) || claimed == null || claimed.isEmpty()) return null;
+    Own ownSession(String platformSlug, String claimed) {
+        if (!slug(platformSlug) || claimed == null || claimed.isEmpty()) return new Own(Lockout.NO_ANSWER, null);
         RommApi.Reply r = call("GET", "/api/streaming/sessions/" + platformSlug + "/status?claimed_at=" + enc(claimed), null);
         JSONObject o = r.ok() ? r.json() : null;
-        if (o == null || !"active".equals(o.optString("status")) || o.isNull("host")) return null;
-        return token(o.optString("host")) == null ? null : o;
+        String status = o == null || o.isNull("status") ? null : o.optString("status", null);
+        boolean ready = o != null && !o.isNull("host") && token(o.optString("host")) != null;
+        int state = Lockout.ownState(r.code, status, ready);
+        return new Own(state, state == Lockout.MINE ? o : null);
     }
 
     /**

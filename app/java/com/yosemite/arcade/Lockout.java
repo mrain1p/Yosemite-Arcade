@@ -45,6 +45,23 @@ final class Lockout {
         }
     }
 
+    // ---- what RomM's status route says about a game of yours -------------------------------------
+
+    /**
+     * MINE: yours, running, its room ready (the one proof to offer it back or end it). STARTING: yours, its room
+     * not ready yet. ENDED: RomM says it is over. NO_ANSWER: nothing known (no answer, signed out, the server in
+     * trouble, an answer that isn't one): a note about it is kept, and nothing is offered or ended on it.
+     */
+    static final int MINE = 0, STARTING = 1, ENDED = 2, NO_ANSWER = 3;
+
+    /** code: the status call's HTTP code (0: no answer); status: its "status" (null: none); ready: its host holds a room. */
+    static int ownState(int code, String status, boolean ready) {
+        if (code == 404) return ENDED; // no game of yours with that claim
+        if (code < 200 || code >= 300 || status == null || status.isEmpty()) return NO_ANSWER;
+        if (!"active".equals(status)) return ENDED;
+        return ready ? MINE : STARTING;
+    }
+
     // ---- ends under way ---------------------------------------------------------------------------
     // A save and quit can take up to half a minute, in the background after the game screen is gone. A screen
     // opened meanwhile must not take that game for one left running (and offer to go back into it): it waits.

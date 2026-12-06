@@ -583,23 +583,35 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         String back = getIntent().getStringExtra(EXTRA_REATTACH);
         if (back != null) { // "Go back to that game" on another game's screen (or Try again after going back in)
             getIntent().removeExtra(EXTRA_REATTACH);
-            JSONObject mine = session.ownSession(session.platform, back);
-            if (mine != null) {
+            if (Lockout.isEnding(back)) { stillSaving(); return true; } // its save and quit outlasted the wait
+            StreamSession.Own own = session.ownSession(session.platform, back);
+            if (own.state == Lockout.MINE) {
                 Running g = running(back, "", note);
                 g.same = true; g.romId = romId;
                 main.post(() -> launch.setSub("Going back into your game"));
                 reattach(g);
                 return true;
             }
-            DebugLog.add(this, DebugLog.EVENT, "Native stream: the game to go back into had ended (RomM saves it): a normal start");
-            clearNote(back);
+            if (own.state == Lockout.STARTING) { stillStarting(); return true; }
+            if (own.state == Lockout.ENDED) {
+                DebugLog.add(this, DebugLog.EVENT, "Native stream: the game to go back into had ended (RomM saves it): a normal start");
+                clearNote(back);
+            } else DebugLog.add(this, DebugLog.ERROR, "Native stream: no answer about the game to go back into: a normal start (its note kept)");
             return false;
         }
         // a note about another console: nothing in the way here (RomM saves and ends that game by itself)
         if (note == null || !(session.platform.equals(note.optString("platform")) || note.optInt("romId") == romId)) return false;
         String at = note.optString("claimedAt");
-        JSONObject mine = session.ownSession(session.platform, at);
-        if (mine == null) { clearNote(at); return false; }
+        // still being saved and quit after the wait (an end can take a minute when the server is in trouble):
+        // RomM still calls it active, but it is not a game to offer back
+        if (Lockout.isEnding(at)) { stillSaving(); return true; }
+        StreamSession.Own own = session.ownSession(session.platform, at);
+        if (own.state == Lockout.ENDED) { clearNote(at); return false; }
+        if (own.state == Lockout.STARTING) { stillStarting(); return true; } // the app closed while it started
+        if (own.state != Lockout.MINE) { // nothing known: the note stays, and a claim finds out
+            DebugLog.add(this, DebugLog.ERROR, "Native stream: no answer about your game claimed at " + at + ": a normal start (its note kept)");
+            return false;
+        }
         DebugLog.add(this, DebugLog.EVENT, "Native stream: your game claimed at " + at + " still runs on " + session.platform
                 + (note.optInt("pid") == android.os.Process.myPid() ? " (left running by this run)" : " (the app closed during it)"));
         showRunningSoon(running(at, "", note));
@@ -633,6 +645,17 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     }
 
     private void showRunningSoon(Running g) { main.post(() -> showRunning(g)); }
+
+    /** A save and quit of your game on this console is still under way: nothing to offer back or claim yet. */
+    private void stillSaving() {
+        main.post(() -> problem("Your last game is still saving", "It frees the console in a moment. Try again then.", false));
+    }
+
+    /** Your game on this console is still starting (its room isn't ready): nothing to go back into yet. */
+    private void stillStarting() {
+        main.post(() -> problem("The " + (platformName.isEmpty() ? "game" : platformName) + " console is in use",
+                "Your game is still starting on it. Try again in a moment.", false));
+    }
 
     /**
      * The busy screen for a game of yours (instead of "in use"): go back in, save and quit it, or Back. Back leaves
@@ -683,10 +706,22 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         reattached = true; // (first: Back from now on saves and quits it)
         session.container = g.container;
         session.claimedAt = g.claimedAt;
-        JSONObject beat = session.heartbeat();
-        JSONObject now = beat != null && "active".equals(beat.optString("status", "active")) ? session.ownSession(session.platform, g.claimedAt) : null;
+        JSONObject beat = session.heartbeat(); // (null: no answer to it, which says nothing: the status decides)
+        boolean over = beat != null && !"active".equals(beat.optString("status", "active"));
+        StreamSession.Own own = over ? null : session.ownSession(session.platform, g.claimedAt);
+        int state = over ? Lockout.ENDED : own.state;
         if (ending) return;
-        if (now == null) {
+        if (state == Lockout.NO_ANSWER || state == Lockout.STARTING) { // not known to be over: left running, Try again goes back in
+            DebugLog.add(this, DebugLog.ERROR, "Native stream: going back into your game: " + (state == Lockout.STARTING ? "its room isn't ready" : "no answer from RomM"));
+            main.post(() -> {
+                if (isFinishing() || ending) return;
+                if (state == Lockout.STARTING) giveUp("Your game is still starting", "Try again in a moment.");
+                else giveUp("Couldn't reach your game", "The server didn't answer, so nothing was ended. Try again in a moment.");
+            });
+            return;
+        }
+        JSONObject now = own == null ? null : own.status;
+        if (state == Lockout.ENDED || now == null) {
             DebugLog.add(this, DebugLog.EVENT, "Native stream: the game to go back into had just ended (RomM saves it): to the start screen");
             reattached = false;
             session.claimedAt = null;
@@ -900,22 +935,19 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             String other = str(d, "rom_name"), heldAt = str(d, "claimed_at"), why = str(d, "message");
             DebugLog.add(this, DebugLog.EVENT, "Native stream: console busy (409): " + why + (other.isEmpty() ? "" : " (" + other + ")"));
             if (!d.optBoolean("draining") && !heldAt.isEmpty()) {
-                if (Lockout.isEnding(heldAt)) { // a game of ours being saved and quit right now: not one to offer back
-                    main.post(() -> problem("Your last game is still saving", "It frees the console in a moment. Try again then.", false));
-                    return;
-                }
+                if (Lockout.isEnding(heldAt)) { stillSaving(); return; } // a game of ours being saved and quit right now: not one to offer back
                 // only a game RomM's status calls ours is offered back (never another player's, admin or not).
                 // (Known limit: your own game of another console holding the only free seat isn't recognised.)
-                JSONObject mine = session.ownSession(session.platform, heldAt);
-                if (mine != null) {
+                StreamSession.Own own = session.ownSession(session.platform, heldAt);
+                if (own.state == Lockout.MINE) {
                     JSONObject note = noteWho == null || noteWho.isEmpty() ? null : store.streamClaim(serverId(), noteWho);
                     showRunningSoon(running(heldAt, other, note));
                     return;
                 }
+                if (own.state == Lockout.STARTING) { stillStarting(); return; } // ours, its room not ready yet
             }
             if (!d.optBoolean("draining") && heldAt.isEmpty() && why.startsWith("You already have")) { // two of our claims at once
-                main.post(() -> problem("The " + (platformName.isEmpty() ? "game" : platformName) + " console is in use",
-                        "Your game is still starting on it. Try again in a moment.", false));
+                stillStarting();
                 return;
             }
             long since = StreamScreens.isoTime(heldAt);
