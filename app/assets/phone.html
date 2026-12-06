@@ -154,10 +154,18 @@
   #portrait svg { color: var(--lav); animation: turn 2.4s ease-in-out infinite; }
   @keyframes turn { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
   @media (orientation: portrait) { #pad.on #portrait { display: flex; } }
-  #waiting { display: none; position: absolute; left: 50%; top: 56px; transform: translateX(-50%); background: rgba(24,21,29,.96); box-shadow: inset 0 0 0 1px var(--key); padding: 0 16px; height: 36px; border-radius: 18px; font-size: 14px; font-weight: 500; z-index: 4; white-space: nowrap; align-items: center; gap: 8px; }
+  /* under the face's shoulder buttons, its top and width set by layout(); it wraps rather than run over LB / RB */
+  #waiting { display: none; position: absolute; left: 50%; top: 56px; transform: translateX(-50%); background: rgba(24,21,29,.96); box-shadow: inset 0 0 0 1px var(--key); padding: 6px 16px; min-height: 36px; border-radius: 18px; font-size: 14px; font-weight: 500; line-height: 1.3; z-index: 4; text-align: center; align-items: center; gap: 8px; pointer-events: none; }
   #waiting.on { display: flex; }
-  #waiting i { width: 8px; height: 8px; border-radius: 4px; background: var(--lav); animation: blink 1.2s ease-in-out infinite; }
+  #waiting i { flex: none; width: 8px; height: 8px; border-radius: 4px; background: var(--lav); animation: blink 1.2s ease-in-out infinite; }
   @keyframes blink { 50% { opacity: .25; } }
+  /* the TV's game menu is open and this pad works it: a lavender note in the waiting note's place, and the
+     buttons the menu doesn't use dimmed, so the pad reads as a remote until the menu closes */
+  #tvMenuNote { display: none; position: absolute; left: 50%; top: 56px; transform: translateX(-50%); background: var(--raised); box-shadow: inset 0 0 0 1px var(--lav), 0 10px 30px rgba(0,0,0,.5); color: var(--soft); padding: 6px 16px 6px 8px; min-height: 36px; border-radius: 18px; font-size: 14px; font-weight: 500; line-height: 1.3; z-index: 4; text-align: center; align-items: center; gap: 8px; pointer-events: none; }
+  #tvMenuNote > span:first-child { flex: none; width: 24px; height: 24px; border-radius: 12px; background: rgba(192,140,255,.16); color: var(--lav); display: flex; align-items: center; justify-content: center; }
+  #pad.tvmenu #tvMenuNote { display: flex; }
+  #pad.tvmenu #waiting { display: none; }
+  #pad.tvmenu #stage .idle { opacity: .35; filter: saturate(.3); }
   #toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--raised); box-shadow: 0 10px 30px rgba(0,0,0,.5); padding: 6px 18px 6px 6px; border-radius: 24px; font-size: 14px; font-weight: 500; display: none; align-items: center; gap: 10px; z-index: 9; max-width: 90vw; }
   #toast .dot { width: 30px; height: 30px; border-radius: 15px; background: rgba(192,140,255,.16); color: var(--lav); display: flex; align-items: center; justify-content: center; flex: none; }
 </style>
@@ -227,6 +235,7 @@
   </div>
   <div id="stage"></div>
   <div id="waiting"><i></i><span id="waitText">Waiting for the host to give you a player…</span></div>
+  <div id="tvMenuNote"><span data-i="menu:16"></span><span id="tvMenuText"></span></div>
   <div id="menu" class="panel">
     <button class="mrow" id="mLook"><span class="l">Controller<i id="mLookSub"></i></span><span class="v" id="mLookV"></span></button>
     <button class="mrow" id="mVib"><span class="l">Vibration<i>A short buzz on every press</i></span><span class="sw" id="mVibSw"></span></button>
@@ -286,7 +295,8 @@
     eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/>',
     copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
-    text: '<path d="M4 5h16v11H9l-5 4z"/>'
+    text: '<path d="M4 5h16v11H9l-5 4z"/>',
+    menu: '<path d="M4 7h16M4 12h16M4 17h16"/>'
   };
   function icon(n, size) {
     return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (n === 'pad' ? 1.9 : 2) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICON[n] || '') + '</svg>';
@@ -585,6 +595,7 @@
     };
     r.onclose = function (ev) {
       if (D.closing || D.room !== r) return;
+      menuGone(); // the TV's word can't come in, nor a press reach it: back to the game
       if (ev.code === 1008) { // seat gone (reclaimed or a new game): take a fresh one
         try { sessionStorage.removeItem(seatKey()); } catch (e) { }
         getSeat(true).then(function (s) { D.seat = s; D.me = s.publicId; D.hasMk = false; openRoom(); if (D.mode === 'play') { closeStream(); openStream(); } })
@@ -675,12 +686,44 @@
   }
   // The TV's menu: while it is open the TV says so on the room socket (frame type 0x50, every second), and this
   // pad's buttons and left stick go to the TV (type 0x51) instead of the game, so the pad works the menu.
-  var menuUntil = 0;
+  // Only on a phone that scanned the TV's own code (its number in the link): the TV takes menu presses from no
+  // other phone, so any other keeps playing the game. The pad says so while it works the menu (showTvMenu).
+  var byTv = /^\d{4,5}$/.test(hp.tv || ''), menuUntil = 0, menuShown = false, menuTimer = 0;
   function tvMenu() { return Date.now() < menuUntil; }
   function menuIn(buf) {
+    if (!byTv) return;
     var open = new Uint8Array(buf, 10, 1)[0] === 1, was = tvMenu();
     menuUntil = open ? Date.now() + 2500 : 0;
     if (open && !was) releaseAll(); // nothing stays held in the game under the menu
+    showTvMenu(open);
+  }
+  // The note and the dimmed buttons follow tvMenu(): on with the TV's frames, off at its "closed" frame or when they
+  // stop coming (the TV went quiet: its 2.5 s run out).
+  function showTvMenu(on) {
+    clearTimeout(menuTimer);
+    if (on) menuTimer = setTimeout(function () { showTvMenu(tvMenu()); }, Math.max(0, menuUntil - Date.now()) + 100);
+    if (on === menuShown) return;
+    menuShown = on;
+    if (on) { $('tvMenuText').textContent = 'The ' + DEV + '’s game menu is open · your buttons work it'; buzz(20); }
+    $('pad').classList.toggle('tvmenu', on);
+    markIdle();
+  }
+  function menuGone() { menuUntil = 0; showTvMenu(false); }
+  // what the TV's menu reads from a phone (Phones.buttonKey): A, B, X, Y, LB, RB, the d-pad, the left stick; Home
+  // opens and closes it. Everything else on the face is dimmed while the menu is open.
+  var MENU_BUTTONS = [0, 1, 2, 3, 4, 5, 12, 13, 14, 15, 16];
+  function worksMenu(c) {
+    if (c.t === 'dpad') return true;
+    if (c.t === 'stick') return !!c.digital || !!c.axes && c.axes[0] === 0;
+    if (typeof c.idx === 'number') return MENU_BUTTONS.indexOf(c.idx) >= 0;
+    return typeof c.idx === 'string' && /^a[01]/.test(c.idx); // a left-stick direction as a button
+  }
+  function markIdle() {
+    if (!pad) return;
+    pad.controls.forEach(function (c) {
+      var idle = menuShown && !worksMenu(c), sel = '[data-c="' + c.n + '"],[data-kid="' + c.n + '"],[data-cap="' + c.n + '"],[data-dpad="' + c.n + '"]';
+      Array.prototype.forEach.call(pad.el.querySelectorAll(sel), function (e) { e.classList.toggle('idle', idle); });
+    });
   }
   function padToTv(kind, i, v) {
     if (!D.room || D.room.readyState !== 1) return;
@@ -692,7 +735,7 @@
   // (type 0x52 with the number, so only that TV acts; nothing while the room socket is reconnecting). Otherwise
   // (away, no TV of ours here): this phone's own menu, with nothing left held in the game under it.
   function home() {
-    var k = /^\d{4,5}$/.test(hp.tv || '') ? +hp.tv : 0;
+    var k = byTv ? +hp.tv : 0;
     if (k) {
       if (!D.room || D.room.readyState !== 1) return;
       var f = new Uint8Array(12);
@@ -736,6 +779,7 @@
   function closeDirect() {
     D.closing = true;
     here = {};
+    menuGone();
     closeStream();
     try { D.room && D.room.close(); } catch (e) { }
     D.room = null;
@@ -1092,6 +1136,7 @@
       $('pad').style.background = pad.shell;
       barConsole();
       layout();
+      markIdle(); // a new face while the TV's menu is open
       // a pad with keyboard keys or a mouse: ask the TV for them now, so the first touch already counts
       if ($('menu').classList.contains('on')) menuText(); // opened while the pad was loading
       if (direct && D.mode === 'play' && !D.wantKeys && pad.controls.some(function (c) { return typeof c.idx === 'string' && /^(key:|mouse:|pointer)/.test(c.idx); })) { D.wantKeys = true; wants(); }
@@ -1112,7 +1157,15 @@
     ['menu', 'chatbox'].forEach(function (x) {
       var e = $(x); e.style.top = (bt + bh + 8) + 'px'; e.style.right = (br + 10) + 'px'; e.style.maxHeight = Math.max(120, H - bt - bh - 18) + 'px';
     });
-    $('waiting').style.top = (bt + bh + 12) + 'px';
+    // the waiting note: sideways, under the loaded face's shoulder buttons (the bar's 44 when it has none) and no
+    // wider than the gap between the left stick and the face buttons; upright, under the bar
+    var sb = 44;
+    if (pad) pad.controls.forEach(function (c) { if (c.t === 'shoulder') sb = Math.max(sb, c.y + c.h / 2 + 6); });
+    ['waiting', 'tvMenuNote'].forEach(function (x) {
+      var e = $(x);
+      e.style.top = (tall ? bt + bh + 12 : offY + (sb + 10) * scale) + 'px';
+      e.style.maxWidth = (tall ? W - 24 : Math.round(340 * scale)) + 'px';
+    });
   }
   window.addEventListener('resize', layout);
 
