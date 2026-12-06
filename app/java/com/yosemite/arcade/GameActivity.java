@@ -176,7 +176,13 @@ public class GameActivity extends TvActivity {
                 if (first) { similar.clear(); similar.addAll(d.similar); }
                 loadedOnce = true;
                 if (!first && trailer != null && trailer.showing()) pendingRender = true; // not under a playing trailer
-                else render(first);
+                else if (first) render(true);
+                // a refresh (back from playing): by finger drawn once no hand is on the page (Hands)
+                else afterHandsOff("page", () -> {
+                    if (isFinishing() || want != romId || rom == null) return;
+                    if (trailer != null && trailer.showing()) pendingRender = true;
+                    else render(false);
+                });
                 later();
             });
         });
@@ -203,22 +209,31 @@ public class GameActivity extends TvActivity {
                 playing = p;
                 playedMs = ms;
                 saveInfo = so;
-                keepFocus(() -> {
-                    fillSaves();
-                    if (v != null) fillVersions();
-                    fillJoin();
-                    fillPlayed();
+                // (by finger once no hand is on the page: the saves come in above Screenshots and More like this)
+                afterHandsOff(null, () -> { // (each in turn: the first one brings the versions)
+                    if (isFinishing() || want != romId || rom == null) return;
+                    keepFocus(() -> {
+                        fillSaves();
+                        if (v != null) fillVersions();
+                        fillJoin();
+                        fillPlayed();
+                    });
                 });
             });
         });
     }
 
-    /** Rebuilds part of the page; whatever had focus there gets it back (by its key), and the page doesn't jump. */
+    /**
+     * Rebuilds part of the page; whatever had focus there gets it back (by its key), and the page doesn't jump. By
+     * finger nothing has focus: the section nearest the top stays where it is (scrolled down: what you look at).
+     */
     private void keepFocus(Runnable rebuild) {
         View f = getCurrentFocus();
         String key = f == null ? null : keyOf.get(f);
+        Look.Anchor at = Device.touch(this) && f == null && scroll != null && scroll.getScrollY() > 0 ? Look.anchor(scroll) : null;
         refilling = true;
         try { rebuild.run(); } finally { refilling = false; }
+        Look.restore(scroll, at);
         if (f == null || (f.isAttachedToWindow() && f.isShown() && f.isFocused())) return;
         View again = key == null ? null : byKey.get(key);
         if (again != null && again.isShown()) again.requestFocus();
@@ -471,6 +486,7 @@ public class GameActivity extends TvActivity {
         // Play / Resume, Trailer, Manual, favorite, ··· (upright: Play across the width, the others wrapping under it)
         ViewGroup buttons;
         TextView play = playButton();
+        Hands.guard(play, "Play on a game's page"); // by finger: no start from a tap aimed at what was there before
         name(play, "play");
         holdForMore(play);
         if (narrow) {
@@ -812,6 +828,7 @@ public class GameActivity extends TvActivity {
             final LibraryActivity.Playing p = playing;
             // the board's green chip (not the big JOIN button): 46 high, people icon 18
             TextView j = ui.chipI(null, "Join " + p.host, LibraryUi.C_46, () -> PlayingWatch.join(this, p, base));
+            Hands.guard(j, "Join on a game's page");
             j.setCompoundDrawables(Icons.draw(Icons.I.PEOPLE, Look.GREEN, ui.px(18)), null, null, null);
             j.setCompoundDrawablePadding(ui.px(8));
             ui.chipGreen(j);
@@ -969,6 +986,7 @@ public class GameActivity extends TvActivity {
             FrameLayout box = picture(326, 184, shot == null ? "" : shot.optString("download_path"));
             if (i == 0) tag(box, "Newest");
             ui.clickable(box, () -> Library.playStream(this, store, romId, id));
+            Hands.guard(box, "a save state");
             holdForMore(box);
             name(box, "state" + id);
             LinearLayout col = tile(box, friendly(GameData.when(st), true), slotName(st), 326, false);
@@ -1009,6 +1027,7 @@ public class GameActivity extends TvActivity {
             if (shot == null) centreIcon(box, Icons.I.SAVE);
             if (i == 0) tag(box, "Newest");
             ui.clickable(box, () -> Library.playStreamSave(this, store, romId, id));
+            Hands.guard(box, "an in-game save"); // (these arrive late, above Screenshots and More like this)
             holdForMore(box);
             name(box, "save" + id);
             String second = v.state != null ? "Goes with a save state" : v.copies > 1 ? "In-game save · " + v.copies + " copies" : "In-game save";

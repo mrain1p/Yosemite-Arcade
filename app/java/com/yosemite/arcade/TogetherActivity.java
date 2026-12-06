@@ -1250,6 +1250,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             View c = TogetherUi.cover(ui, g, 194, 272, TogetherUi.sub(this, g), () -> host(g), max >= 2 ? max + "P" : null,
                     () -> Library.play(this, store, g));
             View box = ((ViewGroup) c).getChildAt(0);
+            Hands.guard(box, "a game to host"); // a tap here starts it: never one aimed at what was there before
             ids.put(box, "g" + g.id);
             LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) c.getLayoutParams();
             if (i > 0) lp.leftMargin = ui.px(24);
