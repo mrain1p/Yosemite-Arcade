@@ -304,13 +304,13 @@ final class PhoneHub {
             return;
         }
         if (rest.isEmpty()) {
-            Lan.respond(out, 200, "text/html; charset=utf-8", asset("phone.html"));
+            Lan.respond(out, 200, "text/html; charset=utf-8", asset("phone.html"), true);
             return;
         }
         if (rest.matches("pad_[A-Za-z0-9]+\\.(html|json|js)")) { // the faces, and their touch rules (pad_touch.js)
             byte[] body;
             try { body = asset(rest); /* the same flat names the server copy of the page uses */ } catch (Exception missing) { Lan.respond(out, 404, "text/plain", "Not found".getBytes(StandardCharsets.UTF_8)); return; }
-            Lan.respond(out, 200, rest.endsWith(".html") ? "text/html; charset=utf-8" : rest.endsWith(".js") ? "text/javascript; charset=utf-8" : "application/json", body);
+            Lan.respond(out, 200, rest.endsWith(".html") ? "text/html; charset=utf-8" : rest.endsWith(".js") ? "text/javascript; charset=utf-8" : "application/json", body, true);
             return;
         }
         if (rest.equals("info")) {
@@ -352,7 +352,7 @@ final class PhoneHub {
             int free = 0;
             try { free = host.freeSeat(); } catch (Exception ignored) { }
             o.put("free", free);
-            Lan.respond(out, 200, "application/json", o.toString().getBytes(StandardCharsets.UTF_8));
+            Lan.respond(out, 200, "application/json", o.toString().getBytes(StandardCharsets.UTF_8), true);
             return;
         }
         if (rest.equals("cover")) {
@@ -361,7 +361,7 @@ final class PhoneHub {
             if (img == null || img.length < 4) { Lan.respond(out, 404, "text/plain", "No picture".getBytes(StandardCharsets.UTF_8)); return; }
             boolean png = (img[0] & 0xFF) == 0x89 && img[1] == 'P';
             boolean webp = img.length > 12 && img[8] == 'W' && img[9] == 'E' && img[10] == 'B' && img[11] == 'P';
-            Lan.respond(out, 200, png ? "image/png" : webp ? "image/webp" : "image/jpeg", img);
+            Lan.respond(out, 200, png ? "image/png" : webp ? "image/webp" : "image/jpeg", img, true);
             return;
         }
         if (rest.equals("invite")) {
