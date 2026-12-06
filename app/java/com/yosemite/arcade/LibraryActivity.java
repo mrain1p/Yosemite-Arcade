@@ -824,7 +824,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         LinearLayout chips = new LinearLayout(this);
         chips.setGravity(Gravity.CENTER_VERTICAL);
         String year = x == null ? "" : HomeTiles.year(x.released);
-        addChip(chips, tiles.heroChip(HomeTiles.join(" · ", HomeTiles.code(g.platform), year), null, 0));
+        addChip(chips, tiles.heroChip(HomeTiles.join(" · ", BrowseUi.shortName(g.platform, g.platformName), year), null, 0));
         if (x != null && !x.genre.isEmpty()) addChip(chips, tiles.heroChip(x.genre, null, 0));
         if (x != null && !x.players.isEmpty()) addChip(chips, tiles.heroChip(x.players, null, 0));
         if (x != null && (!x.region.isEmpty() || !x.langs.isEmpty())) {
