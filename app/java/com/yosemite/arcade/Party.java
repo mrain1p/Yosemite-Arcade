@@ -548,6 +548,14 @@ final class Party {
     // ---- messages -------------------------------------------------------------------------------
 
     private static boolean message(String type, String from, JSONObject m) {
+        if ("game-over".equals(type)) {
+            // the party's game moved to another of my devices (game-moved) and that one ended it: the party's game is
+            // over here too ("Start for everyone" again). Game screens still take the message.
+            JSONObject g = game;
+            if (hosting && id != null && g != null && !inGame && from.equalsIgnoreCase(Hangout.me())
+                    && m.optInt("rom_id") == g.optInt("rom_id")) ended();
+            return false;
+        }
         if (!type.startsWith("party-") || "party-invite".equals(type)) return false;
         String pid = m.optString("pid");
         if ("party-open".equals(type) || "party-closed".equals(type)) { // open parties, listed for everyone
