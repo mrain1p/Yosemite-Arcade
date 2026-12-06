@@ -82,6 +82,12 @@ RomM never lets an account join its own session. Testing a join needs a second a
   80 ms or games miss them. Keys `kd,/ku,<X11 keysym>`, mouse `m2,dx,dy,mask,scroll`. Rumble comes back as
   `rumble,<pad>,<strong>,<weak>,<ms>`. It goes to real controllers, to phones on the LAN page, and to the controller
   on a phone's own game screen (`StreamTouchPad.rumble`, one motor, at most 400 ms at a time).
+- The mouse also has an absolute form, `m,x,y,mask,0`: x and y in the seat's display pixels, mask the
+  buttons held (left button = 1). The stream server's own web client sends it whenever the pointer is not
+  locked. Keys and mouse are routed by a token map the seat's broker keeps: only the member with
+  keyboard-and-mouse control is heard. That is the host unless `assign_mk` handed it to a guest, so a guest's
+  `m,` / `m2,` / `kd,` go nowhere. The pointer's shape comes back as a `cursor` message for the client to
+  draw; it is not part of the video. (Read from the seat's code, 2026-12-06; no live tap yet.)
 - `STOP_VIDEO` pauses the picture on that socket (used by seats that only send input).
 - A phone or tablet whose player steps away from a game (the 2-minute wait, `StreamActivity.goAway`) keeps its
   stream socket, seats and `js,h` heartbeats. Not yet read in the seat's source: whether a *controller's*
@@ -139,6 +145,14 @@ RomM never lets an account join its own session. Testing a join needs a second a
 The seats map controllers per console (RetroArch cores, Dolphin, PCSX2, Azahar, Cemu), so the app adds only
 per-controller options (swap A/B and X/Y, invert Y). GameCube pads 2-4 use evdev names that look different
 from pad 1 but are the same physical layout: don't "align" them.
+
+The two consoles with a touch screen, as the seats set them up (read from their config, 2026-12-06):
+- DS / DSi: melonDS DS in RetroArch. The broker's core options turn its on-screen labels off and set the
+  microphone; they leave the touch mode at the core's default, which takes both RetroArch's pointer (the
+  mouse inside the game's picture) and the stick cursor. Default layout: top screen above the lower one,
+  256x384 together, no gap.
+- 3DS: Azahar on its own (not a RetroArch core), fullscreen, layout 0: the 400x240 top screen above a
+  centred 320x240 lower screen. Its touch input is the window's mouse (a left click on the lower screen).
 
 Phone pads are generated per console family from one description (positions at 844x390, the gamepad index
 each control sends, keys, pointer) so they match what each core reads.
