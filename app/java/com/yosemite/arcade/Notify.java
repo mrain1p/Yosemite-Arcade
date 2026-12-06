@@ -258,7 +258,7 @@ final class Notify {
      * Allow (the game comes forward and lets them in, as the menu's "Let them in": a closed game saves and opens to
      * others) or Not now (they hear "can't let you in right now"). Its own channel, made the first time one is needed.
      */
-    static void askToJoin(Context c, String name, String game, boolean open) {
+    static void askToJoin(Context c, String name, String game, boolean open, boolean dropsRoom) {
         if (c == null || Device.tv(c) || name == null || name.isEmpty()) return;
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationManager nm = nm(c);
@@ -268,7 +268,9 @@ final class Notify {
         String tag = askTag(name), g = game == null || game.isEmpty() ? "your game" : game;
         Notification.Builder b = builder(c, CH_ASK, false, "Ask to join");
         b.setContentTitle(name + " asks to join " + g)
-                .setContentText(open ? "Allow lets them in." : "Allow saves the game and opens it to others, then lets them in.")
+                .setContentText(open ? "Allow lets them in." : dropsRoom
+                        ? "Allow saves the game and opens it to others (phones playing from its code scan it again), then lets them in."
+                        : "Allow saves the game and opens it to others, then lets them in.")
                 .setCategory(Notification.CATEGORY_SOCIAL);
         b.setContentIntent(open(c, "ask", tag, ID_ASK, name, "", null, null)); // (back to the game: its menu asks)
         b.addAction(button(c, "Allow", open(c, "ask", tag, ID_ASK, name, "", null, "allow")));
