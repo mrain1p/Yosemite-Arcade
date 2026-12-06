@@ -320,6 +320,18 @@ check_azahar() {
   loaded_check "$seat" "$path" "azahar.py: loaded by the broker (the seat started after the file's last edit)"
 }
 
+# ---- /usr/bin/eden (container layer) ----
+# A wrapper points Eden's external content folder at the launched game's own folder before each start; without it
+# Eden reads every update/DLC file of the whole library first (2+ minutes of black screen).
+check_eden_wrapper() {
+  local seat="$1" what="Switch: Eden reads only the launched game's folder (/usr/bin/eden wrapper)"
+  if ! rd "$tmp/eden" "$DOCKER exec $seat sh -c 'head -c 4000 /usr/bin/eden; echo; test -x /usr/bin/eden.real && echo REAL-OK'"; then
+    say UNKNOWN "$seat" "$what (not read)"; return
+  fi
+  if grep -q 'external_content_dirs' "$tmp/eden" && grep -q '^REAL-OK' "$tmp/eden"; then say OK "$seat" "$what"
+  else say MISSING "$seat" "$what (install design/server/eden-launch-wrapper.sh; see seat-changes.md 5)"; fi
+}
+
 # ---- RetroArch's own settings (config folder; survives a re-create) ----
 # Every key goes to the game: with game focus on "detect" (2) MSX and ZX Spectrum lost Space to fast-forward and an
 # Esc closed the game without saving. Esc never quits (the broker quits through stdin), F9 never mutes.
@@ -349,6 +361,7 @@ for seat in $SEATS; do
   fi
   check_platforms "$seat"
   check_azahar "$seat"
+  check_eden_wrapper "$seat"
   check_retroarch_cfg "$seat"
 done
 
