@@ -44,6 +44,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -143,6 +144,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     private android.net.wifi.WifiManager.WifiLock wifiLock;
     private Sounds sounds;
     private ImageCache pictures;
+    private CoreCache cores;
     private final BackgroundMusic music = new BackgroundMusic(() -> isGameUrl(currentUrl));
     private final Runnable hideBadge = () -> { if (badge != null && !menuOpen()) badge.setVisibility(View.GONE); };
     private FrameLayout menuHint;
@@ -178,6 +180,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         pads = new PadBridge(this, store.slots());
         sounds = new Sounds(this);
         pictures = ImageCache.shared(this);
+        cores = CoreCache.shared(this);
         tvJsTemplate = readAsset("tv.js");
         ((InputManager) getSystemService(Context.INPUT_SERVICE)).registerInputDeviceListener(deviceListener, main);
         if (store.active() == null) { goHome(); finish(); return; } // setup lives on the Yosemite Arcade home screen
@@ -211,6 +214,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         hintDue = true;
         if (web != null && !currentUrl.isEmpty()) main.postDelayed(() -> { if (hintDue) showMenuHint(); }, 600);
         pictures = ImageCache.shared(this); // picks up a changed size limit
+        cores = CoreCache.shared(this);
         if (isStreamUrl(currentUrl)) updateWifiLock(true); else if (base != null && !isGameUrl(currentUrl)) startMusic(false);
         String players = store.players().toString();
         if (!players.equals(lastPlayers)) { lastPlayers = players; pads.resetSlots(); } // Players screen changed who's who
@@ -497,13 +501,17 @@ public class MainActivity extends Activity implements PadBridge.Listener {
                         "The server answered with an error (" + res.getStatusCode() + "). RomM may be restarting.");
             }
 
-            /** RomM library pictures come from Yosemite Arcade's picture cache (shared by home and away). */
+            /** RomM library pictures come from Yosemite Arcade's picture cache (shared by home and away), and an
+             *  in-browser game's emulator core from the app's copy (CoreCache), while a page of this server asks. */
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
                 Uri u = req.getUrl();
-                if (!ImageCache.handles(req.getMethod(), u.getPath())) return null;
                 Store.Server s = server;
-                if (s == null || !(sameHost(u, s.local) || sameHost(u, s.remote))) return null;
+                if (s == null || u.getHost() == null) return null;
+                boolean toServer = sameHost(u, s.local) || sameHost(u, s.remote);
+                if (CoreCache.handles(req.getMethod(), u.getHost(), u.getPath(), toServer)) return core(req, toServer);
+                if (!ImageCache.handles(req.getMethod(), u.getPath())) return null;
+                if (!toServer) return null;
                 ImageCache.Hit hit = pictures.get(u.toString(), u.getPath(), u.getEncodedQuery());
                 if (hit == null) return null;
                 return new WebResourceResponse(hit.mime, null, 200, "OK", ImageCache.headers(hit), hit.body);
@@ -598,6 +606,20 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         root.addView(web, 0, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         web.requestFocus();
+    }
+
+    /** An emulator core from the app's copy, when the page asking is on this server (null: the web view loads it). */
+    private WebResourceResponse core(WebResourceRequest req, boolean toServer) {
+        Store.Server s = server;
+        Uri page = Uri.parse(currentUrl);
+        if (s == null || cores == null || page.getHost() == null || !(sameHost(page, s.local) || sameHost(page, s.remote))) return null;
+        CoreCache.Hit h = cores.get(req.getUrl().toString(), toServer);
+        if (h == null) return null;
+        Map<String, String> rh = req.getRequestHeaders();
+        String origin = rh == null ? null : rh.get("Origin") != null ? rh.get("Origin") : rh.get("origin");
+        String file = req.getUrl().getLastPathSegment();
+        DebugLog.add(this, DebugLog.EVENT, "Emulator core " + file + (h.fromCopy ? ": the kept copy" : ": fetched, kept once whole"));
+        return new WebResourceResponse(h.mime, null, 200, "OK", CoreCache.headers(h, origin), h.body);
     }
 
     /** Controller shim in every frame + the message channel it listens on. */

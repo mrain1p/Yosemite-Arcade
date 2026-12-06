@@ -1084,6 +1084,7 @@ public class SettingsActivity extends TvActivity {
         LinearLayout sizes = ui.seg(Store.PICTURE_CACHE_NAMES, Store.indexOf(Store.PICTURE_CACHE, store.pictureCacheMb(), 3), i -> {
             store.setPictureCacheMb(Store.PICTURE_CACHE[i]);
             ImageCache.shared(this);
+            CoreCache.shared(this); // Off keeps no emulator files either
             showCacheUse();
         });
         keySeg("cache", sizes);
@@ -1148,9 +1149,14 @@ public class SettingsActivity extends TvActivity {
     private void clearCache() {
         SettingsKit.BG.execute(() -> {
             final long mb = ImageCache.shared(this).usedBytes() / (1024 * 1024);
-            runOnUiThread(() -> Dlg.confirm(this, "Clear the picture cache?", mb + " MB of box art and screenshots. They load again as you browse.",
+            // the emulator cores in-browser games start with (CoreCache) go with it
+            final long coreMb = CoreCache.shared(this).usedBytes() / (1024 * 1024);
+            String what = mb + " MB of box art and screenshots" + (coreMb > 0 ? ", and " + coreMb
+                    + " MB of emulator files for in-browser games" : "") + ". They load again as you browse.";
+            runOnUiThread(() -> Dlg.confirm(this, "Clear the picture cache?", what,
                     "Cancel", "Clear", false, () -> SettingsKit.BG.execute(() -> {
                         ImageCache.shared(this).clear();
+                        CoreCache.shared(this).clear();
                         runOnUiThread(() -> { Toasts.show(this, "Picture cache cleared", Toasts.OK); showCacheUse(); });
                     })));
         });
