@@ -623,7 +623,7 @@ public class ChatActivity extends TvActivity {
             bl.gravity = l.mine ? Gravity.END : Gravity.START;
             bl.topMargin = ui.px(same ? 6 : party && !l.mine ? 6 : 16);
             talkCol.addView(bubble, bl);
-            String state = l.mine && !party ? ChatLog.stateWord(l.state, name) : "";
+            String state = l.mine && !party ? ChatLog.stateWord(l.state, name, Hangout.hidden(name)) : ""; // (Hidden: says nothing about being on)
             if (!state.isEmpty()) {
                 TextView s = ui.text(state, 17, "failed".equals(l.state) ? Look.AMBER : Look.DIM, 500);
                 LinearLayout.LayoutParams sl = LibraryUi.wrap();
