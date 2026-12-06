@@ -18,6 +18,17 @@ public final class ArcadeApp extends Application {
     public void onCreate() {
         super.onCreate();
         try { strict(new Store(this).debug()); } catch (Exception ignored) { }
+        handHeld();
+    }
+
+    /** A phone or tablet: notifications follow which of our screens is up, and none are left for someone else (a
+     *  profile switch starts this process again). Nothing on a TV. */
+    private void handHeld() {
+        try {
+            if (Device.tv(this)) return;
+            registerActivityLifecycleCallbacks(Notify.WATCH);
+            Notify.clearOthers(this);
+        } catch (Exception ignored) { }
     }
 
     /** Call on the main thread: the thread half of the watch belongs to the thread that sets it. */

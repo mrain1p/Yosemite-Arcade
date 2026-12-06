@@ -1,0 +1,412 @@
+package com.yosemite.arcade;
+
+import android.app.Activity;
+import android.app.Application;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.service.notification.StatusBarNotification;
+
+import org.json.JSONObject;
+
+import java.lang.ref.WeakReference;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+/**
+ * Android notifications on a phone or tablet for what reached it while none of its screens was showing: messages,
+ * game invites, party invites, a "no" to "can I join?", party chat and "Sam started Mario Kart". They start from one
+ * place, the hangout's waiting list (Hangout.deliver puts there what no screen could take), and only while no screen
+ * of ours is visible, so nothing pops up over the app itself; a screen that comes up takes the item as its corner card
+ * and the notification goes.
+ *
+ * A tap goes through NotifyOpen, a see-through screen that never stops a running game: with a game alive it only
+ * brings the game forward (the item keeps waiting). Every notification carries who it was for (server and person,
+ * ChatStore.who); after a profile or server switch, one for someone else is refused and taken away.
+ *
+ * A TV shows none of this (it has no place for them): every method returns at once there (architecture rule 16).
+ * PartyService's own ongoing notification (id 7) is separate and stays as it is.
+ */
+final class Notify {
+
+    private Notify() { }
+
+    static final String CH_MSG = "msg", CH_INVITE = "invite", CH_NEWS = "party_news";
+    static final int ID_MSG = 101, ID_INVITE = 102, ID_PARTY = 103, ID_PGAME = 104;
+    static final String EXTRA_WHO = "com.yosemite.arcade.who";
+    private static final long WAIT_MS = 1500;
+
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static Context app;
+
+    // ---- is any screen of ours up? (main thread) --------------------------------------------------------------
+
+    private static int started;                      // our activities between onStart and onStop
+    private static WeakReference<Activity> game;     // the game screen while it lives
+    private static boolean gameFront;                // ... and is in front
+
+    /** Registered by ArcadeApp on hand-held devices only. */
+    static final Application.ActivityLifecycleCallbacks WATCH = new Application.ActivityLifecycleCallbacks() {
+        @Override public void onActivityCreated(Activity a, Bundle b) {
+            app = a.getApplicationContext();
+            if (a instanceof StreamActivity) game = new WeakReference<>(a);
+        }
+        @Override public void onActivityStarted(Activity a) { started++; }
+        @Override public void onActivityResumed(Activity a) { if (a instanceof StreamActivity) gameFront = true; }
+        @Override public void onActivityPaused(Activity a) { if (a instanceof StreamActivity) gameFront = false; }
+        @Override public void onActivityStopped(Activity a) {
+            if (started > 0) started--;
+            if (started == 0) { MAIN.removeCallbacks(FLUSH); MAIN.postDelayed(FLUSH, WAIT_MS); } // what still waits
+        }
+        @Override public void onActivitySaveInstanceState(Activity a, Bundle b) { }
+        @Override public void onActivityDestroyed(Activity a) {
+            Activity g = game == null ? null : game.get();
+            if (g == a) { game = null; gameFront = false; }
+        }
+    };
+
+    /** A screen of ours is visible (a game included). */
+    static boolean visible() { return started > 0; }
+
+    /** Our game screen, while it runs (null: none). */
+    static Activity game() {
+        Activity g = game == null ? null : game.get();
+        return g == null || g.isFinishing() || g.isDestroyed() ? null : g;
+    }
+
+    // ---- what waits -------------------------------------------------------------------------------------------
+
+    private static final Set<String> notified = new LinkedHashSet<>(); // hangout message ids already posted
+    private static final Runnable FLUSH = Notify::flush;
+
+    /** Something went on the hangout's waiting list (main thread): a notification follows a moment later, if it
+     *  still waits then and no screen of ours is up (a screen change or a dialog doesn't make one). */
+    static void waiting(Context c) {
+        if (c == null || Device.tv(c)) return;
+        app = c.getApplicationContext();
+        MAIN.removeCallbacks(FLUSH);
+        MAIN.postDelayed(FLUSH, WAIT_MS);
+    }
+
+    private static void flush() {
+        Context c = app;
+        if (c == null || visible()) return;
+        long now = System.currentTimeMillis();
+        for (Object[] w : Hangout.waitingNow()) {
+            if (now - (Long) w[3] > 15 * 60_000L) continue; // (the screens drop these too)
+            JSONObject m = (JSONObject) w[2];
+            if (!notified.add(m.optString("id"))) continue;
+            try { post(c, (String) w[0], (String) w[1], m); } catch (Exception e) { DebugLog.add(c, DebugLog.EVENT, "Notification failed: " + e.getClass().getSimpleName()); }
+        }
+        while (notified.size() > 200) { Iterator<String> it = notified.iterator(); it.next(); it.remove(); }
+    }
+
+    /** A screen took a waiting item (its corner card shows it): its notification goes. */
+    static void taken(Context c, String type, String from, JSONObject m) {
+        if (c == null || Device.tv(c)) return;
+        String tag = tag(type, from, m);
+        if (tag != null) cancel(c, tag, idOf(type));
+    }
+
+    /** The host ended that game: an invite to it goes. */
+    static void gameOver(Context c, String host, int romId) {
+        if (c == null || Device.tv(c) || host == null) return;
+        cancel(c, "inv:" + low(host) + ":" + romId, ID_INVITE);
+    }
+
+    private static void post(Context c, String type, String from, JSONObject m) {
+        String who = from == null || from.isEmpty() ? "Someone" : from;
+        String tag = tag(type, from, m);
+        if (tag == null) return;
+        Notification.Builder b;
+        switch (type) {
+            case "msg": {
+                String text = m.optString("text");
+                String key = ChatLog.personKey(from);
+                b = builder(c, CH_MSG, false, "New message");
+                b.setStyle(conversation(c, key, null, who, text)).setContentTitle(who).setContentText(Messages.shown(text))
+                        .setCategory(Notification.CATEGORY_MESSAGE);
+                int n = ChatStore.unread(c, key);
+                if (n > 1) b.setNumber(n);
+                b.setContentIntent(open(c, "msg", tag, ID_MSG, from, "", m, null));
+                break;
+            }
+            case "invite": {
+                int rom = m.optInt("rom_id");
+                String game = m.optString("rom_name");
+                b = builder(c, CH_INVITE, false, "Game invite");
+                b.setContentTitle(m.optBoolean("auto") ? who + " let you in" : who + " invites you")
+                        .setContentText(PlayingWatch.gameLine(rom, game.isEmpty() ? "a game" : game, m.optString("platform")))
+                        .setCategory(Notification.CATEGORY_SOCIAL);
+                if (Build.VERSION.SDK_INT >= 26) b.setTimeoutAfter(30 * 60_000L); // a game invite is old news by then
+                b.setContentIntent(open(c, "invite", tag, ID_INVITE, from, "", m, null));
+                break;
+            }
+            case "party-invite": {
+                String host = m.optString("host", from);
+                b = builder(c, CH_INVITE, false, "Party invite");
+                b.setContentTitle(who + " invites you")
+                        .setContentText(host.equalsIgnoreCase(from) ? "to a party · talk, pick a game, play together" : "to " + host + "’s party")
+                        .setCategory(Notification.CATEGORY_SOCIAL);
+                b.setContentIntent(open(c, "party-invite", tag, ID_INVITE, from, m.optString("pid"), m, null));
+                break;
+            }
+            case "answer": {
+                if (m.optBoolean("ok")) return; // a yes: the auto invite that follows is the news
+                b = builder(c, CH_INVITE, false, "Game invite");
+                b.setContentTitle(who + " " + m.optString("text", "can't let you in right now")).setCategory(Notification.CATEGORY_SOCIAL);
+                b.setContentIntent(open(c, "answer", tag, ID_INVITE, from, "", m, null));
+                break;
+            }
+            default:
+                return;
+        }
+        show(c, tag, idOf(type), b);
+    }
+
+    // ---- the party -------------------------------------------------------------------------------------------
+
+    /** A party line while no screen of ours shows it (Party.shout). Lines someone wrote alert; the party's own news
+     *  ("Jo joined the party") updates the same notification quietly. */
+    static void partyLine(Context c, String pid, String host, String from, String text) {
+        if (c == null || Device.tv(c) || pid == null || visible()) return;
+        boolean news = from == null || from.isEmpty();
+        String tag = "party:" + pid, title = (host == null || host.isEmpty() ? "The" : host + "’s") + " party";
+        Notification.Builder b = builder(c, CH_NEWS, news, "Party chat");
+        b.setStyle(conversation(c, ChatLog.partyKey(pid), title, news ? "Party" : from, text))
+                .setContentTitle(title).setContentText(news ? text : from + ": " + text)
+                .setCategory(Notification.CATEGORY_MESSAGE);
+        if (news) b.setOnlyAlertOnce(true);
+        b.setContentIntent(open(c, "party", tag, ID_PARTY, from, pid, null, null));
+        show(c, tag, ID_PARTY, b);
+    }
+
+    /** "Sam started Mario Kart" while this phone isn't in the party's game and no screen of ours is up. */
+    static void partyGame(Context c, String pid, String started) {
+        if (c == null || Device.tv(c) || pid == null) return;
+        if (visible()) return; // a screen of ours offers it (the corner card, the party screen)
+        String tag = "pgame:" + pid;
+        Notification.Builder b = builder(c, CH_INVITE, false, "Party game");
+        b.setContentTitle(started).setContentText("Open the party to join").setCategory(Notification.CATEGORY_SOCIAL);
+        b.setContentIntent(open(c, "pgame", tag, ID_PGAME, "", pid, null, null));
+        show(c, tag, ID_PGAME, b);
+    }
+
+    /** The party's game can't be joined from a notification any more (joined, ended, offered on a screen). */
+    static void partyGameGone(Context c) {
+        if (c == null || Device.tv(c)) return;
+        cancelIds(c, ID_PGAME);
+    }
+
+    /** That party is over for this phone: its notifications go. */
+    static void partyOver(Context c, String pid) {
+        if (c == null || Device.tv(c) || pid == null) return;
+        cancel(c, "party:" + pid, ID_PARTY);
+        cancel(c, "pgame:" + pid, ID_PGAME);
+    }
+
+    /** The party ended by itself (the host ended it, closed Yosemite Arcade, or took us out) while no screen of ours
+     *  is up: one quiet line says so. False: not posted (a TV, or a screen is up), the caller's toast says it. */
+    static boolean partyEnded(Context c, String pid, String host, String why) {
+        if (c == null || Device.tv(c) || pid == null || visible()) return false;
+        String tag = "pend:" + pid;
+        Notification.Builder b = builder(c, CH_NEWS, true, "Party news");
+        b.setContentTitle(why).setContentText((host == null || host.isEmpty() ? "The" : host + "’s") + " party")
+                .setCategory(Notification.CATEGORY_SOCIAL);
+        b.setContentIntent(open(c, "pend", tag, ID_PARTY, "", pid, null, null));
+        show(c, tag, ID_PARTY, b);
+        return true;
+    }
+
+    // ---- who it was for --------------------------------------------------------------------------------------
+
+    /** The person or server changed: everything of ours goes (PartyService's own one stays). */
+    static void clearAll(Context c) {
+        if (c == null || Device.tv(c)) return;
+        cancelIds(c, ID_MSG, ID_INVITE, ID_PARTY, ID_PGAME);
+    }
+
+    /** At the process's start (a profile switch restarts it): what was posted for someone else goes. */
+    static void clearOthers(Context c) {
+        if (c == null || Device.tv(c)) return;
+        String now = whoNow(c);
+        NotificationManager nm = nm(c);
+        if (nm == null) return;
+        try {
+            for (StatusBarNotification s : nm.getActiveNotifications()) {
+                if (!ours(s.getId())) continue;
+                Bundle x = s.getNotification().extras;
+                String w = x == null ? null : x.getString(EXTRA_WHO);
+                if (!now.equals(w == null ? "" : w)) nm.cancel(s.getTag(), s.getId());
+            }
+        } catch (Exception ignored) { }
+    }
+
+    /** That notification's intent was made for the person signed in now. */
+    static boolean isFor(Context c, Intent i) {
+        String w = i == null ? null : i.getStringExtra(EXTRA_WHO);
+        return whoNow(c).equals(w == null ? "" : w);
+    }
+
+    private static String whoNow(Context c) {
+        String w = ChatStore.who(c);
+        return w == null ? "" : w;
+    }
+
+    // ---- Android 13+: may we show them? ----------------------------------------------------------------------
+
+    /** Asked once in total, on hand-held devices (entering a party; later the chat screen's first opening). */
+    static void ask(Activity a) {
+        if (Build.VERSION.SDK_INT < 33 || Device.tv(a)) return;
+        String perm = "android.permission.POST_NOTIFICATIONS";
+        if (a.checkSelfPermission(perm) == android.content.pm.PackageManager.PERMISSION_GRANTED) return;
+        android.content.SharedPreferences p = a.getSharedPreferences("party", Context.MODE_PRIVATE); // (the key it always had)
+        if (p.getBoolean("askedNotify", false)) return;
+        p.edit().putBoolean("askedNotify", true).apply();
+        a.requestPermissions(new String[]{perm}, 43);
+    }
+
+    // ---- building ------------------------------------------------------------------------------------------
+
+    /** "msg:sam", "inv:sam:123", "pinv:<pid>", "ans:sam"; null for kinds that never make a notification. */
+    static String tag(String type, String from, JSONObject m) {
+        if (type == null) return null;
+        switch (type) {
+            case "msg": return "msg:" + low(from);
+            case "invite": return "inv:" + low(m == null ? from : m.optString("host", from)) + ":" + (m == null ? 0 : m.optInt("rom_id"));
+            case "party-invite": return "pinv:" + (m == null ? "" : m.optString("pid"));
+            case "answer": return "ans:" + low(from);
+            default: return null;
+        }
+    }
+
+    private static int idOf(String type) { return "msg".equals(type) ? ID_MSG : ID_INVITE; }
+
+    private static boolean ours(int id) { return id == ID_MSG || id == ID_INVITE || id == ID_PARTY || id == ID_PGAME; }
+
+    private static String low(String s) { return s == null ? "" : s.toLowerCase(Locale.ROOT); }
+
+    private static NotificationManager nm(Context c) {
+        return (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+    }
+
+    private static void channels(Context c) {
+        if (Build.VERSION.SDK_INT < 26) return;
+        NotificationManager nm = nm(c);
+        if (nm == null) return;
+        if (nm.getNotificationChannel(CH_MSG) == null) nm.createNotificationChannel(new NotificationChannel(CH_MSG, "Messages", NotificationManager.IMPORTANCE_HIGH));
+        if (nm.getNotificationChannel(CH_INVITE) == null) nm.createNotificationChannel(new NotificationChannel(CH_INVITE, "Game invites", NotificationManager.IMPORTANCE_HIGH));
+        if (nm.getNotificationChannel(CH_NEWS) == null) nm.createNotificationChannel(new NotificationChannel(CH_NEWS, "Party news and chat", NotificationManager.IMPORTANCE_DEFAULT));
+    }
+
+    /** The common parts. quiet: no sound or pop-up (a party's news). hidden: what a locked screen shows instead. */
+    @SuppressWarnings("deprecation")
+    static Notification.Builder builder(Context c, String channel, boolean quiet, String hidden) {
+        channels(c);
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, channel) : new Notification.Builder(c);
+        Notification.Builder pub = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, channel) : new Notification.Builder(c);
+        pub.setSmallIcon(R.drawable.ic_stat_arcade).setColor(Look.P1).setContentTitle(hidden).setContentText("Yosemite Arcade");
+        b.setSmallIcon(R.drawable.ic_stat_arcade).setColor(Look.P1).setAutoCancel(true).setShowWhen(true)
+                .setWhen(System.currentTimeMillis()).setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(pub.build());
+        if (Build.VERSION.SDK_INT < 26) { // no channels: the old way to a pop-up with sound
+            if (quiet) b.setPriority(Notification.PRIORITY_LOW).setDefaults(0);
+            else b.setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL);
+        } else if (quiet) {
+            b.setGroup("quiet").setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY); // (a group's member makes no sound)
+        }
+        Bundle x = new Bundle();
+        x.putString(EXTRA_WHO, whoNow(c));
+        b.addExtras(x);
+        return b;
+    }
+
+    /** The conversation's last lines from the chat history (newest last); the one line when the history has none. */
+    @SuppressWarnings("deprecation")
+    static Notification.MessagingStyle conversation(Context c, String key, String title, String from, String text) {
+        Notification.MessagingStyle st = new Notification.MessagingStyle("You");
+        if (title != null) {
+            st.setConversationTitle(title);
+            if (Build.VERSION.SDK_INT >= 28) st.setGroupConversation(true);
+        }
+        List<ChatLog.Line> ls = ChatStore.lines(c, key, 6);
+        if (ls.isEmpty()) st.addMessage(text, System.currentTimeMillis(), from);
+        for (ChatLog.Line l : ls) st.addMessage(l.text, l.at, l.mine ? null : l.from.isEmpty() ? "Party" : l.from);
+        return st;
+    }
+
+    /** A tap (or a button: act) opens NotifyOpen with what it needs, and who it was for. */
+    static PendingIntent open(Context c, String kind, String tag, int nid, String from, String pid, JSONObject m, String act) {
+        Intent i = new Intent(c, NotifyOpen.class)
+                .setAction("open:" + tag + (act == null ? "" : ":" + act)) // one per tag and button: extras aren't merged
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra(NotifyOpen.EXTRA_KIND, kind)
+                .putExtra(NotifyOpen.EXTRA_TAG, tag)
+                .putExtra(NotifyOpen.EXTRA_NID, nid)
+                .putExtra(NotifyOpen.EXTRA_FROM, from == null ? "" : from)
+                .putExtra(NotifyOpen.EXTRA_PID, pid == null ? "" : pid)
+                .putExtra(NotifyOpen.EXTRA_ACT, act == null ? "" : act)
+                .putExtra(EXTRA_WHO, whoNow(c));
+        if (m != null) i.putExtra(NotifyOpen.EXTRA_M, m.toString());
+        int pf = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
+        return PendingIntent.getActivity(c, (tag + "|" + act).hashCode(), i, pf | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    static void show(Context c, String tag, int id, Notification.Builder b) {
+        NotificationManager nm = nm(c);
+        if (nm == null) return;
+        try { nm.notify(tag, id, b.build()); } catch (Exception e) { DebugLog.add(c, DebugLog.EVENT, "Notification failed: " + e.getClass().getSimpleName()); }
+    }
+
+    static void cancel(Context c, String tag, int id) {
+        NotificationManager nm = nm(c);
+        if (nm != null && tag != null) try { nm.cancel(tag, id); } catch (Exception ignored) { }
+    }
+
+    private static void cancelIds(Context c, int... ids) {
+        NotificationManager nm = nm(c);
+        if (nm == null) return;
+        try {
+            for (StatusBarNotification s : nm.getActiveNotifications()) {
+                for (int id : ids) if (s.getId() == id) nm.cancel(s.getTag(), s.getId());
+            }
+        } catch (Exception ignored) { }
+    }
+
+    /** An inbox entry for Play together, as the corner card records it (PlayingWatch.hangout). */
+    static TogetherData.Entry entry(String type, String from, JSONObject m) {
+        TogetherData.Entry e = new TogetherData.Entry();
+        String who = from == null || from.isEmpty() ? "Someone" : from;
+        e.from = who;
+        switch (type) {
+            case "msg":
+                e.kind = "msg";
+                e.text = m.optString("text");
+                return e;
+            case "invite":
+                e.kind = "invite";
+                e.game = m.optString("rom_name");
+                e.romId = m.optInt("rom_id");
+                e.platform = m.optString("platform");
+                e.container = m.optString("container");
+                e.host = m.optString("host", from);
+                return e;
+            case "party-invite":
+                e.kind = "party";
+                e.pid = m.optString("pid");
+                e.host = m.optString("host", from);
+                return e;
+            default:
+                return null;
+        }
+    }
+}
