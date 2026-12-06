@@ -178,6 +178,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
   LAN mode is (`info` first, so the TV's Join-with-a-link page is refused; then `hello`, `slot`, `wait` between games
   with the number kept, `game` and the new console's face). The TV's own menu takes its presses there by itself; no
   room, so no mic, camera or friends' voices on that route. Neither route changes anything on the TV.
+  Offered on a phone or tablet only: Play together › With friends › "Use this phone as a controller" (the scanner),
+  and Join with a link, which sends a TV's own code (`PadLink.controllerCode`: with the TV's number, or its Wi-Fi
+  page) to `PadActivity`; a friend's link, also the phone page's form without a TV's number, still joins with the
+  picture.
 - Home (button 16) on any touch face opens the game menu (`StreamActivity.homePressed`); it never reaches the seat
   (`StreamInput.externalInput` drops it) and does nothing in in-browser games. A real controller's Home is not
   touched by this.

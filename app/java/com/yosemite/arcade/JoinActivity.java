@@ -88,7 +88,8 @@ public class JoinActivity extends TvActivity {
         bl.topMargin = ui.px(18);
         left.addView(body, bl);
         TextView small = ui.text("Works anywhere: the game streams from your friend’s server. Nothing is saved here. "
-                + "(To use a phone as a controller instead: Settings › Players & controllers › Use a phone.)", 19, Look.DIM, 400);
+                + (Device.tv(this) ? "(To use a phone as a controller instead: Settings › Players & controllers › Use a phone.)"
+                : "(A code from a TV's screen pasted here makes " + Device.here(this) + " a controller in that game, with no picture.)"), 19, Look.DIM, 400);
         Look.lineHeight(small, 1.4f);
         LinearLayout.LayoutParams sl = LibraryUi.wrap();
         sl.topMargin = ui.px(18);
@@ -246,6 +247,7 @@ public class JoinActivity extends TvActivity {
             }
         } catch (Exception ignored) { }
         String found = InviteLinks.find(text);
+        if (found == null && controller(text) != null) found = text; // a TV's controller code: Join opens the controller screen
         status.setTextColor(found == null ? Look.AMBER : Look.MUTED);
         if (found == null) {
             status.setText(text == null || text.isEmpty() ? "Nothing is copied yet. Copy the link, then press Paste link."
@@ -257,8 +259,29 @@ public class JoinActivity extends TvActivity {
         if (join != null) join.requestFocus();
     }
 
+    /**
+     * On a phone or tablet: a TV's own controller code (its https code with the TV's number, or its Wi-Fi page) read
+     * from the text, else null. Such a code makes this phone a controller in that TV's game (PadActivity), with no
+     * picture. A friend's player link, or the phone page's form of it without a TV's number, still joins with the
+     * picture (InviteLinks).
+     */
+    private PadLink controller(String raw) {
+        return Device.touch(this) ? PadLink.controllerCode(raw) : null;
+    }
+
     /** Checks the link and starts the game as a guest. Returns an error for the phone page, or null. */
     private String join(String raw) {
+        if (controller(raw) != null) {
+            if (started) return null;
+            started = true;
+            final String code = raw.trim();
+            main.post(() -> {
+                DebugLog.add(this, DebugLog.EVENT, "Join with a link: a TV's controller code, to the controller screen");
+                startActivity(new Intent(this, PadActivity.class).putExtra(PadActivity.EXTRA_LINK, code));
+                finish();
+            });
+            return null;
+        }
         String s = raw == null ? "" : raw.trim();
         int at = s.indexOf("http");
         if (at > 0) s = s.substring(at); // "Join me in Mario 64 as a player: https://..."
