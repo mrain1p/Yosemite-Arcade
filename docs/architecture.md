@@ -43,7 +43,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
     reset all go through `Party.askFirst`, because they end or leave a running party.
 13. **One look.** Colours, sizes and type come from `Look`; sizes are design pixels at 1920 wide, scaled
     (`Look.k`, from `Device.width`). Only a TV is 1080 design px tall: a page takes the height there is, and
-    layout never reads the display's own size (`Device.width` / `Device.height` instead).
+    layout never reads the display's own size (`Device.width` / `Device.height` instead). The game screen held
+    upright counts design pixels from its long side (`Device.unitWidth`), so what is drawn over the game keeps its
+    sideways size.
     One primary (purple) action per screen; green means live people; red means something is lost; focus is
     a white ring.
 14. **Assets are flat.** aapt2 on Windows stores asset sub-folders with backslashes and Android can't open

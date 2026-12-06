@@ -160,7 +160,9 @@ final class Toasts {
         tv.setIncludeFontPadding(false);
         tv.setMaxLines(2);
         tv.setEllipsize(TextUtils.TruncateAt.END);
-        tv.setMaxWidth(Look.px(a, 1100 - 10 - 40 - 12 - 22));
+        float most = 1100 - 10 - 40 - 12 - 22;
+        if (Device.touch(a)) most = Math.min(most, Look.designWidth(a) - 2 * 96 - (10 + 40 + 12 + 22)); // an upright game screen is narrower
+        tv.setMaxWidth(Look.px(a, most));
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         tl.leftMargin = Look.px(a, 12);
         p.addView(tv, tl);

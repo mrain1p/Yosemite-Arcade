@@ -70,9 +70,13 @@ final class Look {
      * One design px in real px. The one size rule: screens are drawn 1920 design px wide, so this is the width
      * our screens have, over 1920 (on a TV the display's width, in the hand our window's: Device). How tall a
      * screen is in design px follows from its shape: 1080 on a TV, less on a sideways phone, more on an open
-     * folding one. A page takes the height there is; nothing may assume 1080.
+     * folding one. A page takes the height there is; nothing may assume 1080. The game screen held upright
+     * counts from its long side (Device.unitWidth), so what is drawn over the game keeps its sideways size.
      */
-    static float k(Context c) { return Device.width(c) / 1920f; }
+    static float k(Context c) { return Device.unitWidth(c) / 1920f; }
+
+    /** How wide the window is in design px (1920 sideways; less on the game screen held upright). */
+    static float designWidth(Context c) { return Device.windowWidth(c) / k(c); }
 
     /** The line a focused row's bottom stays above, in real px: 980 of a TV's 1080, the same distance from the bottom anywhere else. */
     static int scrollBottom(Context c) { return Device.tv(c) ? px(c, SCROLL_BOTTOM) : Device.height(c) - px(c, 1080 - SCROLL_BOTTOM); }

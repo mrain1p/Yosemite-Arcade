@@ -73,6 +73,34 @@ final class Device {
         return b > 0 ? b : windowWidth(c);
     }
 
+    /**
+     * A screen that turns while it runs and keeps its design pixels the size they are sideways when held upright
+     * (the game screen: what is drawn over a running game stays readable upright).
+     */
+    interface LongSide { }
+
+    /**
+     * The width design pixels are counted from ({@link Look#k}): {@link #width}, except on a phone or tablet held
+     * upright on a {@link LongSide} screen, where it is the window's long side, so a notice, a card or a dialog over
+     * the game is the size it is sideways. Sideways and on a TV it is width itself.
+     */
+    static int unitWidth(Context c) {
+        int wd = width(c);
+        if (tv(c) || !(activity(c) instanceof LongSide)) return wd;
+        int ww = windowWidth(c), wh = windowHeight(c);
+        return wh > ww ? wh : wd;
+    }
+
+    /** The screen a context belongs to (a dialog's context wraps its screen), or null. */
+    private static Activity activity(Context c) {
+        for (int i = 0; i < 8 && c != null; i++) {
+            if (c instanceof Activity) return (Activity) c;
+            if (!(c instanceof android.content.ContextWrapper)) return null;
+            c = ((android.content.ContextWrapper) c).getBaseContext();
+        }
+        return null;
+    }
+
     /** The height a screen lays itself out in, in px (the window's, in the screen's own px when it is scaled). */
     static int height(Context c) {
         int b = built(c), ww = windowWidth(c);

@@ -40,7 +40,7 @@ import java.nio.charset.StandardCharsets;
  * If the native player can't start, it says why (Try again / Back); RomM's web player is only used when the setting is off.
  */
 public class StreamActivity extends Activity implements PadBridge.Listener, SelkiesSocket.Listener,
-        VideoPipe.Listener {
+        VideoPipe.Listener, Device.LongSide {
 
     static final String EXTRA_ROM = "rom", EXTRA_API = "api", EXTRA_STREAM = "streamOrigin",
             EXTRA_DIRECT = "directHost", EXTRA_NAME = "name",
