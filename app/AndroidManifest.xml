@@ -39,6 +39,13 @@
     <uses-feature android:name="android.hardware.gamepad" android:required="false" />
     <uses-feature android:name="android.hardware.screen.landscape" android:required="false" />
 
+    <!-- voice search: the device's speech apps, so Search can name one (Android 11+ hides other apps otherwise) -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+    </queries>
+
     <application
         android:name=".ArcadeApp"
         android:label="Yosemite Arcade"
