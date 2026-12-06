@@ -111,10 +111,13 @@ final class Phones {
         return h == null ? new java.util.TreeMap<Integer, String>() : h.players();
     }
 
-    /** A line of the party's chat for the phones waiting between games (in a game the room's chat reaches them). */
+    /**
+     * A line of the party's chat for this TV's phones, between games and in a game (in the party's game the host's
+     * TV links the party's chat and the game's room, StreamActivity.bridgesParty).
+     */
     static void partyChat(String from, String text) {
         PhoneHub h = hub();
-        if (h != null && game == null) h.broadcastChat(from, text);
+        if (h != null) h.broadcastChat(from, text);
     }
 
     /** A game takes the phones: each one is seated by it (its old number first) and its pad follows the console. */

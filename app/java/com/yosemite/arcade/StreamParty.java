@@ -212,9 +212,9 @@ final class StreamParty {
             }
             @Override public void chat(String from, String text) {
                 a.main.post(() -> {
-                    Overlays.notice(a, a.root, from + ":  " + text);
+                    if (!a.bridgesParty()) Overlays.notice(a, a.root, from + ":  " + text); // (else its party card)
                     rememberChat(from, text);
-                    a.heard(from, text);
+                    a.heard(from, text, true);
                     if (room != null) room.chat(from + ": " + text);
                 });
             }
@@ -619,10 +619,13 @@ final class StreamParty {
                         DebugLog.add(a, DebugLog.EVENT, "Stream room: " + text);
                     }
                     @Override public void onChat(String from, String text) {
-                        Overlays.notice(a, a.root, from + ":  " + text);
+                        // a TV in the party's game as a guest: the host's TV brings the room's lines into the party,
+                        // which reaches us (and our phones) already
+                        if (a.joined && a.partyGame && Party.in()) return;
+                        if (!a.bridgesParty() || Party.has(from)) Overlays.notice(a, a.root, from + ":  " + text); // (else its party card)
                         rememberChat(from, text);
                         a.heard(from, text);
-                        if (hub != null) hub.broadcastChat(from, text);
+                        if (hub != null && !a.bridgesParty()) hub.broadcastChat(from, text); // (else as a party line, Phones.partyChat)
                     }
                     @Override public boolean isHost() { return !a.joined; }
                     @Override public boolean padHasKeys() { return StreamParty.this.padHasKeys(); }
