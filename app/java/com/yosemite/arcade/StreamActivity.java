@@ -2872,9 +2872,17 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         int expected = evenCadence ? 30 : 60;
         double ratio = fpsShown / (double) expected;
         long gaps = audio.lastGaps25;
-        int q = ratio >= 0.92 && gaps == 0 && (sound < 0 || sound <= 100) ? 0
-                : ratio < 0.75 || sound > 150 || gaps > 3 ? 2 : 1;
+        int netQ = StatsVerdict.netQuality(ratio, gaps), soundQ = StatsVerdict.soundQuality(sound);
         String sd = sound < 0 ? "?" : sound + " ms";
+        // sound behind = our queue + the device's own output; when the device's part is most of it, say so
+        int queue = audio.queueMs(), device = sound >= 0 && queue >= 0 ? sound - queue : -1;
+        String soundSub = audio.underruns() + " dropouts · queue " + queue + " ms (target "
+                + audio.targetMs() + ") · " + audio.output;
+        if (soundQ > 0 && device > sound / 2) {
+            soundSub = (Device.tv(this) ? "The TV adds " + device + " ms: try its Game mode or stereo sound"
+                    : Device.hereCap(this) + " adds " + device + " ms of its own (Bluetooth sound adds most)")
+                    + " · queue " + queue + " ms";
+        }
         String shown = evenCadence ? fpsShown + " game frames/s, each shown twice" : fpsShown + " of " + Math.max(fpsIn, 60) + " fps on screen";
         if (wired == null) {
             try {
@@ -2891,15 +2899,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 { gameFps < 5 ? "Still picture (menu or pause)" : thirty ? "Game runs at 30 fps" : "Game runs at " + Math.min(gameFps, 60) + " fps",
                         "Frame rate " + (video.autoRate ? "Auto" : "60") + (evenCadence ? ": each frame shown twice, evenly"
                                 : thirty ? ": stream at 60, each game frame sent twice" : ": stream at 60") },
-                { sd + " behind the picture", audio.underruns() + " dropouts \u00b7 queue " + audio.queueMs() + " ms (target "
-                        + audio.targetMs() + ") \u00b7 " + audio.output },
+                { sd + " behind the picture", soundSub },
                 { String.format(java.util.Locale.ROOT, "%.1f Mbps \u00b7 %s", mbps, wired ? "Ethernet" : "Wi-Fi"),
                         (triedDirect ? "Straight to your server (home route)" : "Through your server's web address")
                                 + (wired ? "" : " \u00b7 Ethernet is steadier") },
         };
         String simple = (evenCadence ? "30 fps" : fpsShown + " fps") + "  \u00b7  sound " + sd
                 + String.format(java.util.Locale.ROOT, "  \u00b7  %.1f Mbps", mbps);
-        statsView.show(q, simple, rows);
+        statsView.show(netQ, soundQ, simple, rows);
     }
 
     /** One line in the app's event log per session: how it went (for checking stability from logs). */
