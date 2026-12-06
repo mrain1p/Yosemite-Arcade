@@ -225,11 +225,6 @@ public class GameActivity extends TvActivity {
 
     private boolean onTv() { return Library.worksOnThisTv(slug()); }
 
-    private String serverName() {
-        Store.Server s = store.active();
-        return s == null || s.name == null || s.name.trim().isEmpty() || s.name.matches("[0-9.:]+") ? "your server" : s.name.trim();
-    }
-
     private String emulatorName() {
         String emu = Library.emulator(slug());
         if (emu.isEmpty() && data != null) emu = data.emulatorLabel;
@@ -238,9 +233,9 @@ public class GameActivity extends TvActivity {
 
     private String howLine() {
         String emu = emulatorName();
-        if (streamed() && onTv()) return "Streams from " + serverName() + (emu.isEmpty() ? "" : " (" + emu + ")")
+        if (streamed() && onTv()) return "Streams from " + Store.Server.inSentence(store.active()) + (emu.isEmpty() ? "" : " (" + emu + ")")
                 + ": best picture and sound. It can also run right here on " + Device.here(this) + ".";
-        if (streamed()) return "Streams from " + serverName() + ": " + (emu.isEmpty() ? "your server" : emu)
+        if (streamed()) return "Streams from " + Store.Server.inSentence(store.active()) + ": " + (emu.isEmpty() ? "your server" : emu)
                 + " runs it there, picture and sound come to " + Device.here(this)
                 + (Device.tv(this) ? ", your controller goes back." : ", your controls go back.");
         if (onTv()) return "Plays on " + Device.here(this) + ": the game runs right here in RomM's browser player, nothing is streamed.";
@@ -641,7 +636,7 @@ public class GameActivity extends TvActivity {
                 go = () -> Library.playStream(this, store, romId, 0);
             } else {
                 label = played ? "Resume" : "Play";
-                sub = "streams from " + serverName();
+                sub = "streams from " + Store.Server.inSentence(store.active());
                 go = () -> Library.playStream(this, store, romId, 0);
             }
         } else if (tv) {

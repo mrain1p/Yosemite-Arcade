@@ -834,7 +834,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         }
         if (x != null && x.rating > 0) addChip(chips, tiles.heroChip(String.valueOf(x.rating), Icons.I.STAR, Look.AMBER));
         // how it plays (the old Continue card said so; the board has no place for it, so it closes the facts)
-        if (Library.isStreamed(g.platform)) addChip(chips, tiles.heroChip("Streamed from " + serverName(), Icons.I.STREAM, Look.LAVENDER));
+        if (Library.isStreamed(g.platform)) addChip(chips, tiles.heroChip("Streamed from " + Store.Server.inSentence(store.active()), Icons.I.STREAM, Look.LAVENDER));
         else if (Library.worksOnThisTv(g.platform)) addChip(chips, tiles.heroChip("Plays on " + Device.here(this), Icons.here(this), Look.GREEN));
         LinearLayout.LayoutParams cl = LibraryUi.wrap();
         cl.topMargin = ui.px(13);
@@ -873,11 +873,6 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         if (!canPlay && heroPage.hasFocus()) heroPlay.requestFocus();
         showBackdrop();
         heroDetail(g);
-    }
-
-    private String serverName() {
-        Store.Server s = store.active();
-        return s == null || s.name == null || s.name.trim().isEmpty() || s.name.trim().matches("[0-9.:]+") ? "your server" : s.name.trim();
     }
 
     private void addChip(LinearLayout chips, View c) {

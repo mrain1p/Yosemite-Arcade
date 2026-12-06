@@ -417,9 +417,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (platformName.isEmpty()) platformName = str(rom, "platform_display_name");
         session.loadConfig(str(rom, "platform_slug"));
         emulator = session.label == null ? "" : session.label;
-        Store.Server server = store.active();
-        String sn = server == null || server.name == null ? "" : server.name.trim();
-        serverName = sn.isEmpty() || sn.matches("[0-9.:]+") ? "your server" : sn; // an address isn't a name
+        serverName = Store.Server.inSentence(store.active());
         main.post(() -> {
             launch.setGame(gameName, platformName, emulator.isEmpty() ? null : emulator + " · streamed from " + serverName, null);
             // as drawn: "Reserving a GameCube console" (the chips above already say where it streams from)
