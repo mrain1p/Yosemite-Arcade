@@ -86,12 +86,13 @@ final class StreamParty {
     // ---- phones on the stream server's page and this TV's menu --------------------------------------------
     // Such a phone plays through the stream, so this TV never sees its presses. Two small frames ride the room's
     // media channel (the server passes on any frame type; our pages and TVs skip the ones they don't know):
-    //   FRAME_MENU, from the TV: [id 8][0x50][0][1 = the menu is open, 0 = closed], repeated while it is open
+    //   FRAME_MENU, from the TV: [id 8][0x50][0][1 = the menu is open, 0 = closed][this TV's number hi][lo],
+    //     repeated while it is open; a phone heeds only the TV whose code it scanned (every TV in the room sends it)
     //   FRAME_PAD, from a phone while the menu is open: [id 8][0x51][0 button / 1 axis][index][value]
     //   FRAME_HOME, from a phone that scanned a TV's code: [id 8][0x52][0][that TV's number hi][lo]: Home pressed,
     //     the game menu opens or closes on that TV only (frames go to the whole room; the number says whose)
-    // Only a phone that scanned this TV's own code may work the menu (RoomLink's "by the TV" proof; the host checks
-    // it for FRAME_HOME too, a guest TV can only check the number).
+    // Only a phone that scanned this TV's own code may work the menu (RoomLink.scannedHere: its number is this TV's,
+    // host or guest; the host also keeps its three-strikes proof).
     static final int FRAME_MENU = 0x50, FRAME_PAD = 0x51, FRAME_HOME = 0x52;
     private boolean menuSaid;
     private long menuSaidAt;
@@ -104,9 +105,11 @@ final class StreamParty {
             boolean open = phonePage != null && h != null && h.menu() != null;
             long now = android.os.SystemClock.uptimeMillis();
             if (open != menuSaid || open && now - menuSaidAt > 700) {
-                byte[] f = new byte[11];
+                byte[] f = new byte[13];
                 f[8] = FRAME_MENU;
                 f[10] = (byte) (open ? 1 : 0);
+                f[11] = (byte) (RoomLink.LOCAL >> 8);
+                f[12] = (byte) RoomLink.LOCAL;
                 if (r.sendMedia(f)) { menuSaid = open; menuSaidAt = now; }
             }
             a.main.postDelayed(this, 250);
@@ -115,7 +118,7 @@ final class StreamParty {
 
     private void roomPad(RoomMedia rm, byte[] d) {
         String id = new String(d, 0, 8, java.nio.charset.StandardCharsets.US_ASCII);
-        if (!rm.byTheTv(id)) return;
+        if (!rm.scannedHere(id)) return; // on a guest TV too: a phone by another TV works that TV's menu, not ours
         boolean button = d[9] == 0;
         Phones.roomInput(id, button, d[10] & 0xFF, button ? d[11] : d[11] / 100f);
     }
@@ -124,7 +127,7 @@ final class StreamParty {
     private void roomHome(RoomMedia rm, byte[] d) {
         if ((((d[10] & 0xFF) << 8) | (d[11] & 0xFF)) != RoomLink.LOCAL) return;
         String id = new String(d, 0, 8, java.nio.charset.StandardCharsets.US_ASCII);
-        if (!a.joined && !rm.byTheTv(id)) return; // the host keeps its proof (three wrong numbers and out)
+        if (!rm.scannedHere(id)) return; // its room number is ours too (the host: and no three wrong ones)
         a.main.post(a::homePressed);
     }
 
