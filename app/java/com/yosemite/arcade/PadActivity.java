@@ -1,0 +1,815 @@
+package com.yosemite.arcade;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Rect;
+import android.graphics.Typeface;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * This phone as a controller in a game on a TV: no picture, only the console's face (TouchFace), a seat of its own
+ * on the stream server (PadSeat) and the room's chat, voices and cameras. A phone or tablet only: on a TV it closes
+ * at once. Opened with a code or link (EXTRA_LINK, read by PadLink); without one, or for "Scan again", it shows the
+ * scanner (QrScanner) first.
+ *
+ * Upright (the default; it turns with the phone): the face and its bar at the bottom, a header above (the game,
+ * whose TV, the player number, what is going on) and friends' cameras in the room between. Sideways: the sideways
+ * face fills the screen, drawn whole (touchpad.html's solid option), its bar a strip on top.
+ *
+ * Sizes count design px from the long side (Device.LongSide), as on the game screen held upright: the header keeps
+ * one size either way the phone is held, and a dialog over it upright is a sheet along the bottom.
+ *
+ * While the TV's game menu is open (the TV says so, PadRoute), buttons and the left stick work the menu. Home sends
+ * the TV's own menu open or closed when the code came from the TV's screen; else it opens this screen's menu. Back
+ * opens the menu too: leaving the game is always asked.
+ *
+ * Leaving the app: everything held is let go at once; the seat is kept for 2 minutes (the game keeper,
+ * PartyService, keeps the app running meanwhile), then given back. The host frees a dropped phone's player number
+ * after 20 s, so coming back after Android cut the connection may give another number.
+ */
+public class PadActivity extends Activity implements Device.Turning, Device.LongSide, TouchFace.Sink, PadSeat.Listener,
+        QrScanner.Listener {
+
+    /** The code or link (PadLink.parse reads it). None: the scanner first. */
+    static final String EXTRA_LINK = "link";
+    /** Debug mode only: the wait after leaving the app, in seconds, instead of 2 minutes (a test needn't wait). */
+    static final String EXTRA_AWAY_S = "awayS";
+    /** How long the seat waits for the player after they leave the app. */
+    static final long AWAY_MS = 120_000;
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private Store store;
+    private FrameLayout root, mediaLayer;
+    private LinearLayout head, chipRow, buttons;
+    private TextView title, sub, chip, status, note, message;
+    private TouchFace face;
+    private QrScanner scanner;
+    // (read on the room's and the face page's threads too)
+    private volatile RoomMedia roomMedia;
+    private volatile LocalMedia mine;
+    private android.view.TextureView selfPic;
+
+    private volatile PadLink link;
+    private volatile PadSeat seat;
+    private final PadRoute route = new PadRoute();
+    private String fam = "Default", game = "", console = "";
+    private int faceH = 272, idx = -1, lift;
+    private boolean up, everUp, ended, resumed, held, keysSaid, keysAsked;
+    private final List<String[]> lines = new ArrayList<>(); // [from, text, "1" = said here]
+    private long awayAt, awayMs = AWAY_MS, lastBytes;
+    private int ticks;
+    private android.os.PowerManager.WakeLock awayLock;
+
+    @Override public boolean turns() { return true; }
+
+    // ---- start ---------------------------------------------------------------------------------------------
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        if (Device.tv(this) || getIntent().getBooleanExtra(StreamActivity.EXTRA_KEEPER, false) && getIntent().getStringExtra(EXTRA_LINK) == null) {
+            // (the game keeper's notification found no controller screen to bring back: the start screen)
+            if (!Device.tv(this)) startActivity(new Intent(this, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            finish();
+            return;
+        }
+        Device.enter(this); // upright by default, turns with the phone (as its rotation lock says), the whole display
+        store = new Store(this);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        int s = getIntent().getIntExtra(EXTRA_AWAY_S, 0);
+        if (s > 0 && store.debug()) awayMs = s * 1000L;
+        build();
+        PadLink l = PadLink.parse(getIntent().getStringExtra(EXTRA_LINK));
+        if (l == null) scan(); else begin(l);
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        if (i.getBooleanExtra(StreamActivity.EXTRA_KEEPER, false)) return; // back to the running seat: nothing new
+        PadLink l = PadLink.parse(i.getStringExtra(EXTRA_LINK));
+        if (l != null && (seat == null || ended)) { hideScanner(); begin(l); }
+    }
+
+    private void build() {
+        root = new FrameLayout(this);
+        root.setBackgroundColor(Look.PAGE);
+
+        head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.VERTICAL);
+        head.setPadding(px(48), px(56), px(48), px(24));
+        TextView eyebrow = text("CONTROLLER", 22, Look.LAVENDER, 700);
+        eyebrow.setLetterSpacing(0.16f);
+        head.addView(eyebrow);
+        title = text("", 48, Look.TEXT, 700);
+        title.setMaxLines(2);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        head.addView(title, below(10));
+        sub = text("", 30, Look.MUTED, 400);
+        sub.setMaxLines(2);
+        head.addView(sub, below(8));
+        chipRow = new LinearLayout(this);
+        chipRow.setGravity(Gravity.CENTER_VERTICAL);
+        chip = text("", 26, Look.WHITE, 700);
+        chip.setPadding(px(20), 0, px(20), 0);
+        chip.setGravity(Gravity.CENTER);
+        chipRow.addView(chip, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(52)));
+        status = text("", 28, Look.MUTED, 400);
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        sl.leftMargin = px(20);
+        chipRow.addView(status, sl);
+        head.addView(chipRow, below(24));
+        note = text("", 28, Look.SOFT, 400);
+        note.setMaxLines(2);
+        note.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        note.setVisibility(View.GONE);
+        head.addView(note, below(16));
+        message = text("", 32, Look.AMBER, 400);
+        Look.lineHeight(message, 1.35f);
+        message.setVisibility(View.GONE);
+        head.addView(message, below(28));
+        buttons = new LinearLayout(this);
+        buttons.setVisibility(View.GONE);
+        buttons.addView(button("Scan again", true, v -> scanAgain()), new LinearLayout.LayoutParams(0, px(Look.TAP_N), 1));
+        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(0, px(Look.TAP_N), 1);
+        dl.leftMargin = px(20);
+        buttons.addView(button("Done", false, v -> finish()), dl);
+        head.addView(buttons, below(36));
+        root.addView(head, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP));
+
+        // friends' cameras: under the face, so a face drawn over the whole screen (sideways) takes every touch
+        mediaLayer = new FrameLayout(this);
+        root.addView(mediaLayer, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        face = new TouchFace(this, store.debug(), this);
+        root.addView(face.view(), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        root.addOnLayoutChangeListener((v, l, t, r, bo, ol, ot, or, ob) -> main.post(this::arrange));
+        root.getViewTreeObserver().addOnGlobalLayoutListener(this::keyboard);
+        setContentView(root);
+        Device.edges(getWindow());
+    }
+
+    /** A code to play with: the seat is taken, the face and the header follow it. Main thread. */
+    private void begin(PadLink l) {
+        link = l;
+        ended = false;
+        idx = -1;
+        up = everUp = false;
+        keysSaid = keysAsked = false;
+        lines.clear();
+        game = l.game;
+        console = l.console;
+        fam = TouchFace.family(this, l.slug);
+        faceH = TouchFace.faceHeight(this, fam);
+        face.reload();
+        title.setText(game.isEmpty() ? "A game" : game);
+        message.setVisibility(View.GONE);
+        buttons.setVisibility(View.GONE);
+        chipRow.setVisibility(View.VISIBLE);
+        if (l.kind == PadLink.LAN) {
+            end("This is the code for the " + l.devWord() + "'s Wi-Fi page. Scan the code under Players & invites in the game's menu instead.");
+            return;
+        }
+        String name = Hangout.me();
+        roomMedia = new RoomMedia(this, mediaLayer, Look.k(this), RoomMedia.CAMERAS
+                | (UiPrefs.padVoices(this, l.byTheTv()) ? RoomMedia.VOICES : 0));
+        seat = new PadSeat(this, l, name == null || name.isEmpty() ? "Phone" : name, this);
+        final PadSeat s = seat;
+        Library.WORK.execute(s::open);
+        String host = android.net.Uri.parse(l.origin).getHost();
+        DebugLog.add(this, DebugLog.EVENT, "Controller only: joining a game on " + l.station + (l.byTheTv() ? " (the code from the screen)" : " (a player link)"));
+        if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Controller only: connecting via " + host + " " + l.station);
+        hold();
+        header();
+        main.removeCallbacks(tick);
+        main.postDelayed(tick, 1000);
+        arrange();
+    }
+
+    /** The game keeper holds the seat (its quiet notification keeps the app running when the player steps away). */
+    private void hold() {
+        if (held || PartyService.holding()) return; // (a game of this phone's own is held: that one keeps it)
+        held = true;
+        PartyService.holdGame(this, game, PadActivity.class);
+        PartyService.onSwiped = swiped;
+    }
+
+    private void unhold() {
+        if (!held) return;
+        held = false;
+        if (PartyService.onSwiped == swiped) PartyService.onSwiped = null;
+        PartyService.dropGame(this);
+    }
+
+    // ---- the scanner ---------------------------------------------------------------------------------------
+
+    private void scan() {
+        if (scanner != null) return;
+        scanner = new QrScanner(this, this);
+        root.addView(scanner, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (resumed) scanner.resume();
+        arrange();
+    }
+
+    private void hideScanner() {
+        QrScanner q = scanner;
+        if (q == null) return;
+        scanner = null;
+        q.pause();
+        root.removeView(q);
+    }
+
+    @Override public void onCode(String text) {
+        PadLink l = PadLink.parse(text);
+        hideScanner();
+        if (l != null) begin(l); else scan();
+    }
+
+    @Override public void onBack() { finish(); }
+
+    private void scanAgain() {
+        stopSeat();
+        scan();
+    }
+
+    // ---- layout ----------------------------------------------------------------------------------------------
+
+    /** Places the header, the face and the cameras for the way the phone is held now. Main thread. */
+    private void arrange() {
+        if (root == null) return;
+        int w = root.getWidth(), h = root.getHeight();
+        if (w == 0 || h == 0) return;
+        boolean tall = h > w;
+        boolean live = seat != null && !ended && scanner == null;
+        int hv = scanner != null || !(tall || ended) ? View.GONE : View.VISIBLE;
+        if (head.getVisibility() != hv) head.setVisibility(hv);
+        View web = face.view();
+        int faceTop = h;
+        if (live) {
+            int ph = tall ? TouchFace.uprightHeight(this, w, faceH) : ViewGroup.LayoutParams.MATCH_PARENT, upBy = tall ? lift : 0;
+            ViewGroup.LayoutParams old = web.getLayoutParams();
+            if (!(old instanceof FrameLayout.LayoutParams) || old.height != ph || ((FrameLayout.LayoutParams) old).bottomMargin != upBy) {
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ph, Gravity.BOTTOM);
+                lp.bottomMargin = upBy;
+                web.setLayoutParams(lp);
+            }
+            if (tall) faceTop = h - ph - upBy;
+            load(tall);
+        } else face.releaseAll();
+        int fv = live ? View.VISIBLE : View.GONE;
+        if (web.getVisibility() != fv) web.setVisibility(fv);
+        RoomMedia rm = roomMedia;
+        if (rm != null) {
+            int top = head.getVisibility() == View.VISIBLE ? head.getBottom() : 0;
+            rm.place(live && tall && faceTop - top > px(120) ? new Rect(0, top, w, faceTop) : null);
+            mediaLayer.setVisibility(live ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    /** The keyboard (the chat's field) came or went: upright, the face rides on top of it. */
+    private void keyboard() {
+        int k = TouchFace.keyboard(root, seat != null && !ended);
+        if (k == lift) return;
+        lift = k;
+        arrange();
+    }
+
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration c) {
+        super.onConfigurationChanged(c);
+        Device.resized(this); // (a Fold opened or closed: the window's new size; the seat and the face carry on)
+        main.post(this::arrange);
+    }
+
+    private void load(boolean tall) {
+        if (!face.ready()) return;
+        boolean direct = link != null && link.kind != PadLink.LAN;
+        try {
+            JSONObject o = new JSONObject().put("tall", tall).put("max", TouchFace.MAX).put("name", idx >= 0 ? "Player " + (idx + 1) : "No seat yet")
+                    .put("mic", direct && LocalMedia.hasMic(this)).put("cam", direct && LocalMedia.hasCamera(this))
+                    .put("solid", true).put("hide", false);
+            if (face.load(fam, tall, o)) face.media(mineOn(false), mineOn(true));
+        } catch (Exception e) {
+            DebugLog.add(this, DebugLog.ERROR, "Touch controller: couldn't load " + fam + " (" + e + ")");
+        }
+    }
+
+    /** The header's words: the game, whose device, the seat and what is going on. Main thread. */
+    private void header() {
+        if (link == null) return;
+        PadSeat s = seat;
+        if (game.isEmpty() && s != null && !s.gameName.isEmpty()) {
+            game = s.gameName;
+            title.setText(game);
+        }
+        String hostName = s == null ? "" : s.hostName;
+        String where = PadRoute.on(hostName, link.devWord());
+        sub.setText(console.isEmpty() ? Character.toUpperCase(where.charAt(0)) + where.substring(1) : console + " · " + where);
+        chip.setText(idx >= 0 ? "Player " + (idx + 1) : "No seat yet");
+        chip.setBackground(Look.round(this, idx >= 0 ? Look.SEATS[idx % Look.SEATS.length] : Look.RAISED, 26));
+        String st;
+        if (!up) st = everUp ? "Reconnecting…" : "Connecting…";
+        else if (route.menuOpen(SystemClock.uptimeMillis())) st = "The " + link.devWord() + "'s menu is open: this controller works it";
+        else if (idx < 0) st = "Waiting for a free player seat";
+        else st = "";
+        status.setText(st);
+        status.setTextColor(!up && everUp ? Look.AMBER : Look.MUTED);
+    }
+
+    /** A short line: in the header upright, a notice sideways. */
+    private void notice(String text) {
+        View r = root;
+        if (r == null) return;
+        if (r.getHeight() > r.getWidth() && head.getVisibility() == View.VISIBLE) {
+            note.setText(text);
+            note.setVisibility(View.VISIBLE);
+            main.removeCallbacks(noteGone);
+            main.postDelayed(noteGone, 4000);
+        } else Overlays.notice(this, root, text);
+    }
+
+    private final Runnable noteGone = () -> { if (note != null) note.setVisibility(View.GONE); };
+
+    /** Every second while a seat lives: the header (the TV's menu word runs out by itself), and Debug mode's line. */
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            PadSeat s = seat;
+            if (s == null || ended) return;
+            header();
+            if (++ticks % 60 == 0 && store.debug()) {
+                long now = s.bytesIn(), d = now >= lastBytes ? now - lastBytes : now;
+                lastBytes = now;
+                DebugLog.add(PadActivity.this, DebugLog.EVENT, "Controller only: " + d / 1024 + " KB received in the last minute");
+            }
+            main.postDelayed(this, 1000);
+        }
+    };
+
+    // ---- the seat (PadSeat.Listener; main thread unless it says otherwise) -------------------------------------
+
+    @Override public void seated(int index) {
+        idx = index;
+        if (index >= 0) {
+            DebugLog.add(this, DebugLog.EVENT, "Touch controller: player " + (index + 1) + " (" + fam + ")");
+            if (held && !game.isEmpty()) PartyService.holdGame(this, game, PadActivity.class); // (its name, now known)
+        }
+        header();
+        arrange();
+    }
+
+    @Override public void people(String text) {
+        DebugLog.add(this, DebugLog.EVENT, "Controller only: " + text);
+        notice(text);
+    }
+
+    @Override public void chat(String from, String text) {
+        lines.add(new String[]{from, text, ""});
+        while (lines.size() > 40) lines.remove(0);
+        notice(from + ":  " + text);
+    }
+
+    @Override public void tvMenu(boolean open) {
+        // only a phone by the TV works its menu (the TV takes our presses only then): else the word changes nothing
+        if (link == null || !link.byTheTv()) return;
+        if (route.menu(open, SystemClock.uptimeMillis())) face.releaseAll(); // nothing stays held in the game under it
+        header();
+    }
+
+    @Override public void connection(boolean isUp) {
+        up = isUp;
+        if (isUp) everUp = true;
+        header();
+        DebugLog.add(this, DebugLog.EVENT, isUp ? "Controller only: connected" : "Controller only: connection lost, trying again");
+    }
+
+    @Override public void rumble(int ms) {
+        if (!store.rumble() || ms <= 0) return;
+        int d = Math.min(400, ms);
+        face.rumbleUntil = SystemClock.uptimeMillis() + d; // (the face's own press buzzes wait meanwhile)
+        TouchFace.vibrate(this, d);
+    }
+
+    @Override public void keys(boolean mineNow) {
+        notice(mineNow ? "Keys and mouse are yours" : "Another phone has the keys and mouse now");
+    }
+
+    @Override public void ended(String why) { end(why); }
+
+    @Override public void mediaPeople(java.util.Map<String, RoomMedia.Person> people) {
+        RoomMedia rm = roomMedia;
+        if (rm != null) rm.setPeople(people);
+    }
+
+    @Override public void mediaFrame(byte[] data, int len) {
+        RoomMedia rm = roomMedia;
+        if (rm != null) rm.onFrame(data, len);
+    }
+
+    @Override public void keyframeWanted() {
+        LocalMedia m = mine;
+        if (m != null) m.keyframe();
+    }
+
+    @Override public void roomOpen() {
+        main.post(() -> {
+            if (seat == null || ended) return;
+            if (mine == null) startMine(); else mine.announce();
+        });
+    }
+
+    /** The seat is over: why, and Scan again / Done. Main thread. */
+    private void end(String why) {
+        if (ended) return;
+        DebugLog.add(this, DebugLog.EVENT, "Controller only: ended (" + why + ")");
+        stopSeat();
+        ended = true;
+        message.setText(why);
+        message.setVisibility(View.VISIBLE);
+        buttons.setVisibility(View.VISIBLE);
+        chipRow.setVisibility(View.GONE);
+        note.setVisibility(View.GONE);
+        arrange();
+    }
+
+    /** Lets go of the seat, the room's media and mine (the face page stays for the next code). */
+    private void stopSeat() {
+        main.removeCallbacks(tick);
+        main.removeCallbacks(awayOver);
+        releaseAwayLock();
+        awayAt = 0;
+        face.releaseAll();
+        LocalMedia m = mine;
+        mine = null;
+        if (m != null) m.stop();
+        selfPic = null;
+        RoomMedia rm = roomMedia;
+        roomMedia = null;
+        if (rm != null) rm.stop();
+        mediaLayer.removeAllViews();
+        PadSeat s = seat;
+        seat = null;
+        if (s != null) s.stop();
+        unhold();
+    }
+
+    /** The player leaves on purpose (Leave, or away too long). */
+    private void leave(String why) {
+        DebugLog.add(this, DebugLog.EVENT, "Controller only: left (" + why + ")");
+        stopSeat();
+        finish();
+    }
+
+    // ---- presses (TouchFace.Sink): on the page's thread; the rest on the main thread --------------------------
+
+    @Override public void button(int i, float v) {
+        PadSeat s = seat;
+        if (s == null) return;
+        if (i == 16) { if (v > 0) main.post(this::home); return; } // Home: never the game's
+        if (route.button(i, v, SystemClock.uptimeMillis())) s.padFrame(0, i, v);
+        else s.press(true, i, v);
+    }
+
+    @Override public void axis(int i, float v) {
+        PadSeat s = seat;
+        if (s == null) return;
+        if (route.axis(i, v, SystemClock.uptimeMillis())) s.padFrame(1, i, v);
+        else s.press(false, i, v);
+    }
+
+    @Override public void key(String key, boolean down) {
+        PadSeat s = seat;
+        if (s != null && !s.key(key, down) && down) main.post(this::noKeys);
+    }
+
+    @Override public void mouse(int dx, int dy) {
+        PadSeat s = seat;
+        if (s != null && !s.mouse(dx, dy)) main.post(this::noKeys);
+    }
+
+    @Override public void mouseButtons(int mask) {
+        PadSeat s = seat;
+        if (s != null && !s.mouseButtons(mask) && mask != 0) main.post(this::noKeys);
+    }
+
+    /** A key or the mouse touched while they aren't this phone's: said once what happens. */
+    private void noKeys() {
+        if (link == null) return;
+        if (!link.byTheTv()) {
+            if (keysSaid) return;
+            keysSaid = true;
+            notice("Keys and mouse work only with the code on the " + link.devWord() + "'s own screen");
+        } else if (!keysAsked) {
+            keysAsked = true;
+            notice("Asking for the keys and mouse…");
+        }
+    }
+
+    /** Home on the face: the TV's game menu when this is its code, else this screen's menu. */
+    private void home() {
+        face.releaseAll();
+        PadSeat s = seat;
+        if (s != null && s.homeFrame()) DebugLog.add(this, DebugLog.EVENT, "Game menu: Home on a touch controller (sent to the " + link.devWord() + ")");
+        else menu();
+    }
+
+    @Override public void menu() {
+        face.releaseAll();
+        if (seat == null || ended) return;
+        final boolean voices = UiPrefs.padVoices(this, link.byTheTv());
+        final List<String> items = new ArrayList<>();
+        final List<Icons.Icon> icons = new ArrayList<>();
+        final List<Runnable> acts = new ArrayList<>();
+        items.add("Friends' voices on " + Device.here(this) + ": " + (voices ? "On" : "Off"));
+        icons.add(Icons.I.PEOPLE);
+        acts.add(() -> {
+            UiPrefs.setPadVoices(this, link.byTheTv(), !voices);
+            RoomMedia rm = roomMedia;
+            if (rm != null) rm.setMode(RoomMedia.CAMERAS | (!voices ? RoomMedia.VOICES : 0));
+            notice(!voices ? "Friends' voices play here" : "Friends' voices are off here");
+        });
+        items.add("Leave the game");
+        icons.add(Icons.I.PLAY);
+        acts.add(() -> Dlg.confirm(this, "Leave the game?", "Your player seat is given back. The game goes on on the "
+                + link.devWord() + ".", "Stay", "Leave", false, () -> leave("Leave")));
+        Ui.dialog(this, game.isEmpty() ? "Controller" : game)
+                .setSubtitle(idx >= 0 ? "Player " + (idx + 1) + " " + PadRoute.on(seat.hostName, link.devWord()) : PadRoute.on(seat.hostName, link.devWord()))
+                .setItems(items.toArray(new CharSequence[0]), icons.toArray(new Icons.Icon[0]), (d, w) -> {
+                    d.dismiss();
+                    acts.get(w).run();
+                })
+                .setNegativeButton("Close", null).show();
+    }
+
+    @Override public void hide() { } // (no Hide on this screen: the face is all there is)
+
+    @Override public void mic() { toggleMine(false); }
+
+    @Override public void cam() { toggleMine(true); }
+
+    @Override public String chat() {
+        try {
+            JSONArray l = new JSONArray();
+            for (int i = Math.max(0, lines.size() - 8); i < lines.size(); i++) {
+                String[] x = lines.get(i);
+                boolean me = !x[2].isEmpty();
+                l.put(new JSONArray().put(me ? "You" : x[0]).put(Messages.shown(x[1])).put(me));
+            }
+            return new JSONObject().put("to", seat == null ? JSONObject.NULL : "everyone in this game").put("lines", l).toString();
+        } catch (Exception e) {
+            return "{}";
+        }
+    }
+
+    @Override public void say(String text) {
+        String t = text == null ? "" : text.trim();
+        PadSeat s = seat;
+        if (t.isEmpty() || s == null) return;
+        s.chat(t);
+        lines.add(new String[]{"You", t, "1"});
+    }
+
+    @Override public void ready() { arrange(); }
+
+    // ---- mic and camera (by the TV the TV never plays this phone's voice: it would echo) -----------------------
+
+    private void startMine() {
+        final PadSeat s = seat;
+        if (s == null) return;
+        mine = new LocalMedia(this, new LocalMedia.Sink() {
+            @Override public boolean frame(byte[] f) { return s.sendMedia(f); }
+            @Override public void state(String kind, boolean on) {
+                try { s.action(new JSONObject().put("action", kind + "_state").put("state", on ? 1 : 0)); } catch (Exception ignored) { }
+                if ("video".equals(kind)) main.post(() -> selfView(on));
+            }
+        });
+        if (LocalMedia.micOn(this)) mine.setMic(true);
+        if (store.sendCam() && LocalMedia.allowed(this, Manifest.permission.CAMERA)) mine.setCam(true);
+        face.media(mineOn(false), mineOn(true));
+    }
+
+    private boolean mineOn(boolean cam) {
+        LocalMedia m = mine;
+        return m != null && (cam ? m.camOn() : m.micOn());
+    }
+
+    private void toggleMine(boolean cam) {
+        LocalMedia m = mine;
+        if (m == null) { notice("Your " + (cam ? "camera" : "mic") + " can go on once you're in the game"); return; }
+        boolean on = !(cam ? m.camOn() : m.micOn());
+        String perm = cam ? Manifest.permission.CAMERA : Manifest.permission.RECORD_AUDIO;
+        if (on && !LocalMedia.allowed(this, perm)) {
+            requestPermissions(new String[]{perm}, cam ? 42 : 41);
+            return;
+        }
+        setMine(cam, on);
+    }
+
+    private void setMine(boolean cam, boolean on) {
+        LocalMedia m = mine;
+        if (m == null) return;
+        boolean ok = cam ? m.setCam(on) : m.setMic(on);
+        if (cam) store.setSendCam(on && ok); else store.setSendMic(on && ok);
+        if (on && !ok) notice(m.problem);
+        else if (on) notice(cam ? "Your camera is on: the others see you" : "Your mic is on: the others hear you");
+        face.media(mineOn(false), mineOn(true));
+        DebugLog.add(this, DebugLog.EVENT, (cam ? "Your camera " : "Your mic ") + (on && ok ? "on" : "off"));
+    }
+
+    /** While your camera is on (and turned upright), your own picture first among the camera tiles ("You"). */
+    private void selfView(boolean on) {
+        LocalMedia m = mine;
+        RoomMedia rm = roomMedia;
+        if (rm == null) return;
+        boolean want = on && m != null && m.camOn() && m.turned() && !ended;
+        if (want == (selfPic != null)) return;
+        if (!want) {
+            selfPic = null;
+            rm.self(null);
+            return;
+        }
+        final android.view.TextureView v = new android.view.TextureView(this);
+        v.setSurfaceTextureListener(new android.view.TextureView.SurfaceTextureListener() {
+            @Override public void onSurfaceTextureAvailable(android.graphics.SurfaceTexture st, int w, int h) {
+                LocalMedia lm = mine;
+                if (lm != null && selfPic == v) lm.preview(st, w, h, null);
+            }
+            @Override public void onSurfaceTextureSizeChanged(android.graphics.SurfaceTexture st, int w, int h) {
+                LocalMedia lm = mine;
+                if (lm != null && selfPic == v) lm.preview(st, w, h, null);
+            }
+            @Override public boolean onSurfaceTextureDestroyed(android.graphics.SurfaceTexture st) {
+                LocalMedia lm = mine;
+                if (lm == null) return true;
+                lm.preview(null, 0, 0, st::release);
+                return false;
+            }
+            @Override public void onSurfaceTextureUpdated(android.graphics.SurfaceTexture st) { }
+        });
+        selfPic = v;
+        rm.self(v);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        QrScanner q = scanner;
+        if (q != null && q.permission(code, results)) return;
+        if (code != 41 && code != 42) return;
+        boolean granted = results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        if (granted) setMine(code == 42, true);
+        else notice("Without that, the others can't " + (code == 42 ? "see" : "hear") + " you");
+    }
+
+    // ---- the screen's life ----------------------------------------------------------------------------------------
+
+    @Override
+    public void onBackPressed() {
+        if (scanner != null || ended || seat == null) { finish(); return; }
+        menu(); // leaving the game is always asked
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        resumed = true;
+        Device.edges(getWindow());
+        QrScanner q = scanner;
+        if (q != null) q.resume();
+    }
+
+    @Override
+    protected void onPause() {
+        resumed = false;
+        if (face != null) face.releaseAll(); // nothing stays held while the player isn't here
+        QrScanner q = scanner;
+        if (q != null) q.pause();
+        super.onPause();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean has) {
+        super.onWindowFocusChanged(has);
+        if (has) Device.edges(getWindow()); // the system bars came back with the keyboard or a dialog: away again
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (awayAt != 0) comeBack();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (seat != null && !ended && !isFinishing() && awayAt == 0) goAway();
+    }
+
+    /** The player left the app: mic and camera off for now, friends' voices quiet; the seat waits awayMs. */
+    private void goAway() {
+        awayAt = SystemClock.elapsedRealtime();
+        LocalMedia m = mine;
+        if (m != null) m.pause();
+        RoomMedia rm = roomMedia;
+        if (rm != null) rm.pause(true);
+        if (held) PartyService.away(this, System.currentTimeMillis() + awayMs, true);
+        main.removeCallbacks(awayOver);
+        main.postDelayed(awayOver, awayMs);
+        try { // the screen off: without this the processor may sleep, and the seat's keep-alive with it
+            awayLock = ((android.os.PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "arcade:pad");
+            awayLock.setReferenceCounted(false);
+            awayLock.acquire(awayMs + 10_000);
+        } catch (Exception e) { awayLock = null; }
+        DebugLog.add(this, DebugLog.EVENT, "Controller only: left the app, the seat waits " + awayMs / 1000 + " s");
+    }
+
+    private void comeBack() {
+        long away = SystemClock.elapsedRealtime() - awayAt;
+        awayAt = 0;
+        main.removeCallbacks(awayOver);
+        releaseAwayLock();
+        if (held) PartyService.back(this);
+        RoomMedia rm = roomMedia;
+        if (rm != null) rm.pause(false);
+        LocalMedia m = mine;
+        if (m != null && m.resume()) face.media(mineOn(false), mineOn(true));
+        DebugLog.add(this, DebugLog.EVENT, "Controller only: back after " + away / 1000 + " s");
+    }
+
+    /** Away for the whole wait: the seat is given back. */
+    private final Runnable awayOver = () -> {
+        if (awayAt == 0 || seat == null) return;
+        String g = game.isEmpty() ? "the game" : game;
+        boolean wasHeld = held;
+        leave("away " + awayMs / 1000 + " s");
+        if (wasHeld) PartyService.gameEnded(this, "Gave back your player seat in " + g + " after 2 minutes away");
+    };
+
+    /** Swiped away from Recents while the seat waited: given back now. */
+    private final Runnable swiped = () -> { if (!isDestroyed() && seat != null) leave("swiped away"); };
+
+    private void releaseAwayLock() {
+        android.os.PowerManager.WakeLock l = awayLock;
+        awayLock = null;
+        if (l != null) try { l.release(); } catch (Exception ignored) { }
+    }
+
+    @Override
+    protected void onDestroy() {
+        main.removeCallbacksAndMessages(null);
+        if (store != null) {
+            stopSeat();
+            hideScanner();
+            if (face != null) face.destroy();
+        }
+        super.onDestroy();
+    }
+
+    // ---- pieces (design px from the long side: Look.k on a LongSide screen) ---------------------------------------
+
+    private int px(float v) { return Look.px(this, v); }
+
+    private TextView text(String s, float size, int color, int weight) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextColor(color);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(size));
+        t.setTypeface(Look.font(weight));
+        return t;
+    }
+
+    /** Across the header, this many design px under the line before. */
+    private LinearLayout.LayoutParams below(int top) {
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        l.topMargin = px(top);
+        return l;
+    }
+
+    /** A pill: the one primary (purple) action, or a quiet one. */
+    private TextView button(String label, boolean primary, View.OnClickListener click) {
+        TextView b = text(label, 30, Look.TEXT, 700);
+        b.setGravity(Gravity.CENTER);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setBackground(Look.round(this, primary ? Look.ACCENT : Look.RAISED, Look.TAP_N / 2f));
+        b.setClickable(true);
+        b.setOnClickListener(click);
+        return b;
+    }
+}

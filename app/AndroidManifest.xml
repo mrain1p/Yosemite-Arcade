@@ -141,6 +141,13 @@
             android:launchMode="singleTop"
             android:screenOrientation="landscape"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
+        <!-- a phone or tablet as a controller in a TV's game, no picture (closes itself on a TV); turns with the phone -->
+        <activity
+            android:name=".PadActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:screenOrientation="fullUser"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
 
         <activity android:name=".ServersActivity" android:exported="false"
             android:theme="@style/AppTheme" android:screenOrientation="landscape"

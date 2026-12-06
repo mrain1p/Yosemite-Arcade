@@ -67,11 +67,21 @@ public class PartyService extends Service {
     // ---- the game keeper (phones and tablets) ------------------------------------------------------------
 
     /** A phone's game runs: hold it (its notification says "Playing <game>"). Call while the game is in front. */
-    static void holdGame(Context c, String name) {
+    static void holdGame(Context c, String name) { holdGame(c, name, StreamActivity.class); }
+
+    /** The screen the notification brings back: the game screen, or the controller screen (PadActivity). */
+    private static volatile Class<? extends android.app.Activity> screen = StreamActivity.class;
+
+    /** The same, for a screen of its own (PadActivity: this phone as a controller in a TV's game). */
+    static void holdGame(Context c, String name, Class<? extends android.app.Activity> held) {
         game = name == null || name.isEmpty() ? "your game" : name;
+        screen = held;
         awayUntil = 0;
         update(c);
     }
+
+    /** Something is held now (a game, or the controller screen's seat): another may not take the notification over. */
+    static boolean holding() { return game != null; }
 
     /** The player left the held game: the notification counts down to until (wall clock), when it saves and quits. */
     static void away(Context c, long until, boolean leaves) {
@@ -95,6 +105,7 @@ public class PartyService extends Service {
         Context app = c.getApplicationContext();
         PendingIntent old = PendingIntent.getActivity(app, BACK_TO_GAME, backToGame(app), pendingFlags() | PendingIntent.FLAG_NO_CREATE);
         if (old != null) old.cancel();
+        screen = StreamActivity.class;
         // (still in a party: the service runs on, only its words change; starting it again from the background could be refused)
         if (Party.in()) renotify(app); else update(app);
     }
@@ -150,7 +161,7 @@ public class PartyService extends Service {
      * game screen; StreamActivity then goes to the start screen (EXTRA_KEEPER).
      */
     private static Intent backToGame(Context c) {
-        return new Intent(c, StreamActivity.class).putExtra(StreamActivity.EXTRA_KEEPER, true)
+        return new Intent(c, screen).putExtra(StreamActivity.EXTRA_KEEPER, true)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
     }
 

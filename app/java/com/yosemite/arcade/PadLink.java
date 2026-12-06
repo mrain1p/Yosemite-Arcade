@@ -54,6 +54,9 @@ final class PadLink {
     /** True when the code came from the TV's own screen (it carries the TV's number): keys, mouse and the TV's menu. */
     boolean byTheTv() { return tv != null; }
 
+    /** The host's device word for text read on this phone ("the TV's menu"): the code's d=, "TV" when it doesn't say. */
+    String devWord() { return dev.isEmpty() ? "TV" : dev; }
+
     /** The plain player link for the same seat ("origin/streaming/?invite=..."): a join with the picture. Null for LAN. */
     String playerLink() {
         return invite == null ? null : origin + station + "/?invite=" + encode(invite);
