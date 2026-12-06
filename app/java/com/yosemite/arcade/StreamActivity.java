@@ -56,7 +56,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             EXTRA_CLOSED = "closedToOthers", // this launch can't be joined, whatever the setting says ("Others can join: Closed")
             EXTRA_JOIN_PLATFORM = "joinPlatform", EXTRA_JOIN_CONTAINER = "joinContainer", EXTRA_JOIN_HOST = "joinHost",
             EXTRA_PARTY = "party", // the party's game (Party): the others follow the host in and out
-            EXTRA_LET_IN = "letIn"; // names who asked to join: invited (and let in) once the reopened game runs
+            EXTRA_LET_IN = "letIn", // names who asked to join: invited (and let in) once the reopened game runs
+            EXTRA_REATTACH = "reattach"; // claimed_at of your own game still running on this console: go back into it
 
     final Handler main = new Handler(Looper.getMainLooper());
     private HandlerThread workThread;
@@ -109,6 +110,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     /** The game's stream seat path on streamOrigin ("/streaming", "/streaming2", ...): from RomM's host / the invite. */
     volatile String station = "/streaming";
     volatile boolean playing, ending;
+    /** A game of yours that was still running (the app closed during it, or another device started it), gone back into. */
+    volatile boolean reattached;
+    /** Gone back into a game another device started: whether others can join it isn't known here. */
+    volatile boolean opennessUnknown;
+    private volatile String noteWho; // the RomM account this device's claim note is kept for ("" unknown)
     private boolean triedDirect, gotPicture;
     private int reconnects;
     private long openedAt, startedAt;
@@ -399,6 +405,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             joinGame(joinPlatform, getIntent().getStringExtra(EXTRA_JOIN_CONTAINER), "Join " + whose);
             return;
         }
+        if (checkRunning()) return; // a game of yours still running on this console: offered back first
         // where to start: save states RomM offers for streams, in-game saves when the system can boot from one
         java.util.Set<Integer> pickable = new java.util.HashSet<>();
         for (int id : session.resumableStates()) pickable.add(id);
@@ -549,6 +556,259 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         });
     }
 
+    // ---- your own game still running on this console (the app closed during it, or another device started it) --
+
+    /** A game of yours RomM still runs on this console, as the busy screen and going back in need it. */
+    private static final class Running {
+        String claimedAt, container, name = "";
+        int romId;            // the running game (0: not known)
+        boolean same, here;   // it is this game; this device started it (its note says so)
+        boolean open;         // started with Others can join on (known only when this device started it)
+        int disc = 1;
+        long since;
+    }
+
+    /**
+     * Before anything is claimed. A save and quit of a game on this console still under way is waited for. Then a
+     * game of yours still running here is offered back (this device's note says it claimed one and RomM says it
+     * still runs), instead of the console being "in use" by your own game. True when that took over.
+     */
+    private boolean checkRunning() {
+        if (Lockout.waitFor(session.platform, 0)) {
+            main.post(() -> launch.setSub("Saving your last game first"));
+            if (Lockout.waitFor(session.platform, 40_000)) DebugLog.add(this, DebugLog.ERROR, "Native stream: the last game's save and quit is still going after 40 s");
+        }
+        noteWho = Presence.me(apiOrigin);
+        JSONObject note = noteWho.isEmpty() ? null : store.streamClaim(serverId(), noteWho);
+        String back = getIntent().getStringExtra(EXTRA_REATTACH);
+        if (back != null) { // "Go back to that game" on another game's screen (or Try again after going back in)
+            getIntent().removeExtra(EXTRA_REATTACH);
+            JSONObject mine = session.ownSession(session.platform, back);
+            if (mine != null) {
+                Running g = running(back, "", note);
+                g.same = true; g.romId = romId;
+                main.post(() -> launch.setSub("Going back into your game"));
+                reattach(g);
+                return true;
+            }
+            DebugLog.add(this, DebugLog.EVENT, "Native stream: the game to go back into had ended (RomM saves it): a normal start");
+            clearNote(back);
+            return false;
+        }
+        // a note about another console: nothing in the way here (RomM saves and ends that game by itself)
+        if (note == null || !(session.platform.equals(note.optString("platform")) || note.optInt("romId") == romId)) return false;
+        String at = note.optString("claimedAt");
+        JSONObject mine = session.ownSession(session.platform, at);
+        if (mine == null) { clearNote(at); return false; }
+        DebugLog.add(this, DebugLog.EVENT, "Native stream: your game claimed at " + at + " still runs on " + session.platform
+                + (note.optInt("pid") == android.os.Process.myPid() ? " (left running by this run)" : " (the app closed during it)"));
+        showRunningSoon(running(at, "", note));
+        return true;
+    }
+
+    /** Works out which game runs and where it was started (work thread: may ask RomM's activity). */
+    private Running running(String at, String name409, JSONObject note) {
+        Running g = new Running();
+        g.claimedAt = at;
+        g.since = StreamScreens.isoTime(at);
+        g.here = note != null && at.equals(note.optString("claimedAt"));
+        g.name = name409 == null ? "" : name409;
+        if (g.here) {
+            g.romId = note.optInt("romId");
+            g.container = note.optString("container");
+            g.open = note.optBoolean("open");
+            g.disc = Math.max(1, note.optInt("disc", 1));
+            if (g.name.isEmpty()) g.name = note.optString("romName");
+        } else { // another device or a browser started it: RomM's activity says which game, and its container
+            JSONObject act = session.myStream(noteWho);
+            if (act != null) {
+                g.romId = act.optInt("rom_id");
+                g.container = str(act, "device_id");
+                if (g.name.isEmpty()) g.name = str(act, "rom_name");
+            }
+        }
+        g.same = g.romId > 0 ? g.romId == romId : !g.name.isEmpty() && g.name.equalsIgnoreCase(gameName);
+        if (g.same) g.romId = romId;
+        return g;
+    }
+
+    private void showRunningSoon(Running g) { main.post(() -> showRunning(g)); }
+
+    /**
+     * The busy screen for a game of yours (instead of "in use"): go back in, save and quit it, or Back. Back leaves
+     * the running game alone. No game names in the buttons; elsewhere Back comes first (going back in takes the
+     * game away from the other device), and a party launch never goes back into a running game.
+     */
+    private void showRunning(final Running g) {
+        if (isFinishing() || ending) return;
+        boolean party = getIntent().getBooleanExtra(EXTRA_PARTY, false);
+        int[] cs = Lockout.choices(g.same, g.here, party, g.romId > 0);
+        boolean goBack = cs[0] == Lockout.GO_BACK || cs.length > 1 && cs[1] == Lockout.GO_BACK;
+        String console = platformName.isEmpty() ? "your console" : "your " + platformName + " console";
+        String since = g.since > 0 ? " (since " + lower(StreamScreens.when(g.since)) + ")" : "";
+        String name = !g.name.isEmpty() ? g.name : g.same ? gameName : "Another game of yours";
+        String heading, msg = name + " is still running on " + console + since
+                + (g.here ? "." : ", started on another device or in a browser.");
+        if (g.same) {
+            heading = g.here ? "Your game is still running" : "Your game is running on another device";
+            if (party) msg += " Save and quit it to start it again for the party.";
+            else if (g.here) msg += " Go back in where you left off, or save and quit it.";
+            else msg += " Going back in moves it to " + Device.here(this) + ", and the other device stops showing it. Save and quit it ends it there too.";
+        } else {
+            heading = g.here ? "Your other game is still running" : "Your other game is running on another device";
+            msg += " RomM runs one of your games per console.";
+            if (goBack && !g.here) msg += " Going back to it moves it to " + Device.here(this) + ".";
+        }
+        String[] labels = new String[cs.length];
+        Runnable[] actions = new Runnable[cs.length];
+        for (int i = 0; i < cs.length; i++) {
+            labels[i] = Lockout.label(cs[i], g.same);
+            actions[i] = cs[i] == Lockout.GO_BACK ? (g.same ? () -> { launch.step(2, null); launch.setSub("Going back into your game"); work.post(() -> reattach(g)); }
+                    : () -> backToOther(g))
+                    : cs[i] == Lockout.SAVE_QUIT ? () -> saveQuitRunning(g) : (Runnable) this::leave;
+        }
+        DebugLog.add(this, DebugLog.EVENT, "Native stream: offered your running game (" + (g.same ? "this game" : "game " + g.romId)
+                + ", " + (g.here ? "started here" : "started elsewhere") + (party ? ", party launch" : "") + ")");
+        launch.setVisibility(View.VISIBLE);
+        launch.showProblem(heading, msg, labels, actions);
+    }
+
+    /**
+     * Goes back into your running game (work thread): one heartbeat at once (it may be near RomM's 3 minutes
+     * without one), then the room as after a claim. Gone meanwhile (RomM saved and ended it): the start screen.
+     */
+    private void reattach(Running g) {
+        if (ending) return;
+        partyGame = false; // never the party's game: a party launch doesn't come here
+        reattached = true; // (first: Back from now on saves and quits it)
+        session.container = g.container;
+        session.claimedAt = g.claimedAt;
+        JSONObject beat = session.heartbeat();
+        JSONObject now = beat != null && "active".equals(beat.optString("status", "active")) ? session.ownSession(session.platform, g.claimedAt) : null;
+        if (ending) return;
+        if (now == null) {
+            DebugLog.add(this, DebugLog.EVENT, "Native stream: the game to go back into had just ended (RomM saves it): to the start screen");
+            reattached = false;
+            session.claimedAt = null;
+            main.post(() -> {
+                if (isFinishing() || ending) return;
+                Toasts.show(getApplicationContext(), "Your game ended meanwhile and was saved. Pick where to start.", Toasts.INFO, 5000);
+                startAgain(null);
+            });
+            return;
+        }
+        token = StreamSession.token(str(now, "host"));
+        station = StreamSession.station(str(now, "host"));
+        openToOthers = g.open;
+        opennessUnknown = !g.here;
+        currentDisc = g.disc;
+        writeNote(currentDisc); // it is this device's game now
+        DebugLog.add(this, DebugLog.EVENT, "Native stream: went back into " + gameName + " (claimed " + g.claimedAt + ", started "
+                + (g.here ? "on this device" : "elsewhere") + ")");
+        // another device of mine showing it lets go (privately, to my own name's other connections: rule 11). Also
+        // when this device's note says it started here: another device may have gone back into it since.
+        try { Hangout.send("game-moved", new JSONObject().put("platform", session.platform).put("claimed_at", g.claimedAt), Hangout.me()); } catch (Exception ignored) { }
+        work.postDelayed(heartbeat, 15_000);
+        work.post(party::loadRoomContext);
+        step(2, null);
+        main.post(this::connect);
+    }
+
+    /** "Go back to that game": that game's own screen, which goes straight back in (EXTRA_REATTACH). */
+    private void backToOther(Running g) {
+        Store.Server s = store.active();
+        if (s == null || g.romId <= 0) { leave(); return; }
+        Intent other = Library.streamIntent(this, s, g.romId, apiOrigin).putExtra(EXTRA_REATTACH, g.claimedAt);
+        partyGame = false;
+        restarting = true;
+        endSession(false, "Back to your other game"); // nothing is claimed on this screen: only the screen goes
+        finish();
+        startActivity(other);
+    }
+
+    /**
+     * "Save and quit it": save and end the running game (StreamSession.end decides, rule 8), then the start
+     * screen for this game, or for another game this game as Play was pressed. Not on this screen's session:
+     * Back meanwhile only leaves, and the save goes on.
+     */
+    private void saveQuitRunning(Running g) {
+        launch.step(0, null);
+        launch.setSub("Saving your game first");
+        final StreamSession s = new StreamSession(apiOrigin, g.romId > 0 ? g.romId : romId);
+        s.platform = session.platform;
+        s.container = g.container;
+        s.claimedAt = g.claimedAt;
+        s.autosaveSlot = session.autosaveSlot;
+        if ((g.open || !g.here) && g.romId > 0) { // whoever joined it leaves at once (unknown elsewhere: told anyway)
+            try { Hangout.send("game-over", new JSONObject().put("rom_id", g.romId), (java.util.List<String>) null); } catch (Exception ignored) { }
+        }
+        final String who = noteWho, server = serverId();
+        Lockout.ending(g.claimedAt, s.platform);
+        new Thread(() -> {
+            StreamSession.End e = null;
+            try {
+                e = s.end(true);
+                if (!e.held && who != null && !who.isEmpty()) store.clearStreamClaim(server, who, g.claimedAt);
+            } finally { Lockout.ended(g.claimedAt); }
+            final StreamSession.End done = e;
+            final int code = e.reply.code;
+            DebugLog.add(this, done.saved ? DebugLog.EVENT : DebugLog.ERROR, "Native stream: saved and quit your running game ("
+                    + (done.held ? "no answer: still running" : done.saved ? "saved" : "not saved, " + code) + ")");
+            main.post(() -> {
+                if (isFinishing() || ending) return; // Back meanwhile: it stays quit
+                if (done.held) {
+                    problem("Your game is still running", "The server didn't answer the save, so nothing was ended. Try again in a moment.", false);
+                    return;
+                }
+                // a 404: RomM had ended it already (and saved it then)
+                if (!done.saved && code != 404) Toasts.show(getApplicationContext(), (done.reply.ok() ? "The emulator didn't confirm the save."
+                        : "RomM couldn't save the game (" + code + ").") + " Your latest progress may not be stored.", Toasts.WARN, 5000);
+                if (g.same) startAgain(null);
+                else startAgain(new Intent(getIntent()));
+            });
+        }, "arcade-stream-end").start();
+    }
+
+    /** This game's screen again: the start screen (again null), or that intent. Main thread. */
+    private void startAgain(Intent again) {
+        if (again == null) {
+            again = new Intent(getIntent()).putExtra(EXTRA_PICK, true);
+            for (String x : new String[]{EXTRA_STATE, EXTRA_SAVE, EXTRA_FRESH, EXTRA_NEWEST, EXTRA_DISC, EXTRA_LET_IN}) again.removeExtra(x);
+        }
+        again.removeExtra(EXTRA_REATTACH);
+        partyGame = false; // (the next screen is the party's game again when the intent says so)
+        restarting = true;
+        endSession(false, "Start again");
+        finish();
+        startActivity(again);
+    }
+
+    /** Lets go of a game gone back into without ending it (no call to RomM, which saves it after about 3 minutes
+     *  if nobody comes back). Later endSession calls do nothing: ending is set. */
+    private void detach(String why) {
+        if (ending) return;
+        ending = true;
+        logSummary(why + ", left running");
+        teardown();
+    }
+
+    /** This device's note of the game it claims (see Store.streamClaim). Any thread but the main one. */
+    private void writeNote(int disc) {
+        String at = session.claimedAt;
+        if (noteWho == null) noteWho = Presence.me(apiOrigin);
+        if (at == null || noteWho.isEmpty() || joined || inviteMode) return;
+        try {
+            store.setStreamClaim(serverId(), noteWho, new JSONObject().put("romId", romId).put("romName", gameName)
+                    .put("platform", session.platform).put("container", session.container == null ? "" : session.container)
+                    .put("claimedAt", at).put("open", openToOthers).put("disc", disc).put("pid", android.os.Process.myPid()));
+        } catch (Exception ignored) { }
+    }
+
+    private void clearNote(String claimedAt) {
+        String who = noteWho;
+        if (who != null && !who.isEmpty()) store.clearStreamClaim(serverId(), who, claimedAt);
+    }
+
     private static String lower(String when) {
         return when == null || when.isEmpty() ? "" : Character.toLowerCase(when.charAt(0)) + when.substring(1);
     }
@@ -637,8 +897,28 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (r.code == 409) {
             JSONObject b = r.json();
             JSONObject d = b.optJSONObject("detail") != null ? b.optJSONObject("detail") : b;
-            String other = str(d, "rom_name");
-            long since = StreamScreens.isoTime(str(d, "claimed_at"));
+            String other = str(d, "rom_name"), heldAt = str(d, "claimed_at"), why = str(d, "message");
+            DebugLog.add(this, DebugLog.EVENT, "Native stream: console busy (409): " + why + (other.isEmpty() ? "" : " (" + other + ")"));
+            if (!d.optBoolean("draining") && !heldAt.isEmpty()) {
+                if (Lockout.isEnding(heldAt)) { // a game of ours being saved and quit right now: not one to offer back
+                    main.post(() -> problem("Your last game is still saving", "It frees the console in a moment. Try again then.", false));
+                    return;
+                }
+                // only a game RomM's status calls ours is offered back (never another player's, admin or not).
+                // (Known limit: your own game of another console holding the only free seat isn't recognised.)
+                JSONObject mine = session.ownSession(session.platform, heldAt);
+                if (mine != null) {
+                    JSONObject note = noteWho == null || noteWho.isEmpty() ? null : store.streamClaim(serverId(), noteWho);
+                    showRunningSoon(running(heldAt, other, note));
+                    return;
+                }
+            }
+            if (!d.optBoolean("draining") && heldAt.isEmpty() && why.startsWith("You already have")) { // two of our claims at once
+                main.post(() -> problem("The " + (platformName.isEmpty() ? "game" : platformName) + " console is in use",
+                        "Your game is still starting on it. Try again in a moment.", false));
+                return;
+            }
+            long since = StreamScreens.isoTime(heldAt);
             String msg = d.optBoolean("draining") ? "The last game on it is still shutting down. Try again in a moment."
                     : (other.isEmpty() ? "Someone else is playing on it." : other + " has been playing on it"
                     + (since > 0 ? " since " + lower(StreamScreens.when(since)) : "") + ".")
@@ -678,6 +958,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (session.startDisc > 0) currentDisc = Math.max(1, discNumber(session.startDisc));
         if (session.startDisc == 0) store.setStreamDisc(serverId(), romId, 0, 0);
         else if (stateId == null) store.setStreamDisc(serverId(), romId, session.startDisc, StreamScreens.isoTime(session.claimedAt));
+        writeNote(currentDisc); // until it ends cleanly: a note still here later means the app closed during it
         step(1, "Usually about 20 seconds");
         long until = System.currentTimeMillis() + 120_000;
         while (!ending && System.currentTimeMillis() < until) {
@@ -857,6 +1138,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         switch (type) {
             case "ask":
                 if (joined || inviteMode || !playing || ending) return false; // not ours to open: they hear "not now"
+                if (opennessUnknown) { // gone back into a game another device started: its joining can't be changed here
+                    answer(from, false, "can't open this game to others right now");
+                    DebugLog.add(this, DebugLog.EVENT, who + " asks to join (started on another device)");
+                    Overlays.notice(this, root, who + " asks to join  ·  started on another device: Others can join can't be changed here");
+                    return true;
+                }
                 if (!openToOthers && !session.liveStates) { // opening a running game = save state, quit, start from it: not on this console
                     answer(from, false, "can't open this game to others while it runs");
                     DebugLog.add(this, DebugLog.EVENT, who + " asks to join (this console can't open a running game)");
@@ -898,6 +1185,18 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 finish();
                 if (partyGame && Party.in()) startActivity(Party.screen(this));
                 return true;
+            case "game-moved": // I went back into this game on another of my devices: let go of it, without ending it
+                if (joined || inviteMode || ending || session.claimedAt == null || !session.claimedAt.equals(m.optString("claimed_at"))
+                        || !from.equalsIgnoreCase(Hangout.me())) return false;
+                DebugLog.add(this, DebugLog.EVENT, "Native stream: the game moved to another of your devices");
+                partyGame = false; // never Party.ended(): this device's party guests leave with it
+                clearNote(session.claimedAt);
+                closeMenu();
+                dismissLost();
+                detach("Moved to another device");
+                Toasts.show(getApplicationContext(), "Your game moved to another device", Toasts.INFO, 4000);
+                finish();
+                return true;
             default:
                 return false;
         }
@@ -925,6 +1224,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     /** Someone asked to join: open the game to others if it isn't yet (a quick save and restart), then let them in. */
     private void letIn(String name) {
         asking.remove(name);
+        if (opennessUnknown) {
+            answer(name, false, "can't open this game to others right now");
+            Overlays.notice(this, root, "Started on another device: Others can join can't be changed here");
+            return;
+        }
         if (!openToOthers && !session.liveStates) { // (see the "ask" handler: it would start the game from boot)
             answer(name, false, "can't open this game to others while it runs");
             Overlays.notice(this, root, "This console can't reopen a running game. Start it with Others can join on.");
@@ -978,8 +1282,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         teardown();
         Toasts.show(this, open ? "Saving, then opening your game to others…" : "Saving, then closing your game to others…", Toasts.INFO, 3500);
         final StreamSession s = session;
+        final String at = s.claimedAt;
+        Lockout.ending(at, s.platform);
         new Thread(() -> {
-            final StreamSession.End e = s.end(true);
+            final StreamSession.End e;
+            try {
+                e = s.end(true);
+                if (!e.held) clearNote(at);
+            } finally { Lockout.ended(at); }
             final RommApi.Reply r = e.reply;
             final boolean saved = e.saved;
             if (!saved) DebugLog.add(this, DebugLog.ERROR, "Native stream: save before opening to others failed (" + r.code + ")");
@@ -1003,8 +1313,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     /** Start over: same game, a new claim. */
     private void retry() {
-        endSession(false, "Try again");
         Intent again = getIntent();
+        String back = session.claimedAt;
+        if (reattached && back != null) { // a game gone back into keeps running: Try again goes back in again
+            detach("Try again");
+            again = new Intent(again).putExtra(EXTRA_REATTACH, back);
+        } else endSession(false, "Try again");
         restarting = true;
         finish(); // first: a singleTop screen that isn't finishing would just get the intent itself
         startActivity(again);
@@ -1021,6 +1335,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (ending) return;
             JSONObject s = session.heartbeat();
             if (s != null && !"active".equals(s.optString("status", "active"))) {
+                clearNote(session.claimedAt);
                 main.post(() -> fail("Session ended", endedText(s.optJSONObject("termination"), "Your streaming session ended on the server."), false));
                 return;
             }
@@ -1380,18 +1695,28 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      * save = save-and-exit (autosave slot; RomM waits for the emulator to confirm), else release
      * without saving. The call finishes in the background, also after this screen is gone.
      */
-    private void endSession(boolean save, String why) {
+    private void endSession(boolean saveAsked, String why) {
         if (ending) return;
         ending = true;
+        // a game gone back into holds progress before its picture shows: ending it never throws that away
+        final boolean save = saveAsked || reattached && !playing;
         logSummary(why + (save ? ", saved" : ", not saved"));
+        // (before teardown: whether the room showed anyone else)
+        boolean tell = openToOthers || opennessUnknown && party.roomHasOthers();
         teardown();
         final StreamSession s = session;
         if (s.claimedAt == null) return; // never claimed
-        if (openToOthers && !joined && !inviteMode) { // the people who joined leave at once (else they retry a while)
+        if (tell && !joined && !inviteMode) { // the people who joined leave at once (else they retry a while)
             try { Hangout.send("game-over", new JSONObject().put("rom_id", romId), (java.util.List<String>) null); } catch (Exception ignored) { }
         }
+        final String at = s.claimedAt;
+        Lockout.ending(at, s.platform);
         new Thread(() -> {
-            final StreamSession.End e = s.end(save); // (asks again when there is no answer; see there for what follows what)
+            final StreamSession.End e;
+            try {
+                e = s.end(save); // (asks again when there is no answer; see there for what follows what)
+                if (!e.held) clearNote(at);
+            } finally { Lockout.ended(at); }
             final RommApi.Reply r = e.reply;
             if (save && !e.saved) { // whatever the reason, the player hears it
                 final String what = r.ok() ? "The emulator didn't confirm the save."
@@ -1503,7 +1828,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     /** The stream can't be shown: free the console (nothing is saved: no game was running) and say so. */
     private void giveUp(String heading, String message) {
         if (isFinishing()) return;
-        endSession(false, heading);
+        if (reattached) detach(heading); // a game gone back into: left running, Try again goes back in
+        else endSession(false, heading);
         fail(heading, message, false);
     }
 
@@ -1830,6 +2156,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     /** Others can join: a running game opens only by saving and starting again (RomM decides it at the start). */
     private void othersCanJoin() {
+        if (opennessUnknown) {
+            Overlays.notice(this, root, "Started on another device: Others can join can't be changed here");
+            return;
+        }
         if (openToOthers && partyGame) {
             Overlays.notice(this, root, "A party game stays open to the party");
             return;
@@ -2127,6 +2457,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 Overlays.notice(this, root, "Swapping disc…");
                 work.post(() -> {
                     RommApi.Reply r = session.swapDisc(f.optInt("id"));
+                    if (r.ok()) writeNote(disc); // going back in later names the right disc
                     main.post(() -> {
                         if (r.ok()) currentDisc = disc;
                         Overlays.notice(this, root, r.ok() ? "Disc swapped"

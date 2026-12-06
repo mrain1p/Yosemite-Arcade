@@ -228,6 +228,28 @@ final class Store {
         else p.edit().putString("disc." + server + "." + romId, fileId + "," + since).apply();
     }
 
+    /**
+     * Streams: this device's note of the game it claimed last, per person on a server ({romId, romName, platform,
+     * container, claimedAt, open, disc, pid}), kept until that game ends cleanly. A note still here means the app
+     * closed while the game ran (or its end got no answer): the next start asks RomM whether it still runs. Null
+     * when there is none. Written with commit(): it is there for the case where the app dies a moment later.
+     */
+    JSONObject streamClaim(String server, String who) {
+        try { String v = p.getString(claimKey(server, who), null); return v == null ? null : new JSONObject(v); }
+        catch (Exception e) { return null; }
+    }
+    void setStreamClaim(String server, String who, JSONObject note) {
+        p.edit().putString(claimKey(server, who), note.toString()).commit();
+    }
+    /** Clears the note when it is about that claim (an older game ending never wipes a newer note). */
+    void clearStreamClaim(String server, String who, String claimedAt) {
+        JSONObject n = streamClaim(server, who);
+        if (n != null && claimedAt != null && claimedAt.equals(n.optString("claimedAt"))) p.edit().remove(claimKey(server, who)).commit();
+    }
+    private static String claimKey(String server, String who) {
+        return "claim." + server + "." + (who == null ? "" : who.toLowerCase(java.util.Locale.ROOT));
+    }
+
     /** Streams: Resume opens the start screen every time (false: only when there is a real choice). */
     boolean resumeAsks() { return p.getBoolean("resumeAsks", false); }
     void setResumeAsks(boolean on) { p.edit().putBoolean("resumeAsks", on).apply(); }

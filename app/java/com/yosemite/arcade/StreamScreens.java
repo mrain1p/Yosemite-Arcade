@@ -408,6 +408,18 @@ final class StreamScreens {
                 row.addView(b, lp);
                 if (first == null) first = b;
             }
+            if (Device.touch(a)) { // a phone or tablet: buttons that don't fit side by side go one under another (a TV keeps its row)
+                row.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED);
+                int room = Math.min(px(1420), Device.width(a) - px(404) - px(40)) - px(46) - px(40) + 2 * in;
+                if (row.getMeasuredWidth() > room) {
+                    row.setOrientation(LinearLayout.VERTICAL);
+                    for (int i = 1; i < row.getChildCount(); i++) {
+                        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) row.getChildAt(i).getLayoutParams();
+                        lp.leftMargin = 0;
+                        lp.topMargin = px(14) - 2 * in;
+                    }
+                }
+            }
             LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
             rl.topMargin = px(28) - in;
             rl.leftMargin = -in;

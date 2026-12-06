@@ -70,7 +70,10 @@ small thumbnails always use `Library.cover`.
 - **Tabs open on OK, Down or LB/RB, not on focus.** Up and Down move by rows and a row remembers its item.
   Back steps out one level and never into a sign-in page.
 - **A console in use** offers: Try again, Pick another game, Play on this TV instead (this phone / tablet in the
-  hand), Back.
+  hand), Back. **In use by your own game** (the app closed during it, or another device started it) it offers
+  instead: Go back in · Save and quit it · Back (another game of yours: Go back to that game · Save and quit
+  it, then start this one · Back). No names in the buttons. Started on another device: Back first and focused.
+  A party launch has no Go back in.
 - **The game menu has two tabs** (LB / RB, or OK on one): Game (this game, its picture, quitting) and Party
   (seats, talk, the party). After a message card or an ask to join it opens on Party, on the answer.
 - **Invites live in Players & invites**: On this TV (On this phone / tablet in the hand), On your server, Elsewhere.
