@@ -847,7 +847,7 @@ public class GamesActivity extends TvActivity {
         adapter = new GameAdapter();
         gridView.setAdapter(adapter);
         gridView.setOnItemClickListener((p, v, pos, id) -> { Library.Game g = adapter.at(pos); if (g != null) Library.openPage(this, g.id); });
-        gridView.setOnItemLongClickListener((p, v, pos, id) -> { Library.Game g = adapter.at(pos); if (g != null) QuickActions.show(this, store, g, null); return true; });
+        gridView.setOnItemLongClickListener((p, v, pos, id) -> { Library.Game g = adapter.at(pos); if (g != null) QuickActions.show(this, store, g, null, hearts(v)); return true; });
         gridView.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             View lastSel;
             @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
@@ -1261,6 +1261,11 @@ public class GamesActivity extends TvActivity {
 
     private boolean picking; // a random game is being looked up
 
+    /** A grid cell's frame for the game's heart, or null. */
+    private static View hearts(View cell) {
+        return cell != null && cell.getTag() instanceof BrowseUi.Cover ? ((BrowseUi.Cover) cell.getTag()).marks : null;
+    }
+
     @Override
     protected boolean keys(KeyEvent e) {
         int k = e.getKeyCode();
@@ -1276,7 +1281,7 @@ public class GamesActivity extends TvActivity {
                 View f = getCurrentFocus();
                 if (f == gridView && adapter != null) {
                     Library.Game g = adapter.at(gridView.getSelectedItemPosition());
-                    if (g != null) QuickActions.show(this, store, g, null);
+                    if (g != null) QuickActions.show(this, store, g, null, hearts(gridView.getSelectedView()));
                 } else if (f != null) {
                     f.performLongClick();
                 }
@@ -1288,8 +1293,7 @@ public class GamesActivity extends TvActivity {
                 View f = getCurrentFocus();
                 if (f == gridView && adapter != null) {
                     Library.Game g = adapter.at(gridView.getSelectedItemPosition());
-                    View cell = gridView.getSelectedView();
-                    if (g != null) Favorites.toggle(this, store, g, cell != null && cell.getTag() instanceof BrowseUi.Cover ? ((BrowseUi.Cover) cell.getTag()).marks : null);
+                    if (g != null) Favorites.toggle(this, store, g, hearts(gridView.getSelectedView()));
                 } else if (f != null && f.getTag() instanceof Runnable) {
                     ((Runnable) f.getTag()).run();
                 }

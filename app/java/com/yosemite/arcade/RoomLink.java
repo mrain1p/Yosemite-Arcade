@@ -43,6 +43,8 @@ final class RoomLink implements SelkiesSocket.Listener {
         default void viewers(JSONArray viewers) { }
         /** The server ended the session (the host quit). On the main thread. */
         default void sessionEnded() { }
+        /** What a phone said it wants changed (marks()): the game's claim note keeps it. Any thread. */
+        default void marksChanged() { }
     }
 
     /** Our own voice / camera frame ([8 bytes id][type][flag][data]; the server stamps the id). */
@@ -86,6 +88,58 @@ final class RoomLink implements SelkiesSocket.Listener {
     // as the made-up screen height (width stays 1-3: what is wanted; height 1 = not by the TV). New per app run.
     // 1000..16384: the stream server drops sizes above 16384 (MAX_RESOLUTION_PIXELS in its room.py).
     static final int LOCAL = 1000 + new java.security.SecureRandom().nextInt(15385);
+
+    // Gone back into a game an earlier run of the app started (it closed during it): that run's numbers, from the
+    // game's claim note. The phones that scanned its code still carry them, so they still count (as LOCAL does).
+    private static volatile int[] kept = new int[0];
+
+    /** The numbers of earlier runs to take too (null: none, a game of this run). At most three, newest last. */
+    static void keep(int[] numbers) {
+        java.util.List<Integer> l = new java.util.ArrayList<>();
+        for (int i = 0; numbers != null && i < numbers.length; i++) {
+            int n = numbers[i];
+            if (n >= 1000 && n <= 16384 && n != LOCAL && !l.contains(n)) l.add(n);
+        }
+        while (l.size() > 3) l.remove(0);
+        int[] k = new int[l.size()];
+        for (int i = 0; i < k.length; i++) k[i] = l.get(i);
+        kept = k;
+    }
+
+    /** Every number that makes a phone this TV's: the kept ones, then this run's (LOCAL). */
+    static int[] numbers() {
+        int[] k = kept, out = java.util.Arrays.copyOf(k, k.length + 1);
+        out[k.length] = LOCAL;
+        return out;
+    }
+
+    /** Is n this TV's number (this run's or a kept one)? */
+    static boolean isLocal(int n) {
+        if (n == LOCAL) return true;
+        for (int k : kept) if (k == n) return true;
+        return false;
+    }
+
+    // What each phone last said it wants (publicId -> "width,height"). A phone says it once, when it joins the room:
+    // kept in the claim note, so going back in after the app closed knows again who plays and who sits by the TV.
+    private final Map<String, String> marks = new HashMap<>();
+
+    synchronized JSONObject marks() {
+        JSONObject o = new JSONObject();
+        try { for (Map.Entry<String, String> e : marks.entrySet()) o.put(e.getKey(), e.getValue()); } catch (Exception ignored) { }
+        return o;
+    }
+
+    /** Going back in: what the phones in this game's room said before (marks() from the claim note). Before start(). */
+    synchronized void seed(JSONObject m) {
+        if (m == null) return;
+        java.util.Iterator<String> it = m.keys();
+        while (it.hasNext()) {
+            String id = it.next();
+            String[] f = m.optString(id).split(",");
+            try { if (f.length == 2) marker(id, Integer.parseInt(f[0]), Integer.parseInt(f[1]), false); } catch (Exception ignored) { }
+        }
+    }
 
     /** Host: a phone said "by the TV" (any height but 1) with a number that is not this TV's. Counts against it. */
     static boolean wrongClaim(boolean host, int height, int local) { return host && height != 1 && height != local; }
@@ -182,31 +236,8 @@ final class RoomLink implements SelkiesSocket.Listener {
         else if ("resolution_update".equals(type) && m.optInt("width") >= 1 && m.optInt("width") <= 3 && m.optInt("height") >= 1) {
             String id = m.optString("public_id");
             if (id.isEmpty()) return;
-            synchronized (this) {
-                int w = m.optInt("width");
-                // "By the TV" is proven with the number from this TV's own QR (LOCAL): saying so is not enough.
-                // Only the host can check it; three wrong tries and that guest's claims are ignored.
-                int h = m.optInt("height");
-                if (wrongClaim(events.isHost(), h, LOCAL)) {
-                    Integer n = wrongClaims.get(id);
-                    wrongClaims.put(id, n == null ? 1 : n + 1);
-                }
-                Integer wrong = wrongClaims.get(id);
-                boolean here = byTheTv(events.isHost(), h, LOCAL, wrong == null ? 0 : wrong);
-                // 3 = a controller whose touch pad has keyboard keys or a mouse: that phone gets the stream's
-                // keyboard and mouse (one holder; the server takes it back when the phone leaves)
-                if (w == 3 && events.isHost()) {
-                    // only for a phone that scanned this TV's own QR (height 2), and only where the pad needs it:
-                    // the keyboard and mouse reach the whole emulator, not just the game
-                    if (here && events.padHasKeys()) try { socket.sendText(new JSONObject().put("action", "assign_mk").put("public_id", id).toString()); } catch (Exception ignored) { }
-                    w = 2;
-                }
-                wants.put(id, w);
-                if (here) local.add(id); else local.remove(id);
-                if (scannedHere(events.isHost(), h, LOCAL, wrong == null ? 0 : wrong)) scanned.add(id); else scanned.remove(id);
-                if (lastViewers != null) mediaPeople(lastViewers);
-                if (events.isHost() && lastViewers != null) seatGuests(lastViewers);
-            }
+            synchronized (this) { marker(id, m.optInt("width"), m.optInt("height"), true); }
+            events.marksChanged();
         }
         else if ("session_ended".equals(type)) main.post(events::sessionEnded);
         else if ("chat_message".equals(type)) {
@@ -282,6 +313,33 @@ final class RoomLink implements SelkiesSocket.Listener {
         if (later) main.postDelayed(() -> { synchronized (RoomLink.this) { if (lastViewers != null) seatGuests(lastViewers); } }, 1600);
     }
 
+    /** What a phone wants (width) and whether it is by this TV (height): said now (live), or before (seed). */
+    private void marker(String id, int w, int h, boolean live) {
+        marks.put(id, w + "," + h);
+        // "By the TV" is proven with the number from this TV's own QR (LOCAL, or a kept one): saying so is not
+        // enough. Only the host can check it; three wrong tries and that guest's claims are ignored.
+        int mine = isLocal(h) ? h : LOCAL;
+        if (live && wrongClaim(events.isHost(), h, mine)) {
+            Integer n = wrongClaims.get(id);
+            wrongClaims.put(id, n == null ? 1 : n + 1);
+        }
+        Integer wrong = wrongClaims.get(id);
+        boolean here = byTheTv(events.isHost(), h, mine, wrong == null ? 0 : wrong);
+        // 3 = a controller whose touch pad has keyboard keys or a mouse: that phone gets the stream's
+        // keyboard and mouse (one holder; the server takes it back when the phone leaves, and keeps it meanwhile)
+        if (w == 3 && events.isHost()) {
+            // only for a phone that scanned this TV's own QR (height 2), and only where the pad needs it:
+            // the keyboard and mouse reach the whole emulator, not just the game
+            if (live && here && events.padHasKeys()) try { socket.sendText(new JSONObject().put("action", "assign_mk").put("public_id", id).toString()); } catch (Exception ignored) { }
+            w = 2;
+        }
+        wants.put(id, w);
+        if (here) local.add(id); else local.remove(id);
+        if (scannedHere(events.isHost(), h, mine, wrong == null ? 0 : wrong)) scanned.add(id); else scanned.remove(id);
+        if (lastViewers != null) mediaPeople(lastViewers);
+        if (events.isHost() && lastViewers != null) seatGuests(lastViewers);
+    }
+
     private void mediaPeople(JSONArray viewers) {
         Map<String, RoomMedia.Person> out = new HashMap<>();
         for (int i = 0; i < viewers.length(); i++) {
@@ -309,8 +367,16 @@ final class RoomLink implements SelkiesSocket.Listener {
         } catch (Exception ignored) { }
     }
 
-    private synchronized void people(JSONArray viewers) {
-        if (viewers == null) return;
+    private void people(JSONArray viewers) {
+        boolean gone;
+        synchronized (this) { gone = peopleNow(viewers); }
+        if (gone) events.marksChanged();
+    }
+
+    /** True when a phone that had said what it wants left (its mark went). */
+    private synchronized boolean peopleNow(JSONArray viewers) {
+        boolean gone = false;
+        if (viewers == null) return false;
         Map<String, String> now = new HashMap<>();
         Map<String, String> what = new HashMap<>();
         for (int i = 0; i < viewers.length(); i++) {
@@ -344,6 +410,7 @@ final class RoomLink implements SelkiesSocket.Listener {
                 main.post(() -> events.onPeople(line));
                 // gone: what they asked for goes too (a returning guest starts fresh and is seated again)
                 wants.remove(e.getKey()); firstSeen.remove(e.getKey()); local.remove(e.getKey()); scanned.remove(e.getKey());
+                if (marks.remove(e.getKey()) != null) gone = true;
                 if (!offlineSince.containsKey(e.getKey())) seated.remove(e.getKey());
             }
         }
@@ -354,5 +421,6 @@ final class RoomLink implements SelkiesSocket.Listener {
         online.putAll(now);
         roles.clear();
         roles.putAll(what);
+        return gone;
     }
 }

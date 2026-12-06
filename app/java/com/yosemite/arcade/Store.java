@@ -241,6 +241,14 @@ final class Store {
     }
 
     /**
+     * Streams: this server's stream seats give the host a player slot of its own (seen once: a host's seat message
+     * named one). On such a server a host told "no slot" has given its slot to a guest: it holds none, it is not
+     * free to drive every one (StreamActivity.seats).
+     */
+    boolean hostHoldsSlot(String server) { return p.getBoolean("hostSlot." + server, false); }
+    void setHostHoldsSlot(String server) { if (!hostHoldsSlot(server)) p.edit().putBoolean("hostSlot." + server, true).apply(); }
+
+    /**
      * Streams: this device's note of the game it claimed last, per person on a server ({romId, romName, platform,
      * container, claimedAt, open, disc, pid}), kept until that game ends cleanly. A note still here means the app
      * closed while the game ran (or its end got no answer): the next start asks RomM whether it still runs. Null

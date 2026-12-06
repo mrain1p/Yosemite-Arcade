@@ -402,12 +402,15 @@ final class StreamScreens {
             removeCallbacks(tick);
             loading.setVisibility(GONE);
             problemCard.removeAllViews();
-            problemCard.addView(ui.text(heading, 30, TEXT, 700));
+            // both as wide as their words (never the card's default "as wide as the card"): the card takes its width
+            // from them too, so a long message wraps inside it whole instead of being cut at the buttons' width
+            LinearLayout.LayoutParams wrap = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+            problemCard.addView(ui.text(heading, 30, TEXT, 700), wrap);
             TextView m = ui.text(message, 22, Look.MUTED, 400);
             Look.lineHeight(m, 1.45f);
             m.setMaxWidth(px(920));
             m.setPadding(0, px(14), 0, 0);
-            problemCard.addView(m);
+            problemCard.addView(m, new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
             LinearLayout row = new LinearLayout(a);
             row.setClipChildren(false);
             row.setClipToPadding(false);

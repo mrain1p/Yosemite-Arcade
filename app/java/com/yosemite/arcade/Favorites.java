@@ -12,8 +12,9 @@ import org.json.JSONObject;
 import java.util.HashSet;
 
 /**
- * Favorites from any cover: the quick button (Y on a controller, play / pause on a remote) adds or removes
- * the game from RomM's Favorites collection, and a heart shows on the cover at once.
+ * Favorites from any cover: the quick button (Y on a controller, play / pause on a remote) and the quick menu's
+ * heart (`QuickActions`) add or remove the game from RomM's Favorites collection, and a heart shows on the cover
+ * at once.
  * The heart follows what RomM's Favorites collection holds once that was read this run, else the game's own flag.
  */
 final class Favorites {
@@ -90,6 +91,11 @@ final class Favorites {
      * Favorites collection. Presses go to RomM one at a time in order, so two quick ones are add, then remove.
      */
     static void toggle(final Activity a, final Store store, final Library.Game g, final View box) {
+        toggle(a, store, g, box, null);
+    }
+
+    /** then (may be null): on the main thread once RomM saved it (the quick menu refreshes a list with it). */
+    static void toggle(final Activity a, final Store store, final Library.Game g, final View box, final Runnable then) {
         if (g == null || a.isFinishing()) return;
         final Store.Server s = store.active();
         final boolean was = is(g);
@@ -114,8 +120,10 @@ final class Favorites {
             a.runOnUiThread(() -> {
                 if (a.isFinishing()) return;
                 mark(box, is(g));
-                if (ok) Toasts.show(a, g.favorite ? "Added to favorites" : "Removed from favorites", Toasts.OK);
-                else Toasts.show(a, noServer ? "Can't reach your server" : "RomM didn't save that. Try again.", Toasts.WARN);
+                if (ok) {
+                    Toasts.show(a, g.favorite ? "Added to favorites" : "Removed from favorites", Toasts.OK);
+                    if (then != null) then.run();
+                } else Toasts.show(a, noServer ? "Can't reach your server" : "RomM didn't save that. Try again.", Toasts.WARN);
             });
         });
     }
