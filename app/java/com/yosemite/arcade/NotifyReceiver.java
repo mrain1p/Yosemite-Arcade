@@ -40,8 +40,10 @@ public class NotifyReceiver extends BroadcastReceiver {
         if (Hangout.online(name) && !Hangout.tooOld(name)) { // they just wrote: their Yosemite Arcade is open
             try { sent = Hangout.send("msg", new JSONObject().put("text", text), name); } catch (Exception ignored) { }
         }
-        if (!sent) {
-            Notify.message(c, name, null, "Not sent to " + name + ": open Yosemite Arcade to send it.", true);
+        if (!sent) { // kept until both are on (Outbox): it goes by itself
+            Outbox.add(c, name, text);
+            ChatStore.read(c, ChatLog.personKey(name));
+            Notify.message(c, name, null, "Goes to " + name + " when you're both on.", true);
             return;
         }
         ChatStore.said(c, name, text, "");

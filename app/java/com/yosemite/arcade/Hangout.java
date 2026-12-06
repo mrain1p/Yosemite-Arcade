@@ -706,7 +706,8 @@ final class Hangout {
 
     private static void deliver(String type, String from, JSONObject m) {
         // a phone keeps every message in its chat history, wherever it ends up (a card, a game, the waiting list)
-        if ("msg".equals(type)) ChatStore.heard(app, from, m.optString("text"), m.optString("wid", "h:" + m.optString("id")), System.currentTimeMillis());
+        // (one that waited on the sender's phone carries when it was written, and the same wid if it ever came twice)
+        if ("msg".equals(type)) ChatStore.heard(app, from, m.optString("text"), m.optString("wid", "h:" + m.optString("id")), m.optLong("wrote", System.currentTimeMillis()));
         if ("game-over".equals(type)) Notify.gameOver(app, from, m.optInt("rom_id")); // (a phone: the invite to it goes)
         for (Listener l : listeners) if (l.message(type, from, m)) return;
         if ("ask".equals(type)) { // nobody here is hosting a game they could open: say so at once
