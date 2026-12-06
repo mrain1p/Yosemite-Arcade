@@ -116,29 +116,6 @@ final class HomeTiles {
 
     // ---- words --------------------------------------------------------------------------------------------------
 
-    /** A console's short code for tags ("GC", "N64", "PS1"). */
-    static String code(String slug) {
-        String s = slug == null ? "" : slug.toLowerCase(Locale.ROOT);
-        switch (s) {
-            case "ngc": return "GC";
-            case "nds": return "DS";
-            case "psx": return "PS1";
-            case "genesis": return "MD";
-            case "dc": return "DC";
-            case "wiiu": return "WIIU";
-            case "pokemon-mini": return "PM";
-            case "neogeoaes": return "NEO";
-            case "": return "";
-        }
-        String[] parts = s.split("-");
-        if (parts.length > 1) {
-            StringBuilder b = new StringBuilder();
-            for (String p : parts) if (!p.isEmpty() && b.length() < 4) b.append(Character.toUpperCase(p.charAt(0)));
-            return b.toString();
-        }
-        return s.length() > 4 ? s.substring(0, 4).toUpperCase(Locale.ROOT) : s.toUpperCase(Locale.ROOT);
-    }
-
     /** "Streamed", "On this TV" ("On this phone" on a phone: Device.here) or "Can't play here yet". */
     String how(String slug) {
         if (Library.isStreamed(slug)) return "Streamed";
@@ -336,7 +313,7 @@ final class HomeTiles {
         }
         veil(iv, unplayable);
         if (leftTag != null && !leftTag.isEmpty()) box.addView(tag(leftTag, Look.TEXT), at(Gravity.TOP | Gravity.START, 10));
-        if (UiPrefs.coverConsole(a) && !g.platform.isEmpty()) box.addView(tag(code(g.platform), Look.TEXT), at(Gravity.TOP | Gravity.END, 10));
+        if (UiPrefs.coverConsole(a) && !g.platform.isEmpty()) box.addView(tag(BrowseUi.shortName(g.platform, g.platformName), Look.TEXT), at(Gravity.TOP | Gravity.END, 10));
         else if (g.versions > 1 && (leftTag == null || leftTag.isEmpty())) {
             box.addView(tag(g.versions + (g.disks ? " disks" : " versions"), Look.TEXT), at(Gravity.TOP | Gravity.START, 10));
         }
@@ -635,7 +612,7 @@ final class HomeTiles {
         ImageView cov = art(r.game.cover, 112, 158, 10);
         cov.setElevation(px(6));
         card.addView(cov, cl);
-        if (UiPrefs.coverConsole(a) && !r.game.platform.isEmpty()) card.addView(tag(code(r.game.platform), Look.TEXT), at(Gravity.TOP | Gravity.END, 12));
+        if (UiPrefs.coverConsole(a) && !r.game.platform.isEmpty()) card.addView(tag(BrowseUi.shortName(r.game.platform, r.game.platformName), Look.TEXT), at(Gravity.TOP | Gravity.END, 12));
         LinearLayout text = new LinearLayout(a);
         text.setOrientation(LinearLayout.VERTICAL);
         TextView n = ui.text(r.game.name, 24, Look.TEXT, 700);
@@ -747,28 +724,28 @@ final class HomeTiles {
             box.setBackground(diagonal(h, 18));
             box.addView(art(c.cover, 230, 322, 18), new FrameLayout.LayoutParams(MATCH, MATCH));
         } else if (c.covers.size() >= 2) {
-            // 2x2 of its games with 3 px of the page between them
+            // its games, each once, with 3 px of the page between them: four as 2x2, three as one tall beside
+            // two stacked, two as halves (the covers are already distinct, so nothing is drawn twice)
             box.setBackground(ui.round(Look.PAGE, 18));
             box.setClipToOutline(true);
             box.setOutlineProvider(ui.outline(18));
+            int[][] cols = CollectionsActivity.mosaic(c.covers.size());
             LinearLayout grid = new LinearLayout(a);
-            grid.setOrientation(LinearLayout.VERTICAL);
-            for (int r = 0; r < 2; r++) {
-                LinearLayout line = new LinearLayout(a);
-                for (int k = 0; k < 2; k++) {
-                    int i = r * 2 + k;
-                    String path = c.covers.get(i % c.covers.size());
+            for (int k = 0; k < cols.length; k++) {
+                LinearLayout column = new LinearLayout(a);
+                column.setOrientation(LinearLayout.VERTICAL);
+                for (int r = 0; r < cols[k].length; r++) {
                     ImageView iv = new ImageView(a);
                     iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
                     iv.setBackgroundColor(Look.RAISED);
-                    Library.cover(a, iv, path, px(114), px(160));
-                    LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(0, MATCH, 1);
-                    if (k > 0) il.leftMargin = px(3);
-                    line.addView(iv, il);
+                    Library.cover(a, iv, c.covers.get(cols[k][r]), px(114), px(cols[k].length > 1 ? 160 : 322));
+                    LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(MATCH, 0, 1);
+                    if (r > 0) il.topMargin = px(3);
+                    column.addView(iv, il);
                 }
-                LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(MATCH, 0, 1);
-                if (r > 0) gl.topMargin = px(3);
-                grid.addView(line, gl);
+                LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(0, MATCH, 1);
+                if (k > 0) gl.leftMargin = px(3);
+                grid.addView(column, gl);
             }
             box.addView(grid, new FrameLayout.LayoutParams(MATCH, MATCH));
         } else {

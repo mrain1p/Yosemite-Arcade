@@ -827,7 +827,7 @@ final class StreamScreens {
         java.util.Calendar now = java.util.Calendar.getInstance(), c = java.util.Calendar.getInstance();
         c.setTimeInMillis(t);
         String time = new java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(c.getTime());
-        int days = (int) ((startOfDay(now) - startOfDay(c)) / 86_400_000L);
+        int days = (int) HomeFeed.calendarDaysAgo(t);
         if (days == 0) return "Today, " + time;
         if (days == 1) return (c.get(java.util.Calendar.HOUR_OF_DAY) >= 18 && now.get(java.util.Calendar.HOUR_OF_DAY) < 12
                 ? "Last night, " : "Yesterday, ") + time;
@@ -843,15 +843,6 @@ final class StreamScreens {
     static String duration(long ms) {
         long min = Math.max(1, ms / 60_000); // a game just started reads "1 min", not "0 min"
         return min < 60 ? min + " min" : (min / 60) + " h " + (min % 60) + " min";
-    }
-
-    private static long startOfDay(java.util.Calendar c) {
-        java.util.Calendar d = (java.util.Calendar) c.clone();
-        d.set(java.util.Calendar.HOUR_OF_DAY, 0);
-        d.set(java.util.Calendar.MINUTE, 0);
-        d.set(java.util.Calendar.SECOND, 0);
-        d.set(java.util.Calendar.MILLISECOND, 0);
-        return d.getTimeInMillis();
     }
 
     /** RomM's UTC times ("2026-11-29T23:46:26+00:00" or without zone) to ms; 0 when unreadable. */
