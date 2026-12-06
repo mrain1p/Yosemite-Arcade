@@ -67,7 +67,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     Store store;
     PadBridge pads;
     StreamSession session;
-    SelkiesSocket socket;
+    volatile SelkiesSocket socket; // (read by the ack thread too)
     VideoPipe video;
     AudioEngine audio;
     StreamInput input;
@@ -127,8 +127,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private int reconnects;
     private boolean dropLogged; // this outage's "connection lost" line is written
     private long openedAt, startedAt;
-    private volatile int lastVideoId = -1;
     private volatile long lastVideoAt;
+    /** The host's frame acks: the newest frame and its arrival, kept together (FrameAck). */
+    private final FrameAck frameAck = new FrameAck(System.currentTimeMillis(), System.nanoTime());
+    /** Frame acks go from a thread of their own, as the web client's do from its socket worker: a busy screen never holds them. */
+    private HandlerThread ackThread;
+    private Handler acks;
     private long lastKeyRequest;
     private android.net.wifi.WifiManager.WifiLock wifiLock;
     String token;
@@ -182,6 +186,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         workThread = new HandlerThread("arcade-session");
         workThread.start();
         work = new Handler(workThread.getLooper());
+        ackThread = new HandlerThread("arcade-stream-ack", android.os.Process.THREAD_PRIORITY_DISPLAY);
+        ackThread.start();
+        acks = new Handler(ackThread.getLooper());
         pacedNow = store.smoothPacing();
         video = new VideoPipe(this, pacedNow);
         video.autoRate = store.frameRateAuto();
@@ -392,7 +399,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (!awayWatching) s.sendText("STOP_VIDEO");
             s.setSilence(0); // a quiet game must not count as a dead connection meanwhile
         }
-        if (!awayWatching) main.removeCallbacks(ackTick);
+        if (!awayWatching) acks.removeCallbacks(ackTick);
         main.removeCallbacks(statsTick);
         audio.stop();
         LocalMedia mine = party.mine;
@@ -518,6 +525,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
         ((InputManager) getSystemService(Context.INPUT_SERVICE)).unregisterInputDeviceListener(deviceListener);
         workThread.quitSafely();
+        acks.removeCallbacksAndMessages(null);
+        ackThread.quitSafely();
         super.onDestroy();
     }
 
@@ -1861,6 +1870,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private void connect() {
         if (ending) return;
         if (socket != null) socket.close(); // an older connection must not keep feeding the decoder
+        frameAck.reset(); // nor be acked on the new one
         Uri u = Uri.parse(streamOrigin);
         boolean tls = "https".equals(u.getScheme());
         int port = u.getPort() > 0 ? u.getPort() : (tls ? 443 : 80);
@@ -1947,8 +1957,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         main.post(() -> {
             pads.setDirect(input);
             input.onPadsChanged(pads);
-            main.removeCallbacks(ackTick);
-            if (!quiet) main.post(ackTick);
+            acks.removeCallbacks(ackTick);
+            if (!quiet) acks.post(ackTick);
             main.removeCallbacks(keepAlive);
             main.postDelayed(keepAlive, 500);
             main.removeCallbacks(seatFallback);
@@ -1960,13 +1970,20 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         });
     }
 
-    /** Frame acks: the server slows the picture down when they stop (backpressure). On the main thread: never behind a slow API call. */
+    /**
+     * Frame acks, every 50 ms (FrameAck: the web client's four fields and rule): the server slows the picture down when
+     * they stop (backpressure) and steers the bitrate by them. On their own thread, never behind the screen or an API
+     * call. Host only (rule 10).
+     */
     private final Runnable ackTick = new Runnable() {
         @Override public void run() {
-            if (ending || socket == null) return;
-            int id = lastVideoId;
-            if (id >= 0 && !guest()) socket.sendText("CLIENT_FRAME_ACK " + id + " " + Math.max(0, (System.nanoTime() - lastVideoAt) / 1_000_000));
-            main.postDelayed(this, 50);
+            SelkiesSocket s = socket;
+            if (ending || s == null) return;
+            if (!guest()) {
+                String ack = frameAck.next(System.nanoTime(), s.binaryIn);
+                if (ack != null) s.sendText(ack);
+            }
+            acks.postDelayed(this, 50);
         }
     };
 
@@ -2078,14 +2095,15 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     public void onBinary(byte[] d, int len) {
         if (len < 1) return;
         int type = d[0] & 0xFF;
-        if (type == 0x04 && len > 12 && !sizeChecked) checkSize(d);
-        if (awayAt != 0) { // a phone's player stepped away: nothing is played; a picture still coming is only acked
-            if (type == 0x04 && len > 12) { lastVideoId = ((d[2] & 0xFF) << 8) | (d[3] & 0xFF); lastVideoAt = System.nanoTime(); }
-            return;
+        boolean frame = type == 0x04 && len > 12;
+        if (frame) {
+            if (!sizeChecked) checkSize(d);
+            long now = System.nanoTime();
+            frameAck.arrived(((d[2] & 0xFF) << 8) | (d[3] & 0xFF), now); // the id and its arrival, together
+            lastVideoAt = now;
         }
-        if (type == 0x04 && len > 12) {
-            lastVideoId = ((d[2] & 0xFF) << 8) | (d[3] & 0xFF);
-            lastVideoAt = System.nanoTime();
+        if (awayAt != 0) return; // a phone's player stepped away: nothing is played; a picture still coming is only acked
+        if (frame) {
             video.onFrame(d, len);
         } else if (type == 0x01) {
             audio.offer(d, len);

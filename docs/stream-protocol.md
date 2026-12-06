@@ -83,7 +83,14 @@ RomM never lets an account join its own session. Testing a join needs a second a
   1024x768 frames). `r,WxH` resizes the display later; the web client sends it only on a resize, the app only when a
   connection's first frame comes at another size than it asked (a guest never sizes the display).
 - Video: H.264 frames with ids. A frame built on an older reference is normal; only frames built on a frame
-  we let go are let go too. Host acks `CLIENT_FRAME_ACK <id> <heldMs>` every 50 ms.
+  we let go are let go too. The host acks as the seat's web client does (`FrameAck`), every 50 ms from a thread of its
+  own: `CLIENT_FRAME_ACK <id> <heldMs> <stamp> <bytes>`: the newest frame that arrived, how long it has waited (the
+  server takes it off the round trip), the sender's clock in epoch ms with one decimal (one steady clock: the server
+  reads the acks' spacing off it), and the bytes of binary messages this socket has taken in (the server reads off it
+  what the path still holds). An id always goes with its own frame's arrival: one paired with an earlier frame's time
+  shows in the seat log as `Ack of frame N held X ms, past the Y ms since its send: an earlier frame's, no round trip`
+  and is thrown away. With the same id and its frame over 1 s old (a still picture), once a second. A malformed ack is
+  logged `Malformed CLIENT_FRAME_ACK from ...`.
 - A slow decoder (`DecodeGate`, `DecodePace`; the seat's own web client does the same, same numbers): a frame is
   let go only once more than 6 frames have stood waiting for the decoder for 250 ms, never a keyframe (frames a decoder
   holds even while it keeps up, which some do before giving a frame out, don't count as waiting: `DecoderHold`); a keyframe
