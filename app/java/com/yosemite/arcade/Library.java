@@ -32,6 +32,9 @@ final class Library {
     private Library() { }
 
     static final ExecutorService WORK = Executors.newFixedThreadPool(3);
+    /** Changes the player makes (favorites, collections, a game's status): one at a time, so RomM gets them in the
+     *  order they were pressed. On WORK, a quick add-then-remove could land as remove-then-add. */
+    static final ExecutorService WRITES = Executors.newSingleThreadExecutor();
     /** For work that may take minutes (RomM's slow game rows and whoever waits for them): never one of WORK's three. */
     static final ExecutorService SLOW = Executors.newCachedThreadPool();
     private static final ExecutorService PICS = Executors.newFixedThreadPool(4);
