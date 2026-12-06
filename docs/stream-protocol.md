@@ -113,10 +113,10 @@ RomM never lets an account join its own session. Testing a join needs a second a
   sends `DECODE_PACE 0` and keeps what it learnt (`DecodePace.rest`): a new connection meanwhile says 0, and the kept
   pace (or a lower one) goes out again only after 3 s behind once it decodes again. The web client keeps its pace
   through a hidden tab; ours is off because a phone away can't decode at all.
-  The seats allow 30-60 fps (`SELKIES_FRAMERATE=60,30-60`). Whether the server raises a pace under 30 to 30 is not seen
-  yet (no app pace has reached a seat log): its answer is `Display 'primary': its client's decoder keeps up with N fps;
-  capturing at that.`, N above what was asked meaning raised. The app asks its real rate, at least 10, as the web client
-  does; the decode gate lets go what still doesn't fit.
+  The seats allow 30-60 fps (`SELKIES_FRAMERATE=60,30-60`), and the server raises a pace under 30 to 30: seen
+  2026-12-06, an emulator TV asked 12-20 fps and the seat answered `Display 'primary': its client's decoder keeps up
+  with 30 fps; capturing at that.` The app still asks its real rate, at least 10, as the web client does; the decode
+  gate lets go what still doesn't fit.
 - Audio: Opus, 10 ms packets, with a silence gate marker (`[0x01, 0x80]`).
 - Input: `js,c|b|a|h|d,<index>,...` (connect, button, axis, heartbeat, disconnect). **`js,h` at least every
   2 s per pad or the server releases its held controls**; the app sends every 500 ms. Quick taps are held
