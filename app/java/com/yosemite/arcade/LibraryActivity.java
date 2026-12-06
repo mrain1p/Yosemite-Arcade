@@ -202,7 +202,8 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         fitBackdrop();
         if (body.getChildCount() == 0) return;
         Look.Anchor at = Look.anchor(scroll);
-        render(true);
+        keepRetry = true; // turning isn't a new failure: "can't reach"'s waiting retry keeps its time and its wait
+        try { render(true); } finally { keepRetry = false; }
         Look.restore(scroll, at);
     }
 
@@ -268,6 +269,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     // (only while this screen is in front: coming back to it asks again anyway)
     private final Runnable retryLoad = () -> { if (data == null && !loading && !this.needSignIn && !isFinishing() && PlayingWatch.front() == this) load(); };
     private long retryMs = 8000;       // doubles up to 2 minutes while the server stays away
+    private boolean keepRetry;         // the page drawn again as it was (onResize): the waiting retry is left alone
     private static long dumpedAt;      // the "still loading" thread dump: once in 10 minutes
     private String whyLogged = "";     // "couldn't load": written when the reason changes, not every round
 
@@ -449,7 +451,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         if (needSignIn) { signInBox(); return; }
         if (data == null) {
             TextView t = ui.text(loading ? "Loading your library…" : "Can't reach your server right now · trying again", 26, Look.MUTED, 400);
-            if (!loading) { // a Wi-Fi blip: retry by itself, slower each time
+            if (!loading && !keepRetry) { // a Wi-Fi blip: retry by itself, slower each time
                 body.removeCallbacks(retryLoad);
                 body.postDelayed(retryLoad, retryMs);
                 retryMs = Math.min(120_000, retryMs * 2);
