@@ -202,6 +202,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         final PadConn s = seat;
         Library.WORK.execute(s::open);
         hold();
+        Notify.gameUp(); // (in a game now: a notification's tap brings this screen back, without Join)
         header();
         main.removeCallbacks(tick);
         main.postDelayed(tick, 1000);
@@ -215,6 +216,9 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         PartyService.holdGame(this, game, PadActivity.class);
         PartyService.onSwiped = swiped;
     }
+
+    /** In a TV's game (a seat taken or being taken, also while the player is away): for Notify.game. Main thread. */
+    boolean inSeat() { return seat != null && !ended; }
 
     /** Lets go of the keeper, only if this screen still holds it (a game started since holds it for itself). */
     private void unhold() {
