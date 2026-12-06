@@ -16,7 +16,15 @@ const bin = {}; let lastVideoId = -1, acks = 0;
 ws.onopen = () => {
   console.log(ms(), 'OPEN protocol=' + ws.protocol);
   if (settingsArg) { ws.send('SETTINGS,' + settingsArg); console.log(ms(), '-> SETTINGS,' + settingsArg); }
-  for (const line of (process.env.EXTRA || '').split('|').filter(Boolean)) { ws.send(line); console.log(ms(), '->', line); }
+  // EXTRA: messages to send after SETTINGS, split by |; "wait:MS" pauses (keys need about 80 ms down to be seen)
+  (async () => {
+    await new Promise(r => setTimeout(r, Number(process.env.EXTRA_DELAY || 0)));
+    for (const line of (process.env.EXTRA || '').split('|').filter(Boolean)) {
+      if (line.startsWith('wait:')) { await new Promise(r => setTimeout(r, Number(line.slice(5)))); continue; }
+      if (ws.readyState !== 1) break;
+      ws.send(line); console.log(ms(), '->', line);
+    }
+  })();
 };
 ws.onmessage = e => {
   if (typeof e.data === 'string') { console.log(ms(), '<-', (process.env.FULL ? e.data : e.data.slice(0, 300))); return; }
