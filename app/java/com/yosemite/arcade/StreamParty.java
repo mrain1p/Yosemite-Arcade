@@ -229,6 +229,7 @@ final class StreamParty {
         phonePage = a.streamOrigin + path + "?v=" + Uri.encode(BuildInfo.VERSION) + "#i=" + Uri.encode(play)
                 + (watch != null ? "&w=" + Uri.encode(watch) : "") + "&g=" + Uri.encode(slug)
                 + "&n=" + Uri.encode(a.gameName == null ? "" : a.gameName) + "&c=" + Uri.encode(a.platformName == null ? "" : a.platformName)
+                + "&s=" + Uri.encode(a.station) // the game's own seat: a page without it would join the first seat
                 + coverParam();
         DebugLog.add(a, DebugLog.EVENT, "Phone page: on the stream server (mic and camera work there)");
     }

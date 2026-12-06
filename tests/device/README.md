@@ -111,10 +111,10 @@ echo b0 >> taps.txt
 
 The rest open the real page in a headless Chrome at phone size, so they test the page too. They need a local Chrome.
 
-**[`padtest.mjs`](padtest.mjs)** joins and touches a pad's controls by their label, printing what the page sent for each one. This is how you check that a console's pad has the right buttons wired to the right numbers. It proves what left the phone, not that the game reacted.
+**[`padtest.mjs`](padtest.mjs)** joins and touches a pad's controls by their label, printing what the page sent for each one. This is how you check that a console's pad has the right buttons wired to the right numbers. It proves what left the phone, not that the game reacted. When a pad has the same label twice (two `Stick`s), `Stick#2` is the second one.
 
 ```
-node tests/device/padtest.mjs http://<tv address>:<port>/<secret>/ A wait:1500 Start drag:Stick:40:0
+node tests/device/padtest.mjs http://<tv address>:<port>/<secret>/ A wait:1500 Start drag:Stick:40:0 drag:Stick#2:0:40
 ```
 
 **[`padrun.sh`](padrun.sh)** wraps it into one console's pad end to end: start a game on the TV, open the phone QR, read it, run `padtest.mjs`, take before and after screenshots, quit without saving. Needs Debug mode for the start hook. **Its key paths through the game menu were written for the 0.17 menu, which has been rebuilt since.** Set `QR_KEYS`, `QR_CLOSE_KEYS` and `QUIT_KEYS` after walking the menu once, or it presses the wrong buttons. You still have to look at the screenshots to know the game reacted.
@@ -140,6 +140,43 @@ node tests/device/dbg.mjs http://localhost:<port>/<secret>/
 ```
 node tests/device/phonepage.mjs app/assets tests/device/shots full
 ```
+
+**[`faces.mjs`](faces.mjs)** also needs no TV, and covers every controller face in both sets: the sideways faces through `phone.html` on a pretend hub, and the upright faces through `touchpad.html` the way the app loads them, at 390 and 820 wide. Each control is pressed (a D-pad on all four arms, a stick moved and clicked, a trackpad tapped and slid) and what the page sent is checked against the control's idx in the face's json. One line per family, a summary, exit 0 when all match. Run it after regenerating the faces or touching `pad_touch.js`, `phone.html` or `touchpad.html`. It proves a touch on each drawing sends the right number; it proves nothing about a real phone's screen, the seat or the game.
+
+```
+node tests/device/faces.mjs app/assets tests/device/shots
+node tests/device/faces.mjs app/assets tests/device/shots --family GameCube --set tall --shots
+```
+
+**[`check_faces.py`](../pads/check_faces.py)** is the quick one with no browser at all: it reads both sets of faces and checks that the sideways and upright face of a family have the same controls, that every drawing stays on the stage and is big enough for a thumb, that nothing overlaps, that every point of a drawing presses its own control under the touch rules, and that `pad_index.json`, the idx values and the key names agree with the app. `-v` adds the numbers per face; `--map F` only prints what each control of family F sends and checks nothing. It cannot tell how a face feels or what a game does with a button.
+
+```
+python tests/pads/check_faces.py
+python tests/pads/check_faces.py -v --family N64 --set tall
+python tests/pads/check_faces.py --map GameCube
+```
+
+**[`servercopy.mjs`](servercopy.mjs)** needs no Chrome and no TV, and answers "is the phone page on the server up to date?". RomM serves its own copy of `phone.html`, `pad_touch.js`, `pad_index.json` and the sideways faces (the https page a game's phone code points to), and that copy goes stale whenever they change here. It fetches each of those files from the server with a plain GET and compares it byte for byte with `app/assets`: one line per file, `same`, `DIFFERENT` or `missing (HTTP 404)` (or `missing (got a web page, HTTP 200)` when the server answers a missing file with a page), then a summary; it exits 1 when anything is not the same. It never uploads: uploading is a change to the server and needs the owner's yes first (the command is in `.claude/OPERATOR.local.md`).
+
+```
+node tests/device/servercopy.mjs https://<romm address>/arcade-tv/ app/assets
+```
+
+**[`sdl_pads.py`](../server/sdl_pads.py)** and **[`sdl_watch.py`](../server/sdl_watch.py)** run on the server, not this PC (no Chrome), and look at the other end of the path: inside a stream seat, as SDL (what most emulators read pads with) sees it. `sdl_pads.py` lists the seat's virtual pads (four, Xbox 360 pads); `sdl_watch.py` prints, for a number of seconds (default 14), which pad moved and which SDL button, hat or axis: `opened 4`, then lines like `4.7 pad0 buttons=[1] hat=0 axes=(...)`, then `end`. Axes are in tenths of full travel, -10..10: up and left are negative, and a trigger rests at -10 (it reads 0 until the phone first sends it). Seen so far: A is button 0, B 1, X 2, D-pad down hat 4. Use them when a game ignores a press that `padtest.mjs` shows leaving the phone. They only read (a short python process in the seat, nothing written). The four pads are always there, idle seat included; presses only arrive while someone streams from that seat, so run `sdl_watch.py` during a stream. Fewer than four pads means SDL found none: the input hook did not load (check the `LD_PRELOAD` part) or the seat is broken. Run from the PC as one ssh call to the server host; the ssh alias and the seat container names are in `.claude/OPERATOR.local.md`:
+
+```
+ssh <server host> "docker exec -i -u abc -e LD_PRELOAD=/usr/lib/selkies_input_interposer.so:/opt/lib/libudev.so.1.0.0-fake -e HOME=/config -e XDG_RUNTIME_DIR=/config/.XDG <seat container> /lsiopy/bin/python3 - 20" < tests/server/sdl_watch.py
+```
+
+They prove what reached the seat, not what the emulator has mapped those numbers to.
+
+**[`fingers.mjs`](fingers.mjs)** puts the two ends together: with a game running in the app on a phone emulator (Debug mode on, controller shown), it presses every control of the face with real touches (`adb input swipe`), upright and then sideways, while `sdl_watch.py` runs in that game's seat, and prints per control what reached which pad: `ok`, `BAD` with what came instead, or `--` for keys, mouse and trackpad (the watch sees only pads). It reads the face, the player and the seat from the event log, takes a picture of each side, writes `<name>.json` with the raw seat record, and exits 1 on any `BAD`. About a minute per side. Run it with `MSYS_NO_PATHCONV=1` from Git Bash, or Bash turns `/streaming` into a Windows path. The seat container names and the ssh alias are in `.claude/OPERATOR.local.md`.
+
+```
+node tests/device/fingers.mjs <adb serial> <out dir> --ssh <server host> --seats /streaming=<seat 1>,/streaming2=<seat 2> [--sides tall,wide] [--name label]
+```
+
+Before reading a `BAD` as the app's fault, re-run that family: on a busy PC the emulator's `adb input swipe` can take seconds instead of its 900 ms, and the emulator's graphics can stall (an "isn't responding" with the app's drawing thread waiting on the emulator's GPU pipe). A `BAD` that moves to another control on the next run is the emulator; one that stays put is real.
 
 What none of these can tell you: how a pad feels under a thumb, touch on a real phone's browser, or voice and camera (those are in the app on the friend's own phone now, not on this page).
 

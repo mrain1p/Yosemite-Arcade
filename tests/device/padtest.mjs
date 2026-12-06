@@ -8,11 +8,14 @@
 // Actions: "Label" or "Label:holdMs" = touch the control with that aria-label (default 250 ms),
 // "wait:ms", "shot:name" = save the phone's view as name.png, "drag:Label:dx:dy" = touch and slide
 // (sticks, trackpads). Labels are the pad's own: A, B, Start, Stick, D-pad, ... (see app/assets/pad_*.html).
+// When a pad has the same label twice (two "Stick"s), "Label#2" is the second one in the page, "Label#1"
+// the first (same as plain "Label"); it works everywhere a label does: "Stick#2:400", "drag:Stick#2:0:40".
 //
 // Needs a local Chrome (env CHROME = path to chrome when it isn't in the usual place). No npm packages
 // (Node 22+).
 //
-// A healthy run prints "joined:" with the seat and every label on the pad, then one line per touch:
+// A healthy run prints "joined:" with the seat, the pad's name as the page shows it in its top bar, and
+// every label on the pad, then one line per touch:
 //   A -> ["b,0,1","b,0,0"] | toast:
 // (LAN page: b,/a,/k,/m, messages to the TV; a page that talks to the stream itself: js,b / kd / m2).
 // "NO CONTROL <label>" = no control with that label on this pad. Page errors are printed at the end.
@@ -58,9 +61,11 @@ await call('Page.navigate', { url: URL_ });
 await W(3500);
 await ev(`document.getElementById('name').value='Tester'; document.getElementById('play').click(); 1`);
 await W(6000);
-const state = () => ev(`JSON.stringify({slot: document.getElementById('slotLabel').textContent, pad: (document.querySelector('.padname')||{}).textContent, labels: [...document.querySelectorAll('[data-c]')].map(e => e.getAttribute('aria-label')).join('|')})`);
+const state = () => ev(`JSON.stringify({slot: document.getElementById('slotLabel').textContent, pad: ((document.getElementById('con')||{}).textContent||'').replace(/^[^A-Za-z0-9]+/, ''), labels: [...document.querySelectorAll('[data-c]')].map(e => e.getAttribute('aria-label')).join('|')})`);
 console.log('joined:', await state());
-const where = lab => ev(`(() => { const e = [...document.querySelectorAll('[data-c]')].find(e => e.getAttribute('aria-label') === ${JSON.stringify(lab)}); if (!e) return null; const r = e.getBoundingClientRect(); return JSON.stringify({x: r.x + r.width / 2, y: r.y + r.height / 2}); })()`);
+// "Label#2" = the second control with that label; a label that is itself "#" is "##2"
+const where = lab => { const m = /^(.+)#(\d+)$/.exec(lab), name = m ? m[1] : lab, nth = m ? +m[2] : 1;
+  return ev(`(() => { const e = [...document.querySelectorAll('[data-c]')].filter(e => e.getAttribute('aria-label') === ${JSON.stringify(name)})[${nth - 1}]; if (!e) return null; const r = e.getBoundingClientRect(); return JSON.stringify({x: r.x + r.width / 2, y: r.y + r.height / 2}); })()`); };
 for (const a of acts) {
   const f = a.split(':');
   if (f[0] === 'wait') { await W(+f[1]); continue; }
@@ -76,7 +81,7 @@ for (const a of acts) {
   } else await W(+f[1] || 250);
   await call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await W(350);
-  console.log(lab, '->', await ev('JSON.stringify(window.__sent.slice(0, 8))'), '| toast:', await ev(`(document.querySelector('.toast.on,.toast')||{}).textContent || ''`));
+  console.log(lab, '->', await ev('JSON.stringify(window.__sent.slice(0, 8))'), '| toast:', await ev(`(() => { const e = document.getElementById('toast'); return e && e.style.display === 'flex' ? document.getElementById('toastText').textContent : ''; })()`));
 }
 if (logs.length) console.log(logs.join('\n'));
 await ev(`(document.getElementById('leave')||{click(){}}).click(); 1`);

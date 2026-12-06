@@ -18,3 +18,5 @@ design/
 .claude/OPERATOR.local.md
 .claude/settings.local.json
 .claude/worktrees/
+# Python caches from the test scripts
+__pycache__/

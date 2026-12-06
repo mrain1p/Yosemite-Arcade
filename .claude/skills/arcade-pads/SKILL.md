@@ -1,0 +1,182 @@
+---
+name: arcade-pads
+description: Review, change or add Yosemite Arcade's on-screen controllers ("faces"), both sets: the sideways ones (the phone page beside a TV, and the app held sideways) and the upright ones (the app held upright on a phone). Covers where they are generated, the checks, the browser and phone-emulator walk, proving a press reaches the game on its seat, the server's copy, and what only a person can judge. Use before and after changing a face, adding a console, changing pad_touch.js, phone.html, touchpad.html or the key tables, and for a periodic review of all controllers.
+---
+
+# Review the controller faces
+
+Every console family (49, plus the slug map) has two faces in `app/assets`:
+
+| Set | Files | Stage | Used by |
+|---|---|---|---|
+| Sideways ("wide") | `pad_<F>.html` + `.json` | 844 x 390 | `phone.html` (phones beside a TV, and RomM's copy of it), the app held sideways (see-through over the picture) |
+| Upright ("tall") | `pad_<F>_tall.html` + `.json` | 390 x `h` (240 to 460), `side` l / c / r per control | `touchpad.html` + `StreamTouchPad`, the app held upright |
+
+`pad_index.json` maps a RomM platform slug to a family; an unknown slug gets `Default`. `pad_touch.js` holds the
+touch rules both pages use. A review is not done until both sets are checked: they share every control and must
+send the same thing.
+
+## Where they come from: generated, never edited by hand
+
+- **Sideways:** `design/pads/gen_pads.py` (git-ignored, on this PC only). It writes `app/assets/pad_<F>.*` and
+  `pad_index.json` **straight into app/assets, whatever argument you give**; the argument only moves the design
+  boards (with no argument into `./project` under the current folder) and rewrites `design/pads/pads.json` beside
+  itself. A healthy run prints `50 boards`, five known lines (`SNES: None overlaps None` twice, `GameCube: A
+  overlaps ...` three times), then the board list. It always exits 0. To compare without overwriting: copy it to
+  `<scratch>/design/pads/gen_pads.py`, make `<scratch>/app/assets/`, run it there, `cmp` against the real files.
+- **Upright:** `design/pads/tall/gen_tall.py` runs `gen_pads.py`'s families in memory (it splits that file on the
+  lines `BOARDS = []` and `# 32 How touch works`: never rename them) and writes `design/pads/tall/out/` plus the
+  boards. It takes no argument; any argument regenerates. **Copying into the app is by hand:**
+  `cp design/pads/tall/out/pad_*_tall.* app/assets/`. Layout rules and the board's history: `design/pads/tall/NOTES.md`.
+- A change to a family in `gen_pads.py` changes both faces: regenerate both, copy the upright files, run the checks.
+- A console's slugs are the `systems` list of its `board(...)`. The first board that claims a slug wins; a second
+  claim is silently ignored. Faces stay flat in `app/assets`: a subfolder broke on Windows (aapt2 stored a backslash).
+
+## What a control sends
+
+`idx` in the json: a number is a standard gamepad button, the same position a RetroArch core reads as its RetroPad:
+
+| idx | Gamepad | RetroPad | idx | Gamepad | RetroPad |
+|---|---|---|---|---|---|
+| 0 | south (A) | B | 8 | select | Select |
+| 1 | east (B) | A | 9 | start | Start |
+| 2 | west (X) | Y | 10 / 11 | stick clicks | L3 / R3 |
+| 3 | north (Y) | X | 12-15 | D-pad up, down, left, right | D-pad |
+| 4 / 5 | LB / RB | L / R | 16 | home | - |
+| 6 / 7 | LT / RT | L2 / R2 | 17 | "extra" | **lost**: the app drops it, the stream server drops it from the https page |
+
+- `"a2+"` etc.: a stick direction held as a button (N64 C buttons, ColecoVision 9 / 0). `"key:<name>"`: a keyboard
+  key, which must be in **both** key tables (`StreamInput.keysym` and `phone.html` `KEYSYM`), or it silently sends
+  nothing. `"mouse:1"` left, `"mouse:3"` right. `"pointer"`: a trackpad.
+- A D-pad's idx is `[up, down, left, right]`. A stick has `axes` `[0,1]` (left) or `[2,3]` (right), optional
+  `click`, optional `digital` (works as a D-pad).
+- A face with any key, mouse or pointer control gets the keyboard-and-mouse seat (`StreamParty.padHasKeys`, which
+  reads the **sideways** json). Lose those entries and the console silently loses its keyboard.
+- In the TV's menus a phone's idx 0 is OK and idx 1 is Back (`Phones.buttonKey`).
+- `python tests/pads/check_faces.py --map <F> [--set tall]` prints a family's controls in words (gamepad and
+  RetroPad names, OK and Back in the TV's menus) with the comments above its `board(...)` in `gen_pads.py`. Only 14
+  of 49 families have such notes about their core; for the rest, use the core's own documentation. Which emulator
+  runs a console: RomM's `/api/streaming/config` (`label`), read with the test account (skill `arcade-server`).
+- Family names are case-sensitive everywhere (`NES`, `GameCube`, `PS4`: the file name after `pad_`).
+
+## The review, in order
+
+Run everything from the project root, in Git Bash (`cmp`, the `/`-paths; with `MSYS_NO_PATHCONV=1` where an
+argument starts with `/`). A review of a few families runs each tool once per family (`--family` takes one).
+
+1. **Static check, both sets** (under 15 s, no device):
+   `python tests/pads/check_faces.py [-v] [--family F] [--set wide|tall|both] [--assets DIR]`. It checks: the same
+   controls on both faces (name and what it sends, counted), inside the stage, thumb sizes, gaps, every point of a
+   drawing presses its own control (a port of `pad_touch.js`'s `score()` / `hit()`), the slug map, every html element
+   has its json control and back, the upright `side` and a pill's turn agree between html and json, idx well formed,
+   nothing past button 16, every key in both key tables, every upright face 390 wide. Exit 0 clean, 1 on a failure,
+   2 on a bad argument. KNOWN near-misses (GameCube A, SNES corners) are listed, not failed; a KNOWN line that stops
+   showing up is a warning. It reads positions from the json only: a button moved in the html alone passes here
+   and is caught in step 2. `-v` prints numbers per face. It checks that an idx is well formed, not that it is the
+   right button for the console: that is step 4.
+   Also `python -B design/pads/tall/check_tall.py` (checks `out/`, the upright source; all 49 families, no options,
+   about a minute) and `for f in design/pads/tall/out/pad_*_tall.*; do cmp -s "$f" app/assets/${f##*/} || echo
+   "differs: $f"; done`: the copy is by hand and nothing else catches drift.
+2. **Browser check, every control pressed** (about 5 minutes for everything, seconds per family, needs Chrome):
+   `node tests/device/faces.mjs app/assets <scratch>/faces [--family F] [--set wide|app|tall|both|all] [--shots]`.
+   `wide` is the phone page (`phone.html` with a pretend hub), `app` the app held sideways (`touchpad.html` at
+   915 x 412, also checking nothing sits under its bar), `tall` the app upright at 390 and 820 wide; `all` (the
+   default) runs the three. Each control is touched at the centre of its drawing: what the page sent must match its
+   idx, its own drawing must light (else the report names the one that did), and the drawing must sit within 6
+   design px of its touch area (drawings sit up to 4 px off for their depth). Upright it also checks each drawing
+   moves with its touch area on a wide screen. A slow tap is tried again up to three times and counted. `--shots`
+   gives `wide-`, `app-`, `tall-<F>-390` and `tall-<F>-820` pictures (the `app-` ones look pale: the see-through face
+   over a white page). Keep the out folder in scratch, not in the repo. A healthy run's summary has
+   `0 script errors` and `0 families with problems` (then the run time) and exits 0. It tests the working copy:
+   say so when `app/assets` holds uncommitted edits.
+3. **Look at them.** The pictures from step 2, and for the upright set the boards: `design/pads/tall/render.mjs`
+   always overwrites `design/pads/tall/shots/`; for a review that must not write there, copy `render.mjs`,
+   `board.html` and `sheet.html` to scratch and run the copy (the pages are self-contained). Board pictures older
+   than `sheet.html` are stale. A family's sheet: search the `data-shot` blocks in `sheet.html`. For a full review
+   of all families, a team of reviewers, each with one sheet of faces, the sideways originals and the touch maps,
+   and every finding handed to a second reviewer told to refute it (the upright boards: 63 findings held, 19
+   thrown out); for a few families one reviewer is enough. Look first at: merged
+   button sockets, labels on the frame line, two things one thumb works together placed under the same thumb, Home
+   within reach of a stick, a tight middle column, a banner covering a control.
+4. **Meaning.** For a changed or new family, and in a periodic review for each streamed one:
+   `check_faces.py --map <F>` against what the console's core reads (the `gen_pads.py` notes where there are any,
+   the core's own documentation). Faces have been wrong this way before (see Traps).
+5. **In the app** (the phone emulator `$PHONE`, skill `arcade-verify`): install, Debug mode on (Settings, Updates &
+   about), open a game. `adb shell settings put system accelerometer_rotation 0` then `user_rotation 0` (upright)
+   or `1` (sideways). On the phone emulator `adb shell input tap` works (never on a TV); `dv`-style screenshots
+   shrunk to 1200 are half size, so double what you read off them. With Debug mode on, the pad's web view is open
+   to DevTools and the event log says `Touch controller: player N (<Family>)`.
+6. **A press reaches the game.** The whole path at once: `tests/device/fingers.mjs <serial> <scratch out> --ssh
+   <server host> --seats /streaming=<seat 1>,/streaming2=<seat 2>` (names in `.claude/OPERATOR.local.md`, run
+   with `MSYS_NO_PATHCONV=1`) with a game running in the app (Debug mode on, controller shown): it presses every
+   control of the face by real touches, upright and sideways, while `sdl_watch.py` runs in the game's seat, and
+   prints per control what reached which player's pad, `ok` / `BAD`, plus a picture of each side. Keys, mouse and
+   trackpad print `--` (they reach the seat as a keyboard or mouse, which the watch doesn't see). About a minute
+   per family once the game runs. A `BAD` that moves to another control on a second run is the emulator (slow
+   `adb` swipes, a stalled emulator GPU on a busy PC), not the face; one that stays put is real. Turn the
+   emulator's Mic and Camera off on the controller bar first, and stop other emulators: less load, fewer of those.
+   Expect the emulator to miss about one stick click in three (a 90 ms tap arrives too late for the 0.22 s window)
+   and some quick stick drags; the same sticks pass every time in `faces.mjs`, so judge sticks there and on a real
+   phone. After hours of streaming the emulator program itself starts to crash (an access violation in
+   `qemu-system-x86_64`, logged in Windows' Application log), on the 2026-12-05 run every time a PlayStation game
+   played; software graphics and `-no-window` did not stop it. Skip that console on the emulator and say so. By hand instead: press on the phone emulator, or `tests/device/padtest.mjs`
+   (the sideways phone page only, from the game's phone code: `Label`, `Label#2` for a repeated label,
+   `drag:Label:dx:dy`), and watch the game or run `tests/server/sdl_watch.py` during the stream (its header says
+   how). `tests/server/sdl_pads.py` lists the seat's four virtual pads, also on an idle seat; fewer than four means
+   the input hook did not load. Seen: A 0, B 1, X 2, Y 3, Select 6, Start 7, D-pad as hat; a game's host on pad
+   0, a phone guest on the pad of its seat. What the emulator then does with it is the emulator's binding on the
+   seat (skill `arcade-server`).
+7. **The server's copy.** RomM serves `phone.html`, `pad_touch.js`, `pad_index.json` and the sideways `pad_*`
+   files to phones away from the TV, at the away address plus `/arcade-tv/` (in `.claude/OPERATOR.local.md`).
+   `node tests/device/servercopy.mjs <that url> [assets dir]` (from the project root) compares all of them with
+   `app/assets` by SHA-256, reading only. It ends `N files: N same, 0 different, 0 missing` and exits 0; a `.json`
+   or `.js` the server answers with a web page counts as missing (an `.html` only when it is the server's
+   not-found page). Compare an older version with `git show <commit>:app/assets/<file>`, not `git archive`
+   (line endings differ).
+   Any sideways change means uploading again: a server change, so it needs the owner's yes. `?v=` only stops a phone
+   using its cached copy; it uploads nothing.
+8. **Write it down.** Findings fixed: `design/history.md`. Findings left: `design/backlog.md`. What only a person
+   can check: `design/untested.md`.
+
+## Traps already paid for
+
+- **Faces must send what the core reads.** The 0.17 audit found eight wrong: Atari 2600 without Reset / Select,
+  5200 fire swapped, ColecoVision keypad, Spectrum fire, WonderSwan's Y pad, Virtual Boy's right D-pad, the NGP
+  stick (digital), the DS stick click (melonDS closes the lid). Arcade labels fit Street Fighter layouts only.
+- **GameCube:** the face follows Dolphin (B west, X east). Do not change the seats' `GCPadNew.ini`: pads 2 to 4
+  only look different.
+- **DS / 3DS:** touch is its own control; test it apart from A (on the 3DS, Touch and A once both fired).
+- **One pressed button is drawn in.** Most faces draw one button already pressed (a design-board demo baked in);
+  it still darkens when pressed. Known, not a bug unless the owner says so.
+- **`check_tall.py` must follow `pad_touch.js`.** It and `check_faces.py` carry a copy of the touch rules; change
+  the rules and change both copies, or their "pass" means nothing.
+- **The key tables are two:** `StreamInput.keysym` and `phone.html`'s `KEYSYM`. A key added to one only works on
+  one path.
+- **Fake-phone scripts drift.** `padrun.sh`'s game-menu key paths are from 0.17: walk the menu once and set
+  `QR_KEYS`, `QR_CLOSE_KEYS`, `QUIT_KEYS` first. Run one script at a time: they share ports and output files.
+  Ports in use: phonepage 8765 / 9333, lanphone 9334 (and 9222), padtest 9335, faces 8767 / 9339, render 9347,
+  dbg 9361, fingers 9373, WebView DevTools 9222.
+- **Emulator pictures lie.** The phone emulator's video decodes with glitches and its camera video is black; the
+  game menu looks zoomed in its screenshots. None of that is a face problem.
+- **A console without a family gets Default.** Add its slug to the right `board(...)` in `gen_pads.py`.
+- **Open findings as of 2026-12-05** (so a review knows they are not new): PS4's Touchpad and Switch's Capture send
+  button 17, which the app drops; on WiiU sideways part of the right stick's drawing presses X. `check_faces.py`
+  fails on these five lines until they are fixed or decided. The server's copy was one version behind
+  (`phone.html` from 0.27.13, no `pad_touch.js`), waiting on an upload.
+- **Each tool has its job.** `faces.mjs` proves what a touch sends and lights on the page; `check_faces.py` that the
+  faces agree and every key name exists; `fingers.mjs` that a finger in the app reaches the right pad at the seat.
+  Whether an idx is the right button for the console is a person's step 4.
+
+## What only a person can judge
+
+Thumb reach and size on a real phone (closed and open Fold), D-pad diagonals, the floating stick, sliding between
+buttons, vibration, the finger-to-game delay, a real phone browser (Android and iPhone), and whether a button
+means the right thing in a game without on-screen hints. Put each on `design/untested.md` with what a pass looks
+like; don't mark it done from a simulation.
+
+## What counts as done
+
+Both checks pass (or every failure is explained and written down), the browser check has pressed every control of
+every changed family in both sets, the changed faces have been looked at, a changed family's meaning was checked
+against its core, a press was seen reaching a game when the mapping changed, and the server copy is either the same
+or waiting on the owner's yes, said out loud.
