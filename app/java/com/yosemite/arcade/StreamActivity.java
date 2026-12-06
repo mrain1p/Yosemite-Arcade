@@ -2059,6 +2059,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             }
             return;
         }
+        if (t.startsWith("CC_RATE ")) { noteRate(t.substring(8)); return; }
+        if (t.startsWith("CONNECTION ")) { notePath(t.substring(11).trim()); return; }
         if (t.contains("\"server_settings\"") && t.startsWith("{")) { noteServerSettings(t); return; }
         if (t.startsWith("AUTH_SUCCESS,") || t.startsWith("ROLE_UPDATE,")) seats(t.substring(t.indexOf(',') + 1));
         else if (t.equals("AUTH_SUCCESS")) main.post(() -> unrestricted("signed in with no seat named"));
@@ -2189,6 +2191,31 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     }
 
     private volatile long lostAt; // when the connection-lost dialog (or a reconnect) began: frames after it are new ones
+
+    /** The video bitrate the server steers this display to ("CC_RATE <kbps>"), for the end line: the last and the lowest. */
+    private volatile int rateLast, rateLowest;
+    /** The server found the connection poor ("CONNECTION poor"): how many times it turned so, and whether it is now. */
+    private volatile int poorTurns;
+    private volatile boolean poorNow;
+
+    /** "CC_RATE <kbps>" (network thread): the seat's congestion control moved the bitrate. Only remembered for the log. */
+    private void noteRate(String kbps) {
+        int k;
+        try { k = Math.round(Float.parseFloat(kbps.trim())); } catch (Exception e) { return; }
+        if (k <= 0) return;
+        rateLast = k;
+        if (rateLowest == 0 || k < rateLowest) rateLowest = k;
+    }
+
+    /** "CONNECTION ok|poor" (network thread): the web client shows it as a mark over the picture; we log it. */
+    private void notePath(String state) {
+        boolean poor = "poor".equals(state);
+        if (poor == poorNow) return;
+        poorNow = poor;
+        if (poor) poorTurns++;
+        DebugLog.add(this, DebugLog.NETWORK, poor ? "Native stream: the server finds the connection poor"
+                : "Native stream: the server finds the connection ok again");
+    }
 
     /**
      * The stream server lists its settings on connect. When that list changes (a container update), say so
@@ -3654,7 +3681,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 .append(video.game30() ? "game 30 fps (" + video.repeatsSkipped + " copies left out), " : "").append(video.framesLost).append(" lost (").append(video.gateDrops).append(" let go behind), ").append(video.olderRefs).append(" on older frames, ").append(video.keyframes).append(" keyframes, ")
                 .append(video.flushes).append(" caught up at a keyframe, ").append(video.inputWaits).append(" waited for the decoder (it holds ")
                 .append(video.decoderHolds()).append("), ")
-                .append(video.pacedSeconds == 0 ? "never paced" : "paced " + video.pacedSeconds + " s (lowest " + video.lowestPace + " fps)").append(", decode avg ")
+                .append(video.pacedSeconds == 0 ? "never paced" : "paced " + video.pacedSeconds + " s (lowest " + video.lowestPace + " fps)")
+                .append(rateLast == 0 ? ", no bitrate from the server" : ", server bitrate last " + rateLast + " kbps (lowest " + rateLowest + ")")
+                .append(poorTurns == 0 ? "" : ", connection poor " + poorTurns + "x").append(", decode avg ")
                 .append(video.decodeCount == 0 ? 0 : video.decodeUsSum / video.decodeCount / 1000).append(" ms; sound ")
                 .append(soundCount == 0 ? "?" : (soundSum / soundCount) + " ms avg, " + worstSoundMs + " ms worst")
                 .append(", ").append(audio.underruns()).append(" underruns")
