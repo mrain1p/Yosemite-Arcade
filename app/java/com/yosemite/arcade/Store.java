@@ -20,10 +20,19 @@ import java.util.UUID;
 final class Store {
 
     static final class Server {
-        /** The name to show: the one you gave it, or "RomM" when that's empty or just an address. */
-        String displayName() {
-            return name == null || name.trim().isEmpty() || name.trim().matches("[0-9.:]+") ? "RomM" : name.trim();
+        /** No name of its own: none, blank, or just an address (an address isn't a name). The one test for it. */
+        boolean unnamed() {
+            return name == null || name.trim().isEmpty() || name.trim().matches("[0-9.:]+");
         }
+
+        /** The name to show as a title or label: the one you gave it, or "RomM". */
+        String displayName() { return unnamed() ? "RomM" : name.trim(); }
+
+        /** The name inside a sentence ("Streams from your server"): the one you gave it, or "your server". */
+        String inSentence() { return unnamed() ? "your server" : name.trim(); }
+
+        /** inSentence() of a server that may not be there. */
+        static String inSentence(Server s) { return s == null ? "your server" : s.inSentence(); }
 
         String id;
         String name;

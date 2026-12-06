@@ -23,6 +23,8 @@ public final class ConsoleTagIsTheSameEverywhere {
         T.eq("PS1", BrowseUi.shortName("psx", null), "PlayStation");
         T.eq("DS", BrowseUi.shortName("nds", null), "DS");
         T.eq("DC", BrowseUi.shortName("dc", null), "Dreamcast");
+        T.eq("ScummVM", BrowseUi.shortName("scummvm", "ScummVM"), "ScummVM, not its initial");
+        T.eq("ScummVM", BrowseUi.plainConsoleName("ScummVM"), "no maker to take off");
     }
 
     public static void testAConsoleNotInTheTableUsesRommsName() {

@@ -825,7 +825,8 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             go = () -> {
                 if (mine) { startActivity(Party.screen(this)); return; }
                 if (!on) { write(who, false); return; }
-                Runnable join = () -> { Party.join(this, e.pid, host); startActivity(Party.screen(this)); };
+                // the host's connection from its own invite, while it is still here (an old one: the first party-state names it)
+                Runnable join = () -> { Party.join(this, e.pid, host, Hangout.alive(e.hostKey) ? e.hostKey : ""); startActivity(Party.screen(this)); };
                 if (!Party.in()) { join.run(); return; }
                 Dlg.confirm(this, Party.hosting ? "End your party and join " + host + "’s?" : "Leave your party and join " + host + "’s?",
                         null, "Stay", "Join", false, () -> { Party.leave(); join.run(); });

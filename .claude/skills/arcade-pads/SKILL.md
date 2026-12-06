@@ -163,17 +163,21 @@ argument starts with `/`). A review of a few families runs each tool once per fa
 - **`check_tall.py` must follow `pad_touch.js`.** It and `check_faces.py` carry a copy of the touch rules; change
   the rules and change both copies, or their "pass" means nothing.
 - **The key tables are two:** `StreamInput.keysym` and `phone.html`'s `KEYSYM`. A key added to one only works on
-  one path.
-- **Fake-phone scripts drift.** `padrun.sh`'s game-menu key paths are from 0.17: walk the menu once and set
-  `QR_KEYS`, `QR_CLOSE_KEYS`, `QUIT_KEYS` first. Run one script at a time: they share ports and output files.
+  one path. The unit test `ThePhonePageAndTheAppKnowTheSameKeys` fails on any difference in names or numbers (it
+  runs on every commit that touches `app/`): add a key to both.
+- **Fake-phone scripts drift.** `padrun.sh` walks the game menu by keys (Party tab > first free seat > A phone for
+  the QR; bottom of the Game tab > Quit without saving > yes). A menu change moves them: it stops at "NO QR" and
+  says "STILL IN THE GAME" rather than press on; fix `QR_KEYS` / `QUIT_KEYS` then. It assumes the host alone with
+  player 2 free. Run one script at a time: they share ports and output files.
   Ports in use: phonepage 8765 / 9333, lanphone 9334 (and 9222), padtest 9335, faces 8767 / 9339, render 9347,
   dbg 9361, fingers 9373, WebView DevTools 9222.
 - **Emulator pictures lie.** The phone emulator's video decodes with glitches and its camera video is black; the
   game menu looks zoomed in its screenshots. None of that is a face problem.
 - **A console without a family gets Default.** Add its slug to the right `board(...)` in `gen_pads.py`.
-- **Open findings as of 2026-12-06** (so a review knows they are not new): PS4's Touchpad sends button 17, which
-  the app drops; `check_faces.py` fails on those two lines (sideways and upright) until it is fixed or decided.
-  Switch's Capture was dropped (no game can read it) and the WiiU sticks were nudged off X. The server's copy is
+- **PS4's Touchpad sends 8 (Back), as Share does.** The seat's pad is an Xbox 360 pad with no touchpad, and
+  shadPS4 reads its Back as the touchpad press (17 was dropped by the app). PS4 is not on the server's streamed
+  list yet: when it is, check a touchpad press in a game that uses it (step 4).
+- **Open findings as of 2026-12-06** (so a review knows they are not new): Switch's Capture was dropped (no game can read it) and the WiiU sticks were nudged off X. The server's copy is
   behind until the upload after the next release (the owner said yes): `phone.html`, `pad_touch.js`,
   `pad_index.json` and the changed sideways faces; until then phones on RomM's copy still send Home to the seat.
 - **The top right of the app's sideways face is the cameras' corner** (touchpad.html moved its bar left for it).

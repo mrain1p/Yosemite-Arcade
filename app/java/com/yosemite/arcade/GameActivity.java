@@ -242,11 +242,6 @@ public class GameActivity extends TvActivity {
 
     private boolean onTv() { return Library.worksOnThisTv(slug()); }
 
-    private String serverName() {
-        Store.Server s = store.active();
-        return s == null || s.name == null || s.name.trim().isEmpty() || s.name.matches("[0-9.:]+") ? "your server" : s.name.trim();
-    }
-
     private String emulatorName() {
         String emu = Library.emulator(slug());
         if (emu.isEmpty() && data != null) emu = data.emulatorLabel;
@@ -255,9 +250,9 @@ public class GameActivity extends TvActivity {
 
     private String howLine() {
         String emu = emulatorName();
-        if (streamed() && onTv()) return "Streams from " + serverName() + (emu.isEmpty() ? "" : " (" + emu + ")")
+        if (streamed() && onTv()) return "Streams from " + Store.Server.inSentence(store.active()) + (emu.isEmpty() ? "" : " (" + emu + ")")
                 + ": best picture and sound. It can also run right here on " + Device.here(this) + ".";
-        if (streamed()) return "Streams from " + serverName() + ": " + (emu.isEmpty() ? "your server" : emu)
+        if (streamed()) return "Streams from " + Store.Server.inSentence(store.active()) + ": " + (emu.isEmpty() ? "your server" : emu)
                 + " runs it there, picture and sound come to " + Device.here(this)
                 + (Device.tv(this) ? ", your controller goes back." : ", your controls go back.");
         if (onTv()) return "Plays on " + Device.here(this) + ": the game runs right here in RomM's browser player, nothing is streamed.";
@@ -696,6 +691,12 @@ public class GameActivity extends TvActivity {
         String label, sub;
         Runnable go;
         int role = LibraryUi.PRIMARY;
+        if (rom.optBoolean("missing_from_fs")) {
+            // RomM lists the game but its file is gone from the library folder: neither a stream nor the browser
+            // player could start it, so the page says why instead of offering Play
+            return ui.button(LibraryUi.SECONDARY, "File missing on the server", Icons.I.INFO, LibraryUi.S_76,
+                    () -> Toasts.show(this, missingLine(), Toasts.WARN, 5000));
+        }
         if (st) {
             JSONObject newest = pickableStates.isEmpty() ? null : pickableStates.get(0);
             // the start screen only when it offers a real choice: an in-game save newer than the state that it can
@@ -714,7 +715,7 @@ public class GameActivity extends TvActivity {
                 go = () -> Library.playStream(this, store, romId, 0);
             } else {
                 label = played ? "Resume" : "Play";
-                sub = "streams from " + serverName();
+                sub = "streams from " + Store.Server.inSentence(store.active());
                 go = () -> Library.playStream(this, store, romId, 0);
             }
         } else if (tv) {
@@ -730,6 +731,12 @@ public class GameActivity extends TvActivity {
         TextView b = ui.button(role, label, st || tv ? Icons.I.PLAY : Icons.I.LOCK, LibraryUi.S_76, go);
         if (sub != null) ui.buttonSuffix(b, "· " + sub);
         return b;
+    }
+
+    /** Why a game whose file is gone can't start (the stream's own words for it, StreamActivity.missingText). */
+    private String missingLine() {
+        return "Its file isn't in the library folder on " + Store.Server.inSentence(store.active())
+                + " any more. Put the file back, or rescan the library in RomM.";
     }
 
     /** The newest in-game save's time (0: none). */
@@ -1058,7 +1065,10 @@ public class GameActivity extends TvActivity {
                         DebugLog.add(this, DebugLog.EVENT, "Game page: tidied in-game saves of " + romId + ": " + done + " of " + list.size() + " removed");
                         runOnUiThread(() -> {
                             if (isFinishing()) return;
-                            if (done < 0) Toasts.show(this, "RomM didn't allow it. Sign in again in Settings › Server & sign-in, then try again.");
+                            if (done < 0) Dlg.confirm(this, "Sign in again to tidy up", "RomM didn't let your sign-in here remove "
+                                    + "saves. Sign in again, then try again.", "Not now", "Sign in again", false,
+                                    () -> Party.askFirst(this, "Signing in again", "sign in", () -> startActivity(
+                                            new Intent(this, SignInActivity.class).putExtra(SignInActivity.EXTRA_BACK, "Not now"))));
                             else if (list.isEmpty()) Toasts.show(this, "Nothing to remove: those copies are in use now");
                             else if (done < list.size()) Toasts.show(this, "Removed " + done + " of " + list.size() + " copies");
                             else Toasts.show(this, "Removed " + done + (done == 1 ? " old copy" : " old copies"), Toasts.OK);

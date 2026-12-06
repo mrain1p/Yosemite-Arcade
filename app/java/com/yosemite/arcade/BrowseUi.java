@@ -170,7 +170,8 @@ final class BrowseUi {
                 {"cpc", "CPC"}, {"amstrad-cpc", "CPC"}, {"philips-cd-i", "CD-i"}, {"x68000", "X68K"}, {"atari8bit", "A8"},
                 {"atari-8-bit", "A8"}, {"g-and-w", "G&W"}, {"64dd", "64DD"}, {"satellaview", "BS"}, {"pc-fx", "PC-FX"},
                 {"sega-cd", "SCD"}, {"game-gear", "GG"}, {"leapster", "LEAP"}, {"vsmile", "VSM"}, {"zeebo", "ZEEBO"},
-                {"gp32", "GP32"}, {"casio-loopy", "LOOPY"}, {"ngage", "NGAGE"}, {"mame", "ARC"}, {"fbneo", "ARC"}};
+                {"gp32", "GP32"}, {"casio-loopy", "LOOPY"}, {"ngage", "NGAGE"}, {"mame", "ARC"}, {"fbneo", "ARC"},
+                {"scummvm", "ScummVM"}}; // (left to RomM's name it would read "S": one long word, its initial)
         for (String[] e : k) if (!SHORT.containsKey(e[0])) SHORT.put(e[0], e[1]); // the first entry wins, as the old scan did
     }
 

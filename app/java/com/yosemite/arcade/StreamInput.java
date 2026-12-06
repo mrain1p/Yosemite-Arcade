@@ -41,6 +41,11 @@ final class StreamInput implements PadBridge.Direct {
     private Seats seatMaker;
     private final java.util.List<ExtraSeat> extras = new java.util.ArrayList<>();
     private boolean forceRemap;
+    /**
+     * False until the stream server has named our seat (AUTH_SUCCESS / ROLE_UPDATE, setAllowed): no pad message goes
+     * out before, because it would go on this TV's own numbering, which a guest's seat refuses (rule 10).
+     */
+    private boolean seated;
     private static final long EXTRA_IDLE_MS = 30_000;
     /** The game's player number (1-based) each local slot last had, 0 = none yet: kept after it leaves, for "left". */
     private final int[] lastSeat = new int[PadBridge.SLOTS];
@@ -261,6 +266,7 @@ final class StreamInput implements PadBridge.Direct {
             case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD: i = 8; break;
             default: return false;
         }
+        if (!seated) return true; // no seat yet: the key is ours, but nothing goes to the game
         if (e.getRepeatCount() > 0) return true;
         float v = e.getAction() == KeyEvent.ACTION_DOWN ? 1f : 0f;
         if (!remoteAnnounced) { announce(0, "TV remote"); announced[0] = false; remoteAnnounced = true; }
@@ -282,6 +288,27 @@ final class StreamInput implements PadBridge.Direct {
         for (int i = 0; i < remote.length; i++) {
             if (remote[i] != 0f) { remote[i] = 0f; send("js,b,0," + i + ",0"); }
         }
+        releaseRemoteMenuKeys();
+    }
+
+    private final java.util.Set<Integer> remoteKeysDown = new java.util.HashSet<>();
+
+    /**
+     * The remote in the emulator's own menu (RetroArch): its D-pad and OK as keyboard arrows and Return, which that
+     * menu reads whoever holds player 1 (with a controller here the remote has no seat; as a pad its OK is the
+     * bottom face, Cancel in RetroArch). name: a keysym() name.
+     */
+    synchronized void remoteMenuKey(String name, boolean down) {
+        int k = keysym(name);
+        if (k == 0) return;
+        if (down ? !remoteKeysDown.add(k) : !remoteKeysDown.remove(k)) return; // (no second down, no stray up)
+        send((down ? "kd," : "ku,") + k);
+    }
+
+    /** Nothing the remote pressed in the emulator's menu stays down (the menu closed, the game menu opened). */
+    synchronized void releaseRemoteMenuKeys() {
+        for (int k : remoteKeysDown) send("ku," + k);
+        remoteKeysDown.clear();
     }
 
     private volatile boolean guestP1;
@@ -436,6 +463,7 @@ final class StreamInput implements PadBridge.Direct {
     }
 
     private void announce(int s, String name) {
+        if (!seated) return; // announced once the seat is known (setAllowed's remap and the caller's onPadsChanged)
         String id = Base64.encodeToString((name == null ? "Gamepad" : name).replaceAll("[^\\x00-\\xFF]", "?")
                 .getBytes(StandardCharsets.ISO_8859_1), Base64.NO_WRAP);
         send("js,c," + s + "," + id + "," + AXES + "," + BUTTONS);
@@ -447,7 +475,9 @@ final class StreamInput implements PadBridge.Direct {
      * index), else the 0-based indexes of the slots we hold (none = watching). Re-announce afterwards.
      */
     synchronized void setAllowed(int[] slots) {
-        if (java.util.Arrays.equals(allowed, slots)) return;
+        boolean first = !seated;
+        seated = true;
+        if (!first && java.util.Arrays.equals(allowed, slots)) return;
         allowed = slots;
         forceRemap = true;
         remap(); // the old pads leave (sent the old way), phones are announced again; the caller re-sends the pads
@@ -471,7 +501,11 @@ final class StreamInput implements PadBridge.Direct {
         return -1;
     }
 
+    /** The server has named our seat (setAllowed was called on this connection). */
+    synchronized boolean seated() { return seated; }
+
     private void send(String m) {
+        if (!seated && m.startsWith("js,")) return; // before our seat is known (see seated)
         int[] mp = map;
         ExtraSeat[] vp = via;
         if (allowed != null && m.startsWith("js,")) {

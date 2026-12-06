@@ -110,7 +110,8 @@ final class PlayMenu extends FrameLayout {
         title.setPadding(0, px(8), 0, 0);
         words.addView(title);
         line1 = ui.text("", 17, Look.MUTED, 400);
-        line1.setSingleLine(true);
+        line1.setSingleLine(false); // a long console name wraps once ("Nintendo Entertainment System · in Sam's game")
+        line1.setMaxLines(2);
         line1.setEllipsize(TextUtils.TruncateAt.END);
         line1.setPadding(0, px(10), 0, 0);
         words.addView(line1);
@@ -269,7 +270,7 @@ final class PlayMenu extends FrameLayout {
 
     private boolean compact;
 
-    /** A short header: the title and one line. No cover, no eyebrow, no row of faces (the stream game's menu). */
+    /** A short header: the title and its lines. No cover, no eyebrow, no row of faces (the stream game's menu). */
     void compact() {
         compact = true;
         cover.setVisibility(GONE);
@@ -364,6 +365,49 @@ final class PlayMenu extends FrameLayout {
         }
         if (firstRow != null) firstRow.requestFocus();
         else if (tabViews.length > 0) tabViews[tabOn].requestFocus();
+    }
+
+    /**
+     * Where the focus is in the sidebar, to put it back after the same tab is filled again (a chat line came in):
+     * the n-th focus stop of the list, a bottom button (1000 + n), a tab (2000 + n); -1 nowhere in it.
+     */
+    int focusSpot() {
+        View f = findFocus();
+        if (f == null) return -1;
+        for (int i = 0; i < tabViews.length; i++) if (tabViews[i] == f) return 2000 + i;
+        int[] n = {0};
+        if (stop(list, f, -1, n) != null) return n[0];
+        for (int i = 0; i < bottom.getChildCount(); i++) if (bottom.getChildAt(i) == f) return 1000 + i;
+        return -1;
+    }
+
+    /**
+     * The list's focus stops in order, also those inside a plain line of the list (the reaction buttons, the phone
+     * code): with find, that one, its number left in count[0]; else the want-th one. null: not there.
+     */
+    private static View stop(ViewGroup g, View find, int want, int[] count) {
+        for (int i = 0; i < g.getChildCount(); i++) {
+            View v = g.getChildAt(i);
+            if (v.getVisibility() != VISIBLE) continue;
+            if (v.isFocusable()) {
+                if (find != null ? v == find : count[0] == want) return v;
+                count[0]++;
+            } else if (v instanceof ViewGroup) {
+                View in = stop((ViewGroup) v, find, want, count);
+                if (in != null) return in;
+            }
+        }
+        return null;
+    }
+
+    /** ready(), with the focus put back on a focusSpot() (the first row when that spot is gone). */
+    void ready(int spot) {
+        ready();
+        View to = null;
+        if (spot >= 2000 && spot - 2000 < tabViews.length) to = tabViews[spot - 2000];
+        else if (spot >= 1000 && spot - 1000 < bottom.getChildCount()) to = bottom.getChildAt(spot - 1000);
+        else if (spot >= 0 && spot < 1000) to = stop(list, null, spot, new int[]{0});
+        if (to != null) to.requestFocus();
     }
 
     /** After a tab was opened with OK on it: the focus stays on that tab. */
@@ -580,19 +624,22 @@ final class PlayMenu extends FrameLayout {
         return !stack.isEmpty() && e.getX() < px(640);
     }
 
-    /** A tap on the game beside the menu closes it; one on the dimmed sidebar steps back; the menu's own empty room does nothing. */
+    /**
+     * A tap on the game beside the menu closes it; one on the dimmed sidebar steps back; the menu's own empty room does
+     * nothing. There the whole touch is the menu's, its down too: the lift comes here, and nothing under the menu
+     * (the controller on the screen) hears any of it.
+     */
     @Override
     public boolean onTouchEvent(android.view.MotionEvent e) {
         if (sheet()) return super.onTouchEvent(e); // the sheet's own room: nothing behind it gets the touch
-        if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP && !stack.isEmpty() && e.getX() < px(640)) {
-            back();
-            return true;
+        boolean stepBack = !stack.isEmpty() && e.getX() < px(640);
+        boolean closes = e.getX() > px(640 + (stack.isEmpty() ? 0 : 620));
+        if (!stepBack && !closes) return super.onTouchEvent(e);
+        if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
+            if (stepBack) back();
+            else close();
         }
-        if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP && e.getX() > px(640 + (stack.isEmpty() ? 0 : 620))) {
-            close();
-            return true;
-        }
-        return super.onTouchEvent(e);
+        return true;
     }
 
     void close() {

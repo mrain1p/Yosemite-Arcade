@@ -74,6 +74,18 @@ public class HomeOnAPhoneOpensTheMenuNeverTheGame {
         } finally { detach(); }
     }
 
+    /** A phone that drops off mid-press: the next phone on that seat gets its first Home. */
+    public static void testTheNextPhoneOnASeatIsNotHeldByTheLastOne() throws Exception {
+        Game g = new Game();
+        PhoneHub.Host relay = attach(g);
+        try {
+            relay.input(1, true, 16, 1f);       // held when the phone went away
+            relay.releaseSlot(1, "Old phone");
+            relay.input(1, true, 16, 1f);       // the next phone given seat 2
+            T.eq(2, g.homes, "the new phone's first press opens the menu");
+        } finally { detach(); }
+    }
+
     public static void testAGameWithoutAMenuIgnoresIt() throws Exception {
         PhoneHub.Host page = new PhoneHub.Host() { // as PagePhones' in-browser game: no home()
             @Override public String gameName() { return ""; }

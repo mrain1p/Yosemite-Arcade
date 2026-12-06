@@ -34,13 +34,17 @@ These are the invariants. A change that breaks one is wrong even when it works.
 10. **Guests send guest messages only.** A joined player never sends the host-only stream messages
     (`CLIENT_FRAME_ACK`, `LOST_FRAME`, `r,`, the absolute mouse `m,`) and only uses the gamepad index of the seat it
     was given.
-11. **Private things are sent privately.** In the hangout only `here`, `party-open`, `party-closed` and
-    `game-over` are broadcast; messages, invites and party state go to named connections. Receiving follows
-    the same rule: any other kind that arrives as a broadcast is dropped (`Hangout.broadcastKind`), and a
-    private message carries the name and connection RomM gives for its sender. A message a phone kept for someone
-    who was away (`Outbox`) is an ordinary private `msg`, with `wid` (the same if it is sent twice) and `wrote`.
+11. **Private things are sent privately.** In the hangout only `here` and `party-open` are broadcast;
+    `game-over` and `party-closed` go to each connection privately (`Hangout.sendEach`); messages, invites and
+    party state go to named connections. Receiving follows the same rule: any other kind that arrives as a
+    broadcast is dropped (`Hangout.broadcastKind`), and every message counts under the name RomM lists for its
+    sender's connection, never one written in it (`Hangout.senderName`; a broadcast from a connection RomM
+    doesn't list is dropped, a `here` waits for the list). A message a phone kept for someone who was away
+    (`Outbox`) is an ordinary private `msg`, with `wid` (the same if it is sent twice) and `wrote`.
     A person can be on several devices: a party knows its people by connection (`Party.at`, `hostKey`), so
-    what a device outside the party answers never counts for the one inside.
+    what a device outside the party answers never counts for the one inside. A party trusts one connection per
+    person once known: another one under the same name takes over only when the known one is gone
+    (`Party.takesOver`). That name is still the one the device chose; real proof waits on RomM (romm#5850).
 12. **Changing who you are asks first.** Profile switch, sign-out, sign-in as someone else, server switch and
     reset all go through `Party.askFirst`, because they end or leave a running party.
 13. **One look.** Colours, sizes and type come from `Look`; sizes are design pixels at 1920 wide, scaled
@@ -107,7 +111,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `SelkiesSocket`: the websocket client. `VideoPipe`: hardware H.264 decode and frame pacing.
   `AudioEngine` + `NativeAudio` + `app/jni/arcadeaudio.c`: Opus to a low-latency output with an adaptive queue.
 - `StreamInput`: controllers, remote and phones to stream gamepad messages; packs local players onto seats.
-- `StreamScreens` (loading, start screen, stats overlay), `PlayMenu` (game menu: a Game tab and a Party tab in a stream).
+- `StreamScreens` (loading, start screen, stats overlay; `StatsVerdict` words it, network and sound apart), `PlayMenu` (game menu: a Game tab and a Party tab in a stream).
 - `StreamParty` (phones, room, invites, adding players; on a phone a tap on a Friends-elsewhere code sends it with
   Android's share sheet, `Ui.share`, while the game waits its 2 minutes), `RoomLink` (the stream room: who is here, chat,
   seating guests), `RoomMedia` (friends' voices and cameras; on a phone your own picture, "You", first), `LocalMedia` (our mic and camera; on a phone or
@@ -207,9 +211,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
   and Join with a link, which sends a TV's own code (`PadLink.controllerCode`: with the TV's number, or its Wi-Fi
   page) to `PadActivity`; a friend's link, also the phone page's form without a TV's number, still joins with the
   picture.
-- Home (button 16) on any touch face opens the game menu (`StreamActivity.homePressed`); it never reaches the seat
-  (`StreamInput.externalInput` drops it) and does nothing in in-browser games. A real controller's Home is not
-  touched by this.
+- Home (button 16) on a touch face by a TV (the app's own, or a phone page that scanned that TV) opens that TV's
+  game menu (`StreamActivity.homePressed`); a phone away from any TV opens its own page menu instead. It never
+  goes to the seat as Guide (`StreamInput.externalInput` drops it) and does nothing in in-browser games. A real
+  controller's Home is not touched by this.
 
 ### Sign-in and profiles
 - `Auth`, `SignInActivity`, `PasswordSignIn`, `PhoneLogin`, `Profiles`, `ProfilesActivity`.
@@ -218,7 +223,12 @@ These are the invariants. A change that breaks one is wrong even when it works.
 ### RomM in a WebView (in-browser games and the full website)
 - `MainActivity`: the WebView host, Back logic, menus, page recycling after a game.
 - `assets/tv.js` (page layer on the server's origins) and `assets/padshim.js` (virtual gamepads in every frame).
+  The `ArcadeTV` bridge hears every frame, but only `hello` is taken from a frame that isn't on the server's own
+  host; `DebugLog.add` cuts every `token=` / `code=` / `ticket=` value from a log line.
 - `PageAudio` (native sound for in-browser games), `BackgroundMusic`, `Overlays`, `HomeData`.
+- `CoreCache`: the app's copy of EmulatorJS's emulator cores (`.../cores/*.data` from cdn.emulatorjs.org or the
+  server's own EmulatorJS copy), because an http page has no Cache API. Emulator code only, never a game; off with
+  the picture cache, cleared by its Clear.
 
 ### Shared look and pieces
 - `Device` (TV or phone / tablet, the window's size, full screen on hand-held; the device's name in player text:

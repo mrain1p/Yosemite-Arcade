@@ -24,8 +24,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * room chat comes back to the phones. "Watch & talk" and "Share an invite" use the stream server's own invite
  * links (they work from anywhere). Everything sits behind a random secret in the path.
  *
- * Phone -> TV (text): "hello,<name>" (wants a controller) | "b,<index>,<value>" | "a,<index>,<value>" |
- * "chat,<text>" | "k,<key>,<0|1>" | "m,<dx>,<dy>" | "mb,<mask>" | "ping".  Pad faces are the flat assets pad_<Family>.html / .json (+ pad_index.json, pad_touch.js).  TV -> phone: "slot,<1-4>" | "full" | "chat,<from>,<text>" | "rumble,<ms>" | "bye".
+ * Phone -> TV (text): "hello,<name>[,<seat>]" (wants a controller; seat = the slot it held before it left, -1 none) |
+ * "b,<index>,<value>" | "a,<index>,<value>" |
+ * "chat,<text>" | "k,<key>,<0|1>" | "m,<dx>,<dy>" | "mb,<mask>" | "ping".  Pad faces are the flat assets pad_<Family>.html / .json (+ pad_index.json, pad_touch.js).  TV -> phone: "slot,<1-4>,<slot>" (player number, pad index) | "slot,0" | "full" | "chat,<from>,<text>" | "rumble,<ms>" | "bye".
  * HTTP: "info" (game, console, slug, players, host, seats [{n, name, phone}], seatsKnown, free) | "cover" (box art) |
  * "invite?type=participant|readonly".
  */
@@ -156,14 +157,35 @@ final class PhoneHub {
         Phones.changed();
     }
 
-    /** "slot,N" for this phone: N = the player number the game gives its slot (its own number between games). */
+    /**
+     * "slot,N,S" for this phone: N = the player number the game gives its slot (its own number between games), S = the
+     * slot itself, which the phone names in its hello when it comes back (a game packs players, so N alone can't say).
+     */
     private String slotMsg(Client c) {
         int s = c.slot;
         if (s < 0) { c.shown = 0; return "slot,0"; }
         int n = host.seatShown(s);
         if (n <= 0) n = s + 1;
         c.shown = n;
-        return "slot," + n;
+        return "slot," + n + "," + s;
+    }
+
+    /** The slot a hello names ("hello,<name>,<slot>": a page coming back asks for the one it let go), -1 for none. */
+    static int helloSeat(String rest) {
+        int c = rest.lastIndexOf(',');
+        if (c < 0) return -1;
+        try {
+            int s = Integer.parseInt(rest.substring(c + 1).trim());
+            return s >= 0 && s < PadBridge.SLOTS ? s : -1;
+        } catch (NumberFormatException notASeat) { return -1; }
+    }
+
+    /** The name in a hello: all of it, less a trailing ",<slot>" (the page takes commas out of names). */
+    static String helloName(String rest) {
+        int c = rest.lastIndexOf(',');
+        if (c < 0) return rest;
+        try { Integer.parseInt(rest.substring(c + 1).trim()); return rest.substring(0, c); }
+        catch (NumberFormatException notASeat) { return rest; }
     }
 
     /** The game moved players between its seats (someone joined or left): phones whose number changed hear it. */
@@ -409,11 +431,13 @@ final class PhoneHub {
                     host.input(slot, m.charAt(0) == 'b', Integer.parseInt(f[1]), Float.parseFloat(f[2]));
                 } catch (Exception ignored) { }
             } else if (m.startsWith("hello,")) {
-                name = clean(m.substring(6));
+                String rest = m.substring(6);
+                name = clean(helloName(rest));
                 if (name.isEmpty()) name = "Phone";
                 if (name.length() > 24) name = name.substring(0, 24);
                 hello = true;
-                if (slot < 0) slot = host.claimSlot(name, -1);
+                // its seat from before when still free (the game, the lobby or the page's players decide)
+                if (slot < 0) slot = host.claimSlot(name, helloSeat(rest));
                 send(slot < 0 ? "full" : slotMsg(this));
                 // nothing running yet (the app-wide page): the phone waits on its pad for the next game
                 String g = host.gameName();

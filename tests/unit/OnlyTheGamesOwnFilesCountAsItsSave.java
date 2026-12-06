@@ -40,7 +40,8 @@ public final class OnlyTheGamesOwnFilesCountAsItsSave {
                 "Wii/shared2/sys/SYSCONF",
                 "usr/save/system/act/80000001/account.dat",   // Wii U system saves
                 "nand/data/00000000000000000000000000000000/sysdata/00010011/00000000"); // 3DS system saves
-        noise("hatari.nvram", "saves/hatari.nvram", "HATARI\\HATARI.NVRAM"); // Atari ST: the emulator's settings
+        noise("hatari.nvram", "saves/hatari.nvram", "saves/hatari/hatari.nvram", // Atari ST: the emulator's settings
+                "HATARI\\HATARI.NVRAM");                                          // (saves/hatari/: as the seat files it)
     }
 
     public static void testFoldersAndEmptyNamesDoNot() {
