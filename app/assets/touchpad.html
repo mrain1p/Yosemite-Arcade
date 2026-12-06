@@ -84,10 +84,13 @@ body.wide:not(.solid) #bar .name, body.wide:not(.solid) #bar .grow { display: no
       // height the app gave this view (on a tablet-sized window the app keeps the face to a share of the screen)
       var bar = 44, fitH = H > bar + 20 ? (H - bar + 1) / face.h : opts.max;
       var s = Math.min(W / face.w, opts.max, fitH), tr = Math.max(0, W / s - face.w);
+      // more height than the face needs (a Fold half folded on its side: the half below the fold): the bar stays
+      // by the fold and the face goes to the bottom, by the hands
+      var spare = H - bar - face.h * s, oy = bar + (spare > 2 ? spare : 0);
       st.style.width = (face.w + tr) + 'px'; st.style.height = face.h + 'px';
       st.style.setProperty('--tr', tr + 'px'); st.style.setProperty('--tc', (tr / 2) + 'px');
-      st.style.transform = 'translate(0px,' + bar + 'px) scale(' + s + ')';
-      touch.frame(s, 0, bar, tr, tr / 2);
+      st.style.transform = 'translate(0px,' + oy + 'px) scale(' + s + ')';
+      touch.frame(s, 0, oy, tr, tr / 2);
     } else {
       // solid: the bar's strip on top, the face under it (nothing behind it to see through to)
       var top = opts.solid ? 44 : 0, s2 = Math.min(W / 844, (H - top) / 390), ox = (W - 844 * s2) / 2, oy = top + (H - top - 390 * s2);

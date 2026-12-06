@@ -175,7 +175,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
   `StreamInput`), and the picture's shape upright (`shape()`); `StreamActivity.placePicture` puts the picture where the
   pad leaves room. The face goes under the picture upright and, on a near-square window (an open Fold), either way up
   (`stacked()`); on a tablet-sized window it takes at most `TouchFace.PAD_SHARE` of the height, never smaller than on a
-  phone (`TouchFace.stackedScale`; `touchpad.html` fits the face to the height it is given).
+  phone (`TouchFace.stackedScale`; `touchpad.html` fits the face to the height it is given). Half folded on its side
+  like a laptop (`Hinge`: Android 11+'s hinge-angle sensor and the rotation, listened to only while the game screen is
+  in front), the controller takes the half below the fold, its face at the bottom.
 - Controller only (a phone as the controller in a game on a TV, no picture): `PadLink` reads the TV's code or a pasted
   link (the TV's https phone-page code, a plain player link, or the TV's own Wi-Fi page). `PadSeat` takes a player
   seat of its own on the stream server with it, as the phone page does (`StationApi.seat`; the room, and the stream

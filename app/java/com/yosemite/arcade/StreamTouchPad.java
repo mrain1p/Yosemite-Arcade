@@ -16,7 +16,8 @@ import org.json.JSONObject;
  * so seats, extra seats, the party and "who is here" need nothing new. Held upright, and either way up on a near-square
  * window (an open Fold: stacked()), the face sits at the bottom with a small bar (Menu, Hide controller) and the
  * picture above it, cut to the game's own shape (shape()); on a tablet-sized window the face takes at most
- * TouchFace.PAD_SHARE of the height. Sideways on a phone, the sideways face lies see-through over the picture. A real
+ * TouchFace.PAD_SHARE of the height; half folded on its side like a laptop (Hinge), the picture above the fold and the
+ * controller below it. Sideways on a phone, the sideways face lies see-through over the picture. A real
  * controller pressed hides it and gives its seat back; a tap on the picture brings it back.
  */
 final class StreamTouchPad implements TouchFace.Sink {
@@ -33,12 +34,15 @@ final class StreamTouchPad implements TouchFace.Sink {
     /** A press counts for the delay only when it comes this soon after its finger down (a slide onto a button doesn't). */
     private static final long MATCH_MS = 250;
     private final TouchDelay delay = new TouchDelay();
+    /** A folding phone's hinge (Android 11+, a hinge sensor), or null: half folded on its side, the controller below the fold. */
+    private final Hinge hinge;
 
     StreamTouchPad(StreamActivity a, String slug) {
         this.a = a;
         fam = TouchFace.family(a, slug);
         faceH = TouchFace.faceHeight(a, fam);
         face = new TouchFace(a, a.store.debug(), this);
+        hinge = Hinge.make(a, a::placePicture);
     }
 
     /** The pad's layer, to sit over the picture and under everything else on the game screen. */
@@ -50,6 +54,7 @@ final class StreamTouchPad implements TouchFace.Sink {
         started = true;
         // the game screen is full screen, so the keyboard lies over the chat's field: the pad moves up instead
         if (a.root != null) a.root.getViewTreeObserver().addOnGlobalLayoutListener(keys);
+        if (a.inFront) resume();
         boolean pad = false;
         for (int s = 0; s < PadBridge.SLOTS && a.pads != null; s++) pad |= a.pads.present(s);
         if (pad) refresh(); else show();
@@ -105,8 +110,19 @@ final class StreamTouchPad implements TouchFace.Sink {
         if (s >= 0 && in != null) in.externalConnect(s, name);
     }
 
+    /** The game screen is in front again: the hinge is listened to (only while the game shows). Main thread. */
+    void resume() {
+        if (hinge != null && started) hinge.resume();
+    }
+
+    /** The game screen went behind (a 2-minute wait, split screen, the notification shade): the hinge isn't listened to. */
+    void pause() {
+        if (hinge != null) hinge.pause();
+    }
+
     /** The game screen ends: the seat goes, the page goes. */
     void stop() {
+        pause();
         release();
         shown = false;
         if (a.root != null) a.root.getViewTreeObserver().removeOnGlobalLayoutListener(keys);
@@ -118,12 +134,18 @@ final class StreamTouchPad implements TouchFace.Sink {
      * on a near-square window (an open Fold), where sideways would leave the picture too little room beside it.
      */
     boolean stacked(int w, int h) {
-        return h > w || Device.nearSquare(w, h);
+        return h > w || Device.nearSquare(w, h) || folded();
+    }
+
+    /** Half folded on its side like a laptop (Hinge): the controller takes the half below the fold. */
+    private boolean folded() {
+        return hinge != null && hinge.flat();
     }
 
     /** Stacked and shown: the room the bar and the face take at the bottom, in px (0 when nothing is under the picture). */
     int height(int w, int h) {
         if (!visible() || !stacked(w, h)) return 0;
+        if (folded()) return h - h / 2; // the bottom half: the picture right above the fold (the face fits it)
         return TouchFace.stackedHeight(a.getResources().getDisplayMetrics().density, w, h, faceH, Device.tablet(a));
     }
 
