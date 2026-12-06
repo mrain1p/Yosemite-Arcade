@@ -52,12 +52,20 @@ final class InviteLinks {
             String invite = hp.get("i");
             if (invite == null || invite.isEmpty()) return null;
             String st = hp.get("s");
-            String station = st != null && st.matches("(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)+") && !st.contains("..") ? st : "/streaming";
+            String station = station(st) ? st : "/streaming";
             return origin + station + "/?invite=" + encode(invite);
         }
         String invite = param(query, "invite");
         if (invite == null || invite.isEmpty()) return null;
         return main;
+    }
+
+    /**
+     * A stream seat path the server may name (any: "/streaming2", "/stream-gc", a sub-folder; never assume /streaming)
+     * that is safe to put after an origin: plain segments, none starting with a dot, no "..", no "//".
+     */
+    static boolean station(String p) {
+        return p != null && p.matches("(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)+") && !p.contains("..");
     }
 
     /** Punctuation a sentence puts after a link ("...?invite=abc." / "(https://...)") is not part of it. */

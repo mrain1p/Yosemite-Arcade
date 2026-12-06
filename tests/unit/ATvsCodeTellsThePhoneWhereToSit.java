@@ -48,6 +48,20 @@ public final class ATvsCodeTellsThePhoneWhereToSit {
         T.eq("/streaming", PadLink.parse(PAGE + "#i=abc&s=streaming2").station, "no leading slash");
     }
 
+    /** The server names its seats (never assume /streaming): until 2026-12-06 any other name fell back to /streaming. */
+    public static void testAnySeatPathTheServerNamesIsTaken() {
+        T.eq("/stream-gc", PadLink.parse(PAGE + "#i=abc&s=%2Fstream-gc").station, "a seat not called /streaming");
+        T.eq("/games/seat_2", PadLink.parse(PAGE + "#i=abc&s=/games/seat_2").station, "a seat in a sub-folder");
+        PadLink l = PadLink.parse("https://romm.example.com/stream-gc/?invite=x");
+        T.yes(l != null, "a player link on such a seat");
+        T.eq(PadLink.INVITE, l.kind, "is a player link");
+        T.eq("/stream-gc", l.station, "on that seat");
+        T.eq("/streaming", PadLink.parse(PAGE + "#i=abc&s=//evil").station, "s=//evil: never another host");
+        T.eq("/streaming", PadLink.parse(PAGE + "#i=abc&s=/a/../b").station, "s=/a/../b");
+        T.eq("/streaming", PadLink.parse(PAGE + "#i=abc&s=/.hidden").station, "a segment starting with a dot");
+        T.eq(null, PadLink.parse("https://romm.example.com/stream-gc/"), "a seat path without an invite is no code");
+    }
+
     public static void testOnlyAFourOrFiveDigitNumberIsTheTvs() {
         T.eq(null, PadLink.parse(PAGE + "#i=abc&tv=12").tv, "tv=12");
         T.eq(null, PadLink.parse(PAGE + "#i=abc&tv=123456").tv, "six digits");
@@ -137,7 +151,8 @@ public final class ATvsCodeTellsThePhoneWhereToSit {
         T.eq(null, PadLink.parse(""), "empty");
         T.eq(null, PadLink.parse("hello there"), "plain text");
         T.eq(null, PadLink.parse("https://romm.example.com/"), "the server's home");
-        T.eq(null, PadLink.parse("https://romm.example.com/login?invite=abc"), "an invite on another path");
+        // (an invite on any other path is read as a seat there: the server names its seats, and says when it is none)
+        T.eq("/login", PadLink.parse("https://romm.example.com/login?invite=abc").station, "an invite on another path: that path");
         T.eq(null, PadLink.parse("ftp://romm.example.com/streaming/?invite=abc"), "not http");
         T.eq(null, PadLink.parse("https://romm.example.com/streaming/?invite="), "an empty invite");
         T.eq(null, PadLink.parse("http://"), "no host");

@@ -10,7 +10,7 @@ import java.util.Map;
  * <ul>
  * <li>{@link #DIRECT}: the TV's https code (the phone page on the stream server; the invite and the game come after
  *     '#', so they never reach a log). The phone takes a seat on the stream server itself.</li>
- * <li>{@link #INVITE}: a plain player link ("https://host/streaming/?invite=..."), as Friends elsewhere gives it.
+ * <li>{@link #INVITE}: a plain player link ("https://host/streaming/?invite=...", any seat path), as Friends elsewhere gives it.
  *     It names no console, so its controller is the Default face.</li>
  * <li>{@link #LAN}: the TV's own page on its Wi-Fi ("http://192.168.x.y:port/&lt;24 hex&gt;/").</li>
  * </ul>
@@ -23,7 +23,7 @@ final class PadLink {
     final int kind;
     /** "https://host[:port]" for DIRECT and INVITE; null for LAN. */
     final String origin;
-    /** The game's stream seat ("/streaming", "/streaming2"...). */
+    /** The game's stream seat ("/streaming", "/streaming2", any path the server names). */
     final String station;
     /** The player invite; null for LAN. */
     final String invite;
@@ -101,7 +101,7 @@ final class PadLink {
             String invite = hp.get("i");
             if (invite == null || invite.isEmpty()) return null;
             String st = hp.get("s");
-            String station = st != null && st.matches("/streaming[0-9]*") ? st : "/streaming";
+            String station = InviteLinks.station(st) ? st : "/streaming"; // any seat path the server names
             String tv = hp.get("tv");
             if (tv != null && !tv.matches("[0-9]{4,5}")) tv = null;
             String slug = hp.get("g");
@@ -113,12 +113,11 @@ final class PadLink {
             return new PadLink(DIRECT, origin, station, invite, slug, or(hp.get("n")), or(hp.get("c")), cover, tv, dev, null);
         }
 
-        // a player link: /streaming[N]/?invite=...
-        if (path.matches("/streaming[0-9]*/?")) {
-            String invite = queryParam(u.getRawQuery(), "invite");
-            if (invite == null || invite.isEmpty()) return null;
-            String station = path.endsWith("/") ? path.substring(0, path.length() - 1) : path;
-            return new PadLink(INVITE, origin, station, invite, "", "", "", "", null, "", null);
+        // a player link: <any seat path>/?invite=... (a link without an invite goes on to the TV's own page below)
+        String bare = path.endsWith("/") ? path.substring(0, path.length() - 1) : path;
+        String invite = queryParam(u.getRawQuery(), "invite");
+        if (invite != null && !invite.isEmpty() && InviteLinks.station(bare)) {
+            return new PadLink(INVITE, origin, bare, invite, "", "", "", "", null, "", null);
         }
 
         // the TV's own page on its Wi-Fi: http, a private address, a port, a 24-hex secret (PhoneHub, Lan.secret(12))
