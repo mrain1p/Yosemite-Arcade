@@ -173,9 +173,10 @@ argument starts with `/`). A review of a few families runs each tool once per fa
 - **Emulator pictures lie.** The phone emulator's video decodes with glitches and its camera video is black; the
   game menu looks zoomed in its screenshots. None of that is a face problem.
 - **A console without a family gets Default.** Add its slug to the right `board(...)` in `gen_pads.py`.
-- **Open findings as of 2026-12-06** (so a review knows they are not new): PS4's Touchpad sends button 17, which
-  the app drops; `check_faces.py` fails on those two lines (sideways and upright) until it is fixed or decided.
-  Switch's Capture was dropped (no game can read it) and the WiiU sticks were nudged off X. The server's copy is
+- **PS4's Touchpad sends 8 (Back), as Share does.** The seat's pad is an Xbox 360 pad with no touchpad, and
+  shadPS4 reads its Back as the touchpad press (17 was dropped by the app). PS4 is not on the server's streamed
+  list yet: when it is, check a touchpad press in a game that uses it (step 4).
+- **Open findings as of 2026-12-06** (so a review knows they are not new): Switch's Capture was dropped (no game can read it) and the WiiU sticks were nudged off X. The server's copy is
   behind until the upload after the next release (the owner said yes): `phone.html`, `pad_touch.js`,
   `pad_index.json` and the changed sideways faces; until then phones on RomM's copy still send Home to the seat.
 - **The top right of the app's sideways face is the cameras' corner** (touchpad.html moved its bar left for it).
