@@ -91,6 +91,13 @@ RomM never lets an account join its own session. Testing a join needs a second a
   shows in the seat log as `Ack of frame N held X ms, past the Y ms since its send: an earlier frame's, no round trip`
   and is thrown away. With the same id and its frame over 1 s old (a still picture), once a second. A malformed ack is
   logged `Malformed CLIENT_FRAME_ACK from ...`.
+- The seat's congestion control steers each display's bitrate from the host's acks (seat log `Congestion
+  control[primary]: video bitrate A -> B kbps (round trip ...)`; every connection opens at 4000 kbps and climbs to the
+  SETTINGS rate) and tells the client `CC_RATE <kbps>`. The web client keeps that and opens its next stream there
+  (`ccStartKbps` in SETTINGS); the app only writes the last and lowest in its `Native stream ended` line (`server
+  bitrate last N kbps (lowest M)`, or `no bitrate from the server`): a start rate waits for real numbers.
+  `CONNECTION ok|poor` is the web client's mark over the picture; it is in the server's strings but not yet seen on
+  our socket. The app logs each turn ("the server finds the connection poor") and counts them in that line.
 - A slow decoder (`DecodeGate`, `DecodePace`; the seat's own web client does the same, same numbers): a frame is
   let go only once more than 6 frames have stood waiting for the decoder for 250 ms, never a keyframe (frames a decoder
   holds even while it keeps up, which some do before giving a frame out, don't count as waiting: `DecoderHold`); a keyframe
