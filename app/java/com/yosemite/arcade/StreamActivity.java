@@ -296,7 +296,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         // (still loading: nothing to save yet, and a save now could replace the last one; just free the console)
         // A phone or tablet whose game the game keeper holds: the game waits 2 minutes for you instead.
         if (!isFinishing() && !ending) {
-            if (Device.touch(this) && playing && awayAt == 0 && PartyService.holdsGame()) { goAway(); return; }
+            if (Device.touch(this) && playing && awayAt == 0 && PartyService.holdsGame(this)) { goAway(); return; }
             endSession(playing, "Left the app");
             finish();
         }

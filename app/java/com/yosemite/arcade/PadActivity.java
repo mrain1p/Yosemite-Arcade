@@ -210,17 +210,18 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
 
     /** The game keeper holds the seat (its quiet notification keeps the app running when the player steps away). */
     private void hold() {
-        if (held || PartyService.holding()) return; // (a game of this phone's own is held: that one keeps it)
-        held = true;
+        if (held || PartyService.holdingGameScreen()) return; // (a game of this phone's own is held: that one keeps it)
+        held = true; // (another controller screen's seat, left behind: this one, in front, takes the keeper over)
         PartyService.holdGame(this, game, PadActivity.class);
         PartyService.onSwiped = swiped;
     }
 
+    /** Lets go of the keeper, only if this screen still holds it (a game started since holds it for itself). */
     private void unhold() {
         if (!held) return;
         held = false;
         if (PartyService.onSwiped == swiped) PartyService.onSwiped = null;
-        PartyService.dropGame(this);
+        PartyService.dropGame(this); // (does nothing when another screen took the keeper over)
     }
 
     // ---- the scanner ---------------------------------------------------------------------------------------
@@ -388,7 +389,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         idx = index;
         if (index >= 0) {
             DebugLog.add(this, DebugLog.EVENT, "Touch controller: player " + (index + 1) + " (" + fam + ")");
-            if (held && !game.isEmpty()) PartyService.holdGame(this, game, PadActivity.class); // (its name, now known)
+            if (held && PartyService.holds(this) && !game.isEmpty()) PartyService.holdGame(this, game, PadActivity.class); // (its name, now known)
         }
         header();
         arrange();
@@ -801,7 +802,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     private final Runnable awayOver = () -> {
         if (awayAt == 0 || seat == null) return;
         String g = game.isEmpty() ? "the game" : game;
-        boolean wasHeld = held;
+        boolean wasHeld = held && PartyService.holds(this); // (another game holds the keeper now: no word over it)
         leave("away " + awayMs / 1000 + " s");
         if (wasHeld) PartyService.gameEnded(this, "Gave back your player seat in " + g + " after 2 minutes away");
     };
