@@ -74,7 +74,7 @@ final class QuickActions {
                 final List<Runnable> runs = new ArrayList<>();
                 final List<Icons.Icon> icons = new ArrayList<>();
                 final List<String> notes = new ArrayList<>();
-                String how = Library.isStreamed(g.platform) ? "Play" : Library.worksOnThisTv(g.platform) ? "Play on this TV" : null;
+                String how = Library.isStreamed(g.platform) ? "Play" : Library.worksOnThisTv(g.platform) ? "Play on " + Device.here(a) : null;
                 if (how != null) {
                     labels.add(how); runs.add(() -> Library.play(a, store, g)); icons.add(Icons.I.PLAY);
                     notes.add(null);

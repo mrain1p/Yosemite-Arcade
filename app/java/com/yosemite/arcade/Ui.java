@@ -260,7 +260,7 @@ final class Ui {
         // asked for ourselves: taking it as the TV's size kept 1080p on after "1080p picture" was switched off.
         if (ownW == 0 && lp.preferredDisplayModeId == 0) { ownW = cur.getPhysicalWidth(); ownH = cur.getPhysicalHeight(); }
         int w0 = ownW > 0 ? ownW : cur.getPhysicalWidth(), h0 = ownW > 0 ? ownH : cur.getPhysicalHeight();
-        if (new Store(a).hd1080()) {
+        if (Device.tv(a) && new Store(a).hd1080()) { // the 1080p picture setting is a TV's (Settings hides it in the hand)
             int widest = 0;
             for (android.view.Display.Mode m : d.getSupportedModes()) widest = Math.max(widest, m.getPhysicalWidth());
             if (widest > 1920) { w0 = 1920; h0 = 1080; } // a 4K TV (also when it's already showing our 1080p mode)

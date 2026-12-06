@@ -389,7 +389,7 @@ public class SettingsActivity extends TvActivity {
         // with no server yet the "No server yet" card above already adds one: no second control for the same thing
         // a new server becomes the one in use: a party on this one can't come along
         View add = all.isEmpty() ? null : key("srv_add", ui.button(LibraryUi.SECONDARY, "Add a server", null, LibraryUi.S_64,
-                () -> Party.askFirst(this, "Adding a server switches this TV to it, which", "add a server", () -> {
+                () -> Party.askFirst(this, "Adding a server switches " + Device.here(this) + " to it, which", "add a server", () -> {
                     if (Party.in()) Party.leave();
                     startActivity(new Intent(this, ServersActivity.class).putExtra(ServersActivity.EXTRA_ADD, true));
                 })));
@@ -420,7 +420,7 @@ public class SettingsActivity extends TvActivity {
         String[] starts = {"Your library", "The RomM website", "Settings"};
         LinearLayout seg = ui.seg(starts, store.startScreen(), i -> store.setStartScreen(i));
         keySeg("start", seg);
-        kit.add(col, kit.sideCard("When Yosemite Arcade starts", "Where the TV lands when you open the app", seg), false);
+        kit.add(col, kit.sideCard("When Yosemite Arcade starts", Device.tv(this) ? "Where the TV lands when you open the app" : "What you see first when you open the app", seg), false);
 
         LinearLayout reset = kit.card(28, 30, null);
         GradientDrawable rb = ui.round(Look.CARD, 24);
@@ -428,13 +428,13 @@ public class SettingsActivity extends TvActivity {
         reset.setBackground(rb);
         reset.setOrientation(LinearLayout.HORIZONTAL);
         reset.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout rt = kit.titled("Reset Yosemite Arcade", 24, "Erases this TV's servers, sign-ins, players and settings, as if just installed. "
+        LinearLayout rt = kit.titled("Reset Yosemite Arcade", 24, "Erases " + Device.here(this) + "'s servers, sign-ins, players and settings, as if just installed. "
                 + "Your games, saves and RomM account are not touched.", 18, 4);
         ((TextView) rt.getChildAt(1)).setMaxWidth(kit.px(760));
         reset.addView(rt, SettingsKit.weight());
         TextView rbtn = key("reset", ui.button(LibraryUi.DANGER, "Reset…", null, LibraryUi.S_56, () -> {
             Party.askFirst(this, "Resetting Yosemite Arcade", "reset", () -> {
-                Dlg d = Dlg.confirm(this, "Reset Yosemite Arcade?", "Forgets your servers, players and settings on this TV. Nothing on your server changes.",
+                Dlg d = Dlg.confirm(this, "Reset Yosemite Arcade?", "Forgets your servers, players and settings on " + Device.here(this) + ". Nothing on your server changes.",
                         "Cancel", "Reset", true, this::reset);
                 View cancel = d.getButton(android.content.DialogInterface.BUTTON_NEGATIVE);
                 if (cancel != null) cancel.requestFocus(); // a stray OK must not wipe the TV
@@ -509,7 +509,7 @@ public class SettingsActivity extends TvActivity {
             else if (st.user != null) {
                 who = st.user + (st.role != null && !st.role.isEmpty() ? " · " + st.role : "");
                 boolean web = Auth.webSignedIn(s);
-                meta = web ? "fully signed in" + (code ? " · this TV is approved too" : "")
+                meta = web ? "fully signed in" + (code ? " · " + Device.here(this) + " is approved too" : "")
                         : "with a code · sign in again with your phone for messages and parties";
             } else if (st.meKnown) { who = "Not signed in"; meta = "Sign in below"; wc = Look.AMBER; }
             else { who = "Unknown"; meta = "the server didn't answer"; wc = Look.DIM; }
@@ -657,7 +657,8 @@ public class SettingsActivity extends TvActivity {
         for (int i = 0; i < UiPrefs.IDLE_MINUTES.length; i++) if (UiPrefs.IDLE_MINUTES[i] == UiPrefs.idleMinutes(this)) idleAt = i;
         LinearLayout idle = ui.seg(UiPrefs.IDLE_NAMES, idleAt, i -> UiPrefs.setIdleMinutes(this, UiPrefs.IDLE_MINUTES[i]));
         keySeg("idle", idle);
-        kit.add(right, kit.stackCard("Idle screen", "Slowly shows artwork from your library when nobody touches the TV", idle), false);
+        kit.add(right, kit.stackCard("Idle screen", Device.tv(this) ? "Slowly shows artwork from your library when nobody touches the TV"
+                : "Slowly shows artwork from your library when nobody has used the app for a while", idle), false);
         LinearLayout acc = kit.hrow();
         swatches = new View[UiPrefs.ACCENT_COLORS.length];
         for (int i = 0; i < swatches.length; i++) {
@@ -762,14 +763,16 @@ public class SettingsActivity extends TvActivity {
         kit.add(col, key("together", kit.link("Play together", "Visibility and who can join your games are set there, on your profile card",
                 v, 84, () -> startActivity(new Intent(this, TogetherActivity.class)))), true);
 
-        String[] modes = {"1080p, quicker menus", "4K, the TV's own"};
-        LinearLayout mode = ui.seg(modes, store.hd1080() ? 0 : 1, i -> {
-            store.setHd1080(i == 0);
-            Ui.applyDisplayMode(this);
-        });
-        keySeg("mode", mode);
-        kit.add(col, kit.sideCard(is4k() ? "Picture on this 4K TV" : "Picture on 4K TVs", "Streams arrive at 1080p or 720p either way. "
-                + "1080p keeps the menus at 60 fps.", mode), false);
+        if (Device.tv(this)) { // a TV's own picture mode: a phone or tablet has none to switch (Ui.applyDisplayMode)
+            String[] modes = {"1080p, quicker menus", "4K, the TV's own"};
+            LinearLayout mode = ui.seg(modes, store.hd1080() ? 0 : 1, i -> {
+                store.setHd1080(i == 0);
+                Ui.applyDisplayMode(this);
+            });
+            keySeg("mode", mode);
+            kit.add(col, kit.sideCard(is4k() ? "Picture on this 4K TV" : "Picture on 4K TVs", "Streams arrive at 1080p or 720p either way. "
+                    + "1080p keeps the menus at 60 fps.", mode), false);
+        }
 
         LinearLayout stream = ui.seg(new String[]{"1080p, sharpest", "720p, half the data"}, store.streamHeight() == 720 ? 1 : 0,
                 i -> store.setStreamHeight(i == 1 ? 720 : 1080));
@@ -854,7 +857,7 @@ public class SettingsActivity extends TvActivity {
         open.setGravity(Gravity.CENTER_VERTICAL);
         open.addView(kit.iconTile(Icons.I.WEB, 96, 48));
         LinearLayout tt = kit.titled("Open the " + (sv == null ? "RomM" : sv.displayName()) + " website", 26,
-                "Admin, uploads, metadata editing. Games on the TV itself also run in this view. "
+                "Admin, uploads, metadata editing. " + (Device.tv(this) ? "Games on the TV itself also run in this view. " : "In-browser games also run in this view. ")
                         + "Hold Back there (Hold Select on a controller) for the Yosemite Arcade menu.", 18, 6);
         LinearLayout.LayoutParams tl = SettingsKit.weight();
         tl.leftMargin = kit.px(28);
@@ -875,7 +878,7 @@ public class SettingsActivity extends TvActivity {
         LinearLayout musicRow = kit.tog("Background music", music.isEmpty() ? null : Romm.shortForm(music),
                 !music.isEmpty(), 80, null);
         musicRow.setOnClickListener(x -> editMusic());
-        View gameSound = PageAudio.supported() ? key("gamesound", kit.tog("Game sound through Yosemite Arcade", "Lower delay on the TV, no crackle",
+        View gameSound = PageAudio.supported() ? key("gamesound", kit.tog("Game sound through Yosemite Arcade", Device.tv(this) ? "Lower delay on the TV, no crackle" : "Lower delay, no crackle",
                 store.nativeGameSound(), 80, store::setNativeGameSound)) : null;
         kit.add(col, kit.grid(12, 3,
                 key("effects", kit.tog("Lighter effects", "Fewer blurs and animations", store.perf(), 80, store::setPerf)),
@@ -954,7 +957,7 @@ public class SettingsActivity extends TvActivity {
             l1.topMargin = kit.px(6);
             left.addView(t, l1);
             // (the release doesn't say the download's size, so the board's "9 MB · about 20 seconds" is left out)
-            String plain = upd != null ? "You have " + BuildInfo.VERSION + " · the TV asks once to allow it"
+            String plain = upd != null ? "You have " + BuildInfo.VERSION + (Device.tv(this) ? " · the TV asks once to allow it" : " · " + Device.here(this) + " asks once to allow it")
                     : updError != null ? updError : "You have " + BuildInfo.VERSION + " · getting the download…";
             updStatusView = kit.sub(updStatus.isEmpty() ? plain : updStatus, 18);
             LinearLayout.LayoutParams l2 = LibraryUi.wrap();
@@ -1025,7 +1028,7 @@ public class SettingsActivity extends TvActivity {
         View check = !own ? null : key("check", kit.link("Check for updates", last > 0 ? "Last checked " + SettingsKit.time(this, last) : "Not checked yet",
                 null, 84, this::checkUpdates));
         if (startKey == null) startKey = own ? "check" : "thistv";
-        View thisTv = key("thistv", kit.link("This TV", tv, null, 84, () -> startActivity(new Intent(this, DeviceCheckActivity.class))));
+        View thisTv = key("thistv", kit.link(Device.hereCap(this), tv, null, 84, () -> startActivity(new Intent(this, DeviceCheckActivity.class))));
         View errorsLink = key("errors", kit.link("Recent errors & events", errors == 0 ? "No errors" : errors + (errors == 1 ? " error" : " errors"), null, 84,
                 () -> startActivity(new Intent(this, DebugActivity.class))));
         View debug = key("debug", kit.tog("Debug mode", "Logs presses and page changes", store.debug(), 84, on -> {
@@ -1040,8 +1043,12 @@ public class SettingsActivity extends TvActivity {
             LinearLayout help = kit.card(24, 30, null);
             help.addView(kit.title("Debug mode is on", 22));
             TextView ht = kit.sub("Records every press and page change in Recent errors & events, and lets a computer on your network "
-                    + "inspect RomM running on this TV. Slows things a little: turn it off when you're done.\n"
-                    + (fire
+                    + "inspect RomM running on " + Device.here(this) + ". Slows things a little: turn it off when you're done.\n"
+                    + (!Device.tv(this)
+                    ? "1. On the " + Device.kind(this) + ": Settings › About " + Device.kind(this) + ", tap Build number 7 times; then "
+                    + "Settings › System › Developer options › Wireless debugging: On (or USB debugging).\n"
+                    + "2. On the computer: adb pair / adb connect with the address shown there, and allow it on the " + Device.kind(this) + ".\n"
+                    : fire
                     ? "1. On the Fire TV: Settings › My Fire TV › About, press OK on the device name 7 times; then "
                     + "Settings › My Fire TV › Developer options › ADB debugging: On.\n"
                     + "2. On the computer: adb connect <Fire TV address>:5555 (Settings › My Fire TV › About › Network "
@@ -1049,7 +1056,7 @@ public class SettingsActivity extends TvActivity {
                     : "1. On the TV: Settings › System › About, press OK on \"Android TV OS build\" 7 times; then "
                     + "Settings › System › Developer options › Wireless debugging: On (or USB debugging).\n"
                     + "2. On the computer: adb pair / adb connect with the address shown there, and allow it on the TV.\n")
-                    + "3. Open chrome://inspect in Chrome: Yosemite Arcade's page appears under the TV.\n"
+                    + "3. Open chrome://inspect in Chrome: Yosemite Arcade's page appears under the " + Device.kind(this) + ".\n"
                     + "Controller buttons sent from the computer (adb shell input gamepad keyevent) count as a controller's.", 18);
             LinearLayout.LayoutParams hl = LibraryUi.wrap();
             hl.topMargin = kit.px(8);
@@ -1060,7 +1067,7 @@ public class SettingsActivity extends TvActivity {
         // picture cache: how full, a size choice, Clear
         LinearLayout cache = kit.card(28, 30, null);
         LinearLayout top = kit.hrow();
-        LinearLayout ct = kit.titled("Picture cache", 24, "Box art and screenshots kept on the TV, shared by your home and away addresses", 18, 4);
+        LinearLayout ct = kit.titled("Picture cache", 24, "Box art and screenshots kept on " + (Device.tv(this) ? "the TV" : Device.here(this)) + ", shared by your home and away addresses", 18, 4);
         cacheSub = (TextView) ct.getChildAt(1);
         top.addView(ct, SettingsKit.weight());
         TextView clear = key("clear", ui.button(LibraryUi.SECONDARY, "Clear", null, LibraryUi.S_56, this::clearCache));
@@ -1132,7 +1139,7 @@ public class SettingsActivity extends TvActivity {
             final long mb = ImageCache.shared(this).usedBytes() / (1024 * 1024);
             runOnUiThread(() -> {
                 String max = maxMb == 0 ? "off" : Store.PICTURE_CACHE_NAMES[Store.indexOf(Store.PICTURE_CACHE, maxMb, 3)];
-                sub.setText("Box art and screenshots kept on the TV · " + mb + " MB of " + max);
+                sub.setText("Box art and screenshots kept on " + (Device.tv(this) ? "the TV" : Device.here(this)) + " · " + mb + " MB of " + max);
                 SettingsKit.setBar(bar, maxMb <= 0 ? 0 : mb / (float) maxMb);
             });
         });
@@ -1237,6 +1244,6 @@ public class SettingsActivity extends TvActivity {
         Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
         try { startActivity(i); }
-        catch (Exception e) { setUpdStatus("This TV couldn't open the installer: " + e.getMessage()); }
+        catch (Exception e) { setUpdStatus(Device.hereCap(this) + " couldn't open the installer: " + e.getMessage()); }
     }
 }

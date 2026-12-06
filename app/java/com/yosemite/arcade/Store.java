@@ -42,7 +42,10 @@ final class Store {
 
     /** Layout widths offered in settings (CSS px; 0 = the TV's own, ~960). */
     static final int[] LAYOUTS = {0, 1280, 1600, 1920};
-    static final String[] LAYOUT_NAMES = {"Extra large (TV's own)", "Large", "Standard", "Small (desktop)"};
+    /** Their names, by LAYOUTS index. */
+    static String[] layoutNames(Context c) {
+        return new String[]{Device.tv(c) ? "Extra large (TV's own)" : "Extra large (the screen's own)", "Large", "Standard", "Small (desktop)"};
+    }
     /** Background grace for a stream, minutes; 0 = never end it automatically. */
     static final int[] GRACE = {1, 3, 10, 30, 0};
     static final String[] GRACE_NAMES = {"1 minute", "3 minutes", "10 minutes", "30 minutes", "Never"};

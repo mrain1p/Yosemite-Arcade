@@ -223,13 +223,15 @@ public class SignInActivity extends TvActivity {
         String link = phone.start();
         if (link == null) { phone = null; return false; }
         mode = "phone";
-        LinearLayout left = columns("Sign in with your phone",
-                "Scan this code with your phone's camera",
+        boolean tv = Device.tv(this);
+        LinearLayout left = columns(tv ? "Sign in with your phone" : "Sign in with another phone",
+                tv ? "Scan this code with your phone's camera" : "Scan this code with that phone's camera",
                 "Type your RomM username and password there",
-                "This TV signs in by itself");
-        statusLine(left, "Your phone needs to be on the same Wi-Fi as this TV. Nothing is typed or kept on the TV.", 40);
+                Device.hereCap(this) + " signs in by itself");
+        statusLine(left, tv ? "Your phone needs to be on the same Wi-Fi as this TV. Nothing is typed or kept on the TV."
+                : "That phone needs to be on the same Wi-Fi as " + Device.here(this) + ". Nothing is typed or kept on it.", 40);
         buttons(left, "Approve with a code", (Runnable) this::showCode,
-                "Type it on the TV", (Runnable) this::typeOnTv);
+                tv ? "Type it on the TV" : "Type it here", (Runnable) this::typeOnTv);
         qr.setImageBitmap(Ui.qr(link, t.px(336)));
         note.setText("Same Wi-Fi only · " + Romm.shortForm(link.substring(0, link.lastIndexOf('/'))));
         return true;
@@ -248,7 +250,7 @@ public class SignInActivity extends TvActivity {
         pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         LinearLayout box = Ui.dialogBox(this);
         box.addView(Ui.text(this, "Your RomM username and password. They go to " + serverName()
-                + " and aren't kept on the TV.", 15, Ui.MUTED));
+                + (Device.tv(this) ? " and aren't kept on the TV." : " and aren't kept on " + Device.here(this) + "."), 15, Ui.MUTED));
         LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         fl.topMargin = Look.px(this, 14);
         box.addView(user, fl);
@@ -282,10 +284,11 @@ public class SignInActivity extends TvActivity {
     private void showCode() {
         stopPhone();
         mode = "code";
-        LinearLayout left = columns("Approve this TV from your phone",
-                "Open RomM on a phone or computer where you're signed in",
+        boolean tv = Device.tv(this);
+        LinearLayout left = columns(tv ? "Approve this TV from your phone" : "Approve " + Device.here(this) + " with a code",
+                tv ? "Open RomM on a phone or computer where you're signed in" : "Open RomM on another phone or a computer where you're signed in",
                 "Scan this code, or go to /pair/device",
-                "Type the code and approve this TV");
+                "Type the code and approve " + Device.here(this));
         left.addView(t.ui.eyebrow("Your code"), ToolsUi.top(t.px(40)));
         code = t.ui.text("····-····", 96, Look.TEXT, 700);
         code.setLetterSpacing(0.12f);
@@ -295,8 +298,9 @@ public class SignInActivity extends TvActivity {
         statusLine(left, "Getting a code…", 14);
         if (passwords) {
             buttons(left, "New code", (Runnable) () -> { announce = true; newCode(); },
-                    "Use your phone", (Runnable) () -> { if (!showPhone()) Toasts.show(this, "This TV isn't on a home network right now", Toasts.WARN); },
-                    "Type it on the TV", (Runnable) this::typeOnTv);
+                    tv ? "Use your phone" : "Use another phone",
+                    (Runnable) () -> { if (!showPhone()) Toasts.show(this, Device.hereCap(this) + " isn't on a home network right now", Toasts.WARN); },
+                    tv ? "Type it on the TV" : "Type it here", (Runnable) this::typeOnTv);
         } else {
             buttons(left, "New code", (Runnable) () -> { announce = true; newCode(); },
                     oidc ? "Sign in on RomM's website" : "Sign in another way", (Runnable) this::otherWay);

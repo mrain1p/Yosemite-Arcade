@@ -13,11 +13,20 @@ public final class EveryScreenSeatsThePartyTheSameWay {
 
     private static String[] local(String... names) { return Arrays.copyOf(names, 4); }
 
+    // The seat lines as a TV words them: Device decides "TV" once per run, so it is told here (no Context in tests).
+    static {
+        try {
+            java.lang.reflect.Field tv = Device.class.getDeclaredField("tv");
+            tv.setAccessible(true);
+            tv.set(null, Boolean.TRUE);
+        } catch (ReflectiveOperationException e) { throw new RuntimeException(e); }
+    }
+
     private static String show(Seats.Seat[] seats) {
         StringBuilder b = new StringBuilder();
         for (Seats.Seat s : seats) {
             if (b.length() > 0) b.append(" | ");
-            b.append(s == null ? "-" : Seats.line(s) + (s.spare ? " (spare)" : ""));
+            b.append(s == null ? "-" : Seats.line(null, s) + (s.spare ? " (spare)" : ""));
         }
         return b.toString();
     }

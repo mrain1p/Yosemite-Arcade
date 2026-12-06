@@ -230,6 +230,7 @@ final class StreamParty {
                 + (watch != null ? "&w=" + Uri.encode(watch) : "") + "&g=" + Uri.encode(slug)
                 + "&n=" + Uri.encode(a.gameName == null ? "" : a.gameName) + "&c=" + Uri.encode(a.platformName == null ? "" : a.platformName)
                 + "&s=" + Uri.encode(a.station) // the game's own seat: a page without it would join the first seat
+                + (Device.touch(a) ? "&d=" + Uri.encode(Device.kind(a)) : "") // the host's device word ("the phone"); the page says "TV" without it
                 + coverParam();
         DebugLog.add(a, DebugLog.EVENT, "Phone page: on the stream server (mic and camera work there)");
     }
@@ -260,8 +261,7 @@ final class StreamParty {
 
     /** A row for something on this device itself, named as the player calls it ("This TV", "This phone"). */
     private Person local(int seat, String what) {
-        String h = Device.here(a);
-        Person p = person(Character.toUpperCase(h.charAt(0)) + h.substring(1), seat, what);
+        Person p = person(Device.hereCap(a), seat, what);
         p.local = true;
         return p;
     }
@@ -366,11 +366,11 @@ final class StreamParty {
         // (the board says "Seats follow the console: GameCube has four"; the app doesn't know a console's seat count,
         // only how many seats the stream gives: so say that)
         PlayMenu.Panel p = m.panel("Players & invites", hosting && seatCount > 1
-                ? "Up to " + SEAT_WORDS[seatCount] + " players: controllers on this TV, phones and friends."
+                ? "Up to " + SEAT_WORDS[seatCount] + " players: controllers on " + Device.here(a) + ", phones and friends."
                 : "The game keeps running while you're here.");
         final String link = phonePage != null ? phonePage + "&tv=" + RoomLink.localKey() : hubUrl;
         if (link != null) {
-            p.add(m.qrBlock(Ui.qr(link, 480), "On this TV", "Scan to join on a phone", "Touch pad, watch, or just talk.",
+            p.add(m.qrBlock(Ui.qr(link, 480), "On " + Device.here(a), "Scan to join on a phone", "Touch pad, watch, or just talk.",
                     () -> PlayMenu.bigQr(a, "Scan to join on a phone", link)));
         }
         p.head("Who's here");
@@ -458,16 +458,16 @@ final class StreamParty {
                 + "and this menu closes.");
         p.hints("Back", "Add player");
         final boolean here = Pairing.here(a);
-        p.note(here ? "A controller this TV hasn't met yet needs pairing first. The game keeps running."
-                : "A controller this TV hasn't met yet needs pairing first, in the TV's Bluetooth settings. "
-                + "That closes the game: it saves first.");
+        p.note(here ? "A controller " + Device.here(a) + " hasn't met yet needs pairing first. The game keeps running."
+                : "A controller " + Device.here(a) + " hasn't met yet needs pairing first, in "
+                + (Device.tv(a) ? "the TV's" : "its") + " Bluetooth settings. That closes the game: it saves first.");
         // not the first focus: a new controller's first press must not land on it (PadBridge keeps that press anyway)
         p.row(Icons.I.PAD, "Pair a new controller", here ? null : "saves and quits", false, LibraryUi.ROW_PLAIN, () ->
-                Pairing.start(a, () -> Dlg.confirm(a, "Save and pair a controller?", "The game saves and closes, then the TV's Bluetooth "
-                        + "settings open. Start the game again once the controller is paired.", "Cancel", "Save and pair", false, () -> {
+                Pairing.start(a, () -> Dlg.confirm(a, "Save and pair a controller?", "The game saves and closes, then "
+                        + (Device.tv(a) ? "the TV's" : Device.here(a) + "'s") + " Bluetooth settings open. Start the game again once the controller is paired.", "Cancel", "Save and pair", false, () -> {
                     // leaving the screen saves and quits (StreamActivity.onStop)
                     try { a.startActivity(new android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)); }
-                    catch (Exception e) { Overlays.notice(a, a.root, "This TV has no Bluetooth settings screen"); }
+                    catch (Exception e) { Overlays.notice(a, a.root, Device.hereCap(a) + " has no Bluetooth settings screen"); }
                 })));
         m.push(p);
     }

@@ -107,7 +107,7 @@ public class ManualActivity extends TvActivity {
                     show(0, false);
                 } catch (Exception e) {
                     f.delete(); // not kept: the next try asks the server again
-                    status.setText("This manual can't be shown on the TV");
+                    status.setText(Device.tv(ManualActivity.this) ? "This manual can't be shown on the TV" : "This manual can't be shown here");
                 }
             });
         });

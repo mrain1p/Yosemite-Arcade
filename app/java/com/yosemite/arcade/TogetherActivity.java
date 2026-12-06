@@ -577,7 +577,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             // a seat someone holds wears its colour, as on the party screen's chips
             key.setBackground(ui.round(s == null || s.spare ? 0x33FFFFFF : Look.SEATS[i], 8));
             r.addView(key, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(26)));
-            TextView nm = TogetherUi.one(ui, s == null ? "Empty" : s.spare ? Seats.line(s) + " · sits out" : Seats.line(s), 17, Look.WHITE, 400);
+            TextView nm = TogetherUi.one(ui, s == null ? "Empty" : s.spare ? Seats.line(this, s) + " · sits out" : Seats.line(this, s), 17, Look.WHITE, 400);
             LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
             nl.leftMargin = ui.px(10);
             r.addView(nm, nl);
@@ -589,8 +589,8 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         for (Seats.Seat s : who) friends |= s != null && s.friend;
         // (a host with only the remote has no seat in the party's game: the first friend is player 1)
         boolean watching = friends && Party.hosting && !Party.playsHere();
-        return bigCard("players", 0xFF2C64C9, 0xFF16336B, Icons.I.PAD, Seats.taken(who) + " of 4", "On this TV",
-                watching ? "You watch with the remote · a controller or phone gets you a seat"
+        return bigCard("players", 0xFF2C64C9, 0xFF16336B, Icons.I.PAD, Seats.taken(who) + " of 4", "On " + Device.here(this),
+                watching ? (Device.tv(this) ? "You watch with the remote · a controller or phone gets you a seat" : "You watch · a controller or phone gets you a seat")
                         : friends ? "Controllers and phones here, and your party" : "People in the room: controllers and phones", live,
                 () -> startActivity(new Intent(this, PlayersActivity.class).putExtra(SettingsActivity.EXTRA_BACK, "Play together")));
     }
@@ -1138,7 +1138,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         for (int i = 0; i < games.size(); i++) {
             final Library.Game g = games.get(i);
             int max = TogetherData.maxPlayers(g.id);
-            View c = TogetherUi.cover(ui, g, 194, 272, TogetherUi.sub(g), () -> host(g), max >= 2 ? max + "P" : null,
+            View c = TogetherUi.cover(ui, g, 194, 272, TogetherUi.sub(this, g), () -> host(g), max >= 2 ? max + "P" : null,
                     () -> Library.play(this, store, g));
             View box = ((ViewGroup) c).getChildAt(0);
             ids.put(box, "g" + g.id);

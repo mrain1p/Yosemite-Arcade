@@ -139,10 +139,10 @@ final class HomeTiles {
         return s.length() > 4 ? s.substring(0, 4).toUpperCase(Locale.ROOT) : s.toUpperCase(Locale.ROOT);
     }
 
-    /** "Streamed", "On this TV" or "Can't play here yet". */
-    static String how(String slug) {
+    /** "Streamed", "On this TV" ("On this phone" on a phone: Device.here) or "Can't play here yet". */
+    String how(String slug) {
         if (Library.isStreamed(slug)) return "Streamed";
-        if (Library.worksOnThisTv(slug)) return "On this TV";
+        if (Library.worksOnThisTv(slug)) return "On " + Device.here(a);
         return Library.streamsKnown() ? "Can't play here yet" : "";
     }
 
@@ -579,7 +579,7 @@ final class HomeTiles {
         LinearLayout.LayoutParams gl = lp(MATCH, WRAP);
         gl.topMargin = px(12);
         right.addView(game, gl);
-        String state = p.joinable ? "Open" : p.streamed ? "Closed" : "On their TV";
+        String state = p.joinable ? "Open" : p.streamed ? "Closed" : Device.tv(a) ? "On their TV" : "Not streamed";
         String mins = p.since > 0 ? HomeFeed.duration(Math.max(60_000, System.currentTimeMillis() - p.since)) : "";
         TextView st = line(join("  ·  ", state, mins), 17, p.joinable ? Look.GREEN : Look.MUTED, 700);
         GradientDrawable dot = Look.oval(p.joinable ? Look.GREEN : Look.DIM);
@@ -890,7 +890,7 @@ final class HomeTiles {
         int accent = toPage(h, -0.0f);
         LinearLayout t = new LinearLayout(a);
         t.setBackground(quiet(h, 18));
-        String note = wide ? modeNote(c.name) : "";
+        String note = wide ? modeNote(a, c.name) : "";
         Icons.Icon icon = wide ? modeIcon(c.name) : genreIcon(c.name);
         int iconColor = Look.blend(accent, Look.WHITE, .55f);
         if (wide) { // game mode: icon box 56 (radius 16, icon 30), 18 px gap, text beside it
@@ -919,9 +919,9 @@ final class HomeTiles {
         return t;
     }
 
-    static String modeNote(String name) {
+    static String modeNote(android.content.Context ctx, String name) {
         String n = name == null ? "" : name.toLowerCase(Locale.US);
-        if (n.contains("split")) return "one TV";
+        if (n.contains("split")) return Device.tv(ctx) ? "one TV" : "one screen";
         if (n.contains("co-op") || n.contains("coop") || n.contains("cooperative")) return "same team";
         if (n.contains("massively")) return "many players";
         if (n.contains("battle royale")) return "last one standing";

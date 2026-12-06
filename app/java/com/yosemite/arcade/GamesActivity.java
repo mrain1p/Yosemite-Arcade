@@ -282,7 +282,7 @@ public class GamesActivity extends TvActivity {
             String emu = Library.emulator(slug);
             stripPart(Icons.I.STREAM, Look.BLUE, "Streams", "from " + serverName() + (emu.isEmpty() ? "" : " with " + emu));
         } else if (Library.worksOnThisTv(slug)) {
-            stripPart(Icons.I.TV, Look.GREEN, "Plays", "on this TV");
+            stripPart(Icons.here(this), Look.GREEN, "Plays", "on " + Device.here(this));
         } else if (Library.streamsKnown()) {
             stripPart(Icons.I.LOCK, Look.AMBER, "Can't play", "here yet");
         }
@@ -321,11 +321,12 @@ public class GamesActivity extends TvActivity {
                 if (container.has("supports_save_picker") && !container.optBoolean("supports_save_picker"))
                     sb.append(" In-game saves load by themselves.");
             }
-            if (Library.worksOnThisTv(slug)) sb.append(" They also play on this TV.");
+            if (Library.worksOnThisTv(slug)) sb.append(" They also play on ").append(Device.here(this)).append(".");
         } else if (Library.worksOnThisTv(slug)) {
-            sb.append("Games play right here on this TV, in RomM's player.");
+            sb.append("Games play right here on ").append(Device.here(this)).append(", in RomM's player.");
         } else if (Library.streamsKnown()) {
-            sb.append("Nothing here can play these games yet: no stream on your server and no player on this TV.");
+            sb.append("Nothing here can play these games yet: no stream on your server and no player on ")
+                    .append(Device.here(this)).append(".");
         }
         return sb.toString();
     }

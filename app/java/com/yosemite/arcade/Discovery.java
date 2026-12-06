@@ -43,7 +43,7 @@ final class Discovery {
         cancelled = false;
         final String me = Lan.address(context);
         if (me == null || !Romm.isLocalHost(me)) {
-            main.post(() -> l.onDone(0, "The TV doesn't seem to be on a home network."));
+            main.post(() -> l.onDone(0, (Device.tv(context) ? "The TV" : Device.hereCap(context)) + " doesn't seem to be on a home network."));
             return;
         }
         final String prefix = me.substring(0, me.lastIndexOf('.') + 1);

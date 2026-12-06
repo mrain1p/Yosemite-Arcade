@@ -109,10 +109,13 @@ final class Seats {
         return n;
     }
 
-    /** One line for a seat: "Sam · on their TV", "Ana (phone)", "You · TV remote", "8BitDo Pro 2". */
-    static String line(Seat s) {
-        if (s.friend) return s.name + " · on their TV";
-        if (s.remote) return "You · TV remote";
+    /**
+     * One line for a seat: "Sam · on their TV", "Ana (phone)", "You · TV remote", "8BitDo Pro 2". On a phone or
+     * tablet: "Sam · on their own" (their device is not known) and "You · this phone".
+     */
+    static String line(android.content.Context c, Seat s) {
+        if (s.friend) return s.name + (Device.tv(c) ? " · on their TV" : " · on their own");
+        if (s.remote) return Device.tv(c) ? "You · TV remote" : "You · " + Device.here(c);
         return s.phone ? s.name + " (phone)" : s.name;
     }
 }
