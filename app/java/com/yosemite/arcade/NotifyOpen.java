@@ -48,12 +48,13 @@ public class NotifyOpen extends Activity {
         if ("join".equals(str(i, EXTRA_ACT)) && join(kind, from, pid, m)) return;
         switch (kind) {
             case "msg": {
-                // every message of theirs still waiting is in Play together's inbox now, and no corner card follows
+                // every message of theirs still waiting is in Play together's inbox now (no corner card follows), and the chat shows it
                 List<JSONObject> took = Hangout.takeFrom("msg", from);
                 if (took.isEmpty() && m != null) took.add(m); // (the app was started again: only the notification had it)
                 for (JSONObject x : took) TogetherData.record(this, Notify.entry("msg", from, x));
                 ChatStore.read(this, ChatLog.personKey(from));
-                together();
+                if (from.isEmpty()) together();
+                else ChatActivity.open(this, from); // their conversation on the chat screen
                 return;
             }
             case "invite": case "party-invite": case "answer": {
@@ -64,9 +65,9 @@ public class NotifyOpen extends Activity {
                 together();
                 return;
             }
-            case "party":
+            case "party": // the party's conversation on the chat screen (readable after the party, too)
                 ChatStore.read(this, ChatLog.partyKey(pid));
-                if (Party.in() && pid.equals(Party.id)) startActivity(Party.screen(this));
+                if (!pid.isEmpty()) ChatActivity.openParty(this, pid);
                 else together();
                 return;
             case "pgame":

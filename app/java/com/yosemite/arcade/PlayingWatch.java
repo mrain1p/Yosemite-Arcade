@@ -113,7 +113,7 @@ final class PlayingWatch {
                 e.text = m.optString("text");
                 TogetherData.record(a, e);
                 card(a, "MESSAGE", who, who, Messages.shown(m.optString("text")), "Hold OK to reply", null, 20_000,
-                        () -> Messages.reply(a, base, from));
+                        () -> { if (Device.touch(a)) ChatActivity.open(a, from); else Messages.reply(a, base, from); }); // (a phone: the chat screen)
                 return true;
             }
             case "invite": {
@@ -185,7 +185,8 @@ final class PlayingWatch {
         if (cardUp() && cardAction != null && !partyCardUp) return; // an offer (invite, join) is on screen: not over it
         boolean said = !from.isEmpty();
         show(a, "PARTY", said ? from : null, null, 0, null, said ? from : text, said ? text : null, said ? "Hold OK to answer the party" : "Hold OK to open the party",
-                null, 10_000, said ? () -> Messages.pickText(a, "Say what to the party?", Party::say) : () -> a.startActivity(Party.screen(a)), true);
+                null, 10_000, said ? () -> { if (Device.touch(a) && Party.in()) ChatActivity.openParty(a, Party.id); else Messages.pickText(a, "Say what to the party?", Party::say); }
+                        : () -> a.startActivity(Party.screen(a)), true);
     }
 
     private static boolean partyCardUp; // the card on screen is a party line (the next line may replace it)
