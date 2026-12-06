@@ -111,7 +111,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `SelkiesSocket`: the websocket client. `VideoPipe`: hardware H.264 decode and frame pacing. The network thread only
   decides on each frame and queues it; a feed thread waits for the decoder's input and a third takes its output.
   A decoder that falls behind never makes the player call frames lost at once: `DecodeGate` (plain Java) lets a frame go
-  only after 6 frames of backlog have stood 250 ms, never a keyframe, and a keyframe while behind flushes the decoder
+  only after 6 frames of backlog have stood 250 ms (not counting what the decoder holds even while it keeps up,
+  `DecoderHold`), never a keyframe, and a keyframe while behind flushes the decoder
   and starts there; `DecodePace` (plain Java) has the host ask the server for fewer frames (`DECODE_PACE`) while it
   stays behind. A `LOST_FRAME` or a keyframe acts on the encoder every viewer shares, so they are kept for real losses.
   `AudioEngine` + `NativeAudio` + `app/jni/arcadeaudio.c`: Opus to a low-latency output with an adaptive queue.
