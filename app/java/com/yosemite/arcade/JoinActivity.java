@@ -6,6 +6,8 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -34,27 +36,49 @@ public class JoinActivity extends TvActivity {
     private TextView status;
     private boolean started;
 
+    // the page's parts: placed side by side (wide), or one under another upright on a phone (arrange)
+    private LibraryUi ui;
+    private FrameLayout page;
+    private android.widget.ScrollView narrowPage;
+    private LinearLayout narrowCol;
+    private LinearLayout left, cap;
+    private ImageView qr;
+    private TextView or, join;
+    private EditText link;
+    private String url;
+
+    /** On a phone the page turns: upright it is one column, the field and Join first. */
+    @Override
+    public boolean turns() { return true; }
+
+    /** The phone turned: the same parts are placed for the new form (what is typed stays in the field). */
+    @Override
+    protected void onResize(int form, boolean newForm) {
+        if (newForm && link != null) arrange();
+    }
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        final LibraryUi ui = new LibraryUi(this);
+        ui = new LibraryUi(this);
         Ui.immersive(this);
         int in = ui.inset();
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Look.PAGE);
-        FrameLayout page = new FrameLayout(this);
+        page = new FrameLayout(this);
         page.setClipChildren(false);
 
         // ---- left: what this is
-        LinearLayout left = new LinearLayout(this);
+        left = new LinearLayout(this);
         left.setOrientation(LinearLayout.VERTICAL);
         left.addView(ui.eyebrow("Play together"));
         TextView h1 = ui.text("Join with a link", 56, Look.TEXT, 700);
         LinearLayout.LayoutParams hl = LibraryUi.wrap();
         hl.topMargin = ui.px(10);
         left.addView(h1, hl);
-        TextView body = ui.text("Your friend sends an invite link from their game menu. Scan the code with your phone and paste "
-                + "the link there, or type it here.", 22, Look.MUTED, 400);
+        TextView body = ui.text(Device.say(this, "Your friend sends an invite link from their game menu. Scan the code with your phone and paste "
+                + "the link there, or type it here.", "Your friend sends an invite link from their game menu. Copy it from their message "
+                + "and paste it here."), 22, Look.MUTED, 400);
         Look.lineHeight(body, 1.45f);
         LinearLayout.LayoutParams bl = LibraryUi.wrap();
         bl.topMargin = ui.px(18);
@@ -65,38 +89,31 @@ public class JoinActivity extends TvActivity {
         LinearLayout.LayoutParams sl = LibraryUi.wrap();
         sl.topMargin = ui.px(18);
         left.addView(small, sl);
-        TogetherUi.put(ui, page, left, 96, 96, 560, 0, false);
 
         // ---- right: the phone's way in (QR), then the field
-        float y = 96;
         inbox = new Inbox();
-        String url = inbox.start();
+        url = inbox.start();
         if (url != null) {
-            ImageView qr = new ImageView(this);
+            qr = new ImageView(this);
             qr.setImageBitmap(Ui.qr(url, 600));
             qr.setBackground(ui.round(Look.WHITE, 16));
             int pad = ui.px(16);
             qr.setPadding(pad, pad, pad, pad);
             qr.setClipToOutline(true);
             qr.setOutlineProvider(ui.outline(16));
-            TogetherUi.put(ui, page, qr, 712, y, 260, 260, false);
-            LinearLayout cap = new LinearLayout(this);
+            cap = new LinearLayout(this);
             cap.setOrientation(LinearLayout.VERTICAL);
-            cap.addView(ui.text("Scan to paste from your phone", 22, Look.TEXT, 700));
+            cap.addView(ui.text(Device.say(this, "Scan to paste from your phone", "Scan to paste from another phone"), 22, Look.TEXT, 700));
             TextView how = ui.text("The phone page has one field. Paste the link, press Join.", 22, Look.MUTED, 400);
             Look.lineHeight(how, 1.45f);
             LinearLayout.LayoutParams wl = LibraryUi.wrap();
             wl.topMargin = ui.px(6);
             cap.addView(how, wl);
-            TogetherUi.put(ui, page, cap, 1012, y + 84, 520, 0, false);
-            y += 260 + 28 + 12; // (the board's 28 gap, and 12 above the eyebrow)
         }
-        TextView or = ui.eyebrow(url != null ? "Or type the link here" : "Type the link here");
-        TogetherUi.put(ui, page, or, 712, y, 0, 0, false);
-        y += 20 + 28;
+        or = ui.eyebrow("");
 
         // the board's field: a card (r24) with a 3 px purple line along its bottom, 24 px words
-        final EditText link = Ui.input(this, "https://arcade.example/streaming/?invite=…", "");
+        link = Ui.input(this, "https://arcade.example/streaming/?invite=…", "");
         link.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(24));
         link.setTypeface(Look.font(400));
         android.graphics.drawable.LayerDrawable face = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
@@ -107,18 +124,92 @@ public class JoinActivity extends TvActivity {
         link.setPadding(in + ui.px(26), 0, in + ui.px(26), 0);
         link.setGravity(Gravity.CENTER_VERTICAL);
         Look.noShadow(link);
-        TogetherUi.put(ui, page, link, 712, y, 1112, 84, true);
-        y += 84 + 28;
 
-        TextView join = ui.button(LibraryUi.PRIMARY, "Join", null, LibraryUi.S_76, () -> join(link.getText().toString()));
-        TogetherUi.put(ui, page, join, 712, y, 0, 76, true);
+        join = ui.button(LibraryUi.PRIMARY, "Join", null, LibraryUi.S_76, () -> join(link.getText().toString()));
         status = ui.text("", 20, Look.MUTED, 400);
-        TogetherUi.put(ui, page, status, 712, y + 76 + 22, 1112, 0, false);
 
         ui.mountHints(root, page, "OK", "Join", "Back", "Play together");
+        if (Device.touch(this)) { // upright on a phone: the same parts in one column that scrolls
+            narrowPage = new android.widget.ScrollView(this);
+            narrowPage.setVerticalScrollBarEnabled(false);
+            narrowPage.setClipToPadding(false);
+            narrowCol = new LinearLayout(this);
+            narrowCol.setOrientation(LinearLayout.VERTICAL);
+            narrowCol.setClipChildren(false);
+            narrowCol.setClipToPadding(false);
+            narrowPage.addView(narrowCol);
+            root.addView(narrowPage, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        arrange();
         setContentView(root);
         getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN); // OK on the field opens it
         join.requestFocus();
+    }
+
+    /**
+     * Places the page's parts for its form: wide, the board's places (the words on the left; the QR, the field and
+     * Join on the right); upright on a phone, one column at the narrow edge: the words, the field and Join across the
+     * width, then the QR for pasting from another phone. The parts are moved, never made again: a turn keeps what
+     * is typed.
+     */
+    private void arrange() {
+        boolean narrow = Look.narrow(this);
+        boolean typing = link.hasFocus();
+        View[] parts = {left, qr, cap, or, link, join, status};
+        for (View v : parts) if (v != null && v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
+        if (narrowPage != null) {
+            narrowCol.removeAllViews();
+            narrowPage.setVisibility(narrow ? View.VISIBLE : View.GONE);
+        }
+        page.setVisibility(narrow ? View.GONE : View.VISIBLE);
+        int in = ui.inset();
+        if (!narrow) {
+            TogetherUi.put(ui, page, left, 96, 96, 560, 0, false);
+            float y = 96;
+            if (url != null) {
+                TogetherUi.put(ui, page, qr, 712, y, 260, 260, false);
+                TogetherUi.put(ui, page, cap, 1012, y + 84, 520, 0, false);
+                y += 260 + 28 + 12; // (the board's 28 gap, and 12 above the eyebrow)
+            }
+            or.setText(Device.say(this, url != null ? "Or type the link here" : "Type the link here",
+                    url != null ? "Or paste the link here" : "Paste the link here"));
+            TogetherUi.put(ui, page, or, 712, y, 0, 0, false);
+            y += 20 + 28;
+            TogetherUi.put(ui, page, link, 712, y, 1112, 84, true);
+            y += 84 + 28;
+            TogetherUi.put(ui, page, join, 712, y, 0, 76, true);
+            TogetherUi.put(ui, page, status, 712, y + 76 + 22, 1112, 0, false);
+        } else {
+            int e = ui.px(ui.edge());
+            narrowCol.setPadding(e, ui.px(64), e, ui.px(64));
+            narrowCol.addView(left, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            or.setText("Paste the link here");
+            LinearLayout.LayoutParams ol = LibraryUi.wrap();
+            ol.topMargin = ui.px(40);
+            narrowCol.addView(or, ol);
+            LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(84) + 2 * in);
+            fl.setMargins(-in, ui.px(20) - in, -in, 0);
+            narrowCol.addView(link, fl);
+            LinearLayout.LayoutParams jl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(76) + 2 * in);
+            jl.setMargins(-in, ui.px(24) - 2 * in, -in, 0);
+            join.setGravity(Gravity.CENTER);
+            narrowCol.addView(join, jl);
+            LinearLayout.LayoutParams stl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            stl.topMargin = ui.px(18);
+            narrowCol.addView(status, stl);
+            if (url != null) { // pasting from another phone: the code beside what it is for
+                LinearLayout row = new LinearLayout(this);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.addView(qr, new LinearLayout.LayoutParams(ui.px(220), ui.px(220)));
+                LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+                cl.leftMargin = ui.px(28);
+                row.addView(cap, cl);
+                LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                rl.topMargin = ui.px(48);
+                narrowCol.addView(row, rl);
+            }
+        }
+        if (typing) link.requestFocus();
     }
 
     @Override

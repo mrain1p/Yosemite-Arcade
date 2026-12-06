@@ -25,7 +25,10 @@ final class TogetherUi {
         float radius;
     }
 
-    /** w / h: the visible size in design px (w <= 0: the caller sets the width). face: the card's own look. */
+    /**
+     * w / h: the visible size in design px (w <= 0: as wide as there is room; h <= 0: as tall as what is in it, an
+     * upright card whose words wrap). face: the card's own look.
+     */
     static Card card(LibraryUi ui, float w, float h, float radius, Drawable face, Runnable click) {
         Card c = new Card();
         c.radius = radius;
@@ -40,7 +43,8 @@ final class TogetherUi {
         FrameLayout.LayoutParams il = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         il.setMargins(in, in, in, in);
         c.outer.addView(c.inner, il);
-        c.outer.setLayoutParams(new LinearLayout.LayoutParams(w > 0 ? ui.px(w) + 2 * in : ViewGroup.LayoutParams.MATCH_PARENT, ui.px(h) + 2 * in));
+        c.outer.setLayoutParams(new LinearLayout.LayoutParams(w > 0 ? ui.px(w) + 2 * in : ViewGroup.LayoutParams.MATCH_PARENT,
+                h > 0 ? ui.px(h) + 2 * in : ViewGroup.LayoutParams.WRAP_CONTENT));
         if (click != null) ui.clickable(c.outer, click);
         return c;
     }
@@ -130,11 +134,26 @@ final class TogetherUi {
         return how.isEmpty() ? g.marks : g.marks + "  ·  " + how;
     }
 
-    /** A row title: icon tile (44, r14, the colour at 22 alpha), title 30/700, hint 19 DIM. */
+    /**
+     * A row title: icon tile (44, r14, the colour at 22 alpha), title 30/700, hint 19 DIM. Upright on a phone the hint
+     * goes under the title (one line beside it has no room).
+     */
     static LinearLayout rowTitle(LibraryUi ui, Icons.Icon icon, int color, String title, String hint) {
         LinearLayout r = new LinearLayout(ui.a);
         r.setGravity(Gravity.CENTER_VERTICAL);
         r.addView(iconTile(ui, icon, color, 44, 14, 24));
+        if (Look.narrow(ui.a) && hint != null && !hint.isEmpty()) {
+            LinearLayout words = new LinearLayout(ui.a);
+            words.setOrientation(LinearLayout.VERTICAL);
+            words.addView(one(ui, title, 30, Look.TEXT, 700));
+            LinearLayout.LayoutParams hl = LibraryUi.wrap();
+            hl.topMargin = ui.px(4);
+            words.addView(one(ui, hint, 19, Look.DIM, 400), hl);
+            LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            wl.leftMargin = ui.px(18);
+            r.addView(words, wl);
+            return r;
+        }
         TextView t = ui.text(title, 30, Look.TEXT, 700);
         LinearLayout.LayoutParams tl = LibraryUi.wrap();
         tl.leftMargin = ui.px(18);

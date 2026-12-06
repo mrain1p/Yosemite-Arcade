@@ -39,6 +39,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
 
     private Store store;
     private LibraryUi ui;
+    private LibraryUi.TopBar topBar;           // the top bar, and on a phone its upright row and bottom tabs
     private int in;
     private ScrollView sc;
     private LinearLayout col;
@@ -80,7 +81,10 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         };
         bar.settings = () -> startActivity(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_BACK, SettingsActivity.backFrom(this)));
         TextView[] tabs = new TextView[LibraryActivity.TABS.length];
-        content.addView(ui.topBar(bar, tabs), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(150)));
+        topBar = ui.bar(bar, tabs);
+        content.addView(topBar.wide, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(150)));
+        if (topBar.compact != null) // a phone or tablet: upright, the short row along the top (and the tabs along the bottom)
+            content.addView(topBar.compact, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(LibraryUi.TOP_N)));
 
         // the page scrolls only as far as the focused item needs (Look.scrollIntoView), never by Android's own jump
         sc = new ScrollView(this) {
@@ -97,11 +101,12 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         sc.setFillViewport(true); // (clips its children: the page never slides over the top bar)
         col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(ui.px(96) - in, ui.px(10), ui.px(96) - in, ui.px(48));
+        placeCol();
         col.setClipToPadding(false);
         col.setClipChildren(false);
         sc.addView(col);
         content.addView(sc, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        if (topBar.tabs != null) content.addView(topBar.tabs, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(LibraryUi.TABS_N)));
         ui.mountHints(root, content, "OK", "Join or choose", "Hold OK", "More", "LB RB", "Library tabs", "Back", "Library");
         setContentView(root);
         root.getViewTreeObserver().addOnGlobalFocusChangeListener((was, now) -> follow(now));
@@ -133,6 +138,44 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
     }
 
     private void slowArrived() { if (!isFinishing()) fillHost(false); }
+
+    /** On a phone Play together turns: upright, the short top row, the tabs along the bottom and one column of cards. */
+    @Override
+    public boolean turns() { return true; }
+
+    @Override
+    int tabsHeight() { return topBar != null && topBar.bottomH() > 0 ? LibraryUi.TABS_N : 0; }
+
+    /**
+     * The phone turned (or the window changed size upright): the bar takes its form and the page is laid out again
+     * from what it holds (render: nothing is asked of the server), the same card kept in view.
+     */
+    @Override
+    protected void onResize(int form, boolean newForm) {
+        if (topBar == null || col == null) return;
+        topBar.setForm(form);
+        if (!newForm && !Look.narrow(this)) return; // wide: the page as built, scaled to the window
+        Look.Anchor at = Look.anchor(sc);
+        placeCol();
+        render(false);
+        Look.restore(sc, at);
+    }
+
+    /** The page's column, the page's edge in from each side (less the ring room). */
+    private void placeCol() {
+        col.setPadding(ui.px(ui.edge()) - in, ui.px(10), ui.px(ui.edge()) - in, ui.px(48));
+    }
+
+    /** Which item a view is; by finger also the places a turn comes back to (Look.mark). */
+    private Map<View, Object> newIds() {
+        if (!Device.touch(this)) return new HashMap<>();
+        return new HashMap<View, Object>() {
+            @Override public Object put(View v, Object k) {
+                Look.mark(v, k);
+                return super.put(v, k);
+            }
+        };
+    }
 
     /** A library tab from the top bar (or LB / RB): back to the library on that tab. */
     private void toLibrary(int tab) {
@@ -248,7 +291,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         Object hadTag = had == null ? null : ids.get(had);
         int hadScroll = sc.getScrollY();
         final int hostScroll = hostRow != null && hostRow.getParent() instanceof View ? ((View) hostRow.getParent()).getScrollX() : 0;
-        ids = new HashMap<>();
+        ids = newIds();
         firstPerson = null;
         col.removeAllViews();
         ui.setTogether(playing.size());
@@ -300,11 +343,13 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         col.addView(t, lp);
     }
 
-    /** Cards in rows of three (560 wide, 24 apart). */
+    /** Cards in rows of three (560 wide, 24 apart). Upright on a phone: as many as fit (one), sharing the line. */
     private void grid(List<View> cards) {
+        boolean narrow = Look.narrow(this);
+        int per = narrow ? ui.columns(560, 24) : 3;
         LinearLayout row = null;
         for (int i = 0; i < cards.size(); i++) {
-            if (i % 3 == 0) {
+            if (i % per == 0) {
                 row = new LinearLayout(this);
                 row.setClipChildren(false);
                 LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -313,8 +358,15 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             }
             View c = cards.get(i);
             LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) c.getLayoutParams();
-            if (i % 3 > 0) lp.leftMargin = ui.px(24) - 2 * in;
+            if (narrow) { lp.width = 0; lp.weight = 1; }
+            if (i % per > 0) lp.leftMargin = ui.px(24) - 2 * in;
             row.addView(c, lp);
+        }
+        // upright: the last line keeps the cards' width (empty places after them)
+        for (int i = cards.size(); narrow && row != null && i % per != 0; i++) {
+            LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(0, 1, 1);
+            fl.leftMargin = ui.px(24) - 2 * in;
+            row.addView(new View(this), fl);
         }
     }
 
@@ -324,6 +376,19 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         LinearLayout row = new LinearLayout(this);
         row.setClipChildren(false);
         row.setClipToPadding(false);
+        if (Look.narrow(this)) { // upright on a phone: your profile across the width, then the three cards under it
+            row.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            pl.setMargins(in, in, in, 0);
+            row.addView(profile(), pl);
+            View[] cards = {playersCard(), friendsCard(), messageCard()};
+            for (int i = 0; i < cards.length; i++) {
+                LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) cards[i].getLayoutParams();
+                lp.topMargin = ui.px(20) - (i == 0 ? in : 2 * in);
+                row.addView(cards[i], lp);
+            }
+            return row;
+        }
         LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(ui.px(720), ui.px(390));
         pl.leftMargin = in;
         pl.topMargin = in;
@@ -365,14 +430,21 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
         nl.leftMargin = ui.px(14);
         head.addView(names, nl);
+        boolean narrow = Look.narrow(this); // upright on a phone: the status under the name, so the name has the line
         statusPill = TogetherUi.pill(ui, "", Look.GREEN_BG, Look.GREEN, 44, 19, true);
         LinearLayout.LayoutParams spl = (LinearLayout.LayoutParams) statusPill.getLayoutParams();
-        spl.leftMargin = ui.px(12);
-        head.addView(statusPill, spl);
+        if (!narrow) {
+            spl.leftMargin = ui.px(12);
+            head.addView(statusPill, spl);
+        }
         showStatus();
         LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(64));
         hl.setMargins(in, in, in, 0);
         p.addView(head, hl);
+        if (narrow) {
+            spl.setMargins(in, ui.px(14), in, 0);
+            p.addView(statusPill, spl);
+        }
 
         final boolean visible = !store.hidden();
         p.addView(toggle("show", Icons.I.WEB, "Visibility",
@@ -394,7 +466,9 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
     }
 
     private LinearLayout.LayoutParams toggleLp(float gap) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
+        // (upright the card is as tall as what is in it)
+        LinearLayout.LayoutParams lp = Look.narrow(this) ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
         lp.topMargin = ui.px(gap) - (gap >= 18 ? in : 2 * in);
         return lp;
     }
@@ -416,7 +490,8 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
                         final Ui.ToggleListener l) {
         LinearLayout r = new LinearLayout(this);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(in + ui.px(20), in, in + ui.px(18), in);
+        int pv = Look.narrow(this) ? ui.px(18) : 0; // (upright the row is as tall as its words: some room around them)
+        r.setPadding(in + ui.px(20), in + pv, in + ui.px(18), in + pv);
         r.setBackground(Look.control(this, ui.round(0x8C0C0A10, 18), 18));
         Look.noShadow(r);
         r.addView(ui.iconView(icon, Look.LAVENDER, 26), new LinearLayout.LayoutParams(ui.px(26), ui.px(26)));
@@ -448,7 +523,8 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
 
     /** One of the four big cards: a gradient, an icon tile, a badge, the name, a line, and a live box at the bottom. */
     private View bigCard(String tag, int from, int to, Icons.Icon icon, String badge, String name, String about, View live, Runnable click) {
-        TogetherUi.Card c = TogetherUi.card(ui, 316, 390, 24, TogetherUi.gradient(ui, from, to, 24), () -> { PlayingWatch.now(); click.run(); });
+        // (upright on a phone: across the width, as tall as on the board)
+        TogetherUi.Card c = TogetherUi.card(ui, Look.narrow(this) ? 0 : 316, 390, 24, TogetherUi.gradient(ui, from, to, 24), () -> { PlayingWatch.now(); click.run(); });
         LinearLayout v = new LinearLayout(this);
         v.setOrientation(LinearLayout.VERTICAL);
         v.setPadding(ui.px(22), ui.px(22), ui.px(22), ui.px(22));
@@ -634,18 +710,20 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
 
     /** RomM opens the rooms our messages and parties use only for its website sign-in, not a code sign-in. */
     private View signIn() {
-        TogetherUi.Card c = TogetherUi.card(ui, RIGHT_W, 110, 20, TogetherUi.cardFace(ui, 20), () -> startActivity(new Intent(this, SignInActivity.class).putExtra(SignInActivity.EXTRA_BACK, "Play together")));
+        boolean narrow = Look.narrow(this); // upright on a phone: across the width, as tall as its words
+        TogetherUi.Card c = TogetherUi.card(ui, narrow ? 0 : RIGHT_W, narrow ? 0 : 110, 20, TogetherUi.cardFace(ui, 20), () -> startActivity(new Intent(this, SignInActivity.class).putExtra(SignInActivity.EXTRA_BACK, "Play together")));
         View stripe = new View(this);
         stripe.setBackgroundColor(Look.AMBER);
         c.inner.addView(stripe, new FrameLayout.LayoutParams(ui.px(5), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START));
         LinearLayout r = new LinearLayout(this);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(ui.px(28), 0, ui.px(24), 0);
+        r.setPadding(ui.px(28), narrow ? ui.px(22) : 0, ui.px(24), narrow ? ui.px(22) : 0);
         r.addView(TogetherUi.iconTile(ui, Icons.I.WEB, Look.AMBER, 52, 16, 26));
         LinearLayout t = new LinearLayout(this);
         t.setOrientation(LinearLayout.VERTICAL);
         t.addView(ui.text("Turn on messages and parties", 24, Look.TEXT, 700));
-        TextView s = TogetherUi.one(ui, "Sign in once with your phone (username and password). A code sign-in can’t start them.", 18, Look.MUTED, 400);
+        String why = "Sign in once with your phone (username and password). A code sign-in can’t start them.";
+        TextView s = narrow ? ui.text(why, 18, Look.MUTED, 400) : TogetherUi.one(ui, why, 18, Look.MUTED, 400);
         LinearLayout.LayoutParams sl = LibraryUi.wrap();
         sl.topMargin = ui.px(4);
         t.addView(s, sl);
@@ -809,7 +887,10 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
                 : (n == 1 ? "1 person" : n + " people") + (open > 0 ? "  ·  " + open + " open to join" : "");
         title(Icons.I.PLAYCIRCLE, Look.GREEN, "Playing now", hint, 28);
         if (playing.isEmpty()) {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ui.px(RIGHT_W), ui.px(250));
+            boolean narrow = Look.narrow(this); // upright: across the width, as tall as its words
+            LinearLayout.LayoutParams lp = narrow ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    : new LinearLayout.LayoutParams(ui.px(RIGHT_W), ui.px(250));
+            if (narrow) lp.rightMargin = in;
             lp.leftMargin = in;
             lp.topMargin = in;
             lp.bottomMargin = in;
@@ -929,7 +1010,9 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         LinearLayout card = new LinearLayout(this);
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setBackground(TogetherUi.cardFace(ui, 24));
-        card.setPadding(ui.px(48), 0, ui.px(48), 0);
+        boolean narrow = Look.narrow(this);
+        if (narrow) card.setPadding(ui.px(32), ui.px(36), ui.px(32), ui.px(36));
+        else card.setPadding(ui.px(48), 0, ui.px(48), 0);
         ImageView pad = new ImageView(this);
         pad.setImageDrawable(Icons.draw(Icons.I.PEOPLE, 0xFF463C57, ui.px(90)));
         pad.setScaleType(ImageView.ScaleType.CENTER);
@@ -940,11 +1023,11 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         TextView s = ui.text("When someone starts a game, it shows up here and a card slides in wherever you are. "
                 + "Invite others or host a game to get things going.", 22, Look.MUTED, 400);
         Look.lineHeight(s, 1.45f);
-        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ui.px(900), ViewGroup.LayoutParams.WRAP_CONTENT);
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(narrow ? ViewGroup.LayoutParams.MATCH_PARENT : ui.px(900), ViewGroup.LayoutParams.WRAP_CONTENT);
         sl.topMargin = ui.px(8);
         t.addView(s, sl);
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        tl.leftMargin = ui.px(36);
+        tl.leftMargin = ui.px(narrow ? 28 : 36);
         card.addView(t, tl);
         return card;
     }
@@ -959,7 +1042,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             if (!busy) idle.add(who);
         }
         if (idle.isEmpty()) return;
-        title(Icons.I.TV, Look.BLUE, "On Yosemite Arcade now", "OK: message them or invite them to your party", 28);
+        title(Icons.I.TV, Look.BLUE, "On Yosemite Arcade now", Device.say(this, "OK: message them or invite them to your party", "Tap: message or invite"), 28);
         List<View> cards = new ArrayList<>();
         for (String who : idle) cards.add(online(who));
         grid(cards);
@@ -1054,8 +1137,10 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
     // ---- host a game ----------------------------------------------------------------------------------------
 
     private void hostGame() {
+        boolean narrow = Look.narrow(this); // upright on a phone: the title, the two tabs and the hint one under another
         LinearLayout head = new LinearLayout(this);
-        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setGravity(narrow ? Gravity.START : Gravity.CENTER_VERTICAL);
+        if (narrow) head.setOrientation(LinearLayout.VERTICAL);
         head.setClipChildren(false);
         head.setClipToPadding(false);
         LinearLayout t = TogetherUi.rowTitle(ui, Icons.I.PLAY, Look.AMBER, "Host a game", null);
@@ -1064,15 +1149,19 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         head.addView(t, tl);
         LinearLayout seg = ui.seg(new String[]{"Recent", "Good with friends"}, hostTab, LibraryUi.SEG_TABS, i -> { hostTab = i; fillHost(true); });
         LinearLayout.LayoutParams gl = LibraryUi.wrap();
-        gl.leftMargin = ui.px(22) - in;
+        if (narrow) gl.topMargin = ui.px(14) - in;
+        else gl.leftMargin = ui.px(22) - in;
         head.addView(seg, gl);
         for (int i = 0; i < seg.getChildCount(); i++) ids.put(seg.getChildAt(i), "tab" + i);
         View lastTab = seg.getChildAt(seg.getChildCount() - 1); // Right past the tabs: stays (it used to drop onto a cover below)
         if (lastTab.getId() == View.NO_ID) lastTab.setId(View.generateViewId());
         lastTab.setNextFocusRightId(lastTab.getId());
-        TextView hint = TogetherUi.one(ui, "OK starts it open to others", 19, Look.DIM, 400);
+        TextView hint = TogetherUi.one(ui, Device.say(this, "OK starts it open to others", "Tap one to start it, open to others"), 19, Look.DIM, 400);
         LinearLayout.LayoutParams hl = LibraryUi.wrap();
-        hl.leftMargin = ui.px(18);
+        if (narrow) {
+            hl.leftMargin = in;
+            hl.topMargin = ui.px(10) - in;
+        } else hl.leftMargin = ui.px(18);
         head.addView(hint, hl);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = ui.px(28) - in;
@@ -1090,9 +1179,10 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         hostRow.setClipChildren(false);
         hs.addView(hostRow);
         LinearLayout.LayoutParams hsl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hsl.leftMargin = -ui.px(96) + in;
-        hsl.rightMargin = -ui.px(96) + in;
-        hs.setPadding(ui.px(96), ui.px(20), ui.px(96), ui.px(10));
+        int e = ui.px(ui.edge()); // the covers start at the page's edge and scroll off the screen's
+        hsl.leftMargin = -e + in;
+        hsl.rightMargin = -e + in;
+        hs.setPadding(e, ui.px(20), e, ui.px(10));
         col.addView(hs, hsl);
         fillHost(false);
     }
@@ -1132,7 +1222,8 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         if (games.isEmpty()) {
             TextView t = ui.text(empty, 20, Look.MUTED, 400);
             t.setGravity(Gravity.CENTER_VERTICAL);
-            hostRow.addView(t, new LinearLayout.LayoutParams(ui.px(1200), ui.px(120)));
+            float w = Look.narrow(this) ? Look.dw(this) - 2 * ui.edge() : 1200; // (upright: within the screen)
+            hostRow.addView(t, new LinearLayout.LayoutParams(ui.px(w), ui.px(120)));
             return;
         }
         for (int i = 0; i < games.size(); i++) {
