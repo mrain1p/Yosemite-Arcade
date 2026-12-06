@@ -2091,8 +2091,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         m.resume(this::closeMenu);
         boolean states = playing && session.liveStates && host;
         final org.json.JSONArray discs = discFiles();
-        boolean disc = host && discs.length() > 1 && (session.discSwap || session.manualDiscSwap);
         boolean emu = "retroarch".equalsIgnoreCase(session.emulator) && roomUserToken != null && host;
+        // RomM's swap-disc only where it says so; a multi-disc RetroArch game without it (Amstrad, PlayStation) still
+        // changes discs in RetroArch's own menu, so the row is there and opens it
+        boolean disc = host && discs.length() > 1 && (session.discSwap || session.manualDiscSwap || emu);
         if (states || disc || emu) m.head("Game");
         if (states) {
             m.row(Icons.I.SAVE, "Save state", "RomM keeps it", session.maxSlots > 0, LibraryUi.ROW_PLAIN, () -> stateAction(true));
@@ -2103,6 +2105,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (disc) {
             if (session.discSwap) m.row(Icons.I.DISC, "Swap disc", "Disc " + Math.min(currentDisc, discs.length()) + " of " + discs.length(),
                     true, LibraryUi.ROW_PLAIN, () -> showDiscs(discs));
+            else if (emu) m.row(Icons.I.DISC, "Swap disc", "in the emulator menu", true, LibraryUi.ROW_PLAIN,
+                    () -> { if (emuMenuOpen) { closeMenu(); Overlays.notice(this, root, DISC_CONTROL); } else emulatorMenu(DISC_CONTROL); });
             else m.row(Icons.I.DISC, "Swap disc", "in the emulator", false, LibraryUi.ROW_PLAIN,
                     () -> Overlays.notice(this, root, "This emulator changes discs from its own menu"));
         }
@@ -2653,8 +2657,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     final StreamParty party = new StreamParty(this);
 
+    /** Where RetroArch's menu changes discs (its Disc Control). */
+    private static final String DISC_CONTROL = "Disc Control: Eject Disc, pick the disc in Current Disc Index, Insert Disc. Back closes the menu.";
+
     /** RetroArch's own menu, opened (or closed) by the stream server. */
-    private void emulatorMenu() {
+    private void emulatorMenu() { emulatorMenu("Back closes the emulator's menu"); }
+
+    /** opened: what to say once it is open (where to go in it). */
+    private void emulatorMenu(final String opened) {
         closeMenu();
         final boolean opening = !emuMenuOpen;
         if (!opening && input != null) input.releaseRemoteMenuKeys();
@@ -2666,7 +2676,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 if (r == null) Overlays.notice(this, root, opening ? "The emulator's menu didn't open" : "The emulator's menu didn't close");
                 else {
                     emuMenuOpen = opening;
-                    if (opening) Overlays.notice(this, root, "Back closes the emulator's menu");
+                    if (opening) Overlays.notice(this, root, opened);
                 }
             });
         });
