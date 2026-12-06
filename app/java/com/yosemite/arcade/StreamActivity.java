@@ -195,10 +195,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             Party.gameOver = () -> {
                 if (isFinishing()) return;
                 Toasts.show(this, "The game ended. Back to the party.", Toasts.INFO, 3500);
+                if (awayAt != 0) PartyService.gameEnded(this, "The party game ended"); // the way back while away
                 closeMenu();
                 endSession(false, "Party game ended");
                 finish();
-                if (Party.in()) startActivity(Party.screen(this)); // wherever we came from: everyone meets in the party again
+                // wherever we came from: everyone meets in the party again (not over another app while away)
+                if (Party.in() && !endedAway) startActivity(Party.screen(this));
             };
         }
         if (inviteLink != null) {
@@ -355,6 +357,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private volatile long awayAt;
     /** While away the picture keeps coming and is acked (others watch the same picture): frames are dropped unseen. */
     private volatile boolean awayWatching;
+    /**
+     * The game ended while its player was away (a phone): no screen of ours comes up over whatever they went to (a
+     * call, another app); the "ended" notification brings them back.
+     */
+    private boolean endedAway;
     /** Time away in this session, for the summary (its counters don't cover it). */
     private long awayMs;
     private android.os.PowerManager.WakeLock awayLock;
@@ -478,7 +485,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (partyGame) {
             if (Party.hosting && !joined) { // everyone in the party goes back to it, the host too (also when started from the library)
                 Party.ended();
-                if (isFinishing() && !restarting && Party.in()) startActivity(Party.screen(this));
+                if (isFinishing() && !restarting && !endedAway && Party.in()) startActivity(Party.screen(this));
             }
             else { Party.gameOver = null; Party.leftGame(); }
         }
@@ -1547,7 +1554,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 closeMenu();
                 endSession(false, "The host ended the game");
                 finish();
-                if (partyGame && Party.in()) startActivity(Party.screen(this));
+                if (partyGame && Party.in() && !endedAway) startActivity(Party.screen(this));
                 return true;
             case "game-moved": // I went back into this game on another of my devices: let go of it, without ending it
                 if (joined || inviteMode || ending || session.claimedAt == null || !session.claimedAt.equals(m.optString("claimed_at"))
@@ -2168,6 +2175,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private void endSession(boolean saveAsked, String why) {
         if (ending) return;
         ending = true;
+        endedAway = awayAt != 0; // (before stopWaiting clears it)
         stopWaiting();
         if (Device.touch(this)) PartyService.dropGame(this); // the game keeper has nothing left to hold
         final boolean over = serverEnded; // RomM ended it: a save-and-exit or release would find nothing to end
