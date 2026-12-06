@@ -82,6 +82,12 @@ RomM never lets an account join its own session. Testing a join needs a second a
   80 ms or games miss them. Keys `kd,/ku,<X11 keysym>`, mouse `m2,dx,dy,mask,scroll`. Rumble comes back as
   `rumble,<pad>,<strong>,<weak>,<ms>`.
 - `STOP_VIDEO` pauses the picture on that socket (used by seats that only send input).
+- A phone or tablet whose player steps away from a game (the 2-minute wait, `StreamActivity.goAway`) keeps its
+  stream socket, seats and `js,h` heartbeats. Not yet read in the seat's source: whether a *controller's*
+  `STOP_VIDEO` or its missing `CLIENT_FRAME_ACK`s act on the picture everyone shares, and whether a `START_VIDEO`
+  exists. So: a host whose game others may be watching (open to others, a party game, someone in the room) sends
+  neither change and keeps acking, dropping the frames unseen; a guest, or a host alone, sends `STOP_VIDEO` and stops
+  acking. Coming back always opens a new connection (no `START_VIDEO` relied on).
 - Seats: `AUTH_SUCCESS` / `ROLE_UPDATE {role, slot}`. The server holds **one gamepad slot per member** and
   refuses any other index (`DENIED gamepad input ... does not match slot N` in the seat's log). The app maps
   its local players onto the seats it holds, in order, and opens an `ExtraSeat` (a participant of its own)

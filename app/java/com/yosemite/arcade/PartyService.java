@@ -32,6 +32,8 @@ public class PartyService extends Service {
     private static volatile String game;
     /** While the player is away from a held game: the wall-clock time it saves and quits (0 = not away). */
     private static volatile long awayUntil;
+    /** The held game is someone else's: at the end of the wait it is left, not saved. */
+    private static volatile boolean awayLeaves;
     /** The service reached startForeground with the game held: only then can the game wait (holdsGame). */
     private static volatile boolean holding;
     private static String line = "";
@@ -72,8 +74,9 @@ public class PartyService extends Service {
     }
 
     /** The player left the held game: the notification counts down to until (wall clock), when it saves and quits. */
-    static void away(Context c, long until) {
+    static void away(Context c, long until, boolean leaves) {
         awayUntil = until;
+        awayLeaves = leaves;
         renotify(c);
     }
 
@@ -96,6 +99,30 @@ public class PartyService extends Service {
         if (Party.in()) renotify(app); else update(app);
     }
 
+    /** What gameEnded said, for the next screen of ours to come up (the notification may not have shown). */
+    private static volatile String endedNote;
+
+    /** The next screen of ours: says once how a held game ended while the player was away. Main thread. */
+    static void sayEnded(android.app.Activity a) {
+        String n = endedNote;
+        if (n == null) return;
+        endedNote = null;
+        Toasts.show(a, n, Toasts.INFO, 6000);
+        NotificationManager nm = (NotificationManager) a.getSystemService(NOTIFICATION_SERVICE);
+        if (nm != null) try { nm.cancel(SAVED_ID); } catch (Exception ignored) { } // said here: not twice
+    }
+
+    /** The game screen while it holds a game: told when the app is swiped away from Recents (onTaskRemoved). */
+    static volatile Runnable onSwiped;
+
+    /** Swiped away from Recents during a held game: the game saves and quits now, as closing it always did. */
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        Runnable r = onSwiped;
+        if (r != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(r);
+        super.onTaskRemoved(rootIntent);
+    }
+
     /** True when the game is held by a running foreground service: then, and only then, it may wait for the player. */
     static boolean holdsGame() { return holding && game != null; }
 
@@ -104,6 +131,7 @@ public class PartyService extends Service {
      * minutes away"). Without notification permission (Android 13+) it doesn't show; the library says it too.
      */
     static void gameEnded(Context c, String text) {
+        endedNote = text;
         Context app = c.getApplicationContext();
         NotificationManager nm = (NotificationManager) app.getSystemService(NOTIFICATION_SERVICE);
         if (nm == null) return;
@@ -219,7 +247,8 @@ public class PartyService extends Service {
         Notification.Builder b = builder(c, GAME_CHANNEL);
         b.setSmallIcon(R.drawable.ic_stat_arcade).setColor(Look.P1).setContentIntent(pi).setOngoing(true).setOnlyAlertOnce(true);
         if (until > 0) {
-            b.setContentTitle(g + " is waiting").setContentText("Tap to go back. It saves and quits after 2 minutes")
+            b.setContentTitle(g + " is waiting").setContentText(awayLeaves ? "Tap to go back. You leave it after 2 minutes"
+                            : "Tap to go back. It saves and quits after 2 minutes")
                     .setWhen(until).setShowWhen(true).setUsesChronometer(true);
             if (Build.VERSION.SDK_INT >= 24) b.setChronometerCountDown(true);
         } else {

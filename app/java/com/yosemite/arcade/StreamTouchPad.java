@@ -126,6 +126,11 @@ final class StreamTouchPad {
         a.homePressed();
     }
 
+    /** Nothing stays held (the app left the screen, the player stepped away); the seat is kept. Main thread. */
+    void releaseAll() {
+        if (pageReady) web.evaluateJavascript("TP.releaseAll()", null);
+    }
+
     /** A real controller was used: it plays, the finger controller steps aside. */
     void controllerUsed() {
         if (shown) hide();

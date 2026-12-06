@@ -20,4 +20,13 @@ final class StreamPicture {
         if (first != null) return first;
         return picked720 || metered && mobileHeight != 1080;
     }
+
+    /**
+     * A phone's player stepped away from the game (the 2-minute wait): does the picture keep coming, acked, though
+     * nobody here looks at it? Only for a host whose game others may be watching: whether a controller's STOP_VIDEO
+     * or missing frame acks would stop or slow the picture they share isn't known. A guest, or a host alone, stops it.
+     */
+    static boolean keepWhileAway(boolean guest, boolean openToOthers, boolean partyGame, boolean opennessUnknown, boolean roomHasOthers) {
+        return !guest && (openToOthers || partyGame || opennessUnknown || roomHasOthers);
+    }
 }

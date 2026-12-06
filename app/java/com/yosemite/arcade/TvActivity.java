@@ -138,6 +138,7 @@ public class TvActivity extends Activity {
         SetupTips.show(this);  // a setup tip picked when the last stream ended (2.4 GHz Wi-Fi, surround sound, game mode)
         // just left the party screen, still in the party: Android 13+'s notifications question, once (phones only)
         if (!(this instanceof PartyActivity)) PartyService.afterPartyScreen(this); // (the party screen asks after its page is up)
+        PartyService.sayEnded(this); // a phone's game that ended while its player was away says so here (never on a TV)
         // someone on the server opened a game to others: offered here, wherever you are in the app
         if (!(this instanceof HomeActivity)) PlayingWatch.resume(this, this instanceof PlayingWatch.Listener ? (PlayingWatch.Listener) this : null);
         // a controller turning on is said here (the Players screens show it themselves)
