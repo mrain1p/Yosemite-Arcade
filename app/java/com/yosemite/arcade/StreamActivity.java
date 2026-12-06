@@ -1580,7 +1580,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                         + (awayAt != 0 ? " (while it waited here)" : ""));
                 stopWaiting(); // (away: no save and quit at the end of the wait, the game keeper lets go)
                 if (Device.touch(this)) PartyService.dropGame(this);
-                partyGame = false; // never Party.ended(): this device's party guests leave with it
+                // this device is out of the game (the party's voice call comes back here); Party.game stays while it
+                // runs on my other device, and goes when that one ends it (Party.message, "game-over")
+                if (partyGame && Party.hosting) Party.leftGame();
+                partyGame = false; // never Party.ended(): the party's members stay in the game
                 clearNote(session.claimedAt);
                 closeMenu();
                 dismissLost();
