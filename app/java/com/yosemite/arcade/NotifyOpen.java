@@ -37,9 +37,11 @@ public class NotifyOpen extends Activity {
             Toasts.show(getApplicationContext(), "That was for another profile on " + Device.here(this) + ".", Toasts.INFO, 3500);
             return;
         }
-        if (Notify.game() != null) { // the game under us goes on: back to it, the item keeps waiting
-            Intent back = new Intent(this, StreamActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
-            if ("ask".equals(str(i, EXTRA_KIND)) && "allow".equals(str(i, EXTRA_ACT))) { // Allow: the game lets them in
+        Activity g = Notify.game();
+        if (g != null) { // the game under us goes on (or the controller screen's seat): back to it, the item keeps waiting
+            Intent back = new Intent(this, g.getClass()).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+            if (g instanceof PadActivity) back.putExtra(StreamActivity.EXTRA_KEEPER, true); // (nothing new for the seat)
+            else if ("ask".equals(str(i, EXTRA_KIND)) && "allow".equals(str(i, EXTRA_ACT))) { // Allow: the game lets them in
                 back.setAction(StreamActivity.ACTION_ALLOW).putExtra(StreamActivity.EXTRA_ALLOW, str(i, EXTRA_FROM))
                         .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
                 Notify.cancel(this, tag, nid);

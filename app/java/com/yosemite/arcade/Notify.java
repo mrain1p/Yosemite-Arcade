@@ -53,6 +53,7 @@ final class Notify {
 
     private static int started;                      // our activities between onStart and onStop
     private static WeakReference<Activity> game;     // the game screen while it lives
+    private static WeakReference<PadActivity> pad;   // the controller screen while it lives (a game only with a seat)
     private static boolean gameFront;                // ... and is in front
 
     /** Registered by ArcadeApp on hand-held devices only. */
@@ -60,6 +61,7 @@ final class Notify {
         @Override public void onActivityCreated(Activity a, Bundle b) {
             app = a.getApplicationContext();
             if (a instanceof StreamActivity) { game = new WeakReference<>(a); MAIN.post(Notify::withoutJoin); }
+            if (a instanceof PadActivity) pad = new WeakReference<>((PadActivity) a); // (Join goes when it takes a seat: gameUp)
         }
         @Override public void onActivityStarted(Activity a) { started++; }
         @Override public void onActivityResumed(Activity a) { if (a instanceof StreamActivity) gameFront = true; }
@@ -72,17 +74,26 @@ final class Notify {
         @Override public void onActivityDestroyed(Activity a) {
             Activity g = game == null ? null : game.get();
             if (g == a) { game = null; gameFront = false; }
+            if (pad != null && pad.get() == a) pad = null;
         }
     };
 
     /** A screen of ours is visible (a game included). */
     static boolean visible() { return started > 0; }
 
-    /** Our game screen, while it runs (null: none). */
+    /**
+     * Our game screen while it runs, else the controller screen while it holds a seat in a TV's game (its own
+     * 2-minute wait included): what a notification brings back instead of opening something over it. Null: none.
+     */
     static Activity game() {
         Activity g = game == null ? null : game.get();
-        return g == null || g.isFinishing() || g.isDestroyed() ? null : g;
+        if (g != null && !g.isFinishing() && !g.isDestroyed()) return g;
+        PadActivity p = pad == null ? null : pad.get();
+        return p == null || p.isFinishing() || p.isDestroyed() || !p.inSeat() ? null : p;
     }
+
+    /** The controller screen took a seat: Join buttons go from what is up, as for a game screen. Main thread. */
+    static void gameUp() { MAIN.post(Notify::withoutJoin); }
 
     // ---- what waits -------------------------------------------------------------------------------------------
 
