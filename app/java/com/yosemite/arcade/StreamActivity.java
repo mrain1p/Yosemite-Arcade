@@ -601,7 +601,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         main.post(() -> {
             launch.setGame(gameName, platformName, emulator.isEmpty() ? null : emulator + " · streamed from " + serverName, null);
             // as drawn: "Reserving a GameCube console" (the chips above already say where it streams from)
-            launch.rename(0, platformName.isEmpty() ? "Reserving a console on " + serverName : "Reserving a " + platformName + " console");
+            launch.rename(0, platformName.isEmpty() ? "Reserving a console on " + serverName
+                    : "Reserving " + BrowseUi.aOrAn(platformName) + " " + platformName + " console");
             if (!emulator.isEmpty()) launch.rename(1, "Starting " + emulator);
         });
         coverArt = HomeData.image(this, apiOrigin, str(rom, "path_cover_large"), 400, 600);
