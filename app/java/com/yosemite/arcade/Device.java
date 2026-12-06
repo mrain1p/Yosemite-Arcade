@@ -226,6 +226,17 @@ final class Device {
                 {200, 280, (designW - 200) / 2f, 100}, {colW, wrap, edge, 100 + 280 + 40}};
     }
 
+    /**
+     * The party screen upright on a phone designW design px wide: its four people tiles {width, height, camera
+     * stage height, tiles per line}, gap apart between the edges. Two to a line, the board's tile shape (302 x 262,
+     * the camera 178 of it); while the keyboard is up (typing), all four on one line, smaller, so the chat keeps room.
+     */
+    static float[] partyTiles(float designW, int edge, float gap, boolean typing) {
+        int per = typing ? 4 : 2;
+        float w = (designW - 2 * edge - (per - 1) * gap) / per, h = w * 262f / 302f;
+        return new float[]{w, h, h * 178f / 262f, per};
+    }
+
     /** A drag along a slider's bar: x px from its left end, of width px, as a level in tens (0 to 10). */
     static int sliderTens(float x, int width) {
         if (width <= 0) return 0;

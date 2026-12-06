@@ -65,8 +65,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
     for a new window size (a Fold opening): `TvActivity` scales the built screen to the new width instead. A
     screen that turns re-arranges what it has (`TvActivity.onResize`: other margins, columns, the top bar or the
     bottom tabs) and keeps its place (`Look.anchor` / `restore`); it never builds itself again from scratch and
-    never asks the server again for a turn. Words that say how to do something come from `Device.say(c, keys,
-    finger)`.
+    never asks the server again for a turn. The party screen is the one exception: it is drawn whole on every party
+    change anyway, and upright it has a layout of its own (`PartyActivity.renderNarrow`: tiles from
+    `Device.partyTiles`, a typing bar kept over every redraw so what is typed stays). Words that say how to do
+    something come from `Device.say(c, keys, finger)`.
 
 ## Map by area
 
