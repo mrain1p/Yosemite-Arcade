@@ -191,8 +191,8 @@ final class RoomLink implements SelkiesSocket.Listener {
             }
         }
         else if ("chat_message".equals(type)) {
-            String from = m.optString("username", m.optString("sender", "Someone"));
-            String msg = m.optString("message", m.optString("text", ""));
+            String from = RommApi.str(m, "username", RommApi.str(m, "sender", "Someone"));
+            String msg = RommApi.str(m, "message", RommApi.str(m, "text"));
             // the room sends our own messages back (phone chat goes out under the TV's name): already shown
             synchronized (sent) { if (sent.remove(msg)) return; }
             if (!msg.isEmpty()) main.post(() -> events.onChat(from, msg));
@@ -271,7 +271,7 @@ final class RoomLink implements SelkiesSocket.Listener {
             if (v == null || !v.optBoolean("online") || (events.isHost() && "controller".equals(v.optString("permission")))) continue;
             String mid = v.optString("mediaId");
             if (mid.isEmpty() || v.isNull("mediaId")) continue;
-            out.put(mid, new RoomMedia.Person(v.optString("username", "Someone"), local.contains(v.optString("publicId"))));
+            out.put(mid, new RoomMedia.Person(RommApi.str(v, "username", "Someone"), local.contains(v.optString("publicId"))));
         }
         events.mediaPeople(out);
     }
@@ -284,7 +284,7 @@ final class RoomLink implements SelkiesSocket.Listener {
             // a guest who was already here (moved from talking to playing) or a late seat: say so
             Long seen = firstSeen.get(id);
             if (seen != null && android.os.SystemClock.uptimeMillis() - seen < 4000) return; // the join notice says it
-            String line = v.optString("username", "A guest") + " is player " + slot;
+            String line = RommApi.str(v, "username", "A guest") + " is player " + slot;
             main.post(() -> events.onPeople(line));
         } catch (Exception ignored) { }
     }
@@ -299,7 +299,7 @@ final class RoomLink implements SelkiesSocket.Listener {
             String id = v.optString("publicId");
             String perm = v.optString("permission");
             if ("controller".equals(perm)) { myId = id; continue; } // that's this TV
-            now.put(id, v.optString("username", "Someone"));
+            now.put(id, RommApi.str(v, "username", "Someone"));
             Integer w = wants.get(id);
             what.put(id, "readonly".equals(perm) ? "watching" : w != null && w == 1 ? "talking"
                     : !v.isNull("slot") ? "player " + v.optInt("slot") : "joined");

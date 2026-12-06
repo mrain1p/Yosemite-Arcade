@@ -37,7 +37,7 @@ public final class PicturesAreKeptAsLongAsRommAllows {
     public static void testAVersionedPictureIsFetchedOnce() throws Exception {
         File dir = dir();
         try (Web web = new Web(x -> Web.send(x, 200, "image/png", PNG))) {
-            ImageCache cache = new ImageCache(dir, 1 << 20, null);
+            ImageCache cache = new ImageCache(dir, 1 << 20);
             ImageCache.Hit first = cache.get(web.base + COVER + "?ts=20261203", COVER, "ts=20261203");
             T.eq("image/png", first.mime, "type");
             T.yes(first.immutable, "a versioned picture never changes");
@@ -52,7 +52,7 @@ public final class PicturesAreKeptAsLongAsRommAllows {
     public static void testHomeAndAwayAddressShareOneCopy() throws Exception {
         File dir = dir();
         try (Web home = new Web(x -> Web.send(x, 200, "image/png", PNG)); Web away = new Web(x -> Web.send(x, 200, "image/png", PNG))) {
-            ImageCache cache = new ImageCache(dir, 1 << 20, null);
+            ImageCache cache = new ImageCache(dir, 1 << 20);
             bytes(cache.get(home.base + COVER + "?ts=1", COVER, "ts=1"));
             T.eq(PNG, bytes(cache.get(away.base + COVER + "?ts=1", COVER, "ts=1")), "the picture, asked for at the other address");
             T.eq(0, away.asked.size(), "came from the copy fetched at home");
@@ -62,7 +62,7 @@ public final class PicturesAreKeptAsLongAsRommAllows {
     public static void testAnotherVersionIsAnotherPicture() throws Exception {
         File dir = dir();
         try (Web web = new Web(x -> Web.send(x, 200, "image/png", PNG))) {
-            ImageCache cache = new ImageCache(dir, 1 << 20, null);
+            ImageCache cache = new ImageCache(dir, 1 << 20);
             bytes(cache.get(web.base + COVER + "?ts=1", COVER, "ts=1"));
             bytes(cache.get(web.base + COVER + "?ts=2", COVER, "ts=2"));
             T.eq(2, web.asked.size(), "a new cover in RomM has a new ts and is fetched");
@@ -72,7 +72,7 @@ public final class PicturesAreKeptAsLongAsRommAllows {
     public static void testAnUnversionedPictureIsAskedForAgainAfterAnHour() throws Exception {
         File dir = dir();
         try (Web web = new Web(x -> Web.send(x, 200, "image/png", PNG))) {
-            ImageCache cache = new ImageCache(dir, 1 << 20, null);
+            ImageCache cache = new ImageCache(dir, 1 << 20);
             ImageCache.Hit h = cache.get(web.base + COVER, COVER, null);
             T.no(h.immutable, "no version tag: it may change");
             bytes(h);
@@ -88,7 +88,7 @@ public final class PicturesAreKeptAsLongAsRommAllows {
         File dir = dir();
         final boolean[] down = {false};
         try (Web web = new Web(x -> { if (down[0]) Web.send(x, 503, "text/plain", new byte[0]); else Web.send(x, 200, "image/png", PNG); })) {
-            ImageCache cache = new ImageCache(dir, 1 << 20, null);
+            ImageCache cache = new ImageCache(dir, 1 << 20);
             bytes(cache.get(web.base + COVER, COVER, null));
             down[0] = true;
             age(dir, 3 * 60 * 60 * 1000);
@@ -107,7 +107,7 @@ public final class PicturesAreKeptAsLongAsRommAllows {
         final String[] type = {"text/html"};
         final int[] code = {200};
         try (Web web = new Web(x -> Web.send(x, code[0], type[0], PNG))) {
-            ImageCache cache = new ImageCache(dir, 1 << 20, null);
+            ImageCache cache = new ImageCache(dir, 1 << 20);
             T.eq(null, cache.get(web.base + COVER + "?ts=1", COVER, "ts=1"), "a web page instead of a picture");
             code[0] = 404; type[0] = "image/png";
             T.eq(null, cache.get(web.base + COVER + "?ts=1", COVER, "ts=1"), "not found");
@@ -121,7 +121,7 @@ public final class PicturesAreKeptAsLongAsRommAllows {
     public static void testAForgottenPictureIsFetchedAgain() throws Exception {
         File dir = dir();
         try (Web web = new Web(x -> Web.send(x, 200, "image/png", PNG))) {
-            ImageCache cache = new ImageCache(dir, 1 << 20, null);
+            ImageCache cache = new ImageCache(dir, 1 << 20);
             bytes(cache.get(web.base + COVER + "?ts=1", COVER, "ts=1"));
             cache.forget(COVER, "ts=1");
             bytes(cache.get(web.base + COVER + "?ts=1", COVER, "ts=1"));
@@ -134,7 +134,7 @@ public final class PicturesAreKeptAsLongAsRommAllows {
         final byte[] big = new byte[10_000];
         System.arraycopy(PNG, 0, big, 0, PNG.length);
         try (Web web = new Web(x -> Web.send(x, 200, "image/png", big))) {
-            ImageCache cache = new ImageCache(dir, 35_000, null); // room for three
+            ImageCache cache = new ImageCache(dir, 35_000); // room for three
             for (int i = 1; i <= 3; i++) {
                 java.util.Set<File> before = new java.util.HashSet<>(java.util.Arrays.asList(dir.listFiles()));
                 bytes(cache.get(web.base + COVER + "?ts=" + i, COVER, "ts=" + i));
@@ -153,7 +153,7 @@ public final class PicturesAreKeptAsLongAsRommAllows {
     public static void testACacheSizeOfZeroKeepsNothing() throws Exception {
         File dir = dir();
         try (Web web = new Web(x -> Web.send(x, 200, "image/png", PNG))) {
-            T.eq(null, new ImageCache(dir, 0, null).get(web.base + COVER, COVER, null), "the picture cache is off");
+            T.eq(null, new ImageCache(dir, 0).get(web.base + COVER, COVER, null), "the picture cache is off");
             T.eq(0, web.asked.size(), "nothing is even asked for");
         } finally { wipe(dir); }
     }

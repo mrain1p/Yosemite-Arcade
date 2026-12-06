@@ -37,9 +37,17 @@ check (see the `arcade-upstream` skill) before trusting any of this.
 - `PUT /api/roms/{id}/props`: body is the user data directly (now_playing, backlogged, hidden, rating,
   difficulty, completion, status).
 - Collections: `GET /api/collections`, `/api/collections/virtual?type=`, favourites =
-  `POST|DELETE /api/collections/{favId}/roms {rom_ids}`; creating one is a multipart form.
+  `POST|DELETE /api/collections/{favId}/roms {rom_ids}`; creating one is a multipart form (`name`,
+  `description`), and a name the account already has answers 409.
+  - The Favorites collection is the one with `is_favorite: true`, not a name. **A new account has none.** RomM's
+    website makes it on the first heart and so does the app (`Favorites.ensure`): `POST
+    /api/collections?is_favorite=true&is_public=false` with the form `name=Favorites`. `is_favorite` and
+    `is_public` are query fields, not form fields: in the form they are ignored and a plain collection is made.
 - Pictures: `/assets/romm/resources/...`; `?ts=` / `?v=` versions are immutable. **A `?ts=` value can
-  contain a space: encode it** (nginx answers 400 to a raw space). Console art: `/assets/platforms/<slug>.ico`.
+  contain a space: encode it** (nginx answers 400 to a raw space; `RommApi.open` does it for every request).
+  Console art: `/assets/platforms/<slug>.ico`.
+- Text fields can be JSON `null` (a rom's `name`, a guest's `username`, a release's `body`). Android's
+  `optString` turns that into the word "null" and skips its fallback: read text with `RommApi.str`.
 - 5.5 serves the resources folder with a locked-down Content-Security-Policy: pages stored there run no script.
 
 ## Saves and states

@@ -94,6 +94,18 @@ final class QuickActions {
                     labels.add(isFav ? "Remove from favorites" : "Add to favorites");
                     runs.add(() -> send(a, s, isFav ? "DELETE" : "POST", fFav, g.id, isFav ? "Removed from favorites" : "Added to favorites",
                             () -> { g.favorite = !isFav; Favorites.forget(); if (changed != null) changed.run(); }));
+                } else if (cols != null) { // no Favorites collection yet: the first heart makes it
+                    icons.add(Icons.I.HEART);
+                    notes.add(null);
+                    labels.add("Add to favorites");
+                    runs.add(() -> Library.WRITES.execute(() -> {
+                        final int id = Favorites.ensure(s);
+                        a.runOnUiThread(() -> {
+                            if (id > 0) send(a, s, "POST", id, g.id, "Added to favorites",
+                                    () -> { g.favorite = true; Favorites.forget(); if (changed != null) changed.run(); });
+                            else Toasts.show(a, id == 0 ? "Can't reach your server" : "RomM didn't save that. Try again.", Toasts.WARN);
+                        });
+                    }));
                 }
                 if (cols != null) {
                     labels.add("Add to a collection…"); runs.add(() -> pickCollections(a, s, g, mine, changed)); icons.add(Icons.I.BOOKMARKS);
@@ -147,7 +159,7 @@ final class QuickActions {
 
     private static void send(final Activity a, final Store.Server s, final String method, final int collection, final int rom,
                              final String done, final Runnable then) {
-        Library.WORK.execute(() -> {
+        Library.WRITES.execute(() -> { // in the order they were made, after any favorite still on its way
             final RommApi.Reply r = Library.send(s, method, "/api/collections/" + collection + "/roms", "{\"rom_ids\":[" + rom + "]}");
             a.runOnUiThread(() -> {
                 boolean ok = r != null && r.ok();

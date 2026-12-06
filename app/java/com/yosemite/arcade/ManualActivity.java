@@ -23,10 +23,7 @@ import android.widget.ImageView;
 import android.widget.TextView;
 
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 
 /**
  * A game's manual (board "Manual"; RomM keeps it as a PDF): fetched once into the app's cache and shown as an
@@ -149,26 +146,10 @@ public class ManualActivity extends TvActivity {
     private File fetch(String url) {
         File out = new File(getCacheDir(), "manual-" + Integer.toHexString(url.hashCode()) + ".pdf");
         if (out.isFile() && out.length() > 0) return out;
-        HttpURLConnection c = null;
-        try {
-            c = (HttpURLConnection) new URL(url.replace(" ", "%20")).openConnection();
-            c.setConnectTimeout(8000);
-            c.setReadTimeout(30000);
-            Auth.apply(c, url);
-            if (c.getResponseCode() != 200) return null;
-            File tmp = new File(getCacheDir(), out.getName() + ".part");
-            try (InputStream in = c.getInputStream(); FileOutputStream o = new FileOutputStream(tmp)) {
-                byte[] buf = new byte[65536];
-                int n;
-                while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
-            }
-            if (!isPdf(tmp)) { tmp.delete(); return null; } // an error page or a sign-in page, not the manual
-            return tmp.renameTo(out) ? out : null;
-        } catch (Exception e) {
-            return null;
-        } finally {
-            if (c != null) c.disconnect();
-        }
+        File tmp = new File(getCacheDir(), out.getName() + ".part");
+        if (!RommApi.download(url, tmp, 30000)) { tmp.delete(); return null; }
+        if (!isPdf(tmp)) { tmp.delete(); return null; } // an error page or a sign-in page, not the manual
+        return tmp.renameTo(out) ? out : null;
     }
 
     // ---- spreads -----------------------------------------------------------------------------------------
