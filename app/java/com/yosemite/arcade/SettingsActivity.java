@@ -501,7 +501,7 @@ public class SettingsActivity extends TvActivity {
                     startActivity(new Intent(this, ServersActivity.class).putExtra(ServersActivity.EXTRA_ADD, true));
                 })));
         View out = active == null ? null : key("signout", ui.button(LibraryUi.DANGER, "Sign out", null, LibraryUi.S_64, () ->
-                Party.askFirst(this, "Signing out", "sign out", () -> Dlg.confirm(this, "Sign out of RomM?", "The server stays; you sign in again with your phone. "
+                Party.askFirst(this, "Signing out", "sign out", () -> Dlg.confirm(this, "Sign out of RomM?", "The server stays; " + Device.say(this, "you sign in again with your phone. ", "you sign in again. ")
                         + "The sign-in screen opens next.", "Cancel", "Sign out", true, () -> {
                     if (Party.in()) Party.leave();
                     Auth.signOut(this); // RomM's web sign-in and this TV's code sign-in
@@ -622,7 +622,8 @@ public class SettingsActivity extends TvActivity {
                 who = st.user + (st.role != null && !st.role.isEmpty() ? " · " + st.role : "");
                 boolean web = Auth.webSignedIn(s);
                 meta = web ? "fully signed in" + (code ? " · " + Device.here(this) + " is approved too" : "")
-                        : "with a code · sign in again with your phone for messages and parties";
+                        : Device.say(this, "with a code · sign in again with your phone for messages and parties",
+                                "with a code · sign in again with your username and password for messages and parties");
             } else if (st.meKnown) { who = "Not signed in"; meta = "Sign in below"; wc = Look.AMBER; }
             else { who = "Unknown"; meta = "the server didn't answer"; wc = Look.DIM; }
             det.addView(gapped(kit.detail("Signed in", who, meta, wc), 10));

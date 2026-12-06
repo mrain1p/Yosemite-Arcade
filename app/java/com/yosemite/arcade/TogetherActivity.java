@@ -738,7 +738,8 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         LinearLayout t = new LinearLayout(this);
         t.setOrientation(LinearLayout.VERTICAL);
         t.addView(ui.text("Turn on messages and parties", 24, Look.TEXT, 700));
-        String why = "Sign in once with your phone (username and password). A code sign-in can’t start them.";
+        String why = Device.say(this, "Sign in once with your phone (username and password). A code sign-in can’t start them.",
+                "Sign in once with your username and password. A code sign-in can’t start them.");
         TextView s = narrow ? ui.text(why, 18, Look.MUTED, 400) : TogetherUi.one(ui, why, 18, Look.MUTED, 400);
         LinearLayout.LayoutParams sl = LibraryUi.wrap();
         sl.topMargin = ui.px(4);
