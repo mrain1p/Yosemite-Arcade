@@ -260,7 +260,7 @@ public class SettingsActivity extends TvActivity {
         rail.setPadding(side, kit.px(n ? 48 : 72), side, kit.px(36));
         rail.setVisibility(!n || listShown ? View.VISIBLE : View.GONE);
         scroll.setVisibility(!n || !listShown ? View.VISIBLE : View.GONE);
-        railFoot.setVisibility(n ? View.GONE : View.VISIBLE);
+        railFoot.setVisibility(n || Device.touch(this) ? View.GONE : View.VISIBLE); // LB RB: no shoulder buttons by finger
         LinearLayout.LayoutParams rl = (LinearLayout.LayoutParams) rail.getLayoutParams();
         rl.width = n ? ViewGroup.LayoutParams.MATCH_PARENT : kit.px(420);
         rail.setLayoutParams(rl);
@@ -574,7 +574,7 @@ public class SettingsActivity extends TvActivity {
         Store.Server act = store.active();
         Hangout.server(act == null ? null : Library.known(act)); // the hangout is that server's
         signInSeen = act == null ? "" : act.id + "|" + store.token(act.id);
-        Toasts.show(this, "Using " + s.displayName() + " · OK again to edit it", Toasts.OK);
+        Toasts.show(this, "Using " + s.displayName() + " · " + Device.say(this, "OK again to edit it", "Tap again to edit it"), Toasts.OK);
         renderBody("srv_" + s.id, false);
     }
 
@@ -991,7 +991,8 @@ public class SettingsActivity extends TvActivity {
         open.addView(kit.iconTile(Icons.I.WEB, 96, 48));
         LinearLayout tt = kit.titled("Open the " + (sv == null ? "RomM" : sv.displayName()) + " website", 26,
                 "Admin, uploads, metadata editing. " + (Device.tv(this) ? "Games on the TV itself also run in this view. " : "In-browser games also run in this view. ")
-                        + "Hold Back there (Hold Select on a controller) for the Yosemite Arcade menu.", 18, 6);
+                        + Device.say(this, "Hold Back there (Hold Select on a controller) for the Yosemite Arcade menu.",
+                        "Back opens a game's menu there; Hold Select on a controller opens the Yosemite Arcade menu."), 18, 6);
         LinearLayout.LayoutParams tl = SettingsKit.weight();
         tl.leftMargin = kit.px(28);
         open.addView(tt, tl);
