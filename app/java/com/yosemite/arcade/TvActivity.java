@@ -56,6 +56,55 @@ public class TvActivity extends Activity {
         lp.width = same ? android.view.ViewGroup.LayoutParams.MATCH_PARENT : builtW;
         lp.height = same ? android.view.ViewGroup.LayoutParams.MATCH_PARENT : Math.round(h / s);
         content.setLayoutParams(lp);
+        followKeyboard(content, !same);
+    }
+
+    /**
+     * While the screen is scaled (fit), a text field being typed in is kept above the keyboard: Android's own pan
+     * works from the field's unscaled place and misses (Device.keyboardPan). Watched before each frame, worked out
+     * just after it, when Android's pan for that frame is in place; it never reacts to our move, so it settles.
+     * Only the screen's own window: a dialog is a window of its own, not scaled, and pans by itself.
+     */
+    private android.view.ViewTreeObserver.OnPreDrawListener keyboardWatch;
+    private boolean panQueued;
+    private final Runnable panNow = () -> { panQueued = false; pan(); };
+
+    private void followKeyboard(final View content, boolean scaled) {
+        android.view.ViewTreeObserver vto = content.getViewTreeObserver();
+        if (scaled && keyboardWatch == null) {
+            keyboardWatch = () -> {
+                if ((getCurrentFocus() instanceof android.widget.EditText || content.getTranslationY() != 0) && !panQueued) {
+                    panQueued = true;
+                    content.post(panNow);
+                }
+                return true;
+            };
+            vto.addOnPreDrawListener(keyboardWatch);
+        } else if (!scaled && keyboardWatch != null) {
+            if (vto.isAlive()) vto.removeOnPreDrawListener(keyboardWatch);
+            keyboardWatch = null;
+            content.setTranslationY(0);
+        }
+    }
+
+    private void pan() {
+        View content = findViewById(android.R.id.content);
+        if (content == null || keyboardWatch == null) return;
+        float was = content.getTranslationY(), t = 0;
+        View f = getCurrentFocus();
+        if (f instanceof android.widget.EditText && hasWindowFocus() && f.isAttachedToWindow()) {
+            android.graphics.Rect vis = new android.graphics.Rect();
+            content.getWindowVisibleDisplayFrame(vis);
+            // the keyboard is up over this window: it leaves far less of it than a system bar coming back does
+            if (vis.height() < Device.windowHeight(this) * 4 / 5) {
+                int[] at = new int[2], top = new int[2];
+                f.getLocationOnScreen(at);       // scale, our move and Android's pan all in it
+                content.getLocationOnScreen(top);
+                t = Device.keyboardPan(at[1] - was, f.getHeight() * Device.scale(this), top[1] - was,
+                        vis.top, vis.bottom, Math.round(8 * getResources().getDisplayMetrics().density));
+            }
+        }
+        if (Math.abs(t - was) >= 1) content.setTranslationY(t);
     }
 
     @Override
@@ -87,6 +136,8 @@ public class TvActivity extends Activity {
         Ui.applyDisplayMode(this); // same picture mode on every Yosemite Arcade screen: no switching between them
         Toasts.reattach(this); // a toast shown just before the screen changed stays up here
         SetupTips.show(this);  // a setup tip picked when the last stream ended (2.4 GHz Wi-Fi, surround sound, game mode)
+        // just left the party screen, still in the party: Android 13+'s notifications question, once (phones only)
+        if (!(this instanceof PartyActivity)) PartyService.afterPartyScreen(this); // (the party screen asks after its page is up)
         // someone on the server opened a game to others: offered here, wherever you are in the app
         if (!(this instanceof HomeActivity)) PlayingWatch.resume(this, this instanceof PlayingWatch.Listener ? (PlayingWatch.Listener) this : null);
         // a controller turning on is said here (the Players screens show it themselves)
