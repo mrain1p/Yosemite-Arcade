@@ -756,6 +756,10 @@ final class Hangout {
         if ("game-over".equals(type)) Notify.gameOver(app, from, m.optInt("rom_id")); // (a phone: the invite to it goes)
         for (Listener l : listeners) if (l.message(type, from, m)) return;
         if ("ask".equals(type)) { // nobody here is hosting a game they could open: say so at once
+            // ...unless another of my devices is in the hangout: it may be the one running the game, and only it
+            // answers (a "no" from here would count for it on the asker's side, rule 11)
+            String mine = myKey();
+            for (String k : keysOf(me())) if (!k.equals(mine) && alive(k)) return;
             try {
                 send("answer", new JSONObject().put("rom_id", m.optInt("rom_id")).put("ok", false)
                         .put("text", "isn't in a game they can share right now"), from);

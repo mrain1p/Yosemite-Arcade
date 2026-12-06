@@ -148,7 +148,8 @@ final class PlayingWatch {
             case "answer":
                 if (m.optBoolean("ok")) card(a, "ASK TO JOIN", who, who + " said yes", null, "You join as soon as their game is open to others", null, 12_000, null);
                 else {
-                    asked.remove(from.toLowerCase(java.util.Locale.ROOT));
+                    // (a "no" about another game doesn't cancel the ask)
+                    if (askedFor(from, m.optInt("rom_id"))) asked.remove(from.toLowerCase(java.util.Locale.ROOT));
                     card(a, "ASK TO JOIN", who, who + " " + m.optString("text", "can't let you in right now"), null, null, null, 12_000, null);
                 }
                 return true;
@@ -193,9 +194,10 @@ final class PlayingWatch {
 
     private static boolean partyCardUp; // the card on screen is a party line (the next line may replace it)
 
+    /** We asked that person to join this game in the last 10 minutes (their yes for it lets us in by ourselves). */
     private static boolean askedFor(String host, int romId) {
         long[] w = asked.get(host.toLowerCase(java.util.Locale.ROOT));
-        return w != null && System.currentTimeMillis() - w[1] < 10 * 60_000L;
+        return w != null && w[0] == romId && System.currentTimeMillis() - w[1] < 10 * 60_000L;
     }
 
     /** Can we ask this person to let us into their game? (a streamed game, and their Yosemite Arcade is in the hangout) */

@@ -1515,7 +1515,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         String who = from.isEmpty() ? "Someone" : from;
         switch (type) {
             case "ask":
-                if (joined || inviteMode || !playing || ending) return false; // not ours to open: they hear "not now"
+                // not ours to open (or another game: one of my other devices runs the one asked for): they hear "not
+                // now", unless that other device is in the hangout to answer itself (Hangout.deliver)
+                if (joined || inviteMode || !playing || ending || m.optInt("rom_id") != romId) return false;
                 if (opennessUnknown) { // gone back into a game another device started: its joining can't be changed here
                     answer(from, false, "can't open this game to others right now");
                     DebugLog.add(this, DebugLog.EVENT, who + " asks to join (started on another device)");
