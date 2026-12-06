@@ -38,8 +38,10 @@ final class Lan {
             Network n = cm == null ? null : cm.getActiveNetwork();
             if (n == null) return null;
             NetworkCapabilities caps = cm.getNetworkCapabilities(n);
-            // a VPN as the active network: its address isn't on the home network
-            if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return null;
+            // a VPN as the active network: its address isn't on the home network; nor is mobile data's (a carrier
+            // can hand out 10.x addresses no phone can reach): then a phone or tablet's own hotspot is looked for
+            if (caps != null && (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+                    || caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR))) return null;
             LinkProperties lp = cm.getLinkProperties(n);
             if (lp == null) return null;
             for (LinkAddress la : lp.getLinkAddresses()) {
@@ -50,25 +52,37 @@ final class Lan {
         return null;
     }
 
-    /** Fallback: a private address on an ordinary interface (not Wi-Fi Direct, VPN or bridges). */
+    /** Fallback: a private address on an ordinary interface (not Wi-Fi Direct, VPN, bridges or mobile data). */
     private static String fromInterfaces() {
         String fallback = null;
         try {
             for (NetworkInterface ni : Collections.list(NetworkInterface.getNetworkInterfaces())) {
                 if (!ni.isUp() || ni.isLoopback() || ni.isVirtual() || ni.isPointToPoint()) continue;
                 String name = ni.getName() == null ? "" : ni.getName();
-                if (name.startsWith("p2p") || name.startsWith("tun") || name.startsWith("docker")
-                        || name.startsWith("br-") || name.startsWith("veth") || name.startsWith("dummy")) continue;
+                if (notOnTheHomeNetwork(name)) continue;
                 for (InetAddress a : Collections.list(ni.getInetAddresses())) {
                     if (!(a instanceof Inet4Address) || a.isLoopbackAddress() || a.isLinkLocalAddress()) continue;
                     if (a.isSiteLocalAddress()) {
-                        if (name.startsWith("wlan") || name.startsWith("eth")) return a.getHostAddress();
+                        if (homeLike(name)) return a.getHostAddress();
                         if (fallback == null) fallback = a.getHostAddress();
                     }
                 }
             }
         } catch (Exception ignored) { }
         return fallback;
+    }
+
+    /** An interface no phone beside us can reach: Wi-Fi Direct, VPN, container bridges, the phone's mobile data. */
+    static boolean notOnTheHomeNetwork(String name) {
+        return name.startsWith("p2p") || name.startsWith("tun") || name.startsWith("docker")
+                || name.startsWith("br-") || name.startsWith("veth") || name.startsWith("dummy")
+                || name.startsWith("rmnet") || name.startsWith("ccmni") || name.startsWith("v4-")
+                || name.startsWith("wwan") || name.startsWith("pdp");
+    }
+
+    /** Wi-Fi, Ethernet, or a phone or tablet's own hotspot: taken first. */
+    static boolean homeLike(String name) {
+        return name.startsWith("wlan") || name.startsWith("eth") || name.startsWith("swlan") || name.startsWith("ap");
     }
 
     // ---- the app's little one-page web servers (phone controllers, phone sign-in, join a friend) ----
