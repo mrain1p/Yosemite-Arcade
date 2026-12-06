@@ -135,7 +135,7 @@ final class VideoPipe {
             if (!running) return;
             vsync.postDelayed(this, 1000);
             if (!host) return;
-            int changed = pace.second(), cap = pace.cap();
+            int changed = pace.second(), cap = pace.stated();
             if (cap > 0) {
                 pacedSeconds++;
                 if (lowestPace == 0 || cap < lowestPace) lowestPace = cap;
@@ -146,9 +146,20 @@ final class VideoPipe {
         }
     };
 
-    /** A new connection: the pace to say again (0 to clear one asked for earlier), or -1 if this stream was never paced. */
+    /**
+     * A new connection: the pace to say again (0 to clear one asked for earlier), or -1 if this stream was never paced.
+     * Resting (the host stepped away or its picture is hidden) it is 0: a kept pace waits until the decoder is behind again.
+     */
     int paceToRestate() {
-        return everPaced ? pace.cap() : -1;
+        return everPaced ? pace.stated() : -1;
+    }
+
+    /**
+     * The host stops decoding its picture (stepped away, the picture hidden, the stream ending): the pace caps everyone's
+     * capture, so it comes off; what was learnt is kept. True when the server held one: tell it DECODE_PACE 0.
+     */
+    boolean restPace() {
+        return pace.rest();
     }
 
     /**
@@ -420,9 +431,7 @@ final class VideoPipe {
 
     /** The picture changed size: the pace learnt for the old size doesn't hold. */
     private void newSize() {
-        int was = pace.cap();
-        pace.reset();
-        if (was > 0 && host) listener.decodePace(0);
+        if (pace.reset() && host) listener.decodePace(0);
     }
 
     private void noDecoder() {

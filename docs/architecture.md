@@ -114,7 +114,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
   only after 6 frames of backlog have stood 250 ms (not counting what the decoder holds even while it keeps up,
   `DecoderHold`), never a keyframe, and a keyframe while behind flushes the decoder
   and starts there; `DecodePace` (plain Java) has the host ask the server for fewer frames (`DECODE_PACE`) while it
-  stays behind. A `LOST_FRAME` or a keyframe acts on the encoder every viewer shares, so they are kept for real losses.
+  stays behind, and takes the pace off while it decodes nothing (`StreamActivity.restPace`: away, picture hidden, the
+  game ending), since it caps everyone's picture. A `LOST_FRAME` or a keyframe acts on the encoder every viewer shares,
+  so they are kept for real losses.
   `AudioEngine` + `NativeAudio` + `app/jni/arcadeaudio.c`: Opus to a low-latency output with an adaptive queue.
 - `StreamInput`: controllers and phones to stream gamepad messages; packs local players onto free seats; a player keeps its seat while it plays (someone joining or leaving moves nobody). The TV remote is never a player (no seat, never listed); it moves the TV's own seat only until someone here drives player 1 (`remoteKey`, `p1Taken`, `dropFallback`).
 - `StreamScreens` (loading, start screen, stats overlay; `StatsVerdict` words it, network and sound apart), `PlayMenu` (game menu: a Game tab and a Party tab in a stream).

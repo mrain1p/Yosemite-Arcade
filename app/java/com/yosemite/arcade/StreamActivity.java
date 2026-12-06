@@ -386,6 +386,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         awayWatching = StreamPicture.keepWhileAway(guest, openToOthers, partyGame, opennessUnknown, party.roomHasOthers());
         dismissLost();
         if (touchPad != null) touchPad.releaseAll();
+        restPace("stepped away"); // nothing is decoded while away, watched or not
         SelkiesSocket s = socket;
         if (s != null) {
             if (!awayWatching) s.sendText("STOP_VIDEO");
@@ -554,7 +555,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 video.setSurface(h.getSurface());
             }
             @Override public void surfaceChanged(SurfaceHolder h, int f, int w, int hh) { }
-            @Override public void surfaceDestroyed(SurfaceHolder h) { video.setSurface(null); }
+            @Override public void surfaceDestroyed(SurfaceHolder h) {
+                video.setSurface(null); // no frame is decoded until the picture is back
+                restPace("the picture is hidden");
+            }
         });
 
         if (Device.touch(this)) {
@@ -1928,7 +1932,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             socket.sendText("SETTINGS," + s);
         } catch (Exception ignored) { }
         if (!guest()) socket.sendText(small ? "r,1280x720" : "r,1920x1080"); // a guest seat may not size the host's display
-        int pace = guest() ? -1 : video.paceToRestate(); // a decoder that was paced says so again on a new connection
+        // a decoder that was paced says so again on a new connection; resting (away, picture hidden) it says 0
+        int pace = guest() ? -1 : video.paceToRestate();
         if (pace >= 0) socket.sendText("DECODE_PACE " + pace);
         final boolean away = awayAt != 0, quiet = away && !awayWatching; // (a phone's player stepped away)
         if (quiet) socket.sendText("STOP_VIDEO");
@@ -2190,6 +2195,18 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (socket != null && !guest()) socket.sendText("LOST_FRAME " + id); // host-only, like frame acks
     }
 
+    /**
+     * This host stops decoding its picture (stepped away, the picture hidden, the game ending). A pace caps the capture of
+     * the whole display, so it comes off for everyone else (host only, rule 10); the learnt one is kept and said again
+     * only once the decoder is back and still behind (DecodePace).
+     */
+    private void restPace(String why) {
+        if (!video.restPace() || guest()) return;
+        SelkiesSocket s = socket;
+        if (s != null) s.sendText("DECODE_PACE 0");
+        DebugLog.add(this, DebugLog.EVENT, "Native stream: " + why + "; the decoder's pace is off until it is behind again");
+    }
+
     @Override
     public void decodePace(int fps) {
         SelkiesSocket s = socket;
@@ -2291,6 +2308,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         logSummary(why + (over ? ", already ended by RomM" : save ? ", saved" : ", not saved"));
         // (before teardown: whether the room showed anyone else)
         boolean tell = openToOthers || opennessUnknown && party.roomHasOthers();
+        restPace("the game ends"); // (before the socket closes: whether the server forgets a pace with its client isn't known)
         teardown();
         final StreamSession s = session;
         if (s.claimedAt == null) return; // never claimed
