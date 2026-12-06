@@ -159,7 +159,9 @@ final class Phones {
         @Override public void releaseSlot(int slot, String name) {
             PhoneHub.Host g = game;
             if (g != null) g.releaseSlot(slot, name);
-            else letGo(slot); // it may have gone while holding a direction: the focus must not run on
+            // it may have gone while holding a direction (the focus must not run on) or Home: the next phone
+            // on this seat starts with nothing held, so its first Home is a press
+            letGo(slot);
         }
         @Override public int seatShown(int slot) { PhoneHub.Host g = game; return g == null ? slot + 1 : g.seatShown(slot); }
         @Override public void input(int slot, boolean button, int index, float value) {
@@ -320,19 +322,24 @@ final class Phones {
         return g == null ? TvActivity.front() : g.menu();
     }
 
-    /** Between games: everything this phone still holds is let go (it left, or dropped off the Wi-Fi). */
+    /**
+     * Everything this phone still holds is let go (it left, or dropped off the Wi-Fi): the screen in front (or the
+     * game's open menu) hears the releases; with no menu open nothing is sent, the seat only starts clean.
+     */
     private static void letGo(int slot) {
         if (slot < 0 || slot >= PadBridge.SLOTS) return;
-        for (int i = 0; i < held[slot].length; i++) {
-            if (!held[slot][i]) continue;
-            held[slot][i] = false;
-            int code = buttonKey(i);
-            if (code != 0) press(slot, code, false);
-        }
-        for (int a = 0; a < 2; a++) {
-            int dir = stick[slot][a];
-            stick[slot][a] = 0;
-            if (dir != 0) press(slot, axisKey(a, dir), false);
+        synchronized (held) {
+            for (int i = 0; i < held[slot].length; i++) {
+                if (!held[slot][i]) continue;
+                held[slot][i] = false;
+                int code = buttonKey(i);
+                if (code != 0) press(slot, code, false);
+            }
+            for (int a = 0; a < 2; a++) {
+                int dir = stick[slot][a];
+                stick[slot][a] = 0;
+                if (dir != 0) press(slot, axisKey(a, dir), false);
+            }
         }
     }
 
