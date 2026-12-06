@@ -12,7 +12,8 @@ import android.os.Bundle;
  * opens an unchecked web link in an app by itself, so there Share and JoinActivity's Paste are the ways in).
  * No screen of its own: it finds the link (InviteLinks) and hands it to JoinActivity, where Join stays one tap: a
  * link from a chat app never starts a stream by itself. A tapped /streaming link that isn't an invite goes back to
- * the browser.
+ * the browser. With a game of ours still on (Notify.game: one waiting 2 minutes for its player, or a controller
+ * seat) it only brings that game back and says so, as a notification's tap does: never a second game over the first.
  * Switched off in the manifest and switched on only on hand-held devices (ArcadeApp), so a TV never offers it.
  */
 public class LinkActivity extends Activity {
@@ -44,6 +45,14 @@ public class LinkActivity extends Activity {
             return;
         }
         DebugLog.add(this, DebugLog.EVENT, "Invite link " + (tapped ? "opened" : "shared") + " from another app: " + Uri.parse(link).getHost());
+        Activity g = Notify.game();
+        if (g != null) { // a game of ours waits for its player (or a controller seat): back to it, never a second one over it
+            DebugLog.add(this, DebugLog.EVENT, "Invite link: a game is still on, back to it");
+            startActivity(new Intent(this, g.getClass()).putExtra(StreamActivity.EXTRA_KEEPER, true)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+            Toasts.show(getApplicationContext(), "You're still in a game. Leave it first, then open the link again.", Toasts.INFO, 4500);
+            return;
+        }
         startActivity(new Intent(this, JoinActivity.class).putExtra(JoinActivity.EXTRA_LINK, link)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); // (into our own task, not the sharing app's)
     }
