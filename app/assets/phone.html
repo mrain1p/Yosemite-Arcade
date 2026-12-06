@@ -1119,7 +1119,17 @@
     var a = away; away = null;
     if (!e.persisted || !a) return;
     if (a.direct && D.seat && !D.closing) { openRoom(); if (D.mode === 'play') { openStream(); setSlot(0); } }
-    else if (a.lan) playLan();
+    else if (a.lan) {
+      // a game may have started or ended while it was away, and the TV's "game" or "wait" went to no one: the TV
+      // says "wait" again in answer to the hello when none runs; the pad takes the running game's face and name
+      var was = info.game;
+      lanParked = false; playLan();
+      refreshInfo().then(function () {
+        if (!$('pad').classList.contains('on')) return;
+        build(info.slug || ''); setSlot(slot);
+        if (info.game && info.game !== was) toast('Now playing ' + info.game);
+      });
+    }
   });
 
   // ---- chat ----
