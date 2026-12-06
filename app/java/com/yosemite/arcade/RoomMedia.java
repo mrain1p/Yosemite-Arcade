@@ -42,8 +42,9 @@ final class RoomMedia {
 
     /** One person in the room, as the room's state tells us. */
     static final class Person {
-        final String name; final boolean local;
-        Person(String name, boolean local) { this.name = name; this.local = local; }
+        // local: by some TV of ours (its voice isn't played); scanned: scanned this TV's own code (works its menu)
+        final String name; final boolean local, scanned;
+        Person(String name, boolean local, boolean scanned) { this.name = name; this.local = local; this.scanned = scanned; }
     }
 
     private final Context ctx;
@@ -120,10 +121,10 @@ final class RoomMedia {
     }
 
     /** Who's in the room now (media id -> person). Any thread. */
-    /** This person's phone scanned this TV's own code (it is in the room with the TV). Any thread. */
-    boolean byTheTv(String mediaId) {
+    /** This person's phone scanned this TV's own code, not another TV's (RoomLink.scannedHere). Any thread. */
+    boolean scannedHere(String mediaId) {
         Person p = people.get(mediaId);
-        return p != null && p.local;
+        return p != null && p.scanned;
     }
 
     void setPeople(Map<String, Person> p) {

@@ -686,13 +686,16 @@
   }
   // The TV's menu: while it is open the TV says so on the room socket (frame type 0x50, every second), and this
   // pad's buttons and left stick go to the TV (type 0x51) instead of the game, so the pad works the menu.
-  // Only on a phone that scanned the TV's own code (its number in the link): the TV takes menu presses from no
-  // other phone, so any other keeps playing the game. The pad says so while it works the menu (showTvMenu).
+  // Only on a phone that scanned a TV's own code (its number in the link), and only for that TV's menu: every TV in
+  // the game sends 0x50 with its number, and each takes menu presses only from phones that scanned its own code, so
+  // any other phone keeps playing the game. The pad says so while it works the menu (showTvMenu).
   var byTv = /^\d{4,5}$/.test(hp.tv || ''), menuUntil = 0, menuShown = false, menuTimer = 0;
   function tvMenu() { return Date.now() < menuUntil; }
   function menuIn(buf) {
-    if (!byTv) return;
-    var open = new Uint8Array(buf, 10, 1)[0] === 1, was = tvMenu();
+    if (!byTv || buf.byteLength < 13) return;
+    var b = new Uint8Array(buf, 10, 3);
+    if (((b[1] << 8) | b[2]) !== +hp.tv) return; // another TV's menu
+    var open = b[0] === 1, was = tvMenu();
     menuUntil = open ? Date.now() + 2500 : 0;
     if (open && !was) releaseAll(); // nothing stays held in the game under the menu
     showTvMenu(open);
@@ -936,7 +939,7 @@
     if (buf.byteLength < 10) return;
     var id = idText.decode(new Uint8Array(buf, 0, 8)), type = new Uint8Array(buf, 8, 1)[0];
     if (id === media.myMedia) return;
-    if (type === 0x50) { if (buf.byteLength >= 11) menuIn(buf); return; }
+    if (type === 0x50) { menuIn(buf); return; }
     if (type === 2 || type === 4) {
       if (!media.voices || !media.ctx) return;
       var sp = speaker(id);

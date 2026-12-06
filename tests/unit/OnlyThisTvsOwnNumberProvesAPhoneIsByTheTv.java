@@ -37,6 +37,16 @@ public class OnlyThisTvsOwnNumberProvesAPhoneIsByTheTv {
         T.no(RoomLink.wrongClaim(false, 7777, MINE), "a guest TV counts no strikes");
     }
 
+    /** Review 2026-12-06: a phone by the host TV drove a guest TV's game menu. Its menu takes only its own phones. */
+    public static void testOnlyAPhoneThatScannedThisTvWorksItsMenu() {
+        T.yes(RoomLink.scannedHere(false, MINE, MINE, 0), "a guest TV: a phone that scanned its own code");
+        T.no(RoomLink.scannedHere(false, 7777, MINE, 0), "a guest TV: a phone by the host TV");
+        T.no(RoomLink.scannedHere(false, 1, MINE, 0), "a guest TV: a phone by no TV");
+        T.yes(RoomLink.scannedHere(true, MINE, MINE, 0), "the host: its own phone");
+        T.no(RoomLink.scannedHere(true, 7777, MINE, 0), "the host: a phone by a guest TV");
+        T.no(RoomLink.scannedHere(true, MINE, MINE, 3), "the host: three wrong tries still count");
+    }
+
     public static void testTheNumberFitsWhatTheStreamServerPassesOn() {
         T.yes(RoomLink.LOCAL >= 1000 && RoomLink.LOCAL <= 16384, "1000..16384, got " + RoomLink.LOCAL);
         T.eq(String.valueOf(RoomLink.LOCAL), RoomLink.localKey(), "the QR carries the same number");
