@@ -41,8 +41,8 @@ final class Notify {
 
     private Notify() { }
 
-    static final String CH_MSG = "msg", CH_INVITE = "invite", CH_NEWS = "party_news";
-    static final int ID_MSG = 101, ID_INVITE = 102, ID_PARTY = 103, ID_PGAME = 104;
+    static final String CH_MSG = "msg", CH_INVITE = "invite", CH_NEWS = "party_news", CH_ASK = "ask";
+    static final int ID_MSG = 101, ID_INVITE = 102, ID_PARTY = 103, ID_PGAME = 104, ID_ASK = 105;
     static final String EXTRA_WHO = "com.yosemite.arcade.who";
     private static final long WAIT_MS = 1500;
 
@@ -240,6 +240,47 @@ final class Notify {
         show(c, tag, ID_PGAME, b);
     }
 
+    // ---- "can I join?" while the game waits for its player ---------------------------------------------------
+
+    /**
+     * Someone asks to join our game while the phone's player stepped away from it (the game's 2-minute wait):
+     * Allow (the game comes forward and lets them in, as the menu's "Let them in": a closed game saves and opens to
+     * others) or Not now (they hear "can't let you in right now"). Its own channel, made the first time one is needed.
+     */
+    static void askToJoin(Context c, String name, String game, boolean open) {
+        if (c == null || Device.tv(c) || name == null || name.isEmpty()) return;
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationManager nm = nm(c);
+            if (nm != null && nm.getNotificationChannel(CH_ASK) == null)
+                nm.createNotificationChannel(new NotificationChannel(CH_ASK, "Asks to join your game", NotificationManager.IMPORTANCE_HIGH));
+        }
+        String tag = askTag(name), g = game == null || game.isEmpty() ? "your game" : game;
+        Notification.Builder b = builder(c, CH_ASK, false, "Ask to join");
+        b.setContentTitle(name + " asks to join " + g)
+                .setContentText(open ? "Allow lets them in." : "Allow saves the game and opens it to others, then lets them in.")
+                .setCategory(Notification.CATEGORY_SOCIAL);
+        b.setContentIntent(open(c, "ask", tag, ID_ASK, name, "", null, null)); // (back to the game: its menu asks)
+        b.addAction(button(c, "Allow", open(c, "ask", tag, ID_ASK, name, "", null, "allow")));
+        Intent no = new Intent(c, NotifyReceiver.class)
+                .setAction("notnow:" + tag)
+                .putExtra(NotifyOpen.EXTRA_KIND, "ask")
+                .putExtra(NotifyOpen.EXTRA_TAG, tag)
+                .putExtra(NotifyOpen.EXTRA_NID, ID_ASK)
+                .putExtra(NotifyOpen.EXTRA_FROM, name)
+                .putExtra(EXTRA_WHO, whoNow(c));
+        int pf = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
+        b.addAction(button(c, "Not now", PendingIntent.getBroadcast(c, ("notnow|" + tag).hashCode(), no, pf | PendingIntent.FLAG_UPDATE_CURRENT)));
+        show(c, tag, ID_ASK, b);
+    }
+
+    /** That ask was answered (here, in the game's menu, or the game ended): its notification goes. */
+    static void askDone(Context c, String name) {
+        if (c == null || Device.tv(c) || name == null) return;
+        cancel(c, askTag(name), ID_ASK);
+    }
+
+    static String askTag(String name) { return "ask:" + low(name); }
+
     // ---- buttons ---------------------------------------------------------------------------------------------
 
     /** Notifications with a Join button, by tag: {type, from, message} or {"pgame", pid, line}. Main thread. */
@@ -320,7 +361,7 @@ final class Notify {
     /** The person or server changed: everything of ours goes (PartyService's own one stays). */
     static void clearAll(Context c) {
         if (c == null || Device.tv(c)) return;
-        cancelIds(c, ID_MSG, ID_INVITE, ID_PARTY, ID_PGAME);
+        cancelIds(c, ID_MSG, ID_INVITE, ID_PARTY, ID_PGAME, ID_ASK);
     }
 
     /** At the process's start (a profile switch restarts it): what was posted for someone else goes. */
@@ -379,7 +420,7 @@ final class Notify {
 
     private static int idOf(String type) { return "msg".equals(type) ? ID_MSG : ID_INVITE; }
 
-    private static boolean ours(int id) { return id == ID_MSG || id == ID_INVITE || id == ID_PARTY || id == ID_PGAME; }
+    private static boolean ours(int id) { return id == ID_MSG || id == ID_INVITE || id == ID_PARTY || id == ID_PGAME || id == ID_ASK; }
 
     private static String low(String s) { return s == null ? "" : s.toLowerCase(Locale.ROOT); }
 

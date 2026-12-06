@@ -38,7 +38,13 @@ public class NotifyOpen extends Activity {
             return;
         }
         if (Notify.game() != null) { // the game under us goes on: back to it, the item keeps waiting
-            startActivity(new Intent(this, StreamActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+            Intent back = new Intent(this, StreamActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+            if ("ask".equals(str(i, EXTRA_KIND)) && "allow".equals(str(i, EXTRA_ACT))) { // Allow: the game lets them in
+                back.setAction(StreamActivity.ACTION_ALLOW).putExtra(StreamActivity.EXTRA_ALLOW, str(i, EXTRA_FROM))
+                        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                Notify.cancel(this, tag, nid);
+            }
+            startActivity(back);
             return;
         }
         Notify.cancel(this, tag, nid);
