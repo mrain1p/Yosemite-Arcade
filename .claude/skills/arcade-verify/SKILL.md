@@ -36,7 +36,7 @@ Which tool answers which question: `tests/device/README.md`.
   land in its settings.
 - **Wait a second between `am force-stop` and `am start`**, or the TV's launcher stays in front.
 - **Never `adb shell input tap`.** It puts the device in touch mode: nothing is focused and OK "does nothing".
-  One D-pad key leaves touch mode. Taps also did nothing on the phone emulator; keys worked.
+  One D-pad key leaves touch mode. (On the phone emulator taps do work: use them there only to test touch.)
 - **One driver at a time.** A background script that is still running will fight the next one for the device.
   Wait for its completion notice before starting another.
 - Someone may be using the TV. If another app is in front, don't take it over; say so.
@@ -48,9 +48,16 @@ Which tool answers which question: `tests/device/README.md`.
   about). With debug off, only a real controller exercises `PadBridge`.
   On the Fire TV (Fire OS 6) `input` drops the last argument when a source is named and knows no key names:
   `input gamepad keyevent 96 0` sends A (96); `input gamepad keyevent KEYCODE_BUTTON_A` fails.
+- **An injected press lasts a few milliseconds.** Emulators that read the pad once per frame (Eden, seen with
+  Switch) miss it most of the time, which looks like "input is dead". Hold it instead:
+  `adb shell input gamepad keycombination -t 400 KEYCODE_BUTTON_B KEYCODE_BUTTON_B` (the same key twice).
+  `--duration` is not known to the TV's `input`. To see what reaches a seat, poll its virtual pads with SDL
+  under the seat's `LD_PRELOAD` (interposer + fake udev) on that seat.
 - **Debug-mode start hooks** (fresh start of `.HomeActivity` only, so force-stop first):
   `--ei rom <id>` opens that game's page; `--es token <token>` signs in with a bearer token;
   `--es playing 'Name|Game|romId|platform|container'` fakes a "playing now" entry.
+  `--ez party true` opens a party of the device's own about 8 s in (the app itself only starts one by
+  inviting someone who is online).
 - **`--longpress`** sends down, one repeat flagged long-press, then up at once. Code that waits on a timer
   never sees it; honour `FLAG_LONG_PRESS` too.
 - **The emulator quick-boots from a snapshot.** An install made on top is lost on the next boot unless the
@@ -58,6 +65,13 @@ Which tool answers which question: `tests/device/README.md`.
   with glitches (software decoder) and its WebView is old; neither is a TV problem. Airplane mode and
   `adb emu network delay` do not cut its network.
 - **The phone emulator**: start with `-no-snapshot-save`; `adb emu avd hostmicon` gives it the PC's mic.
+  For streams, add `-feature -HardwareDecoder`: its own H.264 decoder works on the PC's graphics chip, and hours of
+  video with it crash the emulator ("bad color buffer handle", or an access violation in `qemu-system-x86_64` in
+  Windows' Application log) and slow it until touches go missing. Off, the app uses the phone's software decoder
+  and runs clean. Switch's loading screen then ends in "No picture"; test Switch without the flag.
+  After a crash the next start waits forever on a crash-report question that adb never sees: press
+  "Don't send" through Windows UI Automation (its window belongs to `qemu-system-x86_64`), and start it with
+  `-no-snapshot`. The app and its sign-in survive.
 - `uiautomator` reports the party-call web view as focused when it is not. Use a screenshot.
 - `dumpsys audio | grep CONTENT_TYPE_SPEECH` lists history lines too: count only `state:started`.
 - Android freezes cached apps after about 10 s in the background (the Home button). Anything that must stay
