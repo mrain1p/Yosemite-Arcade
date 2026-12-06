@@ -32,6 +32,24 @@ final class Phones {
     static void seatsChanged() {
         PhoneHub h = hub;
         if (h != null) h.seatsChanged();
+        seatFreed();
+    }
+
+    /** Seats phones waiting without one ("slot,0") in the attached game: claimSlot waits for the main thread. */
+    private static final Runnable SEAT_WAITING = () -> {
+        PhoneHub h = hub();
+        if (h != null && game != null) new Thread(h::seatWaiting, "arcade-phones-seat").start();
+    };
+
+    /**
+     * A seat may have come free in the game (a phone or a guest left, a controller was switched off): a phone left
+     * without one when the game started asks for it. A moment later, so a phone coming back for its own seat gets it
+     * first. Any thread.
+     */
+    static void seatFreed() {
+        if (game == null) return;
+        MAIN.removeCallbacks(SEAT_WAITING);
+        MAIN.postDelayed(SEAT_WAITING, 1000);
     }
 
     static void changed() {
@@ -158,7 +176,7 @@ final class Phones {
         }
         @Override public void releaseSlot(int slot, String name) {
             PhoneHub.Host g = game;
-            if (g != null) g.releaseSlot(slot, name);
+            if (g != null) { g.releaseSlot(slot, name); seatFreed(); }
             // it may have gone while holding a direction (the focus must not run on) or Home: the next phone
             // on this seat starts with nothing held, so its first Home is a press
             letGo(slot);

@@ -148,13 +148,33 @@ final class PhoneHub {
     void reseat() {
         for (Client c : clients) {
             if (!c.hello) continue;
-            int prefer = c.slot;
-            c.slot = -1;
-            c.slot = host.claimSlot(c.name, prefer);
+            synchronized (c.seating) {
+                int prefer = c.slot;
+                c.slot = -1;
+                c.seat(prefer);
+                c.waiting = c.slot < 0; // "slot,0": it gets the next seat that comes free in this game (seatWaiting)
+            }
             c.send(slotMsg(c));
             c.send("game");
         }
         Phones.changed();
+    }
+
+    /**
+     * A seat may have come free in the game (a phone, a guest or a controller left; the game moved its seats): phones
+     * that heard "slot,0" when it started ask for it, in the order they came. Not on the main thread (claimSlot waits
+     * for it).
+     */
+    void seatWaiting() {
+        boolean any = false;
+        for (Client c : clients) {
+            if (!c.hello || !c.waiting || c.slot >= 0) continue;
+            if (!c.seat(-1)) break; // still full: the rest wait too
+            c.waiting = false;
+            c.send(slotMsg(c));
+            any = true;
+        }
+        if (any) Phones.changed();
     }
 
     /**
@@ -217,7 +237,8 @@ final class PhoneHub {
     void parked() {
         for (Client c : clients) {
             if (!c.hello) continue;
-            if (c.slot < 0) c.slot = host.claimSlot(c.name, -1);
+            c.waiting = false;
+            c.seat(-1);
             c.send(slotMsg(c));
             c.send("wait");
         }
@@ -413,6 +434,10 @@ final class PhoneHub {
         volatile String name = "Phone";
         volatile boolean hello;
         volatile int shown; // the player number the phone shows now (0 = none)
+        /** Seatless since its game started ("slot,0"): offered the next seat that comes free (seatWaiting). */
+        volatile boolean waiting;
+        /** One seating or freeing at a time: a hello, a new game and a freed seat can ask together. */
+        final Object seating = new Object();
 
         Client(Socket s, OutputStream out) { this.socket = s; this.out = out; }
 
@@ -465,7 +490,7 @@ final class PhoneHub {
                     }
                 }
                 // its seat from before when still free (the game, the lobby or the page's players decide)
-                if (slot < 0) slot = host.claimSlot(name, want);
+                seat(want);
                 send(slot < 0 ? "full" : slotMsg(this));
                 // nothing running yet (the app-wide page): the phone waits on its pad for the next game
                 String g = host.gameName();
@@ -492,10 +517,22 @@ final class PhoneHub {
         }
 
         /** Frees its seat once: a phone coming back may let it go first, then this connection's own end finds none. */
-        synchronized void gone() {
-            int s = slot;
-            slot = -1;
-            if (s >= 0) host.releaseSlot(s, name);
+        void gone() {
+            synchronized (seating) {
+                waiting = false;
+                int s = slot;
+                slot = -1;
+                if (s >= 0) host.releaseSlot(s, name);
+            }
+        }
+
+        /** A seat when it has none (`prefer` first, -1 = any); true when it got one now. */
+        boolean seat(int prefer) {
+            synchronized (seating) {
+                if (slot >= 0) return false;
+                slot = host.claimSlot(name, prefer);
+                return slot >= 0;
+            }
         }
 
         /** Queued on the hub's sender thread: callers include the main thread, where Android forbids socket writes. */
