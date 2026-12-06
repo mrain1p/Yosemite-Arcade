@@ -73,7 +73,6 @@ public class HomeActivity extends TvActivity {
 
     @Override
     protected void onCreate(Bundle b) {
-        setupAgain = b != null && b.getBoolean(STATE_SETUP);
         super.onCreate(b);
         store = new Store(this);
         // rebuilt by Android while the code screen was on top: still the set-up (the picked server is already
@@ -84,23 +83,14 @@ public class HomeActivity extends TvActivity {
 
     private static final String STATE_SETUP = "arcade.setup";
 
-    private boolean setupAgain;
-    private Boolean turnsHere;
-
     /**
-     * On a phone held upright the first-run set-up turns (it has an upright layout), and so does the launcher screen
-     * that only passes you on to a screen that turns (the library, Settings, Who's playing), so the app opens upright
-     * instead of turning sideways and back. A start screen that doesn't turn (RomM's website) keeps it sideways.
+     * On a phone the first-run set-up turns (it has an upright layout). Otherwise this screen draws nothing: it passes
+     * you on and closes in onCreate, so it asks for no way up of its own and the screen it opens decides (the
+     * library, Who's playing and Settings open the way the phone is held; RomM's website, as start screen, sideways,
+     * one turn from the launcher's upright start, as a screen declared sideways in the manifest would also be).
      */
     @Override
-    public boolean turns() {
-        if (turnsHere == null) {
-            Store s = new Store(this);
-            boolean setupNow = setupAgain || s.active() == null;
-            turnsHere = setupNow || s.startScreen() != 1;
-        }
-        return turnsHere;
-    }
+    public boolean turns() { return true; }
 
     /** The phone turned during the set-up: the same views (what is picked, the search) take the form's sizes. */
     @Override
