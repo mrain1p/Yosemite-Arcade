@@ -119,6 +119,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private volatile String noteWho; // the RomM account this device's claim note is kept for ("" unknown)
     private boolean triedDirect, gotPicture;
     private int reconnects;
+    private boolean dropLogged; // this outage's "connection lost" line is written
     private long openedAt, startedAt;
     private volatile int lastVideoId = -1;
     private volatile long lastVideoAt;
@@ -1585,8 +1586,16 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (ending) return;
             pads.setDirect(null);
             newAudio();
-            DebugLog.add(this, DebugLog.NETWORK, "Native stream: connection lost (" + why + ")");
-            if (openedAt == 0 && triedDirect && reconnects == 0) { reconnects++; connect(); return; } // direct route refused: normal route
+            if (openedAt == 0 && triedDirect && reconnects == 0) { // direct route refused: normal route (not a drop)
+                if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Native stream: direct route refused (" + why + "), using the normal route");
+                reconnects++;
+                connect();
+                return;
+            }
+            // one line per outage (ConnectionTestActivity counts it); each failed retry of the same outage only under debug
+            if (!dropLogged) { dropLogged = true; DebugLog.add(this, DebugLog.NETWORK, "Native stream: connection lost (" + why + ")"); }
+            else if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Native stream: reconnect " + reconnects + " of 3 failed (" + why + ")");
+            if (reconnects >= 3) DebugLog.add(this, DebugLog.NETWORK, "Native stream: gave up after 3 reconnects");
             if (reconnects < 3) {
                 reconnects++;
                 if (playing) showLost(reconnects); // over the game: "Trying again by itself 2 of 3"
@@ -1692,6 +1701,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         main.post(() -> {
             gotPicture = true;
             reconnects = 0;
+            dropLogged = false;
             if (w > 0 && h > 0) { videoW = w; videoH = h; placePicture(); }
             firstFrameAt = System.currentTimeMillis();
             DebugLog.add(this, DebugLog.EVENT, "Native stream: picture " + w + "x" + h + " after "
@@ -2574,6 +2584,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         socket.close();
         newAudio();
         reconnects = 0;
+        dropLogged = false; // a manual reconnect that fails is logged again
         launch.setVisibility(View.VISIBLE);
         launch.step(2, "Reconnecting…");
         main.removeCallbacks(connectTask);
@@ -2797,7 +2808,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 launch.setVisibility(View.GONE);
             }
             // a connection that plays again is a good one: only drops in a row count toward giving up
-            if (playing && flowing) { reconnects = 0; if (lostDlg != null) dismissLost(); }
+            if (playing && flowing) { reconnects = 0; dropLogged = false; if (lostDlg != null) dismissLost(); }
             if (sound >= 0 && playing) { soundSum += sound; soundCount++; worstSoundMs = Math.max(worstSoundMs, sound); }
             long fresh = video.framesNew;
             int gameFps = (int) Math.round((fresh - sFramesNew) / secs);
