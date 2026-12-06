@@ -191,7 +191,8 @@ final class SearchFilters {
     /** The Filters dialog, with focus on row `focus`. */
     void show(final Activity a, final int focus, final boolean animate, final Changed changed) {
         Dlg.Builder b = new Dlg.Builder(a, "Filters")
-                .setMessage("OK changes a line. Everything here comes from RomM.")
+                .setMessage(Device.say(a, "OK changes a line. Everything here comes from RomM.",
+                        "Tap a line to change it. Everything here comes from RomM."))
                 .setFooter("Change", "Done")
                 .setItems(rows(a), (d, i) -> {
                     switch (i) {

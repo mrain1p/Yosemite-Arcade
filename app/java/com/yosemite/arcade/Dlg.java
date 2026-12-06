@@ -151,7 +151,8 @@ final class Dlg extends Dialog {
                     sheet = narrow;
                     card.setBackground(narrow ? sheetBg : cardBg);
                     handle.setVisibility(narrow ? VISIBLE : GONE);
-                    if (narrow && !laidOut) slide = true;
+                    // slides up as it opens, unless shown with no animation (a sheet put up again in place of itself)
+                    if (narrow && !laidOut) slide = win == null || win.getAttributes().windowAnimations != 0;
                     if (field) post(this::softInput);
                 }
             }

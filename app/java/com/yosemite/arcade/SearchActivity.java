@@ -57,6 +57,13 @@ public class SearchActivity extends TvActivity {
     private Store store;
     private LibraryUi ui;
     private View topBar;
+    private LibraryUi.TopBar bar; // the top bar, and on a phone its upright row and bottom tabs
+    // by finger (a phone or tablet, either way up): the phone's own keyboard types into a real field
+    private android.widget.EditText edit;
+    private boolean settingText;  // the field is being set from here (not typed): no search follows
+    private LinearLayout left, right, heading, recentBox;
+    private View fieldView;
+    private TextView consoleChip; // upright: the Console control as one chip that opens the list
     private final Handler main = new Handler(Looper.getMainLooper());
     private final StringBuilder query = new StringBuilder();
     private TextView fieldText, title, hint, body;
@@ -118,6 +125,25 @@ public class SearchActivity extends TvActivity {
         });
     }
 
+    /** On a phone Search turns: upright it is one column (the field, Console and Filters, the results) over the bottom tabs. */
+    @Override
+    public boolean turns() { return true; }
+
+    @Override
+    int tabsHeight() { return bar != null && bar.bottomH() > 0 ? LibraryUi.TABS_N : 0; }
+
+    /**
+     * The phone turned: the same field, results and choices are moved about for the new form (nothing is built again,
+     * nothing asked of the server); what is typed stays in the field and the same result stays in view.
+     */
+    @Override
+    protected void onResize(int form, boolean newForm) {
+        if (!newForm || bar == null || edit == null) return;
+        final int pos = grid.getFirstVisiblePosition();
+        arrange(form == Device.NARROW);
+        grid.post(() -> { if (pos > 0 && pos < adapter.getCount()) grid.setSelection(pos); });
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
@@ -155,13 +181,25 @@ public class SearchActivity extends TvActivity {
         bar.tabs = LibraryActivity.TABS;
         bar.open = 3;
         bar.pick = i -> { LibraryActivity.wantTab = i; finish(); };
-        bar.search = () -> { };
+        boolean touch = Device.touch(this);
+        bar.search = touch ? this::typeNow : () -> { }; // (by finger the open Search tab puts the keyboard up)
         bar.settings = () -> startActivity(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_BACK, SettingsActivity.backFrom(this)));
-        topBar = ui.topBar(bar, tabs);
+        if (touch) { // a phone or tablet: the upright row along the top, the tabs along the bottom (shown upright)
+            this.bar = ui.bar(bar, tabs);
+            topBar = this.bar.wide;
+        } else topBar = ui.topBar(bar, tabs);
         content.addView(topBar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(150), Gravity.TOP));
+        if (touch) {
+            content.addView(this.bar.compact, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(LibraryUi.TOP_N), Gravity.TOP));
+            content.addView(this.bar.tabs, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(LibraryUi.TABS_N), Gravity.BOTTOM));
+            // the keyboard comes up when the field is tapped, not as the screen opens (the results stay in sight)
+            getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+                    | android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
+        }
 
         // ---- left: field with the mic, keyboard, recent searches (470 wide)
         LinearLayout left = new LinearLayout(this);
+        this.left = left;
         left.setOrientation(LinearLayout.VERTICAL);
         left.setClipChildren(false);
         left.setClipToPadding(false);
@@ -171,12 +209,13 @@ public class SearchActivity extends TvActivity {
         left.addView(ui.eyebrow("Search your library"));
         LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(80));
         fl.topMargin = ui.px(14);
-        left.addView(field(), fl);
+        fieldView = field();
+        left.addView(fieldView, fl);
 
         // keyboard: A-Z, 0-9 in rows of six (or punctuation and accented letters: the "&?é" key switches), then
-        // Space, the switch, delete, Clear
+        // Space, the switch, delete, Clear (not by finger: the phone's own keyboard types)
         LinearLayout row = null;
-        for (int i = 0; i < LETTERS.length(); i++) {
+        for (int i = 0; i < LETTERS.length() && !touch; i++) {
             if (i % COLS == 0) {
                 row = keyRow(left, i == 0);
             }
@@ -188,25 +227,26 @@ public class SearchActivity extends TvActivity {
             if (i < COLS && mic != null) k.setNextFocusUpId(mic.getId());
             if (firstKey == null) firstKey = k;
         }
-        row = keyRow(left, false);
-        addKey(row, key("Space", 150, 20, () -> type(" ")));
-        final TextView sw = key("&?é", 70, 20, null);
-        ui.clickable(sw, () -> {
-            symbols = !symbols;
-            String set = symbols ? SYMBOLS : LETTERS;
-            for (int i = 0; i < charKeys.length; i++) charKeys[i].setText(String.valueOf(set.charAt(i)));
-            sw.setText(symbols ? "ABC" : "&?é");
-            sw.setContentDescription(symbols ? "Letters" : "Symbols and accents");
-        });
-        sw.setContentDescription("Symbols and accents");
-        addKey(row, sw);
-        addKey(row, key("⌫", 70, 24, this::backspace));
-        addKey(row, key("Clear", 150, 20, this::clear));
+        if (!touch) {
+            row = keyRow(left, false);
+            addKey(row, key("Space", 150, 20, () -> type(" ")));
+            final TextView sw = key("&?é", 70, 20, null);
+            ui.clickable(sw, () -> {
+                symbols = !symbols;
+                String set = symbols ? SYMBOLS : LETTERS;
+                for (int i = 0; i < charKeys.length; i++) charKeys[i].setText(String.valueOf(set.charAt(i)));
+                sw.setText(symbols ? "ABC" : "&?é");
+                sw.setContentDescription(symbols ? "Letters" : "Symbols and accents");
+            });
+            sw.setContentDescription("Symbols and accents");
+            addKey(row, sw);
+            addKey(row, key("⌫", 70, 24, this::backspace));
+            addKey(row, key("Clear", 150, 20, this::clear));
+        }
 
         TextView rh = ui.eyebrow("Recent");
         LinearLayout.LayoutParams rhl = LibraryUi.wrap();
         rhl.topMargin = ui.px(26) - in;
-        left.addView(rh, rhl);
         recent = new LinearLayout(this);
         recent.setOrientation(LinearLayout.VERTICAL);
         recent.setClipChildren(false);
@@ -214,11 +254,23 @@ public class SearchActivity extends TvActivity {
         LinearLayout.LayoutParams recl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         recl.topMargin = ui.px(12) - in;
         recl.leftMargin = -in;
-        left.addView(recent, recl);
+        if (touch) { // by finger the two go together: under the field sideways, over the results upright (arrange)
+            recentBox = new LinearLayout(this);
+            recentBox.setOrientation(LinearLayout.VERTICAL);
+            recentBox.setClipChildren(false);
+            recentBox.setClipToPadding(false);
+            recentBox.addView(rh, rhl);
+            recentBox.addView(recent, recl);
+            left.addView(recentBox, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        } else {
+            left.addView(rh, rhl);
+            left.addView(recent, recl);
+        }
         showRecent();
 
         // ---- right: Console + Filters, the title line, results (gap 50 after the keyboard column)
         LinearLayout right = new LinearLayout(this);
+        this.right = right;
         right.setOrientation(LinearLayout.VERTICAL);
         right.setClipChildren(false);
         right.setClipToPadding(false);
@@ -237,6 +289,7 @@ public class SearchActivity extends TvActivity {
         buildConsoles();
 
         LinearLayout heading = new LinearLayout(this);
+        this.heading = heading;
         heading.setBaselineAligned(true);
         heading.setGravity(Gravity.BOTTOM);
         title = ui.line("", 30, LibraryUi.TEXT, false);
@@ -259,12 +312,13 @@ public class SearchActivity extends TvActivity {
         bl.topMargin = ui.px(14 + 16); // the title line's 14 below, then the text's own 16
         right.addView(body, bl);
 
-        grid = new GridView(this);
+        // by finger the grid counts its columns from its width (three upright; a turn re-counts them)
+        grid = touch ? new BrowseUi.AutoGrid(this, ui.px(CW), ui.px(24)) : new GridView(this);
         grid.setId(gridId);
         grid.setNextFocusRightId(gridId); // Right at a row's end stays (else Android picks the console chips above)
         grid.setNumColumns(COLS);
         grid.setColumnWidth(ui.px(CW));
-        grid.setStretchMode(GridView.NO_STRETCH);
+        grid.setStretchMode(touch ? GridView.STRETCH_SPACING : GridView.NO_STRETCH); // (by finger: spare room between the columns)
         grid.setHorizontalSpacing(ui.px(24));
         grid.setVerticalSpacing(ui.px(24));
         grid.setSelector(new android.graphics.drawable.ColorDrawable(0));
@@ -288,7 +342,7 @@ public class SearchActivity extends TvActivity {
                 if (last != null && last != v) adapter.mark(last, false);
                 if (grid.hasFocus()) adapter.mark(v, true);
                 last = v;
-                if (pos >= results.size() - 2 * COLS) loadMore();
+                if (pos >= results.size() - 2 * cols()) loadMore();
             }
             @Override public void onNothingSelected(android.widget.AdapterView<?> p) { }
         });
@@ -297,7 +351,7 @@ public class SearchActivity extends TvActivity {
         grid.setOnScrollListener(new android.widget.AbsListView.OnScrollListener() {
             @Override public void onScrollStateChanged(android.widget.AbsListView v, int state) { }
             @Override public void onScroll(android.widget.AbsListView v, int first, int visible, int count) {
-                if (v.isInTouchMode() && count > 0 && first + visible >= count - 2 * COLS) loadMore();
+                if (v.isInTouchMode() && count > 0 && first + visible >= count - 2 * cols()) loadMore();
             }
         });
         LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(ui.px(COLS * CW + (COLS - 1) * 24 + 20), 0, 1);
@@ -306,9 +360,128 @@ public class SearchActivity extends TvActivity {
         right.addView(grid, gl);
 
         ui.mountHints(root, content, "OK", "Type / open", "X", "Delete", "Keyboard", "Types straight in", "LB RB", "Tabs", "Back", "Library");
+        if (touch) arrange(Look.narrow(this));
         showQuery();
         showEmpty();
         if (firstKey != null) firstKey.requestFocus();
+    }
+
+    /** The grid's columns now (six on a TV; by finger as many as fit). */
+    private int cols() { return Device.touch(this) ? Math.max(1, grid.getNumColumns()) : COLS; }
+
+    /**
+     * By finger, the page for the way the phone is held (built once; a turn only moves things): upright, one column
+     * under the short top row (the field across the page, Console and Filters as two chips, the title over its hint,
+     * the recent searches while nothing is typed, then the results) over the bottom tabs; sideways, the TV's two
+     * columns with the field and the recent searches on the left (no on-screen keys).
+     */
+    private void arrange(boolean narrow) {
+        int in = ui.inset(), e = ui.px(ui.edge());
+        bar.setForm(narrow ? Device.NARROW : Device.WIDE);
+        // the field: at the top of the one column, or in the left one under its eyebrow
+        LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(narrow ? Look.TAP_N : 80));
+        if (!narrow) fl.topMargin = ui.px(14);
+        move(fieldView, narrow ? right : left, narrow ? 0 : 1, fl);
+        left.setVisibility(narrow ? View.GONE : View.VISIBLE);
+        FrameLayout.LayoutParams rpl = (FrameLayout.LayoutParams) right.getLayoutParams();
+        if (narrow) rpl.setMargins(e, ui.px(LibraryUi.TOP_N + 8), e, ui.px(LibraryUi.TABS_N));
+        else rpl.setMargins(ui.px(96 + 470 + 50), ui.px(150), ui.px(96), 0);
+        right.setLayoutParams(rpl);
+        LinearLayout.LayoutParams cl = (LinearLayout.LayoutParams) controls.getLayoutParams();
+        cl.topMargin = narrow ? ui.px(16) - in : -in;
+        cl.leftMargin = narrow ? -in : 0;
+        controls.setLayoutParams(cl);
+        // the title over its hint (both wrap), or side by side
+        heading.setOrientation(narrow ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        heading.setGravity(narrow ? Gravity.START : Gravity.BOTTOM);
+        LinearLayout.LayoutParams hl = (LinearLayout.LayoutParams) heading.getLayoutParams();
+        hl.height = narrow ? ViewGroup.LayoutParams.WRAP_CONTENT : ui.px(46);
+        heading.setLayoutParams(hl);
+        title.setSingleLine(!narrow);
+        if (narrow) title.setMaxLines(2);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        title.setMaxWidth(narrow ? Integer.MAX_VALUE : ui.px(860));
+        LinearLayout.LayoutParams hil = (LinearLayout.LayoutParams) hint.getLayoutParams();
+        hil.width = narrow ? ViewGroup.LayoutParams.MATCH_PARENT : 0;
+        hil.weight = narrow ? 0 : 1;
+        hil.leftMargin = narrow ? 0 : ui.px(18);
+        hil.topMargin = narrow ? ui.px(6) : 0;
+        hint.setLayoutParams(hil);
+        // the recent searches: over the results upright, under the field sideways
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        if (narrow) move(recentBox, right, right.indexOfChild(grid) >= 0 ? right.indexOfChild(grid) : right.getChildCount(), rl);
+        else move(recentBox, left, left.getChildCount(), rl);
+        // the results: across the page upright (the grid keeps its 10 px of room each side), the TV's six sideways
+        LinearLayout.LayoutParams gl = (LinearLayout.LayoutParams) grid.getLayoutParams();
+        gl.width = narrow ? ViewGroup.LayoutParams.MATCH_PARENT : ui.px(COLS * CW + (COLS - 1) * 24 + 20);
+        gl.rightMargin = narrow ? -ui.px(10) : 0;
+        grid.setLayoutParams(gl);
+        showRecent();
+        showRecentSpot();
+        // the Console control for this form (a box of choices, or one chip)
+        segIds.clear();
+        seg = null;
+        buildConsoles();
+    }
+
+    /** Moves v (built once) into parent at index, with lp: nothing about it is built again (typed text stays). */
+    private static void move(View v, ViewGroup parent, int index, ViewGroup.LayoutParams lp) {
+        ViewGroup was = (ViewGroup) v.getParent();
+        if (was == parent) { v.setLayoutParams(lp); return; }
+        if (was != null) was.removeView(v);
+        parent.addView(v, Math.min(index, parent.getChildCount()), lp);
+    }
+
+    /** Upright, the recent searches show over the (empty) results while nothing is typed. */
+    private void showRecentSpot() {
+        if (recentBox == null) return;
+        boolean over = recentBox.getParent() == right;
+        recentBox.setVisibility(!over || query.toString().trim().isEmpty() ? View.VISIBLE : View.GONE);
+    }
+
+    /**
+     * Upright: the Console control as one chip, "Console  SNES 42 ▾", that opens every console with matches (with its
+     * count) as a list. Drawn again in place as counts arrive.
+     */
+    private void narrowConsoles() {
+        int in = ui.inset();
+        if (consoleChip == null || controls.indexOfChild(consoleChip) != 0) {
+            consoleChip = ui.chipI(Icons.I.PAD, "", LibraryUi.C_52, this::pickConsoleSheet);
+            consoleChip.setEllipsize(TextUtils.TruncateAt.END);
+            consoleChip.setMaxWidth(ui.px(Math.round(Look.dw(this)) - 2 * ui.edge() - 260) + 2 * in); // Filters beside it
+            controls.addView(consoleChip, 0);
+            controls.removeViewAt(1);
+            seg = null;
+            segIds.clear();
+        }
+        String name = "All";
+        int n = shownQuery.isEmpty() ? -1 : allTotal;
+        boolean found = false;
+        for (ConsoleCount c : consoles) if (c.id == consoleId) { name = c.name; n = c.count; found = true; }
+        if (!found) consoleId = 0; // (that console has no matches now: All, as the box of choices does)
+        ui.chipLabel(consoleChip, "Console", name + (n >= 0 ? " " + String.format(java.util.Locale.getDefault(), "%,d", n) : "") + "  ▾");
+    }
+
+    /** The Console chip: All and every console with matches, each with its count; picking one narrows the results. */
+    private void pickConsoleSheet() {
+        final List<ConsoleCount> list = new ArrayList<>(consoles);
+        CharSequence[] items = new CharSequence[list.size() + 1];
+        CharSequence[] notes = new CharSequence[list.size() + 1];
+        items[0] = "All";
+        notes[0] = !shownQuery.isEmpty() && allTotal >= 0 ? String.format(java.util.Locale.getDefault(), "%,d", allTotal) : null;
+        for (int i = 0; i < list.size(); i++) {
+            items[i + 1] = list.get(i).name;
+            int n = list.get(i).count;
+            notes[i + 1] = n >= 0 ? String.format(java.util.Locale.getDefault(), "%,d", n) : null;
+        }
+        new Dlg.Builder(this, "Console")
+                .setItems(items, (d, i) -> {
+                    if (i < 0 || i > list.size()) return;
+                    pickConsole(i == 0 ? 0 : list.get(i - 1).id);
+                    narrowConsoles();
+                })
+                .setItemNotes(notes)
+                .show();
     }
 
     /** The search field (.sfield): magnifier, what you typed (or "Game name"), the caret, the mic button. */
@@ -321,19 +494,7 @@ public class SearchActivity extends TvActivity {
         f.setBackground(Look.fieldDrawable(this));
         f.setPadding(ui.px(24), 0, ui.px(8) - in, 0);
         f.addView(ui.iconView(Icons.I.SEARCH, LibraryUi.TEXT, 28), new LinearLayout.LayoutParams(ui.px(28), ui.px(28)));
-        fieldText = ui.text("", 30, LibraryUi.TEXT, 400);
-        fieldText.setSingleLine(true);
-        fieldText.setEllipsize(TextUtils.TruncateAt.START);
-        fieldText.setMaxWidth(ui.px(470 - 24 - 28 - 12 - 6 - 3 - 8 - 62 - 12));
-        LinearLayout.LayoutParams tl = LibraryUi.wrap();
-        tl.leftMargin = ui.px(12);
-        f.addView(fieldText, tl);
-        View caret = new View(this);
-        caret.setBackground(ui.round(LibraryUi.ACCENT, 2));
-        LinearLayout.LayoutParams kl = new LinearLayout.LayoutParams(ui.px(3), ui.px(36));
-        kl.leftMargin = ui.px(6);
-        f.addView(caret, kl);
-        f.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        if (Device.touch(this)) typedField(f); else typedOnKeys(f);
         boolean voice = voiceIntent() != null;
         if (voice) {
             ImageView m = new ImageView(this);
@@ -352,6 +513,82 @@ public class SearchActivity extends TvActivity {
             mic = m;
         }
         return f;
+    }
+
+    /**
+     * By finger: a real text field the phone's own keyboard types into (paste, its own voice key and all), styled as
+     * the TV's. Each change searches after the same short wait the on-screen keys use; the keyboard's Search key at once.
+     */
+    private void typedField(LinearLayout f) {
+        final android.widget.EditText e = new android.widget.EditText(this);
+        e.setBackground(null);
+        e.setPadding(0, 0, 0, 0);
+        e.setSingleLine(true);
+        e.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(30));
+        e.setTypeface(Look.font(400));
+        e.setIncludeFontPadding(false);
+        e.setTextColor(LibraryUi.TEXT);
+        e.setHint("Game name");
+        e.setHintTextColor(LibraryUi.DIM);
+        e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        e.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH | android.view.inputmethod.EditorInfo.IME_FLAG_NO_FULLSCREEN
+                | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        e.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(60)});
+        e.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int st, int c, int a) { }
+            @Override public void onTextChanged(CharSequence s, int st, int b, int c) { }
+            @Override public void afterTextChanged(android.text.Editable s) {
+                if (settingText) return;
+                query.setLength(0);
+                query.append(s.toString());
+                showRecentSpot();
+                schedule();
+            }
+        });
+        e.setOnEditorActionListener((v, action, ev) -> {
+            boolean enter = ev != null && ev.getKeyCode() == KeyEvent.KEYCODE_ENTER && ev.getAction() == KeyEvent.ACTION_DOWN;
+            if (action != android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH && !enter) return false;
+            keyboard(false);
+            search();
+            return true;
+        });
+        LinearLayout.LayoutParams el = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        el.leftMargin = ui.px(12);
+        el.rightMargin = ui.px(8);
+        f.addView(e, el);
+        edit = e;
+    }
+
+    /** By finger: the phone's keyboard up over the field (show), or away (the results then have the room). */
+    private void keyboard(boolean show) {
+        if (edit == null) return;
+        android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (imm == null) return;
+        if (show) {
+            edit.requestFocus();
+            edit.setSelection(edit.length());
+            imm.showSoftInput(edit, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+        } else imm.hideSoftInputFromWindow(edit.getWindowToken(), 0);
+    }
+
+    /** The open Search tab tapped again (by finger): type now. */
+    private void typeNow() { keyboard(true); }
+
+    /** On a TV: what you typed with the on-screen keys (or "Game name") and the caret, in the field. */
+    private void typedOnKeys(LinearLayout f) {
+        fieldText = ui.text("", 30, LibraryUi.TEXT, 400);
+        fieldText.setSingleLine(true);
+        fieldText.setEllipsize(TextUtils.TruncateAt.START);
+        fieldText.setMaxWidth(ui.px(470 - 24 - 28 - 12 - 6 - 3 - 8 - 62 - 12));
+        LinearLayout.LayoutParams tl = LibraryUi.wrap();
+        tl.leftMargin = ui.px(12);
+        f.addView(fieldText, tl);
+        View caret = new View(this);
+        caret.setBackground(ui.round(LibraryUi.ACCENT, 2));
+        LinearLayout.LayoutParams kl = new LinearLayout.LayoutParams(ui.px(3), ui.px(36));
+        kl.leftMargin = ui.px(6);
+        f.addView(caret, kl);
+        f.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
     }
 
     private LinearLayout keyRow(LinearLayout parent, boolean first) {
@@ -467,6 +704,7 @@ public class SearchActivity extends TvActivity {
      * Filters; the rest go under a last option, More with how many it holds, which lists them.
      */
     private void buildConsoles() {
+        if (recentBox != null && Look.narrow(this)) { narrowConsoles(); return; } // upright: one chip
         boolean hadFocus = controls.getChildAt(0).hasFocus();
         // the option that has focus now (by console id): it keeps the focus when the control is redrawn
         int focusedId = -1;
@@ -604,7 +842,9 @@ public class SearchActivity extends TvActivity {
     private void showRecent() {
         recent.removeAllViews();
         int in = ui.inset();
-        int room = ui.px(470) + 2 * in;
+        // upright on a phone they sit over the results, across the page (up to four lines there)
+        boolean narrow = recentBox != null && Look.narrow(this);
+        int room = narrow ? ui.px(Math.round(Look.dw(this)) - 2 * ui.edge()) + 2 * in : ui.px(470) + 2 * in;
         LinearLayout row = null;
         int used = 0, rows = 0;
         for (final String q : store.recentSearches()) {
@@ -614,7 +854,7 @@ public class SearchActivity extends TvActivity {
             int w = Math.min(room, t.getMeasuredWidth());
             int gap = ui.px(14) - 2 * in;
             if (row == null || used + gap + w > room) {
-                if (rows == 2) break; // two rows at most
+                if (rows == (narrow ? 4 : 2)) break; // two rows at most
                 row = new LinearLayout(this);
                 row.setClipChildren(false);
                 row.setClipToPadding(false);
@@ -641,6 +881,18 @@ public class SearchActivity extends TvActivity {
     // ---- typing ------------------------------------------------------------------------------------
 
     private void showQuery() {
+        if (edit != null) { // by finger: the field holds the text (set from here: a recent search, voice, a real keyboard)
+            String q = query.toString();
+            if (!q.equals(edit.getText().toString())) {
+                settingText = true;
+                try {
+                    edit.setText(q);
+                    edit.setSelection(edit.length());
+                } finally { settingText = false; }
+            }
+            showRecentSpot();
+            return;
+        }
         if (query.length() == 0) {
             SpannableStringBuilder sb = new SpannableStringBuilder("Game name");
             sb.setSpan(new ForegroundColorSpan(LibraryUi.DIM), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -1303,7 +1555,9 @@ public class SearchActivity extends TvActivity {
     // ---- keys ----------------------------------------------------------------------------------------
 
     private boolean inBar(View v) {
-        for (View p = v; p != null; p = p.getParent() instanceof View ? (View) p.getParent() : null) if (p == topBar) return true;
+        for (View p = v; p != null; p = p.getParent() instanceof View ? (View) p.getParent() : null) {
+            if (p == topBar || (bar != null && (p == bar.compact || p == bar.tabs))) return true;
+        }
         return false;
     }
 
@@ -1315,6 +1569,12 @@ public class SearchActivity extends TvActivity {
     @Override
     protected boolean keys(KeyEvent e) {
         int k = e.getKeyCode();
+        if (edit != null && getCurrentFocus() == edit) {
+            // by finger, typing in the field: letters, delete and Enter are the field's own (cursor, selection, paste)
+            int ch = e.getUnicodeChar();
+            if (k == KeyEvent.KEYCODE_DEL || k == KeyEvent.KEYCODE_FORWARD_DEL || k == KeyEvent.KEYCODE_ENTER
+                    || (ch > 0 && !Character.isISOControl(ch))) return super.keys(e);
+        }
         if (e.getAction() == KeyEvent.ACTION_DOWN) {
             // a real keyboard (or a phone remote's keyboard) types straight in
             int ch = e.getUnicodeChar();
