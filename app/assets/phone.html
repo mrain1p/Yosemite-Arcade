@@ -257,6 +257,8 @@
   var hp = {};
   location.hash.replace(/^#/, '').split('&').forEach(function (kv) { var i = kv.indexOf('='); if (i > 0) hp[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); });
   var direct = !!hp.i && location.protocol === 'https:';
+  // the game's own stream seat ("/streaming", "/streaming2", ...): the link says which; nothing else is taken
+  var ST = /^\/streaming[0-9]*$/.test(hp.s || '') ? hp.s : '/streaming';
   var ver = (location.search.match(/[?&]v=([^&]+)/) || [])[1] || '';
   var info = {}, ws = null, slot = 0, unread = 0, lanParked = false;
   var $ = function (id) { return document.getElementById(id); };
@@ -392,9 +394,10 @@
     if (direct) {
       var t = type === 'readonly' ? hp.w : hp.i;
       if (!t) return Promise.reject(0);
-      return Promise.resolve(type === 'readonly' ? location.origin + '/streaming/?invite=' + encodeURIComponent(t)
+      return Promise.resolve(type === 'readonly' ? location.origin + ST + '/?invite=' + encodeURIComponent(t)
         : location.origin + location.pathname + location.search + '#i=' + encodeURIComponent(hp.i) + (hp.w ? '&w=' + encodeURIComponent(hp.w) : '')
-          + '&g=' + encodeURIComponent(hp.g || '') + '&n=' + encodeURIComponent(hp.n || '') + '&c=' + encodeURIComponent(hp.c || ''));
+          + '&g=' + encodeURIComponent(hp.g || '') + '&n=' + encodeURIComponent(hp.n || '') + '&c=' + encodeURIComponent(hp.c || '')
+          + '&s=' + encodeURIComponent(ST));
     }
     return fetch(base + 'invite?type=' + type).then(function (r) { return r.json(); }).then(function (j) { if (!j.url) throw 0; return j.url; });
   }
@@ -496,7 +499,7 @@
   function getSeat(fresh) {
     // kept per tab (sessionStorage): a reload keeps its seat, another tab or phone gets its own
     if (!fresh) { try { var s = JSON.parse(sessionStorage.getItem(seatKey()) || 'null'); if (s && s.userToken) return Promise.resolve(s); } catch (e) { } }
-    return fetch(location.origin + '/streaming/api/session/context?invite=' + encodeURIComponent(hp.i), { credentials: 'omit', cache: 'no-store' })
+    return fetch(location.origin + ST + '/api/session/context?invite=' + encodeURIComponent(hp.i), { credentials: 'omit', cache: 'no-store' })
       .then(function (r) {
         if (r.status === 409) throw new Error("This game isn't running any more.");
         if (r.status === 401) throw new Error("This invite doesn't work any more. Ask for a new one.");
@@ -553,7 +556,7 @@
   }
 
   function openRoom() {
-    var r = new WebSocket('wss://' + location.host + '/streaming/ws/room?token=' + encodeURIComponent(D.seat.userToken));
+    var r = new WebSocket('wss://' + location.host + ST + '/ws/room?token=' + encodeURIComponent(D.seat.userToken));
     r.binaryType = 'arraybuffer';
     D.room = r;
     r.onopen = function () {
@@ -623,7 +626,7 @@
   // Selkies: AUTH_SUCCESS / ROLE_UPDATE carry our seat's slot (1-based). Gamepad index = slot - 1.
   function openStream() {
     var tok = btoa(unescape(encodeURIComponent(D.seat.userToken))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-    var s = new WebSocket('wss://' + location.host + '/streaming/stream/api/websockets', ['selkies', 'selkies.token.' + tok]);
+    var s = new WebSocket('wss://' + location.host + ST + '/stream/api/websockets', ['selkies', 'selkies.token.' + tok]);
     s.binaryType = 'arraybuffer';
     D.sel = s;
     s.onmessage = function (ev) {
