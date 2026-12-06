@@ -68,18 +68,23 @@ final class PagePhones {
             @Override public int claimSlot(String name) { return claimSlot(name, -1); }
             @Override public int claimSlot(String name, int prefer) {
                 final int[] got = {-1};
-                final boolean[] gaveUp = {false};
+                // a wait that gave up seats nobody later; a seating already under way is waited for (StreamParty's too)
+                final java.util.concurrent.atomic.AtomicBoolean open = new java.util.concurrent.atomic.AtomicBoolean(true);
                 final CountDownLatch done = new CountDownLatch(1);
                 main.post(() -> {
-                    if (!gaveUp[0] && !host.gameUrl().isEmpty()) got[0] = pads.addPhone(name, prefer);
-                    if (got[0] >= 0) {
-                        host.notice(name + " joined with a phone as player " + (got[0] + 1));
-                        DebugLog.add(activity, DebugLog.EVENT, "Phone player " + (got[0] + 1) + ": " + name + " (in-browser game)");
-                        host.playersChanged();
-                    }
-                    done.countDown();
+                    if (!open.compareAndSet(true, false)) return;
+                    try {
+                        if (!host.gameUrl().isEmpty()) got[0] = pads.addPhone(name, prefer);
+                        if (got[0] >= 0) {
+                            host.notice(name + " joined with a phone as player " + (got[0] + 1));
+                            DebugLog.add(activity, DebugLog.EVENT, "Phone player " + (got[0] + 1) + ": " + name + " (in-browser game)");
+                            host.playersChanged();
+                        }
+                    } finally { done.countDown(); }
                 });
-                try { if (!done.await(2, TimeUnit.SECONDS)) gaveUp[0] = true; } catch (InterruptedException ignored) { }
+                try {
+                    if (!done.await(2, TimeUnit.SECONDS) && !open.compareAndSet(true, false)) done.await();
+                } catch (InterruptedException ignored) { }
                 return got[0];
             }
             @Override public void releaseSlot(int slot, String name) {
