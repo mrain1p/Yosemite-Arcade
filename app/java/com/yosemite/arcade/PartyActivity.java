@@ -108,12 +108,14 @@ public class PartyActivity extends TvActivity {
         PartyCall.peopleChanged = people;
         Phones.onChange = refresh; // a phone joins or leaves: its seat tile
         render();
-        PartyService.askToNotify(this);
+        PartyService.leftPartyScreen = false; // back here before anywhere else: nothing to ask yet
     }
 
     @Override
     protected void onPause() {
         resumed = false;
+        // still in the party: the next screen of ours asks for notifications (not this one, on joining)
+        if (Party.in()) PartyService.leftPartyScreen = true;
         if (ui != null) {
             Party.onChange(null);
             Hangout.unwatch(refresh);
