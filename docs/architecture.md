@@ -33,12 +33,16 @@ These are the invariants. A change that breaks one is wrong even when it works.
    whether in-browser play is shared.
 10. **Guests send guest messages only.** A joined player never sends the host-only stream messages
     (`CLIENT_FRAME_ACK`, `LOST_FRAME`, `r,`) and only uses the gamepad index of the seat it was given.
-11. **Private things are sent privately.** In the hangout only `here`, `party-open`, `party-closed` and
-    `game-over` are broadcast; messages, invites and party state go to named connections. Receiving follows
-    the same rule: any other kind that arrives as a broadcast is dropped (`Hangout.broadcastKind`), and a
-    private message carries the name and connection RomM gives for its sender.
+11. **Private things are sent privately.** In the hangout only `here` and `party-open` are broadcast;
+    `game-over` and `party-closed` go to each connection privately (`Hangout.sendEach`); messages, invites and
+    party state go to named connections. Receiving follows the same rule: any other kind that arrives as a
+    broadcast is dropped (`Hangout.broadcastKind`), and every message counts under the name RomM lists for its
+    sender's connection, never one written in it (`Hangout.senderName`; a broadcast from a connection RomM
+    doesn't list is dropped, a `here` waits for the list).
     A person can be on several devices: a party knows its people by connection (`Party.at`, `hostKey`), so
-    what a device outside the party answers never counts for the one inside.
+    what a device outside the party answers never counts for the one inside. A party trusts one connection per
+    person once known: another one under the same name takes over only when the known one is gone
+    (`Party.takesOver`). That name is still the one the device chose; real proof waits on RomM (romm#5850).
 12. **Changing who you are asks first.** Profile switch, sign-out, sign-in as someone else, server switch and
     reset all go through `Party.askFirst`, because they end or leave a running party.
 13. **One look.** Colours, sizes and type come from `Look`; sizes are design pixels at 1920 wide, scaled

@@ -819,7 +819,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         s.claimedAt = g.claimedAt;
         s.autosaveSlot = session.autosaveSlot;
         if ((g.open || !g.here) && g.romId > 0) { // whoever joined it leaves at once (unknown elsewhere: told anyway)
-            try { Hangout.send("game-over", new JSONObject().put("rom_id", g.romId), (java.util.List<String>) null); } catch (Exception ignored) { }
+            try { Hangout.sendEach("game-over", new JSONObject().put("rom_id", g.romId)); } catch (Exception ignored) { }
         }
         final String who = noteWho, server = serverId();
         Lockout.ending(g.claimedAt, s.platform);
@@ -1441,7 +1441,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         ending = true;
         logSummary(open ? "Reopening for others, saved" : "Closing to others, saved");
         if (!open && openToOthers) { // the people who joined leave at once (else they retry a while)
-            try { Hangout.send("game-over", new JSONObject().put("rom_id", romId), (java.util.List<String>) null); } catch (Exception ignored) { }
+            try { Hangout.sendEach("game-over", new JSONObject().put("rom_id", romId)); } catch (Exception ignored) { }
         }
         teardown();
         Toasts.show(this, open ? "Saving, then opening your game to others…" : "Saving, then closing your game to others…", Toasts.INFO, 3500);
@@ -1910,7 +1910,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         final StreamSession s = session;
         if (s.claimedAt == null) return; // never claimed
         if (tell && !joined && !inviteMode) { // the people who joined leave at once (else they retry a while)
-            try { Hangout.send("game-over", new JSONObject().put("rom_id", romId), (java.util.List<String>) null); } catch (Exception ignored) { }
+            try { Hangout.sendEach("game-over", new JSONObject().put("rom_id", romId)); } catch (Exception ignored) { }
         }
         if (over) return; // (the heartbeat cleared the note)
         final String at = s.claimedAt;
