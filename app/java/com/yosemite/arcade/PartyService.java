@@ -164,6 +164,10 @@ public class PartyService extends Service {
 
     /** A line for the notification (e.g. "Sam started Mario Kart: open Yosemite Arcade to join"); "" = the default. */
     static void say(Context c, String text) {
+        if (c != null && Device.touch(c)) { // a phone: "Sam started ..." is a notification of its own (Notify.partyGame)
+            if (text == null || text.isEmpty()) Notify.partyGameGone(c);
+            text = "";
+        }
         line = text == null ? "" : text;
         if (!Party.in()) return;
         renotify(c);
@@ -214,14 +218,8 @@ public class PartyService extends Service {
      * to show it) and have just left the party screen for something else. The party works without it.
      */
     static void askToNotify(android.app.Activity a) {
-        if (Build.VERSION.SDK_INT < 33 || !Party.in()) return;
-        if (Device.tv(a)) return;
-        String perm = "android.permission.POST_NOTIFICATIONS";
-        if (a.checkSelfPermission(perm) == android.content.pm.PackageManager.PERMISSION_GRANTED) return;
-        android.content.SharedPreferences p = a.getSharedPreferences("party", MODE_PRIVATE);
-        if (p.getBoolean("askedNotify", false)) return;
-        p.edit().putBoolean("askedNotify", true).apply();
-        a.requestPermissions(new String[]{perm}, 43);
+        if (!Party.in()) return;
+        Notify.ask(a); // (once in total, whatever asks first)
     }
 
     @Override

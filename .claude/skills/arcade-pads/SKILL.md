@@ -9,8 +9,8 @@ Every console family (49, plus the slug map) has two faces in `app/assets`:
 
 | Set | Files | Stage | Used by |
 |---|---|---|---|
-| Sideways ("wide") | `pad_<F>.html` + `.json` | 844 x 390 | `phone.html` (phones beside a TV, and RomM's copy of it), the app held sideways (see-through over the picture) |
-| Upright ("tall") | `pad_<F>_tall.html` + `.json` | 390 x `h` (240 to 460), `side` l / c / r per control | `touchpad.html` + `StreamTouchPad`, the app held upright |
+| Sideways ("wide") | `pad_<F>.html` + `.json` | 844 x 390 | `phone.html` (phones beside a TV, and RomM's copy of it), the app held sideways (see-through over the picture; drawn whole with `solid`) |
+| Upright ("tall") | `pad_<F>_tall.html` + `.json` | 390 x `h` (240 to 460), `side` l / c / r per control | `touchpad.html` + `TouchFace` (owned by `StreamTouchPad` in a game), the app held upright |
 
 `pad_index.json` maps a RomM platform slug to a family; an unknown slug gets `Default`. `pad_touch.js` holds the
 touch rules both pages use. A review is not done until both sets are checked: they share every control and must
@@ -83,10 +83,11 @@ argument starts with `/`). A review of a few families runs each tool once per fa
    about a minute) and `for f in design/pads/tall/out/pad_*_tall.*; do cmp -s "$f" app/assets/${f##*/} || echo
    "differs: $f"; done`: the copy is by hand and nothing else catches drift.
 2. **Browser check, every control pressed** (about 5 minutes for everything, seconds per family, needs Chrome):
-   `node tests/device/faces.mjs app/assets <scratch>/faces [--family F] [--set wide|app|tall|both|all] [--shots]`.
+   `node tests/device/faces.mjs app/assets <scratch>/faces [--family F] [--set wide|app|tall|solid|both|all] [--shots]`.
    `wide` is the phone page (`phone.html` with a pretend hub), `app` the app held sideways (`touchpad.html` at
-   915 x 412, also checking nothing sits under its bar), `tall` the app upright at 390 and 820 wide; `all` (the
-   default) runs the three. Each control is touched at the centre of its drawing: what the page sent must match its
+   915 x 412, also checking nothing sits under its bar), `tall` the app upright at 390 and 820 wide, `solid` the
+   controller-only screen (`touchpad.html` with `{solid: true, hide: false}`: sideways drawn whole under a full-width
+   bar strip, and upright at 390 and 820); `all` (the default) runs the four. Each control is touched at the centre of its drawing: what the page sent must match its
    idx, its own drawing must light (else the report names the one that did), and the drawing must sit within 6
    design px of its touch area (drawings sit up to 4 px off for their depth). Upright it also checks each drawing
    moves with its touch area on a wide screen. A slow tap is tried again up to three times and counted. `--shots`

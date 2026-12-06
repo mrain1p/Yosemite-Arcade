@@ -168,8 +168,10 @@ final class Party {
     /** The party is over for this TV. */
     private static void over() {
         boolean was = id != null;
+        String pid = id;
         reset();
         if (!was) return;
+        Notify.partyOver(app, pid); // (a phone: its party notifications go)
         missedGame = false;
         PartyCall.end();
         Hangout.release(Party.class);
@@ -645,9 +647,16 @@ final class Party {
     /** A member: the host ended the party. */
     private static void hostEnded() {
         if (app != null) TogetherData.partyOver(app, id); // its invite leaves the inbox: nothing to join any more
-        over();
-        toast("The party ended");
+        endedBy("The party ended");
         if (gameOver != null) gameOver.run();
+    }
+
+    /** The party ended by itself (not by us): over, and said once, by a phone's notification or else a toast. */
+    private static void endedBy(String why) {
+        String pid = id, h = host;
+        over();
+        if (Notify.partyEnded(app, pid, h, why)) { if (app != null) DebugLog.add(app, DebugLog.EVENT, "Party: " + why); }
+        else toast(why);
     }
 
     // ---- one person, several devices -------------------------------------------------------------
@@ -736,7 +745,7 @@ final class Party {
             now.add(n);
             stillIn |= n.equalsIgnoreCase(Hangout.me());
         }
-        if (!stillIn) { over(); toast("You're no longer in the party"); return; }
+        if (!stillIn) { endedBy("You're no longer in the party"); return; }
         if (synced) { // who came and went since the last state (the first one only fills the list)
             String me = Hangout.me();
             for (String n : now) if (!has(n) && !n.equalsIgnoreCase(me)) shout("", n + " joined the party");
@@ -796,6 +805,7 @@ final class Party {
             if (f != null) follow(f); // straight in, wherever in Yosemite Arcade this TV is
             else { // Yosemite Arcade is in the background (or the website view): offered when one of our screens is back
                 missedGame = true;
+                Notify.partyGame(app, id, started); // (a phone: a notification of its own; its party line stays plain)
                 if (app != null) PartyService.say(app, started + ": open Yosemite Arcade to join");
             }
         }
@@ -858,8 +868,7 @@ final class Party {
             }
             else if (now - since >= GRACE_MS) {
                 String h = host.isEmpty() ? "the host" : host;
-                over();
-                toast("The party ended: " + h + " closed Yosemite Arcade");
+                endedBy("The party ended: " + h + " closed Yosemite Arcade");
                 touch();
             }
             return;
@@ -920,6 +929,7 @@ final class Party {
     private static void addChat(String from, String text) {
         chat.add(new String[]{from, text});
         while (chat.size() > 30) chat.remove(0);
+        ChatStore.partyLine(app, id, host, from, text); // (a phone's chat history; nothing on a TV)
     }
 
     /** Shows party lines wherever this TV is (a game screen sets one; main thread). */
@@ -933,7 +943,10 @@ final class Party {
         if (changed != null) return; // the party screen is up: its log shows it
         Lines g = gameLines;
         if (g != null) g.line(from, text);
-        else PlayingWatch.partyLine(from, text);
+        else {
+            PlayingWatch.partyLine(from, text);
+            if (PlayingWatch.front() == null) Notify.partyLine(app, id, host, from, text); // (a phone with none of our screens up)
+        }
     }
 
     private static void to(String who, String type, JSONObject body) {
