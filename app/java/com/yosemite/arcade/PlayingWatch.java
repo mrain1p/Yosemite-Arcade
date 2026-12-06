@@ -165,10 +165,16 @@ final class PlayingWatch {
                 TogetherData.record(a, e);
                 card(a, "PARTY", who, who + " invites you", partyHost.equalsIgnoreCase(from) ? "to a party · talk, pick a game, play together" : "to " + partyHost + "’s party",
                         "Hold OK to join the party  ·  or hold Select on a controller", null, 30_000, () -> {
-                    if (Party.in()) Party.leave();
                     // from the host itself: its connection (RomM named it) is the one that speaks for the party
-                    Party.join(a, pid, partyHost, partyHost.equalsIgnoreCase(from) ? m.optString("fromKey") : "");
-                    a.startActivity(Party.screen(a));
+                    Runnable join = () -> {
+                        Party.join(a, pid, partyHost, partyHost.equalsIgnoreCase(from) ? m.optString("fromKey") : "");
+                        a.startActivity(Party.screen(a));
+                    };
+                    if (!Party.in()) { join.run(); return; }
+                    if (pid.equals(Party.id)) { a.startActivity(Party.screen(a)); return; }
+                    // already in a party: asked first, as Play together asks (a host's party would end for everyone)
+                    Dlg.confirm(a, Party.hosting ? "End your party and join " + partyHost + "’s?" : "Leave your party and join " + partyHost + "’s?",
+                            null, "Stay", "Join", false, () -> { Party.leave(); join.run(); });
                 });
                 return true;
             }
