@@ -231,6 +231,13 @@ final class RommApi {
         return o == null || o.isNull(key) ? "" : o.optString(key, "");
     }
 
+    /** A text field, or fallback when it is missing, JSON null or empty (Android's optString(key, fallback)
+     *  answers "null" for a JSON null and never uses the fallback). Server text is read through str. */
+    static String str(JSONObject o, String key, String fallback) {
+        String v = str(o, key);
+        return v.isEmpty() ? fallback : v;
+    }
+
     /** One cookie's value out of a Cookie header, or null. */
     static String cookie(String header, String name) {
         if (header == null) return null;

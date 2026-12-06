@@ -121,11 +121,11 @@ final class StreamSession {
             RommApi.Reply r = call("POST", "/api/streaming/sessions", b.toString());
             if (r.ok()) {
                 JSONObject o = r.json();
-                platform = o.optString("platform");
-                container = o.optString("container");
-                claimedAt = o.optString("claimed_at");
-                label = o.optString("label");
-                romName = o.optString("rom_name");
+                platform = RommApi.str(o, "platform");
+                container = RommApi.str(o, "container");
+                claimedAt = RommApi.str(o, "claimed_at");
+                label = RommApi.str(o, "label");
+                romName = RommApi.str(o, "rom_name");
                 loadCapabilities();
             }
             return r;
@@ -148,10 +148,10 @@ final class StreamSession {
                 manualDiscSwap = cap.optBoolean("has_manual_disc_swap", false);
                 maxSlots = cap.optInt("max_slots", 0);
             }
-            emulator = c.optString("emulator", "");
+            emulator = RommApi.str(c, "emulator");
             liveStates = c.optBoolean("supports_live_states", false);
             savePicker = c.optBoolean("supports_save_picker", false);
-            if (label == null || label.isEmpty()) label = c.optString("label", "");
+            if (label == null || label.isEmpty()) label = RommApi.str(c, "label");
             return;
         }
     }

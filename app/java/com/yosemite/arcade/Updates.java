@@ -143,24 +143,24 @@ final class Updates {
                 JSONObject rel = all.getJSONObject(i);
                 if (rel.optBoolean("draft") || rel.optBoolean("prerelease")) continue;
                 if (o == null) o = rel;
-                String v = rel.optString("tag_name").replaceFirst("^[vV]", "");
+                String v = RommApi.str(rel, "tag_name").replaceFirst("^[vV]", "");
                 if (compare(v, BuildInfo.VERSION) <= 0) break;
-                String body = plain(rel.optString("body"));
+                String body = plain(RommApi.str(rel, "body"));
                 if (body.isEmpty() || notes.length() > 6000) continue;
                 if (notes.length() > 0) notes.append("\n\n");
                 notes.append("Version ").append(v).append('\n').append(body);
             }
             if (o == null) { r.error = "No releases published yet."; return r; }
             r.notes = notes.toString();
-            r.latest = o.optString("tag_name").replaceFirst("^[vV]", "");
-            r.pageUrl = o.optString("html_url");
+            r.latest = RommApi.str(o, "tag_name").replaceFirst("^[vV]", "");
+            r.pageUrl = RommApi.str(o, "html_url");
             JSONArray assets = o.optJSONArray("assets");
             if (assets != null) {
                 for (int i = 0; i < assets.length(); i++) {
                     JSONObject a = assets.getJSONObject(i);
-                    String n = a.optString("name").toLowerCase();
-                    if (n.endsWith(".apk") && r.apkUrl == null) r.apkUrl = a.optString("browser_download_url");
-                    else if (n.endsWith(".apk.sha256") && r.sumUrl == null) r.sumUrl = a.optString("browser_download_url");
+                    String n = RommApi.str(a, "name").toLowerCase(java.util.Locale.ROOT);
+                    if (n.endsWith(".apk") && r.apkUrl == null) r.apkUrl = RommApi.str(a, "browser_download_url");
+                    else if (n.endsWith(".apk.sha256") && r.sumUrl == null) r.sumUrl = RommApi.str(a, "browser_download_url");
                 }
             }
             r.newer = compare(r.latest, BuildInfo.VERSION) > 0;
