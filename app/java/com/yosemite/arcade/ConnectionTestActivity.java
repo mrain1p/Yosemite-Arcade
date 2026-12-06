@@ -40,6 +40,43 @@ public class ConnectionTestActivity extends TvActivity {
     private ToolsUi.Advice advice;
     private volatile boolean running;
     private History history;
+    private LinearLayout col;
+    private TextView again;
+
+    /** Turns with the phone: upright the cards stack one per line and Run again sits under the advice. */
+    @Override
+    public boolean turns() { return true; }
+
+    /** The phone turned: the same cards re-arranged; a test that is running carries on (never started again). */
+    @Override
+    protected void onResize(int form, boolean newForm) {
+        if (!newForm) return;
+        t.arrange();
+        placeAgain();
+    }
+
+    /**
+     * Run again: beside the advice (the board's place), or upright on its own line under it, so the advice keeps
+     * the page's width. Only on a phone or tablet does it ever move.
+     */
+    private void placeAgain() {
+        if (!Device.touch(this)) return;
+        boolean n = Look.narrow(this);
+        if (n == (again.getParent() == col)) return;
+        ((ViewGroup) again.getParent()).removeView(again);
+        int in = t.ui.inset();
+        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, again.getLayoutParams().height);
+        if (n) {
+            al.topMargin = t.px(16) - in;
+            al.leftMargin = -in;
+            col.addView(again, col.indexOfChild(advice.view) + 1, al);
+        } else {
+            al.gravity = Gravity.CENTER_VERTICAL;
+            al.leftMargin = t.px(20) - in;
+            al.rightMargin = -in;
+            advice.view.addView(again, al);
+        }
+    }
 
     @Override
     protected void onCreate(Bundle b) {
@@ -55,7 +92,7 @@ public class ConnectionTestActivity extends TvActivity {
         sv.setClipChildren(false);
         sv.setOverScrollMode(ScrollView.OVER_SCROLL_NEVER);
         content.addView(sv, ToolsUi.fill());
-        LinearLayout col = t.column(80);
+        col = t.column(80);
         col.setPadding(col.getPaddingLeft(), col.getPaddingTop(), col.getPaddingRight(), t.px(40));
         sv.addView(col, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LinearLayout head = t.header("Streaming & picture", "Connection test", "Testing…", 10);
@@ -73,13 +110,14 @@ public class ConnectionTestActivity extends TvActivity {
 
         advice = t.advice("What to do");
         advice.body.setText("Checking…");
-        TextView again = t.ui.button(LibraryUi.SECONDARY, "Run again", null, this::run);
+        again = t.ui.button(LibraryUi.SECONDARY, "Run again", null, this::run);
         LinearLayout.LayoutParams al = (LinearLayout.LayoutParams) again.getLayoutParams();
         al.gravity = Gravity.CENTER_VERTICAL;
         al.leftMargin = t.px(20) - t.ui.inset();
         al.rightMargin = -t.ui.inset();
         advice.view.addView(again, al);
         col.addView(advice.view, ToolsUi.top(t.px(22)));
+        placeAgain();
         again.requestFocus();
 
         history = History.read(this);

@@ -40,6 +40,16 @@ public class DeviceCheckActivity extends TvActivity {
     private String webDetail = "";
     private int webMajor;
 
+    /** Turns with the phone: upright the cards stack one per line. */
+    @Override
+    public boolean turns() { return true; }
+
+    /** The phone turned: the same cards re-arranged; nothing is measured again. */
+    @Override
+    protected void onResize(int form, boolean newForm) {
+        if (newForm) t.arrange();
+    }
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);

@@ -121,8 +121,9 @@ final class ToolsUi {
     // ---- fact card (.tcard) -----------------------------------------------------------------------------
 
     static final class Fact {
-        LinearLayout view;
-        TextView value, sub;
+        LinearLayout view, head;
+        TextView label, value, sub;
+        View push; // upright: pushes the value to the right end of the head line
     }
 
     /** Icon + caps label (LAVENDER), a big value (34/700), a line under it (18 MUTED). */
@@ -153,6 +154,8 @@ final class ToolsUi {
         f.sub.setEllipsize(TextUtils.TruncateAt.END);
         c.addView(f.sub, top(px(6)));
         f.view = c;
+        f.head = hd;
+        f.label = l;
         return f;
     }
 
@@ -162,7 +165,7 @@ final class ToolsUi {
         f.sub.setText(sub == null ? "" : sub);
     }
 
-    /** Three cards side by side, 18 apart. */
+    /** Three cards side by side, 18 apart (upright on a phone: one under the other, see arrange). */
     LinearLayout row3(Fact x, Fact y, Fact z) {
         LinearLayout r = new LinearLayout(a);
         Fact[] all = {x, y, z};
@@ -171,7 +174,57 @@ final class ToolsUi {
             if (i > 0) l.leftMargin = px(18);
             r.addView(all[i].view, l);
         }
+        if (Device.touch(a)) {
+            rows.add(r);
+            facts.add(all);
+            arrange(r, all);
+        }
         return r;
+    }
+
+    private final java.util.List<LinearLayout> rows = new java.util.ArrayList<>();
+    private final java.util.List<Fact[]> facts = new java.util.ArrayList<>();
+
+    /**
+     * In the hand, for the form the screen is in now (call it again after a turn): the rows of cards side by side,
+     * or upright one card per line across the page, each a label / value line with its note under it. Only places
+     * and sizes change: what the cards say stays (a test running carries on).
+     */
+    void arrange() {
+        for (int i = 0; i < rows.size(); i++) arrange(rows.get(i), facts.get(i));
+    }
+
+    private void arrange(LinearLayout r, Fact[] all) {
+        boolean n = Look.narrow(a);
+        r.setOrientation(n ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        for (int i = 0; i < all.length; i++) {
+            LinearLayout.LayoutParams l = n ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    : new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
+            if (i > 0) { if (n) l.topMargin = px(14); else l.leftMargin = px(18); }
+            all[i].view.setLayoutParams(l);
+            arrange(all[i], n);
+        }
+    }
+
+    /** Upright: the value at the right end of the label's line, a little smaller; sideways: under it, as the board. */
+    private void arrange(Fact f, boolean narrow) {
+        if (narrow == (f.value.getParent() == f.head)) return;
+        ((ViewGroup) f.value.getParent()).removeView(f.value);
+        if (narrow) {
+            if (f.push == null) f.push = spacer();
+            f.head.addView(f.push, new LinearLayout.LayoutParams(0, 1, 1));
+            LinearLayout.LayoutParams vl = LibraryUi.wrap();
+            vl.leftMargin = px(16);
+            f.head.addView(f.value, vl);
+        } else {
+            f.head.removeView(f.push);
+            f.view.addView(f.value, 1, top(px(14)));
+        }
+        f.value.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px(narrow ? 28 : 34));
+        f.label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px(Look.text(a, 17)));
+        f.sub.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px(Look.text(a, 18)));
+        f.view.setMinimumHeight(narrow ? 0 : px(176));
+        ((LinearLayout.LayoutParams) f.sub.getLayoutParams()).topMargin = px(narrow ? 10 : 6);
     }
 
     // ---- advice card (.tadvice) ------------------------------------------------------------------------
