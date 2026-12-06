@@ -60,6 +60,13 @@ the art, via `Covers.into` for row tiles and page covers, and a console's grid t
 "Same size" = equal tiles with the whole art on a blurred copy of itself (`Library.cover`). Mixed grids and
 small thumbnails always use `Library.cover`.
 
+Upright on a phone, tiles come in four families (`Device.COVER`, `WIDE_COVER`, `CARD`, `WIDE_CARD`) and every
+grid or line of them is counted by `Device.grid`: covers three to a line (a console's grid of wide boxes, N64 or
+SNES, two), consoles and collection banners two (banners 2:1, names on two lines), a card laid out sideways one.
+The tiles share the line, so a 360 dp phone and a 411 dp one show the same count; never use a TV tile's width as
+the narrowest a phone allows (that gave one huge console banner a line). Rows that scroll sideways keep their
+tiles. Bands (People are playing, Random pick) line their items up with the page's edge like every other row.
+
 ## How things behave
 
 - **Resume goes straight in.** The start screen appears only when there is a choice to make (a newer

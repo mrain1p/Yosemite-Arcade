@@ -123,9 +123,31 @@ final class Device {
         return form == NARROW ? windowW : Math.round(1920 * k);
     }
 
-    /** How many tiles tileW wide with gap between them fit in a row of room design px (at least one). */
-    static int columns(float room, float tileW, float gap) {
-        return Math.max(1, (int) Math.floor((room + gap) / (tileW + gap)));
+    /**
+     * Upright on a phone, the few tile families every grid and line of tiles is counted with: {narrowest a tile
+     * may be, the gap between two, fewest to a line}, in design px. COVER: a game's cover (three to a line on any
+     * phone); WIDE_COVER: a console's own grid whose boxes are wider than tall (N64, SNES: two); CARD: a console,
+     * a collection's banner (two); WIDE_CARD: a card laid out sideways, art beside words and buttons (one).
+     */
+    static final int[] COVER = {170, 24, 3}, WIDE_COVER = {260, 24, 2}, CARD = {280, 24, 2}, WIDE_CARD = {560, 24, 1};
+
+    /** The cover family for a grid of boxes this shape (width / height): wide boxes two to a line, others three. */
+    static int[] coverFamily(float shape) { return shape >= 1.2f ? WIDE_COVER : COVER; }
+
+    /**
+     * A line of tiles across room (any unit): {how many, each one's width}. As many as fit at least minW wide, gap
+     * apart, never fewer than minCols, sharing the line, so they fill it and never overlap. The one rule for every
+     * count of tiles by width: the upright grids and lines of tiles, and a grid by finger held sideways (minCols 2,
+     * its tiles keep their own width there and the spare room goes between them).
+     */
+    static int[] grid(int room, int minW, int gap, int minCols) {
+        int cols = Math.max(Math.max(1, minCols), (room + gap) / Math.max(1, minW + gap));
+        return new int[]{cols, Math.max(1, (room - (cols - 1) * gap) / cols)};
+    }
+
+    /** The same for a tile family (COVER, CARD, ...) at s px per design px. */
+    static int[] grid(int room, int[] family, float s) {
+        return grid(room, Math.round(family[0] * s), Math.round(family[1] * s), family[2]);
     }
 
     /**
@@ -136,9 +158,6 @@ final class Device {
         if (Math.abs(dx) < min || Math.abs(dx) < 1.5f * Math.abs(dy)) return 0;
         return dx < 0 ? 1 : -1;
     }
-
-    /** A grid by finger (BrowseUi.AutoGrid): columns of colW px, gap apart, in innerW px; at least two. */
-    static int gridColumns(int innerW, int colW, int gap) { return Math.max(2, (innerW + gap) / (colW + gap)); }
 
     /**
      * Which of a page's marked views a turn keeps in sight (Look.anchor): the first whose foot is below the top
