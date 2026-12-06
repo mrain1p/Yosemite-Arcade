@@ -45,8 +45,6 @@ what is wrong. It is shown on every run without failing it, and reported once it
 
 - `StreamInput.remap()`: a phone joining on a lower number than a phone already playing sends its join for a
   gamepad before the other phone's leave for that same gamepad.
-- `HomeFeed.ago` / `dayTag`: days are counted as milliseconds / 24 h, so across the day the clocks go forward
-  "yesterday" reads "today".
 
 ## Needs a small extraction
 
@@ -68,7 +66,7 @@ Logic worth testing that can't be reached from the PC today.
 | `Profiles.colour` | needs a `Context` | static `colourOf(name)` |
 | `StreamInput.onRemoteKey`, controller side of the seat mapping | `KeyEvent`, `InputDevice` (phones cover the same `seatMap`) | key code and source passed as ints |
 | `PadBridge` option bits, dead zone | inside `InputDevice` handling | static helpers |
-| `HomeFeed.ago`, `TogetherData.ago`, `BrowseUi`, `StreamScreens` day counting | read the clock themselves | one shared `daysAgo(then, now, zone)` |
+| `HomeFeed.calendarDaysAgo` (used by `HomeFeed`, `BrowseUi.addedTag`, `StreamScreens.when`), `TogetherData.ago` | read the clock themselves (tests set the zone and count back from now) | pass `now` and the zone in |
 | `MainActivity` address helpers, `Updates.plain`, `SettingsActivity.splitNotes`, `SearchActivity.plain / rank` | private (tested by reflection) | make package-private |
 | `StreamSession.station`, `MainActivity.romIdOf` and friends | `android.net.Uri` (tested through the stand-in) | `java.net.URI` would drop the stand-in |
 

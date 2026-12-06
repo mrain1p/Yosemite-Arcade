@@ -96,7 +96,8 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     }
 
     static final class Console {
-        int id, count;
+        int id, count; // count: games (GameCounts), or files until that is known
+        int files;     // RomM's own count: its files
         String slug, name;
         boolean streamed;
     }
@@ -824,7 +825,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         LinearLayout chips = new LinearLayout(this);
         chips.setGravity(Gravity.CENTER_VERTICAL);
         String year = x == null ? "" : HomeTiles.year(x.released);
-        addChip(chips, tiles.heroChip(HomeTiles.join(" · ", HomeTiles.code(g.platform), year), null, 0));
+        addChip(chips, tiles.heroChip(HomeTiles.join(" · ", BrowseUi.shortName(g.platform, g.platformName), year), null, 0));
         if (x != null && !x.genre.isEmpty()) addChip(chips, tiles.heroChip(x.genre, null, 0));
         if (x != null && !x.players.isEmpty()) addChip(chips, tiles.heroChip(x.players, null, 0));
         if (x != null && (!x.region.isEmpty() || !x.langs.isEmpty())) {
@@ -1609,6 +1610,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
                         });
                     });
                 }
+                keptCounts(d);
                 data = d;
                 // the top bar is built once: the first profile (or someone new signed in) puts their face on it
                 if (!face().equals(faceShown)) { int t = Math.max(0, tab); build(); tab = -1; showTab(t); }
@@ -1620,6 +1622,21 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
                 if (!d.playing.isEmpty()) people(d, new ArrayList<>(d.playing));
             });
         });
+    }
+
+    /**
+     * Game counts that RomM gave while this answer was being put together (GameCounts keeps each one as it comes)
+     * go into it before it is shown, and the consoles are put in order again. Main thread, before d is on screen.
+     */
+    private void keptCounts(Data d) {
+        boolean changed = false;
+        for (Console c : d.byCount) {
+            int n = c.files > 0 ? GameCounts.known(this, d.serverId, c.id, c.files) : -1;
+            if (n > 0 && n != c.count) { c.count = n; changed = true; }
+        }
+        if (!changed) return;
+        Collections.sort(d.byCount, (a, b) -> b.count - a.count);
+        order(d);
     }
 
     /** What a refresh keeps from the last answer until its own arrives: the side rows, the browse counts, play-time starts. */
@@ -1722,14 +1739,16 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             Console c = new Console();
             c.id = o.optInt("id");
             c.slug = o.optString("slug");
-            c.count = o.optInt("rom_count");
+            c.count = c.files = o.optInt("rom_count");
             String n = o.isNull("custom_name") ? "" : o.optString("custom_name", "");
             if (n.isEmpty()) n = o.optString("display_name", o.optString("name", c.slug));
             c.name = n;
             c.streamed = d.streamed.contains(c.slug);
             all.add(c);
         }
-        // games, not files (RomM counts each version and disk): kept numbers now, the rest follow on the side
+        // games, not files (RomM counts each version and disk): kept numbers now, the rest follow on the side.
+        // They go to the answer on screen only (main thread): this d is still being filled here, and picks up
+        // whatever arrived meanwhile from GameCounts.known when it is put on screen (keptCounts).
         final String sid = s.id;
         GameCounts.fill(this, sid, base, all, got -> {
             if (isFinishing() || data == null || !sid.equals(data.serverId)) return;
@@ -1891,12 +1910,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         String own = o.isNull("path_cover_large") ? "" : o.optString("path_cover_large", "");
         if (own.isEmpty() && !o.isNull("path_cover_small")) own = o.optString("path_cover_small", "");
         c.cover = own;
-        JSONArray covers = o.optJSONArray("path_covers_large");
-        if (covers == null || covers.length() == 0) covers = o.optJSONArray("path_covers_small");
-        if (covers != null) for (int i = 0; i < covers.length() && c.covers.size() < 4; i++) {
-            String p = covers.optString(i, "");
-            if (!p.isEmpty() && !"null".equals(p)) c.covers.add(p);
-        }
+        c.covers.addAll(CollectionsActivity.distinctCovers(o, 4)); // each picture once
         // RomM fills the collection's own picture from its first games when you gave it none: that's the mosaic's job
         if (!c.cover.isEmpty() && c.covers.contains(c.cover)) c.cover = "";
         return c;

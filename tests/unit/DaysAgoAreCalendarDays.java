@@ -5,8 +5,10 @@ import java.util.SimpleTimeZone;
 import java.util.TimeZone;
 
 /**
- * HomeFeed.ago / dayTag: "today", "yesterday", "3 days ago" go by the calendar day on the TV's clock, not by
- * 24-hour spans: something from 11 pm last night is "yesterday" at 1 am.
+ * HomeFeed.ago / dayTag and BrowseUi.addedTag (the tag on new covers): "today", "yesterday", "3 days ago" go by the
+ * calendar day on the TV's clock, not by 24-hour spans: something from 11 pm last night is "yesterday" at 1 am.
+ * StreamScreens.when ("Yesterday, 2:32 PM") counts with the same HomeFeed.calendarDaysAgo; StreamScreens itself
+ * can't load here (its colours come from Look, which is Android).
  */
 public final class DaysAgoAreCalendarDays {
 
@@ -32,6 +34,8 @@ public final class DaysAgoAreCalendarDays {
             T.eq("today", HomeFeed.ago(at(0, 9)), "this morning");
             T.eq("tonight", HomeFeed.ago(at(0, 19)), "this evening");
             T.eq("Today", HomeFeed.dayTag(at(0, 9)), "arrived today");
+            T.eq(0L, HomeFeed.calendarDaysAgo(at(0, 9)), "this morning is 0 days ago");
+            T.eq("Today", BrowseUi.addedTag(at(0, 9)), "added this morning");
         });
     }
 
@@ -40,6 +44,10 @@ public final class DaysAgoAreCalendarDays {
             T.eq("yesterday", HomeFeed.ago(at(1, 23)), "late last night");
             T.eq("yesterday", HomeFeed.ago(at(1, 0)), "early yesterday");
             T.eq("Yesterday", HomeFeed.dayTag(at(1, 23)), "arrived yesterday");
+            T.eq(1L, HomeFeed.calendarDaysAgo(at(1, 0)), "early yesterday is 1 day ago");
+            T.eq("Yesterday", BrowseUi.addedTag(at(1, 23)), "added late last night");
+            T.eq(null, BrowseUi.addedTag(at(20, 12)), "added too long ago for a tag");
+            T.eq(null, BrowseUi.addedTag(0), "no arrival day");
         });
     }
 
@@ -62,8 +70,9 @@ public final class DaysAgoAreCalendarDays {
     }
 
     /**
-     * Was an app bug until 0.27.1. The clocks went forward yesterday at 2 am, so yesterday was 23 hours
-     * long. The zone is made up so that this is true on whatever day the test runs.
+     * Was an app bug until 0.27.1 (after 0.27.16 for "last played" and the tag on new covers). The clocks went
+     * forward yesterday at 2 am, so yesterday was 23 hours long. The zone is made up so that this is true on
+     * whatever day the test runs.
      */
     public static void testYesterdayIsStillYesterdayAfterTheClocksWentForward() {
         Calendar y = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
@@ -75,6 +84,8 @@ public final class DaysAgoAreCalendarDays {
             T.eq("yesterday", HomeFeed.ago(at(1, 12)), "yesterday noon");
             T.eq("Yesterday", HomeFeed.dayTag(at(1, 12)), "arrived yesterday");
             T.eq("2 days ago", HomeFeed.ago(at(2, 12)), "the day before");
+            T.eq(1L, HomeFeed.calendarDaysAgo(at(1, 12)), "yesterday noon is 1 day ago (last played)");
+            T.eq("Yesterday", BrowseUi.addedTag(at(1, 12)), "added yesterday noon");
         });
     }
 }
