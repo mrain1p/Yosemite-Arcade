@@ -345,6 +345,27 @@ final class Party {
         touch();
     }
 
+    /**
+     * Someone in the party's game who isn't in the party (a phone on the stream server's page, a guest who came by
+     * link) wrote in the game's chat: the host's TV passes it on to the party under their name. Main thread.
+     */
+    static void sayFromRoom(String name, String text) {
+        if (id == null || text.isEmpty()) return;
+        String n = clip(name);
+        if (n.isEmpty()) return;
+        touched = true;
+        shout(n, text);
+        Phones.partyChat(n, text);
+        try { to(others(), "party-chat", new JSONObject().put("text", text).put("in", n)); } catch (Exception ignored) { }
+        touch();
+    }
+
+    /** A name as the party's chat shows it: one line, at most 24 characters. */
+    private static String clip(String name) {
+        String n = name.replace('\n', ' ').replace('\r', ' ').trim();
+        return n.length() > 24 ? n.substring(0, 24) : n;
+    }
+
     /** How a phone player is named in the party's chat. */
     static String phoneName(String name) {
         String n = name.replace('\n', ' ').replace('\r', ' ').trim();
@@ -631,7 +652,8 @@ final class Party {
             }
             case "party-chat": {
                 String by = m.optString("by"); // written on a phone that is a controller on their TV
-                String who = by.trim().isEmpty() ? from : phoneName(by);
+                String in = m.optString("in"); // written by someone in the host's game who isn't in the party
+                String who = !by.trim().isEmpty() ? phoneName(by) : !in.trim().isEmpty() && from.equalsIgnoreCase(host) ? clip(in) : from;
                 shout(who, m.optString("text"));
                 Phones.partyChat(who, m.optString("text"));
                 break;
