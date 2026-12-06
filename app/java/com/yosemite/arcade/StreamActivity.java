@@ -2912,18 +2912,19 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         menuResized = false;
         // the upright game menu sits where the controller was (the controller hides while the menu is open)
         int padH = panel != null && panel.sheet() ? panel.sheetHeight() : touchPad == null ? 0 : touchPad.height(w, h), room = h - padH;
-        // a DS's lower screen is cut off only while the controller sits there; hidden, both screens show
-        float[] sh = StreamTouchPad.shape(romJson == null ? "" : romJson.optString("platform_slug"), tall && padH > 0);
+        // a DS's lower screen is cut off only while the controller sits there (upright, or under the picture either
+        // way up on an open Fold); hidden, both screens show
+        float[] sh = StreamTouchPad.shape(romJson == null ? "" : romJson.optString("platform_slug"), padH > 0);
         float f = videoW / (float) videoH, c = sh[0];
         float cw = c < f ? c / f : 1f, ch = c > f ? f / c : 1f;      // the game inside the stream's picture
         float x0 = (1 - cw) / 2, x1 = x0 + cw, y0 = (1 - ch) / 2 + sh[1] * ch, y1 = (1 - ch) / 2 + sh[2] * ch;
         float shape = (x1 - x0) * f / (y1 - y0);                       // what is shown: its width over its height
         float pw = w, ph = w / shape;
         if (ph > room) { ph = room; pw = ph * shape; }
-        float pl = (w - pw) / 2, pt = padH > 0 ? room - ph : (room - ph) / 2; // upright: right on the controller
-        // upright, friends' cameras take the free room above the picture; sideways the corner, as on a TV
+        float pl = (w - pw) / 2, pt = padH > 0 ? room - ph : (room - ph) / 2; // over the controller: right on it
+        // with the controller under the picture, friends' cameras take the free room above it; else the corner, as on a TV
         RoomMedia rm = party.roomMedia;
-        if (rm != null) rm.place(tall && padH > 0 ? new android.graphics.Rect(0, 0, w, Math.round(pt)) : null);
+        if (rm != null) rm.place(padH > 0 ? new android.graphics.Rect(0, 0, w, Math.round(pt)) : null);
         float fw = pw / (x1 - x0), fh = ph / (y1 - y0);                    // the whole stream picture, bars and all
         int lw = Math.round(fw), lh = Math.round(fh), ll = Math.round(pl - x0 * fw), lt = Math.round(pt - y0 * fh);
         // the decoder draws at the stream's own size and the display scales that to the view: a picture that moves

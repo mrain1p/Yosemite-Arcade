@@ -148,6 +148,28 @@ final class TouchFace {
     }
 
     /**
+     * On a tablet-sized window (an open Fold): the bar and the face take at most this share of the height, so the
+     * picture keeps the rest. Never at the cost of buttons smaller than a phone's own (scale 1).
+     */
+    static final float PAD_SHARE = 0.45f;
+
+    /**
+     * The face's scale (screen dp per design px) under the picture of a window w x h px at density d: as drawn for a
+     * 390 dp wide phone, at most MAX; on a tablet-sized window at most what keeps the bar and the face within
+     * PAD_SHARE of the height, but never below 1 (a phone's own size). A phone's numbers are uprightHeight's.
+     */
+    static float stackedScale(float d, int w, int h, int faceH, boolean tablet) {
+        float s = Math.min(w / d / 390f, MAX);
+        if (tablet && faceH > 0) s = Math.min(s, Math.max(1f, (h * PAD_SHARE / d - BAR_DP) / faceH));
+        return s;
+    }
+
+    /** The bar and the face under the picture (stackedScale), in px. */
+    static int stackedHeight(float d, int w, int h, int faceH, boolean tablet) {
+        return Math.round((BAR_DP + faceH * stackedScale(d, w, h, faceH, tablet)) * d);
+    }
+
+    /**
      * Upright, while the keyboard is up (the chat's field): how many px it covers at the bottom of root, so the face
      * can sit on it; 0 when there is none (or on: false, or sideways).
      */
