@@ -68,8 +68,11 @@ These are the invariants. A change that breaks one is wrong even when it works.
     bottom tabs) and keeps its place (`Look.anchor` / `restore`); it never builds itself again from scratch and
     never asks the server again for a turn. The party screen is the one exception: it is drawn whole on every party
     change anyway, and upright it has a layout of its own (`PartyActivity.renderNarrow`: tiles from
-    `Device.partyTiles`, a typing bar kept over every redraw so what is typed stays). Words that say how to do
-    something come from `Device.say(c, keys, finger)`.
+    `Device.partyTiles`, a typing bar kept over every redraw so what is typed stays). The chat screen
+    (`ChatActivity`) moves its two panes and redraws their rows from the phone's own chat history (never the
+    server), its field kept. A screen with a field along the bottom upright sets `SOFT_INPUT_ADJUST_NOTHING` and
+    rides it on the keyboard (`Device.keyboardHeight`). Words that say how to do something come from
+    `Device.say(c, keys, finger)`.
 
 ## Map by area
 
@@ -133,7 +136,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
   the message and party-line corner cards and a message or party notification open it; a TV keeps the dialogs
   (`Messages`) and never opens it.
 - `Notify` (a phone's Android notifications: what waits in `Hangout`'s waiting list while none of our screens is
-  visible, party lines, "Sam started ...", the party's end; channels Messages, Game invites, Party news and chat).
+  visible, party lines, "Sam started ...", the party's end; channels Messages, Game invites, Party news and chat, Asks to join your game).
   Every notification carries who it was for (`ChatStore.who`); a profile or server switch clears them. A tap goes
   through `NotifyOpen`, a see-through screen that never stops a running game (with one alive it only brings it
   forward); so does a Join button (never a broadcast: Android 12+ won't start a screen from one). Join buttons go
