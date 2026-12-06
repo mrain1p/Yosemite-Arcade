@@ -188,6 +188,21 @@ final class PhoneHub {
         catch (NumberFormatException notASeat) { return rest; }
     }
 
+    /**
+     * A hello asking for seat `want` takes it over from a connection still holding it only when that one is the same
+     * phone: same name, same address (a short Wi-Fi blink keeps the address). Another phone that later took the seat
+     * (the page's default name "Phone" is common) is never pushed out.
+     */
+    static boolean takesOver(int heldSlot, String heldName, String heldFrom, int want, String name, String from) {
+        return want >= 0 && heldSlot == want && name != null && name.equals(heldName)
+                && from != null && !from.isEmpty() && from.equals(heldFrom);
+    }
+
+    private static String address(Socket s) {
+        java.net.InetAddress a = s == null ? null : s.getInetAddress();
+        return a == null ? "" : a.getHostAddress();
+    }
+
     /** The game moved players between its seats (someone joined or left): phones whose number changed hear it. */
     void seatsChanged() {
         for (Client c : clients) {
@@ -436,8 +451,21 @@ final class PhoneHub {
                 if (name.isEmpty()) name = "Phone";
                 if (name.length() > 24) name = name.substring(0, 24);
                 hello = true;
+                int want = helloSeat(rest);
+                // the same phone back after a Wi-Fi blink: its old connection isn't noticed as dead for up to 25 s and
+                // still holds the seat. A hello naming that seat, with the same name from the same address, takes it
+                // over (the old one is let go now; its own clean-up later finds no seat to free)
+                if (slot < 0 && want >= 0) {
+                    String from = address(socket);
+                    for (Client o : clients) {
+                        if (o != this && takesOver(o.slot, o.name, address(o.socket), want, name, from)) {
+                            o.gone();
+                            o.close();
+                        }
+                    }
+                }
                 // its seat from before when still free (the game, the lobby or the page's players decide)
-                if (slot < 0) slot = host.claimSlot(name, helloSeat(rest));
+                if (slot < 0) slot = host.claimSlot(name, want);
                 send(slot < 0 ? "full" : slotMsg(this));
                 // nothing running yet (the app-wide page): the phone waits on its pad for the next game
                 String g = host.gameName();
@@ -463,9 +491,11 @@ final class PhoneHub {
             }
         }
 
-        void gone() {
-            if (slot >= 0) host.releaseSlot(slot, name);
+        /** Frees its seat once: a phone coming back may let it go first, then this connection's own end finds none. */
+        synchronized void gone() {
+            int s = slot;
             slot = -1;
+            if (s >= 0) host.releaseSlot(s, name);
         }
 
         /** Queued on the hub's sender thread: callers include the main thread, where Android forbids socket writes. */
