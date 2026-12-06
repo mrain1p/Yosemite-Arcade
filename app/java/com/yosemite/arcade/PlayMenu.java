@@ -361,6 +361,42 @@ final class PlayMenu extends FrameLayout {
         else if (tabViews.length > 0) tabViews[tabOn].requestFocus();
     }
 
+    /**
+     * Where the focus is in the sidebar, to put it back after the same tab is filled again (a chat line came in):
+     * the n-th focusable row of the list, a bottom button (1000 + n), a tab (2000 + n); -1 nowhere in it.
+     */
+    int focusSpot() {
+        View f = findFocus();
+        if (f == null) return -1;
+        for (int i = 0; i < tabViews.length; i++) if (tabViews[i] == f) return 2000 + i;
+        int n = 0;
+        for (int i = 0; i < list.getChildCount(); i++) {
+            View v = list.getChildAt(i);
+            if (!v.isFocusable() || v.getVisibility() != VISIBLE) continue;
+            if (v == f) return n;
+            n++;
+        }
+        for (int i = 0; i < bottom.getChildCount(); i++) if (bottom.getChildAt(i) == f) return 1000 + i;
+        return -1;
+    }
+
+    /** ready(), with the focus put back on a focusSpot() (the first row when that spot is gone). */
+    void ready(int spot) {
+        ready();
+        View to = null;
+        if (spot >= 2000 && spot - 2000 < tabViews.length) to = tabViews[spot - 2000];
+        else if (spot >= 1000 && spot - 1000 < bottom.getChildCount()) to = bottom.getChildAt(spot - 1000);
+        else if (spot >= 0 && spot < 1000) {
+            int n = 0;
+            for (int i = 0; i < list.getChildCount() && to == null; i++) {
+                View v = list.getChildAt(i);
+                if (!v.isFocusable() || v.getVisibility() != VISIBLE) continue;
+                if (n++ == spot) to = v;
+            }
+        }
+        if (to != null) to.requestFocus();
+    }
+
     /** After a tab was opened with OK on it: the focus stays on that tab. */
     void focusTab() {
         ready();
