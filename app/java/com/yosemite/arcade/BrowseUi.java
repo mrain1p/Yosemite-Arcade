@@ -125,11 +125,32 @@ final class BrowseUi {
         return name;
     }
 
-    /** A short console name for the tag on covers ("GC", "N64"). */
-    static String shortName(String slug) { return shortName(slug, null); }
-
-    /** displayName (RomM's) is used for consoles the table doesn't list. */
+    /**
+     * A short console name for the tag on covers ("GC", "N64"): the one table for every screen (Home, Browse,
+     * Library, the game page's chip), so a console reads the same everywhere. displayName (RomM's) is used for
+     * consoles the table doesn't list.
+     */
     static String shortName(String slug, String displayName) {
+        String known = slug == null ? null : SHORT.get(slug);
+        if (known != null) return known;
+        // not listed: RomM's name when it's short, else its initials ("Fairchild Channel F" -> "FCF")
+        String n = displayName == null ? "" : displayName.trim();
+        if (!n.isEmpty() && !n.equals(slug)) {
+            if (n.length() <= 6) return n.toUpperCase(Locale.ROOT);
+            StringBuilder b = new StringBuilder();
+            for (String w : n.split("[\\s/-]+")) {
+                if (w.isEmpty()) continue;
+                if (w.length() <= 3 || w.matches(".*[0-9].*")) b.append(w); else b.append(w.charAt(0));
+            }
+            String t = b.toString().toUpperCase(Locale.ROOT);
+            if (!t.isEmpty()) return t.length() > 6 ? t.substring(0, 6) : t;
+        }
+        String s = slug == null ? "" : slug.replaceAll("[^A-Za-z0-9]", "").toUpperCase(Locale.ROOT);
+        return s.length() > 5 ? s.substring(0, 5) : s;
+    }
+
+    private static final java.util.Map<String, String> SHORT = new java.util.HashMap<>();
+    static {
         String[][] k = {{"ngc", "GC"}, {"wii", "Wii"}, {"wiiu", "Wii U"}, {"n64", "N64"}, {"snes", "SNES"}, {"nes", "NES"},
                 {"nds", "DS"}, {"3ds", "3DS"}, {"gba", "GBA"}, {"gbc", "GBC"}, {"gb", "GB"}, {"psx", "PS1"}, {"ps2", "PS2"},
                 {"psp", "PSP"}, {"genesis", "GEN"}, {"dc", "DC"}, {"saturn", "SAT"}, {"segacd", "SCD"}, {"sms", "SMS"},
@@ -150,21 +171,7 @@ final class BrowseUi {
                 {"atari-8-bit", "A8"}, {"g-and-w", "G&W"}, {"64dd", "64DD"}, {"satellaview", "BS"}, {"pc-fx", "PC-FX"},
                 {"sega-cd", "SCD"}, {"game-gear", "GG"}, {"leapster", "LEAP"}, {"vsmile", "VSM"}, {"zeebo", "ZEEBO"},
                 {"gp32", "GP32"}, {"casio-loopy", "LOOPY"}, {"ngage", "NGAGE"}, {"mame", "ARC"}, {"fbneo", "ARC"}};
-        for (String[] e : k) if (e[0].equals(slug)) return e[1];
-        // not listed: RomM's name when it's short, else its initials ("Fairchild Channel F" -> "FCF")
-        String n = displayName == null ? "" : displayName.trim();
-        if (!n.isEmpty() && !n.equals(slug)) {
-            if (n.length() <= 6) return n.toUpperCase(Locale.ROOT);
-            StringBuilder b = new StringBuilder();
-            for (String w : n.split("[\\s/-]+")) {
-                if (w.isEmpty()) continue;
-                if (w.length() <= 3 || w.matches(".*[0-9].*")) b.append(w); else b.append(w.charAt(0));
-            }
-            String t = b.toString().toUpperCase(Locale.ROOT);
-            if (!t.isEmpty()) return t.length() > 6 ? t.substring(0, 6) : t;
-        }
-        String s = slug == null ? "" : slug.replaceAll("[^A-Za-z0-9]", "").toUpperCase(Locale.ROOT);
-        return s.length() > 5 ? s.substring(0, 5) : s;
+        for (String[] e : k) if (!SHORT.containsKey(e[0])) SHORT.put(e[0], e[1]); // the first entry wins, as the old scan did
     }
 
     // ---- the line under a cover ---------------------------------------------------------------------

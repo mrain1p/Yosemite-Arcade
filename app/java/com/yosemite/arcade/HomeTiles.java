@@ -116,29 +116,6 @@ final class HomeTiles {
 
     // ---- words --------------------------------------------------------------------------------------------------
 
-    /** A console's short code for tags ("GC", "N64", "PS1"). */
-    static String code(String slug) {
-        String s = slug == null ? "" : slug.toLowerCase(Locale.ROOT);
-        switch (s) {
-            case "ngc": return "GC";
-            case "nds": return "DS";
-            case "psx": return "PS1";
-            case "genesis": return "MD";
-            case "dc": return "DC";
-            case "wiiu": return "WIIU";
-            case "pokemon-mini": return "PM";
-            case "neogeoaes": return "NEO";
-            case "": return "";
-        }
-        String[] parts = s.split("-");
-        if (parts.length > 1) {
-            StringBuilder b = new StringBuilder();
-            for (String p : parts) if (!p.isEmpty() && b.length() < 4) b.append(Character.toUpperCase(p.charAt(0)));
-            return b.toString();
-        }
-        return s.length() > 4 ? s.substring(0, 4).toUpperCase(Locale.ROOT) : s.toUpperCase(Locale.ROOT);
-    }
-
     /** "Streamed", "On this TV" or "Can't play here yet". */
     static String how(String slug) {
         if (Library.isStreamed(slug)) return "Streamed";
@@ -336,7 +313,7 @@ final class HomeTiles {
         }
         veil(iv, unplayable);
         if (leftTag != null && !leftTag.isEmpty()) box.addView(tag(leftTag, Look.TEXT), at(Gravity.TOP | Gravity.START, 10));
-        if (UiPrefs.coverConsole(a) && !g.platform.isEmpty()) box.addView(tag(code(g.platform), Look.TEXT), at(Gravity.TOP | Gravity.END, 10));
+        if (UiPrefs.coverConsole(a) && !g.platform.isEmpty()) box.addView(tag(BrowseUi.shortName(g.platform, g.platformName), Look.TEXT), at(Gravity.TOP | Gravity.END, 10));
         else if (g.versions > 1 && (leftTag == null || leftTag.isEmpty())) {
             box.addView(tag(g.versions + (g.disks ? " disks" : " versions"), Look.TEXT), at(Gravity.TOP | Gravity.START, 10));
         }
@@ -635,7 +612,7 @@ final class HomeTiles {
         ImageView cov = art(r.game.cover, 112, 158, 10);
         cov.setElevation(px(6));
         card.addView(cov, cl);
-        if (UiPrefs.coverConsole(a) && !r.game.platform.isEmpty()) card.addView(tag(code(r.game.platform), Look.TEXT), at(Gravity.TOP | Gravity.END, 12));
+        if (UiPrefs.coverConsole(a) && !r.game.platform.isEmpty()) card.addView(tag(BrowseUi.shortName(r.game.platform, r.game.platformName), Look.TEXT), at(Gravity.TOP | Gravity.END, 12));
         LinearLayout text = new LinearLayout(a);
         text.setOrientation(LinearLayout.VERTICAL);
         TextView n = ui.text(r.game.name, 24, Look.TEXT, 700);
