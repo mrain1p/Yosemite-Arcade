@@ -148,6 +148,8 @@ public class ServersActivity extends TvActivity {
         // left: what this is
         LinearLayout left = kit.vcol();
         left.setPadding(0, kit.px(96), 0, 0);
+        this.content = content;
+        this.left = left;
         left.addView(ui.eyebrow(firstRun ? "Welcome" : "Server & sign-in"));
         String title = target != null ? target.displayName() : firstRun ? "Connect to RomM" : "Add a server";
         TextView h1 = ui.text(title, 56, Look.TEXT, 700);
@@ -176,12 +178,14 @@ public class ServersActivity extends TvActivity {
 
         // right: the form
         SettingsKit.Scroll scroll = new SettingsKit.Scroll(this);
+        this.scroll = scroll;
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
         sl.leftMargin = kit.px(56);
         content.addView(scroll, sl);
         SettingsKit.follow(this, scroll);
         SettingsKit.Col col = kit.column(12);
         col.v.setPadding(0, kit.px(96), kit.px(96), kit.px(60));
+        this.col = col.v;
 
         if (target == null) {
             found = kit.column(12);
@@ -206,7 +210,7 @@ public class ServersActivity extends TvActivity {
 
         save = ui.button(LibraryUi.PRIMARY, "Save", null, this::save);
         TextView remove = target == null ? null : ui.button(LibraryUi.DANGER, "Remove this server", null, this::remove);
-        kit.add(col, kit.controls(16, save, remove), true, 28);
+        kit.add(col, kit.buttons(16, save, remove), true, 28);
 
         checkCard = kit.vcol();
         checkCard.setPadding(kit.px(36), kit.px(26), kit.px(30), kit.px(26));
@@ -240,12 +244,51 @@ public class ServersActivity extends TvActivity {
         away.edit.setNextFocusDownId(idOf(save));
         save.setNextFocusUpId(idOf(away.edit));
         if (remove != null) remove.setNextFocusUpId(idOf(away.edit));
+        arrange();
         setContentView(root);
         (target != null ? name : home).edit.requestFocus(); // adding: a server found on the network takes focus when it shows up
     }
 
     private FrameLayout root;
     private View hints, remove;
+    private LinearLayout content, left, col;
+    private SettingsKit.Scroll scroll;
+
+    @Override
+    public boolean turns() { return true; }
+
+    /** The phone turned: the same fields (and what is typed in them) move to the form's arrangement; nothing is built again. */
+    @Override
+    protected void onResize(int form, boolean newForm) {
+        if (newForm) arrange();
+    }
+
+    /**
+     * Sideways and on a TV: what this is at the left, the form at the right. Upright on a phone: one column that
+     * scrolls, what this is above the form, both across the page.
+     */
+    private void arrange() {
+        if (content == null) return;
+        boolean n = Look.narrow(this);
+        int edge = kit.px(Look.edge(this));
+        boolean inCol = left.getParent() == col;
+        if (n && !inCol) {
+            content.removeView(left);
+            LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            ll.bottomMargin = kit.px(32);
+            col.addView(left, 0, ll);
+        } else if (!n && inCol) {
+            col.removeView(left);
+            content.addView(left, 0, new LinearLayout.LayoutParams(kit.px(560), ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        content.setPadding(n ? 0 : kit.px(96), 0, 0, 0);
+        left.setPadding(0, n ? 0 : kit.px(96), 0, 0);
+        if (n) col.setPadding(edge, kit.px(48), edge, kit.px(60));
+        else col.setPadding(0, kit.px(96), kit.px(96), kit.px(60));
+        LinearLayout.LayoutParams sl = (LinearLayout.LayoutParams) scroll.getLayoutParams();
+        sl.leftMargin = n ? 0 : kit.px(56);
+        scroll.setLayoutParams(sl);
+    }
     private String hintsFor = "";
 
     private static int idOf(View v) {
@@ -712,7 +755,8 @@ public class ServersActivity extends TvActivity {
             @Override public void onDone(int n, String note) {
                 if (note != null) foundStatus.setText(note);
                 else if (n == 0) foundStatus.setText("No RomM server answered on the usual ports. Type its address below, for example 192.168.1.20:8080.");
-                else foundStatus.setText(n == 1 ? "Found one. OK on it fills in the form." : "Found " + n + ". OK on one fills in the form.");
+                else foundStatus.setText(n == 1 ? Device.say(ServersActivity.this, "Found one. OK on it fills in the form.", "Found one. Tap it to fill in the form.")
+                        : "Found " + n + ". " + Device.say(ServersActivity.this, "OK on one fills in the form.", "Tap one to fill in the form."));
                 TextView again = ui.button(LibraryUi.TERTIARY, "Look again", null, () -> {
                     removeFoundRows();
                     foundStatus.setText("Looking for RomM…");

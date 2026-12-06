@@ -73,6 +73,15 @@ public class SettingsActivity extends TvActivity {
     private String startKey;
     private SettingsPlayers players;
     private boolean built;
+    private LinearLayout content;
+    private View railFoot;
+    /**
+     * Upright on a phone the rail and a section don't fit side by side: the rail is a list of the sections, one tap
+     * opens a section full width, Back returns to the list. True while the list shows.
+     */
+    private boolean listShown;
+    /** Opened on a section (the Update chip, Players & controllers): upright, Back leaves instead of showing the list. */
+    private boolean openedOnSection;
 
     /** The section shown when the intent names none (PlayersActivity opens on Players & controllers). */
     protected String defaultSection() { return "server"; }
@@ -98,6 +107,8 @@ public class SettingsActivity extends TvActivity {
         int s = sectionOf(getIntent().getStringExtra(EXTRA_SECTION));
         section = s >= 0 ? s : Math.max(0, sectionOf(defaultSection()));
         players = new SettingsPlayers(this);
+        openedOnSection = s >= 0 || getClass() != SettingsActivity.class;
+        listShown = !openedOnSection;
         buildFrame();
         // came here from the library's "Update" chip: show the new version and what's in it right away
         if (section == ABOUT && !store.updateFound().isEmpty() && Updates.compare(store.updateFound(), BuildInfo.VERSION) > 0) checkUpdates();
@@ -116,11 +127,40 @@ public class SettingsActivity extends TvActivity {
         // reflect changes made on other screens (server edited, signed in, Play together switches)
         renderBody(built ? focusedKey() : null, !built || getCurrentFocus() == null);
         built = true;
-        if (section == PLAYERS) players.start();
+        resumed = true;
+        if (section == PLAYERS && pageShown()) players.start();
+    }
+
+    private boolean resumed;
+
+    @Override
+    public boolean turns() { return true; }
+
+    /** A section is on screen: always on a TV and sideways; upright, unless the list of sections shows. */
+    private boolean pageShown() { return !Look.narrow(this) || !listShown; }
+
+    /**
+     * The phone turned: the rail and the section take the form's arrangement, and the section is laid out again from
+     * what it holds (renderBody, as on every return to the screen), the same item kept in view. A wait for a
+     * controller's A carries on.
+     */
+    @Override
+    protected void onResize(int form, boolean newForm) {
+        if (scroll == null) return;
+        if (!newForm && !Look.narrow(this)) return; // wide: the page as built, scaled to the window
+        Look.Anchor at = Look.anchor(scroll);
+        arrange();
+        if (section == PLAYERS) { // controllers are watched while their section shows
+            if (!pageShown()) { players.leave(); players.stop(); }
+            else if (resumed) players.start();
+        }
+        renderBody(focusedKey(), false);
+        Look.restore(scroll, at);
     }
 
     @Override
     protected void onPause() {
+        resumed = false;
         players.stop();
         super.onPause();
     }
@@ -133,6 +173,8 @@ public class SettingsActivity extends TvActivity {
     @Override
     public void onBackPressed() {
         if (section == PLAYERS && players.cancelWait()) return;
+        // upright: Back from a section goes to the list of sections (unless Settings was opened on that section)
+        if (Look.narrow(this) && !listShown && !openedOnSection) { showList(); return; }
         // opened as the start screen (nothing under it): Back goes to the library, the app's home
         if (isTaskRoot()) startActivity(new Intent(this, LibraryActivity.class));
         super.onBackPressed();
@@ -144,7 +186,7 @@ public class SettingsActivity extends TvActivity {
         root = new FrameLayout(this);
         root.setBackgroundColor(Look.PAGE);
         root.setClipChildren(false);
-        LinearLayout content = new LinearLayout(this);
+        content = new LinearLayout(this);
         content.setOrientation(LinearLayout.HORIZONTAL);
         content.setClipChildren(false);
         content.setClipToPadding(false);
@@ -174,7 +216,7 @@ public class SettingsActivity extends TvActivity {
             tl.leftMargin = kit.px(18);
             item.addView(t, tl);
             // a section opens on OK (or Right), not on focus: as the board and the library's tabs do
-            ui.clickable(item, () -> show(idx, true));
+            ui.clickable(item, () -> { if (Look.narrow(this)) openFromList(idx); else show(idx, true); });
             ui.lift(item);
             Look.noShadow(item);
             LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, kit.px(72) + 2 * in);
@@ -190,6 +232,7 @@ public class SettingsActivity extends TvActivity {
         foot.addView(ui.key("LB RB", 30, 15));
         foot.addView(ui.text("switch sections", 16, Look.DIM, 400));
         rail.addView(foot);
+        railFoot = foot;
         styleRail();
         content.addView(rail, new LinearLayout.LayoutParams(kit.px(420), ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -201,7 +244,52 @@ public class SettingsActivity extends TvActivity {
 
         ui.mountHints(root, content, hintPairs());
         hints = root.getChildAt(root.getChildCount() - 1);
+        arrange();
         setContentView(root);
+    }
+
+    /**
+     * Sideways and on a TV: the rail beside the section. Upright: one of them across the page, the rail's rows a
+     * finger's height and without its LB RB line. Only sizes and which half shows change; nothing is built again.
+     */
+    private void arrange() {
+        boolean n = Look.narrow(this);
+        int in = kit.in;
+        content.setPadding(n ? 0 : kit.px(96), 0, 0, 0);
+        int side = n ? kit.px(Look.edge(this) - 20) : 0;
+        rail.setPadding(side, kit.px(n ? 48 : 72), side, kit.px(36));
+        rail.setVisibility(!n || listShown ? View.VISIBLE : View.GONE);
+        scroll.setVisibility(!n || !listShown ? View.VISIBLE : View.GONE);
+        railFoot.setVisibility(n ? View.GONE : View.VISIBLE);
+        LinearLayout.LayoutParams rl = (LinearLayout.LayoutParams) rail.getLayoutParams();
+        rl.width = n ? ViewGroup.LayoutParams.MATCH_PARENT : kit.px(420);
+        rail.setLayoutParams(rl);
+        for (LinearLayout item : railItems) {
+            LinearLayout.LayoutParams il = (LinearLayout.LayoutParams) item.getLayoutParams();
+            il.height = kit.px(n ? Math.max(72, Look.TAP_N) : 72) + 2 * in;
+            item.setLayoutParams(il);
+        }
+        LinearLayout.LayoutParams sl = (LinearLayout.LayoutParams) scroll.getLayoutParams();
+        sl.leftMargin = n ? 0 : kit.px(64);
+        scroll.setLayoutParams(sl);
+    }
+
+    /** Upright: a section was picked in the list; it opens across the page. */
+    private void openFromList(int idx) {
+        listShown = false;
+        arrange();
+        scroll.scrollTo(0, 0);
+        if (idx != section) { show(idx, true); return; }
+        renderBody(null, true); // the same section again: built afresh, as a section opened from the list is
+        if (section == PLAYERS) players.start();
+    }
+
+    /** Upright: back from a section to the list of sections. Waiting for a controller stops, as leaving a section does. */
+    private void showList() {
+        if (section == PLAYERS) { players.leave(); players.stop(); }
+        listShown = true;
+        arrange();
+        railItems[section].requestFocus();
     }
 
     private void styleRail() {
@@ -236,13 +324,14 @@ public class SettingsActivity extends TvActivity {
 
     /** Shows another section; focusIt: focus its first item (else focus stays where it is, e.g. on the rail). */
     private void show(int s, boolean focusIt) {
+        if (!Look.narrow(this)) listShown = false; // a section picked sideways stays open when the phone turns upright
         if (s == section) { if (focusIt) focusStart(); return; }
         if (section == PLAYERS) players.leave();
         section = s;
         styleRail();
         scroll.scrollTo(0, 0);
         renderBody(null, focusIt);
-        if (section == PLAYERS) players.start();
+        if (section == PLAYERS && pageShown()) players.start();
     }
 
     private void switchSection(int by) {
@@ -261,6 +350,7 @@ public class SettingsActivity extends TvActivity {
     /** Remembers a focusable view of the section under a name, so a rebuild can put focus back on it. */
     <T extends View> T key(String k, T v) {
         keyed.put(k, v);
+        if (Device.touch(this)) Look.mark(v, k); // a turn keeps this item in view (Look.anchor)
         return v;
     }
 
@@ -277,13 +367,24 @@ public class SettingsActivity extends TvActivity {
         keyed.clear();
         startKey = null;
         SettingsKit.Col col = kit.column(22);
-        col.v.setPadding(0, kit.px(72), kit.px(96), kit.px(90));
+        boolean n = Look.narrow(this);
+        int edge = Look.edge(this);
+        if (n) col.v.setPadding(kit.px(edge), kit.px(32), kit.px(edge), kit.px(90));
+        else col.v.setPadding(0, kit.px(72), kit.px(96), kit.px(90));
         LinearLayout head = kit.vcol();
-        head.addView(ui.text(NAMES[section], 48, Look.TEXT, 700));
+        if (n && !openedOnSection) {
+            // upright the list of sections is a page of its own: the way back to it, where a phone has its back arrow
+            TextView up = ui.text("‹  Settings", 22, Look.LAVENDER, 700);
+            up.setGravity(Gravity.CENTER_VERTICAL);
+            up.setMinHeight(kit.px(Look.TAP_N));
+            up.setOnClickListener(x -> showList());
+            head.addView(up, LibraryUi.wrap());
+        }
+        head.addView(ui.text(NAMES[section], n ? 40 : 48, Look.TEXT, 700));
         String intro = intro(section);
         if (!intro.isEmpty()) {
             TextView t = ui.text(intro, 22, Look.MUTED, 400);
-            t.setMaxWidth(kit.px(1000));
+            t.setMaxWidth(kit.px(n ? Look.dw(this) - 2 * edge : 1000));
             LinearLayout.LayoutParams tl = LibraryUi.wrap();
             tl.topMargin = kit.px(8);
             head.addView(t, tl);
@@ -311,6 +412,12 @@ public class SettingsActivity extends TvActivity {
             View f = getCurrentFocus();
             if (f != null && SettingsKit.inside(f, scroll)) Look.scrollIntoView(scroll, f);
         });
+    }
+
+    /** A card's button: at its right end sideways, under its text upright (the update card). */
+    private void under(LinearLayout.LayoutParams bl, boolean narrow) {
+        if (narrow) { bl.leftMargin = -kit.in; bl.topMargin = kit.px(16) - kit.in; }
+        else { bl.leftMargin = kit.px(28); bl.rightMargin = -kit.in; }
     }
 
     private static String intro(int s) {
@@ -408,7 +515,7 @@ public class SettingsActivity extends TvActivity {
                     startActivity(new Intent(this, SignInActivity.class));
                 }))));
         // "Forget this TV's code sign-in" is folded into Sign out (gaps.md §9): it ends both sign-ins
-        kit.add(col, kit.controls(16, people, signIn, add, out), true);
+        kit.add(col, kit.buttons(16, people, signIn, add, out), true);
         // Down from the wide card lands on the row's first button, as on the board: Android's own pick is the button
         // nearest the card's middle, which is Sign out
         View firstBtn = people != null ? people : signIn != null ? signIn : add;
@@ -426,12 +533,13 @@ public class SettingsActivity extends TvActivity {
         GradientDrawable rb = ui.round(Look.CARD, 24);
         rb.setStroke(Math.max(1, kit.px(1)), Look.RED_LINE);
         reset.setBackground(rb);
-        reset.setOrientation(LinearLayout.HORIZONTAL);
-        reset.setGravity(Gravity.CENTER_VERTICAL);
+        boolean n = Look.narrow(this);
+        reset.setOrientation(n ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        reset.setGravity(n ? Gravity.START : Gravity.CENTER_VERTICAL);
         LinearLayout rt = kit.titled("Reset Yosemite Arcade", 24, "Erases " + Device.here(this) + "'s servers, sign-ins, players and settings, as if just installed. "
                 + "Your games, saves and RomM account are not touched.", 18, 4);
         ((TextView) rt.getChildAt(1)).setMaxWidth(kit.px(760));
-        reset.addView(rt, SettingsKit.weight());
+        reset.addView(rt, n ? LibraryUi.wrap() : SettingsKit.weight());
         TextView rbtn = key("reset", ui.button(LibraryUi.DANGER, "Reset…", null, LibraryUi.S_56, () -> {
             Party.askFirst(this, "Resetting Yosemite Arcade", "reset", () -> {
                 Dlg d = Dlg.confirm(this, "Reset Yosemite Arcade?", "Forgets your servers, players and settings on " + Device.here(this) + ". Nothing on your server changes.",
@@ -441,8 +549,8 @@ public class SettingsActivity extends TvActivity {
             });
         }));
         LinearLayout.LayoutParams rbl = (LinearLayout.LayoutParams) rbtn.getLayoutParams();
-        rbl.rightMargin = -kit.in;
-        rbl.leftMargin = kit.px(24);
+        if (n) { rbl.leftMargin = -kit.in; rbl.topMargin = kit.px(16) - kit.in; } // under the text upright
+        else { rbl.rightMargin = -kit.in; rbl.leftMargin = kit.px(24); }
         reset.addView(rbtn, rbl);
         kit.add(col, reset, false);
     }
@@ -472,7 +580,8 @@ public class SettingsActivity extends TvActivity {
 
     private View serverCardBody(LinearLayout c, final Store.Server s, final boolean isActive) {
         c.setGravity(Gravity.TOP);
-        c.addView(kit.iconTile(Icons.I.SERVER, 96, 48));
+        boolean n = Look.narrow(this); // upright: no icon tile, and the state under the name (no room beside it)
+        if (!n) c.addView(kit.iconTile(Icons.I.SERVER, 96, 48));
 
         SettingsKit.ServerStatus st = isActive ? SettingsKit.status(s) : null;
         boolean checked = st != null && st.checkedAt > 0;
@@ -488,14 +597,17 @@ public class SettingsActivity extends TvActivity {
         head.addView(kit.dot(dotColor, 14));
         TextView name = ui.text(s.displayName(), 28, Look.TEXT, 700);
         name.setSingleLine(true);
-        LinearLayout.LayoutParams nl = LibraryUi.wrap();
+        if (n) name.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams nl = n ? SettingsKit.weight() : LibraryUi.wrap();
         nl.leftMargin = kit.px(12);
         head.addView(name, nl);
-        TextView stt = ui.text(state, 19, stateColor, 400);
+        TextView stt = ui.text(n ? state.replaceFirst("^· ", "") : state, 19, stateColor, 400);
         LinearLayout.LayoutParams stl = LibraryUi.wrap();
-        stl.leftMargin = kit.px(12);
-        head.addView(stt, stl);
+        if (n) stl.leftMargin = kit.px(26); // under the name, past the dot
+        else stl.leftMargin = kit.px(12);
+        if (!n) head.addView(stt, stl);
         info.addView(head);
+        if (n) info.addView(stt, stl);
 
         LinearLayout det = kit.vcol();
         String when = checked ? " · checked " + SettingsKit.time(this, st.checkedAt) : "";
@@ -522,7 +634,7 @@ public class SettingsActivity extends TvActivity {
         dl.topMargin = kit.px(16);
         info.addView(det, dl);
         LinearLayout.LayoutParams il = SettingsKit.weight();
-        il.leftMargin = kit.px(28);
+        il.leftMargin = n ? 0 : kit.px(28);
         c.addView(info, il);
         ImageView chev = ui.iconView(Icons.I.CHEV, Look.MUTED, 32);
         LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(kit.px(32), kit.px(32));
@@ -534,7 +646,7 @@ public class SettingsActivity extends TvActivity {
 
     /** ms: -2 not checked, -1 didn't answer. */
     private View addressDetail(String label, String address, int ms, String when, boolean home) {
-        if (address == null) return kit.detail(label, "Not set", "OK on the card to add one", Look.DIM);
+        if (address == null) return kit.detail(label, "Not set", Device.say(this, "OK on the card to add one", "Tap the card to add one"), Look.DIM);
         String meta = ms == -2 ? "" : ms >= 0 ? ms + " ms" + when : (home ? "didn't answer (normal away from home)" : "didn't answer") + when;
         return kit.detail(label, address, meta, Look.TEXT);
     }
@@ -570,11 +682,14 @@ public class SettingsActivity extends TvActivity {
     private void buildHome(SettingsKit.Col col) {
         LinearLayout two = kit.hrow();
         two.setGravity(Gravity.TOP);
+        boolean n = Look.narrow(this); // upright: the rows card, then the cards beside it, one under the other
+        if (n) two.setOrientation(LinearLayout.VERTICAL);
 
         // rows on Home: show / hide / move
         LinearLayout rows = kit.card(28, 30, null);
         rows.addView(kit.title("Rows on Home", 24));
-        TextView rs = kit.sub("OK on a row: show or hide it, move it up or down. Home follows this order.", 18);
+        TextView rs = kit.sub(Device.say(this, "OK on a row: show or hide it, move it up or down. Home follows this order.",
+                "Tap a row: show or hide it, move it up or down. Home follows this order."), 18);
         LinearLayout.LayoutParams rsl = LibraryUi.wrap();
         rsl.topMargin = kit.px(10);
         rows.addView(rs, rsl);
@@ -621,7 +736,7 @@ public class SettingsActivity extends TvActivity {
         ll.topMargin = kit.px(18);
         ll.width = ViewGroup.LayoutParams.MATCH_PARENT;
         rows.addView(list.v, ll);
-        two.addView(rows, new LinearLayout.LayoutParams(kit.px(560), ViewGroup.LayoutParams.WRAP_CONTENT));
+        two.addView(rows, new LinearLayout.LayoutParams(n ? ViewGroup.LayoutParams.MATCH_PARENT : kit.px(560), ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // what the covers show, the look of Home
         SettingsKit.Col right = kit.column(14);
@@ -685,8 +800,10 @@ public class SettingsActivity extends TvActivity {
         LinearLayout accCard = kit.stackCard("Accent colour", "Buttons and the selected tab", acc);
         ((LinearLayout.LayoutParams) acc.getLayoutParams()).leftMargin = -kit.in - kit.px(6); // the 56 px circles line up with the text
         kit.add(right, accCard, false);
-        LinearLayout.LayoutParams rl = SettingsKit.weight();
-        rl.leftMargin = kit.px(28);
+        LinearLayout.LayoutParams rl = n ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                : SettingsKit.weight();
+        if (n) rl.topMargin = kit.px(14);
+        else rl.leftMargin = kit.px(28);
         two.addView(right.v, rl);
         kit.add(col, two, false);
     }
@@ -799,8 +916,9 @@ public class SettingsActivity extends TvActivity {
 
         SettingsKit.ServerStatus st = SettingsKit.status(active);
         LinearLayout conn = kit.card(28, 30, () -> startActivity(new Intent(this, ConnectionTestActivity.class)));
-        conn.setOrientation(LinearLayout.HORIZONTAL);
-        conn.setGravity(Gravity.CENTER_VERTICAL);
+        boolean n = Look.narrow(this); // upright: the numbers under the title, "Details" under them
+        conn.setOrientation(n ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        conn.setGravity(n ? Gravity.START : Gravity.CENTER_VERTICAL);
         conn.addView(kit.titled("Connection", 24, st != null && st.checkedAt > 0 ? "Checked " + SettingsKit.time(this, st.checkedAt) : "Not checked yet", 18, 4));
         LinearLayout nums = kit.hrow();
         if (active != null && active.local != null) nums.addView(metric("Home", st, true));
@@ -808,13 +926,20 @@ public class SettingsActivity extends TvActivity {
         String net = SettingsKit.networkWord(this);
         nums.addView(metricView(SettingsKit.wired(this) ? "Network" : "Wi-Fi", net, net.equals("weak") || net.equals("offline") ? Look.AMBER : Look.TEXT));
         LinearLayout.LayoutParams nl = LibraryUi.wrap();
-        nl.leftMargin = kit.px(40);
+        if (n) nl.topMargin = kit.px(14);
+        else nl.leftMargin = kit.px(40);
         conn.addView(nums, nl);
-        conn.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
-        conn.addView(ui.text("Details", 18, Look.MUTED, 400));
+        LinearLayout more = n ? kit.hrow() : conn;
+        if (!n) conn.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        more.addView(ui.text("Details", 18, Look.MUTED, 400));
         LinearLayout.LayoutParams chl = new LinearLayout.LayoutParams(kit.px(22), kit.px(22));
         chl.leftMargin = kit.px(8);
-        conn.addView(ui.iconView(Icons.I.CHEV, Look.MUTED, 22), chl);
+        more.addView(ui.iconView(Icons.I.CHEV, Look.MUTED, 22), chl);
+        if (n) {
+            LinearLayout.LayoutParams ml = LibraryUi.wrap();
+            ml.topMargin = kit.px(12);
+            conn.addView(more, ml);
+        }
         kit.add(col, key("test", conn), true);
     }
 
@@ -952,8 +1077,9 @@ public class SettingsActivity extends TvActivity {
             LinearLayout c = kit.card(28, 30, null);
             c.setBackground(kit.striped(Look.GREEN, 6, 24));
             c.setPadding(kit.px(36), kit.px(28), kit.px(30), kit.px(28));
-            c.setOrientation(LinearLayout.HORIZONTAL);
-            c.setGravity(Gravity.CENTER_VERTICAL);
+            boolean n = Look.narrow(this); // upright: the button (or code) under the notes
+            c.setOrientation(n ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+            c.setGravity(n ? Gravity.START : Gravity.CENTER_VERTICAL);
             LinearLayout left = kit.vcol();
             TextView eye = ui.eyebrow("Update ready · " + latest);
             eye.setTextColor(Look.GREEN);
@@ -980,15 +1106,14 @@ public class SettingsActivity extends TvActivity {
                 l3.topMargin = kit.px(12);
                 left.addView(more, l3);
             }
-            c.addView(left, SettingsKit.weight());
+            c.addView(left, n ? LibraryUi.wrap() : SettingsKit.weight());
             if (upd == null) {
                 // known from the daily check: this screen asks GitHub for the notes and the download by itself
                 installButton = null;
                 if (updError != null) {
                     TextView again = key("install", ui.button(LibraryUi.PRIMARY, "Try again", null, this::checkUpdates));
                     LinearLayout.LayoutParams bl = (LinearLayout.LayoutParams) again.getLayoutParams();
-                    bl.leftMargin = kit.px(28);
-                    bl.rightMargin = -kit.in;
+                    under(bl, n);
                     c.addView(again, bl);
                     startKey = "install";
                 }
@@ -998,8 +1123,7 @@ public class SettingsActivity extends TvActivity {
                         ? "Install " + upd.latest : "Download and install", null, () -> install(r)));
                 installButton.setEnabled(!downloading);
                 LinearLayout.LayoutParams bl = (LinearLayout.LayoutParams) installButton.getLayoutParams();
-                bl.leftMargin = kit.px(28);
-                bl.rightMargin = -kit.in;
+                under(bl, n);
                 c.addView(installButton, bl);
                 startKey = "install";
             } else {
@@ -1007,7 +1131,8 @@ public class SettingsActivity extends TvActivity {
                 ImageView qr = new ImageView(this);
                 qr.setImageBitmap(Ui.qr(url, kit.px(200)));
                 LinearLayout.LayoutParams ql = new LinearLayout.LayoutParams(kit.px(200), kit.px(200));
-                ql.leftMargin = kit.px(28);
+                if (n) ql.topMargin = kit.px(16);
+                else ql.leftMargin = kit.px(28);
                 c.addView(qr, ql);
                 if (updStatus.isEmpty()) updStatusView.setText("Scan to download it, or open " + url + " in the Downloader app.");
             }
@@ -1088,6 +1213,11 @@ public class SettingsActivity extends TvActivity {
         bl.topMargin = kit.px(18);
         cache.addView(cacheBar, bl);
         LinearLayout sizeRow = kit.hrow();
+        boolean narrow = Look.narrow(this); // upright: the sizes under "Keep up to"
+        if (narrow) {
+            sizeRow.setOrientation(LinearLayout.VERTICAL);
+            sizeRow.setGravity(Gravity.START);
+        }
         sizeRow.addView(ui.text("Keep up to", 19, Look.MUTED, 400));
         LinearLayout sizes = ui.seg(Store.PICTURE_CACHE_NAMES, Store.indexOf(Store.PICTURE_CACHE, store.pictureCacheMb(), 3), i -> {
             store.setPictureCacheMb(Store.PICTURE_CACHE[i]);
@@ -1096,7 +1226,8 @@ public class SettingsActivity extends TvActivity {
         });
         keySeg("cache", sizes);
         LinearLayout.LayoutParams szl = LibraryUi.wrap();
-        szl.leftMargin = kit.px(16);
+        if (narrow) { szl.leftMargin = -kit.in; szl.topMargin = kit.px(10) - kit.in; }
+        else szl.leftMargin = kit.px(16);
         sizeRow.addView(sizes, szl);
         LinearLayout.LayoutParams srl = LibraryUi.wrap();
         srl.topMargin = kit.px(16);
