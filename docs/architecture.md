@@ -63,7 +63,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
     not renamed.
 16. **One check for TV or hand-held.** `Device.tv()` / `Device.touch()`, nowhere else. Every hand-held
     difference sits behind it, so a TV runs the code it always ran. On hand-held a screen is never rebuilt
-    for a new window size (a Fold opening): `TvActivity` scales the built screen to the new width instead. A
+    for a new window size (a Fold opening): `TvActivity` scales the built screen to the new width instead. On a
+    near-square window (an open Fold, `Device.square`) every screen turns freely, one without an upright layout
+    too (its wide layout is about the same size either way up there); `Device.turn` asks again when the window
+    changes and when a screen comes back to the front, so closing the Fold upright turns such a screen sideways. A
     screen that turns re-arranges what it has (`TvActivity.onResize`: other margins, columns, the top bar or the
     bottom tabs) and keeps its place (`Look.anchor` / `restore`); it never builds itself again from scratch and
     never asks the server again for a turn. The party screen is the one exception: it is drawn whole on every party

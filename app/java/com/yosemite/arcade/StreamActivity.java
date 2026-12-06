@@ -2201,6 +2201,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     }
 
     private void reopenMenu() {
+        menuResized = false;
         PlayMenu old = panel;
         if (old == null || ending || isFinishing()) return;
         old.onClose = null;
@@ -2879,8 +2880,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     @Override
     public void onConfigurationChanged(android.content.res.Configuration c) {
         super.onConfigurationChanged(c);
-        Device.resized(this);
+        // a Fold opened or closed with the game menu open: the menu was sized for the old window (its height), so it
+        // is made again once the new layout is in (placePicture). Never on a TV (resized is false there)
+        if (Device.resized(this) && panel != null && panel.isOpen()) menuResized = true;
     }
+
+    /** The window changed size with the game menu open: placePicture makes it again (reopenMenu) for the new size. */
+    private boolean menuResized;
 
     void closeMenu() {
         if (panel != null) panel.close();
@@ -2901,6 +2907,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         formPages(w, tall);
         // the phone turned with the game menu open: the menu is made again for the new way up (it places the picture)
         if (panel != null && panel.isOpen() && panel.sheet() != tall && !ending) { main.post(this::reopenMenuIfTurned); return; }
+        // a Fold opened or closed with the menu open, the same way up: made again for the new window's size
+        if (menuResized && panel != null && panel.isOpen() && !ending) { main.post(this::reopenMenu); return; }
+        menuResized = false;
         // the upright game menu sits where the controller was (the controller hides while the menu is open)
         int padH = panel != null && panel.sheet() ? panel.sheetHeight() : touchPad == null ? 0 : touchPad.height(w, h), room = h - padH;
         // a DS's lower screen is cut off only while the controller sits there; hidden, both screens show

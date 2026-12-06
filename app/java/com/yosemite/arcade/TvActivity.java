@@ -79,6 +79,7 @@ public class TvActivity extends Activity implements Device.Turning {
     public void onConfigurationChanged(android.content.res.Configuration c) {
         super.onConfigurationChanged(c);
         Device.resized(this);
+        Device.turn(this); // a Fold closed while upright: a screen that stays sideways turns sideways again
         int was = form;
         form = formNow();
         fit(); // compared with what this screen was built for: another screen may have measured the new size first
@@ -195,6 +196,7 @@ public class TvActivity extends Activity implements Device.Turning {
     protected void onResume() {
         super.onResume();
         front = new java.lang.ref.WeakReference<>(this);
+        Device.turn(this); // the Fold opened or closed while another screen was in front (nothing on a TV)
         Look.applyAccent(this);
         IdleScreen.resume(this);
         UiSounds.warm(this);
