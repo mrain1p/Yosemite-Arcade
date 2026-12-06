@@ -399,7 +399,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (!awayWatching) s.sendText("STOP_VIDEO");
             s.setSilence(0); // a quiet game must not count as a dead connection meanwhile
         }
-        if (!awayWatching) acks.removeCallbacks(ackTick);
+        if (!awayWatching) stopAcks();
         main.removeCallbacks(statsTick);
         audio.stop();
         LocalMedia mine = party.mine;
@@ -1957,8 +1957,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         main.post(() -> {
             pads.setDirect(input);
             input.onPadsChanged(pads);
-            acks.removeCallbacks(ackTick);
-            if (!quiet) acks.post(ackTick);
+            if (quiet) stopAcks(); else startAcks();
             main.removeCallbacks(keepAlive);
             main.postDelayed(keepAlive, 500);
             main.removeCallbacks(seatFallback);
@@ -1986,6 +1985,18 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             acks.postDelayed(this, 50);
         }
     };
+
+    /**
+     * The ack loop is started and stopped on its own thread: a tick running there posts itself again at its end, so a
+     * removal from another thread in that moment would miss it (and a start would leave two loops).
+     */
+    private void startAcks() {
+        acks.post(() -> { acks.removeCallbacks(ackTick); ackTick.run(); });
+    }
+
+    private void stopAcks() {
+        acks.post(() -> acks.removeCallbacks(ackTick));
+    }
 
     private final Runnable keepAlive = new Runnable() {
         @Override public void run() {
