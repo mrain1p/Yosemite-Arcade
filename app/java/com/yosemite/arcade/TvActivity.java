@@ -12,7 +12,7 @@ import android.view.View;
 public class TvActivity extends Activity implements Device.Turning {
     @Override
     protected void onCreate(android.os.Bundle b) {
-        Device.enter(this); // on a phone or tablet: sideways (or free to turn), the whole display, measured before any view is sized
+        Device.enter(this); // TV: kept sideways. In the hand: its way up, the whole display, measured before any view is sized
         builtW = Device.windowWidth(this);
         int h = Device.windowHeight(this);
         builtK = Device.tv(this) ? builtW / 1920f : Device.kFor(false, turns(), builtW, h, getResources().getDisplayMetrics().density);
@@ -210,7 +210,7 @@ public class TvActivity extends Activity implements Device.Turning {
     protected void onResume() {
         super.onResume();
         front = new java.lang.ref.WeakReference<>(this);
-        Device.turn(this); // the Fold opened or closed while another screen was in front (nothing on a TV)
+        Device.turn(this); // the Fold opened or closed while another screen was in front (a TV stays sideways)
         Look.applyAccent(this);
         IdleScreen.resume(this);
         UiSounds.warm(this);

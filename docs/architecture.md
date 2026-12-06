@@ -71,7 +71,12 @@ These are the invariants. A change that breaks one is wrong even when it works.
     for a new window size (a Fold opening): `TvActivity` scales the built screen to the new width instead. On a
     near-square window (an open Fold, `Device.square`) every screen turns freely, one without an upright layout
     too (its wide layout is about the same size either way up there); `Device.turn` asks again when the window
-    changes and when a screen comes back to the front, so closing the Fold upright turns such a screen sideways. A
+    changes and when a screen comes back to the front, so closing the Fold upright turns such a screen sideways.
+    The manifest gives each screen its hand-held way up, the value `Device.orientationFor` asks for on a phone
+    (`fullUser` for a screen that turns, `sensorLandscape` for one that doesn't; none on a see-through screen), so a
+    phone opens it the way it ends, with no sideways frame first; `Device.turn` only corrects it (a near-square
+    window) and keeps a TV sideways (`SCREEN_ORIENTATION_LANDSCAPE`, from `Device.enter`). A new screen gets both
+    (`EachScreenOpensTheWayItEnds` checks the manifest). A
     screen that turns re-arranges what it has (`TvActivity.onResize`: other margins, columns, the top bar or the
     bottom tabs) and keeps its place (`Look.anchor` / `restore`); it never builds itself again from scratch and
     never asks the server again for a turn. The party screen is the one exception: it is drawn whole on every party
