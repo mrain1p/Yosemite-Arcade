@@ -116,8 +116,8 @@ final class StreamInput implements PadBridge.Direct {
 
     /**
      * The player number the game gives local slot `s` (1-based): its seat now, else the last one it had; 0 = none.
-     * Under a seat list players are packed onto the seats in order, so a phone kept as player 4 that plays alone
-     * is player 1 in the game: labels show this number, not the local one.
+     * Under a seat list players take our free seats in order (and keep them), so a phone kept as player 4 that plays
+     * alone is player 1 in the game: labels show this number, not the local one.
      */
     synchronized int gameSeat(int s) {
         if (s < 0 || s >= PadBridge.SLOTS) return 0;
@@ -137,52 +137,72 @@ final class StreamInput implements PadBridge.Direct {
     }
 
     /**
-     * Under a seat list the controllers and phones here fill our seats in order, whatever player number they
-     * are remembered as: a lone controller kept as player 2 still drives the one seat the server gave us. Players
+     * Under a seat list a controller or phone already playing keeps the seat it plays on, so someone joining or
+     * leaving moves nobody onto another character. The others fill our free seats in order, whatever player number
+     * they are remembered as: a lone controller kept as player 2 still drives the one seat the server gave us. Players
      * beyond our seats get extra seats (host only). The remote uses the first seat when nothing else is here.
+     * When our own seat list changed (setAllowed), the old seats aren't found and everyone fills the new ones in order.
      */
     private int[] seatMap(ExtraSeat[] carrier) {
         int[] a = allowed;
         if (a == null) return identity();
         int[] m = new int[PadBridge.SLOTS];
         java.util.Arrays.fill(m, -1);
-        int n = 0, x = 0;
+        boolean[] ownUsed = new boolean[a.length];
+        java.util.Set<ExtraSeat> xUsed = new java.util.HashSet<>();
+        // 1. a player already in the game keeps its seat
         for (int s = 0; s < PadBridge.SLOTS; s++) {
             if (!active(s)) continue;
-            if (n < a.length) { m[s] = a[n++]; continue; }
+            ExtraSeat v = via[s];
+            if (v != null) {
+                if (extras.contains(v) && xUsed.add(v)) { carrier[s] = v; m[s] = v.index; }
+            } else if (map[s] >= 0) {
+                for (int k = 0; k < a.length; k++) if (a[k] == map[s] && !ownUsed[k]) { ownUsed[k] = true; m[s] = a[k]; break; }
+            }
+        }
+        // 2. the rest take our own free seats first, then free extra seats, then new ones
+        for (int s = 0; s < PadBridge.SLOTS; s++) {
+            if (!active(s) || m[s] >= 0 || carrier[s] != null) continue;
+            int k = 0;
+            while (k < a.length && ownUsed[k]) k++;
+            if (k < a.length) { ownUsed[k] = true; m[s] = a[k]; continue; }
             if (seatMaker == null) continue;
-            if (x == extras.size()) {
+            ExtraSeat e = null;
+            for (ExtraSeat x : extras) if (!xUsed.contains(x)) { e = x; break; }
+            if (e == null) {
                 // (asked on every remap, so on every button press: a refusal stands for a while)
                 if (android.os.SystemClock.uptimeMillis() < noSeatUntil) continue;
-                ExtraSeat e = seatMaker.open(nameOf(s));
+                e = seatMaker.open(nameOf(s));
                 if (e == null) continue;
                 extras.add(e);
             }
-            ExtraSeat e = extras.get(x++);
+            xUsed.add(e);
             carrier[s] = e;
             m[s] = e.index; // -1 until the room seats it
         }
-        if (n == 0 && x == 0 && a.length > 0) m[0] = a[0];
-        if (extras.size() > x && !trimPending) { trimPending = true; main.postDelayed(this::trimExtras, EXTRA_IDLE_MS); }
+        boolean any = false;
+        for (int s = 0; s < PadBridge.SLOTS; s++) any |= active(s);
+        if (!any && a.length > 0) m[0] = a[0];
+        if (xUsed.size() < extras.size() && !trimPending) { trimPending = true; main.postDelayed(this::trimExtras, EXTRA_IDLE_MS); }
         return m;
     }
 
     private boolean trimPending;
 
-    /** Extra seats nobody has used for a while go (their player number is free again for guests). */
+    /** Extra seats nobody has used for a while go (their player number is free again for guests); seats in use stay. */
     private synchronized void trimExtras() {
         trimPending = false;
-        int need = 0, have = allowed == null ? Integer.MAX_VALUE : allowed.length;
-        for (int s = 0; s < PadBridge.SLOTS; s++) if (active(s)) need++;
-        need = Math.max(0, need - have);
         boolean gone = false;
-        while (extras.size() > need) {
-            ExtraSeat e = extras.remove(extras.size() - 1);
+        for (ExtraSeat e : new java.util.ArrayList<>(extras)) {
+            boolean used = false;
+            for (int s = 0; s < PadBridge.SLOTS; s++) if (via[s] == e && active(s)) used = true;
+            if (used) continue;
+            extras.remove(e);
             for (int s = 0; s < PadBridge.SLOTS; s++) if (via[s] == e && announced[s]) { send("js,d," + s); announced[s] = false; }
             e.stop();
             gone = true;
         }
-        if (gone) { forceRemap = true; remap(); }
+        if (gone) remap(); // nobody playing moves: only the closed seats' slots are cleared
     }
 
     /**

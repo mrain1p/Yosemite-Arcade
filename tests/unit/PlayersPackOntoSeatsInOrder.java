@@ -10,8 +10,9 @@ import java.util.List;
 import java.util.concurrent.LinkedBlockingQueue;
 
 /**
- * StreamInput: under the stream server's seat list, this TV's players fill its seats in order, whatever player
- * number each is remembered as here; players beyond our seats get an extra seat (host) or nothing (guest).
+ * StreamInput: under the stream server's seat list, this TV's players fill its free seats in order, whatever player
+ * number each is remembered as here, and keep them while they play; players beyond our seats get an extra seat (host)
+ * or nothing (guest).
  * Incident (0.24.2, 2026-12-03): the stream server began giving the host one slot. A lone controller remembered as
  * player 2 sent on gamepad index 1 and had every input refused ("DENIED gamepad input ... does not match slot 1").
  *
@@ -166,7 +167,11 @@ public final class PlayersPackOntoSeatsInOrder {
         T.eq(new HashSet<>(Arrays.asList(2)), in.extraSlots(), "player 2 through an extra seat");
     }
 
-    public static void testWhenTheFirstPlayerLeavesTheNextMovesUp() throws Exception {
+    /**
+     * Until 2026-12-06 the next player moved up onto the seat of one who left, and so took over that player's
+     * character in the game. Now everyone already playing keeps their seat; one who comes back takes the free one.
+     */
+    public static void testWhenAPlayerLeavesNobodyElseMoves() throws Exception {
         Line line = new Line(), extraLine = new Line();
         StreamInput in = new StreamInput(line.socket);
         ExtraSeat[] extra = new ExtraSeat[1];
@@ -180,32 +185,54 @@ public final class PlayersPackOntoSeatsInOrder {
         extraLine.sent();
 
         in.externalGone(1);
-        T.eq(Arrays.asList("js,d,0", connect(0, "Phone: Bo")), line.sent(), "Ana leaves our seat, then Bo takes it");
-        T.eq(Arrays.asList("js,d,1"), extraLine.sent(), "Bo leaves the extra seat");
-        T.eq(1, in.gameSeat(2), "Bo is player 1 now");
+        T.eq(Arrays.asList("js,d,0"), line.sent(), "Ana leaves our seat, and nobody takes her character");
+        T.eq(new ArrayList<String>(), extraLine.sent(), "Bo stays where he is");
+        T.eq(2, in.gameSeat(2), "Bo is still player 2");
         T.eq(1, in.gameSeat(1), "Ana's last number is kept for the \"left\" notice");
-        android.os.Handler.forget();              // the extra seat's delayed close
+
+        in.externalConnect(1, "Ana");             // back: the free seat is her own
+        T.eq(Arrays.asList(connect(0, "Phone: Ana")), line.sent(), "Ana is player 1 again");
+        T.eq(new ArrayList<String>(), extraLine.sent(), "and Bo doesn't blink");
+        T.eq(2, in.gameSeat(2), "Bo is still player 2");
+        android.os.Handler.forget();
     }
 
     /**
-     * Was an app bug until 0.27.1. The joining phone has the LOWER number here, so it takes our seat
-     * and the phone that had it moves to an extra seat. The join must come after the other phone's leave.
+     * Until 2026-12-06 a phone joining on a lower number here took our seat from the player on it, who was moved to
+     * an extra seat: the newcomer drove their character. Now the player keeps it; the newcomer gets a seat of their own.
      */
-    public static void testAPhoneJoiningOnALowerNumberIsNotCutOffAgain() throws Exception {
+    public static void testAPhoneJoiningOnALowerNumberTakesNobodysSeat() throws Exception {
         Line line = new Line(), extraLine = new Line();
+        List<ExtraSeat> opened = new ArrayList<>();
         StreamInput in = new StreamInput(line.socket);
-        in.setSeatMaker(name -> { try { return seat(name, extraLine); } catch (Exception e) { return null; } }, null);
+        in.setSeatMaker(name -> { try { ExtraSeat e = seat(name, extraLine); opened.add(e); return e; } catch (Exception e) { return null; } }, null);
         in.setAllowed(new int[]{0});
         in.externalConnect(3, "Dee");             // alone, kept as player 4: player 1 in the game
         line.sent();
 
-        in.externalConnect(1, "Ana");             // player 2 here: first in order, so our seat is hers now
-        List<String> sent = line.sent();
-        T.eq(1, in.gameSeat(1), "Ana is player 1 in the game");
-        int joined = sent.lastIndexOf(connect(0, "Phone: Ana")), left = sent.lastIndexOf("js,d,0");
-        T.yes(joined >= 0, "Ana joins gamepad 0, sent " + sent);
-        T.yes(left < joined, "gamepad 0 must end up connected: Dee's leave (js,d,0) has to go out before Ana's join, sent " + sent);
+        in.externalConnect(1, "Ana");             // player 2 here, a lower number than Dee's
+        T.eq(new ArrayList<String>(), line.sent(), "Dee's controller doesn't blink");
+        T.eq(1, in.gameSeat(3), "Dee is still player 1 in the game");
+        T.eq(1, opened.size(), "Ana gets an extra seat");
+        opened.get(0).index = 1;
+        in.seatChanged();
+        T.eq(Arrays.asList(connect(1, "Phone: Ana")), extraLine.sent(), "on its own connection");
+        T.eq(2, in.gameSeat(1), "Ana is player 2 in the game");
         android.os.Handler.forget();
+    }
+
+    /** A seat list from the server that changed: nobody's old seat is in it, so everyone fills the new one in order. */
+    public static void testANewSeatListSeatsEveryoneInOrder() throws Exception {
+        Line line = new Line();
+        StreamInput in = new StreamInput(line.socket);
+        in.setAllowed(new int[]{0, 1});
+        in.externalConnect(2, "Bo");
+        in.externalConnect(0, "Ana");
+        T.eq(1, in.gameSeat(2), "Bo came first: player 1");
+        T.eq(2, in.gameSeat(0), "Ana: player 2, Bo keeps his");
+        in.setAllowed(new int[]{2, 3});
+        T.eq(3, in.gameSeat(0), "the new list in order: Ana first");
+        T.eq(4, in.gameSeat(2), "then Bo");
     }
 
     // ---- presses ----------------------------------------------------------------------------------
