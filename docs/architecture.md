@@ -101,7 +101,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
   `AudioEngine` + `NativeAudio` + `app/jni/arcadeaudio.c`: Opus to a low-latency output with an adaptive queue.
 - `StreamInput`: controllers, remote and phones to stream gamepad messages; packs local players onto seats.
 - `StreamScreens` (loading, start screen, stats overlay), `PlayMenu` (game menu: a Game tab and a Party tab in a stream).
-- `StreamParty` (phones, room, invites, adding players), `RoomLink` (the stream room: who is here, chat,
+- `StreamParty` (phones, room, invites, adding players; on a phone a tap on a Friends-elsewhere code sends it with
+  Android's share sheet, `Ui.share`, while the game waits its 2 minutes), `RoomLink` (the stream room: who is here, chat,
   seating guests), `RoomMedia` (friends' voices and cameras; on a phone your own picture, "You", first), `LocalMedia` (our mic and camera; on a phone or
   tablet the camera goes through `CameraTurn`, which turns it upright on the graphics chip, with `CameraFrame`'s
   plain geometry; Debug mode only until a device check),
