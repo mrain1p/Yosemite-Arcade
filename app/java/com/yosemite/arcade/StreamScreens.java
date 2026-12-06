@@ -95,6 +95,12 @@ final class StreamScreens {
         private final View loading, problemView, statusPill, loadHints, problemHints;
         private final LinearLayout stepList, problemCard;
         private final Drawable barFill;
+        // by finger: what moves when the screen turns (arrange)
+        private final View coverBox, col, stepsCard, pBox, pCol;
+        private LinearLayout problemRow;
+        private int[] buttonW = new int[0]; // the problem buttons' own widths (a stacked row upright stretches them)
+        private int laidW;          // the design width the pages were last arranged for (0: as built, sideways)
+        private boolean narrow;     // arranged for a phone held upright
         private String[] labels = new String[0];
         private final List<long[]> times = new ArrayList<>(); // per step: started, ended
         private int current = -1;
@@ -104,6 +110,8 @@ final class StreamScreens {
 
         Launch(Activity a) {
             super(a);
+            final FrameLayout coverBox, pBox;
+            final LinearLayout col, steps, pCol;
             this.a = a;
             ui = new LibraryUi(a);
             k = scale(a);
@@ -133,7 +141,8 @@ final class StreamScreens {
             statusPill = pill;
             load.addView(pill, at(LayoutParams.WRAP_CONTENT, px(62), 96, 40));
 
-            FrameLayout coverBox = new FrameLayout(a);
+            coverBox = new FrameLayout(a);
+            this.coverBox = coverBox;
             coverBox.setBackground(round(CARD, px(18)));
             coverBox.setOutlineProvider(ui.outline(18));
             coverBox.setClipToOutline(true);
@@ -145,7 +154,8 @@ final class StreamScreens {
             coverBox.addView(coverTitle, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
             load.addView(coverBox, at(px(300), px(420), 96, 196));
 
-            LinearLayout col = new LinearLayout(a);
+            col = new LinearLayout(a);
+            this.col = col;
             col.setOrientation(LinearLayout.VERTICAL);
             load.addView(col, at(px(1400), LayoutParams.WRAP_CONTENT, 444, 150));
             LinearLayout chips = new LinearLayout(a);
@@ -164,7 +174,8 @@ final class StreamScreens {
             sub = ui.text("", 22, MUTED, 400);
             sub.setPadding(0, px(14), 0, 0);
             col.addView(sub);
-            LinearLayout steps = new LinearLayout(a);
+            steps = new LinearLayout(a);
+            stepsCard = steps;
             steps.setOrientation(LinearLayout.VERTICAL);
             steps.setBackground(round(STEPS_CARD, px(24)));
             steps.setPadding(px(32), px(22), px(32), px(28));
@@ -191,7 +202,8 @@ final class StreamScreens {
             problemView = prob;
             prob.setVisibility(GONE);
             addView(prob, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-            FrameLayout pBox = new FrameLayout(a);
+            pBox = new FrameLayout(a);
+            this.pBox = pBox;
             pBox.setBackground(round(CARD, px(16)));
             pBox.setOutlineProvider(ui.outline(16));
             pBox.setClipToOutline(true);
@@ -202,7 +214,8 @@ final class StreamScreens {
             pCoverTitle = coverTitle(22);
             pBox.addView(pCoverTitle, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
             prob.addView(pBox, at(px(260), px(364), 96, 120));
-            LinearLayout pCol = new LinearLayout(a);
+            pCol = new LinearLayout(a);
+            this.pCol = pCol;
             pCol.setOrientation(LinearLayout.VERTICAL);
             pCol.setClipChildren(false);
             pCol.setClipToPadding(false);
@@ -408,28 +421,82 @@ final class StreamScreens {
                 row.addView(b, lp);
                 if (first == null) first = b;
             }
-            if (Device.touch(a)) { // a phone or tablet: buttons that don't fit side by side go one under another (a TV keeps its row)
-                row.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED);
-                int room = Math.min(px(1420), Device.width(a) - px(404) - px(40)) - px(46) - px(40) + 2 * in;
-                if (row.getMeasuredWidth() > room) {
-                    row.setOrientation(LinearLayout.VERTICAL);
-                    for (int i = 1; i < row.getChildCount(); i++) {
-                        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) row.getChildAt(i).getLayoutParams();
-                        lp.leftMargin = 0;
-                        lp.topMargin = px(14) - 2 * in;
-                    }
-                }
-            }
             LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
             rl.topMargin = px(28) - in;
             rl.leftMargin = -in;
             problemCard.addView(row, rl);
+            problemRow = row;
+            buttonW = new int[row.getChildCount()];
+            for (int i = 0; i < buttonW.length; i++) buttonW[i] = row.getChildAt(i).getLayoutParams().width;
+            if (Device.touch(a)) stackButtons(); // a phone or tablet: buttons that don't fit side by side go one under another (a TV keeps its row)
             problemView.setVisibility(VISIBLE);
             setVisibility(VISIBLE);
             if (first != null) first.requestFocus();
         }
 
         boolean showingProblem() { return problem; }
+
+        /**
+         * Phone or tablet: the pages for the way the phone is held, designW design px wide. Upright: one column with
+         * the cover art above the steps (or above the problem), the problem's buttons one under another across the
+         * card. Sideways: as built. Only views move: no step, claim or save runs again. Does nothing when unchanged.
+         */
+        void arrange(boolean up, int designW) {
+            if (up == narrow && (!up || designW == laidW)) return;
+            narrow = up;
+            laidW = up ? designW : 0;
+            View[] parts = {statusPill, coverBox, col, pBox, pCol};
+            float[][] places = Device.launchPlaces(up, designW);
+            for (int i = 0; i < parts.length; i++) {
+                float[] p = places[i];
+                parts[i].setLayoutParams(at(p[0] < 0 ? (int) p[0] : px(p[0]), p[1] < 0 ? (int) p[1] : px(p[1]), p[2], p[3]));
+            }
+            title.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(up ? 48 : 64));
+            pTitle.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(up ? 44 : 60));
+            LinearLayout.LayoutParams sl = (LinearLayout.LayoutParams) stepsCard.getLayoutParams();
+            sl.width = up ? LayoutParams.MATCH_PARENT : px(820);
+            stepsCard.setLayoutParams(sl);
+            LinearLayout.LayoutParams pl = (LinearLayout.LayoutParams) problemCard.getLayoutParams();
+            pl.width = up ? LayoutParams.MATCH_PARENT : LayoutParams.WRAP_CONTENT;
+            problemCard.setLayoutParams(pl);
+            stackButtons();
+        }
+
+        /**
+         * Phone or tablet: the problem's buttons side by side when they fit beside the cover (a TV keeps its row), else
+         * one under another; upright always one under another, each across the card.
+         */
+        private void stackButtons() {
+            LinearLayout row = problemRow;
+            if (row == null) return;
+            int in = Look.inset(a), n = row.getChildCount();
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            for (int i = 0; i < n; i++) {
+                LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) row.getChildAt(i).getLayoutParams();
+                lp.width = i < buttonW.length ? buttonW[i] : LayoutParams.WRAP_CONTENT;
+                lp.leftMargin = i > 0 ? px(14) - 2 * in : 0;
+                lp.topMargin = 0;
+            }
+            boolean stack = narrow;
+            if (!stack) {
+                row.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED);
+                int room = Math.min(px(1420), Device.width(a) - px(404) - px(40)) - px(46) - px(40) + 2 * in;
+                stack = row.getMeasuredWidth() > room;
+            }
+            if (stack) {
+                row.setOrientation(LinearLayout.VERTICAL);
+                for (int i = 0; i < n; i++) {
+                    LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) row.getChildAt(i).getLayoutParams();
+                    lp.leftMargin = 0;
+                    if (i > 0) lp.topMargin = px(14) - 2 * in;
+                    if (narrow) lp.width = LayoutParams.MATCH_PARENT;
+                }
+            }
+            LinearLayout.LayoutParams rl = (LinearLayout.LayoutParams) row.getLayoutParams();
+            rl.width = narrow ? LayoutParams.MATCH_PARENT : LayoutParams.WRAP_CONTENT;
+            rl.rightMargin = narrow ? -in : 0;
+            row.setLayoutParams(rl);
+        }
     }
 
     // ---- ResumePicker -----------------------------------------------------------------------------
@@ -453,11 +520,38 @@ final class StreamScreens {
         private final LibraryUi ui;
         private final float k;
         private View first;
+        // what it was made from, to make it again for the other way up (again)
+        private final String game, line, why, warning;
+        private final Bitmap coverArt;
+        private final Choice cont, inGameSave, fresh;
+        private final List<Choice> others;
+        private final int totalStates;
+        private final Picked picked;
+        /** Laid out for a phone held upright: one column, each choice across the page (board Picker is sideways). */
+        private final boolean up;
 
         ResumePicker(Activity a, String game, String line, Bitmap coverArt, Choice cont, Choice inGameSave, Choice fresh,
                      List<Choice> others, int totalStates, String why, String warning, Picked picked) {
+            this(a, game, line, coverArt, cont, inGameSave, fresh, others, totalStates, why, warning, picked,
+                    Device.touch(a) && Device.windowHeight(a) > Device.windowWidth(a));
+        }
+
+        private ResumePicker(Activity a, String game, String line, Bitmap coverArt, Choice cont, Choice inGameSave, Choice fresh,
+                     List<Choice> others, int totalStates, String why, String warning, Picked picked, boolean up) {
             super(a);
             this.a = a;
+            this.game = game;
+            this.line = line;
+            this.coverArt = coverArt;
+            this.cont = cont;
+            this.inGameSave = inGameSave;
+            this.fresh = fresh;
+            this.others = others;
+            this.totalStates = totalStates;
+            this.why = why;
+            this.warning = warning;
+            this.picked = picked;
+            this.up = up;
             ui = new LibraryUi(a);
             k = scale(a);
             setBackgroundColor(BG);
@@ -466,8 +560,17 @@ final class StreamScreens {
             page.setOrientation(LinearLayout.VERTICAL);
             page.setClipChildren(false);
             page.setClipToPadding(false);
-            page.setPadding(px(96), px(66), px(96), 0);
-            addView(page, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            if (up) { // upright: the page scrolls (the others' strip can be below the fold)
+                page.setPadding(px(40), px(48), px(40), px(48));
+                android.widget.ScrollView sv = new android.widget.ScrollView(a);
+                sv.setVerticalScrollBarEnabled(false);
+                sv.setClipChildren(false);
+                sv.addView(page, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+                addView(sv, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            } else {
+                page.setPadding(px(96), px(66), px(96), 0);
+                addView(page, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            }
 
             // head: cover, eyebrow, title, line; the reason this screen shows, at the right
             LinearLayout head = new LinearLayout(a);
@@ -485,19 +588,22 @@ final class StreamScreens {
             TextView eb = ui.text("Where do you want to start?", 18, EYEBROW, 700);
             Look.caps(eb, .14f);
             names.addView(eb);
-            TextView t = ui.text(game, 56, TEXT, 700);
+            TextView t = ui.text(game, up ? 40 : 56, TEXT, 700);
             t.setPadding(0, px(8), 0, 0);
-            t.setSingleLine(true);
+            if (up) t.setMaxLines(2);
+            else t.setSingleLine(true);
             t.setEllipsize(TextUtils.TruncateAt.END);
             names.addView(t);
             if (line != null && !line.isEmpty()) {
                 TextView l = ui.text(line, 20, MUTED, 400);
                 l.setPadding(0, px(10), 0, 0);
-                l.setSingleLine(true);
+                if (up) l.setMaxLines(2);
+                else l.setSingleLine(true);
                 l.setEllipsize(TextUtils.TruncateAt.END);
                 names.addView(l);
             }
             head.addView(names, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+            page.addView(head, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, up ? LayoutParams.WRAP_CONTENT : px(154)));
             if (why != null) {
                 LinearLayout note = new LinearLayout(a);
                 View stripe = new View(a);
@@ -506,25 +612,34 @@ final class StreamScreens {
                 TextView w = ui.text(why, 19, SOFT, 400);
                 Look.lineHeight(w, 1.4f);
                 w.setPadding(px(18), px(6), 0, px(6));
-                note.addView(w, new LinearLayout.LayoutParams(px(530), LayoutParams.WRAP_CONTENT));
-                LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
-                nl.gravity = Gravity.BOTTOM; // the board lines the note up with the cover's foot
-                head.addView(note, nl);
+                if (up) { // upright: under the head, across the page
+                    note.addView(w, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+                    LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+                    nl.topMargin = px(28);
+                    page.addView(note, nl);
+                } else {
+                    note.addView(w, new LinearLayout.LayoutParams(px(530), LayoutParams.WRAP_CONTENT));
+                    LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+                    nl.gravity = Gravity.BOTTOM; // the board lines the note up with the cover's foot
+                    head.addView(note, nl);
+                }
             }
-            page.addView(head, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, px(154)));
 
             // the cards: Continue (newest state), Start fresh, Load in-game save
             int in = Look.inset(a);
             LinearLayout cards = new LinearLayout(a);
             cards.setClipChildren(false);
             cards.setClipToPadding(false);
-            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, px(400) + 2 * in);
+            if (up) cards.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, up ? LayoutParams.WRAP_CONTENT : px(400) + 2 * in);
             cl.topMargin = px(30) - in;
             cl.leftMargin = -in;
+            if (up) cl.rightMargin = -in;
             page.addView(cards, cl);
             if (cont != null) {
                 View big = continueCard(cont, coverArt, picked);
-                cards.addView(big, new LinearLayout.LayoutParams(px(900) + 2 * in, LayoutParams.MATCH_PARENT));
+                cards.addView(big, up ? new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+                        : new LinearLayout.LayoutParams(px(900) + 2 * in, LayoutParams.MATCH_PARENT));
                 first = big;
             }
             View save = inGameSave == null ? null : saveCard(inGameSave, warning, picked);
@@ -583,8 +698,24 @@ final class StreamScreens {
 
         void focusFirst() { if (first != null) first.requestFocus(); }
 
+        /** Whether it is laid out for a phone held upright. */
+        boolean upright() { return up; }
+
+        /** The same choices laid out for the other way up (the phone turned while it shows): nothing is picked or asked again. */
+        ResumePicker again(boolean upright) {
+            return new ResumePicker(a, game, line, coverArt, cont, inGameSave, fresh, others, totalStates, why, warning, picked, upright);
+        }
+
         private void add(LinearLayout cards, View card) {
             int in = Look.inset(a);
+            if (up) { // upright: across the page, as tall as its words, never shorter than a finger needs
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+                if (cards.getChildCount() > 0) lp.topMargin = px(20) - 2 * in;
+                card.setPadding(card.getPaddingLeft(), px(28) + in, card.getPaddingRight(), px(28) + in);
+                card.setMinimumHeight(px(Look.TAP_N) + 2 * in);
+                cards.addView(card, lp);
+                return;
+            }
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(390) + 2 * in, LayoutParams.MATCH_PARENT);
             if (cards.getChildCount() > 0) lp.leftMargin = px(24) - 2 * in;
             cards.addView(card, lp);
@@ -603,7 +734,8 @@ final class StreamScreens {
             GradientDrawable face = round(PICK_CARD, px(28));
             face.setStroke(Math.max(1, px(1)), KEY);
             LinearLayout f = focusable(new LinearLayout(a), face, 28, c, picked);
-            f.setGravity(Gravity.CENTER_VERTICAL);
+            if (up) f.setOrientation(LinearLayout.VERTICAL); // upright: the picture on top, the words under it
+            else f.setGravity(Gravity.CENTER_VERTICAL);
             f.setPadding(px(28) + in, px(28) + in, px(28) + in, px(28) + in);
             ImageView img = new ImageView(a);
             img.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -612,7 +744,7 @@ final class StreamScreens {
             img.setClipToOutline(true);
             Bitmap pic = c.picture != null ? c.picture : fallbackArt;
             if (pic != null) img.setImageBitmap(pic);
-            f.addView(img, new LinearLayout.LayoutParams(px(520), px(344)));
+            f.addView(img, up ? new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, px(360)) : new LinearLayout.LayoutParams(px(520), px(344)));
             LinearLayout words = new LinearLayout(a);
             words.setOrientation(LinearLayout.VERTICAL);
             TextView eb = ui.text("Continue", 18, EYEBROW, 700);
@@ -633,8 +765,10 @@ final class StreamScreens {
             gl.topMargin = px(26) - in;
             gl.leftMargin = -in;
             words.addView(go, gl);
-            LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1);
-            wl.leftMargin = px(30);
+            LinearLayout.LayoutParams wl = up ? new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+                    : new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1);
+            if (up) wl.topMargin = px(24);
+            else wl.leftMargin = px(30);
             f.addView(words, wl);
             return f;
         }
