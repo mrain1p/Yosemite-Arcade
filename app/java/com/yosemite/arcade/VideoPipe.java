@@ -49,8 +49,12 @@ final class VideoPipe {
         void lostFrame(int id);
         /** First frame on screen. */
         void onFirstFrame(int width, int height);
-        /** The decoder can't keep up: ask the server for this many frames a second (0: as many as the stream has). */
-        void decodePace(int fps);
+        /**
+         * The decoder can't keep up: ask the server for this many frames a second (0: as many as the stream has). Called
+         * with the decision it says, under one lock (no other pace call comes between): queue it, nothing slow.
+         * @param why null: the decoder's own change; else what says it (a rest, a new connection), and the caller logs
+         */
+        void decodePace(int fps, String why);
     }
 
     /** The frame rate the stream is asked for (StreamActivity's SETTINGS): a pace that rises to it asks for nothing. */
@@ -75,6 +79,12 @@ final class VideoPipe {
     private final Object feedLock = new Object();
     private final DecodeGate gate = new DecodeGate();
     private final DecodePace pace = new DecodePace(STREAM_FPS);
+    /**
+     * A pace is decided and said in one step: the tick, a rest and a new size run on different threads, and one that
+     * came between another's decision and its DECODE_PACE would be overtaken by it (the server left holding a pace
+     * DecodePace thinks is off). DecodePace's own lock isn't used for this: the decoder threads count frames under it.
+     */
+    private final Object paceSay = new Object();
     private final ArrayDeque<Frame> feed = new ArrayDeque<>();  // decided on, waiting for a decoder input buffer
     private final ArrayDeque<Frame> spare = new ArrayDeque<>(); // copies to reuse (the socket reuses its buffer)
     private Frame feeding;           // the one the feed thread is handing over
@@ -135,20 +145,42 @@ final class VideoPipe {
             if (!running) return;
             vsync.postDelayed(this, 1000);
             if (!host) return;
-            int changed = pace.second(), cap = pace.cap();
+            int cap;
+            synchronized (paceSay) {
+                int changed = pace.second();
+                cap = pace.stated();
+                if (changed != DecodePace.UNCHANGED) {
+                    if (changed > 0) everPaced = true;
+                    listener.decodePace(changed, null);
+                }
+            }
             if (cap > 0) {
                 pacedSeconds++;
                 if (lowestPace == 0 || cap < lowestPace) lowestPace = cap;
             }
-            if (changed == DecodePace.UNCHANGED) return;
-            if (changed > 0) everPaced = true;
-            listener.decodePace(changed);
         }
     };
 
-    /** A new connection: the pace to say again (0 to clear one asked for earlier), or -1 if this stream was never paced. */
-    int paceToRestate() {
-        return everPaced ? pace.cap() : -1;
+    /**
+     * A new connection: the pace is said again (0 to clear one asked for earlier), unless this stream was never paced.
+     * Resting (the host stepped away or its picture is hidden) it is 0: a kept pace waits until the decoder is behind again.
+     */
+    void restatePace() {
+        synchronized (paceSay) {
+            if (everPaced && host) listener.decodePace(pace.stated(), "a new connection");
+        }
+    }
+
+    /**
+     * The host stops decoding its picture (stepped away, the picture hidden, the stream ending): the pace caps everyone's
+     * capture, so it comes off; what was learnt is kept. True when the server held one: DECODE_PACE 0 went out (host).
+     */
+    boolean restPace(String why) {
+        synchronized (paceSay) {
+            if (!pace.rest()) return false;
+            if (host) listener.decodePace(0, why);
+            return true;
+        }
     }
 
     /**
@@ -420,9 +452,9 @@ final class VideoPipe {
 
     /** The picture changed size: the pace learnt for the old size doesn't hold. */
     private void newSize() {
-        int was = pace.cap();
-        pace.reset();
-        if (was > 0 && host) listener.decodePace(0);
+        synchronized (paceSay) {
+            if (pace.reset() && host) listener.decodePace(0, null);
+        }
     }
 
     private void noDecoder() {

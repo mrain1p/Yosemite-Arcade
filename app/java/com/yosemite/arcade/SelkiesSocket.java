@@ -45,6 +45,8 @@ final class SelkiesSocket {
     private volatile boolean closed;
     private Thread reader, writer;
     volatile long bytesIn;
+    /** The bytes of the binary messages this socket has handed over (frame acks carry it, as the web client's do). */
+    volatile long binaryIn;
     /** Give up when nothing at all arrives for this long (0 = wait forever). A live stream is never silent. */
     volatile int silenceTimeoutMs;
     /** More request header lines for the handshake, each ending in \r\n (a sign-in cookie, say). */
@@ -231,7 +233,7 @@ final class SelkiesSocket {
             bytesIn += len;
             if (!fin) continue;
             if (msgOp == 1) listener.onText(new String(buf, 0, msgLen, StandardCharsets.UTF_8));
-            else if (msgOp == 2) listener.onBinary(buf, msgLen);
+            else if (msgOp == 2) { binaryIn += msgLen; listener.onBinary(buf, msgLen); } // (only this thread writes it)
             msgLen = 0;
         }
     }

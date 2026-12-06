@@ -67,7 +67,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     Store store;
     PadBridge pads;
     StreamSession session;
-    SelkiesSocket socket;
+    volatile SelkiesSocket socket; // (read by the ack thread too)
     VideoPipe video;
     AudioEngine audio;
     StreamInput input;
@@ -127,8 +127,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private int reconnects;
     private boolean dropLogged; // this outage's "connection lost" line is written
     private long openedAt, startedAt;
-    private volatile int lastVideoId = -1;
     private volatile long lastVideoAt;
+    /** The host's frame acks: the newest frame and its arrival, kept together (FrameAck). */
+    private final FrameAck frameAck = new FrameAck(System.currentTimeMillis(), System.nanoTime());
+    /** Frame acks go from a thread of their own, as the web client's do from its socket worker: a busy screen never holds them. */
+    private HandlerThread ackThread;
+    private Handler acks;
     private long lastKeyRequest;
     private android.net.wifi.WifiManager.WifiLock wifiLock;
     String token;
@@ -182,6 +186,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         workThread = new HandlerThread("arcade-session");
         workThread.start();
         work = new Handler(workThread.getLooper());
+        ackThread = new HandlerThread("arcade-stream-ack", android.os.Process.THREAD_PRIORITY_DISPLAY);
+        ackThread.start();
+        acks = new Handler(ackThread.getLooper());
         pacedNow = store.smoothPacing();
         video = new VideoPipe(this, pacedNow);
         video.autoRate = store.frameRateAuto();
@@ -386,12 +393,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         awayWatching = StreamPicture.keepWhileAway(guest, openToOthers, partyGame, opennessUnknown, party.roomHasOthers());
         dismissLost();
         if (touchPad != null) touchPad.releaseAll();
+        restPace("stepped away"); // nothing is decoded while away, watched or not
         SelkiesSocket s = socket;
         if (s != null) {
             if (!awayWatching) s.sendText("STOP_VIDEO");
             s.setSilence(0); // a quiet game must not count as a dead connection meanwhile
         }
-        if (!awayWatching) main.removeCallbacks(ackTick);
+        if (!awayWatching) stopAcks();
         main.removeCallbacks(statsTick);
         audio.stop();
         LocalMedia mine = party.mine;
@@ -517,6 +525,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
         ((InputManager) getSystemService(Context.INPUT_SERVICE)).unregisterInputDeviceListener(deviceListener);
         workThread.quitSafely();
+        acks.removeCallbacksAndMessages(null);
+        ackThread.quitSafely();
         super.onDestroy();
     }
 
@@ -554,7 +564,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 video.setSurface(h.getSurface());
             }
             @Override public void surfaceChanged(SurfaceHolder h, int f, int w, int hh) { }
-            @Override public void surfaceDestroyed(SurfaceHolder h) { video.setSurface(null); }
+            @Override public void surfaceDestroyed(SurfaceHolder h) {
+                video.setSurface(null); // no frame is decoded until the picture is back
+                restPace("the picture is hidden");
+            }
         });
 
         if (Device.touch(this)) {
@@ -1857,6 +1870,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private void connect() {
         if (ending) return;
         if (socket != null) socket.close(); // an older connection must not keep feeding the decoder
+        frameAck.reset(); // nor be acked on the new one
         Uri u = Uri.parse(streamOrigin);
         boolean tls = "https".equals(u.getScheme());
         int port = u.getPort() > 0 ? u.getPort() : (tls ? 443 : 80);
@@ -1925,11 +1939,15 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                     // TV hardware decoders take only 4:2:0 8-bit H.264; a browser that picked full colour / 10-bit
                     // leaves those on, and H.264 10-bit then falls to software x264 4:4:4 the TV can't decode
                     .put("video_fullcolor", false).put("video_10bit", false);
+            // the picture's size, as the seat's web client gives it: the capture opens at it (without it, at 1024x768
+            // and then a resize that rebuilds the encoder). A guest seat may not size the host's display (rule 10).
+            int[] size = askedSize();
+            if (!guest()) s.put("manual_resolution", false).put("initialClientWidth", size[0]).put("initialClientHeight", size[1]);
             socket.sendText("SETTINGS," + s);
         } catch (Exception ignored) { }
-        if (!guest()) socket.sendText(small ? "r,1280x720" : "r,1920x1080"); // a guest seat may not size the host's display
-        int pace = guest() ? -1 : video.paceToRestate(); // a decoder that was paced says so again on a new connection
-        if (pace >= 0) socket.sendText("DECODE_PACE " + pace);
+        sizeChecked = false;
+        // a decoder that was paced says so again on a new connection; resting (away, picture hidden) it says 0
+        if (!guest()) video.restatePace();
         final boolean away = awayAt != 0, quiet = away && !awayWatching; // (a phone's player stepped away)
         if (quiet) socket.sendText("STOP_VIDEO");
         if (away) socket.setSilence(0); // reconnected while away: a quiet game must not count as a dead connection either
@@ -1938,8 +1956,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         main.post(() -> {
             pads.setDirect(input);
             input.onPadsChanged(pads);
-            main.removeCallbacks(ackTick);
-            if (!quiet) main.post(ackTick);
+            if (quiet) stopAcks(); else startAcks();
             main.removeCallbacks(keepAlive);
             main.postDelayed(keepAlive, 500);
             main.removeCallbacks(seatFallback);
@@ -1951,15 +1968,34 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         });
     }
 
-    /** Frame acks: the server slows the picture down when they stop (backpressure). On the main thread: never behind a slow API call. */
+    /**
+     * Frame acks, every 50 ms (FrameAck: the web client's four fields and rule): the server slows the picture down when
+     * they stop (backpressure) and steers the bitrate by them. On their own thread, never behind the screen or an API
+     * call. Host only (rule 10).
+     */
     private final Runnable ackTick = new Runnable() {
         @Override public void run() {
-            if (ending || socket == null) return;
-            int id = lastVideoId;
-            if (id >= 0 && !guest()) socket.sendText("CLIENT_FRAME_ACK " + id + " " + Math.max(0, (System.nanoTime() - lastVideoAt) / 1_000_000));
-            main.postDelayed(this, 50);
+            SelkiesSocket s = socket;
+            if (ending || s == null) return;
+            if (!guest()) {
+                String ack = frameAck.next(System.nanoTime(), s.binaryIn);
+                if (ack != null) s.sendText(ack);
+            }
+            acks.postDelayed(this, 50);
         }
     };
+
+    /**
+     * The ack loop is started and stopped on its own thread: a tick running there posts itself again at its end, so a
+     * removal from another thread in that moment would miss it (and a start would leave two loops).
+     */
+    private void startAcks() {
+        acks.post(() -> { acks.removeCallbacks(ackTick); ackTick.run(); });
+    }
+
+    private void stopAcks() {
+        acks.post(() -> acks.removeCallbacks(ackTick));
+    }
 
     private final Runnable keepAlive = new Runnable() {
         @Override public void run() {
@@ -2033,6 +2069,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             }
             return;
         }
+        if (t.startsWith("CC_RATE ")) { noteRate(t.substring(8)); return; }
+        if (t.startsWith("CONNECTION ")) { notePath(t.substring(11).trim()); return; }
         if (t.contains("\"server_settings\"") && t.startsWith("{")) { noteServerSettings(t); return; }
         if (t.startsWith("AUTH_SUCCESS,") || t.startsWith("ROLE_UPDATE,")) seats(t.substring(t.indexOf(',') + 1));
         else if (t.equals("AUTH_SUCCESS")) main.post(() -> unrestricted("signed in with no seat named"));
@@ -2042,17 +2080,42 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
     }
 
+    /** The picture size this connection asks for (SETTINGS' initialClientWidth / Height). */
+    private int[] askedSize() { return small ? new int[]{1280, 720} : new int[]{1920, 1080}; }
+
+    /** This connection's first frame was looked at: the size the server captures at is known. */
+    private volatile boolean sizeChecked;
+
+    /**
+     * The connection's first frame (network thread): the host's picture should come at the size SETTINGS asked for. If it
+     * doesn't (a server that skips initialClientWidth, a display already sized by someone else), "r," asks for it, as the
+     * web client does on a resize.
+     */
+    private void checkSize(byte[] d) {
+        sizeChecked = true;
+        if (guest()) return;
+        int w = ((d[6] & 0xFF) << 8) | (d[7] & 0xFF), h = ((d[8] & 0xFF) << 8) | (d[9] & 0xFF);
+        int[] want = askedSize();
+        if (w == want[0] && h == want[1]) return;
+        SelkiesSocket s = socket;
+        if (s != null) s.sendText("r," + want[0] + "x" + want[1]);
+        DebugLog.add(this, DebugLog.EVENT, "Native stream: the picture came at " + w + "x" + h + ", not the "
+                + want[0] + "x" + want[1] + " asked for; asked again with r,");
+    }
+
     @Override
     public void onBinary(byte[] d, int len) {
         if (len < 1) return;
         int type = d[0] & 0xFF;
-        if (awayAt != 0) { // a phone's player stepped away: nothing is played; a picture still coming is only acked
-            if (type == 0x04 && len > 12) { lastVideoId = ((d[2] & 0xFF) << 8) | (d[3] & 0xFF); lastVideoAt = System.nanoTime(); }
-            return;
+        boolean frame = type == 0x04 && len > 12;
+        if (frame) {
+            if (!sizeChecked) checkSize(d);
+            long now = System.nanoTime();
+            frameAck.arrived(((d[2] & 0xFF) << 8) | (d[3] & 0xFF), now); // the id and its arrival, together
+            lastVideoAt = now;
         }
-        if (type == 0x04 && len > 12) {
-            lastVideoId = ((d[2] & 0xFF) << 8) | (d[3] & 0xFF);
-            lastVideoAt = System.nanoTime();
+        if (awayAt != 0) return; // a phone's player stepped away: nothing is played; a picture still coming is only acked
+        if (frame) {
             video.onFrame(d, len);
         } else if (type == 0x01) {
             audio.offer(d, len);
@@ -2139,6 +2202,31 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     private volatile long lostAt; // when the connection-lost dialog (or a reconnect) began: frames after it are new ones
 
+    /** The video bitrate the server steers this display to ("CC_RATE <kbps>"), for the end line: the last and the lowest. */
+    private volatile int rateLast, rateLowest;
+    /** The server found the connection poor ("CONNECTION poor"): how many times it turned so, and whether it is now. */
+    private volatile int poorTurns;
+    private volatile boolean poorNow;
+
+    /** "CC_RATE <kbps>" (network thread): the seat's congestion control moved the bitrate. Only remembered for the log. */
+    private void noteRate(String kbps) {
+        int k;
+        try { k = Math.round(Float.parseFloat(kbps.trim())); } catch (Exception e) { return; }
+        if (k <= 0) return;
+        rateLast = k;
+        if (rateLowest == 0 || k < rateLowest) rateLowest = k;
+    }
+
+    /** "CONNECTION ok|poor" (network thread): the web client shows it as a mark over the picture; we log it. */
+    private void notePath(String state) {
+        boolean poor = "poor".equals(state);
+        if (poor == poorNow) return;
+        poorNow = poor;
+        if (poor) poorTurns++;
+        DebugLog.add(this, DebugLog.NETWORK, poor ? "Native stream: the server finds the connection poor"
+                : "Native stream: the server finds the connection ok again");
+    }
+
     /**
      * The stream server lists its settings on connect. When that list changes (a container update), say so
      * in the event log, so new server features get noticed (see design/stream-parity.md).
@@ -2190,12 +2278,23 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (socket != null && !guest()) socket.sendText("LOST_FRAME " + id); // host-only, like frame acks
     }
 
+    /**
+     * This host stops decoding its picture (stepped away, the picture hidden, the game ending). A pace caps the capture of
+     * the whole display, so it comes off for everyone else (host only, rule 10); the learnt one is kept and said again
+     * only once the decoder is back and still behind (DecodePace).
+     */
+    private void restPace(String why) {
+        if (!video.restPace(why) || guest()) return; // (it sends DECODE_PACE 0 itself, in one step with the decision)
+        DebugLog.add(this, DebugLog.EVENT, "Native stream: " + why + "; the decoder's pace is off until it is behind again");
+    }
+
+    /** Under VideoPipe's pace lock: only queues the message (SelkiesSocket's outbox keeps the order). */
     @Override
-    public void decodePace(int fps) {
+    public void decodePace(int fps, String why) {
         SelkiesSocket s = socket;
         if (s == null || guest()) return; // host-only: it sets the frame rate the game is captured at, for everyone
         s.sendText("DECODE_PACE " + fps);
-        if (store.debug()) DebugLog.add(this, DebugLog.EVENT, fps > 0
+        if (why == null && store.debug()) DebugLog.add(this, DebugLog.EVENT, fps > 0
                 ? "Native stream: the decoder keeps up with " + fps + " fps; asked the server for that"
                 : "Native stream: the decoder keeps up again; asked the server for the full frame rate");
     }
@@ -2291,6 +2390,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         logSummary(why + (over ? ", already ended by RomM" : save ? ", saved" : ", not saved"));
         // (before teardown: whether the room showed anyone else)
         boolean tell = openToOthers || opennessUnknown && party.roomHasOthers();
+        restPace("the game ends"); // (before the socket closes: whether the server forgets a pace with its client isn't known)
         teardown();
         final StreamSession s = session;
         if (s.claimedAt == null) return; // never claimed
@@ -3291,11 +3391,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     /**
      * The seat's display in its own pixels (where an absolute mouse point lands): the stream's picture size, or before
-     * the first frame the size asked for with "r,".
+     * the first frame the size asked for in SETTINGS.
      */
     int[] deskSize() {
         if (videoW >= 160 && videoH >= 90) return new int[]{videoW, videoH};
-        return small ? new int[]{1280, 720} : new int[]{1920, 1080};
+        return askedSize();
     }
 
     /** Phone or tablet: the game screen turns with the phone, from loading to the end (Device.enter asks for it). */
@@ -3590,7 +3690,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 .append(video.game30() ? "game 30 fps (" + video.repeatsSkipped + " copies left out), " : "").append(video.framesLost).append(" lost (").append(video.gateDrops).append(" let go behind), ").append(video.olderRefs).append(" on older frames, ").append(video.keyframes).append(" keyframes, ")
                 .append(video.flushes).append(" caught up at a keyframe, ").append(video.inputWaits).append(" waited for the decoder (it holds ")
                 .append(video.decoderHolds()).append("), ")
-                .append(video.pacedSeconds == 0 ? "never paced" : "paced " + video.pacedSeconds + " s (lowest " + video.lowestPace + " fps)").append(", decode avg ")
+                .append(video.pacedSeconds == 0 ? "never paced" : "paced " + video.pacedSeconds + " s (lowest " + video.lowestPace + " fps)")
+                .append(rateLast == 0 ? ", no bitrate from the server" : ", server bitrate last " + rateLast + " kbps (lowest " + rateLowest + ")")
+                .append(poorTurns == 0 ? "" : ", connection poor " + poorTurns + "x").append(", decode avg ")
                 .append(video.decodeCount == 0 ? 0 : video.decodeUsSum / video.decodeCount / 1000).append(" ms; sound ")
                 .append(soundCount == 0 ? "?" : (soundSum / soundCount) + " ms avg, " + worstSoundMs + " ms worst")
                 .append(", ").append(audio.underruns()).append(" underruns")
