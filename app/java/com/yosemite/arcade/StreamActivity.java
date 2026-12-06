@@ -996,7 +996,19 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         writeNote(currentDisc); // until it ends cleanly: a note still here later means the app closed during it
         step(1, "Usually about 20 seconds");
         long until = System.currentTimeMillis() + 120_000;
+        // the claim goes stale without heartbeats (status doesn't count): one every 15 s while the room starts too.
+        // Its answer is not read here (it may not say "active" yet); the status below decides.
+        long nextBeat = System.currentTimeMillis() + 15_000;
+        boolean beatFailLogged = false;
         while (!ending && System.currentTimeMillis() < until) {
+            if (System.currentTimeMillis() >= nextBeat) {
+                nextBeat += 15_000;
+                if (session.heartbeat() == null && !beatFailLogged) {
+                    beatFailLogged = true;
+                    DebugLog.add(this, DebugLog.NETWORK, "Native stream: a heartbeat while " + gameName + " starts failed (no answer or refused)");
+                }
+                if (ending) break;
+            }
             JSONObject s = session.status();
             if (s != null) {
                 String host = str(s, "host"); // JSON null while the room is still starting

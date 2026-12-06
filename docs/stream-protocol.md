@@ -38,7 +38,9 @@ Facts learned by building the native player. `<origin>` is the server's https or
    (`StreamSession.ownSession`). It doesn't give the container and doesn't look at staleness.
    Only a 404 or a status other than `active` says the game is over; no answer (or a 5xx) says nothing, and
    `active` with `host` null is your game still starting (`Lockout.ownState`).
-3. `POST .../{platform}/heartbeat?container=&claimed_at=` every 15 s or the claim goes stale.
+3. `POST .../{platform}/heartbeat?container=&claimed_at=` every 15 s or the claim goes stale, starting right
+   after the claim: also while the room starts (step 2), when the app reads only the status, not the
+   heartbeat's answer (it may not say `active` yet).
    **Stale = 180 s without a heartbeat.** RomM's reaper (every minute, skipped during its restart grace), or
    your next claim on that console, then saves the game and frees the seat; a teardown that fails before the
    stop puts the session back. So a game left behind by an app that died locks you out for about 3 to 4
