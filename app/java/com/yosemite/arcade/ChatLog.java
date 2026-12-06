@@ -117,6 +117,14 @@ final class ChatLog {
         return "";
     }
 
+    /**
+     * The word under one of my lines to someone who is Hidden: none while it waits or once it went (either would say
+     * whether they are on, which Hidden hides); "Not delivered" still shows.
+     */
+    static String stateWord(String state, String to, boolean hidden) {
+        return hidden && !"failed".equals(state) ? "" : stateWord(state, to);
+    }
+
     /** The conversation with one person. */
     static String personKey(String name) { return "p:" + (name == null ? "" : name.toLowerCase(java.util.Locale.ROOT)); }
 
