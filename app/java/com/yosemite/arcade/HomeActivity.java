@@ -89,15 +89,15 @@ public class HomeActivity extends TvActivity {
 
     /**
      * On a phone held upright the first-run set-up turns (it has an upright layout), and so does the launcher screen
-     * that only passes you on to a screen that turns (the library, Settings), so the app opens upright instead of
-     * turning sideways and back. A start screen that doesn't turn (RomM's website, Who's playing) keeps it sideways.
+     * that only passes you on to a screen that turns (the library, Settings, Who's playing), so the app opens upright
+     * instead of turning sideways and back. A start screen that doesn't turn (RomM's website) keeps it sideways.
      */
     @Override
     public boolean turns() {
         if (turnsHere == null) {
             Store s = new Store(this);
             boolean setupNow = setupAgain || s.active() == null;
-            turnsHere = setupNow || s.startScreen() != 1 && !(Profiles.askAtStart(this) && !Party.in());
+            turnsHere = setupNow || s.startScreen() != 1;
         }
         return turnsHere;
     }
