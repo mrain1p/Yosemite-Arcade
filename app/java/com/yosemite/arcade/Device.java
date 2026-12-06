@@ -82,6 +82,21 @@ final class Device {
         return b > 0 ? windowWidth(c) / (float) b : 1f;
     }
 
+    /**
+     * How far a scaled screen (TvActivity.fit) moves up (negative) or back down so the text field being typed in
+     * shows whole above the keyboard. Android's own pan works from the field's unscaled place, so on a screen built
+     * for another width it stops short (the keyboard covers the field's foot) or goes too far. All in real px on
+     * screen, as they are without this move (Android's pan included): the field's top and height, the screen's top,
+     * and the part the keyboard leaves visible. The field's foot goes margin above the keyboard; its top never above
+     * the visible part; and the screen is never moved down past the visible top (no gap above it).
+     */
+    static int keyboardPan(float fieldTop, float fieldHeight, float contentTop, int visTop, int visBottom, int margin) {
+        float t = visBottom - margin - (fieldTop + fieldHeight); // the foot just above the keyboard
+        t = Math.min(t, Math.max(0, visTop - contentTop));     // down only as far as Android moved it up
+        t = Math.max(t, visTop - fieldTop);                      // a field taller than the room: its top shows
+        return Math.round(t);
+    }
+
     /** Our window's width in real px. */
     static int windowWidth(Context c) {
         return tv(c) || w == 0 ? c.getResources().getDisplayMetrics().widthPixels : w;
