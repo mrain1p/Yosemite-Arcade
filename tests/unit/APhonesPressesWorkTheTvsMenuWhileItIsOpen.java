@@ -34,6 +34,25 @@ public final class APhonesPressesWorkTheTvsMenuWhileItIsOpen {
         T.no(r.button(0, 1, 1400), "the next press is the game's");
     }
 
+    public static void testAStickStillPushedWhenTheMenuClosesIsLetGoInTheGame() {
+        PadRoute r = new PadRoute();
+        r.menu(true, 1000);
+        T.yes(r.axis(1, 0.8f, 1100), "the stick moves the menu");
+        r.menu(false, 1200);
+        T.no(r.axis(1, 0.9f, 1300), "the menu closed, the stick still pushed: its next move is the game's");
+        T.no(r.axis(1, 0, 1400), "and back to the middle in the game too, where it was pushed last");
+        T.no(r.axis(1, 0, 1500), "nothing more goes to the TV");
+    }
+
+    public static void testAStickLetGoInTheMenuEndsThere() {
+        PadRoute r = new PadRoute();
+        r.menu(true, 1000);
+        T.yes(r.axis(0, -1, 1100), "the stick moves the menu");
+        r.menu(false, 1200);
+        T.yes(r.axis(0, 0, 1300), "let go without moving again: the middle goes to the TV, where it was pushed");
+        T.no(r.axis(0, 0.5f, 1400), "the next push is the game's");
+    }
+
     public static void testAPressHeldInTheGameIsLetGoInTheGame() {
         PadRoute r = new PadRoute();
         T.no(r.button(1, 1, 1000), "B held in the game");
