@@ -965,7 +965,10 @@ public class GameActivity extends TvActivity {
                         DebugLog.add(this, DebugLog.EVENT, "Game page: tidied in-game saves of " + romId + ": " + done + " of " + list.size() + " removed");
                         runOnUiThread(() -> {
                             if (isFinishing()) return;
-                            if (done < 0) Toasts.show(this, "RomM didn't allow it. Sign in again in Settings › Server & sign-in, then try again.");
+                            if (done < 0) Dlg.confirm(this, "Sign in again to tidy up", "RomM didn't let your sign-in here remove "
+                                    + "saves. Sign in again, then try again.", "Not now", "Sign in again", false,
+                                    () -> Party.askFirst(this, "Signing in again", "sign in", () -> startActivity(
+                                            new Intent(this, SignInActivity.class).putExtra(SignInActivity.EXTRA_BACK, "Not now"))));
                             else if (list.isEmpty()) Toasts.show(this, "Nothing to remove: those copies are in use now");
                             else if (done < list.size()) Toasts.show(this, "Removed " + done + " of " + list.size() + " copies");
                             else Toasts.show(this, "Removed " + done + (done == 1 ? " old copy" : " old copies"), Toasts.OK);
