@@ -55,6 +55,8 @@ final class RoomMedia {
     private final Map<String, Voice> voices = new HashMap<>();     // guarded by itself
     private final Map<String, Tile> tiles = new HashMap<>();       // guarded by itself
     private volatile boolean stopped;
+    /** The player stepped away from the game (a phone's 2-minute wait): nothing is played or shown meanwhile. */
+    private volatile boolean paused;
 
     RoomMedia(Context ctx, FrameLayout root, float k, int mode) {
         this.ctx = ctx;
@@ -151,9 +153,18 @@ final class RoomMedia {
         main.post(() -> { synchronized (tiles) { for (String id : tiles.keySet().toArray(new String[0])) dropTile(id); } });
     }
 
+    /**
+     * The player stepped away (true): friends' voices are let go and their frames dropped, so their tiles go by
+     * themselves; back (false): they come again with the next frames. Main thread.
+     */
+    void pause(boolean on) {
+        paused = on;
+        if (on) synchronized (voices) { for (Voice v : voices.values()) v.release(); voices.clear(); }
+    }
+
     /** A media frame from the room socket (its reader thread; the buffer is reused after this returns). */
     void onFrame(byte[] b, int len) {
-        if (stopped || len < 10) return;
+        if (stopped || paused || len < 10) return;
         String id = new String(b, 0, 8, StandardCharsets.US_ASCII);
         Person who = people.get(id);
         if (who == null) return;

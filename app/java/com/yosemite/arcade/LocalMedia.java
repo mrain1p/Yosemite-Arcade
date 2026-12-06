@@ -94,6 +94,30 @@ final class LocalMedia {
     void stop() {
         setMic(false);
         setCam(false);
+        pausedMic = pausedCam = false;
+    }
+
+    /** Mic and camera that were on when the player stepped away, to come back on with them. */
+    private boolean pausedMic, pausedCam;
+
+    /**
+     * The player stepped away from the game (a phone's 2-minute wait): mic and camera off for now, the others see
+     * them off; the saved switches stay as they are (Android blocks both in the background anyway).
+     */
+    synchronized void pause() {
+        pausedMic |= micOn;
+        pausedCam |= camOn;
+        setMic(false);
+        setCam(false);
+    }
+
+    /** Back in the game: what pause() turned off comes on again. True when anything did. */
+    synchronized boolean resume() {
+        boolean any = pausedMic || pausedCam;
+        if (pausedMic) setMic(true);
+        if (pausedCam) setCam(true);
+        pausedMic = pausedCam = false;
+        return any;
     }
 
     // ---- voice --------------------------------------------------------------------------------------

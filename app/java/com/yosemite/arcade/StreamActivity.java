@@ -235,6 +235,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         pads.releaseAll();
         StreamInput in = input;
         if (in != null) in.releaseRemote();
+        if (touchPad != null) touchPad.releaseAll(); // (a phone: nothing stays held on the finger controller either)
         updateWifiLock(false);
         super.onPause();
     }
@@ -243,6 +244,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     protected void onStart() {
         super.onStart();
         stopped = false;
+        if (awayAt != 0 && !ending) comeBack();
     }
 
     @Override
@@ -251,13 +253,113 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         stopped = true;
         // Leaving the app mid-game (Home button): save and quit right away, like RomM's own page does.
         // (still loading: nothing to save yet, and a save now could replace the last one; just free the console)
-        if (!isFinishing() && !ending) { endSession(playing, "Left the app"); finish(); }
+        // A phone or tablet whose game the game keeper holds: the game waits 2 minutes for you instead.
+        if (!isFinishing() && !ending) {
+            if (Device.touch(this) && playing && awayAt == 0 && PartyService.holdsGame()) { goAway(); return; }
+            endSession(playing, "Left the app");
+            finish();
+        }
+    }
+
+    // ---- a phone stepping away from its game: the 2-minute wait ----------------------------------------
+
+    /** How long a phone's game waits for its player after they leave the app (a call, another app, the screen off). */
+    static final long AWAY_MS = 120_000;
+    /** When the player left a held game (elapsedRealtime), 0 while here. Phones and tablets only. */
+    private volatile long awayAt;
+    /** While away the picture keeps coming and is acked (others watch the same picture): frames are dropped unseen. */
+    private volatile boolean awayWatching;
+    /** Time away in this session, for the summary (its counters don't cover it). */
+    private long awayMs;
+    private android.os.PowerManager.WakeLock awayLock;
+
+    /**
+     * The player left a held game (Home, another app, a call, the screen off, another screen of ours over it): it
+     * keeps running on its seat, with its controller seats, the heartbeat and the room, for AWAY_MS. Picture and sound
+     * stop here; mic and camera go off for now. A host whose game others may be watching keeps receiving and acking
+     * the picture, so the seat's shared picture never slows or stops for them. Main thread.
+     */
+    private void goAway() {
+        awayAt = android.os.SystemClock.elapsedRealtime();
+        boolean guest = joined || inviteMode;
+        awayWatching = StreamPicture.keepWhileAway(guest, openToOthers, partyGame, opennessUnknown, party.roomHasOthers());
+        dismissLost();
+        if (touchPad != null) touchPad.releaseAll();
+        SelkiesSocket s = socket;
+        if (s != null) {
+            if (!awayWatching) s.sendText("STOP_VIDEO");
+            s.setSilence(0); // a quiet game must not count as a dead connection meanwhile
+        }
+        if (!awayWatching) main.removeCallbacks(ackTick);
+        main.removeCallbacks(statsTick);
+        audio.stop();
+        LocalMedia mine = party.mine;
+        if (mine != null) mine.pause();
+        if (party.roomMedia != null) party.roomMedia.pause(true);
+        Hangout.listen(hang); // only "game-over" acts while away: a guest still leaves when the host ends the game
+        PartyService.away(this, System.currentTimeMillis() + AWAY_MS, guest);
+        main.removeCallbacks(awayOver);
+        main.postDelayed(awayOver, AWAY_MS);
+        try { // the screen off: without this the processor may sleep, and the heartbeat and this wait with it
+            awayLock = ((android.os.PowerManager) getSystemService(POWER_SERVICE))
+                    .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "arcade:away");
+            awayLock.setReferenceCounted(false);
+            awayLock.acquire(AWAY_MS + 10_000);
+        } catch (Exception e) { awayLock = null; }
+        DebugLog.add(this, DebugLog.EVENT, "Left the app: the game waits 2 minutes"
+                + (awayWatching ? " (the picture keeps coming, others may be watching it)" : ""));
+    }
+
+    /** Back in time: picture and sound on a fresh connection (the same seats), mic and camera as they were. */
+    private void comeBack() {
+        long away = android.os.SystemClock.elapsedRealtime() - awayAt;
+        main.removeCallbacks(awayOver);
+        awayMs += away;
+        awayAt = 0;
+        awayWatching = false;
+        releaseAwayLock();
+        PartyService.back(this);
+        SelkiesSocket s = socket;
+        if (s != null) s.setSilence(15_000);
+        if (party.roomMedia != null) party.roomMedia.pause(false);
+        LocalMedia mine = party.mine;
+        if (mine != null && mine.resume() && touchPad != null) touchPad.media();
+        DebugLog.add(this, DebugLog.EVENT, "Back in the game after " + away / 1000 + " s");
+        // a new connection rather than restarting the stopped one: whether the seat has a START_VIDEO isn't known
+        reconnectNow("Native stream: back in the game, reconnecting");
+    }
+
+    /** Away for the whole wait: save and quit (a guest leaves), as leaving did before the wait existed. */
+    private final Runnable awayOver = () -> {
+        if (awayAt == 0 || ending) return;
+        boolean guest = joined || inviteMode;
+        String host = getIntent().getStringExtra(EXTRA_JOIN_HOST);
+        endSession(playing, "Away 2 minutes");
+        releaseAwayLock();
+        finish();
+        PartyService.gameEnded(this, !guest ? "Saved and quit " + gameName + " after 2 minutes away"
+                : host == null || host.isEmpty() ? "Left the game after 2 minutes away" : "Left " + host + "'s game after 2 minutes away");
+    };
+
+    /** Swiped away from Recents while the game waited: save and quit now (Android may not close this screen itself). */
+    private final Runnable swiped = () -> {
+        if (ending || isDestroyed()) return;
+        endSession(playing, "Swiped away");
+        releaseAwayLock();
+        finish();
+    };
+
+    private void releaseAwayLock() {
+        android.os.PowerManager.WakeLock l = awayLock;
+        awayLock = null;
+        if (l != null) try { l.release(); } catch (Exception ignored) { }
     }
 
     @Override
     protected void onDestroy() {
         if (store == null) { super.onDestroy(); return; } // (closed in onCreate: nothing was started)
         main.removeCallbacksAndMessages(null);
+        releaseAwayLock();
         dismissLost();
         if (!ending) endSession(true, "Closed");
         teardown();
@@ -273,7 +375,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         Hangout.unlisten(hang);
         Hangout.release(this);
         if (touchPad != null) touchPad.stop();
-        if (Device.touch(this)) PartyService.dropGame(this); // the game keeper lets go (the party's notification, or none)
+        if (Device.touch(this)) { // the game keeper lets go (the party's notification, or none)
+            if (PartyService.onSwiped == swiped) PartyService.onSwiped = null;
+            PartyService.dropGame(this);
+        }
         ((InputManager) getSystemService(Context.INPUT_SERVICE)).unregisterInputDeviceListener(deviceListener);
         workThread.quitSafely();
         super.onDestroy();
@@ -1177,6 +1282,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private final java.util.List<String> asking = new java.util.ArrayList<>(); // asked to join, not answered yet
 
     private final Hangout.Listener hang = (type, from, m) -> {
+        if (awayAt != 0 && !"game-over".equals(type)) return false; // a phone's player stepped away: it waits for them
         String who = from.isEmpty() ? "Someone" : from;
         switch (type) {
             case "ask":
@@ -1223,6 +1329,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 if (!joined || inviteMode || ending || m.optInt("rom_id") != romId
                         || !from.equalsIgnoreCase(getIntent().getStringExtra(EXTRA_JOIN_HOST))) return false;
                 Toasts.person(this, who + " ended the game", who, Look.face(who));
+                if (awayAt != 0) PartyService.gameEnded(this, who + " ended the game");
                 closeMenu();
                 endSession(false, "The host ended the game");
                 finish();
@@ -1508,13 +1615,15 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             socket.sendText("SETTINGS," + s);
         } catch (Exception ignored) { }
         if (!joined) socket.sendText(small ? "r,1280x720" : "r,1920x1080"); // a guest seat may not size the host's display
-        audio.start();
+        final boolean away = awayAt != 0, quiet = away && !awayWatching; // (a phone's player stepped away)
+        if (quiet) socket.sendText("STOP_VIDEO");
+        if (!away) audio.start();
         step(3, null);
         main.post(() -> {
             pads.setDirect(input);
             input.onPadsChanged(pads);
             main.removeCallbacks(ackTick);
-            main.post(ackTick);
+            if (!quiet) main.post(ackTick);
             main.removeCallbacks(keepAlive);
             main.postDelayed(keepAlive, 500);
             main.removeCallbacks(pictureWatchdog);
@@ -1606,6 +1715,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     public void onBinary(byte[] d, int len) {
         if (len < 1) return;
         int type = d[0] & 0xFF;
+        if (awayAt != 0) { // a phone's player stepped away: nothing is played; a picture still coming is only acked
+            if (type == 0x04 && len > 12) { lastVideoId = ((d[2] & 0xFF) << 8) | (d[3] & 0xFF); lastVideoAt = System.nanoTime(); }
+            return;
+        }
         if (type == 0x04 && len > 12) {
             lastVideoId = ((d[2] & 0xFF) << 8) | (d[3] & 0xFF);
             lastVideoAt = System.nanoTime();
@@ -1622,6 +1735,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             pads.setDirect(null);
             newAudio();
             DebugLog.add(this, DebugLog.NETWORK, "Native stream: connection lost (" + why + ")");
+            if (awayAt != 0) { // a phone's player stepped away: no dialog, just try again quietly every 5 s
+                main.removeCallbacks(connectTask);
+                main.postDelayed(connectTask, 5000);
+                return;
+            }
             if (openedAt == 0 && triedDirect && reconnects == 0) { reconnects++; connect(); return; } // direct route refused: normal route
             if (reconnects < 3) {
                 reconnects++;
@@ -1771,7 +1889,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                     touchPad.start();
                     placePicture();
                     // the game keeper: a quiet "Playing <game>" so Android doesn't freeze the game if you step away
-                    if (inFront) PartyService.holdGame(StreamActivity.this, gameName);
+                    if (inFront) {
+                        PartyService.holdGame(StreamActivity.this, gameName);
+                        PartyService.onSwiped = swiped;
+                    }
                 }
                 // a phone's first game of its own on mobile data: say once what it streams at (never blocks the game)
                 if (metered && !joined && !inviteMode && UiPrefs.once(StreamActivity.this, "mobileData"))
@@ -1802,6 +1923,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private void endSession(boolean saveAsked, String why) {
         if (ending) return;
         ending = true;
+        if (awayAt != 0) { // (a phone's player was away: the wait is over, however it ended)
+            awayMs += android.os.SystemClock.elapsedRealtime() - awayAt;
+            awayAt = 0;
+            main.removeCallbacks(awayOver);
+            releaseAwayLock();
+        }
+        if (Device.touch(this)) PartyService.dropGame(this); // the game keeper has nothing left to hold
         final boolean over = serverEnded; // RomM ended it: a save-and-exit or release would find nothing to end
         // a game gone back into holds progress before its picture shows: ending it never throws that away
         final boolean save = !over && (saveAsked || reattached && !playing);
@@ -2610,9 +2738,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         });
     }
 
-    private void reconnectNow() {
+    private void reconnectNow() { reconnectNow("Native stream: reconnect picked in the menu"); }
+
+    private void reconnectNow(String why) {
         if (socket == null || ending) return;
-        DebugLog.add(this, DebugLog.EVENT, "Native stream: reconnect picked in the menu");
+        DebugLog.add(this, DebugLog.EVENT, why);
         pads.setDirect(null);
         lostAt = System.nanoTime();
         socket.close();
@@ -2922,8 +3052,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             String d = touchPad.delaySummary();
             if (!d.isEmpty()) summary.append("; ").append(d);
         }
+        long away = awayMs;
+        if (away > 0) summary.append("; away ").append(away / 1000).append(" s (not in the counts)");
         DebugLog.add(this, DebugLog.EVENT, summary.toString());
-        SetupTips.afterStream(this, secs, audio.outputMs, audio.underruns(), video.framesIn, video.framesDropped);
+        // (time away stops and restarts the sound: its gaps say nothing about the Wi-Fi or the sound settings)
+        if (away == 0) SetupTips.afterStream(this, secs, audio.outputMs, audio.underruns(), video.framesIn, video.framesDropped);
     }
 
     // ---- helpers ----------------------------------------------------------------------------------

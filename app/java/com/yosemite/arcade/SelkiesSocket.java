@@ -105,6 +105,13 @@ final class SelkiesSocket {
         if (!closed) outbox.offer(text);
     }
 
+    /** A new silence limit, also on a connection already open (silenceTimeoutMs alone is read at the handshake). */
+    void setSilence(int ms) {
+        silenceTimeoutMs = ms;
+        Socket s = socket;
+        if (s != null) try { s.setSoTimeout(ms); } catch (IOException ignored) { }
+    }
+
     /** Told (on the writing thread) the uptime in ms when a marked message went out: a delay measurement. */
     interface Sent { void sent(long uptimeMs); }
 
