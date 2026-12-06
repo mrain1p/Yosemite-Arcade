@@ -47,6 +47,32 @@ public final class AStartButtonTakesNoTapItWasNotThereFor {
         T.no(s.takes(9100), "a touch right after it showed again");
     }
 
+    /** A page drawn again with late data puts a new Resume in the old one's place: it keeps the old one's time. */
+    public static void testTheSameControlDrawnAgainInItsPlaceKeepsItsTime() {
+        Hands.Still old = new Hands.Still();
+        old.at(0, 500, 300, 88, 1000);
+        Hands.Left l = old.left("Resume on Home", 5000);
+        Hands.Still now = new Hands.Still();
+        T.yes(now.carriesOn(l, "Resume on Home", 0, 500, 300, 88, 5016), "drawn in its place a frame later");
+        T.yes(now.takes(5016 + 100), "a touch 100 ms after the page was drawn again counts");
+        T.no(now.at(0, 500, 300, 88, 5100), "and it is not new on the next frame");
+    }
+
+    public static void testADifferentPlaceSizeOrNameOrALongGapIsNew() {
+        Hands.Still old = new Hands.Still();
+        old.at(0, 500, 300, 88, 1000);
+        Hands.Left l = old.left("Resume on Home", 5000);
+        T.no(new Hands.Still().carriesOn(l, "Resume on Home", 0, 600, 300, 88, 5016), "pushed down by a row above it");
+        T.no(new Hands.Still().carriesOn(l, "Resume on Home", 0, 500, 320, 88, 5016), "another width (another game)");
+        T.no(new Hands.Still().carriesOn(l, "a save state", 0, 500, 300, 88, 5016), "another control");
+        T.no(new Hands.Still().carriesOn(l, "Resume on Home", 0, 500, 300, 88, 5000 + Hands.HANDOVER_MS + 1), "shown again later");
+        T.no(new Hands.Still().carriesOn(null, "Resume on Home", 0, 500, 300, 88, 5016), "nothing left there");
+        Hands.Still hidden = new Hands.Still();
+        hidden.at(0, 500, 300, 88, 1000);
+        hidden.gone();
+        T.eq(null, hidden.left("Resume on Home", 5000), "one that wasn't showing leaves nothing to carry on");
+    }
+
     public static void testHeldUpdatesWaitForTheHand() {
         T.eq(-1L, Hands.quietIn(true, 1000, 0, 1200), "a finger is down: wait for the lift");
         T.eq(Hands.QUIET_MS, Hands.quietIn(false, 1000, 2000, 2000), "just lifted: the whole quiet time");

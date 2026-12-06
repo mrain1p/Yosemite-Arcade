@@ -13,7 +13,8 @@ import android.view.ViewTreeObserver;
  *     the glass and a moment after the last one lifted (TvActivity.afterHandsOff, timing in {@link #quietIn}).</li>
  * <li>A control that starts a game (Resume, Play, a save to start from, a game to host) ignores a touch that came
  *     down before it had stood still in its place on the page for {@link #GRACE_MS} ({@link #guard}): a tap aimed
- *     at what was there a moment ago (a page filling in, a turn) never starts a game.</li>
+ *     at what was there a moment ago (a page filling in, a turn) never starts a game. A page drawn again around it
+ *     (late data) that puts the same control back in the same place doesn't start its wait again.</li>
  * </ul>
  * The timing is plain logic, tested on the PC (tests/unit/AStartButtonTakesNoTapItWasNotThereFor).
  */
@@ -59,6 +60,49 @@ final class Hands {
 
         /** A finger came down at downAt: true when the control had stood still GRACE_MS by then. */
         boolean takes(long downAt) { return seen && downAt - since >= GRACE_MS; }
+
+        /** Taken off its page at now: what a control drawn in its place may carry on from (null: it wasn't showing). */
+        Left left(String what, long now) { return seen ? new Left(what, x, y, w, h, since, now) : null; }
+
+        /**
+         * First drawn at now in l's place (the page was drawn again with late data around it, the same control at
+         * the same place and size, within HANDOVER_MS): it has stood there since the one before. False otherwise.
+         */
+        boolean carriesOn(Left l, String what, int x, int y, int w, int h, long now) {
+            if (seen || l == null || !l.what.equals(what) || now - l.at > HANDOVER_MS
+                    || x != l.x || y != l.y || w != l.w || h != l.h) return false;
+            this.x = x; this.y = y; this.w = w; this.h = h;
+            seen = true;
+            since = l.since;
+            return true;
+        }
+    }
+
+    /** A start control that was just taken off its page, and where and since when it had stood. */
+    static final class Left {
+        final String what;
+        final int x, y, w, h;
+        final long since, at;
+
+        Left(String what, int x, int y, int w, int h, long since, long at) {
+            this.what = what; this.x = x; this.y = y; this.w = w; this.h = h; this.since = since; this.at = at;
+        }
+    }
+
+    /**
+     * How soon after one is taken off its page a control drawn in its place still counts as the same one: a page
+     * drawn again takes it off and puts the new one in before the next frame.
+     */
+    static final long HANDOVER_MS = 250;
+
+    /** Controls just taken off their pages, per screen (main thread only); a few at most, kept HANDOVER_MS. */
+    private static final java.util.WeakHashMap<android.content.Context, java.util.List<Left>> LEFT = new java.util.WeakHashMap<>();
+
+    private static java.util.List<Left> left(android.content.Context c, long now) {
+        java.util.List<Left> l = LEFT.get(c);
+        if (l == null) LEFT.put(c, l = new java.util.ArrayList<>());
+        for (java.util.Iterator<Left> it = l.iterator(); it.hasNext(); ) if (now - it.next().at > HANDOVER_MS) it.remove();
+        return l;
     }
 
     /**
@@ -74,7 +118,14 @@ final class Hands {
         final ViewTreeObserver.OnPreDrawListener watch = () -> {
             if (v.isShown() && v.getWidth() > 0) {
                 onPage(v, at);
-                still.at(at[0], at[1], v.getWidth(), v.getHeight(), android.os.SystemClock.uptimeMillis());
+                long now = android.os.SystemClock.uptimeMillis();
+                int w = v.getWidth(), h = v.getHeight();
+                boolean carried = false;
+                for (java.util.Iterator<Left> it = left(v.getContext(), now).iterator(); !carried && it.hasNext(); ) {
+                    carried = still.carriesOn(it.next(), what, at[0], at[1], w, h, now);
+                    if (carried) it.remove();
+                }
+                if (!carried) still.at(at[0], at[1], w, h, now);
             } else still.gone();
             return true;
         };
@@ -82,6 +133,9 @@ final class Hands {
             @Override public void onViewAttachedToWindow(View x) { x.getViewTreeObserver().addOnPreDrawListener(watch); }
             @Override public void onViewDetachedFromWindow(View x) {
                 x.getViewTreeObserver().removeOnPreDrawListener(watch);
+                long now = android.os.SystemClock.uptimeMillis();
+                Left l = still.left(what, now);
+                if (l != null) left(x.getContext(), now).add(l); // a page drawn again: the same control in its place carries on
                 still.gone();
             }
         });
