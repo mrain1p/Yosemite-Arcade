@@ -474,17 +474,20 @@
       close: function () { try { ws && ws.close(); } catch (e) { } ws = null; }
     };
   }
-  function playLan() {
-    var n = name();
+  // the TV's seat (pad index) this phone holds: a page coming back asks for it again in its hello
+  var lanSeat = -1;
+  function playLan(back) {
+    var n = name().replace(/,/g, ' '), want = back ? lanSeat : -1;
     out = lanOut();
     ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + base + 'ws');
-    ws.onopen = function () { ws.send('hello,' + n); };
+    ws.onopen = function () { ws.send('hello,' + n + ',' + want); };
     ws.onmessage = function (ev) {
       var m = String(ev.data);
       if (m.indexOf('slot,') === 0) {
-        var was = $('pad').classList.contains('on');
+        var was = $('pad').classList.contains('on'), f = m.slice(5).split(',');
         if (!was) openPad();
-        setSlot(parseInt(m.slice(5), 10));
+        lanSeat = f.length > 1 ? parseInt(f[1], 10) : -1;
+        setSlot(parseInt(f[0], 10));
       } else if (m === 'wait') {
         // the game ended (or none yet): stay on the pad with this number until the next one
         lanParked = true; releaseAll(); setSlot(slot);
@@ -1075,7 +1078,7 @@
   }
   function exitFull() { try { if (document.fullscreenElement) document.exitFullscreen().catch(function () { }); } catch (e) { } }
 
-  $('play').onclick = function () { if (direct) startDirect('play'); else playLan(); };
+  $('play').onclick = function () { if (direct) startDirect('play'); else playLan(false); };
   $('talkBtn').onclick = function () { startDirect('talk'); };
   $('tPlay').onclick = function () { D.mode = 'play'; wants(); openStream(); openPad(); setSlot(0); };
   $('mTalk').onclick = function () { $('menu').classList.remove('on'); $('gear').classList.remove('open'); releaseAll(); D.mode = 'talk'; closeStream(); wants(); openTalk(); };
@@ -1123,7 +1126,7 @@
       // a game may have started or ended while it was away, and the TV's "game" or "wait" went to no one: the TV
       // says "wait" again in answer to the hello when none runs; the pad takes the running game's face and name
       var was = info.game;
-      lanParked = false; playLan();
+      lanParked = false; playLan(true);
       refreshInfo().then(function () {
         if (!$('pad').classList.contains('on')) return;
         build(info.slug || ''); setSlot(slot);
