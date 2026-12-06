@@ -386,8 +386,9 @@ final class Hangout {
     }
 
     private static void connect() {
-        final String b = base;
+        String b = base;
         if (b == null || !wanted || sock != null) return;
+        b = answersNow(b);
         String name = Presence.me(b);
         if (name.isEmpty()) { later(60_000); return; } // not signed in (yet)
         me = name;
@@ -418,6 +419,22 @@ final class Hangout {
         s.extraHeaders = Auth.headers(b);
         s.connect(host, port, tls ? host : null, host + (u.getPort() > 0 ? ":" + u.getPort() : ""),
                 "/netplay/socket.io/?EIO=4&transport=websocket", new String[0], b);
+    }
+
+    /**
+     * Each try asks which of the server's addresses answers now (the one home-or-away ladder, Library.base: at most
+     * one probe a minute): a phone that went from home Wi-Fi to mobile data, or back, comes back on the other address
+     * instead of trying the old one for ever. Only for the server this device uses, whose address b is. Hangout thread.
+     */
+    private static String answersNow(String b) {
+        Context c = app;
+        Store.Server sv = c == null ? null : new Store(c).active();
+        if (sv == null || !(b.equals(Romm.origin(sv.local)) || b.equals(Romm.origin(sv.remote)))) return b;
+        String now = Library.base(sv);
+        if (now == null || now.equals(b)) return b;
+        log("Hangout: the server answers at its " + (Library.atHome() ? "home" : "away") + " address now");
+        base = lastBase = now; // (the same server: its game for the room stays)
+        return now;
     }
 
     private static void text(String t) {
