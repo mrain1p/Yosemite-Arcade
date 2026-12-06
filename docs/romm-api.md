@@ -29,7 +29,10 @@ check (see the `arcade-upstream` skill) before trusting any of this.
   check is asked once more after a fresh one (`RommApi.freshCsrf`): RomM did nothing with the first.
 - A device signed in on the website only (the RomM view, its sign-in panel, a password sign-in whose device
   approval failed) approves its own device sign-in once from the library (`Auth.ensureToken`), with the same web
-  session, so it is the same person's. It shows in RomM's devices as "Yosemite Arcade (<model>)".
+  session, so it is the same person's. It shows in RomM's devices as "Yosemite Arcade (<model>)". A token held
+  while someone else signed in on the website (RomM's own sign-in page in the RomM view) is that other person's:
+  RomM answers by the cookie first and by the token where the cookie is missing, so the same check drops it
+  (`/api/users/me` asked with the cookie alone and with the token alone) and approves the new person's.
 - **Live sockets read only the web cookie.** The main Socket.IO namespace and netplay ignore bearer tokens.
   A device with only a token gets no pushes and learns things from polling. (Upstream request filed.)
 - RomM's in-browser player redirects a token-only device to `/login?next=...`; that is a sign-in page, not

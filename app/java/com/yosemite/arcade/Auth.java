@@ -172,35 +172,70 @@ final class Auth {
         load(c);
     }
 
-    /** Web sign-ins this run already tried to approve a device sign-in with (server id | session hash): once each. */
+    /** Web sign-ins this run already looked at (server id | session hash): approved or checked once each. */
     private static final java.util.Set<String> PAIR_TRIED = java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
 
+    /** Who is signed in on this device was changed this many times this run (whoChanges); guarded by WHO. */
+    private static int whoEpoch;
+    private static final Object WHO = new Object();
+
     /**
-     * Worker thread, after RomM answered at base for whoever is signed in. A device signed in on RomM's website only
-     * (in the RomM view, its sign-in panel, or a password sign-in whose device approval didn't complete) holds no
-     * token, and its changes then hang on the CSRF cookie of each address. This approves the device's own sign-in
-     * with that same web sign-in, as the password sign-in does, so the person is the same. Once per web sign-in
-     * per run. True when a token was stored.
+     * Who is signed in is being changed (a profile switch puts another person's token and cookies in place): write
+     * runs under the lock ensureToken stores under, so a token it approved for the person before is never kept after.
+     */
+    static void whoChanges(Runnable write) {
+        synchronized (WHO) {
+            whoEpoch++;
+            write.run();
+        }
+    }
+
+    /**
+     * Worker thread, after RomM answered at base for whoever is signed in. Keeps this device's own token the web
+     * sign-in's person's, once per web sign-in per run:
+     *  - a device signed in on RomM's website only (in the RomM view, its sign-in panel, or a password sign-in whose
+     *    device approval didn't complete) holds no token, and its changes then hang on the CSRF cookie of each
+     *    address: it approves its own sign-in with that same web sign-in, as the password sign-in does;
+     *  - a token held while someone else signed in on RomM's website (its sign-in page in the RomM view) is that
+     *    other person's: RomM goes by the web sign-in first, so it would act as them only where the cookie is
+     *    missing or has run out. It is dropped, and the new person's approved in its place.
+     * True when the token changed (stored or dropped): the profile's copy is out of date.
      */
     static boolean ensureToken(Context c, Store.Server s, String base) {
         if (s == null || base == null) return false;
         Store st = new Store(c);
-        if (st.token(s.id) != null) return false;
         String session = session(base);
-        if (session == null) return false; // no web sign-in here to approve with
+        if (session == null) return false; // no web sign-in here to approve with or to compare
         if (!PAIR_TRIED.add(s.id + "|" + session.hashCode())) return false;
+        int epoch;
+        synchronized (WHO) { epoch = whoEpoch; }
+        boolean changed = false;
+        String had = st.token(s.id);
+        if (had != null) {
+            String byWeb = RommApi.webUserOf(base), byToken = RommApi.userOf(base, had);
+            if (byWeb == null || byToken == null || byWeb.equalsIgnoreCase(byToken)) return false; // the same person (or RomM didn't say)
+            synchronized (WHO) {
+                if (epoch != whoEpoch || !had.equals(st.token(s.id))) return false; // changed meanwhile: not ours to drop
+                st.setToken(s.id, null);
+            }
+            load(c);
+            changed = true;
+            DebugLog.add(c, DebugLog.EVENT, "This device's own RomM sign-in was another person's than its web sign-in: dropped");
+        }
         String[] why = {null};
         String at = PasswordSignIn.approveOwn(c, base, why);
         if (at == null) {
             DebugLog.add(c, DebugLog.EVENT, "This device's own RomM sign-in wasn't approved (" + why[0] + "); the web sign-in works. Not asked again until the app restarts");
-            return false;
+            return changed;
         }
         // a profile switch or another sign-in meanwhile: the token would be someone else's now
-        if (!session.equals(session(base)) || st.token(s.id) != null) {
-            DebugLog.add(c, DebugLog.EVENT, "This device's own RomM sign-in was approved, but the sign-in changed meanwhile: not kept");
-            return false;
+        synchronized (WHO) {
+            if (epoch != whoEpoch || !session.equals(session(base)) || st.token(s.id) != null) {
+                DebugLog.add(c, DebugLog.EVENT, "This device's own RomM sign-in was approved, but the sign-in changed meanwhile: not kept");
+                return changed;
+            }
+            st.setToken(s.id, at);
         }
-        st.setToken(s.id, at);
         load(c);
         DebugLog.add(c, DebugLog.EVENT, "This device's own RomM sign-in approved with its web sign-in");
         return true;
