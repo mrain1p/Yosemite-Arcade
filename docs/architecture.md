@@ -45,7 +45,11 @@ These are the invariants. A change that breaks one is wrong even when it works.
     (`Look.k`, from `Device.width`). Only a TV is 1080 design px tall: a page takes the height there is, and
     layout never reads the display's own size (`Device.width` / `Device.height` instead). The game screen held
     upright counts design pixels from its long side (`Device.unitWidth`), so what is drawn over the game keeps its
-    sideways size.
+    sideways size. A screen that turns with the phone (`TvActivity.turns()`, `Device.Turning`) has a design pixel of
+    fixed size on the glass in the hand (`Device.kFor`: density x `Device.HAND_DP`), the same held either way, and
+    one of two forms (`Look.form`): NARROW upright on a phone (the window's own width, about 820 design px; side
+    margin `Look.edge` 40, tap targets `Look.TAP_N`, text floors `Look.text`), WIDE otherwise (1920 design px,
+    shown scaled to the window). A TV is always WIDE.
     One primary (purple) action per screen; green means live people; red means something is lost; focus is
     a white ring.
 14. **Assets are flat.** aapt2 on Windows stores asset sub-folders with backslashes and Android can't open
@@ -55,7 +59,11 @@ These are the invariants. A change that breaks one is wrong even when it works.
     not renamed.
 16. **One check for TV or hand-held.** `Device.tv()` / `Device.touch()`, nowhere else. Every hand-held
     difference sits behind it, so a TV runs the code it always ran. On hand-held a screen is never rebuilt
-    for a new window size (a Fold opening): `TvActivity` scales the built screen to the new width instead.
+    for a new window size (a Fold opening): `TvActivity` scales the built screen to the new width instead. A
+    screen that turns re-arranges what it has (`TvActivity.onResize`: other margins, columns, the top bar or the
+    bottom tabs) and keeps its place (`Look.anchor` / `restore`); it never builds itself again from scratch and
+    never asks the server again for a turn. Words that say how to do something come from `Device.say(c, keys,
+    finger)`.
 
 ## Map by area
 
@@ -63,7 +71,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `HomeActivity`: launcher. First-run setup, then forwards to the start screen (library by default). Hosts the
   debug-mode start hooks.
 - `TvActivity`: base of every native screen. Controller A/B, Fire TV remote aliases, corner-card keys first
-  (`PlayingWatch.key`), idle screen, sounds, display mode.
+  (`PlayingWatch.key`), idle screen, sounds, display mode. In the hand: `turns()` (has an upright layout),
+  the form it is in, `onResize` when the window changes, and `fit` (a wide screen scaled to the window).
 - `RestartActivity`: runs in its own process to kill and restart the app after a profile switch.
 - `Store`: all preferences (servers, settings, player seats). `UiPrefs`: look-and-feel settings.
 
@@ -134,7 +143,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
 ### Shared look and pieces
 - `Device` (TV or phone / tablet, the window's size, full screen on hand-held; the device's name in player text:
   `here` / `hereCap` / `kind`, never "this TV" written out).
-- `Look` (tokens), `Ui`, `Dlg` (pop-ups; a window of their own), `Toasts`, `Icons`, `UiSounds`, `Sounds`,
+- `Look` (tokens; `form`, `edge`, `dw`, `columns`, `text` for the upright form; `anchor` / `restore` to keep a
+  page's place over a turn), `Ui`, `Dlg` (pop-ups; a window of their own), `Toasts`, `Icons`, `UiSounds`, `Sounds`,
   `IdleScreen`, `SettingsKit`, `ToolsUi`, `ImageCache`.
 
 ### Settings and tools

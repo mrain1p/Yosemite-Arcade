@@ -167,20 +167,7 @@ final class StreamTouchPad {
     private void keyboard() {
         View r = a.root;
         if (r == null) return;
-        int k = 0, h = r.getHeight();
-        if (shown && h > r.getWidth()) {
-            if (Build.VERSION.SDK_INT >= 30) {
-                android.view.WindowInsets in = r.getRootWindowInsets();
-                if (in != null) k = in.getInsets(android.view.WindowInsets.Type.ime()).bottom;
-            } else {
-                android.graphics.Rect f = new android.graphics.Rect();
-                r.getWindowVisibleDisplayFrame(f);
-                int[] at = new int[2];
-                r.getLocationOnScreen(at);
-                k = at[1] + h - f.bottom;
-            }
-            if (k < h / 6) k = 0; // a navigation bar or a gap, not a keyboard
-        }
+        int k = shown && r.getHeight() > r.getWidth() ? Device.keyboardHeight(r) : 0;
         if (k == lift) return;
         lift = k;
         refresh();
