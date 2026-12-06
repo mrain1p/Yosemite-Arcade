@@ -89,7 +89,8 @@ RomM never lets an account join its own session. Testing a join needs a second a
 - Seats: `AUTH_SUCCESS` / `ROLE_UPDATE {role, slot}`. The server holds **one gamepad slot per member** and
   refuses any other index (`DENIED gamepad input ... does not match slot N` in the seat's log). The app maps
   its local players onto the seats it holds, in order, and opens an `ExtraSeat` (a participant of its own)
-  for each extra local player.
+  for each extra local player. **No `js,` message goes out before the first seat message** (`StreamInput.seated`):
+  pads are announced once the seat is known. A host that gets no readable seat within 3 s takes every index.
 - Guests (joined by invite or RomM join) send no `CLIENT_FRAME_ACK`, `LOST_FRAME` or `r,`.
 
 ## The session and room API (per station)
