@@ -8,7 +8,13 @@ Facts learned by building the native player. `<origin>` is the server's https or
 
 1. `POST /api/streaming/sessions {rom_id, state_id?, save_id?, memory_card_id?, card_import?, disc_file_id?, multiplayer}`
    - 202 `{platform, container, label, rom_name, claimed_at}`
-   - 409 = every seat for that console is busy; body `{detail: {rom_name, claimed_at, draining}}`
+   - 409 = every seat for that console is busy; body `{detail: {message, rom_name, claimed_at, draining}}`.
+     RomM runs **one game per person per console** (not per seat): a claim while your own game still beats
+     there gets 409 with `message` "You already have a session on this platform" and that game's `rom_name`
+     and `claimed_at` (both null when two of your claims race). Someone else's: "Session in use" or "All N
+     containers ... are in use". `message` is only logged; whose game it is comes from the status route (2).
+   - A claim that finds your own game stale (below) saves and ends it first, up to 30 s inside the claim: the
+     app gives the claim POST 45 s, or it gives up while RomM goes on to claim a seat the app doesn't know of.
    - 428 = memory-card decision needed; retry with `card_import: adopt | discard`
    - 400 on `save_id` for emulators that always restore the newest save (Dolphin, PCSX2): retry without it
    - `disc_file_id` = the disc of a multi-disc game folder to start on (a file id from the game's `files`;
@@ -27,7 +33,20 @@ Facts learned by building the native player. `<origin>` is the server's https or
 2. Poll `GET /api/streaming/sessions/{platform}/status?claimed_at=` until `host` is set.
    **`host` is JSON null until ready; org.json's `optString` returns the text "null": use `isNull`.**
    Status `ended` means RomM aborted the launch: stop waiting.
+   **It answers `active` (with `host`) only for the signed-in user's own game, matched on the user id, with no
+   admin reach.** So it is how the app proves a running game is yours before offering it back or ending it
+   (`StreamSession.ownSession`). It doesn't give the container and doesn't look at staleness.
 3. `POST .../{platform}/heartbeat?container=&claimed_at=` every 15 s or the claim goes stale.
+   **Stale = 180 s without a heartbeat.** RomM's reaper (every minute, skipped during its restart grace), or
+   your next claim on that console, then saves the game and frees the seat; a teardown that fails before the
+   stop puts the session back. So a game left behind by an app that died locks you out for about 3 to 4
+   minutes, usually, and nothing is lost. The app keeps a note of its last claim (`Store.streamClaim`) and
+   offers that game back (Go back in · Save and quit it · Back) instead of "in use".
+   **Every control call (heartbeat, save-and-exit, DELETE, save-state, ...) may leave `container` out**: RomM then
+   takes your own game in the console's first pool. **Never send it empty**: `container=` with no value is a
+   404 (heartbeats then fail silently and RomM ends the game). Without a container always send the exact
+   `claimed_at`: RomM's owner check can hand an admin someone else's game, and `claimed_at` tells them apart
+   (`StreamSession.query`).
 4. End: `POST .../{platform}/save-and-exit?container=&claimed_at= {slot, wait: true}` (slot = the container's
    `autosave_slot`), or release without a state: `DELETE ...?save=false` (without `save=false` RomM still
    saves a state). Also `save-state`, `load-state`, `swap-disc {file_id}`, `join`.
@@ -35,6 +54,7 @@ Facts learned by building the native player. `<origin>` is the server's https or
    `supports_disc_swap`, `max_slots`, `autosave_slot`, container labels. Read it before claiming.
 6. `GET /api/streaming/states/{rom_id}` = the states a stream can start from.
    `GET /api/streaming/sessions/joinable[?rom_id]` = games opened to others (never your own).
+   `GET /api/streaming/sessions` (every session) is admin-only (`users.read`): not for players, not used.
 
 RomM files a save archive on **every** exit, including "quit without saving" (only the state is skipped),
 and with a state it restores the **newest** archive by `updated_at`. A state older than the newest in-game

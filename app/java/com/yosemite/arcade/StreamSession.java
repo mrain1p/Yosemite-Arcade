@@ -164,6 +164,34 @@ final class StreamSession {
         return r.ok() ? r.json() : null;
     }
 
+    /**
+     * Your own game on that console with that claimed_at, still running with its room ready: RomM's status, or
+     * null. RomM's status route finds only the signed-in user's own game (no admin reach), so this is the one
+     * proof a running game may be offered back or ended.
+     */
+    JSONObject ownSession(String platformSlug, String claimed) {
+        if (!slug(platformSlug) || claimed == null || claimed.isEmpty()) return null;
+        RommApi.Reply r = call("GET", "/api/streaming/sessions/" + platformSlug + "/status?claimed_at=" + enc(claimed), null);
+        JSONObject o = r.ok() ? r.json() : null;
+        if (o == null || !"active".equals(o.optString("status")) || o.isNull("host")) return null;
+        return token(o.optString("host")) == null ? null : o;
+    }
+
+    /**
+     * RomM's activity entry for your stream on this console ({rom_id, rom_name, device_id = the container, ...}),
+     * or null. Only a hint (which game, which container) for a game another device started: never the proof.
+     */
+    JSONObject myStream(String me) {
+        if (me == null || me.isEmpty() || platform == null) return null;
+        JSONArray a = RommApi.array(api + "/api/activity");
+        for (int i = 0; a != null && i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            if (o != null && me.equalsIgnoreCase(RommApi.str(o, "username")) && platform.equals(RommApi.str(o, "platform_slug"))
+                    && "streaming".equalsIgnoreCase(RommApi.str(o, "device_type"))) return o;
+        }
+        return null;
+    }
+
     /** Keeps the claim alive. Returns the status RomM reports (null when the call failed). */
     JSONObject heartbeat() {
         RommApi.Reply r = call("POST", "/api/streaming/sessions/" + platform + "/heartbeat?" + q(), null);
@@ -232,7 +260,17 @@ final class StreamSession {
         return call("POST", "/api/streaming/sessions/" + platform + what + "?" + q(), body);
     }
 
-    private String q() { return "container=" + enc(container) + "&claimed_at=" + enc(claimedAt); }
+    private String q() { return query(container, claimedAt); }
+
+    /**
+     * Which game a control call means. RomM answers 404 to an empty "container=", so a game whose container
+     * isn't known (gone back into after a restart) leaves it out: RomM then takes your own game on that console.
+     * Always with claimed_at: without a container RomM may hand an admin someone else's game, and the claimed_at
+     * is what tells them apart.
+     */
+    static String query(String container, String claimedAt) {
+        return (container == null || container.isEmpty() ? "" : "container=" + enc(container) + "&") + "claimed_at=" + enc(claimedAt);
+    }
 
     private static String enc(String s) {
         try { return URLEncoder.encode(s == null ? "" : s, "UTF-8"); } catch (Exception e) { return ""; }
@@ -262,7 +300,11 @@ final class StreamSession {
     // ---- HTTP ---------------------------------------------------------------------------------
 
     RommApi.Reply call(String method, String path, String json) {
-        // RomM waits for the emulator to confirm a save: give that one longer
-        return RommApi.call(method, api + path, json, method.equals("POST") && path.contains("save-and-exit") ? 30_000 : 10_000);
+        // RomM waits for the emulator to confirm a save: give that one longer. A claim can spend up to 30 s
+        // saving and ending your own game left behind on that console first: given up sooner, RomM still
+        // claims a console the app doesn't know it holds.
+        boolean post = method.equals("POST");
+        int ms = post && path.contains("save-and-exit") ? 30_000 : post && path.equals("/api/streaming/sessions") ? 45_000 : 10_000;
+        return RommApi.call(method, api + path, json, ms);
     }
 }

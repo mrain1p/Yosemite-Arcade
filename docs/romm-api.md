@@ -56,7 +56,9 @@ check (see the `arcade-upstream` skill) before trusting any of this.
 
 ## People
 
-- `GET /api/activity`: every active play session. RomM publishes streams itself (`device_type: streaming`).
+- `GET /api/activity`: every active play session. RomM publishes streams itself (`device_type: streaming`);
+  a stream's `device_id` is its container key and `platform_slug` its console. Best effort only: the app uses
+  it to name your own game started on another device, never as proof it is yours.
   There is no per-user privacy setting in RomM.
 - `GET /api/users/me`. Notifications (5.5): `GET /api/notifications`, `POST /api/notifications`: anyone can
   notify themselves; only an admin with `users.write` can notify others.

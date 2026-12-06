@@ -78,6 +78,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
 ### Streaming (the native player)
 - `StreamActivity`: the session's life: prepare, start screen, claim, connect, play, menu, quit.
 - `StreamSession`: RomM's streaming API (claim, status, heartbeat, save-and-exit, release, states).
+- `Lockout`: your own game still running on a console (the app closed during it, or another device started
+  it): the busy screen's choices, and the saves and quits under way that a new screen waits for.
 - `SelkiesSocket`: the websocket client. `VideoPipe`: hardware H.264 decode and frame pacing.
   `AudioEngine` + `NativeAudio` + `app/jni/arcadeaudio.c`: Opus to a low-latency output with an adaptive queue.
 - `StreamInput`: controllers, remote and phones to stream gamepad messages; packs local players onto seats.
