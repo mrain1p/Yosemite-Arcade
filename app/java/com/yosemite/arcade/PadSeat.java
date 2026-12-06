@@ -203,6 +203,18 @@ final class PadSeat implements PadConn {
         return f;
     }
 
+    /**
+     * A "menu open" frame ([8 id][0x50][0][open][TV number hi][lo]) as this code's TV says it: 1 open, 0 closed, -1 not
+     * for us (another TV in the room, a code without a TV number, a short frame), as phone.html's menuIn reads it.
+     */
+    static int menuWord(byte[] d, int len, String tv) {
+        if (d == null || len < 13 || d.length < 13 || tv == null) return -1;
+        int mine;
+        try { mine = Integer.parseInt(tv); } catch (NumberFormatException notANumber) { return -1; }
+        if ((((d[11] & 0xFF) << 8) | (d[12] & 0xFF)) != mine) return -1;
+        return d[10] == 1 ? 1 : 0;
+    }
+
     /** [8 id][0x52][0][the TV's number hi][lo], as phone.html's home() builds it. */
     static byte[] homeBytes(int tv) {
         byte[] f = new byte[12];
@@ -307,7 +319,11 @@ final class PadSeat implements PadConn {
         @Override public void mediaPeople(Map<String, RoomMedia.Person> people) { l.mediaPeople(people); }
         @Override public void mediaFrame(byte[] data, int len) {
             int type = len >= 9 ? data[8] & 0xFF : -1;
-            if (type == StreamParty.FRAME_MENU) { if (len >= 11) { boolean open = data[10] == 1; main.post(() -> l.tvMenu(open)); } return; }
+            if (type == StreamParty.FRAME_MENU) {
+                int w = menuWord(data, len, link.tv); // only the TV whose code this was (every TV in the room sends it)
+                if (w >= 0) main.post(() -> l.tvMenu(w == 1));
+                return;
+            }
             if (type == StreamParty.FRAME_PAD || type == StreamParty.FRAME_HOME) return; // other phones' presses for a TV
             l.mediaFrame(data, len);
         }
