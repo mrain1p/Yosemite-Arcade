@@ -72,33 +72,49 @@ public class PartyService extends Service {
     /** The screen the notification brings back: the game screen, or the controller screen (PadActivity). */
     private static volatile Class<? extends android.app.Activity> screen = StreamActivity.class;
 
-    /** The same, for a screen of its own (PadActivity: this phone as a controller in a TV's game). */
+    /**
+     * The same, for a screen of its own (PadActivity: this phone as a controller in a TV's game). The screen that
+     * holds last owns the keeper (c): another one in front takes it over, and only the owner's away, back and drop
+     * count, so a screen left behind (its own 2-minute wait still running) never lets go of the newer one's game.
+     */
     static void holdGame(Context c, String name, Class<? extends android.app.Activity> held) {
         game = name == null || name.isEmpty() ? "your game" : name;
         screen = held;
+        OWNER.take(c);
         awayUntil = 0;
         update(c);
     }
 
-    /** Something is held now (a game, or the controller screen's seat): another may not take the notification over. */
-    static boolean holding() { return game != null; }
+    /** The screen that holds the keeper. */
+    private static final KeeperOwner OWNER = new KeeperOwner();
 
-    /** The player left the held game: the notification counts down to until (wall clock), when it saves and quits. */
+    /** Whether who is the screen that holds the keeper now. */
+    static boolean holds(Object who) { return game != null && OWNER.is(who); }
+
+    /** A game of this phone's own (the game screen) is held: the controller screen leaves the keeper to it. */
+    static boolean holdingGameScreen() { return game != null && screen == StreamActivity.class; }
+
+    /** The player left the held game: the notification counts down to until (wall clock), when it saves and quits.
+     *  Only from the screen that holds it. */
     static void away(Context c, long until, boolean leaves) {
+        if (!OWNER.mayChange(c)) return;
         awayUntil = until;
         awayLeaves = leaves;
         renotify(c);
     }
 
-    /** Back in the held game. */
+    /** Back in the held game (its own screen only). */
     static void back(Context c) {
+        if (!OWNER.mayChange(c)) return;
         awayUntil = 0;
         renotify(c);
     }
 
-    /** The held game ended: the notification speaks of the party again, or the service stops. Any screen state. */
+    /** The held game ended: the notification speaks of the party again, or the service stops. Any screen state.
+     *  Only the screen that holds the keeper lets go of it (c): another one's game stays held. */
     static void dropGame(Context c) {
-        if (game == null) return;
+        if (game == null || !OWNER.mayChange(c)) return;
+        OWNER.clear();
         game = null;
         awayUntil = 0;
         holding = false;
@@ -134,8 +150,8 @@ public class PartyService extends Service {
         super.onTaskRemoved(rootIntent);
     }
 
-    /** True when the game is held by a running foreground service: then, and only then, it may wait for the player. */
-    static boolean holdsGame() { return holding && game != null; }
+    /** True when who's game is held by a running foreground service: then, and only then, it may wait for the player. */
+    static boolean holdsGame(Object who) { return holding && holds(who); }
 
     /**
      * A held game ended while the player was away: one notification that says so ("Saved and quit Mario after 2

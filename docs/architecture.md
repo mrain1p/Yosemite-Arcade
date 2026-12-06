@@ -120,7 +120,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `Hangout` (a RomM netplay room used as the message bus between devices), `Messages`.
 - `Party`, `PartyActivity`, `PartyService` (keeps a party alive in the background; on a phone or tablet it also
   holds the running game, "Playing <game>", so it can wait while the player steps away; or the controller screen's
-  seat, whose notification brings back `PadActivity`), `PartyCall` +
+  seat, whose notification brings back `PadActivity`; the screen that held last owns it, `KeeperOwner`, and only
+  that screen counts away, back or lets go), `PartyCall` +
   `assets/call.html` (voice and video between games).
 - `TogetherActivity`, `TogetherData`, `TogetherUi`, `JoinActivity` (join with a link; on a phone a Paste link button
   instead of the code to scan, and the field filled from a shared link).
