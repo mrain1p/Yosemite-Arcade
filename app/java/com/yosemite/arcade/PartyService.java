@@ -73,16 +73,17 @@ public class PartyService extends Service {
     public void onDestroy() { starting = false; super.onDestroy(); }
 
     /**
-     * The party screen was left while still in the party (Back to another screen of ours, a game, Home). Main
-     * thread. The next other screen of ours to come up asks for notifications then (afterPartyScreen); coming back
-     * to the party screen first drops it.
+     * The party screen was left while still in the party (Back to another screen of ours, a game, Home), not for
+     * our own mic or camera question. Main thread. The next screen of ours to come up asks for notifications then
+     * (afterPartyScreen): another screen of ours, or the party screen itself on coming back from a game or Home
+     * (a game's screen and Android's Home never ask).
      */
     static boolean leftPartyScreen;
 
     /**
-     * From every screen of ours but the party's, when it comes up: if it is the one the party screen was left for,
+     * From every screen of ours when it comes up, the party's included: if the party screen was left before it,
      * now is when the notification starts to matter ("keeps your place while you do something else"), so that is
-     * when Android's question comes, not over the party on joining.
+     * when Android's question comes, not over the party on joining (the flag is down then).
      */
     static void afterPartyScreen(android.app.Activity a) {
         if (!leftPartyScreen) return;

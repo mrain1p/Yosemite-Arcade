@@ -43,6 +43,7 @@ public class PartyActivity extends TvActivity {
     private FrameLayout root, page;
     private Map<View, String> ids = new HashMap<>();
     private boolean resumed;                  // in front: only then is the page built (onResume builds it anyway)
+    private boolean askingMedia;              // Android's mic / camera question is up: not a leaving of this screen
     private final Runnable refresh = () -> { if (!isFinishing() && resumed) render(); };
     private int pickTab = -1;                 // 0 suggested, 1 good for N, 2 your recent, 3 search; -1: not chosen yet
     private List<Library.Game> found;         // the last search (null: none yet)
@@ -108,14 +109,18 @@ public class PartyActivity extends TvActivity {
         PartyCall.peopleChanged = people;
         Phones.onChange = refresh; // a phone joins or leaves: its seat tile
         render();
-        PartyService.leftPartyScreen = false; // back here before anywhere else: nothing to ask yet
+        askingMedia = false;
+        // back from Home or a game (neither is a screen of ours that asks): now Android's notifications question.
+        // On joining the flag is down, so nothing pops up over the party.
+        PartyService.afterPartyScreen(this);
     }
 
     @Override
     protected void onPause() {
         resumed = false;
-        // still in the party: the next screen of ours asks for notifications (not this one, on joining)
-        if (Party.in()) PartyService.leftPartyScreen = true;
+        // still in the party and really leaving (not our own mic or camera question, not a rotation): the next
+        // screen to come up asks for notifications, this one included when Home or a game comes first
+        if (Party.in() && !askingMedia && !isChangingConfigurations()) PartyService.leftPartyScreen = true;
         if (ui != null) {
             Party.onChange(null);
             Hangout.unwatch(refresh);
@@ -1114,7 +1119,7 @@ public class PartyActivity extends TvActivity {
         Store st = new Store(this);
         String perm = cam ? android.Manifest.permission.CAMERA : android.Manifest.permission.RECORD_AUDIO;
         boolean on = !((cam ? st.sendCam() : st.sendMic()) && LocalMedia.allowed(this, perm));
-        if (on && !LocalMedia.allowed(this, perm)) { requestPermissions(new String[]{perm}, cam ? 42 : 41); return; }
+        if (on && !LocalMedia.allowed(this, perm)) { askingMedia = true; requestPermissions(new String[]{perm}, cam ? 42 : 41); return; }
         if (cam) st.setSendCam(on); else st.setSendMic(on);
         DebugLog.add(this, DebugLog.EVENT, (cam ? "Your camera " : "Your mic ") + (on ? "on" : "off") + " (party)");
         Toasts.show(this, (cam ? "Your camera is " : "Your mic is ") + (on ? "on" : "off"), Toasts.INFO);
