@@ -16,7 +16,7 @@ body.tall #pad { background: #0C0A10; }
 #stage [data-c].on { transform: translateY(3px) !important; filter: brightness(.82); }
 #stage svg[data-kid].on { filter: brightness(.82) drop-shadow(0 2px 3px rgba(0,0,0,.35)) !important; }
 body.wide #stage { opacity: .5; }
-body.wide #stage .stagebg { display: none; }
+body.wide #stage .stagebg, body.wide #stage .deco { display: none; } /* over the game: the buttons only, not the pad's body */
 #bar { position: absolute; left: 0; top: 0; right: 0; height: 44px; display: flex; align-items: center; gap: 6px; padding: 0 8px; box-sizing: border-box; }
 body.tall #bar { background: #17131F; border-top: 1px solid #2A2435; }
 body.wide #bar { left: 0; right: auto; padding: 6px 10px; height: auto; } /* the top right is the cameras' corner */
