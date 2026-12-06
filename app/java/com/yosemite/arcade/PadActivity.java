@@ -393,7 +393,9 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         idx = index;
         if (index >= 0) {
             DebugLog.add(this, DebugLog.EVENT, "Touch controller: player " + (index + 1) + " (" + fam + ")");
-            if (held && PartyService.holds(this) && !game.isEmpty()) PartyService.holdGame(this, game, PadActivity.class); // (its name, now known)
+            // (its name, now known). Not while away: the keeper already has the game and its countdown, and a
+            // reconnect then would clear the countdown and start the keeper from the background.
+            if (held && awayAt == 0 && PartyService.holds(this) && !game.isEmpty()) PartyService.holdGame(this, game, PadActivity.class);
         }
         header();
         arrange();
