@@ -164,8 +164,10 @@ argument starts with `/`). A review of a few families runs each tool once per fa
 - **The key tables are two:** `StreamInput.keysym` and `phone.html`'s `KEYSYM`. A key added to one only works on
   one path. The unit test `ThePhonePageAndTheAppKnowTheSameKeys` fails on any difference in names or numbers (it
   runs on every commit that touches `app/`): add a key to both.
-- **Fake-phone scripts drift.** `padrun.sh`'s game-menu key paths are from 0.17: walk the menu once and set
-  `QR_KEYS`, `QR_CLOSE_KEYS`, `QUIT_KEYS` first. Run one script at a time: they share ports and output files.
+- **Fake-phone scripts drift.** `padrun.sh` walks the game menu by keys (Party tab > first free seat > A phone for
+  the QR; bottom of the Game tab > Quit without saving > yes). A menu change moves them: it stops at "NO QR" and
+  says "STILL IN THE GAME" rather than press on; fix `QR_KEYS` / `QUIT_KEYS` then. It assumes the host alone with
+  player 2 free. Run one script at a time: they share ports and output files.
   Ports in use: phonepage 8765 / 9333, lanphone 9334 (and 9222), padtest 9335, faces 8767 / 9339, render 9347,
   dbg 9361, fingers 9373, WebView DevTools 9222.
 - **Emulator pictures lie.** The phone emulator's video decodes with glitches and its camera video is black; the
