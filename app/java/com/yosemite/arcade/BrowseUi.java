@@ -598,7 +598,8 @@ final class BrowseUi {
 
     /**
      * A grid that counts its columns from its own width (touch only: the TV keeps its fixed grid): as many tiles
-     * of the column width as fit, at least two. A turn re-counts them by itself.
+     * of the column width as fit (gapPx between them), at least two. A turn re-counts them by itself. The caller
+     * picks how spare room is shared (setStretchMode).
      */
     static final class AutoGrid extends GridView {
         private final int colW, gap;
@@ -609,7 +610,6 @@ final class BrowseUi {
             gap = gapPx;
             setColumnWidth(colWidthPx);
             setHorizontalSpacing(gapPx);
-            setStretchMode(STRETCH_COLUMN_WIDTH);
         }
 
         /** Columns for a grid this many px wide inside its padding. */
