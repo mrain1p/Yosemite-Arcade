@@ -220,6 +220,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         main.postDelayed(statsTick, 1000);
         Hangout.listen(hang);
         Party.gameLines = partyLines;
+        if (touchPad != null) touchPad.resume(); // (a folding phone's hinge is listened to while the game shows)
         if (allowPending != null) { // Allow on a phone's "can I join?" notification brought the game back: let them in now
             final String n = allowPending;
             allowPending = null;
@@ -275,7 +276,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         pads.releaseAll();
         StreamInput in = input;
         if (in != null) in.releaseRemote();
-        if (touchPad != null) touchPad.releaseAll(); // (a phone: nothing stays held on the finger controller either)
+        if (touchPad != null) { touchPad.releaseAll(); touchPad.pause(); } // (a phone: nothing stays held on the finger controller either)
         updateWifiLock(false);
         super.onPause();
     }
