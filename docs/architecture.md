@@ -32,8 +32,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
 9. **RomM publishes stream activity itself.** The app never reports a stream as "playing"; it only controls
    whether in-browser play is shared.
 10. **Guests send guest messages only.** A joined player never sends the host-only stream messages
-    (`CLIENT_FRAME_ACK`, `LOST_FRAME`, `r,`, the absolute mouse `m,`) and only uses the gamepad index of the seat it
-    was given.
+    (`CLIENT_FRAME_ACK`, `LOST_FRAME`, `DECODE_PACE`, `r,`, the absolute mouse `m,`) and only uses the gamepad index of
+    the seat it was given.
 11. **Private things are sent privately.** In the hangout only `here` and `party-open` are broadcast;
     `game-over` and `party-closed` go to each connection privately (`Hangout.sendEach`); messages, invites and
     party state go to named connections. Receiving follows the same rule: any other kind that arrives as a
@@ -108,7 +108,12 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `StreamSession`: RomM's streaming API (claim, status, heartbeat, save-and-exit, release, states).
 - `Lockout`: your own game still running on a console (the app closed during it, or another device started
   it): the busy screen's choices, and the saves and quits under way that a new screen waits for.
-- `SelkiesSocket`: the websocket client. `VideoPipe`: hardware H.264 decode and frame pacing.
+- `SelkiesSocket`: the websocket client. `VideoPipe`: hardware H.264 decode and frame pacing. The network thread only
+  decides on each frame and queues it; a feed thread waits for the decoder's input and a third takes its output.
+  A decoder that falls behind never makes the player call frames lost at once: `DecodeGate` (plain Java) lets a frame go
+  only after 6 frames of backlog have stood 250 ms, never a keyframe, and a keyframe while behind flushes the decoder
+  and starts there; `DecodePace` (plain Java) has the host ask the server for fewer frames (`DECODE_PACE`) while it
+  stays behind. A `LOST_FRAME` or a keyframe acts on the encoder every viewer shares, so they are kept for real losses.
   `AudioEngine` + `NativeAudio` + `app/jni/arcadeaudio.c`: Opus to a low-latency output with an adaptive queue.
 - `StreamInput`: controllers, remote and phones to stream gamepad messages; packs local players onto free seats; a player keeps its seat while it plays (someone joining or leaving moves nobody).
 - `StreamScreens` (loading, start screen, stats overlay; `StatsVerdict` words it, network and sound apart), `PlayMenu` (game menu: a Game tab and a Party tab in a stream).

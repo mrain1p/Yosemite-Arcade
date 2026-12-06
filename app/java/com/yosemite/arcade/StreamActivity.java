@@ -1865,6 +1865,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         String tcpHost = (tls && directHost != null && !triedDirect) ? directHost : host;
         if (tcpHost.equals(directHost)) triedDirect = true;
         String b64 = Base64.encodeToString(token.getBytes(StandardCharsets.UTF_8), Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+        video.host = !joined; // a guest's LOST_FRAME and DECODE_PACE never go out (rule 10)
         socket = new SelkiesSocket(this);
         socket.silenceTimeoutMs = 15_000; // a stream sends picture or sound all the time: 15 s of nothing = reconnect
         StreamInput before = input;
@@ -1927,6 +1928,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             socket.sendText("SETTINGS," + s);
         } catch (Exception ignored) { }
         if (!joined) socket.sendText(small ? "r,1280x720" : "r,1920x1080"); // a guest seat may not size the host's display
+        int pace = joined ? -1 : video.paceToRestate(); // a decoder that was paced says so again on a new connection
+        if (pace >= 0) socket.sendText("DECODE_PACE " + pace);
         final boolean away = awayAt != 0, quiet = away && !awayWatching; // (a phone's player stepped away)
         if (quiet) socket.sendText("STOP_VIDEO");
         if (away) socket.setSilence(0); // reconnected while away: a quiet game must not count as a dead connection either
@@ -2176,6 +2179,16 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     @Override
     public void lostFrame(int id) {
         if (socket != null && !joined) socket.sendText("LOST_FRAME " + id); // host-only, like frame acks
+    }
+
+    @Override
+    public void decodePace(int fps) {
+        SelkiesSocket s = socket;
+        if (s == null || joined) return; // host-only: it sets the frame rate the game is captured at, for everyone
+        s.sendText("DECODE_PACE " + fps);
+        if (store.debug()) DebugLog.add(this, DebugLog.EVENT, fps > 0
+                ? "Native stream: the decoder keeps up with " + fps + " fps; asked the server for that"
+                : "Native stream: the decoder keeps up again; asked the server for the full frame rate");
     }
 
     @Override
@@ -3527,7 +3540,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 .append(video.framesReleased).append("/").append(video.framesIn).append(" frames to the screen (")
                 .append(video.framesShown).append(" reported shown), ")
                 .append(video.framesDropped).append(" dropped, ")
-                .append(video.game30() ? "game 30 fps (" + video.repeatsSkipped + " copies left out), " : "").append(video.framesLost).append(" lost, ").append(video.olderRefs).append(" on older frames, ").append(video.keyframes).append(" keyframes, decode avg ")
+                .append(video.game30() ? "game 30 fps (" + video.repeatsSkipped + " copies left out), " : "").append(video.framesLost).append(" lost (").append(video.gateDrops).append(" let go behind), ").append(video.olderRefs).append(" on older frames, ").append(video.keyframes).append(" keyframes, ")
+                .append(video.flushes).append(" caught up at a keyframe, ").append(video.inputWaits).append(" waited for the decoder, ")
+                .append(video.pacedSeconds == 0 ? "never paced" : "paced " + video.pacedSeconds + " s (lowest " + video.lowestPace + " fps)").append(", decode avg ")
                 .append(video.decodeCount == 0 ? 0 : video.decodeUsSum / video.decodeCount / 1000).append(" ms; sound ")
                 .append(soundCount == 0 ? "?" : (soundSum / soundCount) + " ms avg, " + worstSoundMs + " ms worst")
                 .append(", ").append(audio.underruns()).append(" underruns")
