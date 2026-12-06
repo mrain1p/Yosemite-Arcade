@@ -86,6 +86,8 @@ RomM never lets an account join its own session. Testing a join needs a second a
   that finds the decoder behind flushes it and is decoded in place of the backlog. The host sends `LOST_FRAME <id>`
   for each frame let go; a guest, and a host on Android's software decoder (`c2.android.*`, `OMX.google.*`, which
   seem to freeze on a gap in the frames; not yet checked on a device), ask for a keyframe instead; so does anyone after 1 s of frames built on lost ones.
+  A keyframe goes to every viewer, so a guest asks at most every 1.5 s (the seat's own web client's limit for a
+  shared viewer), the host every 0.5 s.
   Once a second the host checks its decoder: after 3 s behind in a row (more than 4 frames waiting on average, or
   any let go) it sends `DECODE_PACE <fps>`, 93% of the frames it decoded (at least 10); after 20 s keeping up it
   asks 10% more, and `DECODE_PACE 0` asks for the stream's full rate again. A new connection says the pace again.
