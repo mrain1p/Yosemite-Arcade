@@ -218,8 +218,42 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     }
 
     /** Party chat during the game: a notice over the picture (the game menu's Party button answers). */
-    private final Party.Lines partyLines = (from, text) ->
-            PlayingWatch.gameCard(this, "PARTY", from.isEmpty() ? null : from, from.isEmpty() ? "Party" : from, text, "Open the game menu to answer", 8000);
+    private final Party.Lines partyLines = (from, text) -> {
+        PlayingWatch.gameCard(this, "PARTY", from.isEmpty() ? null : from, from.isEmpty() ? "Party" : from, text, "Open the game menu to answer", 8000);
+        if (!from.isEmpty()) main.post(() -> chatIn(from)); // ("": news like "Sam joined the party")
+    };
+
+    private long chatDrawnAt;      // when chatIn last filled the open Party tab again
+    private boolean chatDrawWaits; // a refill is posted for after the 1.5 s gap
+    private long chatAt;           // when the last chat line from someone else came in
+
+    /**
+     * A chat line from someone else (the party, or everyone in this game): like a message for the tab, but the focus
+     * stays put. Menu closed: the next one opens on Party. Open on Game: a dot on Party. Open on Party: the line
+     * shows, the focus where it was. Main thread.
+     */
+    private void chatIn(String from) {
+        String me = Hangout.me();
+        if (from == null || from.isEmpty() || "You".equals(from) || me != null && from.equalsIgnoreCase(me)) return;
+        unread = true; // (unreadFrom stays: the menu starts on "Reply to" only for a private message)
+        chatAt = System.currentTimeMillis();
+        redrawChat();
+    }
+
+    private void redrawChat() {
+        PlayMenu m = panel;
+        if (m == null || m.top() != null) return;
+        if (menuTab != 1) { m.dot(true); return; }
+        long now = System.currentTimeMillis();
+        if (now - chatDrawnAt < 1500) { // a busy chat: one refill after the gap, not one per line
+            if (!chatDrawWaits) { chatDrawWaits = true; main.postDelayed(() -> { chatDrawWaits = false; redrawChat(); }, 1500 - (now - chatDrawnAt)); }
+            return;
+        }
+        chatDrawnAt = now;
+        int spot = m.focusSpot();
+        fillMenu(m);
+        m.ready(spot);
+    }
 
     @Override
     protected void onPause() {
@@ -1986,7 +2020,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         statsShown();
         final boolean host = !joined && !inviteMode;
         // a message or someone asking to join is why the menu was opened: start on the Party tab, on the answer
-        menuTab = unread || host && !asking.isEmpty() ? 1 : 0;
+        // (a chat line only when it is recent: an old one leaves the dot, not the opening tab)
+        boolean fresh = unreadFrom || System.currentTimeMillis() - chatAt < 120_000;
+        menuTab = unread && fresh || host && !asking.isEmpty() ? 1 : 0;
         m.onClose = () -> { if (panel == m) panel = null; statsShown(); soundRow = null; micRow = null; pads.setSuspended(false); root.requestFocus(); placePicture(); };
         pads.setSuspended(true);
         fillMenu(m);
@@ -2478,7 +2514,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     /** A line said in this game's room (another player, a phone): the conversation shows it. Main thread. */
     void heard(String from, String text) {
         talk.add(new String[]{from, text});
-        if (panel != null && panel.top() == null && menuTab == 1) { fillMenu(panel); panel.ready(); }
+        chatIn(from);
     }
 
     @Override
