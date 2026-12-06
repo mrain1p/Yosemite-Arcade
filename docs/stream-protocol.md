@@ -91,6 +91,14 @@ RomM never lets an account join its own session. Testing a join needs a second a
   Once a second the host checks its decoder: after 3 s behind in a row (more than 4 frames waiting on average, or
   any let go) it sends `DECODE_PACE <fps>`, 93% of the frames it decoded (at least 10); after 20 s keeping up it
   asks 10% more, and `DECODE_PACE 0` asks for the stream's full rate again. A new connection says the pace again.
+  A pace caps everyone's picture, so a host that decodes nothing (stepped away, its picture hidden, the game ending)
+  sends `DECODE_PACE 0` and keeps what it learnt (`DecodePace.rest`): a new connection meanwhile says 0, and the kept
+  pace (or a lower one) goes out again only after 3 s behind once it decodes again. The web client keeps its pace
+  through a hidden tab; ours is off because a phone away can't decode at all.
+  The seats allow 30-60 fps (`SELKIES_FRAMERATE=60,30-60`). Whether the server raises a pace under 30 to 30 is not seen
+  yet (no app pace has reached a seat log): its answer is `Display 'primary': its client's decoder keeps up with N fps;
+  capturing at that.`, N above what was asked meaning raised. The app asks its real rate, at least 10, as the web client
+  does; the decode gate lets go what still doesn't fit.
 - Audio: Opus, 10 ms packets, with a silence gate marker (`[0x01, 0x80]`).
 - Input: `js,c|b|a|h|d,<index>,...` (connect, button, axis, heartbeat, disconnect). **`js,h` at least every
   2 s per pad or the server releases its held controls**; the app sends every 500 ms. Quick taps are held
@@ -117,7 +125,8 @@ RomM never lets an account join its own session. Testing a join needs a second a
   - `LOST_FRAME` acts on the shared encoder: it stops predicting from that frame for everyone. With almost every
     frame reported lost it has nothing left to predict from and sends keyframes, to every viewer.
   - `DECODE_PACE <fps>` sets the frame rate the display is captured at ("its client's decoder keeps up with N fps"),
-    so it is the host's alone. `0` takes it off.
+    so it is the host's alone. `0` takes it off ("capturing at the chosen N fps again"). Whether it outlives the
+    client that sent it is not known, so the app takes it off itself before it stops decoding.
   - A host whose slot goes to someone else ("watching") stays the display's controller: its acks, `LOST_FRAME`s and
     `DECODE_PACE` still act on the shared encoder.
 - A phone or tablet whose player steps away from a game (the 2-minute wait, `StreamActivity.goAway`) keeps its
