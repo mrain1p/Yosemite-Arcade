@@ -15,7 +15,7 @@ public class TvActivity extends Activity implements Device.Turning {
         Device.enter(this); // on a phone or tablet: sideways (or free to turn), the whole display, measured before any view is sized
         builtW = Device.windowWidth(this);
         int h = Device.windowHeight(this);
-        builtK = Device.kFor(Device.tv(this), turns(), builtW, h, getResources().getDisplayMetrics().density);
+        builtK = Device.tv(this) ? builtW / 1920f : Device.kFor(false, turns(), builtW, h, getResources().getDisplayMetrics().density);
         form = formNow();
         seenW = builtW;
         seenH = h;
@@ -27,7 +27,7 @@ public class TvActivity extends Activity implements Device.Turning {
     @Override
     protected void onPostCreate(android.os.Bundle b) {
         super.onPostCreate(b);
-        if (turns()) fit();
+        if (Device.touch(this) && turns()) fit();
     }
 
     /**
@@ -88,6 +88,7 @@ public class TvActivity extends Activity implements Device.Turning {
         seenW = w;
         seenH = h;
         onResize(form, form != was);
+        PartyCall.resized(this); // the call's floating strip, when it is up here
     }
 
     /**

@@ -310,18 +310,33 @@ final class PartyCall {
         if (root == null) return;
         if (w.getParent() == root) return;
         if (w.getParent() instanceof ViewGroup) ((ViewGroup) w.getParent()).removeView(w);
-        float k = StreamScreens.scale(a);
+        float k = StreamScreens.scale(a), zoom = k;
         FrameLayout.LayoutParams lp;
         if (cardMode()) { // the party screen: over the whole screen, each picture inside its member card
             lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.TOP | Gravity.START);
+        } else if (Look.narrow(a)) {
+            // upright on a phone: the strip across the screen under the short top row, its tiles made smaller to fit
+            float wide = Look.dw(a) - 2 * Look.edge(a);
+            zoom = k * Math.min(1f, wide / 1130f);
+            lp = new FrameLayout.LayoutParams(Math.round(wide * k), Math.round(210 * zoom), Gravity.TOP | Gravity.END);
+            lp.topMargin = Math.round((LibraryUi.TOP_N + 8) * k);
+            lp.rightMargin = Math.round(Look.edge(a) * k);
         } else {
             lp = new FrameLayout.LayoutParams(Math.round(1130 * k), Math.round(210 * k), Gravity.TOP | Gravity.END);
             lp.topMargin = Math.round(112 * k);
             lp.rightMargin = Math.round(56 * k);
         }
         root.addView(w, lp);
-        w.setInitialScale(Math.round(100 * k)); // tiles in design px
+        w.setInitialScale(Math.round(100 * zoom)); // tiles in design px
         visible();
+    }
+
+    /** A screen of ours that turns was turned (TvActivity.onResize): the floating strip is placed again for its form. */
+    static void resized(Activity a) {
+        WebView w = web;
+        if (w == null || a != on || cardMode() || w.getParent() != a.findViewById(android.R.id.content)) return;
+        ((ViewGroup) w.getParent()).removeView(w);
+        place(a);
     }
 
     /** Floating: shown while a camera tile is up. On the party screen it also reports who talks: kept running. */
