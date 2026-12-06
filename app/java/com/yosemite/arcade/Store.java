@@ -389,6 +389,13 @@ final class Store {
     int startScreen() { return p.getInt("startScreen", 0); }
     void setStartScreen(int i) { p.edit().putInt("startScreen", i).apply(); }
 
+    /**
+     * A phone or tablet's game screen, per controller family (DS, 3DS): the lower screen is touched by finger on the
+     * picture, and both screens show upright. Off by default: upright shows the top screen only.
+     */
+    boolean gameTouch(String fam) { return p.getBoolean("gameTouch." + fam, false); }
+    void setGameTouch(String fam, boolean on) { p.edit().putBoolean("gameTouch." + fam, on).apply(); }
+
     /** Debug mode: computer inspection of the TV's WebView + presses/page changes in the log. */
     boolean debug() { return p.getBoolean("debug", false); }
     void setDebug(boolean on) { p.edit().putBoolean("debug", on).apply(); PadBridge.fakePads = on; ArcadeApp.strict(on); bump(); }

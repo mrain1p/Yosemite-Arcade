@@ -400,6 +400,16 @@ final class StreamInput implements PadBridge.Direct {
         send("m2,0,0," + mouseMask + "," + ((mouseMask & 24) != 0 ? 1 : 0));
     }
 
+    /**
+     * A finger on a console's touch screen in the picture (DS / 3DS lower screen): the seat's mouse goes to x, y (the
+     * seat display's own pixels) with the left button (value 1) down or up. Host only: the seat hears the mouse only
+     * from whoever holds its keyboard-and-mouse seat.
+     */
+    synchronized void pointerAt(int x, int y, boolean down) {
+        mouseMask = down ? mouseMask | 1 : mouseMask & ~1;
+        send("m," + x + "," + y + "," + mouseMask + ",0");
+    }
+
     synchronized void externalGone(int s) {
         if (!external[s]) return;
         releaseKeysAndMouse();

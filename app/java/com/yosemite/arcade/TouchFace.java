@@ -47,6 +47,8 @@ final class TouchFace {
         void say(String text);
         /** The page is ready for a face (and again after it reloaded). */
         void ready();
+        /** The bar's Touch (shown with the option touch): the console's touch screen by finger on the picture, on or off. */
+        default void touch() { }
     }
 
     private final Activity a;
@@ -99,7 +101,7 @@ final class TouchFace {
 
     /**
      * Main thread: the face of a family ("pad_" + fam, "_tall" upright) with the page's options {tall, max, name, mic,
-     * cam, solid, hide}. Nothing happens before the page is ready, or when the same face with the same options is in.
+     * cam, solid, hide, touch, touchOn}. Nothing happens before the page is ready, or when the same face with the same options is in.
      * True when the face was put in now.
      */
     boolean load(String fam, boolean tall, JSONObject opts) {
@@ -235,6 +237,7 @@ final class TouchFace {
         @JavascriptInterface public void hide() { main.post(sink::hide); }
         @JavascriptInterface public void mic() { main.post(sink::mic); }
         @JavascriptInterface public void cam() { main.post(sink::cam); }
+        @JavascriptInterface public void touch() { main.post(sink::touch); }
         /** The chat panel: {to, lines} now. Waits for the main thread (the lists live there), briefly. */
         @JavascriptInterface public String chat() {
             final String[] r = {"{}"};
