@@ -36,7 +36,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
 11. **Private things are sent privately.** In the hangout only `here`, `party-open`, `party-closed` and
     `game-over` are broadcast; messages, invites and party state go to named connections. Receiving follows
     the same rule: any other kind that arrives as a broadcast is dropped (`Hangout.broadcastKind`), and a
-    private message carries the name and connection RomM gives for its sender.
+    private message carries the name and connection RomM gives for its sender. A message a phone kept for someone
+    who was away (`Outbox`) is an ordinary private `msg`, with `wid` (the same if it is sent twice) and `wrote`.
     A person can be on several devices: a party knows its people by connection (`Party.at`, `hostKey`), so
     what a device outside the party answers never counts for the one inside.
 12. **Changing who you are asks first.** Profile switch, sign-out, sign-in as someone else, server switch and
@@ -105,6 +106,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
   while a game runs. A Reply typed in a notification goes to `NotifyReceiver`, which sends it through the hangout
   itself (`Hangout.send`, not `Messages.send`, so the TV's send path stays as it is). `PartyService`'s ongoing
   notification is separate. Nothing on a TV.
+- `Outbox` + `OutboxQueue` (plain Java): on a phone, a message to someone who isn't on waits (a day at most, 20 a
+  person, per server and person signed in) and goes 2 s after they say "here" in the hangout. A TV still says the
+  person closed Yosemite Arcade.
 
 ### Players, controllers and phones
 - `PadBridge`: controllers to a standard gamepad state, four sticky seats, per-controller options.

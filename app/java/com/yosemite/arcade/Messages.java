@@ -57,6 +57,14 @@ final class Messages {
         if (base == null) return;
         Library.WORK.execute(() -> {
             final List<Object[]> users = people(base);
+            final boolean waits = invite == null && Device.touch(a); // a phone keeps a message for someone away (Outbox)
+            if (waits) {
+                for (String n : ChatStore.people(a)) { // people written with before, who aren't on now
+                    boolean listed = false;
+                    for (Object[] o : users) listed |= ((String) o[0]).equalsIgnoreCase(n);
+                    if (!listed && !n.equalsIgnoreCase(Hangout.me())) users.add(new Object[]{n, null, false});
+                }
+            }
             a.runOnUiThread(() -> {
                 if (a.isFinishing()) return;
                 if (users.isEmpty()) {
@@ -67,7 +75,8 @@ final class Messages {
                 final boolean[] on = new boolean[users.size()];
                 for (int i = 0; i < names.length; i++) {
                     Object[] u = users.get(i);
-                    names[i] = u[0] + ((Boolean) u[2] ? "   ·  on Yosemite Arcade now" : "");
+                    names[i] = u[0] + ((Boolean) u[2] ? "   ·  on Yosemite Arcade now"
+                            : waits && u[1] == null ? "   ·  away, it waits for them" : "");
                 }
                 Ui.dialog(a, invite == null ? "Message who?" : "Invite who to " + invite.game + "?")
                         .setMultiChoiceItems(names, on, (d, w, checked) -> on[w] = checked)
@@ -175,6 +184,12 @@ final class Messages {
         } catch (Exception ignored) { }
     }
 
+    /** "Sam isn't on Yosemite Arcade now. It goes to them when you're both on." (a phone's message that waits) */
+    static String waits(List<String> who) {
+        return android.text.TextUtils.join(", ", who) + (who.size() == 1 ? " isn't" : " aren't")
+                + " on Yosemite Arcade now. It goes to them when you're both on.";
+    }
+
     /** "Sam needs a newer Yosemite Arcade (0.24.0 or later) to get messages." */
     static String needsUpdate(List<String> who) {
         return android.text.TextUtils.join(", ", who) + (who.size() == 1 ? " needs" : " need")
@@ -207,11 +222,15 @@ final class Messages {
                 if (ok) for (String n : direct) ChatStore.said(a, n, title, "");
                 if (code >= 200 && code < 300) for (String n : notifyNames) ChatStore.said(a, n, title, "");
             }
+            // a phone keeps a message for those who aren't on: it goes to them when both are (Outbox; invites never wait)
+            final boolean kept = hangout == null && !missed.isEmpty() && Device.touch(a);
+            if (kept) for (String n : missed) Outbox.add(a, n, title);
             names.removeAll(old);
             final String say = !old.isEmpty() ? needsUpdate(old) + (direct.isEmpty() && notify.isEmpty() ? "" : " Sent to the others.")
                     : !ok || code < 200 || code >= 300
                     ? (code == 403 ? "RomM only lets an administrator message people whose Yosemite Arcade is closed." : "That didn't go through. Try again.")
                     : missed.isEmpty() ? "Sent to " + android.text.TextUtils.join(", ", names)
+                    : kept ? waits(missed) + (direct.isEmpty() && notify.isEmpty() ? "" : " Sent to the others.")
                     : android.text.TextUtils.join(", ", missed) + " closed Yosemite Arcade. Sent to the others.";
             a.runOnUiThread(() -> Toasts.show(a, say, say.startsWith("Sent") ? Toasts.OK : Toasts.INFO, 3500));
         });
