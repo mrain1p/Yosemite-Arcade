@@ -24,6 +24,8 @@ final class PagePhones {
         /** The player page's address right now ("" when no game is on screen). */
         String gameUrl();
         void notice(String text);
+        /** A phone took a seat or left it (also every phone let go by restart()): an open menu shows who's here now. */
+        void playersChanged();
     }
 
     private final Activity activity;
@@ -73,6 +75,7 @@ final class PagePhones {
                     if (got[0] >= 0) {
                         host.notice(name + " joined with a phone as player " + (got[0] + 1));
                         DebugLog.add(activity, DebugLog.EVENT, "Phone player " + (got[0] + 1) + ": " + name + " (in-browser game)");
+                        host.playersChanged();
                     }
                     done.countDown();
                 });
@@ -80,7 +83,7 @@ final class PagePhones {
                 return got[0];
             }
             @Override public void releaseSlot(int slot, String name) {
-                main.post(() -> { pads.removePhone(slot); host.notice(name + "'s phone left"); });
+                main.post(() -> { pads.removePhone(slot); host.notice(name + "'s phone left"); host.playersChanged(); });
             }
             @Override public void input(int slot, boolean button, int index, float value) {
                 main.post(() -> pads.phoneInput(slot, button, index, value));
@@ -114,7 +117,9 @@ final class PagePhones {
     String restart() {
         stop();
         Phones.stop();
-        return start();
+        String url = start();
+        host.playersChanged();
+        return url;
     }
 
     /** The game ended (or the screen closed): the phones' players are freed; the phones wait for the next game. */
