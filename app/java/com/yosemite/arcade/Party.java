@@ -251,16 +251,17 @@ final class Party {
      * come along. The host is told it ends the party for everyone, a member that they leave it; then runs only when
      * they say so (leaving is the caller's job, or happens by itself: see Profiles.sync). Not in a party: runs now.
      * doing: "Switching to Sam" (the sentence's subject), verb: "switch" (the button: "End the party and switch").
+     * Returns the question when one was shown (null: it ran at once).
      */
-    static void askFirst(Activity a, String doing, String verb, final Runnable then) {
-        if (!in()) { then.run(); return; }
+    static Dlg askFirst(Activity a, String doing, String verb, final Runnable then) {
+        if (!in()) { then.run(); return null; }
         if (hosting) {
-            Dlg.confirm(a, "End the party for everyone?",
+            return Dlg.confirm(a, "End the party for everyone?",
                     "You're hosting a party. " + doing + " ends it for everyone in it: they go back to their own "
                             + "screens and the party is gone.",
                     "Stay in the party", "End the party and " + verb, true, then);
         } else {
-            Dlg.confirm(a, "Leave the party?",
+            return Dlg.confirm(a, "Leave the party?",
                     "You're in a party. " + doing + " takes you out of it; it goes on without you.",
                     "Stay in the party", "Leave and " + verb, true, then);
         }
