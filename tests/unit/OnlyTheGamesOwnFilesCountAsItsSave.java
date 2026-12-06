@@ -40,6 +40,7 @@ public final class OnlyTheGamesOwnFilesCountAsItsSave {
                 "Wii/shared2/sys/SYSCONF",
                 "usr/save/system/act/80000001/account.dat",   // Wii U system saves
                 "nand/data/00000000000000000000000000000000/sysdata/00010011/00000000"); // 3DS system saves
+        noise("hatari.nvram", "saves/hatari.nvram", "HATARI\\HATARI.NVRAM"); // Atari ST: the emulator's settings
     }
 
     public static void testFoldersAndEmptyNamesDoNot() {
@@ -56,6 +57,9 @@ public final class OnlyTheGamesOwnFilesCountAsItsSave {
         game("GC/SRAM.raw.gci",              // not the SRAM file itself
                 "saves/United States.srm",    // "states" inside a word
                 "saves/estates/house.sav",    // ...or inside a folder's name
-                "saves/manifest.json");       // only the archive's own manifest at the top is dropped
+                "saves/manifest.json",        // only the archive's own manifest at the top is dropped
+                "saves/Game.nvram",           // only Hatari's own nvram is dropped, not every .nvram
+                "nvram/sf2/eeprom",           // MAME / FBNeo nvram holds real high scores
+                "saves/myhatari.nvram");      // a name that only ends like Hatari's
     }
 }
