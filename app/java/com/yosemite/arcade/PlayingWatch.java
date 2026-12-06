@@ -331,20 +331,40 @@ final class PlayingWatch {
         String who = p.host.isEmpty() ? "Someone" : p.host;
         String what = who + " is playing", game = p.game.isEmpty() ? "a game" : p.game;
         if (p.joinable && isPartyGame(p)) { // the party's game: the party card says it (and says it once)
-            if (cardUp() && cardAction != null) return;
+            if (cardUp() && cardAction != null && !gameKey(p).equals(GAME_OF.get(cardView))) return;
             Party.missedGame = false;
             PartyService.say(a, "");
+            DebugLog.add(a, DebugLog.EVENT, "Card PARTY " + p.host + " " + p.romId + " 30000ms");
             artCard(a, "PARTY", who, p.romId, base, who + " started", gameLine(p.romId, p.game.isEmpty() ? "the game" : p.game, p.platform),
-                    "Hold OK to join  ·  or hold Select on a controller", others(now, p), 30_000, () -> Party.follow(a));
+                    "Hold OK to join  ·  or hold Select on a controller", others(now, p), 30_000, () -> Party.follow(a), gameKey(p));
             return;
         }
         String line = gameLine(p.romId, game, p.platform), also = alsoPlaying(now, p);
-        if (p.joinable) artCard(a, "PLAYING NOW", who, p.romId, base, what, line,
-                "Hold OK to join  ·  " + (also != null ? also : "or hold Select on a controller"), null, 15_000, () -> join(a, p, base));
-        else if (canAsk(p)) artCard(a, "PLAYING NOW", who, p.romId, base, what, line,
-                "Hold OK to ask to join" + (also != null ? "  ·  " + also : ""), null, 12_000, () -> ask(a, p));
-        else artCard(a, "PLAYING NOW", who, p.romId, base, what, line,
-                "Hold OK to see the game" + (also != null ? "  ·  " + also : ""), null, 9000, () -> Library.openPage(a, p.romId));
+        // RomM says "started playing" just before the game can be joined: the second look finds it joinable, and
+        // that card takes the first one's place (one card per game, with its own full time) instead of stacking
+        String hint;
+        long ms;
+        Runnable action;
+        if (p.joinable) {
+            hint = "Hold OK to join  ·  " + (also != null ? also : "or hold Select on a controller");
+            ms = 15_000;
+            action = () -> join(a, p, base);
+        } else if (canAsk(p)) {
+            hint = "Hold OK to ask to join" + (also != null ? "  ·  " + also : "");
+            ms = 12_000;
+            action = () -> ask(a, p);
+        } else {
+            hint = "Hold OK to see the game" + (also != null ? "  ·  " + also : "");
+            ms = 9000;
+            action = () -> Library.openPage(a, p.romId);
+        }
+        DebugLog.add(a, DebugLog.EVENT, "Card PLAYING NOW " + p.host + " " + p.romId + (p.joinable ? " joinable" : "") + " " + ms + "ms");
+        artCard(a, "PLAYING NOW", who, p.romId, base, what, line, hint, null, ms, action, gameKey(p));
+    }
+
+    /** Which game a PLAYING NOW card is about: the host's game, once on screen. */
+    private static String gameKey(LibraryActivity.Playing p) {
+        return p.host.toLowerCase(java.util.Locale.ROOT) + "|" + p.romId;
     }
 
     /** "Also playing: Sam (Mario Kart), Jo (Zelda)" for the card's last line, or null. */
@@ -473,8 +493,14 @@ final class PlayingWatch {
     /** A card with the game's box art (fetched when it isn't known yet) and the person's small avatar on its corner. */
     private static void artCard(Activity a, String eyebrow, String who, int romId, String base, String title, String sub,
                                 String hint, String more, long ms, Runnable action) {
-        if (romId <= 0 || base == null) { card(a, eyebrow, who, title, sub, hint, more, ms, action); return; }
-        show(a, eyebrow, who, null, romId, base, title, sub, hint, more, ms, action, false);
+        artCard(a, eyebrow, who, romId, base, title, sub, hint, more, ms, action, null);
+    }
+
+    /** game: the card is about this game ({@link #gameKey}); an earlier card about it goes instead of staying above. */
+    private static void artCard(Activity a, String eyebrow, String who, int romId, String base, String title, String sub,
+                                String hint, String more, long ms, Runnable action, String game) {
+        boolean art = romId > 0 && base != null;
+        show(a, eyebrow, who, null, art ? romId : 0, art ? base : null, title, sub, hint, more, ms, action, false, game);
     }
 
     /** The board's look for a game (PLAYING NOW, INVITE): its box art with the person's small avatar on the corner. */
@@ -487,13 +513,30 @@ final class PlayingWatch {
     private static void show(final Activity a, final String eyebrow, final String who, final android.graphics.drawable.Drawable art,
                              final int artRom, final String artBase, final String title, final String sub, final String hint, final String more, final long ms,
                              final Runnable action, final boolean line) {
+        show(a, eyebrow, who, art, artRom, artBase, title, sub, hint, more, ms, action, line, null);
+    }
+
+    /** game: which game the card is about (null: none); a card about the same game already up is taken down first. */
+    private static void show(final Activity a, final String eyebrow, final String who, final android.graphics.drawable.Drawable art,
+                             final int artRom, final String artBase, final String title, final String sub, final String hint, final String more, final long ms,
+                             final Runnable action, final boolean line, final String game) {
         if (Dlg.topFor(a) != null) { // not over a dialog: it shows when the dialog closes
             if (line) for (int i = waiting.size() - 1; i >= 0; i--) if (waiting.get(i).line && waiting.get(i).a == a) waiting.remove(i);
             if (waiting.size() >= 6) waiting.remove(0);
-            waiting.add(new Waiting(a, () -> show(a, eyebrow, who, art, artRom, artBase, title, sub, hint, more, ms, action, line), line));
+            waiting.add(new Waiting(a, () -> show(a, eyebrow, who, art, artRom, artBase, title, sub, hint, more, ms, action, line, game), line));
             return;
         }
         if (!(a.getWindow().getDecorView() instanceof FrameLayout)) return;
+        // news about a game that already has a card (not joinable yet, now joinable): the new card takes its place
+        if (game != null) {
+            for (int i = older.size() - 1; i >= 0; i--) if (game.equals(GAME_OF.get(older.get(i)))) drop(older.remove(i));
+            if (cardView != null && game.equals(GAME_OF.get(cardView))) {
+                View old = cardView;
+                cardView = null;
+                cardAction = null;
+                drop(old);
+            }
+        }
         // the card that is up moves above the new one and keeps its own time (a party line replaces the line before it)
         if (cardView != null) {
             View old = cardView;
@@ -678,6 +721,7 @@ final class PlayingWatch {
         cardView = c;
         cardAction = action;
         partyCardUp = line;
+        if (game != null) GAME_OF.put(c, game);
         final Runnable gone = () -> { if (c == cardView) hideCard(); else if (older.remove(c)) { drop(c); restack(); } };
         c.setTag(gone);
         MAIN.postDelayed(gone, ms);
@@ -687,7 +731,11 @@ final class PlayingWatch {
     /** Cards that were up when a newer one came: newest first, drawn above it, each until its own time is over. */
     private static final List<View> older = new ArrayList<>();
 
+    /** The game each card on screen is about (PLAYING NOW, a party's game), by card. */
+    private static final java.util.Map<View, String> GAME_OF = new java.util.WeakHashMap<>();
+
     private static void drop(View v) {
+        GAME_OF.remove(v);
         if (v.getTag() instanceof Runnable) MAIN.removeCallbacks((Runnable) v.getTag());
         if (v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
     }
