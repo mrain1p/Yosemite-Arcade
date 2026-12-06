@@ -41,6 +41,7 @@ These survive a restart but **not a re-create or an image update**. After either
 | same file | `amiga` core options: `puae_chipmem_size` `"4"` (2 MB chip memory; `"2"` would cut an Amiga 1200 to 1 MB) | a playlist fills four drives and they use up an Amiga 500's own chip memory, so a game stops loading |
 | same file | `sg1000` core options: `genesis_plus_gx_overscan` `"top/bottom"` | a score on the picture's first line sat flush with the screen edge |
 | broker package `emulators/azahar.py` | launch line `-f` (fullscreen) instead of `-w` | Azahar's menu bar and title bar showed above the 3DS picture; with `-f` and Azahar's Esc / F11 keys emptied (config folder) it stays fullscreen through resizes |
+| `/usr/bin/eden` (real binary at `/usr/bin/eden.real`) | `design/server/eden-launch-wrapper.sh`: sets Eden's external content folder to the launched game's own folder, then starts Eden | with the whole library there, Eden decoded every update/DLC file before each start: 2+ minutes of black screen. Not covered by `seat_redo_all.py`: install by hand (`seat-changes.md` 5) |
 
 After an image update, redo every row above in one go: `design/server/seat_redo_all.py` (run inside each
 seat, `dry` then `go`; edits keys in the new image's own file, never copies an old file over it), restart both
@@ -83,11 +84,22 @@ and AppRun edit are not needed and not redone.
   `Paths\external_content_dirs\1\path=/romm/library/roms/switch` in the same `qt-config.ini` on **both** seats
   (backup `qt-config.ini.bak-20261205-extdirs`). A Switch game is a folder: base file on top, updates in
   `update/`, DLC in `dlc/`. Eden's launcher starts `.xci` / `.nsp` only, never a `.7z`. Proof an update is in:
-  the log line "Booting game ... | <version>". The first launch after the folder changes scans it (about 45 s).
+  the log line "Booting game ... | <version>". Eden reads every file under that setting before each start, so
+  the seats' `/usr/bin/eden` wrapper (table above) narrows it to the launched game's folder per launch; the file
+  itself still names the whole library. A Switch start that sits black for minutes with a long gap in Eden's log
+  between "Host Swap" and "Installed firmware" is that scan: check the wrapper first. To try every game:
+  `design/library/eden_sweep.py <seat> 45 <out folder>` (resumable, waits while the seat is in use).
 - Adding Switch downloads: `design/library/switch_import.sh` (unpack, junk, then placement) with
   `design/library/switch_audit.py` beside it on the NAS. Placement goes by the **title id inside each .nsp**
   (000 game, 800 update, else DLC), never by words in the name: many add-ons and scene updates don't say
   "DLC" or "update". `switch_audit.py` alone is a read-only check; `--fix` moves, never deletes.
+  A big batch: first `design/library/switch_unpack_parallel.sh 6` (six folders at once, ~8x faster; unpacks and
+  checks only), then `switch_import.sh go`, which then finds every archive already unpacked. Each run skips a
+  folder touched in the last 6 minutes, so one more run after a pass is what confirms "247 checked, 0 skipped".
+  RomM scans new folders on its own, often mid-unpack: afterwards refresh the new entries by id, and point any
+  entry whose folder the import renamed at the new name (`fs_name`, `fs_name_no_tags`, `fs_name_no_ext`, `name`)
+  instead of letting a rescan add a duplicate. Over ssh, stop a run by pid: `pkill -f <script>` matches its own
+  ssh shell.
 - Renaming a game's folder after RomM saw it leaves the old file name as the title, and no rescan replaces it
   (RomM keeps a stored name that is no longer a placeholder of the current file name). Set its `name` to the new
   `fs_name_no_tags`, then refresh that entry: `scan_platforms([platform], get_enabled_metadata_sources(),
