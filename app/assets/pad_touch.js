@@ -158,17 +158,20 @@
         if (h && h !== c && h.t !== 'dpad' && h.t !== 'trackpad' && h.idx !== 16) { press(c, 0); st.c = h; press(h, 1); }
       }
     }
-    function onUp(e) {
-      var st = pointers[e.pointerId]; if (!st) return;
-      delete pointers[e.pointerId];
-      var c = st.c, quick = Date.now() - st.t < 220;
+    // A thumb lifted: a quick touch on a stick is its click, on the trackpad a mouse click. Taps: false when the
+    // release is forced (Home, the page hidden, a new face): letting go then never clicks anything.
+    function end(id, taps) {
+      var st = pointers[id]; if (!st) return;
+      delete pointers[id];
+      var c = st.c, quick = taps && Date.now() - st.t < 220;
       if (c.t === 'stick') { stickRelease(st); if (c.click != null && quick && st.moved < 8) tap(c.click); }
       else if (c.t === 'dpad') dpadSet(st, c, []);
       else if (c.t === 'trackpad') { if (quick && st.moved < 6) { mouseBtn(1, 1); setTimeout(function () { mouseBtn(1, 0); }, 60); } }
       else press(c, 0);
     }
+    function onUp(e) { end(e.pointerId, true); }
     function releaseAll() {
-      Object.keys(pointers).forEach(function (id) { onUp({ pointerId: id }); });
+      Object.keys(pointers).forEach(function (id) { end(id, false); });
       pointers = {};
       if (pad) pad.controls.forEach(function (c) { if (held[c.n]) { held[c.n] = 1; press(c, 0); } });
       held = {};
@@ -177,7 +180,7 @@
     s.addEventListener('pointerdown', onDown);
     s.addEventListener('pointermove', onMove);
     s.addEventListener('pointerup', onUp);
-    s.addEventListener('pointercancel', onUp);
+    s.addEventListener('pointercancel', function (e) { end(e.pointerId, false); }); // taken away, not lifted: no click
     document.addEventListener('visibilitychange', function () { if (document.hidden) releaseAll(); });
 
     return {
