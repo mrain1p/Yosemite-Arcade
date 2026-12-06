@@ -33,11 +33,15 @@ final class PadRoute {
         return tv;
     }
 
-    /** The same for a stick axis: the left stick (axes 0 and 1) moves the menu; the others always go to the game. */
+    /**
+     * The same for a stick axis: the left stick (axes 0 and 1) moves the menu; the others always go to the game.
+     * A stick still pushed when the menu closes goes to the game with its next move, and its return to the middle
+     * then goes there too (a stick has no single press to follow, as a button has).
+     */
     synchronized boolean axis(int i, float v, long now) {
         if (i < 0 || i >= axTv.length) return false;
         boolean tv = v != 0 ? now < menuUntil : axTv[i];
-        if (tv) axTv[i] = v != 0;
+        axTv[i] = tv && v != 0;
         return tv;
     }
 

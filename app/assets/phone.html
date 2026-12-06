@@ -716,7 +716,9 @@
         else setTimeout(function () { if (!touch.isDown(i)) selSend('js,b,' + at + ',' + i + ',0'); }, wait);
       },
       axis: function (i, v) {
-        if (i < 2 && (v ? tvMenu() : axTv[i])) { axTv[i] = !!v; padToTv(1, i, v); return; }
+        var tv = i < 2 && (v ? tvMenu() : axTv[i]);
+        if (i < 2) axTv[i] = tv && !!v; // (still pushed when the menu closed: its next move and its release are the game's)
+        if (tv) { padToTv(1, i, v); return; }
         if (D.idx >= 0) selSend('js,a,' + D.idx + ',' + i + ',' + v);
       },
       key: function (k, v) {   // a release only for a press that went out (the first touch asks for the keyboard)
