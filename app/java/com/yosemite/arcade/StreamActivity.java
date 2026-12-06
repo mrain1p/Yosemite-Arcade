@@ -3480,8 +3480,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     /**
      * A TV with nobody playing here (no controller, no phone, no extra seat; the remote is no player) says so plainly,
-     * top right over the game: quiet, never focused, gone behind a menu and as soon as anyone plays here. Not while
-     * a guest on the https page holds a seat (a watch party), and not when this TV has no seat to play on. Main thread.
+     * top centre over the game (clear of the camera tiles and the controller badge, top right): quiet, never focused,
+     * gone behind a menu and as soon as anyone plays here. Not while a guest on the https page holds a seat (a watch
+     * party), and not when this TV has no seat to play on. Main thread.
      */
     void nobodyNote() {
         StreamInput in = input;
@@ -3499,8 +3500,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             nobodyNote.setBackground(bg);
             nobodyNote.setFocusable(false);
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
-            lp.setMargins(0, Look.px(this, 24), Look.px(this, 48), 0);
+                    ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+            lp.setMargins(0, Look.px(this, 24), 0, 0);
             // under the loading screen and the menu: they cover it by themselves
             root.addView(nobodyNote, Math.max(0, root.indexOfChild(launch)), lp);
         }
