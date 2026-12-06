@@ -8,6 +8,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Process;
+import android.os.SystemClock;
 import android.view.Choreographer;
 import android.view.Surface;
 
@@ -20,7 +21,13 @@ import java.nio.ByteBuffer;
  *
  * Decoder: the TV's dedicated low-latency one when it has it (Google TV Streamer:
  * c2.mtk.avc.decoder.lowlatency), else a hardware decoder with the low-latency feature, else the
- * default with Moonlight's low-latency keys. Frames are fed straight from the network thread.
+ * default with Moonlight's low-latency keys.
+ *
+ * Feeding the decoder, three threads: the network thread decides on each frame as it arrives (DecodeGate) and queues
+ * a copy; "arcade-video-in" waits for a free decoder input buffer and hands it over (opening the decoder at a
+ * keyframe); "arcade-video-out" takes decoded frames. The network thread never waits for the decoder, so sound and
+ * the socket keep flowing while it is behind. A decoder that stays behind gets fewer frames: DecodePace asks the
+ * server for a lower frame rate (DECODE_PACE), once a second, from the host's connection only.
  *
  * Showing frames, two ways (Moonlight's names):
  *  - smooth ("balanced", default): decoded frames wait in a queue of at most two; on every screen
@@ -38,30 +45,62 @@ final class VideoPipe {
     interface Listener {
         /** The picture can't continue without a keyframe (start, decoder error, a missing frame). */
         void needKeyframe(String why);
-        /** A frame we couldn't decode: the server then builds the next frames on one we have. */
+        /** A frame we let go (host only): the server's encoder then builds the next frames on one we have. */
         void lostFrame(int id);
         /** First frame on screen. */
         void onFirstFrame(int width, int height);
+        /** The decoder can't keep up: ask the server for this many frames a second (0: as many as the stream has). */
+        void decodePace(int fps);
     }
 
+    /** The frame rate the stream is asked for (StreamActivity's SETTINGS): a pace that rises to it asks for nothing. */
+    static final int STREAM_FPS = 60;
+
     private final Listener listener;
-    private Surface surface;
+    private volatile Surface surface;
     private volatile MediaCodec codec;
     private volatile String codecName = "";
+    // Android's own software decoder: it seems to freeze on a gap in the frames (H.264 frame_num) rather than take a
+    // frame built past a lost one (a phone emulator's picture stood still, 2026-12-06; not yet proven), so a frame it
+    // lets go is repaired by a keyframe instead of LOST_FRAME.
+    private volatile boolean software;
     private int width, height;
-    private boolean haveKey;
+    /**
+     * This pipe's connection is the stream's host: its LOST_FRAME and DECODE_PACE reach the server (rule 10). A guest's
+     * frames let go are repaired by a keyframe, and it asks for no pace (that sets the capture rate of everyone's game).
+     */
+    volatile boolean host = true;
+
+    // ---- the gate: the network thread decides, the feed thread hands over (all under feedLock) ----
+    private final Object feedLock = new Object();
+    private final DecodeGate gate = new DecodeGate();
+    private final DecodePace pace = new DecodePace(STREAM_FPS);
+    private final ArrayDeque<Frame> feed = new ArrayDeque<>();  // decided on, waiting for a decoder input buffer
+    private final ArrayDeque<Frame> spare = new ArrayDeque<>(); // copies to reuse (the socket reuses its buffer)
+    private Frame feeding;           // the one the feed thread is handing over
+    private volatile int superseded; // a flush or a new decoder: frames queued before it are not fed
+    private Thread feedThread;
     private int lastId = -1;
-    // Frames we couldn't decode (decoder busy, or built on one of these). Like Selkies' web player: a
-    // frame may build on an older frame than the last one (the server picks), so only frames that build on
-    // a lost one are skipped; the server hears LOST_FRAME and recovers; a keyframe only after 1 s of that.
-    private final ArrayDeque<Integer> lost = new ArrayDeque<>();
-    private long lostSince;
+    private long lastAskMs;
+    // the decoder's own backlog: pts of the last frame handed to it, and of the last one it turned out; less what it
+    // holds even while keeping up
+    private volatile long fed, lastOut;
+    private final DecoderHold hold = new DecoderHold();
+    // A flush fails the output thread's calls: the waiting dequeue is cancelled, and every call fails at once until the
+    // flush is done (MediaCodec isn't "executing" while FLUSHING). The output thread carries on while flushing is set,
+    // and once more after it (flushGen moves on when the flush is done).
+    private volatile boolean flushing;
+    private volatile int flushGen;
+    private volatile boolean opening; // a decoder is being opened: what waits for it is not the decoder falling behind
+    private volatile boolean everPaced;
     volatile long framesLost, olderRefs; // olderRefs: frames built on an older frame than the last (normal)
+    volatile long gateDrops, flushes, pacedSeconds, inputWaits; // inputWaits: frames that waited for a decoder input buffer
+    volatile int lowestPace;
     private Thread outThread;
     private volatile boolean running = true;
     private final java.util.concurrent.atomic.AtomicBoolean firstShown = new java.util.concurrent.atomic.AtomicBoolean();
     // stats
-    volatile long framesIn, framesShown, framesDropped, inputFull, keyframes, bytesIn;
+    volatile long framesIn, framesShown, framesDropped, keyframes, bytesIn;
     volatile long decodeUsSum, decodeCount, decodeUsMax;
     private final long[] queuedAt = new long[64]; // by pts slot: when each frame went into the decoder
     private final boolean paced;
@@ -87,6 +126,38 @@ final class VideoPipe {
         vsyncThread.start();
         vsync = new Handler(vsyncThread.getLooper());
         if (paced) vsync.post(() -> Choreographer.getInstance().postFrameCallback(onRefresh));
+        vsync.postDelayed(paceTick, 1000);
+    }
+
+    /** Once a second: does the decoder keep up? (Host only: a guest asks for no pace.) */
+    private final Runnable paceTick = new Runnable() {
+        @Override public void run() {
+            if (!running) return;
+            vsync.postDelayed(this, 1000);
+            if (!host) return;
+            int changed = pace.second(), cap = pace.cap();
+            if (cap > 0) {
+                pacedSeconds++;
+                if (lowestPace == 0 || cap < lowestPace) lowestPace = cap;
+            }
+            if (changed == DecodePace.UNCHANGED) return;
+            if (changed > 0) everPaced = true;
+            listener.decodePace(changed);
+        }
+    };
+
+    /** A new connection: the pace to say again (0 to clear one asked for earlier), or -1 if this stream was never paced. */
+    int paceToRestate() {
+        return everPaced ? pace.cap() : -1;
+    }
+
+    /**
+     * Decode backlog: frames decided on and not yet turned out by the decoder, less those it holds even while keeping
+     * up (DecoderHold). Under feedLock.
+     */
+    private int backlog() {
+        if (opening) return 0;
+        return feed.size() + (feeding != null ? 1 : 0) + hold.behind(fed - lastOut);
     }
 
     /** Smooth pacing: one decoded frame per screen refresh. */
@@ -106,6 +177,9 @@ final class VideoPipe {
     };
 
     String decoderName() { return codecName; }
+
+    /** Frames the decoder holds even while it keeps up (for the stats). */
+    int decoderHolds() { return hold.held(); }
 
     /** Game runs at about 30 fps (detected), for the stats. */
     boolean game30() { return game30; }
@@ -143,16 +217,35 @@ final class VideoPipe {
     synchronized void setSurface(Surface s) {
         surface = s;
         releaseCodec();
-        haveKey = false;
-        if (s != null) listener.needKeyframe("surface ready");
+        synchronized (feedLock) {
+            gate.configured();
+            dropQueued();
+            lastAskMs = SystemClock.uptimeMillis();
+        }
+        if (s == null) return;
+        if (feedThread == null) {
+            feedThread = new Thread(this::feedLoop, "arcade-video-in");
+            feedThread.setDaemon(true);
+            feedThread.start();
+        }
+        listener.needKeyframe("surface ready");
     }
 
-    /** Network thread. */
+    /** A copy of one frame on its way to the decoder. */
+    private static final class Frame {
+        byte[] data = new byte[0];
+        int len, w, h, gen;
+        boolean key, flush, repeat;
+    }
+
+    /**
+     * Network thread: decides on the frame (DecodeGate) and queues a copy for the feed thread. Never waits for the
+     * decoder.
+     */
     void onFrame(byte[] d, int len) {
         if (len <= 12) return;
         boolean repeat = countRate(len);
         framesIn++;
-        repeatAt[(int) (framesIn & 63)] = repeat; // pts = framesIn after this
         bytesIn += len;
         boolean key = (d[1] & 0x0F) == 1;
         int codecId = (d[1] >> 4) & 0x0F;
@@ -160,66 +253,192 @@ final class VideoPipe {
         int w = ((d[6] & 0xFF) << 8) | (d[7] & 0xFF), h = ((d[8] & 0xFF) << 8) | (d[9] & 0xFF);
         int ref = ((d[10] & 0xFF) << 8) | (d[11] & 0xFF);
         if (codecId != 1) { listener.needKeyframe("not H.264"); return; }
-        synchronized (this) {
-            if (surface == null || !running) return; // a frame still on its way after stop() must not reopen the decoder
-            if (key) {
-                keyframes++;
-                // the output side died (decoder error): start the decoder over with this keyframe
-                boolean outDead = codec != null && outThread != null && !outThread.isAlive();
-                if (codec == null || outDead || w != width || h != height) {
-                    releaseCodec();
-                    if (!openCodec(w, h)) return;
-                }
-                haveKey = true;
-            } else if (!haveKey || codec == null) {
-                return; // waiting for a keyframe (already asked for)
-            } else {
-                while (!lost.isEmpty() && ((id - lost.peekFirst()) & 0xFFFF) >= 32768) lost.pollFirst();
-                if (ref != id && lost.contains(ref)) { // builds on a frame we couldn't decode
-                    markLost(id);
-                    return;
-                }
-                lostSince = 0;
-                if (ref != lastId) olderRefs++;
+        if (surface == null || !running) return; // a frame still on its way after stop() must not reopen the decoder
+        if (key) keyframes++;
+        long now = SystemClock.uptimeMillis();
+        boolean report = false;
+        String ask = null;
+        synchronized (feedLock) {
+            int waiting = backlog();
+            int decision = gate.decide(key, id, ref, waiting, now);
+            if (decision != DecodeGate.NO_KEY) pace.decided(waiting, decision != DecodeGate.DECODE);
+            if (decision == DecodeGate.FLUSH) {
+                // all that waits predicts from before this keyframe and would only show late: it goes, and the
+                // keyframe is decoded in its place
+                flushes++;
+                dropQueued();
             }
-            lastId = id;
-            if (key) { lost.clear(); lostSince = 0; }
+            switch (decision) {
+                case DecodeGate.FLUSH:
+                case DecodeGate.DECODE:
+                    if (!key && ref != lastId) olderRefs++;
+                    lastId = id;
+                    Frame f = spare.isEmpty() ? new Frame() : spare.pollFirst();
+                    int n = len - 12;
+                    if (f.data.length < n) f.data = new byte[Math.max(n, 64 * 1024)];
+                    System.arraycopy(d, 12, f.data, 0, n);
+                    f.len = n; f.w = w; f.h = h; f.key = key; f.repeat = repeat;
+                    f.flush = decision == DecodeGate.FLUSH;
+                    f.gen = superseded;
+                    feed.addLast(f);
+                    feedLock.notifyAll();
+                    break;
+                case DecodeGate.DROP:
+                case DecodeGate.DEPENDENT:
+                    framesLost++;
+                    if (decision == DecodeGate.DROP) gateDrops++;
+                    if (host && !software) report = true; // the server's encoder predicts past it
+                    else { // a guest can't say so; Android's software decoder would freeze on the gap
+                        gate.invalidated();
+                        ask = host ? "frame let go (software decoder)" : "frame let go (guest)";
+                    }
+                    break;
+                case DecodeGate.DROP_FOR_KEY:
+                    framesLost++;
+                    gateDrops++;
+                    ask = "decoder behind";
+                    break;
+                case DecodeGate.STALE:
+                    framesLost++;
+                    ask = "frames lost for 1 s";
+                    break;
+                default: // NO_KEY: asked already; again once a second, in case that keyframe never came
+                    if (now - lastAskMs >= 1000) ask = "no keyframe yet";
+            }
+            if (ask != null) lastAskMs = now;
+        }
+        if (report) listener.lostFrame(id);
+        if (ask != null) listener.needKeyframe(ask);
+    }
+
+    /** Throws away what waits for the decoder (and the frame being handed over). Under feedLock. */
+    private void dropQueued() {
+        superseded++;
+        Frame f;
+        while ((f = feed.pollFirst()) != null) spareFrame(f);
+    }
+
+    private void spareFrame(Frame f) {
+        if (spare.size() < 8) spare.addLast(f);
+    }
+
+    /** The feed thread: hands each frame to the decoder, waiting as long as it takes for a free input buffer. */
+    private void feedLoop() {
+        try { Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY); } catch (Exception ignored) { }
+        while (running) {
+            Frame f;
+            synchronized (feedLock) {
+                while (running && feed.isEmpty()) {
+                    try { feedLock.wait(200); } catch (InterruptedException e) { return; }
+                }
+                if (!running) return;
+                f = feed.pollFirst();
+                feeding = f;
+            }
             try {
-                int in = codec.dequeueInputBuffer(8_000);
-                if (in < 0) { inputFull++; markLost(id); return; }
-                ByteBuffer b = codec.getInputBuffer(in);
-                b.clear();
-                b.put(d, 12, len - 12);
-                long pts = framesIn; // a counter: only used to find when it went in
-                queuedAt[(int) (pts & 63)] = System.nanoTime();
-                codec.queueInputBuffer(in, 0, len - 12, pts, key ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0);
-            } catch (Exception e) {
-                releaseCodec();
-                haveKey = false;
-                listener.needKeyframe("decoder error: " + e.getMessage());
+                feedOne(f);
+            } finally {
+                synchronized (feedLock) { feeding = null; spareFrame(f); }
             }
         }
     }
 
-    /** Remembers a frame we skipped and tells the server; after a second of it, asks for a keyframe. */
-    private void markLost(int id) {
-        framesLost++;
-        lost.addLast(id);
-        if (lost.size() > 64) lost.pollFirst();
-        long now = System.currentTimeMillis();
-        if (lostSince == 0) lostSince = now;
-        if (now - lostSince > 1000) {
-            haveKey = false;
-            lost.clear();
-            lostSince = 0;
-            listener.needKeyframe("frames lost for 1 s");
-        } else {
-            listener.lostFrame(id);
+    private void feedOne(Frame f) {
+        MediaCodec c;
+        synchronized (this) {
+            if (!running || surface == null || f.gen != superseded) return;
+            if (f.key) {
+                // the output side died (decoder error): start the decoder over with this keyframe
+                boolean outDead = codec != null && outThread != null && !outThread.isAlive();
+                if (codec == null || outDead || f.w != width || f.h != height) {
+                    if (width != 0 && (f.w != width || f.h != height)) newSize();
+                    releaseCodec();
+                    if (!openCodec(f.w, f.h)) { noDecoder(); return; }
+                } else if (f.flush) {
+                    flushCodec();
+                }
+            }
+            c = codec;
+            if (c == null) return; // waiting for a keyframe (asked for)
         }
+        // Wait for a free input buffer, without the pipe's lock (a new screen or stop() may release the decoder
+        // meanwhile). A frame is never called lost here: the gate lets frames go only when the backlog stands.
+        int in;
+        boolean waited = false;
+        while (true) {
+            try {
+                in = c.dequeueInputBuffer(10_000);
+            } catch (Exception e) {
+                if (running && codec == c) decoderError(c, e);
+                return;
+            }
+            if (in >= 0) break;
+            if (!waited) { waited = true; inputWaits++; }
+            if (!running || codec != c || f.gen != superseded) return; // released, or a keyframe made it pointless
+        }
+        synchronized (this) {
+            if (codec != c) return;
+            try {
+                ByteBuffer b = c.getInputBuffer(in);
+                b.clear();
+                b.put(f.data, 0, f.len);
+                long pts = fed + 1; // a counter: when it went in, and how many the decoder holds
+                queuedAt[(int) (pts & 63)] = System.nanoTime();
+                repeatAt[(int) (pts & 63)] = f.repeat;
+                c.queueInputBuffer(in, 0, f.len, pts, f.key ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0);
+                fed = pts;
+            } catch (Exception e) {
+                decoderError(c, e);
+            }
+        }
+    }
+
+    /**
+     * A keyframe while behind: the decoder forgets what it holds and starts at this keyframe. Holding this pipe, on
+     * the feed thread (never in the middle of waiting for an input buffer). A decoder that won't flush starts over.
+     */
+    private void flushCodec() {
+        MediaCodec c = codec;
+        synchronized (ready) { ready.clear(); } // its decoded frames are gone with the flush
+        flushing = true;
+        boolean ok;
+        try {
+            c.flush();
+            lastOut = fed;
+            ok = true;
+        } catch (Exception e) {
+            ok = false;
+        } finally {
+            flushGen++;
+            flushing = false;
+        }
+        if (!ok) {
+            releaseCodec();
+            if (!openCodec(width, height)) noDecoder();
+        }
+    }
+
+    /** The picture changed size: the pace learnt for the old size doesn't hold. */
+    private void newSize() {
+        int was = pace.cap();
+        pace.reset();
+        if (was > 0 && host) listener.decodePace(0);
+    }
+
+    private void noDecoder() {
+        synchronized (feedLock) { gate.configured(); dropQueued(); lastAskMs = SystemClock.uptimeMillis(); }
+        listener.needKeyframe("no decoder");
+    }
+
+    private void decoderError(MediaCodec c, Exception e) {
+        synchronized (this) { if (codec == c) releaseCodec(); }
+        synchronized (feedLock) { gate.configured(); dropQueued(); lastAskMs = SystemClock.uptimeMillis(); }
+        listener.needKeyframe("decoder error: " + e.getMessage());
     }
 
     void stop() {
         running = false;
+        synchronized (feedLock) { dropQueued(); feedLock.notifyAll(); }
         synchronized (this) { releaseCodec(); }
         vsyncThread.quitSafely();
     }
@@ -238,6 +457,15 @@ final class VideoPipe {
     // ---- decoder ------------------------------------------------------------------------------
 
     private boolean openCodec(int w, int h) {
+        opening = true;
+        try {
+            return tryOpen(w, h);
+        } finally {
+            opening = false;
+        }
+    }
+
+    private boolean tryOpen(int w, int h) {
         String name = pickDecoder();
         for (int attempt = 0; attempt < 3; attempt++) {
             MediaCodec c = null;
@@ -257,17 +485,19 @@ final class VideoPipe {
                     firstOut();
                 }, vsync);
                 c.start();
+                lastOut = fed; // nothing of the old decoder's is waiting any more
+                hold.reset(); // and how many frames this one holds is learnt again
                 codec = c;
                 codecName = c.getName();
+                String n = codecName.toLowerCase(java.util.Locale.ROOT);
+                software = n.startsWith("c2.android.") || n.startsWith("omx.google.");
                 width = w; height = h;
-                lastId = -1;
                 startOutput(c);
                 return true;
             } catch (Exception e) {
                 if (c != null) c.release();
             }
         }
-        listener.needKeyframe("no decoder");
         return false;
     }
 
@@ -299,10 +529,12 @@ final class VideoPipe {
         outThread = new Thread(() -> {
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY);
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+            int seenFlush = flushGen;
             while (running && codec == c) {
                 try {
                     int idx = c.dequeueOutputBuffer(info, 20_000);
                     if (idx < 0) continue;
+                    turnedOut(info.presentationTimeUs);
                     long now = System.nanoTime();
                     long us = (now - queuedAt[(int) (info.presentationTimeUs & 63)]) / 1000;
                     if (us > 0 && us < 1_000_000) {
@@ -324,6 +556,7 @@ final class VideoPipe {
                     // lowest latency: newest only, drop the older ones already decoded
                     int next;
                     while ((next = c.dequeueOutputBuffer(info, 0)) >= 0) {
+                        turnedOut(info.presentationTimeUs);
                         c.releaseOutputBuffer(idx, false);
                         framesDropped++;
                         idx = next;
@@ -332,11 +565,27 @@ final class VideoPipe {
                     framesReleased++;
                     firstOut();
                 } catch (Exception e) {
-                    break; // codec released or failed: the input side reopens it on the next keyframe
+                    if (flushing) { // a keyframe is flushing the decoder under us: every call fails until it is done
+                        try { Thread.sleep(1); } catch (InterruptedException ie) { break; }
+                        continue;
+                    }
+                    if (flushGen != seenFlush) { seenFlush = flushGen; continue; } // one call caught by a flush just done
+                    if (running && codec == c) { // it failed: the feed thread starts it over at the next keyframe
+                        synchronized (feedLock) { gate.invalidated(); lastAskMs = SystemClock.uptimeMillis(); }
+                        listener.needKeyframe("decoder output stopped");
+                    }
+                    break;
                 }
             }
         }, "arcade-video-out");
         outThread.start();
+    }
+
+    /** Output thread: the decoder turned out the frame handed to it as pts. */
+    private void turnedOut(long pts) {
+        hold.turnedOut(pts, fed);
+        if (pts > lastOut) lastOut = pts;
+        pace.decoded();
     }
 
     private void releaseCodec() {

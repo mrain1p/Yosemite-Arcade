@@ -79,8 +79,18 @@ RomM never lets an account join its own session. Testing a join needs a second a
   and `r,1920x1080`. Leaving out the two `false` flags can inherit 4:4:4 10-bit from an earlier browser
   session, which hardware decoders refuse.
 - Video: H.264 frames with ids. A frame built on an older reference is normal; only frames built on a frame
-  we skipped are dropped. Then `LOST_FRAME <id>`, and a keyframe request only after 1 s of that.
-  Host acks `CLIENT_FRAME_ACK <id> <heldMs>` every 50 ms.
+  we let go are let go too. Host acks `CLIENT_FRAME_ACK <id> <heldMs>` every 50 ms.
+- A slow decoder (`DecodeGate`, `DecodePace`; the seat's own web client does the same, same numbers): a frame is
+  let go only once more than 6 frames have stood waiting for the decoder for 250 ms, never a keyframe (frames a decoder
+  holds even while it keeps up, which some do before giving a frame out, don't count as waiting: `DecoderHold`); a keyframe
+  that finds the decoder behind flushes it and is decoded in place of the backlog. The host sends `LOST_FRAME <id>`
+  for each frame let go; a guest, and a host on Android's software decoder (`c2.android.*`, `OMX.google.*`, which
+  seem to freeze on a gap in the frames; not yet checked on a device), ask for a keyframe instead; so does anyone after 1 s of frames built on lost ones.
+  A keyframe goes to every viewer, so a guest asks at most every 1.5 s (the seat's own web client's limit for a
+  shared viewer), the host every 0.5 s.
+  Once a second the host checks its decoder: after 3 s behind in a row (more than 4 frames waiting on average, or
+  any let go) it sends `DECODE_PACE <fps>`, 93% of the frames it decoded (at least 10); after 20 s keeping up it
+  asks 10% more, and `DECODE_PACE 0` asks for the stream's full rate again. A new connection says the pace again.
 - Audio: Opus, 10 ms packets, with a silence gate marker (`[0x01, 0x80]`).
 - Input: `js,c|b|a|h|d,<index>,...` (connect, button, axis, heartbeat, disconnect). **`js,h` at least every
   2 s per pad or the server releases its held controls**; the app sends every 500 ms. Quick taps are held
@@ -96,13 +106,25 @@ RomM never lets an account join its own session. Testing a join needs a second a
   The app sends `m,` for one thing only: a finger on a DS / 3DS lower screen on a phone's picture, with Touch on,
   as host (`StreamTouchPad`, `StreamInput.pointerAt`). The point is mapped to the stream's picture size (the seat's
   display; before the first frame the `r,` size), and a tap is held at least 80 ms, as buttons are.
-- `STOP_VIDEO` pauses the picture on that socket (used by seats that only send input).
+- What acts on whom (read from the seat's stream server, its log and its own web client, 2026-12-06):
+  - `STOP_VIDEO` pauses only the socket that sends it. From a viewer (`PadSeat`, `ExtraSeat`): its own feed. From the
+    controller (the host) with viewers attached: the controller's feed, the capture keeps running for the others.
+    From the controller alone: the stream stops.
+  - Backpressure is judged per display from the acks of the clients that are being sent frames. A paused client is
+    sent none, so its missing `CLIENT_FRAME_ACK`s don't count.
+  - `START_VIDEO` exists. From a viewer it sends a reset and a keyframe on the shared encoder, so every viewer gets
+    it (quick repeats are throttled); from the controller it reconfigures or asks for a keyframe. The app never sends it.
+  - `LOST_FRAME` acts on the shared encoder: it stops predicting from that frame for everyone. With almost every
+    frame reported lost it has nothing left to predict from and sends keyframes, to every viewer.
+  - `DECODE_PACE <fps>` sets the frame rate the display is captured at ("its client's decoder keeps up with N fps"),
+    so it is the host's alone. `0` takes it off.
+  - A host whose slot goes to someone else ("watching") stays the display's controller: its acks, `LOST_FRAME`s and
+    `DECODE_PACE` still act on the shared encoder.
 - A phone or tablet whose player steps away from a game (the 2-minute wait, `StreamActivity.goAway`) keeps its
-  stream socket, seats and `js,h` heartbeats. Not yet read in the seat's source: whether a *controller's*
-  `STOP_VIDEO` or its missing `CLIENT_FRAME_ACK`s act on the picture everyone shares, and whether a `START_VIDEO`
-  exists. So: a host whose game others may be watching (open to others, a party game, someone in the room) sends
-  neither change and keeps acking, dropping the frames unseen; a guest, or a host alone, sends `STOP_VIDEO` and stops
-  acking. Coming back always opens a new connection (no `START_VIDEO` relied on).
+  stream socket, seats and `js,h` heartbeats. A host whose game others may be watching (open to others, a party game,
+  someone in the room) still sends no `STOP_VIDEO` and keeps acking, dropping the frames unseen; a guest, or a host
+  alone, sends `STOP_VIDEO` and stops acking. By the facts above a host could pause too, but that is not yet checked
+  live. Coming back always opens a new connection (no `START_VIDEO` relied on).
 - Seats: `AUTH_SUCCESS` / `ROLE_UPDATE {role, slot}`. The server holds **one gamepad slot per member** and
   refuses any other index (`DENIED gamepad input ... does not match slot N` in the seat's log). The app keeps
   each running player on the seat it plays on (`StreamInput.seatMap`), fills free seats in order for new players,
@@ -116,7 +138,7 @@ RomM never lets an account join its own session. Testing a join needs a second a
   player 1 (with a seat list: anyone there; with every index ours: a player on slot 0), or a guest holds player 1, it
   lets go of held buttons and leaves (`js,d,0`), sent on the old mapping and before the newcomer's `js,c` on the same
   index. It is never in a seat list.
-- Guests (joined by invite or RomM join) send no `CLIENT_FRAME_ACK`, `LOST_FRAME`, `r,` or absolute `m,`.
+- Guests (joined by invite or RomM join) send no `CLIENT_FRAME_ACK`, `LOST_FRAME`, `DECODE_PACE`, `r,` or absolute `m,`.
 
 ## The session and room API (per station)
 
