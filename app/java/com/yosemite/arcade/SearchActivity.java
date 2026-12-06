@@ -333,7 +333,7 @@ public class SearchActivity extends TvActivity {
         grid.setAdapter(adapter);
         grid.setOnItemClickListener((p, v, pos, id) -> { if (pos < results.size()) open(results.get(pos)); });
         grid.setOnItemLongClickListener((p, v, pos, id) -> {
-            if (pos < results.size()) QuickActions.show(this, store, results.get(pos), null);
+            if (pos < results.size()) QuickActions.show(this, store, results.get(pos), null, hearts(v));
             return true;
         });
         grid.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
@@ -1566,6 +1566,11 @@ public class SearchActivity extends TvActivity {
         return pos >= 0 && pos < results.size() ? pos : -1;
     }
 
+    /** A result cell's frame for the game's heart, or null. */
+    private static View hearts(View cell) {
+        return cell != null && cell.getTag() instanceof Object[] ? (View) ((Object[]) cell.getTag())[6] : null;
+    }
+
     @Override
     protected boolean keys(KeyEvent e) {
         int k = e.getKeyCode();
@@ -1603,7 +1608,7 @@ public class SearchActivity extends TvActivity {
             if (k == KeyEvent.KEYCODE_BUTTON_X) {
                 // on a result: its quick menu; anywhere else X deletes a letter
                 int pos = selected();
-                if (pos >= 0) QuickActions.show(this, store, results.get(pos), null);
+                if (pos >= 0) QuickActions.show(this, store, results.get(pos), null, hearts(grid.getSelectedView()));
                 else backspace();
                 return true;
             }
@@ -1611,8 +1616,7 @@ public class SearchActivity extends TvActivity {
         if (k == KeyEvent.KEYCODE_BUTTON_Y) {
             int pos = selected();
             if (e.getAction() == KeyEvent.ACTION_UP && pos >= 0) {
-                View cell = grid.getSelectedView();
-                Favorites.toggle(this, store, results.get(pos), cell != null && cell.getTag() instanceof Object[] ? (View) ((Object[]) cell.getTag())[6] : null);
+                Favorites.toggle(this, store, results.get(pos), hearts(grid.getSelectedView()));
             }
             return true;
         }

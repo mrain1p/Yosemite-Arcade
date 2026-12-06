@@ -2056,7 +2056,7 @@ public class GameActivity extends TvActivity {
         g.marks = m;
         if (tagText != null) tag(box, tagText);
         ui.clickable(box, open);
-        if (quickMenu) box.setOnLongClickListener(x -> { QuickActions.show(this, store, g, null); return true; });
+        if (quickMenu) box.setOnLongClickListener(x -> { QuickActions.show(this, store, g, null, marks); return true; });
         else holdForMore(box);
         box.setTag((Runnable) () -> Favorites.toggle(this, store, g, marks)); // the quick button: favorite
         Favorites.mark(marks, Favorites.is(g));

@@ -449,7 +449,7 @@ final class BrowseUi {
         Cover c = new Cover(false);
         c.bind(g, tag, showConsole);
         ui.clickable(c.box, open);
-        c.box.setOnLongClickListener(x -> { QuickActions.show(a, new Store(a), g, null); return true; });
+        c.box.setOnLongClickListener(x -> { QuickActions.show(a, new Store(a), g, null, c.marks); return true; });
         c.box.setTag((Runnable) () -> Favorites.toggle(a, new Store(a), g, c.marks)); // the quick button: favorite
         ui.lift(c.box);
         return c.col;
