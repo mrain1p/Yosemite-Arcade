@@ -100,6 +100,9 @@ CHECKS.append(("amiga", "Amiga: .m3u first in the extension list",
 CHECKS.append(("amiga", "Amiga: 2 MB chip memory (puae_chipmem_size 4)", [("eq", "puae_chipmem_size", "4")]))
 CHECKS.append(("pocket-challenge-v2", "Pocket Challenge V2: entry added under RomM's slug, core mednafen_wswan",
                [("core", "core", "mednafen_wswan")]))
+# a game's score on the picture's first line sat flush on the edge: the core draws its top and bottom border
+CHECKS.append(("sg1000", "SG-1000: top and bottom border shown (genesis_plus_gx_overscan top/bottom)",
+               [("eq", "genesis_plus_gx_overscan", "top/bottom")]))
 
 def out(status, what, note=""):
     print("%s\t%s\t%s" % (status, what, note))
@@ -268,8 +271,11 @@ check_platforms() {
   platform_lines "$seat" ""
 
   # The broker reads the file at start-up only: an edit made after the seat last started is not in effect yet.
-  local what="retroarch_platforms.json: loaded by the broker (the seat started after the file's last edit)"
-  local mtime started verdict
+  loaded_check "$seat" "$path" "retroarch_platforms.json: loaded by the broker (the seat started after the file's last edit)"
+}
+
+loaded_check() { # loaded_check seat path what : OK when the seat started after the file's last edit
+  local seat="$1" path="$2" what="$3" mtime started verdict
   if [ -z "$PY" ]; then say UNKNOWN "$seat" "$what (needs python 3 on this PC)"; return; fi
   rd "$tmp/mtime" "$DOCKER exec $seat stat -c %Y $path"
   rd "$tmp/started" "$DOCKER inspect --format {{.State.StartedAt}} $seat"
@@ -293,9 +299,26 @@ except Exception:
   esac
 }
 
-# The 3DS window rule (/defaults/labwc.xml) and Azahar as a Wayland program (/opt/azahar/AppRun) were
-# checked here until 2026-12-06. The romm-streaming image has its own window manager (no labwc) and
-# shows Azahar full size with a picture without either change, so neither is redone or checked.
+
+# ---- azahar.py (the broker's 3DS launcher) ----
+# Started fullscreen (-f) instead of windowed (-w): fullscreen hides Azahar's menu bar and the window title bar,
+# which otherwise sit on top of the 3DS picture. (The old labwc window rule and AppRun edit retired 2026-12-06.)
+check_azahar() {
+  local seat="$1" path="" what="3DS: Azahar starts fullscreen (azahar.py launch line -f)"
+  rd "$tmp/find" "$DOCKER exec $seat find /lsiopy/lib -name azahar.py"
+  path=$(tr -d '' <"$tmp/find" | grep 'webstation_broker/emulators' | head -n 1)
+  case "$path" in /*) case "$path" in *[!A-Za-z0-9_./+-]*) path="";; esac;; *) path="";; esac
+  if [ -z "$path" ] || ! rd "$tmp/azahar.py" "$DOCKER exec $seat cat $path" || [ ! -s "$tmp/azahar.py" ]; then
+    say UNKNOWN "$seat" "$what (azahar.py not found or not read)"
+    say UNKNOWN "$seat" "azahar.py: loaded by the broker (file not read)"
+    return
+  fi
+  detail "file: $path"
+  if grep -qF 'cmd = [binary, "-f", str(rom_path)]' "$tmp/azahar.py"; then say OK "$seat" "$what"
+  elif grep -qF 'cmd = [binary, "-w", str(rom_path)]' "$tmp/azahar.py"; then say MISSING "$seat" "$what (still windowed: -w)"
+  else say UNKNOWN "$seat" "$what (the launch line changed: look by hand)"; fi
+  loaded_check "$seat" "$path" "azahar.py: loaded by the broker (the seat started after the file's last edit)"
+}
 
 for seat in $SEATS; do
   case "$seat" in
@@ -307,6 +330,7 @@ for seat in $SEATS; do
     continue
   fi
   check_platforms "$seat"
+  check_azahar "$seat"
 done
 
 echo "seat-check: $ok ok, $missing missing, $unknown unknown (read only; nothing was changed)"

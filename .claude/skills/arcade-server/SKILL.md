@@ -39,6 +39,8 @@ These survive a restart but **not a re-create or an image update**. After either
 | same file | whole entries added: `acpc` (core `cap32`, `.m3u` first in its extensions: start files for disks that don't autostart) and `pocket-challenge-v2` (the image's `benesse-pocket-challenge-v2` entry under RomM's slug) | the table had no entry for these slugs, so the games could not stream |
 | same file | `amiga`: `.m3u` moved to the front of its extensions | a multi-disk game folder starts from its playlist, so the core gets every disk; with `.m3u` last the seat starts disk 1 alone |
 | same file | `amiga` core options: `puae_chipmem_size` `"4"` (2 MB chip memory; `"2"` would cut an Amiga 1200 to 1 MB) | a playlist fills four drives and they use up an Amiga 500's own chip memory, so a game stops loading |
+| same file | `sg1000` core options: `genesis_plus_gx_overscan` `"top/bottom"` | a score on the picture's first line sat flush with the screen edge |
+| broker package `emulators/azahar.py` | launch line `-f` (fullscreen) instead of `-w` | Azahar's menu bar and title bar showed above the 3DS picture; with `-f` and Azahar's Esc / F11 keys emptied (config folder) it stays fullscreen through resizes |
 
 After an image update, redo every row above in one go: `design/server/seat_redo_all.py` (run inside each
 seat, `dry` then `go`; edits keys in the new image's own file, never copies an old file over it), restart both
@@ -55,7 +57,9 @@ and AppRun edit are not needed and not redone.
   hotkeys) and `input_audio_mute = "nul"`.
 - RetroArch remap for the PlayStation core: DualShock device on all four ports.
 - Azahar `qt-config.ini`: update check off (value **and** its `\default=false`: a citra-style config ignores
-  a value while its default flag is true), Vulkan instead of OpenGL (OpenGL presented black), status bar off.
+  a value while its default flag is true), Vulkan instead of OpenGL (OpenGL presented black), status bar off,
+  Exit Fullscreen (Esc) and Fullscreen (F11) shortcuts emptied (otherwise a game's Esc drops the seat out of
+  fullscreen and the menu bar returns).
 - Cemu: update check off.
 - Eden (Switch): the owner's `prod.keys` and `title.keys` in `/config/.local/share/eden/keys/` on **both**
   seats. Never print or commit their contents.
@@ -64,9 +68,14 @@ and AppRun edit are not needed and not redone.
   (without them a "Wayland detected" question blocks every launch and the stream stays on Eden's empty
   window), `check_for_updates=false`, `resolution_setup=6` (2x; the log names it `Res2X`),
   `max_anisotropy=5` (16x), `use_asynchronous_shaders=true`. Players 1-4 come bound to the seat's four
-  virtual pads; buttons are by position (right-hand button = Switch A). No Switch firmware is installed:
-  a game that needs it says so in `/config/.local/share/eden/log/eden_log.txt`, or stands still on a system page:
-  Mario Kart 8 Deluxe's "Select a Mii" with every box empty is the missing firmware (its Mii data), not input.
+  virtual pads; buttons are by position (right-hand button = Switch A). `use_vsync=1` (Mailbox; backup
+  `qt-config.ini.bak-20261206-vsync`): with the default FIFO, Eden waits on the seat's virtual screen and a game's
+  video player drops every frame (GTA Vice City's intro black for 82 s; single-core "fixed" it only by slowing the
+  game's clock). Firmware 22.0.0 (from the owner's Switch) is in `nand/system/Contents/registered/` on **both**
+  seats; the log says "Installed firmware: 22.0.0". Without it Mario Kart 8 Deluxe stands on "Select a Mii" with
+  every box empty. Miis P1-P4 are in `nand/system/save/8000000000000030/MiiDatabase.dat`, written by
+  `design/library/eden_add_miis.py` (dry/go; refuses while Eden runs). The Eden binary is `/usr/bin/eden` on
+  the romm-streaming image. OpenGL does not start on the seats ("Unable to create main openGL context").
   To see a seat's screen: run `screenshot.capture_frame()` from `webstation_broker` with the seat's own python
   as `abc` (`docker exec -i <seat> with-contenv s6-setuidgid abc /lsiopy/bin/python3 -`); `xwd` returns nothing.
 - Eden updates and DLC come from the library, not from an install: `Paths\external_content_dirs\size=1` and
@@ -93,9 +102,12 @@ and AppRun edit are not needed and not redone.
   the settings). It does not reserve the seat; a RomM launch by someone else lands on top of it. From Git Bash run
   it with `MSYS_NO_PATHCONV=1`, or the `/romm/...` path is rewritten to `C:/Program Files/Git/romm/...` and the
   tool answers "missing". The first trial on a seat may sit about 100 s before "Eden starting" (library scan);
-  later ones boot in 2 s. A game that reads its RomFS as raw storage logs offsets, not file names, under
-  `Service.FS:Trace`. Decoded game videos still reach the screen black on Eden 0.2.1 (GTA Vice City: CPU and CUDA
-  decoding, any accuracy setting); see `design/backlog.md` section 5.
+  later ones boot in 2 s, but the scan comes back often: give a trial 200 s. qt-config.ini names Eden's folders by
+  full path (`load_directory`, `nand_directory`, ...): override those keys, not XDG_DATA_HOME; a trial folder that
+  does not exist sends Eden back to the real one (the tool now creates it). A game that reads its RomFS as raw
+  storage logs offsets, not file names, under `Service.FS:Trace`. "LayeredFS patches applied" in the log = a mod
+  is active. A game video that runs its full length but stays black: count `NVDEC Submit` per second against
+  `IocCtrlEventWait syncpt_id=1` in a `Service.NVDRV:Debug` log; slow graphics fences point at presentation (vsync).
 - BIOS files go in RetroArch's `system` folder on **both** seats, keeping sub-folders. The list of what is
   missing: `design/bios/BIOS-list.md`.
 - `capsimg.so` (64-bit Linux build) sits in that same `system` folder on **both** seats. Without it the Amiga

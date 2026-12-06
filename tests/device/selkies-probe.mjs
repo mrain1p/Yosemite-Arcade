@@ -6,8 +6,10 @@
 const [origin, token, secsArg, settingsArg] = process.argv.slice(2);
 const secs = Number(secsArg || 10);
 const b64url = s => Buffer.from(s).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const url = origin.replace(/^http/, 'ws') + '/streaming/stream/api/websockets';
-const ws = new WebSocket(url, ['selkies', 'selkies.token.' + b64url(token)]);
+// STATION=/streaming2 for the second seat (the session's host names it); default the first seat
+const url = origin.replace(/^http/, 'ws') + (process.env.STATION || '/streaming') + '/stream/api/websockets';
+// an Origin header like the app's: the stream server refuses a socket without one (CLOSE 1006 at once)
+const ws = new WebSocket(url, { protocols: ['selkies', 'selkies.token.' + b64url(token)], headers: { Origin: origin } });
 ws.binaryType = 'arraybuffer';
 const t0 = Date.now(), ms = () => String(Date.now() - t0).padStart(6);
 const bin = {}; let lastVideoId = -1, acks = 0;
