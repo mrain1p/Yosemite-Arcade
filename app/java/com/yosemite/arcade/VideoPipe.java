@@ -84,7 +84,11 @@ final class VideoPipe {
     private long lastAskMs;
     // the decoder's own backlog: pts of the last frame handed to it, and of the last one it turned out
     private volatile long fed, lastOut;
-    private volatile int flushGen; // the output thread's dequeue may fail once because of a flush
+    // A flush fails the output thread's calls: the waiting dequeue is cancelled, and every call fails at once until the
+    // flush is done (MediaCodec isn't "executing" while FLUSHING). The output thread carries on while flushing is set,
+    // and once more after it (flushGen moves on when the flush is done).
+    private volatile boolean flushing;
+    private volatile int flushGen;
     private volatile boolean opening; // a decoder is being opened: what waits for it is not the decoder falling behind
     private volatile boolean everPaced;
     volatile long framesLost, olderRefs; // olderRefs: frames built on an older frame than the last (normal)
@@ -388,12 +392,20 @@ final class VideoPipe {
      */
     private void flushCodec() {
         MediaCodec c = codec;
-        flushGen++;
         synchronized (ready) { ready.clear(); } // its decoded frames are gone with the flush
+        flushing = true;
+        boolean ok;
         try {
             c.flush();
             lastOut = fed;
+            ok = true;
         } catch (Exception e) {
+            ok = false;
+        } finally {
+            flushGen++;
+            flushing = false;
+        }
+        if (!ok) {
             releaseCodec();
             if (!openCodec(width, height)) noDecoder();
         }
@@ -545,7 +557,11 @@ final class VideoPipe {
                     framesReleased++;
                     firstOut();
                 } catch (Exception e) {
-                    if (flushGen != seenFlush) { seenFlush = flushGen; continue; } // a keyframe flushed the decoder under us
+                    if (flushing) { // a keyframe is flushing the decoder under us: every call fails until it is done
+                        try { Thread.sleep(1); } catch (InterruptedException ie) { break; }
+                        continue;
+                    }
+                    if (flushGen != seenFlush) { seenFlush = flushGen; continue; } // one call caught by a flush just done
                     if (running && codec == c) { // it failed: the feed thread starts it over at the next keyframe
                         synchronized (feedLock) { gate.invalidated(); lastAskMs = SystemClock.uptimeMillis(); }
                         listener.needKeyframe("decoder output stopped");
