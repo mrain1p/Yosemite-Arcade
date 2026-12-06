@@ -57,7 +57,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             EXTRA_JOIN_PLATFORM = "joinPlatform", EXTRA_JOIN_CONTAINER = "joinContainer", EXTRA_JOIN_HOST = "joinHost",
             EXTRA_PARTY = "party", // the party's game (Party): the others follow the host in and out
             EXTRA_LET_IN = "letIn", // names who asked to join: invited (and let in) once the reopened game runs
-            EXTRA_REATTACH = "reattach"; // claimed_at of your own game still running on this console: go back into it
+            EXTRA_REATTACH = "reattach", // claimed_at of your own game still running on this console: go back into it
+            EXTRA_KEEPER = "keeper"; // the game keeper's notification (PartyService): back to the running game, never a new one
 
     final Handler main = new Handler(Looper.getMainLooper());
     private HandlerThread workThread;
@@ -151,6 +152,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (getIntent().getBooleanExtra(EXTRA_KEEPER, false)) {
+            // a tap on the game's notification found no game screen to bring back (the game just ended): the start screen
+            startActivity(new Intent(this, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            finish();
+            return;
+        }
         Device.enter(this);
         store = new Store(this);
         Auth.load(this);
@@ -249,6 +256,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     @Override
     protected void onDestroy() {
+        if (store == null) { super.onDestroy(); return; } // (closed in onCreate: nothing was started)
         main.removeCallbacksAndMessages(null);
         dismissLost();
         if (!ending) endSession(true, "Closed");
@@ -265,6 +273,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         Hangout.unlisten(hang);
         Hangout.release(this);
         if (touchPad != null) touchPad.stop();
+        if (Device.touch(this)) PartyService.dropGame(this); // the game keeper lets go (the party's notification, or none)
         ((InputManager) getSystemService(Context.INPUT_SERVICE)).unregisterInputDeviceListener(deviceListener);
         workThread.quitSafely();
         super.onDestroy();
@@ -1761,6 +1770,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                     }
                     touchPad.start();
                     placePicture();
+                    // the game keeper: a quiet "Playing <game>" so Android doesn't freeze the game if you step away
+                    if (inFront) PartyService.holdGame(StreamActivity.this, gameName);
                 }
                 // a phone's first game of its own on mobile data: say once what it streams at (never blocks the game)
                 if (metered && !joined && !inviteMode && UiPrefs.once(StreamActivity.this, "mobileData"))

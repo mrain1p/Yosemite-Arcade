@@ -16,11 +16,24 @@ import android.os.IBinder;
  * the background after a few seconds, which would drop this TV from the hangout and, half a minute later, from the
  * party. A foreground service is Android's way of saying "still working": the party stays, chat and the party's
  * state keep arriving, and the host's TV keeps the party going for the others. Stops when the party is over.
+ *
+ * On a phone or tablet it also holds the game being played (the game keeper, holdGame): a quiet "Playing <game>"
+ * notification for the whole game, so that leaving the app for a moment (a call, another app) doesn't freeze it, and
+ * the game can wait for the player instead of ending at once (StreamActivity's 2-minute wait). One service, one
+ * notification: during a game it speaks of the game, afterwards of the party again. Stops when neither is left.
  */
 public class PartyService extends Service {
 
-    private static final String CHANNEL = "party";
-    private static final int ID = 7;
+    private static final String CHANNEL = "party", GAME_CHANNEL = "game";
+    private static final int ID = 7, SAVED_ID = 8;
+    /** The notification's way back to the held game (PendingIntent request code; the party's is 0). */
+    private static final int BACK_TO_GAME = 1;
+    /** Phone or tablet: the game being played and held, or null. */
+    private static volatile String game;
+    /** While the player is away from a held game: the wall-clock time it saves and quits (0 = not away). */
+    private static volatile long awayUntil;
+    /** The service reached startForeground with the game held: only then can the game wait (holdsGame). */
+    private static volatile boolean holding;
     private static String line = "";
     private static volatile boolean starting; // asked to start, onStartCommand not reached yet
 
@@ -29,7 +42,7 @@ public class PartyService extends Service {
     static void update(Context c) {
         Context app = c.getApplicationContext();
         Intent i = new Intent(app, PartyService.class);
-        if (!Party.in()) {
+        if (!needed()) {
             line = "";
             // A start that is still on its way must reach onStartCommand first: Android (8+) closes the app when a
             // service asked for with startForegroundService is stopped before it showed its notification. It stops
@@ -42,16 +55,90 @@ public class PartyService extends Service {
             if (Build.VERSION.SDK_INT >= 26) app.startForegroundService(i); else app.startService(i);
         } catch (Exception e) { // (refused from the background: the party then lasts while Yosemite Arcade is open)
             starting = false;
-            DebugLog.add(app, DebugLog.EVENT, "Party: couldn't keep Yosemite Arcade running in the background (" + e.getClass().getSimpleName() + ")");
+            DebugLog.add(app, DebugLog.EVENT, (game != null ? "Game keeper" : "Party") + ": couldn't keep Yosemite Arcade running in the background (" + e.getClass().getSimpleName() + ")");
         }
+    }
+
+    /** A party, or a game held on a phone or tablet: the service has something to keep. */
+    private static boolean needed() { return Party.in() || game != null; }
+
+    // ---- the game keeper (phones and tablets) ------------------------------------------------------------
+
+    /** A phone's game runs: hold it (its notification says "Playing <game>"). Call while the game is in front. */
+    static void holdGame(Context c, String name) {
+        game = name == null || name.isEmpty() ? "your game" : name;
+        awayUntil = 0;
+        update(c);
+    }
+
+    /** The player left the held game: the notification counts down to until (wall clock), when it saves and quits. */
+    static void away(Context c, long until) {
+        awayUntil = until;
+        renotify(c);
+    }
+
+    /** Back in the held game. */
+    static void back(Context c) {
+        awayUntil = 0;
+        renotify(c);
+    }
+
+    /** The held game ended: the notification speaks of the party again, or the service stops. Any screen state. */
+    static void dropGame(Context c) {
+        if (game == null) return;
+        game = null;
+        awayUntil = 0;
+        holding = false;
+        Context app = c.getApplicationContext();
+        PendingIntent old = PendingIntent.getActivity(app, BACK_TO_GAME, backToGame(app), pendingFlags() | PendingIntent.FLAG_NO_CREATE);
+        if (old != null) old.cancel();
+        // (still in a party: the service runs on, only its words change; starting it again from the background could be refused)
+        if (Party.in()) renotify(app); else update(app);
+    }
+
+    /** True when the game is held by a running foreground service: then, and only then, it may wait for the player. */
+    static boolean holdsGame() { return holding && game != null; }
+
+    /**
+     * A held game ended while the player was away: one notification that says so ("Saved and quit Mario after 2
+     * minutes away"). Without notification permission (Android 13+) it doesn't show; the library says it too.
+     */
+    static void gameEnded(Context c, String text) {
+        Context app = c.getApplicationContext();
+        NotificationManager nm = (NotificationManager) app.getSystemService(NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        try {
+            Intent open = app.getPackageManager().getLaunchIntentForPackage(app.getPackageName());
+            Notification.Builder b = builder(app, GAME_CHANNEL);
+            b.setSmallIcon(R.drawable.ic_stat_arcade).setColor(Look.P1).setContentTitle(text).setAutoCancel(true);
+            if (open != null) b.setContentIntent(PendingIntent.getActivity(app, 2, open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), pendingFlags() | PendingIntent.FLAG_UPDATE_CURRENT));
+            nm.notify(SAVED_ID, b.build());
+        } catch (Exception ignored) { }
+    }
+
+    /**
+     * Back to the held game: the game's own screen brought to the front wherever it is in the task (also from under
+     * another screen of ours), never a new copy of the start screen over it. A tap after the game ended finds no
+     * game screen; StreamActivity then goes to the start screen (EXTRA_KEEPER).
+     */
+    private static Intent backToGame(Context c) {
+        return new Intent(c, StreamActivity.class).putExtra(StreamActivity.EXTRA_KEEPER, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+    }
+
+    private static int pendingFlags() { return Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0; }
+
+    private static void renotify(Context c) {
+        if (!needed()) return;
+        NotificationManager nm = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE);
+        if (nm != null) try { nm.notify(ID, build(c.getApplicationContext())); } catch (Exception ignored) { }
     }
 
     /** A line for the notification (e.g. "Sam started Mario Kart: open Yosemite Arcade to join"); "" = the default. */
     static void say(Context c, String text) {
         line = text == null ? "" : text;
         if (!Party.in()) return;
-        NotificationManager nm = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE);
-        if (nm != null) try { nm.notify(ID, build(c.getApplicationContext())); } catch (Exception ignored) { }
+        renotify(c);
     }
 
     @Override
@@ -61,16 +148,18 @@ public class PartyService extends Service {
         try { // always, also when the party ended meanwhile: Android wants the notification shown before a stop
             if (Build.VERSION.SDK_INT >= 34) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
             else startForeground(ID, n);
-            if (!Party.in()) { stopForeground(true); stopSelf(); return START_NOT_STICKY; }
+            if (!needed()) { stopForeground(true); stopSelf(); return START_NOT_STICKY; }
+            holding = game != null;
         } catch (Exception e) {
-            DebugLog.add(this, DebugLog.EVENT, "Party: couldn't keep Yosemite Arcade running in the background (" + e.getClass().getSimpleName() + ")");
+            holding = false;
+            DebugLog.add(this, DebugLog.EVENT, (game != null ? "Game keeper" : "Party") + ": couldn't keep Yosemite Arcade running in the background (" + e.getClass().getSimpleName() + ")");
             stopSelf();
         }
         return START_NOT_STICKY; // (after a crash there is no party to keep)
     }
 
     @Override
-    public void onDestroy() { starting = false; super.onDestroy(); }
+    public void onDestroy() { starting = false; holding = false; super.onDestroy(); }
 
     /**
      * The party screen was left while still in the party (Back to another screen of ours, a game, Home), not for
@@ -110,24 +199,46 @@ public class PartyService extends Service {
     @Override
     public IBinder onBind(Intent intent) { return null; }
 
-    @SuppressWarnings("deprecation")
     private static Notification build(Context c) {
+        String g = game;
+        if (g != null) return buildGame(c, g, awayUntil);
         String title = Party.hosting ? "Your party is open" : "You're in " + (Party.host.isEmpty() ? "a" : Party.host + "'s") + " party";
         String text = !line.isEmpty() ? line : "Yosemite Arcade keeps your place while you do something else";
         Intent open = Party.screen(c).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        int pf = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
-        PendingIntent pi = PendingIntent.getActivity(c, 0, open, pf | PendingIntent.FLAG_UPDATE_CURRENT);
-        Notification.Builder b;
-        if (Build.VERSION.SDK_INT >= 26) {
-            NotificationManager nm = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE);
-            if (nm != null && nm.getNotificationChannel(CHANNEL) == null) {
-                nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Parties", NotificationManager.IMPORTANCE_LOW));
-            }
-            b = new Notification.Builder(c, CHANNEL);
-        } else b = new Notification.Builder(c);
+        PendingIntent pi = PendingIntent.getActivity(c, 0, open, pendingFlags() | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification.Builder b = builder(c, CHANNEL);
         // a status-bar icon is drawn from its shape alone: the full-colour launcher icon would show as a blank square
         b.setSmallIcon(R.drawable.ic_stat_arcade).setColor(Look.P1).setContentTitle(title).setContentText(text)
                 .setContentIntent(pi).setOngoing(true).setOnlyAlertOnce(true);
         return b.build();
+    }
+
+    /** "Playing <game>", or while away "<game> is waiting" with a countdown to when it saves and quits. */
+    private static Notification buildGame(Context c, String g, long until) {
+        PendingIntent pi = PendingIntent.getActivity(c, BACK_TO_GAME, backToGame(c), pendingFlags() | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification.Builder b = builder(c, GAME_CHANNEL);
+        b.setSmallIcon(R.drawable.ic_stat_arcade).setColor(Look.P1).setContentIntent(pi).setOngoing(true).setOnlyAlertOnce(true);
+        if (until > 0) {
+            b.setContentTitle(g + " is waiting").setContentText("Tap to go back. It saves and quits after 2 minutes")
+                    .setWhen(until).setShowWhen(true).setUsesChronometer(true);
+            if (Build.VERSION.SDK_INT >= 24) b.setChronometerCountDown(true);
+        } else {
+            b.setContentTitle("Playing " + g).setContentText("Tap to go back to the game");
+        }
+        return b.build();
+    }
+
+    /** A builder on its channel (Android 8+), made the first time with its name: Parties or Games, both quiet. */
+    @SuppressWarnings("deprecation")
+    private static Notification.Builder builder(Context c, String channel) {
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationManager nm = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE);
+            if (nm != null && nm.getNotificationChannel(channel) == null) {
+                nm.createNotificationChannel(new NotificationChannel(channel, channel.equals(GAME_CHANNEL) ? "Games" : "Parties",
+                        NotificationManager.IMPORTANCE_LOW));
+            }
+            return new Notification.Builder(c, channel);
+        }
+        return new Notification.Builder(c);
     }
 }
