@@ -1094,6 +1094,34 @@
   $('leave').onclick = leave;
   $('tLeave').onclick = leave;
 
+  // Put away for good (the tab closed, the browser left the page, or it went into the back-forward cache): the
+  // sockets close now, so the TV and the room see this phone gone at once instead of after their timeouts (the
+  // TV's is 25 s). Back from that cache (pageshow, persisted): the room opens again (and the pad's seat, when
+  // playing), and a phone on the TV's page asks the TV for its seat again. A phone that only goes to sleep keeps
+  // its sockets, and the room's own reconnect stays as it was.
+  var away = null;
+  window.addEventListener('pagehide', function () {
+    away = null;
+    if (direct && D.room && !D.closing) {
+      releaseAll(); menuGone();
+      away = { direct: true };
+      var r = D.room; D.room = null; // (its onclose sees it is no longer the room: no reconnect)
+      try { r.close(); } catch (e) { }
+      if (D.mode === 'play') closeStream();
+    } else if (!direct && ws) {
+      releaseAll();
+      away = { lan: true };
+      var w = ws; ws = null; w.onclose = null; // not "Lost the TV": this phone left, not the TV
+      try { w.close(); } catch (e) { }
+    }
+  });
+  window.addEventListener('pageshow', function (e) {
+    var a = away; away = null;
+    if (!e.persisted || !a) return;
+    if (a.direct && D.seat && !D.closing) { openRoom(); if (D.mode === 'play') { openStream(); setSlot(0); } }
+    else if (a.lan) playLan();
+  });
+
   // ---- chat ----
   function addMsg(from, text) {
     [['msgs'], ['talkMsgs']].forEach(function (x) {
