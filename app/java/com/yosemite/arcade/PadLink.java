@@ -62,6 +62,16 @@ final class PadLink {
         return invite == null ? null : origin + station + "/?invite=" + encode(invite);
     }
 
+    /**
+     * A TV's own controller code in the text (its https code with the TV's number, or its Wi-Fi page), else null. Join
+     * with a link sends these to the controller screen; a friend's player link (or the phone page's form of it without
+     * a TV's number) still joins with the picture (InviteLinks), since that is what a friend far away wants.
+     */
+    static PadLink controllerCode(String raw) {
+        PadLink p = parse(raw);
+        return p != null && (p.kind == LAN || p.kind == DIRECT && p.byTheTv()) ? p : null;
+    }
+
     /** Reads a pasted or scanned text. Null when it is no controller code. */
     static PadLink parse(String raw) {
         String s = raw == null ? "" : raw.trim();

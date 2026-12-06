@@ -37,6 +37,7 @@ public class LinkActivity extends Activity {
             tapped = true;
         }
         String link = InviteLinks.find(text);
+        if (link == null && !tapped && PadLink.controllerCode(text) != null) link = text.trim(); // a TV's code: Join makes a controller
         if (link == null) {
             if (tapped) toBrowser(i.getData());
             else Toasts.show(getApplicationContext(), "There's no invite link in that.", Toasts.INFO, 3500);

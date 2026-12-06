@@ -626,9 +626,16 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
     private void friendsMenu() {
         String[] items = {"Invite friends", Party.in() ? "Back to the party" : "Start a party", "Join with a link"};
         Icons.Icon[] icons = {Icons.I.PEOPLE, Icons.I.CHAT, Icons.I.PLAY};
-        Ui.dialog(this, "With friends").setSubtitle("A friend who is playing is under Playing now. A link is for a game on another server.")
+        String about = "A friend who is playing is under Playing now. A link is for a game on another server.";
+        if (Device.touch(this)) { // a phone or tablet: also the controller for a game on a TV, by its code
+            items = new String[]{items[0], items[1], items[2], "Use " + Device.here(this) + " as a controller"};
+            icons = new Icons.Icon[]{icons[0], icons[1], icons[2], Icons.I.PAD};
+            about += " The code on a TV's screen makes " + Device.here(this) + " a controller in its game.";
+        }
+        Ui.dialog(this, "With friends").setSubtitle(about)
                 .setItems(items, icons, (d, w) -> {
                     d.dismiss();
+                    if (w == 3) { startActivity(new Intent(this, PadActivity.class)); return; } // (the scanner first)
                     if (w == 2) { startActivity(new Intent(this, JoinActivity.class)); return; }
                     if (!Party.in() && !Hangout.on() && Hangout.needsWebSignIn()) {
                         Toasts.show(this, "Parties need a sign-in with your password once: see “Turn on messages and parties”.", Toasts.WARN, 3500);
