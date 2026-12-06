@@ -307,6 +307,15 @@ final class StreamInput implements PadBridge.Direct {
         announce(s, "Phone: " + name);
     }
 
+    /** The same, and the first message it sends reports when it went out (the phone's own controller's delay). */
+    synchronized void externalInput(int s, boolean button, int i, float v, SelkiesSocket.Sent then) {
+        mark = then;
+        try { externalInput(s, button, i, v); } finally { mark = null; }
+    }
+
+    /** While set (holding the lock), the next message sent is marked with it (TouchDelay). */
+    private SelkiesSocket.Sent mark;
+
     synchronized void externalInput(int s, boolean button, int i, float v) {
         if (!external[s]) return;
         // what a phone sends is cut to what a pad can send: 0..1 for a button, -1..1 for a stick
@@ -461,9 +470,16 @@ final class StreamInput implements PadBridge.Direct {
             try { local = Integer.parseInt(f[2]); } catch (Exception e) { return; }
             if (local < 0 || local >= mp.length || mp[local] < 0) return; // no seat for this pad: the server would refuse it anyway
             m = "js," + f[1] + "," + mp[local] + (f.length > 3 ? "," + f[3] : "");
-            if (vp[local] != null) { vp[local].send(m); messages++; lastSendNanos = System.nanoTime(); return; } // a player on their own seat
+            if (vp[local] != null) { // a player on their own seat
+                SelkiesSocket.Sent then = mark;
+                mark = null;
+                if (then == null) vp[local].send(m); else vp[local].send(m, then);
+                messages++; lastSendNanos = System.nanoTime(); return;
+            }
         }
-        socket.sendText(m);
+        SelkiesSocket.Sent then = mark;
+        mark = null;
+        if (then == null) socket.sendText(m); else socket.sendText(m, then);
         messages++;
         lastSendNanos = System.nanoTime();
     }

@@ -105,6 +105,17 @@ final class SelkiesSocket {
         if (!closed) outbox.offer(text);
     }
 
+    /** Told (on the writing thread) the uptime in ms when a marked message went out: a delay measurement. */
+    interface Sent { void sent(long uptimeMs); }
+
+    /** A text message that reports when it was written (TouchDelay); otherwise the same as sendText. */
+    void sendText(String text, Sent then) {
+        if (then == null) { sendText(text); return; }
+        if (!closed) outbox.offer(new Marked(text, then));
+    }
+
+    private static final class Marked { final String text; final Sent then; Marked(String t, Sent s) { text = t; then = s; } }
+
     /** A binary message (voice / camera frames). Dropped when the connection is backed up: live media can't wait. */
     boolean sendBinary(byte[] data) {
         if (closed || outbox.size() > 40) return false;
@@ -225,6 +236,12 @@ final class SelkiesSocket {
             try {
                 while (true) {
                     Object m = outbox.take();
+                    if (m instanceof Marked) {
+                        writeFrame(out, 0x81, ((Marked) m).text.getBytes(StandardCharsets.UTF_8), maskKey);
+                        if (outbox.isEmpty()) out.flush();
+                        try { ((Marked) m).then.sent(android.os.SystemClock.uptimeMillis()); } catch (Exception ignored) { }
+                        continue;
+                    }
                     if (m instanceof String) {
                         writeFrame(out, 0x81, ((String) m).getBytes(StandardCharsets.UTF_8), maskKey);
                     } else if (m instanceof Binary) {
