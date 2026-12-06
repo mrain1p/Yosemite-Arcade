@@ -14,7 +14,7 @@ public final class ASpaceInAPictureAddressIsSentEncoded {
         File dir = Files.createTempDirectory("pictures").toFile();
         String path = "/assets/romm/resources/roms/7/1234/cover/big.png", query = "ts=2026-09-21 23:11:12";
         try (Web web = new Web(x -> Web.send(x, 200, "image/png", new byte[]{1, 2, 3}))) {
-            ImageCache.Hit hit = new ImageCache(dir, 1 << 20, null).get(web.base + path + "?" + query, path, query);
+            ImageCache.Hit hit = new ImageCache(dir, 1 << 20).get(web.base + path + "?" + query, path, query);
             T.eq(1, web.asked.size(), "one request");
             T.eq("GET " + path + "?ts=2026-09-21%2023:11:12", web.asked.get(0), "what the server got");
             T.yes(hit != null, "and the picture came back");
@@ -22,6 +22,19 @@ public final class ASpaceInAPictureAddressIsSentEncoded {
         } finally {
             for (File f : dir.listFiles()) f.delete();
             dir.delete();
+        }
+    }
+
+    /** Every download goes through RommApi.open, which does the encoding (a manual's file name can have a space). */
+    public static void testADownloadAddressGoesOutEncodedToo() throws Exception {
+        File to = File.createTempFile("manual", ".pdf");
+        String path = "/assets/romm/resources/roms/7/1234/manual/Some Game.pdf";
+        try (Web web = new Web(x -> Web.send(x, 200, "application/pdf", new byte[]{1, 2, 3}))) {
+            T.yes(RommApi.download(web.base + path, to, 5000), "the download worked");
+            T.eq("GET /assets/romm/resources/roms/7/1234/manual/Some%20Game.pdf", web.asked.get(0), "what the server got");
+            T.eq(3L, to.length(), "the whole body was written");
+        } finally {
+            to.delete();
         }
     }
 }

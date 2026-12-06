@@ -5,7 +5,6 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
-import java.net.URL;
 import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -42,17 +41,13 @@ final class ImageCache {
         Hit(String mime, InputStream body, boolean immutable) { this.mime = mime; this.body = body; this.immutable = immutable; }
     }
 
-    interface Cookies { String forUrl(String url); }
-
     private final File dir;
     private volatile long maxBytes;
     private final AtomicLong used = new AtomicLong(-1);
-    private final Cookies cookies;
 
-    ImageCache(File dir, long maxBytes, Cookies cookies) {
+    ImageCache(File dir, long maxBytes) {
         this.dir = dir;
         this.maxBytes = maxBytes;
-        this.cookies = cookies;
         dir.mkdirs();
     }
 
@@ -132,14 +127,8 @@ final class ImageCache {
     private Fetched fetch(String url) {
         HttpURLConnection c = null;
         try {
-            // RomM's cover addresses carry a date with a space (?ts=2026-09-21 23:11:12): some devices send it
-            // as it is and RomM answers 400. Always send it encoded.
-            c = (HttpURLConnection) new URL(url.replace(" ", "%20")).openConnection();
-            c.setConnectTimeout(8000);
-            c.setReadTimeout(15000);
-            String ck = cookies == null ? null : cookies.forUrl(url);
-            if (ck != null && !ck.isEmpty()) c.setRequestProperty("Cookie", ck);
-            Auth.apply(c, url); // a TV signed in only with a code has no cookies: its token opens the pictures
+            // the sign-in (cookies, or a code sign-in's token) and the encoded spaces of a cover's ?ts= date
+            c = RommApi.open(url, 8000, 15000);
             if (c.getResponseCode() != 200) { android.util.Log.w("ArcadeTV", "picture: " + c.getResponseCode() + " for " + url); return null; }
             String type = c.getContentType();
             if (type == null || !type.toLowerCase(Locale.US).startsWith("image/")) return null;
@@ -232,8 +221,7 @@ final class ImageCache {
         Store st = new Store(c);
         if (shared == null) {
             shared = new ImageCache(new File(c.getApplicationContext().getCacheDir(), "pictures"),
-                    st.pictureCacheMb() * 1024L * 1024L,
-                    url -> android.webkit.CookieManager.getInstance().getCookie(url));
+                    st.pictureCacheMb() * 1024L * 1024L);
         } else {
             shared.setMaxBytes(st.pictureCacheMb() * 1024L * 1024L);
         }
