@@ -164,14 +164,28 @@ public class TvActivity extends Activity implements Device.Turning {
             content.getWindowVisibleDisplayFrame(vis);
             // the keyboard is up over this window: it leaves far less of it than a system bar coming back does
             if (vis.height() < Device.windowHeight(this) * 4 / 5) {
+                View box = ringOf(f, content);
                 int[] at = new int[2], top = new int[2];
-                f.getLocationOnScreen(at);       // scale, our move and Android's pan all in it
+                box.getLocationOnScreen(at);     // scale, our move and Android's pan all in it
                 content.getLocationOnScreen(top);
-                t = Device.keyboardPan(at[1] - was, f.getHeight() * Device.scale(this), top[1] - was,
+                t = Device.keyboardPan(at[1] - was, box.getHeight() * Device.scale(this), top[1] - was,
                         vis.top, vis.bottom, Math.round(8 * getResources().getDisplayMetrics().density));
             }
         }
         if (Math.abs(t - was) >= 1) content.setTranslationY(t);
+    }
+
+    /**
+     * What shows a field's focus: the field, or the row around it that draws the ring for it (a settings row lit
+     * while its field types), so the ring clears the keyboard too, not only the text.
+     */
+    private static View ringOf(View f, View content) {
+        int[] focused = {android.R.attr.state_focused};
+        android.view.ViewParent p = f.getParent();
+        for (int i = 0; i < 4 && p instanceof View && p != content; i++, p = p.getParent()) {
+            if (android.util.StateSet.stateSetMatches(focused, ((View) p).getDrawableState())) return (View) p;
+        }
+        return f;
     }
 
     @Override
