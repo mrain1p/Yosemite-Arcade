@@ -17,7 +17,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
 2. **One HTTP client.** `RommApi` makes every RomM call. `Auth.apply` adds the sign-in (cookies, CSRF header,
    bearer token) and only to that server's own origins: home, away, and the one `Library` reached after one of
    them redirected (same host, http -> https), compared in one spelling (`Auth.key`). Every signed-in device holds
-   its own token (`Auth.ensureToken`); the cookie path mends its own CSRF pair (`RommApi.keepCsrf` / `freshCsrf`).
+   its own token, the web sign-in's person's (`Auth.ensureToken`: approves one, drops another person's); a change of
+   who is signed in on the device goes through `Auth.whoChanges`. The cookie path mends its own CSRF pair
+   (`RommApi.keepCsrf` / `freshCsrf`).
    A refusal is told apart by `RommApi.Reply`: `signedOut()` (401), `csrf()`, `forbidden()` (any other 403).
 3. **One address decision.** `Library.choose(server)` is the home-or-away ladder; `Library.streamIntent` is the
    one place a stream route is worked out. Don't work either out a second time.

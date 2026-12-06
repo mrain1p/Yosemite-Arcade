@@ -23,6 +23,8 @@ final class RommApi {
     static final class Reply {
         final int code;
         final String body;
+        /** RomM handed out a CSRF cookie with this answer, and it was kept (keepCsrf). */
+        boolean csrfKept;
         Reply(int code, String body) { this.code = code; this.body = body == null ? "" : body; }
         boolean ok() { return code >= 200 && code < 300; }
         /** RomM turned a change down at its CSRF check: no sign-in token went with it, and the website sign-in's
@@ -189,27 +191,35 @@ final class RommApi {
     /** Reads an answer, keeping a CSRF cookie RomM hands out (see keepCsrf). */
     private static Reply answer(HttpURLConnection c, String url) throws Exception {
         int code = c.getResponseCode();
-        keepCsrf(c, url);
+        boolean kept = keepCsrf(c, url);
         InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
-        return new Reply(code, in == null ? "" : Romm.read(in));
+        Reply r = new Reply(code, in == null ? "" : Romm.read(in));
+        r.csrfKept = kept;
+        return r;
     }
 
     /**
      * RomM gives a fresh romm_csrftoken cookie to any request that came without one. It goes into the shared
      * cookie store for that address, so the website sign-in's changes carry a matching pair from then on. Only
      * that cookie (never the session: a sign-out stays one), and only from the active server's own addresses.
+     * True when one was kept.
      */
-    private static void keepCsrf(HttpURLConnection c, String url) {
-        if (!Auth.ours(url)) return;
+    private static boolean keepCsrf(HttpURLConnection c, String url) {
+        if (!Auth.ours(url)) return false;
         String o = Romm.origin(url);
         java.util.Map<String, java.util.List<String>> h = c.getHeaderFields();
-        if (o == null || h == null) return;
+        if (o == null || h == null) return false;
+        boolean kept = false;
         for (java.util.Map.Entry<String, java.util.List<String>> e : h.entrySet()) {
             if (e.getKey() == null || !e.getKey().equalsIgnoreCase("Set-Cookie") || e.getValue() == null) continue;
             for (String v : e.getValue()) {
-                if (v != null && v.trim().startsWith("romm_csrftoken=")) android.webkit.CookieManager.getInstance().setCookie(o, v.trim());
+                if (v != null && v.trim().startsWith("romm_csrftoken=")) {
+                    android.webkit.CookieManager.getInstance().setCookie(o, v.trim());
+                    kept = true;
+                }
             }
         }
+        return kept;
     }
 
     /**
@@ -224,7 +234,9 @@ final class RommApi {
         android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
         cm.setCookie(o, "romm_csrftoken=; Path=/; Max-Age=0");
         Reply hb = callOnce("GET", o + "/api/heartbeat", null, 10_000);
-        boolean got = cookie(cm.getCookie(o), "romm_csrftoken") != null;
+        // only a cookie RomM handed out now counts: another copy of the old one (set for a second scope of this
+        // address, which the delete above doesn't reach) made the heartbeat carry one, and then RomM hands out none
+        boolean got = hb.csrfKept;
         Auth.note(DebugLog.NETWORK, "RomM refused a change at its CSRF check (" + method + " " + path(url) + "); "
                 + (got ? "got a fresh CSRF cookie, asking once more" : "no fresh CSRF cookie (heartbeat " + hb.code + "), not asked again"));
         return got;
@@ -251,13 +263,26 @@ final class RommApi {
      *  hold (RomM goes by the website sign-in first). null when RomM doesn't say.
      *  Opens its own connection on purpose: open() would add the cookies, and those would answer instead. */
     static String userOf(String base, String token) {
+        return me(base, "Authorization", "Bearer " + token);
+    }
+
+    /** Who this device's RomM website sign-in at base belongs to: asked with its cookies alone, without the device's
+     *  token. null when there is none or RomM doesn't say. */
+    static String webUserOf(String base) {
+        String ck = android.webkit.CookieManager.getInstance().getCookie(base);
+        if (ck == null || cookie(ck, "romm_session") == null || ck.indexOf('\r') >= 0 || ck.indexOf('\n') >= 0) return null;
+        return me(base, "Cookie", ck);
+    }
+
+    /** /api/users/me's username, asked with this one sign-in header only. */
+    private static String me(String base, String header, String value) {
         HttpURLConnection c = null;
         try {
             c = (HttpURLConnection) new URL(base + "/api/users/me").openConnection();
             c.setConnectTimeout(5000);
             c.setReadTimeout(10_000);
             c.setRequestProperty("Accept", "application/json");
-            c.setRequestProperty("Authorization", "Bearer " + token);
+            c.setRequestProperty(header, value);
             if (c.getResponseCode() != 200) return null;
             String n = str(new JSONObject(Romm.read(c.getInputStream())), "username");
             return n.isEmpty() ? null : n;

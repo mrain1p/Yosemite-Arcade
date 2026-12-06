@@ -1902,10 +1902,10 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         int me = Library.status(base + "/api/users/me");
         if (me == 401 || me == 403) { d.needsSignIn = true; return d; }
         Profiles.sync(this, s, base); // whoever RomM says is signed in is this TV's current profile
-        if (store.token(s.id) == null) { // signed in on RomM's website only: this device approves its own sign-in once
-            final android.content.Context app = getApplicationContext();
-            Library.SLOW.execute(() -> { if (Auth.ensureToken(app, s, base)) Profiles.sync(app, s, base); });
-        }
+        // this device's own sign-in follows its web sign-in (approved when it has none, dropped when it is another
+        // person's): once per web sign-in per run, nothing asked without one (a TV with a code sign-in only)
+        final android.content.Context app = getApplicationContext();
+        Library.SLOW.execute(() -> { if (Auth.ensureToken(app, s, base)) Profiles.sync(app, s, base); });
         d.streamed = Library.streamed(base);
         // The game rows (recently played, favorites, new, automatic collections) come from RomM's big games query.
         // Right after a game was played RomM can take minutes over it, and the whole library used to wait
