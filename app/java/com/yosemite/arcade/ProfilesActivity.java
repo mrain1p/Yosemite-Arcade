@@ -39,36 +39,61 @@ public class ProfilesActivity extends TvActivity {
         build();
     }
 
+    /** Turns with the phone: upright, the people sit two to a line. */
+    @Override
+    public boolean turns() { return true; }
+
+    /**
+     * The phone turned (or a Fold opened or closed): the page is made again for its new width. It only shows the
+     * people kept on this phone (Profiles.list): nothing is typed here and nothing is asked of the server.
+     */
+    @Override
+    protected void onResize(int form, boolean newForm) {
+        if (newForm || Look.narrow(this)) build();
+    }
+
     private void build() {
         root.removeAllViews();
         Store.Server s = new Store(this).active();
         List<Profiles.Profile> people = Profiles.list(this);
         Profiles.Profile now = Profiles.active(this);
+        boolean narrow = Look.narrow(this); // upright on a phone: a grid of two, smaller circles
+        int edge = ui.px(Look.edge(this)), page = ui.px(Look.dw(this) - 2 * Look.edge(this));
 
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER_HORIZONTAL);
         col.setClipChildren(false);
         col.setClipToPadding(false);
+        if (narrow) col.setPadding(edge, ui.px(48), edge, ui.px(48));
 
         TextView eyebrow = ui.eyebrow((s == null ? "RomM" : s.displayName()) + " · Yosemite Arcade");
         eyebrow.setGravity(Gravity.CENTER);
         col.addView(eyebrow, LibraryUi.wrap());
-        TextView h = ui.line("Who's playing?", 64, LibraryUi.TEXT, true);
+        TextView h = ui.line("Who's playing?", narrow ? 48 : 64, LibraryUi.TEXT, true);
         h.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams hl = LibraryUi.wrap();
         hl.topMargin = ui.px(14);
         col.addView(h, hl);
 
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER);
-        row.setClipChildren(false);
-        row.setClipToPadding(false);
-        row.setPadding(ui.px(40), ui.px(40), ui.px(40), ui.px(40));
+        // sideways (and on a TV): one row that scrolls across; upright: lines of two, "Add someone" the last cell
+        ViewGroup row;
+        if (narrow) {
+            row = new LibraryUi.FlowRow(this, 0, ui.px(8));
+            row.setPadding(0, ui.px(32), 0, ui.px(32));
+        } else {
+            LinearLayout line = new LinearLayout(this);
+            line.setGravity(Gravity.CENTER);
+            line.setClipChildren(false);
+            line.setClipToPadding(false);
+            line.setPadding(ui.px(40), ui.px(40), ui.px(40), ui.px(40));
+            row = line;
+        }
+        int cell = narrow ? page / 2 : 0, circle = narrow ? 160 : 200;
         View first = null;
         for (final Profiles.Profile p : people) {
             boolean isNow = now != null && now.id.equals(p.id);
-            View tile = tile(ui.avatar(p.name, Profiles.colour(this, p), 200, 88, 0), p.name, isNow ? (Device.tv(this) ? "Using the TV now" : "Using " + Device.here(this) + " now") : "",
+            View tile = tile(ui.avatar(p.name, Profiles.colour(this, p), circle, circle * 88 / 200, 0), p.name, isNow ? (Device.tv(this) ? "Using the TV now" : "Using " + Device.here(this) + " now") : "", cell,
                     () -> {
                         if (isNow) { finish(); return; }
                         partyFirst("Switching to " + p.name, "switch", () -> Profiles.switchTo(this, p.id));
@@ -77,39 +102,56 @@ public class ProfilesActivity extends TvActivity {
             row.addView(tile);
             if (isNow || first == null) first = tile;
         }
-        View add = tile(plus(), "Add someone", "signs in once", this::add);
+        View add = tile(plus(circle), "Add someone", "signs in once", cell, this::add);
         row.addView(add);
         if (first == null) first = add;
 
-        HorizontalScrollView sv = new HorizontalScrollView(this);
-        sv.setHorizontalScrollBarEnabled(false);
-        sv.setClipChildren(false);
-        sv.setClipToPadding(false);
-        sv.setFillViewport(true);
-        sv.addView(row, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rl.topMargin = ui.px(36);
-        col.addView(sv, rl);
+        rl.topMargin = ui.px(narrow ? 20 : 36);
+        if (narrow) col.addView(row, rl);
+        else {
+            HorizontalScrollView sv = new HorizontalScrollView(this);
+            sv.setHorizontalScrollBarEnabled(false);
+            sv.setClipChildren(false);
+            sv.setClipToPadding(false);
+            sv.setFillViewport(true);
+            sv.addView(row, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+            col.addView(sv, rl);
+        }
 
         TextView note = ui.text("Each person uses their own RomM account: their games, saves, favorites and friends. "
                 + (Device.tv(this) ? "Controllers and picture settings belong to the TV." : "Controllers and picture settings belong to " + Device.here(this) + "."), 21, LibraryUi.MUTED, 400);
         note.setGravity(Gravity.CENTER);
-        note.setMaxWidth(ui.px(1100));
+        note.setMaxWidth(narrow ? page : ui.px(1100));
         LinearLayout.LayoutParams nl = LibraryUi.wrap();
         nl.topMargin = ui.px(12);
         col.addView(note, nl);
 
         FrameLayout content = new FrameLayout(this);
         content.setClipChildren(false);
-        content.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        if (narrow) {
+            // upright the people can run past the bottom: the page scrolls, centred while it fits
+            android.widget.ScrollView sv = new android.widget.ScrollView(this);
+            sv.setFillViewport(true);
+            sv.setVerticalScrollBarEnabled(false);
+            sv.setClipChildren(false);
+            FrameLayout in = new FrameLayout(this);
+            in.setClipChildren(false);
+            in.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+            sv.addView(in, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            content.addView(sv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        } else content.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         String back = atStart && now != null ? "Keep " + now.name : "Back";
         ui.mountHints(root, content, "OK", "Choose", "Hold OK", "Remove from " + Device.here(this), "Back", back);
         final View focus = first;
         focus.post(focus::requestFocus);
     }
 
-    /** A person (or "+"): the circle, the name, a line under it; the focus ring goes round all of it. */
-    private View tile(View circle, String name, String sub, Runnable click) {
+    /**
+     * A person (or "+"): the circle, the name, a line under it; the focus ring goes round all of it. cell: upright,
+     * the px of the page's half it fills (0: the 300 px tile of the row across).
+     */
+    private View tile(View circle, String name, String sub, int cell, Runnable click) {
         LinearLayout t = new LinearLayout(this);
         t.setOrientation(LinearLayout.VERTICAL);
         t.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -132,15 +174,16 @@ public class ProfilesActivity extends TvActivity {
         t.addView(sl, ll);
         ui.clickable(t, click);
         ui.lift(t);
-        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ui.px(300), ViewGroup.LayoutParams.WRAP_CONTENT);
-        tl.leftMargin = tl.rightMargin = ui.px(12);
+        int side = ui.px(12);
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(cell > 0 ? cell - 2 * side : ui.px(300), ViewGroup.LayoutParams.WRAP_CONTENT);
+        tl.leftMargin = tl.rightMargin = side;
         t.setLayoutParams(tl);
         return t;
     }
 
-    /** The "+" circle: dashed, like an empty seat. */
-    private View plus() {
-        TextView t = ui.text("+", 96, LibraryUi.MUTED, 400);
+    /** The "+" circle: dashed, like an empty seat. size: as a person's circle (200; 160 upright). */
+    private View plus(int size) {
+        TextView t = ui.text("+", size * 96 / 200, LibraryUi.MUTED, 400);
         t.setGravity(Gravity.CENTER);
         t.setIncludeFontPadding(false);
         GradientDrawable g = new GradientDrawable();
@@ -148,7 +191,7 @@ public class ProfilesActivity extends TvActivity {
         g.setColor(Look.CARD);
         g.setStroke(ui.px(3), Look.FAINT, ui.px(10), ui.px(8));
         t.setBackground(g);
-        t.setLayoutParams(new LinearLayout.LayoutParams(ui.px(200), ui.px(200)));
+        t.setLayoutParams(new LinearLayout.LayoutParams(ui.px(size), ui.px(size)));
         return t;
     }
 
