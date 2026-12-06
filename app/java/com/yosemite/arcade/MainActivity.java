@@ -1150,7 +1150,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
                 menuSavedAt > 0 ? "saved " + StreamScreens.clock(menuSavedAt) : null) : null;
         m.header(player ? "Game on " + Device.here(this) : "Streamed in RomM's player",
                 known && menuName != null && !menuName.isEmpty() ? menuName : "Game menu",
-                joinWords(platform, player ? "EmulatorJS" : "RomM's own stream player"),
+                joinWords(BrowseUi.plainConsoleName(platform), player ? "EmulatorJS" : "RomM's own stream player"),
                 // as drawn: "1 h 12 min tonight · saved 8:40 PM" (games on this TV also say they're paused)
                 played == null ? (player ? "Paused while this menu is open" : "The game keeps running")
                         : played + (player ? " · paused" : ""));

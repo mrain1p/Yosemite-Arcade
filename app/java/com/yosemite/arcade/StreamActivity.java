@@ -2059,12 +2059,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         m.setCover(coverArt);
         if (menuTab == 1) { partyTab(m, host, whose, owner); return; }
 
-        // a short header: the game and one line (the cover, the console line and a row of faces took a fifth of the panel)
+        // a short header: the game and two short lines (the cover and a row of faces took a fifth of the panel)
         long now = System.currentTimeMillis();
         String time = gameRunsAt <= 0 ? "Starting" : !host ? "you joined " + StreamScreens.duration(now - gameRunsAt) + " ago"
                 : StreamScreens.duration(now - gameRunsAt) + partOfDay(now);
+        // the console and whose game on the first line, the time on the second (a long console name was cut off)
         m.header("", gameName.isEmpty() ? "Game menu" : gameName,
-                joinWords(platformName, !host ? "in " + owner + " game" : null, time) + (host && lastSavedAt > 0 ? " · saved " + StreamScreens.clock(lastSavedAt) : ""), null);
+                joinWords(BrowseUi.plainConsoleName(platformName), !host ? "in " + owner + " game" : null),
+                time + (host && lastSavedAt > 0 ? " · saved " + StreamScreens.clock(lastSavedAt) : ""));
 
         m.resume(this::closeMenu);
         boolean states = playing && session.liveStates && host;

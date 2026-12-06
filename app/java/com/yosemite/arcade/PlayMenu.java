@@ -107,7 +107,8 @@ final class PlayMenu extends FrameLayout {
         title.setPadding(0, px(8), 0, 0);
         words.addView(title);
         line1 = ui.text("", 17, Look.MUTED, 400);
-        line1.setSingleLine(true);
+        line1.setSingleLine(false); // a long console name wraps once ("Nintendo Entertainment System · in Sam's game")
+        line1.setMaxLines(2);
         line1.setEllipsize(TextUtils.TruncateAt.END);
         line1.setPadding(0, px(10), 0, 0);
         words.addView(line1);
@@ -264,7 +265,7 @@ final class PlayMenu extends FrameLayout {
 
     private boolean compact;
 
-    /** A short header: the title and one line. No cover, no eyebrow, no row of faces (the stream game's menu). */
+    /** A short header: the title and its lines. No cover, no eyebrow, no row of faces (the stream game's menu). */
     void compact() {
         compact = true;
         cover.setVisibility(GONE);
