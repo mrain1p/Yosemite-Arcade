@@ -12,7 +12,8 @@ import java.nio.charset.StandardCharsets;
  *
  * The TV remote is never a player: it has no seat and is never listed. Only while no controller, phone or finger
  * pad plays here do its D-pad and OK move this TV's own seat (player 1's D-pad and A, as a plain "Gamepad"), so a TV
- * with only its remote is not stuck; the moment anyone plays here that fallback pad leaves the game (dropFallback).
+ * with only its remote is not stuck; the moment someone here drives player 1 (p1Taken) that fallback pad leaves the
+ * game (dropFallback).
  */
 final class StreamInput implements PadBridge.Direct {
     private static final int BUTTONS = 17, AXES = 4;
@@ -132,6 +133,15 @@ final class StreamInput implements PadBridge.Direct {
         return false;
     }
 
+    /**
+     * Someone here drives the TV's first gamepad: with a seat list anyone here (the first player fills our first seat),
+     * with every index ours only a player on slot 0 (a lone controller kept as player 2 leaves player 1 to the remote).
+     */
+    private boolean p1Taken() {
+        for (int s = 0; s < PadBridge.SLOTS; s++) if (active(s) && (allowed != null || s == 0)) return true;
+        return false;
+    }
+
     private String nameOf(int s) {
         if (external[s]) return "Phone: " + (extName[s] == null ? "phone" : extName[s]);
         String n = lastPads == null ? null : lastPads.name(s);
@@ -214,7 +224,7 @@ final class StreamInput implements PadBridge.Direct {
      * seat list changed): everything again.
      */
     private boolean remap() {
-        if (anyPlayers()) dropFallback(); // before the mapping changes, and before a newcomer's js,c on index 0
+        if (p1Taken()) dropFallback(); // before the mapping changes, and before a newcomer's js,c on index 0
         ExtraSeat[] carrier = new ExtraSeat[PadBridge.SLOTS];
         int[] m = seatMap(carrier);
         boolean all = forceRemap;
@@ -274,17 +284,17 @@ final class StreamInput implements PadBridge.Direct {
 
     /**
      * The remote's D-pad / OK in the game. The remote is no player: false (not used) as soon as a controller, phone or
-     * finger pad plays here, or a guest on the https page holds player 1. Only while nobody is here it moves this TV's
-     * own seat as player 1's D-pad and A, a quiet fallback so a TV with only its remote is not stuck.
+     * finger pad drives player 1 here (p1Taken), or a guest on the https page holds player 1. Until then it moves this
+     * TV's own seat as player 1's D-pad and A, a quiet fallback so a TV with only its remote is not stuck.
      */
     synchronized boolean onRemoteKey(KeyEvent e, PadBridge pads) {
-        if (pads != null) for (int s = 0; s < PadBridge.SLOTS; s++) if (pads.present(s)) return false;
+        if (pads != null) for (int s = 0; s < PadBridge.SLOTS; s++) if (pads.present(s) && (allowed != null || s == 0)) return false;
         return remoteKey(e.getKeyCode(), e.getAction() == KeyEvent.ACTION_DOWN, e.getRepeatCount());
     }
 
     /** onRemoteKey with the key as plain numbers (KeyEvent's codes). True when the key is the game's. */
     synchronized boolean remoteKey(int code, boolean down, int repeat) {
-        if (guestP1 || anyPlayers()) return false;
+        if (guestP1 || p1Taken()) return false;
         int i;
         switch (code) {
             case KeyEvent.KEYCODE_DPAD_UP: i = 12; break;

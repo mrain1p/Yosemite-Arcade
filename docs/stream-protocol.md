@@ -112,9 +112,10 @@ RomM never lets an account join its own session. Testing a join needs a second a
   A host told `slot: null` on a server that once gave a host a slot of its own (`Store.hostHoldsSlot`) gave its
   slot to a guest (a phone took player 1): it holds none, and its players get extra seats.
 - The remote's fallback pad: while no controller, phone or finger pad plays on a TV, its remote's first game key
-  announces a plain pad (`js,c,0` named "Gamepad", lazily) on the TV's own seat. The moment anyone plays there (or a
-  guest holds player 1) it lets go of held buttons and leaves (`js,d,0`), sent on the old mapping and before the
-  newcomer's `js,c` on the same index. It is never in a seat list.
+  announces a plain pad (`js,c,0` named "Gamepad", lazily) on the TV's own seat. The moment someone there drives
+  player 1 (with a seat list: anyone there; with every index ours: a player on slot 0), or a guest holds player 1, it
+  lets go of held buttons and leaves (`js,d,0`), sent on the old mapping and before the newcomer's `js,c` on the same
+  index. It is never in a seat list.
 - Guests (joined by invite or RomM join) send no `CLIENT_FRAME_ACK`, `LOST_FRAME`, `r,` or absolute `m,`.
 
 ## The session and room API (per station)

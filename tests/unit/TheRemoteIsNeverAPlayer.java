@@ -13,8 +13,8 @@ import java.util.concurrent.LinkedBlockingQueue;
 /**
  * StreamInput: the TV remote is never a player. It holds no seat, is never counted or named, and only while nobody
  * plays here (no controller, phone or finger pad) its D-pad and OK move this TV's own seat as a plain "Gamepad", so a
- * TV with only its remote is not stuck. The moment anyone plays here that pad leaves the game (js,d,0) before the
- * newcomer's js,c, and the remote's keys stop going to the game.
+ * TV with only its remote is not stuck. The moment someone here drives player 1 that pad leaves the game (js,d,0)
+ * before the newcomer's js,c, and the remote's keys stop going to the game.
  * Decision (2026-12-06): "P1 You · TV remote" made the remote a player; the first real controller or phone is player 1.
  */
 public final class TheRemoteIsNeverAPlayer {
@@ -72,8 +72,11 @@ public final class TheRemoteIsNeverAPlayer {
         T.eq(1, in.gameSeat(0), "Bo is player 1");
     }
 
-    /** New: before, with every index ours, a player on player 2 left the remote pressing player 1's buttons. */
-    public static void testWithoutASeatListAPlayerOnPlayerTwoStopsTheRemoteToo() throws Exception {
+    /**
+     * With every index ours a player kept as player 2 sends on gamepad 1 and leaves player 1 empty: the remote keeps
+     * player 1 until someone drives it, so a one-player game is not left with no input at all.
+     */
+    public static void testWithoutASeatListAPlayerOnPlayerTwoLeavesPlayerOneToTheRemote() throws Exception {
         android.os.Handler.forget();
         Line line = new Line();
         StreamInput in = new StreamInput(line.socket);
@@ -82,8 +85,21 @@ public final class TheRemoteIsNeverAPlayer {
         in.remoteKey(OK, false, 0);
         line.sent();
         in.externalConnect(1, "Bo");
-        List<String> sent = line.sent();
-        T.eq(Arrays.asList("js,d,0", connect(1, "Phone: Bo")), sent, "the remote's pad leaves, Bo joins on gamepad 1");
+        T.eq(Arrays.asList(connect(1, "Phone: Bo")), line.sent(), "Bo joins on gamepad 1; the remote's pad stays");
+        T.yes(in.remoteKey(UP, true, 0), "the remote still moves player 1");
+        T.eq(Arrays.asList("js,b,0,12,1"), line.sent(), "on gamepad 0");
+    }
+
+    public static void testWithoutASeatListAPlayerOnPlayerOneStopsTheRemote() throws Exception {
+        android.os.Handler.forget();
+        Line line = new Line();
+        StreamInput in = new StreamInput(line.socket);
+        in.setAllowed(null);
+        in.remoteKey(OK, true, 0);
+        in.remoteKey(OK, false, 0);
+        line.sent();
+        in.externalConnect(0, "Bo");
+        T.eq(Arrays.asList("js,d,0", connect(0, "Phone: Bo")), line.sent(), "the remote's pad leaves before Bo joins on gamepad 0");
         T.no(in.remoteKey(UP, true, 0), "the remote's keys are refused");
         T.eq(new ArrayList<String>(), line.sent(), "and send nothing");
         android.os.Handler.runPosted();           // the remote's held release must not come late on anyone's pad
