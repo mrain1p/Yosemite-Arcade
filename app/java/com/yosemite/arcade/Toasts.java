@@ -114,8 +114,8 @@ final class Toasts {
         view = pill(a, t, k, who, whoColor);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.START);
-        lp.leftMargin = Look.px(a, 96);
-        lp.bottomMargin = Look.px(a, 120);
+        lp.leftMargin = Look.px(a, Look.edge(a));
+        lp.bottomMargin = Look.px(a, Look.noticeBottom(a));
         root.addView(view, lp);
         MAIN.postDelayed(hide, ms);
     }
@@ -161,7 +161,7 @@ final class Toasts {
         tv.setMaxLines(2);
         tv.setEllipsize(TextUtils.TruncateAt.END);
         float most = 1100 - 10 - 40 - 12 - 22;
-        if (Device.touch(a)) most = Math.min(most, Look.designWidth(a) - 2 * 96 - (10 + 40 + 12 + 22)); // an upright game screen is narrower
+        if (Device.touch(a)) most = Math.min(most, Look.designWidth(a) - 2 * Look.edge(a) - (10 + 40 + 12 + 22)); // an upright screen is narrower
         tv.setMaxWidth(Look.px(a, most));
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         tl.leftMargin = Look.px(a, 12);

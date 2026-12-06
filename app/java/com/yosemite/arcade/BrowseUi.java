@@ -578,11 +578,13 @@ final class BrowseUi {
     // ---- the header that scrolls away with a grid ------------------------------------------------------
 
     /** The header moves up as the grid's first row does, and is gone once the first row has left. */
-    static void follow(final GridView grid, final View header, final View slider, final int headerH, final AbsListView.OnScrollListener more) {
+    static void follow(final GridView grid, final View header, final View slider, final int headerH0, final AbsListView.OnScrollListener more) {
         grid.setOnScrollListener(new AbsListView.OnScrollListener() {
             @Override public void onScrollStateChanged(AbsListView v, int state) { if (more != null) more.onScrollStateChanged(v, state); }
 
             @Override public void onScroll(AbsListView v, int first, int visible, int total) {
+                // headerH 0: the header's own height (upright on a phone it wraps its title and chips)
+                int headerH = headerH0 > 0 ? headerH0 : header.getHeight();
                 // an empty or still loading grid leaves the header where it is
                 int off = 0;
                 if (first > 0) off = headerH;
@@ -592,6 +594,35 @@ final class BrowseUi {
                 if (more != null) more.onScroll(v, first, visible, total);
             }
         });
+    }
+
+    /**
+     * A grid that counts its columns from its own width (touch only: the TV keeps its fixed grid): as many tiles
+     * of the column width as fit, at least two. A turn re-counts them by itself.
+     */
+    static final class AutoGrid extends GridView {
+        private final int colW, gap;
+
+        AutoGrid(android.content.Context c, int colWidthPx, int gapPx) {
+            super(c);
+            colW = colWidthPx;
+            gap = gapPx;
+            setColumnWidth(colWidthPx);
+            setHorizontalSpacing(gapPx);
+            setStretchMode(STRETCH_COLUMN_WIDTH);
+        }
+
+        /** Columns for a grid this many px wide inside its padding. */
+        int columnsFor(int innerW) { return Device.gridColumns(innerW, colW, gap); }
+
+        @Override protected void onMeasure(int w, int h) {
+            int inner = MeasureSpec.getSize(w) - getPaddingLeft() - getPaddingRight();
+            if (MeasureSpec.getMode(w) != MeasureSpec.UNSPECIFIED && inner > 0) {
+                int n = columnsFor(inner);
+                if (n != getNumColumns()) setNumColumns(n);
+            }
+            super.onMeasure(w, h);
+        }
     }
 
     // ---- the letter slider ---------------------------------------------------------------------------
@@ -640,6 +671,41 @@ final class BrowseUi {
             }
             setOnClickListener(v -> { if (done != null) done.run(); });
             ui.lift(this);
+        }
+
+        /**
+         * By finger: the letter under the finger (the nearest one that has games) is picked as it moves, and the
+         * list follows; lifting the finger leaves the slider (as OK does).
+         */
+        @Override public boolean onTouchEvent(android.view.MotionEvent e) {
+            if (Device.tv(a)) return super.onTouchEvent(e);
+            int act = e.getActionMasked();
+            if (act == android.view.MotionEvent.ACTION_DOWN || act == android.view.MotionEvent.ACTION_MOVE) {
+                getParent().requestDisallowInterceptTouchEvent(true);
+                int at = cellAt(e.getY());
+                if (at >= 0 && at != cur) {
+                    show(at);
+                    if (pick != null) pick.pick(at);
+                }
+                return true;
+            }
+            if (act == android.view.MotionEvent.ACTION_UP) {
+                if (done != null) done.run();
+                return true;
+            }
+            return act == android.view.MotionEvent.ACTION_CANCEL || super.onTouchEvent(e);
+        }
+
+        /** The letter that has something nearest the height y (in this view), or -1. */
+        private int cellAt(float y) {
+            int best = -1;
+            float far = Float.MAX_VALUE;
+            for (int i = 0; i < cells.length; i++) {
+                if (!have[i]) continue;
+                float mid = (cells[i].getTop() + cells[i].getBottom()) / 2f, d = Math.abs(mid - y);
+                if (d < far) { far = d; best = i; }
+            }
+            return best;
         }
 
         /** The slider's size on screen (design px 52 wide, 694 high, plus the ring's room). */

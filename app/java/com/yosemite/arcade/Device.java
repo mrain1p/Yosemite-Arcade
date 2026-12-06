@@ -105,6 +105,12 @@ final class Device {
         return Math.max(density * HAND_DP, Math.max(w, h) / 1920f);
     }
 
+    /** Upright on a phone: a text size from 15 to 24 design px comes up between 20 and 24, in the same order (Look.text). */
+    static float handText(float size) {
+        if (size < 15 || size >= 24) return size;
+        return 20 + (size - 15) * 4 / 9f;
+    }
+
     /** The form for a window this many design px wide. */
     static int formFor(float designWidth) { return designWidth < NARROW_BELOW ? NARROW : WIDE; }
 
@@ -120,6 +126,9 @@ final class Device {
     static int columns(float room, float tileW, float gap) {
         return Math.max(1, (int) Math.floor((room + gap) / (tileW + gap)));
     }
+
+    /** A grid by finger (BrowseUi.AutoGrid): columns of colW px, gap apart, in innerW px; at least two. */
+    static int gridColumns(int innerW, int colW, int gap) { return Math.max(2, (innerW + gap) / (colW + gap)); }
 
     /**
      * Which of a page's marked views a turn keeps in sight (Look.anchor): the first whose foot is below the top
@@ -203,6 +212,12 @@ final class Device {
             return formFor(windowWidth(c) / turningK(c));
         }
         return WIDE;
+    }
+
+    /** Upright on a phone: how tall the tabs along the bottom of the screen c belongs to are, in design px (0: none). */
+    static int tabsHeight(Context c) {
+        Activity a = c instanceof Activity ? (Activity) c : activity(c);
+        return a instanceof TvActivity && !tv(c) ? ((TvActivity) a).tabsHeight() : 0;
     }
 
     /**

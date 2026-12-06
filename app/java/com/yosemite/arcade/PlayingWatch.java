@@ -683,7 +683,9 @@ final class PlayingWatch {
         }
         // the card is as wide as its words need, up to CARD_W: a short message makes a short card, not an empty one
         int gap = poster ? 28 : 18;
-        int room = Math.round((CARD_W - (poster ? POSTER_W : 20 + leftW) - gap - 20) * k);
+        // upright on a phone: no wider than the screen between its edges
+        float cardW = Look.narrow(a) ? Math.min(CARD_W, Look.dw(a) - 2 * Look.edge(a)) : CARD_W;
+        int room = Math.round((cardW - (poster ? POSTER_W : 20 + leftW) - gap - 20) * k);
         for (int i = 0; i < col.getChildCount(); i++) if (col.getChildAt(i) instanceof TextView) ((TextView) col.getChildAt(i)).setMaxWidth(room);
         LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         cl.leftMargin = Math.round(gap * k);
@@ -704,7 +706,7 @@ final class PlayingWatch {
         timer.addView(fill, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         stack.addView(timer, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.round(4 * k)));
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
-        lp.setMargins(0, 0, Math.round(48 * k), Math.round(120 * k));
+        lp.setMargins(0, 0, Math.round((Look.narrow(a) ? Look.edge(a) : 48) * k), Math.round(Look.noticeBottom(a) * k));
         c.setFocusable(false);
         // by finger the card itself is the button for its offer (the newest card only: an older one's offer has gone)
         final long tappable = android.os.SystemClock.uptimeMillis() + 220 + TAP_GRACE_MS;
@@ -743,8 +745,9 @@ final class PlayingWatch {
     /** Puts the older cards above the newest one (or in its place when it has gone), right edges in line. */
     private static void restack() {
         if (older.isEmpty()) return;
-        float k = Look.k(older.get(0).getContext());
-        int y = Math.round(120 * k), gap = Math.round(12 * k);
+        android.content.Context c = older.get(0).getContext();
+        float k = Look.k(c);
+        int y = Math.round(Look.noticeBottom(c) * k), gap = Math.round(12 * k);
         if (cardUp()) y += cardView.getHeight() + gap;
         for (View v : older) {
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) v.getLayoutParams();

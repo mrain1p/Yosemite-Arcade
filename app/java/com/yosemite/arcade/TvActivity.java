@@ -65,6 +65,9 @@ public class TvActivity extends Activity implements Device.Turning {
         return turns() ? Device.layoutWidth(form, Device.windowWidth(this), builtK) : builtW;
     }
 
+    /** Upright on a phone: how tall the tabs along the bottom are, in design px (0: none). Notices keep above them. */
+    int tabsHeight() { return 0; }
+
     /** The window size the screen last laid itself out for (in the hand). */
     private int seenW, seenH;
 
