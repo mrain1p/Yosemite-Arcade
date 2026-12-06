@@ -1689,6 +1689,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (!joined) socket.sendText(small ? "r,1280x720" : "r,1920x1080"); // a guest seat may not size the host's display
         final boolean away = awayAt != 0, quiet = away && !awayWatching; // (a phone's player stepped away)
         if (quiet) socket.sendText("STOP_VIDEO");
+        if (away) socket.setSilence(0); // reconnected while away: a quiet game must not count as a dead connection either
         if (!away) audio.start();
         step(3, null);
         main.post(() -> {
