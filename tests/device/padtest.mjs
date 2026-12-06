@@ -17,7 +17,8 @@
 // A healthy run prints "joined:" with the seat, the pad's name as the page shows it in its top bar, and
 // every label on the pad, then one line per touch:
 //   A -> ["b,0,1","b,0,0"] | toast:
-// (LAN page: b,/a,/k,/m, messages to the TV; a page that talks to the stream itself: js,b / kd / m2).
+// (LAN page: b,/a,/k,/m, messages to the TV; a page that talks to the stream itself: js,b / kd / m2, and our own
+// room frames as "room,0x51,<kind>,<index>,<value>" or "room,0x52,0,<TV number hi>,<lo>" for Home by a TV).
 // "NO CONTROL <label>" = no control with that label on this pad. Page errors are printed at the end.
 // It proves what the page sent, not that the game reacted: look at the TV for that.
 import { spawn } from 'node:child_process';
@@ -55,7 +56,11 @@ await call('Page.enable');
 await call('Page.addScriptToEvaluateOnNewDocument', { source: `
   window.__sent = []; window.__toasts = [];
   const S = WebSocket.prototype.send;
-  WebSocket.prototype.send = function (d) { if (typeof d === 'string' && /^(kd|ku|m2|js,b|js,a|k,|m,|mb,|b,|a,)/.test(d)) window.__sent.push(d); return S.apply(this, arguments); };
+  WebSocket.prototype.send = function (d) {
+    if (typeof d === 'string' && /^(kd|ku|m2|js,b|js,a|k,|m,|mb,|b,|a,)/.test(d)) window.__sent.push(d);
+    else if (d instanceof ArrayBuffer && d.byteLength === 12) { const b = new Uint8Array(d); if (b[8] >= 0x50 && b[8] <= 0x5f) window.__sent.push('room,0x' + b[8].toString(16) + ',' + b[9] + ',' + b[10] + ',' + b[11]); }
+    return S.apply(this, arguments);
+  };
 ` });
 await call('Page.navigate', { url: URL_ });
 await W(3500);

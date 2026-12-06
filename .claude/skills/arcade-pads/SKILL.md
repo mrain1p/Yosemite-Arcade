@@ -42,7 +42,7 @@ send the same thing.
 | 1 | east (B) | A | 9 | start | Start |
 | 2 | west (X) | Y | 10 / 11 | stick clicks | L3 / R3 |
 | 3 | north (Y) | X | 12-15 | D-pad up, down, left, right | D-pad |
-| 4 / 5 | LB / RB | L / R | 16 | home | - |
+| 4 / 5 | LB / RB | L / R | 16 | home: the app's game menu | never sent to the game |
 | 6 / 7 | LT / RT | L2 / R2 | 17 | "extra" | **lost**: the app drops it, the stream server drops it from the https page |
 
 - `"a2+"` etc.: a stick direction held as a button (N64 C buttons, ColecoVision 9 / 0). `"key:<name>"`: a keyboard
@@ -53,6 +53,11 @@ send the same thing.
 - A face with any key, mouse or pointer control gets the keyboard-and-mouse seat (`StreamParty.padHasKeys`, which
   reads the **sideways** json). Lose those entries and the console silently loses its keyboard.
 - In the TV's menus a phone's idx 0 is OK and idx 1 is Back (`Phones.buttonKey`).
+- **Home (16) is the app's, never the game's.** On every face, in the app and on phones (the TV's page, or RomM's
+  copy opened from a TV's QR: room frame `0x52`, `docs/stream-protocol.md`), it opens or closes the game menu
+  (`StreamActivity.homePressed`, event log `Game menu: Home on a touch controller`). A phone away from any TV opens
+  its own page menu; in-browser games ignore it; `StreamInput.externalInput` drops it as a safety net. Only a fresh
+  touch-down presses it: `pad_touch.js` never slides a thumb onto Home.
 - `python tests/pads/check_faces.py --map <F> [--set tall]` prints a family's controls in words (gamepad and
   RetroPad names, OK and Back in the TV's menus) with the comments above its `board(...)` in `gen_pads.py`. Only 14
   of 49 families have such notes about their core; for the rest, use the core's own documentation. Which emulator
@@ -86,7 +91,8 @@ argument starts with `/`). A review of a few families runs each tool once per fa
    design px of its touch area (drawings sit up to 4 px off for their depth). Upright it also checks each drawing
    moves with its touch area on a wide screen. A slow tap is tried again up to three times and counted. `--shots`
    gives `wide-`, `app-`, `tall-<F>-390` and `tall-<F>-820` pictures (the `app-` ones look pale: the see-through face
-   over a white page). Keep the out folder in scratch, not in the repo. A healthy run's summary has
+   over a white page). The `app` set also notes `in the cameras' corner: <control>` for any control (not a
+   shoulder) drawn under the first camera tile (RoomMedia, top right); a note, not a failure. Keep the out folder in scratch, not in the repo. A healthy run's summary has
    `0 script errors` and `0 families with problems` (then the run time) and exits 0. It tests the working copy:
    say so when `app/assets` holds uncommitted edits.
 3. **Look at them.** The pictures from step 2, and for the upright set the boards: `design/pads/tall/render.mjs`
@@ -95,8 +101,9 @@ argument starts with `/`). A review of a few families runs each tool once per fa
    than `sheet.html` are stale. A family's sheet: search the `data-shot` blocks in `sheet.html`. For a full review
    of all families, a team of reviewers, each with one sheet of faces, the sideways originals and the touch maps,
    and every finding handed to a second reviewer told to refute it (the upright boards: 63 findings held, 19
-   thrown out); for a few families one reviewer is enough. Look first at: merged
-   button sockets, labels on the frame line, two things one thumb works together placed under the same thumb, Home
+   thrown out); for a few families one reviewer is enough. Look first at: anything
+   but a shoulder in the top-right corner of the app's sideways face (design x 700-844, y 0-110: friends' camera
+   tiles lie there over the pad), merged button sockets, labels on the frame line, two things one thumb works together placed under the same thumb, Home
    within reach of a stick, a tight middle column, a banner covering a control.
 4. **Meaning.** For a changed or new family, and in a periodic review for each streamed one:
    `check_faces.py --map <F>` against what the console's core reads (the `gen_pads.py` notes where there are any,
@@ -112,7 +119,8 @@ argument starts with `/`). A review of a few families runs each tool once per fa
    control of the face by real touches, upright and sideways, while `sdl_watch.py` runs in the game's seat, and
    prints per control what reached which player's pad, `ok` / `BAD`, plus a picture of each side. Keys, mouse and
    trackpad print `--` (they reach the seat as a keyboard or mouse, which the watch doesn't see). About a minute
-   per family once the game runs. A `BAD` that moves to another control on a second run is the emulator (slow
+   per family once the game runs. Home is pressed last on each side and passes as `ok   Home  opened the game
+   menu, nothing at the seat` (the event log line, nothing at the pad); Back then closes the menu. A `BAD` that moves to another control on a second run is the emulator (slow
    `adb` swipes, a stalled emulator GPU on a busy PC), not the face; one that stays put is real. Turn the
    emulator's Mic and Camera off on the controller bar first, and stop other emulators: less load, fewer of those.
    **Start the phone emulator with `-feature -HardwareDecoder`** for this. Its own H.264 decoder
@@ -162,10 +170,14 @@ argument starts with `/`). A review of a few families runs each tool once per fa
 - **Emulator pictures lie.** The phone emulator's video decodes with glitches and its camera video is black; the
   game menu looks zoomed in its screenshots. None of that is a face problem.
 - **A console without a family gets Default.** Add its slug to the right `board(...)` in `gen_pads.py`.
-- **Open findings as of 2026-12-05** (so a review knows they are not new): PS4's Touchpad and Switch's Capture send
-  button 17, which the app drops; on WiiU sideways part of the right stick's drawing presses X. `check_faces.py`
-  fails on these five lines until they are fixed or decided. The server's copy was one version behind
-  (`phone.html` from 0.27.13, no `pad_touch.js`), waiting on an upload.
+- **Open findings as of 2026-12-06** (so a review knows they are not new): PS4's Touchpad sends button 17, which
+  the app drops; `check_faces.py` fails on those two lines (sideways and upright) until it is fixed or decided.
+  Switch's Capture was dropped (no game can read it) and the WiiU sticks were nudged off X. The server's copy is
+  behind until the upload after the next release (the owner said yes): `phone.html`, `pad_touch.js`,
+  `pad_index.json` and the changed sideways faces; until then phones on RomM's copy still send Home to the seat.
+- **The top right of the app's sideways face is the cameras' corner** (touchpad.html moved its bar left for it).
+  Atari 2600, Atari 5200, Arcadia, Supervision and 3DS were laid out to the edges with that corner kept clear;
+  the R / RB shoulders already there are the accepted exception.
 - **Each tool has its job.** `faces.mjs` proves what a touch sends and lights on the page; `check_faces.py` that the
   faces agree and every key name exists; `fingers.mjs` that a finger in the app reaches the right pad at the seat.
   Whether an idx is the right button for the console is a person's step 4.

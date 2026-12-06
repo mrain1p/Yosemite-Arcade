@@ -27,6 +27,8 @@
 // A tap is only a tap under 220 ms (pad_touch.js); a fresh Chrome is sometimes slower than that between touch down
 // and up, so a tap that took longer is tried again (up to three times; the summary counts them) instead of failing.
 // --shots saves <out dir>/wide-<F>.png, app-<F>.png and tall-<F>-<width>.png.
+// app also names, as a note (not a failure), any control other than a shoulder drawn in the cameras' corner: friends'
+// camera tiles lie over the top right of the game screen there (RoomMedia), hiding it while a camera is on.
 //
 // Needs a local Chrome (env CHROME = path to chrome when it isn't in the usual place). Uses ports 8767 (the
 // pretend hub) and 9339 (Chrome). No npm packages (Node 22+). Writes nothing but the shots; Chrome's
@@ -36,9 +38,9 @@
 //   NES           wide 5/5 ok · app 5/5 ok · tall@390 5/5 ok · tall@820 5/5 ok · sides ok
 //   PS4           wide 15/15 ok · app 15/15 ok · ... · note: 17 dropped by the app (Touchpad)
 //   49 families · wide 517/517 · app 517/517 · tall@390 517/517 · tall@820 517/517 · sides 0 apart (411 controls moved) · 0 script errors · 0 families with problems · 420 s
-// Button 17 (PS4's touchpad, one Switch button) is sent as b,17 by both pages, so it passes here, but the app
-// drops it (StreamInput only takes buttons 0-16): the note says so. A problem prints an indented line under the
-// family ("X: pressed, sent [] want [b,2,1]", "covered by #bar", "drawing sits 25,0 design px from its touch
+// Button 17 (PS4's touchpad) is sent as b,17 by both pages, so it passes here, but the app drops it (StreamInput
+// sends a phone's buttons 0-15 to the seat; 16, Home, opens the app's menu): the note says so. A problem prints an
+// indented line under the family ("X: pressed, sent [] want [b,2,1]", "covered by #bar", "drawing sits 25,0 design px from its touch
 // area", "cannot read pad_Pico_tall.json: ...") and the run exits 1; so does any script error on a page ("EXC ...").
 // It proves that a touch on each drawing reaches that control and that the page sends the control's idx, with
 // made-up seats. It does not prove the idx is the right button for that console, that a "key:" name is in the
@@ -103,6 +105,12 @@ function msgs(idx, v) {
 const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
 const show = a => '[' + a.join(' ') + ']';
 const nameOf = c => (c.label || c.sym || '') ? String(c.label || c.sym) : c.t + ' n' + c.n;
+// The app held sideways, W css px wide: the first camera tile (RoomMedia: 256 x 192 at 1920 wide, 28 from the top,
+// 32 from the right). Controls (not shoulders: they sit on the top edge as on the console) whose drawing's centre is in it.
+function camCorner(map, pos, W) {
+  const k = W / 1920, x0 = W - (256 + 32) * k, x1 = W - 32 * k, y0 = 28 * k, y1 = (28 + 192) * k;
+  return map.controls.filter(c => { const p = pos[c.n]; return c.t !== 'shoulder' && p && p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1; }).map(nameOf);
+}
 
 // ---- the pretend hub (phone.html's LAN mode) ----
 let slug = '';
@@ -428,6 +436,8 @@ try {
           if (fam !== 'Default' && !existsSync(path.join(assets, 'pad_' + fam + '_tall.json'))) lines.push('app: no pad_' + fam + '_tall.json, so the app shows Default sideways too');
           const r = await touchpad(tp, APP_W, APP_H, html, JSON.stringify(map), false, 'app-' + fam);
           note17(map);
+          const cam = camCorner(map, r.pos, APP_W);
+          if (cam.length) notes.add("in the cameras' corner: " + cam.join(', '));
           report('app', r, from);
         }
       }

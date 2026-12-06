@@ -103,6 +103,15 @@ final class StreamTouchPad {
         refresh();
     }
 
+    /**
+     * Home on the face: everything held is let go first (as the bar's Menu button does; upright the screen turns before
+     * the menu opens, and the pad stays live meanwhile), then the game menu opens. Main thread.
+     */
+    private void home() {
+        if (pageReady) web.evaluateJavascript("TP.releaseAll()", null);
+        a.homePressed();
+    }
+
     /** A real controller was used: it plays, the finger controller steps aside. */
     void controllerUsed() {
         if (shown) hide();
@@ -249,7 +258,8 @@ final class StreamTouchPad {
             case "gba": case "game-boy-adavance-sp": case "game-boy-micro": case "pokemon-mini":
                 return new float[]{3 / 2f, 0f, 1f};
             case "lynx": case "atari-lynx-mkii": return new float[]{160 / 102f, 0f, 1f};
-            case "wonderswan": case "wonderswan-color": case "swancrystal": return new float[]{224 / 144f, 0f, 1f};
+            case "wonderswan": case "wonderswan-color": case "swancrystal":
+            case "pocket-challenge-v2": case "benesse-pocket-challenge-v2": return new float[]{224 / 144f, 0f, 1f};
             case "neo-geo-pocket": case "neo-geo-pocket-color": return new float[]{160 / 152f, 0f, 1f};
             case "virtualboy": return new float[]{384 / 224f, 0f, 1f};
             case "supervision": return new float[]{1f, 0f, 1f};
@@ -291,7 +301,10 @@ final class StreamTouchPad {
     // ---- from the page (a binder thread) -----------------------------------------------------------------
 
     private final class Bridge {
-        @JavascriptInterface public void b(int i, float v) { StreamInput in = a.input; int s = slot; if (in != null && s >= 0) in.externalInput(s, true, i, v); }
+        @JavascriptInterface public void b(int i, float v) {
+            if (i == 16) { if (v > 0 && slot >= 0) a.main.post(StreamTouchPad.this::home); return; } // Home: the app's, never the game's
+            StreamInput in = a.input; int s = slot; if (in != null && s >= 0) in.externalInput(s, true, i, v);
+        }
         @JavascriptInterface public void a(int i, float v) { StreamInput in = a.input; int s = slot; if (in != null && s >= 0) in.externalInput(s, false, i, v); }
         @JavascriptInterface public void k(String key, int down) { StreamInput in = a.input; if (in != null && slot >= 0 && key != null) in.key(key, down == 1); }
         @JavascriptInterface public void m(int dx, int dy) {

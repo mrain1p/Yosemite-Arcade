@@ -105,11 +105,15 @@ RomM never lets an account join its own session. Testing a join needs a second a
   talk-only people, and unseats someone whose phone has been offline 20 s.
 - Media frames on the room socket: `[8-byte id][type]...`: 1 VP8 (+ key byte), 2 Opus 48 kHz mono, 3 config,
   4 PCM16 16 kHz. `audio_state` / `video_state`, `keyframe_request`.
-- Two frame types of our own ride the same relay (the server passes any type on; RomM's web player ignores
+- Three frame types of our own ride the same relay (the server passes any type on; RomM's web player ignores
   them). `0x50` from the TV, id all zero: `[flags][open]`, 1 while the TV's game menu is open, repeated every
   0.7 s while it is. `0x51` from a phone on the https page: `[kind][index][value]`, kind 0 button (value 0/1),
   1 stick axis (value = hundredths, signed); the TV takes it only from a phone it knows is "by the TV" and
-  uses it as remote keys for its menu.
+  uses it as remote keys for its menu. `0x52` from a phone on the https page opened from a TV's QR, when Home is
+  pressed: `[0][TV number hi][lo]` (the QR's `&tv=` number): only the TV whose `RoomLink.LOCAL` it carries
+  opens or closes its game menu (frames reach the whole room); the host also needs the phone "by the TV", a
+  guest TV can only check the number. Home never goes to the seat as Guide from our pages or the app's touch
+  controller; a phone away from any TV opens its own page menu instead.
 
 ## What each emulator already maps
 

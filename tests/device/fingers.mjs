@@ -16,7 +16,10 @@
 // A healthy run prints, per side, one line per control: "ok   A            sent b0   got pad0 b0", then a summary
 // "<side>: 12/12 reached the seat as sent". Lines start "BAD" when the press reached another button, another
 // player or nothing, "--" for controls that are not gamepad presses (keyboard keys, mouse, trackpad: they reach the
-// seat as a keyboard or mouse, which sdl_watch doesn't see). Exit 0 when nothing is BAD.
+// seat as a keyboard or mouse, which sdl_watch doesn't see). Home is the app's, not the game's: it is pressed last on
+// each side and passes when the event log gains a "Game menu: Home on a touch controller" line and nothing reached
+// the seat ("ok   Home  opened the game menu, nothing at the seat"); Back (adb keyevent 4) then closes the menu.
+// Upright, the screen turns sideways for the menu and back after. Exit 0 when nothing is BAD.
 //
 // What the numbers mean on the seats' Xbox 360 pads (SDL joystick order): A b0, B b1, X b2, Y b3, LB b4, RB b5,
 // Back b6, Start b7, Guide b8, L3 b9, R3 b10; LT axis 2, RT axis 5; left stick axes 0/1, right stick 3/4; D-pad hat
@@ -54,10 +57,13 @@ const label = NAME || FAM;
 console.log(`face ${FAM} · player ${PLAYER} · seat ${STATION}`);
 
 // ---- what a control should do at the seat ----
-const BTN = { 0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 8: 6, 9: 7, 10: 9, 11: 10, 16: 8 }, HAT = { 12: 1, 13: 4, 14: 8, 15: 2 };
+const BTN = { 0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 8: 6, 9: 7, 10: 9, 11: 10 }, HAT = { 12: 1, 13: 4, 14: 8, 15: 2 };
+const MENU_LINE = /Game menu: Home on a touch controller/g;
+const menuLines = () => (adb('shell', 'cat', LOG).match(MENU_LINE) || []).length;
 const AX = [0, 1, 3, 4];
 function want(idx) {
   if (typeof idx === 'number') {
+    if (idx === 16) return 'menu'; // Home: the app's game menu, nothing at the seat
     if (idx in BTN) return 'b' + BTN[idx];
     if (idx in HAT) return 'hat' + HAT[idx];
     if (idx === 6) return 'ax2+';
@@ -168,7 +174,7 @@ async function side(which) {
     const shot = join(OUT, `${label}-${which}.png`);
     writeFileSync(shot, adbBin('exec-out', 'screencap', '-p'));
     // the presses: [name, want, adb args]
-    const P = [], px = (x, y) => [Math.round(ox + x * at.dpr), Math.round(oy + y * at.dpr)];
+    const P = [], home = [], px = (x, y) => [Math.round(ox + x * at.dpr), Math.round(oy + y * at.dpr)];
     const hold = (x, y, ms = 350) => { const [a, b] = px(x, y); return ['shell', 'input', 'swipe', a, b, a, b, ms].map(String); };
     const drag = (x, y, dx, dy) => { const [a, b] = px(x, y), [c, d] = px(x + dx, y + dy); return ['shell', 'input', 'swipe', a, b, c, d, 900].map(String); };
     for (const c of map.controls) {
@@ -184,8 +190,9 @@ async function side(which) {
         else { const ax = c.axes || [0, 1]; P.push([nm + ' right', 'ax' + AX[ax[0]] + '+', drag(w.x, w.y, R, 0)]); P.push([nm + ' up', 'ax' + AX[ax[1]] + '-', drag(w.x, w.y, 0, -R)]); }
         if (c.click != null) P.push([nm + ' click', want(c.click), hold(w.x, w.y, 90)]);
       } else if (c.t === 'trackpad') P.push([nm, null, hold(w.x, w.y, 90)]);
-      else P.push([nm, want(c.idx), hold(w.x, w.y)]);
+      else (want(c.idx) === 'menu' ? home : P).push([nm, want(c.idx), hold(w.x, w.y)]);
     }
+    P.push(...home); // last: Home opens the game menu, which hides the controller
     // Each adb press blocks for its own length plus adb's start-up, so the presses are timed as they happen and
     // each one's window runs to the start of the next. The watcher gets far more time than needed and is
     // stopped after the last press.
@@ -193,11 +200,18 @@ async function side(which) {
     await Promise.race([w.opened, sleep(20000)]);
     if (!w.t0()) return { side: which, bad: 1, lines: ['the seat watcher did not start (ssh, seat name, or LD_PRELOAD)'] };
     await sleep(800);
-    const times = [];
-    for (const [nm, , a] of P) {
+    const times = [], menus = {};
+    for (const [i, [nm, wnt, a]] of P.entries()) {
+      const before = wnt === 'menu' ? menuLines() : 0;
       times.push((Date.now() - w.t0()) / 1000);
       if (a) adb(...a);
       await sleep(Math.max(0, GAP - 400));
+      if (wnt === 'menu') {
+        await sleep(1500);
+        menus[i] = menuLines() > before;
+        if (menus[i]) { adb('shell', 'input', 'keyevent', '4'); await sleep(3000); } // Back closes it (upright, the screen turns back); in a game Back would open it
+        else await sleep(1000);
+      }
     }
     times.push((Date.now() - w.t0()) / 1000 + 0.8);
     await sleep(1200);
@@ -211,6 +225,13 @@ async function side(which) {
       if (wnt === 'drawn') { out.push(`BAD  ${nm.padEnd(18)} not drawn on the face`); bad++; return; }
       if (wnt == null) { out.push(`--   ${nm.padEnd(18)} keyboard / mouse   got ${g}`); return; }
       n++;
+      if (wnt === 'menu') {
+        const good = menus[i] && !got.length;
+        if (good) ok++; else bad++;
+        out.push(good ? `ok   ${nm.padEnd(18)} opened the game menu, nothing at the seat`
+          : `BAD  ${nm.padEnd(18)} ${menus[i] ? 'opened the game menu' : 'no "Game menu: Home" line in the event log'}, got ${g} at the seat`);
+        return;
+      }
       const good = got.includes(`${pad} ${wnt}`) && got.every(x => x.startsWith(pad));
       if (good) ok++; else bad++;
       out.push(`${good ? 'ok ' : 'BAD'}  ${nm.padEnd(18)} sent ${wnt.padEnd(6)} got ${g}`);
