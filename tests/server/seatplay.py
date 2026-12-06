@@ -16,7 +16,7 @@ Needs (environment, never written into this repo; the real values are in .claude
   ROMM_URL      the server as the PC reaches it, e.g. http://<host>:<port>
   ROMM_ORIGIN   the https address the stream rooms are served under (the stream server refuses other origins)
   SEAT_SSH      ssh alias of the Docker host, for the seat pictures (read only: one python process in the seat)
-  TOKEN_FILE    a file holding the test account's token (design/test/arcade-test-token.txt)
+  TOKEN_FILE    a file holding the test account's token (where it lives: .claude/OPERATOR.local.md)
 
 It claims as the test account, keeps the session alive, and ends with save-and-exit into the test account's own
 autosave slot. Nothing on the server is changed beyond that session."""
