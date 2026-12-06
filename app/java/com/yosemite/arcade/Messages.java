@@ -217,7 +217,8 @@ final class Messages {
                     ok = Hangout.send(hangout != null ? "invite" : "msg", hangout != null ? hangout : new JSONObject().put("text", title), direct);
                 } catch (Exception e) { ok = false; }
             }
-            int code = notify.isEmpty() ? 200 : Presence.send(base, notify, title, body, link, data);
+            RommApi.Reply sent = notify.isEmpty() ? new RommApi.Reply(200, "") : Presence.send(base, notify, title, body, link, data);
+            int code = sent.code;
             if (hangout == null) { // a phone's chat history keeps what went out (an invite is not a chat line)
                 if (ok) for (String n : direct) ChatStore.said(a, n, title, "");
                 if (code >= 200 && code < 300) for (String n : notifyNames) ChatStore.said(a, n, title, "");
@@ -228,7 +229,9 @@ final class Messages {
             names.removeAll(old);
             final String say = !old.isEmpty() ? needsUpdate(old) + (direct.isEmpty() && notify.isEmpty() ? "" : " Sent to the others.")
                     : !ok || code < 200 || code >= 300
-                    ? (code == 403 ? "RomM only lets an administrator message people whose Yosemite Arcade is closed." : "That didn't go through. Try again.")
+                    ? (sent.forbidden() ? "RomM only lets an administrator message people whose Yosemite Arcade is closed."
+                            : sent.csrf() ? "That didn't go through. Sign in again (Settings › Server & sign-in), then try again."
+                            : "That didn't go through. Try again.")
                     : missed.isEmpty() ? "Sent to " + android.text.TextUtils.join(", ", names)
                     : kept ? waits(missed) + (direct.isEmpty() && notify.isEmpty() ? "" : " Sent to the others.")
                     : android.text.TextUtils.join(", ", missed) + " closed Yosemite Arcade. Sent to the others.";

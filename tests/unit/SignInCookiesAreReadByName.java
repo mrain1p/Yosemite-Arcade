@@ -29,4 +29,10 @@ public final class SignInCookiesAreReadByName {
     public static void testAValueKeepsItsEqualsSigns() {
         T.eq("YWJj==", RommApi.cookie("romm_session=YWJj==; x=1", "romm_session"), "padded base64");
     }
+
+    /** The same name twice (one cookie set for two scopes of an address): the last, the one RomM reads, so the CSRF
+     *  header sent from it matches what RomM checks it against. */
+    public static void testTheLastOfTwoIsTheOneRommReads() {
+        T.eq("second", RommApi.cookie("romm_csrftoken=first; romm_session=s; romm_csrftoken=second", "romm_csrftoken"), "the last");
+    }
 }
