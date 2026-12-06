@@ -282,12 +282,10 @@ public class JoinActivity extends TvActivity {
             });
             return null;
         }
-        String s = raw == null ? "" : raw.trim();
-        int at = s.indexOf("http");
-        if (at > 0) s = s.substring(at); // "Join me in Mario 64 as a player: https://..."
-        int sp = s.indexOf(' ');
-        if (sp > 0) s = s.substring(0, sp);
-        if (Device.touch(this)) { String found = InviteLinks.find(raw); s = found == null ? "" : found; } // (any sentence, the phone page's form)
+        // on every device: any sentence ("Join me in Mario 64 as a player: https://..."), and the phone page's form
+        // (#i=..&s=..) that "Join as a player" gives on a server with Yosemite Arcade's page, as the plain player link
+        String found = InviteLinks.find(raw);
+        String s = found == null ? "" : found;
         Uri u = Uri.parse(s);
         String invite = u.isHierarchical() ? u.getQueryParameter("invite") : null; // "https:host?..." has no query to read
         if (u.getScheme() == null || !u.getScheme().startsWith("http") || u.getHost() == null || invite == null || invite.isEmpty()) {
