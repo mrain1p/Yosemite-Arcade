@@ -199,7 +199,7 @@ Each step adds to the one before.
 
 | You have | What you can do |
 |---|---|
-| Only the TV's remote | Browse everything, start a game and watch. In a party, a host with only the remote watches and the first friend is Player 1. |
+| Only the TV's remote | Browse everything, start a game and watch. The remote works the menus and is never a player: the first controller or phone is Player 1 (in a party, the first friend). With nobody else here, its arrows and OK still work in the game. |
 | One game controller | Play. Bluetooth controllers and anything else the TV sees as a game controller. |
 | Two to four controllers | Two to four players on this TV. Each controller keeps its seat and its own options (button labels, rumble, sticks). |
 | A phone on the same Wi-Fi as the TV | A touch controller: scan the code on **Players & controllers**. On systems with a keyboard or a touch screen the phone gives you those too. |

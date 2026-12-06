@@ -160,19 +160,21 @@ final class StreamParty {
                 a.main.post(() -> {
                     if (!open.compareAndSet(true, false)) return; // too late: the phone was already told there's no seat
                     try {
-                        // player 1 too when no controller holds it (the TV remote steps aside)
+                        // player 1 first while no controller holds it or is switched on to take it back (the TV
+                        // remote is no player), then the phone's number from before (it waited between games with it)
                         // (as a guest in someone's game we hold one seat: a phone can take it when no controller has)
-                        // the phone's number from before first (it waited between games with it)
                         // (and never the seat a controller here is playing on: with every seat in use the phone waits)
                         int seats = a.input == null || !a.input.roomForOne() ? 0 : a.input.seats();
-                        for (int pass = 0; pass < 2 && got[0] < 0; pass++) {
+                        int first = a.pads.keptForController(0, null) ? -1 : 0;
+                        for (int pass = 0; pass < 3 && got[0] < 0; pass++) {
                             for (int s = 0; s < seats && got[0] < 0; s++) {
-                                if (pass == 0 && s != prefer) continue;
+                                if (pass == 0 && s != first || pass == 1 && s != prefer) continue;
                                 if (!a.pads.present(s) && a.input != null && !a.input.isExternal(s) && !guestHeld.contains(s + 1)) got[0] = s;
                             }
                         }
                         if (got[0] >= 0) {
                             a.input.externalConnect(got[0], name);
+                            a.nobodyNote(); // (on slot 0 with no seat list the mapping doesn't change: no onSeats)
                             Overlays.notice(a, a.root, name + " joined with a phone as player " + a.seatOf(got[0]));
                             DebugLog.add(a, DebugLog.EVENT, "Phone player " + a.seatOf(got[0]) + ": " + name
                                     + (a.seatOf(got[0]) != got[0] + 1 ? " (seat " + (got[0] + 1) + " on this TV)" : ""));
@@ -195,6 +197,7 @@ final class StreamParty {
                 a.main.post(() -> {
                     int seat = a.seatOf(slot);
                     if (a.input != null) a.input.externalGone(slot);
+                    a.nobodyNote();
                     DebugLog.add(a, DebugLog.EVENT, "Phone player " + seat + " left: " + name);
                     if (!a.ending) Overlays.notice(a, a.root, name + " left (player " + seat + ")");
                 });
@@ -298,8 +301,8 @@ final class StreamParty {
     static final class Person {
         String name, value;
         int color;
-        boolean you;   // this device (the first controller here, or the remote)
-        boolean local; // a controller, the remote or the finger pad on this device: nobody to write to
+        boolean you;   // this device (the first controller or finger pad here; with neither, the device itself)
+        boolean local; // a controller, the finger pad or this device itself: nobody to write to
         int seat;      // 1-based player number, 0 = none (watching / talking)
     }
 
@@ -310,7 +313,12 @@ final class StreamParty {
         return p;
     }
 
-    /** Everyone in this game: this TV's controllers (or its remote), phones on its Wi-Fi, people in the stream room. */
+    /**
+     * Everyone in this game: this TV's controllers, phones on its Wi-Fi, people in the stream room. The TV remote is
+     * never a player or a row: with no controller and no finger pad here, one "You" row says this device watches (a
+     * guest's TV: the seat the host's game gave it, "no controller yet"; a phone on this TV's page that plays that
+     * seat holds it instead, and this device watches).
+     */
     java.util.List<Person> whoIsHere() {
         java.util.List<Person> out = new java.util.ArrayList<>();
         boolean host = !a.joined && !a.inviteMode;
@@ -325,18 +333,22 @@ final class StreamParty {
         // a phone or tablet playing by finger (StreamTouchPad): its seat is this device's own, so it is "You" too
         int touch = a.touchPad == null ? -1 : a.touchPad.slot();
         if (touch >= 0) out.add(local(host ? a.seatOf(touch) : out.isEmpty() ? guestSeat : 0, "touch controller"));
-        if (!a.pads.present(0) && (a.input == null || !a.input.isExternal(0))) {
-            boolean watching = guestHeld.contains(1);
-            // the remote drives the first seat only while nobody else plays here
-            // (a phone or tablet has no remote: with its finger controller hidden it only watches)
-            boolean tv = Device.tv(a);
-            boolean remoteSeat = tv && host && !watching && (a.input == null || !a.input.anyPlayers());
-            out.add(0, local(remoteSeat ? a.seatOf(0) : !host && out.isEmpty() ? guestSeat : 0,
-                    !tv ? "watching" : watching ? "TV remote · watching" : "TV remote"));
+        if (out.isEmpty()) {
+            // a guest's TV keeps the seat the host's game gives it (the room list below names it); its words never
+            // become "player 2 · watching". A phone or tablet with its finger controller hidden watches, as before.
+            // a phone on this TV's page may already play our seat: then this device itself only watches
+            boolean phonePlays = a.input != null && a.input.anyPlayers();
+            boolean seatHere = !host && !phonePlays && Device.tv(a) && a.input != null && a.input.seats() > 0;
+            out.add(local(host || phonePlays ? 0 : guestSeat, seatHere ? "no controller yet" : "watching"));
         }
         if (!out.isEmpty()) { out.get(0).you = true; out.get(0).name = "You"; }
         java.util.Map<Integer, String> phones = hub == null ? new java.util.TreeMap<>() : hub.players();
-        for (java.util.Map.Entry<Integer, String> e : phones.entrySet()) out.add(person(e.getValue(), host ? a.seatOf(e.getKey()) : 0, "phone"));
+        // a guest TV's one seat goes to the phone that plays it when nothing here does
+        int guestPhoneSeat = !host && out.get(0).seat == 0 ? guestSeat : 0;
+        for (java.util.Map.Entry<Integer, String> e : phones.entrySet()) {
+            out.add(person(e.getValue(), host ? a.seatOf(e.getKey()) : guestPhoneSeat, "phone"));
+            guestPhoneSeat = 0;
+        }
         java.util.Set<Integer> extra = a.input == null ? new java.util.HashSet<>() : a.input.extraSlots();
         if (room != null) for (String r : room.people()) {
             int dot = r.lastIndexOf(" · ");
@@ -346,7 +358,7 @@ final class StreamParty {
             if (seat > 0 && extra.contains(seat)) continue; // our own extra seats: already listed as this TV's controllers
             // a guest TV is in the room's list itself (the room leaves out only the host): that's "You" above
             if (!host && seat > 0 && mine.contains(seat)) continue;
-            // ...also with only the remote (it holds no slot of its own): one row, with the seat the room gave us
+            // ...also with no controller here (nothing holds our slot yet): one row, with the seat the room gave us
             if (!host && name.equalsIgnoreCase(Hangout.me()) && !out.isEmpty() && out.get(0).you) {
                 Person you = out.get(0);
                 if (you.seat == 0 && seat > 0) {
@@ -378,7 +390,7 @@ final class StreamParty {
         return out;
     }
 
-    /** value: "player 2 · phone", "player 1 · TV remote", "watching". */
+    /** value: "player 2 · phone", "player 2 · no controller yet", "watching". */
     private static Person person(String name, int seat, String what) {
         Person p = new Person();
         p.name = name;
@@ -662,7 +674,7 @@ final class StreamParty {
                     @Override public boolean padHasKeys() { return StreamParty.this.padHasKeys(); }
                     @Override public java.util.Set<Integer> localSlots() {
                         // the stream slots this TV plays: our seat while a controller or phone is here (else a phone
-                        // may take player 1 and the TV remote steps aside), plus the extra seats of players 2-4 here
+                        // may take player 1: the TV remote is no player), plus the extra seats of players 2-4 here
                         StreamInput in = a.input;
                         return in == null ? new java.util.HashSet<>() : in.heldSlots();
                     }
@@ -684,6 +696,7 @@ final class StreamParty {
                         if (in != null && freed) in.seatFreed();
                         if (freed) Phones.seatFreed(); // a phone waiting without a seat may take it
                         if (in != null) in.setGuestP1(slots.contains(1));
+                        a.main.post(a::nobodyNote);
                         a.main.post(a::roomChangedWhileAway); // a host away alone: the picture keeps coming for them
                     }
                 });

@@ -30,8 +30,8 @@ final class Party {
     static final List<String> members = new ArrayList<>();  // host first
     /**
      * The host has a controller or a phone pad on its TV, or is a phone or tablet (its own finger controller), so it
-     * plays (player 1). A TV with only the remote watches and the first member gets player 1: the party screen's seat
-     * chips say which it will be.
+     * plays (player 1). The TV remote is never a player: a TV with no controller or phone watches and holds no seat,
+     * alone in the party too, and the first member gets player 1: the party screen's seat chips say which it will be.
      */
     static boolean hostPlays = true;
 
@@ -47,12 +47,17 @@ final class Party {
     /** Who is on the host TV's player numbers, in order: "" = the host with a controller, else a phone's name. */
     static final List<String> hostSeats = new ArrayList<>();
 
-    /** This TV's place in the seat order (Seats.arrange puts its own controllers and phones there): a host with only
-     *  the remote watches and has none. A member's list has the host's players spelled out, see seatChips. */
+    /** This TV's place in the seat order (Seats.arrange puts its own controllers and phones there): a host with no
+     *  controller or phone watches and has none. A member's list has the host's players spelled out, see seatChips. */
     static List<String> seatOrder() {
         if (!hosting) return seatChips();
+        return seatOrder(members, playsHere());
+    }
+
+    /** The host's seat order: the members, host first, without the host when nobody plays on its TV. */
+    static List<String> seatOrder(List<String> members, boolean hostPlays) {
         List<String> out = new ArrayList<>(members);
-        if (!playsHere() && out.size() > 1) out.remove(0);
+        if (!hostPlays && !out.isEmpty()) out.remove(0);
         return out;
     }
 
@@ -60,13 +65,18 @@ final class Party {
      *  has ("Sam (phone)" for a phone); every other TV has the one seat the host gives it. */
     static List<String> seatChips() {
         if (hosting) hostSeatsNow();
+        return seatChips(members, hostSeats);
+    }
+
+    /** The seat chips for these members (host first) and the host TV's players ("" = a controller, else a phone's
+     *  name). A host with none watches: nobody holds a seat for it, alone in the party too. */
+    static List<String> seatChips(List<String> members, List<String> hostSeats) {
         List<String> out = new ArrayList<>();
         for (int i = 0; i < members.size(); i++) {
             String m = members.get(i);
             if (i > 0) { out.add(m); continue; }
             for (String s : hostSeats) out.add(s.isEmpty() ? m : phoneName(s));
         }
-        if (out.isEmpty() && !members.isEmpty()) out.add(members.get(0)); // alone with the remote: still its party
         return out;
     }
 

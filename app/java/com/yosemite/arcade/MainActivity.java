@@ -566,6 +566,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                 web.setVisibility(View.GONE);
                 hideSystemUi();
+                nobodyNote(); // over the full-screen game
             }
 
             @Override
@@ -757,6 +758,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         web.setVisibility(View.VISIBLE);
         web.requestFocus();
         hideSystemUi();
+        nobodyNote();
     }
 
     // ---- status + connection banner ------------------------------------------------
@@ -797,12 +799,14 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         root.addView(card, new FrameLayout.LayoutParams(Ui.dp(this, 560), ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.CENTER));
         retry.requestFocus();
+        nobodyNote();
     }
 
     private void hideBanner() {
         if (banner != null) root.removeView(banner);
         banner = null;
         if (web != null && customView == null) web.requestFocus();
+        nobodyNote();
     }
 
     private LinearLayout card() {
@@ -981,6 +985,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         boolean anyPad = false;
         for (String n : pads.playerNames()) if (n != null) anyPad = true;
         if (gameMenu == null || anyPad) showBadge(0);
+        nobodyNote();
     }
 
     /** The menu closed: the page gets focus back, a paused game runs on, and waiting rebuilds happen. */
@@ -996,6 +1001,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         if (isStreamUrl(currentUrl) && web != null) {
             web.evaluateJavascript("(function(){var f=document.querySelector('.r-v2-stage__frame');if(f)f.focus();})()", null);
         }
+        nobodyNote();
     }
 
     /** Back / B: the game menu's panel on top closes first; anything else closes. */
@@ -1156,21 +1162,27 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         m.show(root);
     }
 
-    /** who's playing: "You" (the first controller, or the remote), other controllers, phones ("You · Sam's phone") */
+    /**
+     * who's playing: "You" (the first controller; on a phone or tablet its touch controls), other controllers, phones
+     * ("You · Sam's phone"). The TV remote is never a player: with nobody here at all a TV shows only your face, in a
+     * plain colour, never player 1's.
+     */
     private void menuFaces(PlayMenu m) {
         java.util.List<String> names = new java.util.ArrayList<>(), words = new java.util.ArrayList<>();
         java.util.List<Integer> colors = new java.util.ArrayList<>();
         java.util.Map<Integer, String> onPhones = phones == null ? new java.util.TreeMap<>() : phones.players();
         String me = Hangout.me() == null || Hangout.me().isEmpty() ? "You" : Hangout.me();
+        boolean tv = Device.tv(this);
         for (int s = 0; s < PadBridge.SLOTS; s++) {
             String phone = onPhones.get(s);
-            boolean pad = pads.present(s), remote = s == 0 && !pad && phone == null;
-            if (!pad && phone == null && !remote) continue;
+            boolean pad = pads.present(s), finger = !tv && s == 0 && !pad && phone == null; // EmulatorJS's touch pad
+            if (!pad && phone == null && !finger) continue;
             boolean you = names.isEmpty() && phone == null;
             names.add(you ? me : phone != null ? phone : pads.name(s));
             words.add(you ? "You" : phone != null ? phone + "'s phone" : pads.name(s));
             colors.add(Look.SEATS[s % Look.SEATS.length]);
         }
+        if (names.isEmpty()) { names.add(me); words.add("You"); colors.add(Look.face(me)); } // only the remote here
         m.people(names, colors, android.text.TextUtils.join(" · ", words));
     }
 
@@ -1183,6 +1195,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
      * Players & invites panel show who is here now (they were read once, when the menu opened). Main thread.
      */
     private void refreshMenuPeople() {
+        nobodyNote(); // (a controller or phone came or went, menu open or not)
         PlayMenu m = gameMenu;
         if (m == null) return;
         menuFaces(m);
@@ -1311,11 +1324,13 @@ public class MainActivity extends Activity implements PadBridge.Listener {
             int seat = Look.SEATS[s % Look.SEATS.length];
             if (phone != null) p.person(phone, seat, "player " + (s + 1) + " · phone" + (pad != null ? " · " + pad : ""));
             else if (pads.present(s)) { p.person(youShown ? Device.hereCap(this) : "You", seat, "player " + (s + 1) + " · " + pads.name(s)); youShown = true; }
-            else if (s == 0) { p.person("You", seat, Device.tv(this) ? "player 1 · TV remote" : "player 1 · touch controls"); youShown = true; } // the remote (EmulatorJS's touch pad on a phone) plays player 1
+            else if (s == 0 && !Device.tv(this)) { p.person("You", seat, "player 1 · touch controls"); youShown = true; } // EmulatorJS's touch pad on a phone
         }
+        // the TV remote is never a player: with nobody here at all, no controller yet (and player 1 is free to add)
+        if (!youShown && onPhones.isEmpty()) p.person("You", Look.face(Hangout.me() == null ? "You" : Hangout.me()), "no controller yet");
         PlayMenu.Row firstSeat = null;
         for (int s = 0; s < PadBridge.SLOTS; s++) {
-            if (onPhones.get(s) != null || pads.present(s) || s == 0) continue;
+            if (onPhones.get(s) != null || pads.present(s) || s == 0 && !Device.tv(this)) continue;
             final int seat = s + 1;
             PlayMenu.Row r = p.row(Icons.I.PLUS, "Add player " + seat, "controller or phone", true, LibraryUi.ROW_PLAIN,
                     () -> addPlayer(seat, url));
@@ -1620,6 +1635,35 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     private boolean hasController() {
         for (String n : pads.playerNames()) if (n != null) return true;
         return false;
+    }
+
+    private TextView nobodyNote;
+
+    /**
+     * A TV in an in-browser game with nobody playing (no controller, no phone; the remote is no player) says so, top
+     * centre over the game, as a streamed game does (StreamActivity.nobodyNote): quiet, never focused, gone behind a
+     * menu or the error card and as soon as anyone plays. Main thread.
+     */
+    private void nobodyNote() {
+        boolean show = Device.tv(this) && root != null && isPlayerUrl(currentUrl) && !menuOpen() && banner == null
+                && !hasController(); // (a phone in an in-browser game is a pad here too: PadBridge.addPhone)
+        if (!show) { if (nobodyNote != null) nobodyNote.setVisibility(View.GONE); return; }
+        if (nobodyNote == null) {
+            nobodyNote = new LibraryUi(this).text(StreamActivity.NOBODY_NOTE, 19, Look.MUTED, 400);
+            nobodyNote.setGravity(Gravity.CENTER_VERTICAL);
+            nobodyNote.setPadding(Look.px(this, 20), Look.px(this, 12), Look.px(this, 20), Look.px(this, 12));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(Look.CARD_92);
+            bg.setCornerRadius(Look.px(this, 16));
+            nobodyNote.setBackground(bg);
+            nobodyNote.setFocusable(false);
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+            lp.setMargins(0, Look.px(this, 24), 0, 0);
+            root.addView(nobodyNote, lp);
+        }
+        nobodyNote.setVisibility(View.VISIBLE);
+        nobodyNote.bringToFront(); // over the full-screen game (customView)
     }
 
     // ---- controller status badge ----------------------------------------------------
@@ -2026,6 +2070,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
             DebugLog.add(this, DebugLog.PAGE, url.replaceFirst("^https?://[^/]+", ""));
         }
         currentUrl = url == null ? "" : url;
+        nobodyNote(); // a player page opened or closed
         boolean inStream = isStreamUrl(currentUrl), inGame = isGameUrl(currentUrl);
         if (inGame && !wasGame) { menuGameAt = System.currentTimeMillis(); menuSavedAt = 0; } // the game menu's "12 min tonight"
         // phones already waiting on the app's phone page take their seats as the game starts

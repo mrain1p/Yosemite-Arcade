@@ -120,8 +120,8 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
                 Seat off = offIn(slot);
                 JSONObject was = store.players().optJSONObject(dev.getDescriptor());
                 int oldSeat = was == null ? -1 : was.optInt("slot", -1);
-                // a controller without a seat of its own: whoever sits here has no old seat to move to. Store.assignPlayer
-                // would forget them (options too), so they keep their entry without a seat instead.
+                // a controller without a seat of its own: whoever sits here has no old seat to move to, so they keep
+                // their entry (and options) without a seat (Store.assignPlayer does the same).
                 JSONObject mine = store.players().optJSONObject(dev.getDescriptor());
                 if (mine == null || mine.optInt("slot", -1) < 0) {
                     Seat[] now = seats();
@@ -472,7 +472,8 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         return row;
     }
 
-    /** A seat someone holds who isn't a controller or phone here: a friend in the party, or you with the remote. */
+    /** A seat someone holds who isn't a controller or phone here: a friend in the party, or your own seat on a member's
+     *  TV (or a phone's finger controller) before a controller is here. The remote is never a player. */
     private View personCard(final int at, Seats.Seat g) {
         TextView tag = ui.text(g.friend ? "PARTY" : "YOU", 15, Look.LAVENDER, 700);
         Look.caps(tag, .12f);
@@ -480,7 +481,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         tag.setBackground(ui.round(Look.tint(Look.LAVENDER), 999));
         TextView face = ui.avatar(g.friend ? g.name : Hangout.me(), Look.SEATS[at], 56, 24, 0);
         LinearLayout c = seatBase(at, false, face, tag, g.friend ? g.name : "You",
-                "Player " + (at + 1) + (Device.tv(a) ? (g.friend ? " · on their TV" : " · TV remote") : g.friend ? " · on their own" : " · " + Device.here(a)), () -> a.startActivity(Party.screen(a)));
+                "Player " + (at + 1) + (Device.tv(a) ? (g.friend ? " · on their TV" : " · no controller yet") : g.friend ? " · on their own" : " · " + Device.here(a)), () -> a.startActivity(Party.screen(a)));
         c.setContentDescription("Player " + (at + 1) + ": " + (g.friend ? g.name : "you"));
         return c;
     }
@@ -794,8 +795,10 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         p.addView(ui.text("No controllers switched on", 24, Look.TEXT, 700));
         TextView t = ui.text("Turn one on (one that played here before gets its seat back), pair a new one, or scan the code with a "
                 + "phone. " + (Device.tv(a) && Seats.party() != null && Party.hosting && Party.members.size() > 1
-                ? "With only the remote you watch the party's game: the first other player is player 1."
-                : Device.tv(a) ? "The remote always works as player 1 when no controller has that seat."
+                ? "Without one you watch the party's game: the first other player is player 1."
+                : Device.tv(a) && Seats.party() != null
+                ? "The remote works the menus. Your first controller or phone takes your seat in the party's game."
+                : Device.tv(a) ? "The remote works the menus. The first controller or phone is player 1."
                 : "In a game, the touch controls work as player 1 when no controller has that seat."), 17, Look.MUTED, 400);
         Look.lineHeight(t, 1.4f);
         LinearLayout.LayoutParams tl = LibraryUi.wrap();
