@@ -58,8 +58,9 @@ console.log(`face ${FAM} · player ${PLAYER} · seat ${STATION}`);
 
 // ---- what a control should do at the seat ----
 const BTN = { 0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 8: 6, 9: 7, 10: 9, 11: 10 }, HAT = { 12: 1, 13: 4, 14: 8, 15: 2 };
-const MENU_LINE = /Game menu: Home on a touch controller/g;
-const menuLines = () => (adb('shell', 'cat', LOG).match(MENU_LINE) || []).length;
+// the newest Home line with its time: the log keeps its last 600 lines, so a count of them can stand still
+const MENU_LINE = /.*Game menu: Home on a touch controller/g;
+const menuLines = () => (adb('shell', 'cat', LOG).match(MENU_LINE) || ['']).pop();
 const AX = [0, 1, 3, 4];
 function want(idx) {
   if (typeof idx === 'number') {
@@ -176,6 +177,8 @@ async function side(which) {
     // the presses: [name, want, adb args]
     const P = [], home = [], px = (x, y) => [Math.round(ox + x * at.dpr), Math.round(oy + y * at.dpr)];
     const hold = (x, y, ms = 350) => { const [a, b] = px(x, y); return ['shell', 'input', 'swipe', a, b, a, b, ms].map(String); };
+    // a quick tap (a stick click must be under 220 ms; a 90 ms swipe through adb can take longer on an emulator)
+    const tapAt = (x, y) => { const [a, b] = px(x, y); return ['shell', 'input', 'tap', a, b].map(String); };
     const drag = (x, y, dx, dy) => { const [a, b] = px(x, y), [c, d] = px(x + dx, y + dy); return ['shell', 'input', 'swipe', a, b, c, d, 900].map(String); };
     for (const c of map.controls) {
       const w = at.c.find(q => q.n === c.n), nm = (w && w.name) || c.t + ' ' + c.n;
@@ -188,7 +191,7 @@ async function side(which) {
         const R = c.B * 0.30 * k * 1.25;
         if (c.digital) { const idx = c.idx || [12, 13, 14, 15]; P.push([nm + ' right', want(idx[3]), drag(w.x, w.y, R, 0)]); P.push([nm + ' up', want(idx[0]), drag(w.x, w.y, 0, -R)]); }
         else { const ax = c.axes || [0, 1]; P.push([nm + ' right', 'ax' + AX[ax[0]] + '+', drag(w.x, w.y, R, 0)]); P.push([nm + ' up', 'ax' + AX[ax[1]] + '-', drag(w.x, w.y, 0, -R)]); }
-        if (c.click != null) P.push([nm + ' click', want(c.click), hold(w.x, w.y, 90)]);
+        if (c.click != null) P.push([nm + ' click', want(c.click), tapAt(w.x, w.y)]);
       } else if (c.t === 'trackpad') P.push([nm, null, hold(w.x, w.y, 90)]);
       else (want(c.idx) === 'menu' ? home : P).push([nm, want(c.idx), hold(w.x, w.y)]);
     }
@@ -208,7 +211,7 @@ async function side(which) {
       await sleep(Math.max(0, GAP - 400));
       if (wnt === 'menu') {
         await sleep(1500);
-        menus[i] = menuLines() > before;
+        menus[i] = menuLines() !== before;
         if (menus[i]) { adb('shell', 'input', 'keyevent', '4'); await sleep(3000); } // Back closes it (upright, the screen turns back); in a game Back would open it
         else await sleep(1000);
       }

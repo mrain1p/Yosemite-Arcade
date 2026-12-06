@@ -215,6 +215,12 @@ For the rest (a party from invite to game to quit) there is no shortcut: two dev
 node tests/device/selkies-probe.mjs <origin> <token> 10
 ```
 
+**[`seatplay.py`](../server/seatplay.py)** does the whole round on its own: claims a game as the test account, connects with the probe, presses keyboard keys or moves the mouse in rounds, and takes the seat's own picture after each round, then saves and quits into the test account's slot. Use it for "does this keyboard game take the keys" or "does this seat fix show", with no device in the way. The server address, the https origin, the ssh alias and the token file come from the environment (`ROMM_URL`, `ROMM_ORIGIN`, `SEAT_SSH`, `TOKEN_FILE`; values in `.claude/OPERATOR.local.md`). Key names work in a round (`tap:Return`, `tap:F1`, `tap:space`).
+
+```
+python tests/server/seatplay.py "manic miner" zxs shots/mm --keys "tap:space;tap:Return|wait:500|tap:Right"
+```
+
 **[`streamstats.mjs`](streamstats.mjs)** and **[`wscapture.mjs`](wscapture.mjs)** look at RomM's own **web** stream player inside the app's web view: one samples its frame rate, bitrate and sound queue each second, the other records what it sends and receives. They are the reference for how the web player behaves, kept from when the native player was built against it. They say nothing about the native player, which reports its own numbers in the app's event log ("Native stream ended ...") and stats overlay.
 
 ## What does the app show when the server misbehaves?
