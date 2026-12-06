@@ -8,7 +8,7 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * Everyone else in a stream besides this TV's own controllers: phones on the TV's Wi-Fi as controllers
- * (PhoneHub), the stream server's room (RoomLink: who's here, chat, seating guests; RoomMedia: friends' voices
+ * (PhoneHub), the stream server's room (RoomLink: who's here, chat, seating guests; RoomMedia: others' voices
  * and cameras on the TV), the phone page on the server's https address, and the game menu's Players & invites panels.
  * Moved out of StreamActivity, which keeps the stream itself (session, connection, picture, sound, menu);
  * `a` is that screen.
@@ -405,7 +405,7 @@ final class StreamParty {
         // (the board says "Seats follow the console: GameCube has four"; the app doesn't know a console's seat count,
         // only how many seats the stream gives: so say that)
         PlayMenu.Panel p = m.panel("Players & invites", hosting && seatCount > 1
-                ? "Up to " + SEAT_WORDS[seatCount] + " players: controllers on " + Device.here(a) + ", phones and friends."
+                ? "Up to " + SEAT_WORDS[seatCount] + " players: controllers on " + Device.here(a) + ", phones and other people."
                 : "The game keeps running while you're here.");
         final String link = phonePage != null ? phonePage + "&tv=" + RoomLink.localKey() : hubUrl;
         if (link != null) {
@@ -420,7 +420,7 @@ final class StreamParty {
         {
             for (final int seat : freeSeats(here)) {
                 final int s = seat;
-                PlayMenu.Row r = p.row(Icons.I.PLUS, "Add player " + s, "controller, phone or friend", true,
+                PlayMenu.Row r = p.row(Icons.I.PLUS, "Add player " + s, "controller, phone or someone", true,
                         LibraryUi.ROW_PLAIN, () -> addPlayer(seat));
                 if (firstSeat == null) firstSeat = r;
             }

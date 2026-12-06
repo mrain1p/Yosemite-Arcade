@@ -114,7 +114,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `StreamScreens` (loading, start screen, stats overlay; `StatsVerdict` words it, network and sound apart), `PlayMenu` (game menu: a Game tab and a Party tab in a stream).
 - `StreamParty` (phones, room, invites, adding players; on a phone a tap on a Friends-elsewhere code sends it with
   Android's share sheet, `Ui.share`, while the game waits its 2 minutes), `RoomLink` (the stream room: who is here, chat,
-  seating guests), `RoomMedia` (friends' voices and cameras; on a phone your own picture, "You", first), `LocalMedia` (our mic and camera; on a phone or
+  seating guests), `RoomMedia` (others' voices and cameras; on a phone your own picture, "You", first), `LocalMedia` (our mic and camera; on a phone or
   tablet the camera goes through `CameraTurn`, which turns it upright on the graphics chip, with `CameraFrame`'s
   plain geometry; Debug mode only until a device check),
   `ExtraSeat` (a seat of its own for each extra local player), `StationApi`, `SetupTips`.
@@ -207,7 +207,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
   LAN mode is (`info` first, so the TV's Join-with-a-link page is refused; then `hello`, `slot`, `wait` between games
   with the number kept, `game` and the new console's face). The TV's own menu takes its presses there by itself; no
   room, so no mic, camera or friends' voices on that route. Neither route changes anything on the TV.
-  Offered on a phone or tablet only: Play together › With friends › "Use this phone as a controller" (the scanner),
+  Offered on a phone or tablet only: Play together › People › "Use this phone as a controller" (the scanner),
   and Join with a link, which sends a TV's own code (`PadLink.controllerCode`: with the TV's number, or its Wi-Fi
   page) to `PadActivity`; a friend's link, also the phone page's form without a TV's number, still joins with the
   picture.

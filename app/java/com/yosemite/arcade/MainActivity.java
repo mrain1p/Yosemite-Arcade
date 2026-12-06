@@ -1296,8 +1296,8 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         if (m == null) return;
         final String url = phones().start();
         PlayMenu.Panel p = m.panel("Players & invites",
-                Device.tv(this) ? "Phones on the same Wi-Fi as the TV join here. A game on this TV can't take friends elsewhere."
-                        : "Phones on the same Wi-Fi as " + Device.here(this) + " join here. A game in the browser can't take friends elsewhere.");
+                Device.tv(this) ? "Phones on the same Wi-Fi as the TV join here. People elsewhere can't join a game on this TV."
+                        : "Phones on the same Wi-Fi as " + Device.here(this) + " join here. People elsewhere can't join a game in the browser.");
         if (url == null) p.note(Device.hereCap(this) + " isn't on a network phones can reach right now.");
         else p.add(m.qrCentred(Ui.qr(url, 520), (Device.tv(this) ? "Same Wi-Fi as the TV." : "Same Wi-Fi as " + Device.here(this) + ".")
                         + " Each phone gets a touch pad for this console and the next free seat.",

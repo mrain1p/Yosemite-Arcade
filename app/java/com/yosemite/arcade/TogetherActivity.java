@@ -456,7 +456,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
                     ui.setTogether(playing.size());
                 }), toggleLp(18));
         p.addView(toggle("join", Icons.I.PEOPLE, "Others can join",
-                "Open: friends get a Join button when you start a streamed game.",
+                "Open: people on your server get a Join button when you start a streamed game.",
                 "Open", "Closed", store.playWithOthers(), on -> {
                     store.setPlayWithOthers(on);
                     showStatus();
@@ -599,9 +599,9 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             line = n == 1 ? "Just you so far" : n + " in it" + (Party.next != null ? "  ·  up next: " + Party.next.optString("rom_name") : "");
         } else {
             for (String w : Hangout.names()) faces.add(w);
-            name = "With friends";
+            name = "People";
             about = "People somewhere else: invite them, join them, or get a group together";
-            line = faces.isEmpty() ? "Nobody else is on right now. When a friend opens Yosemite Arcade, invite them here."
+            line = faces.isEmpty() ? "Nobody else is on right now. When someone on your server opens Yosemite Arcade, invite them here."
                     : faces.size() == 1 ? faces.get(0) + " is on Yosemite Arcade now" : faces.size() + " people on Yosemite Arcade now";
         }
         if (!faces.isEmpty()) {
@@ -624,15 +624,15 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
     }
 
     private void friendsMenu() {
-        String[] items = {"Invite friends", Party.in() ? "Back to the party" : "Start a party", "Join with a link"};
+        String[] items = {"Invite people", Party.in() ? "Back to the party" : "Start a party", "Join with a link"};
         Icons.Icon[] icons = {Icons.I.PEOPLE, Icons.I.CHAT, Icons.I.PLAY};
-        String about = "A friend who is playing is under Playing now. A link is for a game on another server.";
+        String about = "Someone who is playing is under Playing now. A link is for a game on another server.";
         if (Device.touch(this)) { // a phone or tablet: also the controller for a game on a TV, by its code
             items = new String[]{items[0], items[1], items[2], "Use " + Device.here(this) + " as a controller"};
             icons = new Icons.Icon[]{icons[0], icons[1], icons[2], Icons.I.PAD};
             about += " The code in a game's Players & invites makes " + Device.here(this) + " a controller in that game.";
         }
-        Ui.dialog(this, "With friends").setSubtitle(about)
+        Ui.dialog(this, "People").setSubtitle(about)
                 .setItems(items, icons, (d, w) -> {
                     d.dismiss();
                     if (w == 3) { startActivity(new Intent(this, PadActivity.class)); return; } // (the scanner first)
@@ -1165,7 +1165,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         LinearLayout.LayoutParams tl = LibraryUi.wrap();
         tl.leftMargin = in;
         head.addView(t, tl);
-        LinearLayout seg = ui.seg(new String[]{"Recent", "Good with friends"}, hostTab, LibraryUi.SEG_TABS, i -> { hostTab = i; fillHost(true); });
+        LinearLayout seg = ui.seg(new String[]{"Recent", "Good together"}, hostTab, LibraryUi.SEG_TABS, i -> { hostTab = i; fillHost(true); });
         LinearLayout.LayoutParams gl = LibraryUi.wrap();
         if (narrow) gl.topMargin = ui.px(14) - in;
         else gl.leftMargin = ui.px(22) - in;
@@ -1233,7 +1233,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             if (slow.failed && !slow.asking() && !ask) { // RomM didn't answer: picking the tab again asks again
                 empty = "RomM didn’t answer in time. Pick the tab again to try once more.";
             } else {
-                empty = hostTab == 0 ? "Looking for your recent games…" : "Looking for games to play with friends…";
+                empty = hostTab == 0 ? "Looking for your recent games…" : "Looking for games to play together…";
                 slow.want(store.active(), base, this::slowArrived);
             }
         }

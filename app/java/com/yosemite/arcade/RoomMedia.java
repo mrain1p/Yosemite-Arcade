@@ -28,7 +28,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Friends' voices and cameras from the stream server's room, played on the TV: voices through the TV's
+ * Others' voices and cameras from the stream server's room, played on the TV: voices through the TV's
  * speakers, cameras as small tiles in the top-right corner of the game.
  *
  * Room media frames (Webstation): [8-byte media id][type][...]: 1 VP8 video ([9] = 1 on a keyframe, data from

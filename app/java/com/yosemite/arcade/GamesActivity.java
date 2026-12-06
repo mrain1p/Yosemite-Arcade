@@ -529,7 +529,7 @@ public class GamesActivity extends TvActivity {
 
             String mq = BrowseData.playersQuery(fv, true);
             BrowseData.Page multi = ranked(r + mq, rated, 7);
-            ui(() -> coverRow(slotMulti, Icons.I.PEOPLE, Look.GREEN, "Multiplayer", "on the couch, or with friends on your server",
+            ui(() -> coverRow(slotMulti, Icons.I.PEOPLE, Look.GREEN, "Multiplayer", "on the couch, or with people on your server",
                     multi.hits, "players", multi.total, () -> openGrid("multiplayer", "", "name", UiPrefs.GFILTER_MULTI)));
             if (gone()) return;
 

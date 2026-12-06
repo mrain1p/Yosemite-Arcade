@@ -2209,10 +2209,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                             small ? "Streaming at 720p on mobile data" : "Streaming at 1080p on mobile data",
                             small ? "About 3.6 GB an hour (1080p: about 7 GB)" : "About 7 GB an hour (720p: about 3.6 GB)",
                             "Change it in Settings › Streaming & picture", 12_000);
-                // a host's first closed game while someone else is on: say once that friends can only ask
+                // a host's first closed game while someone else is on: say once that others can only ask
                 else if (!joined && !inviteMode && !openToOthers && !partyGame && !Hangout.names().isEmpty()
                         && UiPrefs.once(StreamActivity.this, "closedGame"))
-                    PlayingWatch.gameCard(StreamActivity.this, "OTHERS CAN JOIN: CLOSED", null, "Friends can only ask to join",
+                    PlayingWatch.gameCard(StreamActivity.this, "OTHERS CAN JOIN: CLOSED", null, "Others can only ask to join",
                             "Closed is how every game starts", "To open it: game menu, Others can join", 12_000);
                 DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: game running after "
                         + (System.currentTimeMillis() - startedAt) / 1000 + " s" + (audio.packetsIn > 0 ? "" : moving ? " (picture moving, no sound yet)" : " (no sound yet)"));
@@ -2559,7 +2559,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         else for (StreamParty.Person p : here) if (!p.you && !p.local && !others.contains(p.name)) others.add(p.name);
         if (Party.in()) {
             int n = Party.members.size();
-            m.header("", n <= 1 ? "Your party" : "Party of " + n, (Party.hosting ? "You host" : Party.host + " hosts") + " · " + (Party.open ? "open to friends" : "invited people only"), null);
+            m.header("", n <= 1 ? "Your party" : "Party of " + n, (Party.hosting ? "You host" : Party.host + " hosts") + " · " + (Party.open ? "open" : "invited people only"), null);
         } else {
             m.header("", others.isEmpty() ? "Just you" : others.size() == 1 ? "You and " + others.get(0) : "You and " + others.size() + " others",
                     !host ? "In " + owner + " game" : openToOthers ? "Others can join your game" : "Your game is closed to others", null);
@@ -2584,7 +2584,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             for (StreamParty.Person x : here) if (x.seat == n && at == null) at = x;
             final int seat = n;
             if (at != null) seatLine(m, n, at, canWrite);
-            else if (free.contains(n)) m.seat(n, 0, null, n == free.get(0) ? "controller, phone or friend" : null, true, () -> party.addPlayer(seat));
+            else if (free.contains(n)) m.seat(n, 0, null, n == free.get(0) ? "controller, phone or someone" : null, true, () -> party.addPlayer(seat));
         }
         // the conversation as it went: the party's chat, else this game's (the room, and what was written to you)
         final boolean room = roomTalk();
@@ -2596,7 +2596,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             boolean mine = from == null || "You".equals(from) || me != null && from.equalsIgnoreCase(me);
             m.bubble(from, said(from, lines.get(i)[1]), mine);
         }
-        if (lines.isEmpty()) m.note(partyTalk() || room ? "Nothing said yet." : "Messages from friends show here.");
+        if (lines.isEmpty()) m.note(partyTalk() || room ? "Nothing said yet." : "Messages from people on your server show here.");
         if (lastFrom != null && canWrite) {
             final String who = lastFrom;
             PlayMenu.Row reply = m.row(Icons.I.CHAT, "Reply to " + who, null, false, LibraryUi.ROW_PLAIN,
@@ -2641,7 +2641,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             r[0] = m.switchRow(Icons.I.CAMERA, "Your camera", "On", "Off", mineOn(true), () -> toggleMine(true, r[0]));
         }
         final String[] friends = { "Off", "Voices", "Cameras", "Voices + cameras" };
-        final PlayMenu.Row fm = m.row(Icons.I.PEOPLE, Device.tv(this) ? "Friends on the TV" : "Friends on " + Device.here(this), friends[store.roomMedia()], false, LibraryUi.ROW_PLAIN, null);
+        final PlayMenu.Row fm = m.row(Icons.I.PEOPLE, Device.tv(this) ? "People on the TV" : "People on " + Device.here(this), friends[store.roomMedia()], false, LibraryUi.ROW_PLAIN, null);
         fm.view.setOnClickListener(v -> {
             int was = store.roomMedia(), next = was == 3 ? 1 : was == 1 ? 2 : was == 2 ? 0 : 3;
             store.setRoomMedia(next);
@@ -2777,7 +2777,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 "Not now", "Save and restart", false, this::reopenForOthers);
     }
 
-    /** Picture & sound (board MenuSound): volume (remembered), picture pacing, frame rate, stats, friends on the TV. */
+    /** Picture & sound (board MenuSound): volume (remembered), picture pacing, frame rate, stats, people on the TV. */
     private void showSound() {
         final PlayMenu m = panel;
         if (m == null) return;
