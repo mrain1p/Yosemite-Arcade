@@ -45,7 +45,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
     (`Look.k`, from `Device.width`). Only a TV is 1080 design px tall: a page takes the height there is, and
     layout never reads the display's own size (`Device.width` / `Device.height` instead). The game screen held
     upright counts design pixels from its long side (`Device.unitWidth`), so what is drawn over the game keeps its
-    sideways size. A screen that turns with the phone (`TvActivity.turns()`, `Device.Turning`) has a design pixel of
+    sideways size; a dialog over it upright is a sheet along the bottom (`Device.sheetK`), and its game menu sits in
+    the controller's place and is made again when the phone turns (`StreamActivity.reopenMenu`). A screen that turns with the phone (`TvActivity.turns()`, `Device.Turning`) has a design pixel of
     fixed size on the glass in the hand (`Device.kFor`: density x `Device.HAND_DP`), the same held either way, and
     one of two forms (`Look.form`): NARROW upright on a phone (the window's own width, about 820 design px; side
     margin `Look.edge` 40, tap targets `Look.TAP_N`, text floors `Look.text`), WIDE otherwise (1920 design px,

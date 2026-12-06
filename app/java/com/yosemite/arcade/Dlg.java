@@ -133,7 +133,7 @@ final class Dlg extends Dialog {
 
         @Override protected void onMeasure(int w, int h) {
             if (card != null) {
-                float k = Device.turningK(getContext());
+                float k = Device.sheetK(getContext()); // (over an upright game too)
                 boolean narrow = k > 0 && Device.formFor(MeasureSpec.getSize(w) / k) == Device.NARROW;
                 FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) card.getLayoutParams();
                 if (narrow) {

@@ -697,6 +697,7 @@ final class PlayMenu extends FrameLayout {
                 if (e.getAction() == KeyEvent.ACTION_DOWN) step.step(code == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
                 return true;
             });
+            if (Device.touch(a)) r.view.setOnTouchListener(new SliderTouch(r, v, step));
             if (first == null) first = r.view;
             return r;
         }
@@ -772,6 +773,57 @@ final class PlayMenu extends FrameLayout {
     }
 
     interface Step { void step(int by); }
+
+    /**
+     * By finger, a slider row's bar is dragged: the level follows the finger in steps of ten, each step the same as a
+     * Left / Right press (so whatever the row drives hears steps, as from the keys). A touch away from the bar is the
+     * row's own (a tap runs it).
+     */
+    final class SliderTouch implements View.OnTouchListener {
+        private final Row r;
+        private final View bar;
+        private final Step step;
+        private boolean dragging;
+        private int at; // the level in tens the steps sent so far add up to
+
+        SliderTouch(Row r, View bar, Step step) {
+            this.r = r;
+            this.bar = bar;
+            this.step = step;
+        }
+
+        @Override public boolean onTouch(View row, android.view.MotionEvent e) {
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    float slack = px(28); // the bar is thin: a finger beside it counts
+                    if (e.getX() < bar.getLeft() - slack || e.getX() > bar.getRight() + slack) return false;
+                    dragging = true;
+                    at = r.slider == null ? 0 : Math.round(r.slider.getLevel() / 1000f);
+                    row.getParent().requestDisallowInterceptTouchEvent(true); // the panel doesn't scroll meanwhile
+                    follow(e.getX());
+                    return true;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    if (dragging) follow(e.getX());
+                    return dragging;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    boolean was = dragging;
+                    dragging = false;
+                    return was;
+                default:
+                    return dragging;
+            }
+        }
+
+        private void follow(float x) {
+            int want = Device.sliderTens(x - bar.getLeft(), bar.getWidth());
+            while (at != want) {
+                int by = want > at ? 1 : -1;
+                step.step(by);
+                at += by;
+            }
+        }
+    }
 
     static void setLevel(Row r, int pct) {
         if (r.slider != null) r.slider.setLevel(Math.max(0, Math.min(100, pct)) * 100);

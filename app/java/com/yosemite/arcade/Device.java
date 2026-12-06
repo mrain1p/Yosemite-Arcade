@@ -200,6 +200,24 @@ final class Device {
     }
 
     /**
+     * The design pixel a dialog decides its shape by (Dlg's sheet or card), or 0 for "always the card": over a screen
+     * that turns, its own (turningK); over the game screen held upright (LongSide), the one counted from the long side,
+     * so a dialog over an upright game is a sheet along the bottom as on the other upright screens. A TV: 0.
+     */
+    static float sheetK(Context c) {
+        float t = turningK(c);
+        if (t > 0 || tv(c) || !(activity(c) instanceof LongSide)) return t;
+        int ww = windowWidth(c), wh = windowHeight(c);
+        return wh > ww ? wh / 1920f : 0;
+    }
+
+    /** A drag along a slider's bar: x px from its left end, of width px, as a level in tens (0 to 10). */
+    static int sliderTens(float x, int width) {
+        if (width <= 0) return 0;
+        return Math.max(0, Math.min(10, Math.round(x / width * 10)));
+    }
+
+    /**
      * The form a context lays itself out in: WIDE on a TV and on every screen that stays sideways; on a screen
      * that turns (and a dialog over one), NARROW while it is held upright on a phone.
      */
