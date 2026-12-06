@@ -23,7 +23,7 @@ import java.util.Map;
  * new one is taken with the same invite; no answer at all means no network, and it keeps waiting. Two minutes
  * without a connection end it. Rule 10: guest messages only, and only the gamepad index the server gave.
  */
-final class PadSeat {
+final class PadSeat implements PadConn {
 
     /** What happens to the seat. On the main thread unless it says otherwise. */
     interface Listener {
@@ -42,6 +42,10 @@ final class PadSeat {
         void keys(boolean mine);
         /** The seat is over for good (the game ended, the code is refused, the connection is lost): why, for the player. */
         void ended(String why);
+        /** The TV's Wi-Fi only (PadLan): between games (true) the face stays and the number is kept; false: a game runs. */
+        default void lobby(boolean waiting) { }
+        /** The TV's Wi-Fi only (PadLan): a (new) game started on the TV: its console's slug, the game, the console. */
+        default void game(String slug, String game, String console) { }
         /** Who's in the room by media id, for RoomMedia (any thread). */
         default void mediaPeople(Map<String, RoomMedia.Person> people) { }
         /** Someone's voice or camera frame, for RoomMedia (the room's reader thread; the buffer is reused). */
@@ -90,7 +94,7 @@ final class PadSeat {
     // ---- taking the seat -----------------------------------------------------------------------------
 
     /** Takes the seat and connects. Network: call it off the main thread (Library.WORK). */
-    void open() {
+    @Override public void open() {
         StationApi.Seat s = StationApi.seat(link.origin, link.station, link.invite);
         if (stopped) return;
         String refused = refusal(s, host);
@@ -130,7 +134,7 @@ final class PadSeat {
     // ---- presses ---------------------------------------------------------------------------------------
 
     /** A button or stick to the game (this seat's own gamepad). Any thread. */
-    void press(boolean button, int i, float v) {
+    @Override public void press(boolean button, int i, float v) {
         StreamInput in = input;
         if (in != null && idx >= 0) in.externalInput(0, button, i, v);
     }
@@ -139,21 +143,21 @@ final class PadSeat {
      * Keys and mouse reach the whole emulator, so the host gives them only to a phone that scanned its own code, and
      * to one phone at a time (the last that asked). The first key or mouse touch asks; false while they aren't ours.
      */
-    boolean key(String k, boolean down) {
+    @Override public boolean key(String k, boolean down) {
         if (!keysOk()) return false;
         StreamInput in = input;
         if (in != null) in.key(k, down);
         return true;
     }
 
-    boolean mouse(int dx, int dy) {
+    @Override public boolean mouse(int dx, int dy) {
         if (!keysOk()) return false;
         StreamInput in = input;
         if (in != null) in.mouse(Math.max(-200, Math.min(200, dx)), Math.max(-200, Math.min(200, dy)));
         return true;
     }
 
-    boolean mouseButtons(int mask) {
+    @Override public boolean mouseButtons(int mask) {
         if (!keysOk()) return false;
         StreamInput in = input;
         if (in != null) in.mouseButtons(mask & 7);
@@ -171,7 +175,7 @@ final class PadSeat {
      * While the TV's menu is open: a press for the menu instead of the game ([8 id][0x51][kind][index][value]),
      * kind 0 a button (value 0/1), 1 a stick axis (hundredths). The TV takes it only from a phone it knows is by it.
      */
-    boolean padFrame(int kind, int i, float v) {
+    @Override public boolean padFrame(int kind, int i, float v) {
         RoomLink r = room;
         return r != null && r.sendMedia(padBytes(kind, i, v));
     }
@@ -180,6 +184,13 @@ final class PadSeat {
     boolean homeFrame() {
         RoomLink r = room;
         return r != null && link.byTheTv() && r.sendMedia(homeBytes(Integer.parseInt(link.tv)));
+    }
+
+    /** Home on the face: the TV's menu (on the press; the TV acts on it alone), when this is the TV's own code. */
+    @Override public boolean home(float v) {
+        if (!link.byTheTv()) return false;
+        if (v > 0) homeFrame(); // (nothing while the room reconnects, as on the phone page)
+        return true;
     }
 
     /** [8 id][0x51][kind][index][value], as phone.html's padToTv builds it (the server stamps the id). */
@@ -202,33 +213,41 @@ final class PadSeat {
     }
 
     /** A chat line to everyone in this game. */
-    void chat(String text) {
+    @Override public void chat(String text) {
         RoomLink r = room;
         if (r != null) r.chat(text);
     }
 
     /** A room action (mic and camera state). */
-    void action(JSONObject m) {
+    @Override public void action(JSONObject m) {
         RoomLink r = room;
         if (r != null) r.action(m);
     }
 
     /** Our own voice or camera frame. */
-    boolean sendMedia(byte[] frame) {
+    @Override public boolean sendMedia(byte[] frame) {
         RoomLink r = room;
         return r != null && r.sendMedia(frame);
     }
 
     int index() { return idx; }
 
+    @Override public boolean media() { return true; }
+
+    @Override public String game() { return gameName; }
+
+    @Override public String host() { return hostName; }
+
+    @Override public String dev() { return host; }
+
     /** Bytes the stream socket in use has received (Debug mode's per-minute line: the game's sound only, no picture). */
-    long bytesIn() {
+    @Override public long bytesIn() {
         SelkiesSocket s = socket;
         return s == null ? 0 : s.bytesIn;
     }
 
     /** The player leaves: the pad goes from the game, both sockets close. */
-    void stop() {
+    @Override public void stop() {
         stopped = true;
         main.removeCallbacksAndMessages(null);
         StreamInput in = input;

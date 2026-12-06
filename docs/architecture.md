@@ -173,6 +173,11 @@ These are the invariants. A change that breaks one is wrong even when it works.
   open (only for a code with the TV's number), Home to the TV's menu (else this screen's menu). Back opens the menu;
   Leave is asked. Leaving the app keeps the seat 2 minutes (`PartyService.holdGame(..., PadActivity.class)`, the game
   keeper), then gives it back. Debug hook: `HomeActivity --es padlink '<code>'`.
+  The screen drives a `PadConn`: `PadSeat`, or `PadLan` for the TV's local code (the party card, Settings › Use a
+  phone, a TV that is a guest in a friend's game): one of the TV's own phones through `PhoneHub`, as the phone page's
+  LAN mode is (`info` first, so the TV's Join-with-a-link page is refused; then `hello`, `slot`, `wait` between games
+  with the number kept, `game` and the new console's face). The TV's own menu takes its presses there by itself; no
+  room, so no mic, camera or friends' voices on that route. Neither route changes anything on the TV.
 - Home (button 16) on any touch face opens the game menu (`StreamActivity.homePressed`); it never reaches the seat
   (`StreamInput.externalInput` drops it) and does nothing in in-browser games. A real controller's Home is not
   touched by this.

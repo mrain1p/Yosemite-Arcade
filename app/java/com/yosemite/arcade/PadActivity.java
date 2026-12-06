@@ -25,8 +25,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * This phone as a controller in a game on a TV: no picture, only the console's face (TouchFace), a seat of its own
- * on the stream server (PadSeat) and the room's chat, voices and cameras. A phone or tablet only: on a TV it closes
+ * This phone as a controller in a game on a TV: no picture, only the console's face (TouchFace) and a player seat
+ * (PadConn): one of its own on the stream server with the room's chat, voices and cameras (PadSeat: the TV's https
+ * code or a player link), or one of the TV's own phones on its Wi-Fi (PadLan: the TV's local code, between games
+ * too; chat, no mic or camera). A phone or tablet only: on a TV it closes
  * at once. Opened with a code or link (EXTRA_LINK, read by PadLink); without one, or for "Scan again", it shows the
  * scanner (QrScanner) first.
  *
@@ -68,11 +70,11 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     private android.view.TextureView selfPic;
 
     private volatile PadLink link;
-    private volatile PadSeat seat;
+    private volatile PadConn seat;
     private final PadRoute route = new PadRoute();
     private String fam = "Default", game = "", console = "";
     private int faceH = 272, idx = -1, lift;
-    private boolean up, everUp, ended, resumed, held, keysSaid, keysAsked;
+    private boolean up, everUp, ended, resumed, held, keysSaid, keysAsked, waiting;
     private final List<String[]> lines = new ArrayList<>(); // [from, text, "1" = said here]
     private long awayAt, awayMs = AWAY_MS, lastBytes;
     private int ticks;
@@ -172,7 +174,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         link = l;
         ended = false;
         idx = -1;
-        up = everUp = false;
+        up = everUp = waiting = false;
         keysSaid = keysAsked = false;
         lines.clear();
         game = l.game;
@@ -184,19 +186,21 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         message.setVisibility(View.GONE);
         buttons.setVisibility(View.GONE);
         chipRow.setVisibility(View.VISIBLE);
-        if (l.kind == PadLink.LAN) {
-            end("This is the code for the " + l.devWord() + "'s Wi-Fi page. Scan the code under Players & invites in the game's menu instead.");
-            return;
-        }
         String name = Hangout.me();
-        roomMedia = new RoomMedia(this, mediaLayer, Look.k(this), RoomMedia.CAMERAS
-                | (UiPrefs.padVoices(this, l.byTheTv()) ? RoomMedia.VOICES : 0));
-        seat = new PadSeat(this, l, name == null || name.isEmpty() ? "Phone" : name, this);
-        final PadSeat s = seat;
+        name = name == null || name.isEmpty() ? "Phone" : name;
+        if (l.kind == PadLink.LAN) { // the TV's own page: no room, so no cameras or voices
+            seat = new PadLan(this, l, name, this);
+            DebugLog.add(this, DebugLog.EVENT, "Controller only: joining through the " + l.devWord() + "'s Wi-Fi page");
+        } else {
+            roomMedia = new RoomMedia(this, mediaLayer, Look.k(this), RoomMedia.CAMERAS
+                    | (UiPrefs.padVoices(this, l.byTheTv()) ? RoomMedia.VOICES : 0));
+            seat = new PadSeat(this, l, name, this);
+            String host = android.net.Uri.parse(l.origin).getHost();
+            DebugLog.add(this, DebugLog.EVENT, "Controller only: joining a game on " + l.station + (l.byTheTv() ? " (the code from the screen)" : " (a player link)"));
+            if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Controller only: connecting via " + host + " " + l.station);
+        }
+        final PadConn s = seat;
         Library.WORK.execute(s::open);
-        String host = android.net.Uri.parse(l.origin).getHost();
-        DebugLog.add(this, DebugLog.EVENT, "Controller only: joining a game on " + l.station + (l.byTheTv() ? " (the code from the screen)" : " (a player link)"));
-        if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Controller only: connecting via " + host + " " + l.station);
         hold();
         header();
         main.removeCallbacks(tick);
@@ -301,7 +305,8 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
 
     private void load(boolean tall) {
         if (!face.ready()) return;
-        boolean direct = link != null && link.kind != PadLink.LAN;
+        PadConn c = seat;
+        boolean direct = c != null && c.media();
         try {
             JSONObject o = new JSONObject().put("tall", tall).put("max", TouchFace.MAX).put("name", idx >= 0 ? "Player " + (idx + 1) : "No seat yet")
                     .put("mic", direct && LocalMedia.hasMic(this)).put("cam", direct && LocalMedia.hasCamera(this))
@@ -315,23 +320,30 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     /** The header's words: the game, whose device, the seat and what is going on. Main thread. */
     private void header() {
         if (link == null) return;
-        PadSeat s = seat;
-        if (game.isEmpty() && s != null && !s.gameName.isEmpty()) {
-            game = s.gameName;
+        PadConn s = seat;
+        if (game.isEmpty() && s != null && !s.game().isEmpty()) {
+            game = s.game();
             title.setText(game);
         }
-        String hostName = s == null ? "" : s.hostName;
-        String where = PadRoute.on(hostName, link.devWord());
+        String where = PadRoute.on(s == null ? "" : s.host(), dev());
         sub.setText(console.isEmpty() ? Character.toUpperCase(where.charAt(0)) + where.substring(1) : console + " · " + where);
         chip.setText(idx >= 0 ? "Player " + (idx + 1) : "No seat yet");
         chip.setBackground(Look.round(this, idx >= 0 ? Look.SEATS[idx % Look.SEATS.length] : Look.RAISED, 26));
         String st;
         if (!up) st = everUp ? "Reconnecting…" : "Connecting…";
-        else if (route.menuOpen(SystemClock.uptimeMillis())) st = "The " + link.devWord() + "'s menu is open: this controller works it";
+        else if (route.menuOpen(SystemClock.uptimeMillis())) st = "The " + dev() + "'s menu is open: this controller works it";
+        else if (waiting) st = "Waiting for the next game " + where;
         else if (idx < 0) st = "Waiting for a free player seat";
+        else if (s != null && !s.media()) st = "Through the " + dev() + "'s Wi-Fi: no mic or camera here";
         else st = "";
         status.setText(st);
         status.setTextColor(!up && everUp ? Look.AMBER : Look.MUTED);
+    }
+
+    /** The host's device word for text read here ("the TV's menu"). */
+    private String dev() {
+        PadConn s = seat;
+        return s != null ? s.dev() : link.devWord(); // (only asked while there is a code)
     }
 
     /** A short line: in the header upright, a notice sideways. */
@@ -351,7 +363,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     /** Every second while a seat lives: the header (the TV's menu word runs out by itself), and Debug mode's line. */
     private final Runnable tick = new Runnable() {
         @Override public void run() {
-            PadSeat s = seat;
+            PadConn s = seat;
             if (s == null || ended) return;
             header();
             if (++ticks % 60 == 0 && store.debug()) {
@@ -413,6 +425,29 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
 
     @Override public void ended(String why) { end(why); }
 
+    @Override public void lobby(boolean wait) {
+        waiting = wait;
+        if (wait) face.releaseAll();
+        header();
+    }
+
+    @Override public void game(String slug, String name, String con) {
+        String f = TouchFace.family(this, slug);
+        boolean changed = !name.equals(game) && !name.isEmpty();
+        if (!name.isEmpty()) game = name;
+        console = con;
+        title.setText(game.isEmpty() ? "A game" : game);
+        if (!f.equals(fam)) { // the new game's console: its face
+            face.releaseAll();
+            fam = f;
+            faceH = TouchFace.faceHeight(this, f);
+            face.reload();
+        }
+        if (changed && everUp) notice("Now playing " + game);
+        header();
+        arrange();
+    }
+
     @Override public void mediaPeople(java.util.Map<String, RoomMedia.Person> people) {
         RoomMedia rm = roomMedia;
         if (rm != null) rm.setPeople(people);
@@ -464,7 +499,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         roomMedia = null;
         if (rm != null) rm.stop();
         mediaLayer.removeAllViews();
-        PadSeat s = seat;
+        PadConn s = seat;
         seat = null;
         if (s != null) s.stop();
         unhold();
@@ -480,32 +515,39 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     // ---- presses (TouchFace.Sink): on the page's thread; the rest on the main thread --------------------------
 
     @Override public void button(int i, float v) {
-        PadSeat s = seat;
+        PadConn s = seat;
         if (s == null) return;
-        if (i == 16) { if (v > 0) main.post(this::home); return; } // Home: never the game's
+        if (i == 16) { // Home: never the game's. The TV's menu, else this screen's
+            boolean tv = s.home(v);
+            if (v > 0) main.post(() -> {
+                if (tv) DebugLog.add(this, DebugLog.EVENT, "Game menu: Home on a touch controller (to the " + dev() + ")");
+                else menu();
+            });
+            return;
+        }
         if (route.button(i, v, SystemClock.uptimeMillis())) s.padFrame(0, i, v);
         else s.press(true, i, v);
     }
 
     @Override public void axis(int i, float v) {
-        PadSeat s = seat;
+        PadConn s = seat;
         if (s == null) return;
         if (route.axis(i, v, SystemClock.uptimeMillis())) s.padFrame(1, i, v);
         else s.press(false, i, v);
     }
 
     @Override public void key(String key, boolean down) {
-        PadSeat s = seat;
+        PadConn s = seat;
         if (s != null && !s.key(key, down) && down) main.post(this::noKeys);
     }
 
     @Override public void mouse(int dx, int dy) {
-        PadSeat s = seat;
+        PadConn s = seat;
         if (s != null && !s.mouse(dx, dy)) main.post(this::noKeys);
     }
 
     @Override public void mouseButtons(int mask) {
-        PadSeat s = seat;
+        PadConn s = seat;
         if (s != null && !s.mouseButtons(mask) && mask != 0) main.post(this::noKeys);
     }
 
@@ -515,42 +557,37 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         if (!link.byTheTv()) {
             if (keysSaid) return;
             keysSaid = true;
-            notice("Keys and mouse work only with the code on the " + link.devWord() + "'s own screen");
+            notice("Keys and mouse work only with the code on the " + dev() + "'s own screen");
         } else if (!keysAsked) {
             keysAsked = true;
             notice("Asking for the keys and mouse…");
         }
     }
 
-    /** Home on the face: the TV's game menu when this is its code, else this screen's menu. */
-    private void home() {
-        face.releaseAll();
-        PadSeat s = seat;
-        if (s != null && s.homeFrame()) DebugLog.add(this, DebugLog.EVENT, "Game menu: Home on a touch controller (sent to the " + link.devWord() + ")");
-        else menu();
-    }
-
     @Override public void menu() {
         face.releaseAll();
-        if (seat == null || ended) return;
+        final PadConn s = seat;
+        if (s == null || ended) return;
         final boolean voices = UiPrefs.padVoices(this, link.byTheTv());
         final List<String> items = new ArrayList<>();
         final List<Icons.Icon> icons = new ArrayList<>();
         final List<Runnable> acts = new ArrayList<>();
-        items.add("Friends' voices on " + Device.here(this) + ": " + (voices ? "On" : "Off"));
-        icons.add(Icons.I.PEOPLE);
-        acts.add(() -> {
-            UiPrefs.setPadVoices(this, link.byTheTv(), !voices);
-            RoomMedia rm = roomMedia;
-            if (rm != null) rm.setMode(RoomMedia.CAMERAS | (!voices ? RoomMedia.VOICES : 0));
-            notice(!voices ? "Friends' voices play here" : "Friends' voices are off here");
-        });
+        if (s.media()) { // (the TV's Wi-Fi page has no voices to play)
+            items.add("Friends' voices on " + Device.here(this) + ": " + (voices ? "On" : "Off"));
+            icons.add(Icons.I.PEOPLE);
+            acts.add(() -> {
+                UiPrefs.setPadVoices(this, link.byTheTv(), !voices);
+                RoomMedia rm = roomMedia;
+                if (rm != null) rm.setMode(RoomMedia.CAMERAS | (!voices ? RoomMedia.VOICES : 0));
+                notice(!voices ? "Friends' voices play here" : "Friends' voices are off here");
+            });
+        }
         items.add("Leave the game");
         icons.add(Icons.I.PLAY);
         acts.add(() -> Dlg.confirm(this, "Leave the game?", "Your player seat is given back. The game goes on on the "
-                + link.devWord() + ".", "Stay", "Leave", false, () -> leave("Leave")));
+                + dev() + ".", "Stay", "Leave", false, () -> leave("Leave")));
         Ui.dialog(this, game.isEmpty() ? "Controller" : game)
-                .setSubtitle(idx >= 0 ? "Player " + (idx + 1) + " " + PadRoute.on(seat.hostName, link.devWord()) : PadRoute.on(seat.hostName, link.devWord()))
+                .setSubtitle((idx >= 0 ? "Player " + (idx + 1) + " " : "") + PadRoute.on(s.host(), dev()))
                 .setItems(items.toArray(new CharSequence[0]), icons.toArray(new Icons.Icon[0]), (d, w) -> {
                     d.dismiss();
                     acts.get(w).run();
@@ -580,7 +617,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
 
     @Override public void say(String text) {
         String t = text == null ? "" : text.trim();
-        PadSeat s = seat;
+        PadConn s = seat;
         if (t.isEmpty() || s == null) return;
         s.chat(t);
         lines.add(new String[]{"You", t, "1"});
@@ -591,8 +628,8 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     // ---- mic and camera (by the TV the TV never plays this phone's voice: it would echo) -----------------------
 
     private void startMine() {
-        final PadSeat s = seat;
-        if (s == null) return;
+        final PadConn s = seat;
+        if (s == null || !s.media()) return;
         mine = new LocalMedia(this, new LocalMedia.Sink() {
             @Override public boolean frame(byte[] f) { return s.sendMedia(f); }
             @Override public void state(String kind, boolean on) {
