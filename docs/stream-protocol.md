@@ -75,11 +75,29 @@ RomM never lets an account join its own session. Testing a join needs a second a
 - `wss://<origin><station>/stream/api/websockets?token=T`, subprotocols `selkies`,
   `selkies.token.<base64url(token)>`.
 - Handshake: `AUTH_SUCCESS` → `MODE websockets` → `server_settings`. Video starts only after the client sends
-  `SETTINGS,{encoder: h264enc, framerate: 60, video_bitrate: 16000, video_fullcolor: false, video_10bit: false, ...}`
-  and `r,1920x1080`. Leaving out the two `false` flags can inherit 4:4:4 10-bit from an earlier browser
-  session, which hardware decoders refuse.
+  `SETTINGS,{encoder: h264enc, framerate: 60, video_bitrate: 16000, video_fullcolor: false, video_10bit: false, ...}`.
+  Leaving out the two `false` flags can inherit 4:4:4 10-bit from an earlier browser session, which hardware
+  decoders refuse. The host's SETTINGS carry the picture size, as the seat's web client's do: `manual_resolution:
+  false, initialClientWidth: 1920, initialClientHeight: 1080` (1280x720 for 720p). Without them the capture opens at
+  1024x768 and a later `r,1920x1080` rebuilds the encoder ("Resize requested" in the seat log, sometimes after the first
+  1024x768 frames). `r,WxH` resizes the display later; the web client sends it only on a resize, the app only when a
+  connection's first frame comes at another size than it asked (a guest never sizes the display).
 - Video: H.264 frames with ids. A frame built on an older reference is normal; only frames built on a frame
-  we let go are let go too. Host acks `CLIENT_FRAME_ACK <id> <heldMs>` every 50 ms.
+  we let go are let go too. The host acks as the seat's web client does (`FrameAck`), every 50 ms from a thread of its
+  own: `CLIENT_FRAME_ACK <id> <heldMs> <stamp> <bytes>`: the newest frame that arrived, how long it has waited (the
+  server takes it off the round trip), the sender's clock in epoch ms with one decimal (one steady clock: the server
+  reads the acks' spacing off it), and the bytes of binary messages this socket has taken in (the server reads off it
+  what the path still holds). An id always goes with its own frame's arrival: one paired with an earlier frame's time
+  shows in the seat log as `Ack of frame N held X ms, past the Y ms since its send: an earlier frame's, no round trip`
+  and is thrown away. With the same id and its frame over 1 s old (a still picture), once a second. A malformed ack is
+  logged `Malformed CLIENT_FRAME_ACK from ...`.
+- The seat's congestion control steers each display's bitrate from the host's acks (seat log `Congestion
+  control[primary]: video bitrate A -> B kbps (round trip ...)`; every connection opens at 4000 kbps and climbs to the
+  SETTINGS rate) and tells the client `CC_RATE <kbps>`. The web client keeps that and opens its next stream there
+  (`ccStartKbps` in SETTINGS); the app only writes the last and lowest in its `Native stream ended` line (`server
+  bitrate last N kbps (lowest M)`, or `no bitrate from the server`): a start rate waits for real numbers.
+  `CONNECTION ok|poor` is the web client's mark over the picture; it is in the server's strings but not yet seen on
+  our socket. The app logs each turn ("the server finds the connection poor") and counts them in that line.
 - A slow decoder (`DecodeGate`, `DecodePace`; the seat's own web client does the same, same numbers): a frame is
   let go only once more than 6 frames have stood waiting for the decoder for 250 ms, never a keyframe (frames a decoder
   holds even while it keeps up, which some do before giving a frame out, don't count as waiting: `DecoderHold`); a keyframe
@@ -91,6 +109,14 @@ RomM never lets an account join its own session. Testing a join needs a second a
   Once a second the host checks its decoder: after 3 s behind in a row (more than 4 frames waiting on average, or
   any let go) it sends `DECODE_PACE <fps>`, 93% of the frames it decoded (at least 10); after 20 s keeping up it
   asks 10% more, and `DECODE_PACE 0` asks for the stream's full rate again. A new connection says the pace again.
+  A pace caps everyone's picture, so a host that decodes nothing (stepped away, its picture hidden, the game ending)
+  sends `DECODE_PACE 0` and keeps what it learnt (`DecodePace.rest`): a new connection meanwhile says 0, and the kept
+  pace (or a lower one) goes out again only after 3 s behind once it decodes again. The web client keeps its pace
+  through a hidden tab; ours is off because a phone away can't decode at all.
+  The seats allow 30-60 fps (`SELKIES_FRAMERATE=60,30-60`), and the server raises a pace under 30 to 30: seen
+  2026-12-06, an emulator TV asked 12-20 fps and the seat answered `Display 'primary': its client's decoder keeps up
+  with 30 fps; capturing at that.` The app still asks its real rate, at least 10, as the web client does; the decode
+  gate lets go what still doesn't fit.
 - Audio: Opus, 10 ms packets, with a silence gate marker (`[0x01, 0x80]`).
 - Input: `js,c|b|a|h|d,<index>,...` (connect, button, axis, heartbeat, disconnect). **`js,h` at least every
   2 s per pad or the server releases its held controls**; the app sends every 500 ms. Quick taps are held
@@ -105,7 +131,7 @@ RomM never lets an account join its own session. Testing a join needs a second a
   draw; it is not part of the video. (Read from the seat's code, 2026-12-06; no live tap yet.)
   The app sends `m,` for one thing only: a finger on a DS / 3DS lower screen on a phone's picture, with Touch on,
   as host (`StreamTouchPad`, `StreamInput.pointerAt`). The point is mapped to the stream's picture size (the seat's
-  display; before the first frame the `r,` size), and a tap is held at least 80 ms, as buttons are.
+  display; before the first frame the size SETTINGS asked for), and a tap is held at least 80 ms, as buttons are.
 - What acts on whom (read from the seat's stream server, its log and its own web client, 2026-12-06):
   - `STOP_VIDEO` pauses only the socket that sends it. From a viewer (`PadSeat`, `ExtraSeat`): its own feed. From the
     controller (the host) with viewers attached: the controller's feed, the capture keeps running for the others.
@@ -117,7 +143,8 @@ RomM never lets an account join its own session. Testing a join needs a second a
   - `LOST_FRAME` acts on the shared encoder: it stops predicting from that frame for everyone. With almost every
     frame reported lost it has nothing left to predict from and sends keyframes, to every viewer.
   - `DECODE_PACE <fps>` sets the frame rate the display is captured at ("its client's decoder keeps up with N fps"),
-    so it is the host's alone. `0` takes it off.
+    so it is the host's alone. `0` takes it off ("capturing at the chosen N fps again"). Whether it outlives the
+    client that sent it is not known, so the app takes it off itself before it stops decoding.
   - A host whose slot goes to someone else ("watching") stays the display's controller: its acks, `LOST_FRAME`s and
     `DECODE_PACE` still act on the shared encoder.
 - A phone or tablet whose player steps away from a game (the 2-minute wait, `StreamActivity.goAway`) keeps its
@@ -138,7 +165,8 @@ RomM never lets an account join its own session. Testing a join needs a second a
   player 1 (with a seat list: anyone there; with every index ours: a player on slot 0), or a guest holds player 1, it
   lets go of held buttons and leaves (`js,d,0`), sent on the old mapping and before the newcomer's `js,c` on the same
   index. It is never in a seat list.
-- Guests (joined by invite or RomM join) send no `CLIENT_FRAME_ACK`, `LOST_FRAME`, `DECODE_PACE`, `r,` or absolute `m,`.
+- Guests (joined by invite or RomM join) send no `CLIENT_FRAME_ACK`, `LOST_FRAME`, `DECODE_PACE`, picture size
+  (`initialClientWidth` / `Height` in SETTINGS, `r,`) or absolute `m,`.
 
 ## The session and room API (per station)
 

@@ -13,6 +13,11 @@ package com.yosemite.arcade;
  * rises to the stream's own rate asks for nothing (0). A second with no frames (a paused or still screen) counts
  * neither way.
  *
+ * The pace caps the capture of the whole display, everyone's picture. So while the host decodes nothing (stepped away,
+ * its picture hidden, the stream ending) it is taken off ({@link #rest()}: the server is told 0), and what was learnt is
+ * kept: it is said again only once the decoder is back and has been behind {@link #ENGAGE_S} seconds in a row (the lower
+ * of the kept pace and the new one). Never stated before that, also not on a new connection ({@link #stated()}).
+ *
  * Its methods are called from three threads (network, decoder output, the 1 s tick): all synchronized.
  */
 final class DecodePace {
@@ -35,7 +40,9 @@ final class DecodePace {
     static final int UNCHANGED = -1;
 
     private final int ceiling;
-    private int cap; // 0: none asked for
+    private int cap;    // the pace learnt; 0: none
+    private int stated; // the pace the server holds from us; 0: none (also while resting)
+    private boolean resting; // the host stopped decoding: the learnt pace waits until the decoder is behind again
     private int frames, decisions, drops;
     private long backlog;
     private int behind, behindFrames, keeping, waitS = LIFT_S;
@@ -47,17 +54,40 @@ final class DecodePace {
         this.ceiling = ceiling;
     }
 
-    /** A new decoder size or stream: nothing asked for. */
-    synchronized void reset() {
+    /** A new decoder size or stream: nothing asked for. True when the server held a pace (tell it 0). */
+    synchronized boolean reset() {
+        boolean held = stated > 0;
         cap = 0;
+        stated = 0;
+        resting = false;
         frames = 0; decisions = 0; drops = 0; backlog = 0;
         behind = 0; behindFrames = 0; keeping = 0; waitS = LIFT_S;
         second = 0; raisedAt = Long.MIN_VALUE / 2; beforeRise = 0;
+        return held;
     }
 
-    /** The frames a second asked for now; 0 for none. */
+    /**
+     * The host stopped decoding its picture: the pace comes off (everyone's capture goes back to the stream's rate) and
+     * the learnt one is kept for when the decoder is back. True when the server held a pace (tell it 0).
+     */
+    synchronized boolean rest() {
+        boolean held = stated > 0;
+        stated = 0;
+        resting = cap > 0;
+        frames = 0; decisions = 0; drops = 0; backlog = 0;
+        behind = 0; behindFrames = 0; keeping = 0;
+        beforeRise = 0; // a rise made before resting is not taken back after it
+        return held;
+    }
+
+    /** The pace learnt, also while resting; 0 for none. */
     synchronized int cap() {
         return cap;
+    }
+
+    /** The pace the server holds from us now; 0 for none. What a new connection says again. */
+    synchronized int stated() {
+        return stated;
     }
 
     /**
@@ -76,18 +106,18 @@ final class DecodePace {
         frames++;
     }
 
-    /** Closes a second. Returns the new pace where it changed (0: ask for nothing), else {@link #UNCHANGED}. */
+    /** Closes a second. Returns the pace to tell the server where it changed (0: ask for nothing), else {@link #UNCHANGED}. */
     synchronized int second() {
         long now = ++second;
         int made = frames, n = decisions;
         boolean late = drops > 0 || (n > 0 && (double) backlog / n > BEHIND_QUEUE);
         frames = 0; decisions = 0; backlog = 0; drops = 0;
         if (n == 0) return UNCHANGED;
-        int was = cap;
         if (late) {
             keeping = 0;
             behindFrames += made;
             if (++behind >= ENGAGE_S) {
+                resting = false; // behind again after a rest: the kept pace (or a lower one) is said again
                 int pace = Math.max(CAP_FLOOR, (int) Math.floor(CAP_SHARE * behindFrames / behind));
                 behind = 0;
                 behindFrames = 0;
@@ -108,8 +138,11 @@ final class DecodePace {
                 beforeRise = cap;
                 raisedAt = now;
                 cap = raised >= ceiling ? 0 : raised;
+                if (cap == 0) resting = false; // nothing left to keep
             }
         }
-        return cap != was ? cap : UNCHANGED;
+        if (resting || cap == stated) return UNCHANGED; // (resting: a rise is kept, never said: the server holds none)
+        stated = cap;
+        return cap;
     }
 }
