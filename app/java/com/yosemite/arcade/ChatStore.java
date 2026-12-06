@@ -142,6 +142,13 @@ final class ChatStore {
         return out;
     }
 
+    /** The chat screen's list: every conversation, the most recent first (ChatLog.briefs). */
+    static List<ChatLog.Brief> briefs(Context c) {
+        String who = who(c);
+        if (who == null) return new ArrayList<>();
+        synchronized (LOCK) { return ChatLog.briefs(load(c, who)); }
+    }
+
     /** The people in the history (as their names were written), most recent first. */
     static List<String> people(Context c) {
         List<String> out = new ArrayList<>();

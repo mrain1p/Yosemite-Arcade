@@ -79,6 +79,42 @@ final class ChatLog {
         return null;
     }
 
+    /** What the chat screen's list shows of one conversation. */
+    static final class Brief {
+        String key = "", title = "", last = "";
+        long at;
+        int unread;
+        boolean party;
+    }
+
+    /** The list of conversations, the most recent first: each one's title, last line ("You: …", "Sam: …" in a
+     *  party, a party's own news as it is) and how many lines are unread. Empty conversations are left out. */
+    static List<Brief> briefs(List<Talk> talks) {
+        List<Brief> out = new ArrayList<>();
+        for (Talk t : talks) {
+            if (t.lines.isEmpty()) continue;
+            Line l = t.lines.get(t.lines.size() - 1);
+            Brief b = new Brief();
+            b.key = t.key;
+            b.party = t.key.startsWith("party:");
+            b.title = t.title == null || t.title.isEmpty() ? (b.party ? "A party" : t.key.substring(Math.min(2, t.key.length()))) : t.title;
+            b.last = l.mine ? "You: " + l.text : b.party && !l.from.isEmpty() ? l.from + ": " + l.text : l.text;
+            b.at = l.at;
+            b.unread = unread(t);
+            out.add(b);
+        }
+        Collections.sort(out, (a, b) -> Long.compare(b.at, a.at));
+        return out;
+    }
+
+    /** What a line we wrote says under it: "Waiting for Sam" (kept until they are on), "Not delivered", or nothing. */
+    static String stateWord(String state, String to) {
+        if ("waiting".equals(state)) return "Waiting for " + (to == null || to.isEmpty() ? "them" : to);
+        if ("failed".equals(state)) return "Not delivered";
+        if ("sent".equals(state)) return "Sent";
+        return "";
+    }
+
     /** The conversation with one person. */
     static String personKey(String name) { return "p:" + (name == null ? "" : name.toLowerCase(java.util.Locale.ROOT)); }
 

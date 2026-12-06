@@ -706,11 +706,20 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             if (i > 0) rl.topMargin = ui.px(12);
             live.addView(r, rl);
         }
+        if (Device.touch(this)) fresh = ChatStore.unreadTotal(this); // a phone: its chat screen's count, the same one
         return bigCard("msg", 0xFFC2457A, 0xFF6B1F44, Icons.I.SPARKLE, fresh > 0 ? fresh + " new" : null, "Messages",
                 "Write or send a quick reaction", live, () -> {
+                    if (Device.touch(this)) { ChatActivity.openList(this); return; } // a phone: its chat screen
                     if (base == null) { Toasts.show(this, "Still finding your server. Try again in a moment.", Toasts.INFO); return; }
                     Messages.compose(this, base, null);
                 });
+    }
+
+    /** Write to someone: on a phone or tablet their conversation on the chat screen; on a TV the message dialog. */
+    private void write(String who, boolean reply) {
+        if (Device.touch(this)) { ChatActivity.open(this, who); return; }
+        if (reply) Messages.reply(this, base, who);
+        else Messages.message(this, base, who);
     }
 
     // ---- turn on messages and parties ---------------------------------------------------------------
@@ -804,7 +813,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             sub = who + " invited you  ·  " + (live ? TogetherData.ago(e.at, true) : "ended");
             act = live ? "Join" : "Message";
             final boolean on = live;
-            go = () -> { if (on) PlayingWatch.join(this, e.playing(), base); else Messages.message(this, base, who); };
+            go = () -> { if (on) PlayingWatch.join(this, e.playing(), base); else write(who, false); };
         } else if ("party".equals(e.kind)) {
             boolean mine = Party.in() && e.pid.equals(Party.id);
             live = mine || System.currentTimeMillis() - e.at < 3 * 3600_000L;
@@ -815,7 +824,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             final boolean on = live;
             go = () -> {
                 if (mine) { startActivity(Party.screen(this)); return; }
-                if (!on) { Messages.message(this, base, who); return; }
+                if (!on) { write(who, false); return; }
                 Runnable join = () -> { Party.join(this, e.pid, host); startActivity(Party.screen(this)); };
                 if (!Party.in()) { join.run(); return; }
                 Dlg.confirm(this, Party.hosting ? "End your party and join " + host + "’s?" : "Leave your party and join " + host + "’s?",
@@ -826,7 +835,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             sub = who + "  ·  " + TogetherData.ago(e.at, true);
             act = "Reply";
             live = true;
-            go = () -> Messages.reply(this, base, who);
+            go = () -> write(who, true);
         }
         Inb d = new Inb();
         d.who = who;
@@ -874,7 +883,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             final List<Runnable> acts = new ArrayList<>();
             items.add(act.equals("Reply") ? "Reply to " + who : act.equals("Message") ? "Message " + who : act + (act.equals("Join") ? "" : " the party"));
             acts.add(go);
-            if (!act.equals("Reply") && !act.equals("Message")) { items.add("Message " + who); acts.add(() -> Messages.message(this, base, who)); }
+            if (!act.equals("Reply") && !act.equals("Message")) { items.add("Message " + who); acts.add(() -> write(who, false)); }
             if (e.romId > 0) { items.add("Game page"); acts.add(() -> Library.openPage(this, e.romId)); }
             Ui.dialog(this, who).setItems(items.toArray(new String[0]), (dlg, w) -> acts.get(w).run()).show();
             return true;
@@ -1005,7 +1014,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         if (Hangout.online(p.host)) {
             items.add("Send " + who + " a message");
             icons.add(Icons.I.CHAT);
-            acts.add(() -> Messages.message(this, base, who));
+            acts.add(() -> write(who, false));
         }
         Ui.dialog(this, who + "  ·  " + game)
                 .setItems(items.toArray(new String[0]), icons.toArray(new Icons.Icon[0]), (d, w) -> acts.get(w).run())
@@ -1061,7 +1070,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             String[] what = {"Send a message", Party.in() ? "Invite to the party" : "Start a party with " + who};
             Icons.Icon[] icons = {Icons.I.CHAT, Icons.I.PEOPLE};
             Ui.dialog(this, who).setItems(what, icons, (d, w) -> {
-                if (w == 0) { Messages.message(this, base, who); return; }
+                if (w == 0) { write(who, false); return; }
                 if (!Party.in()) { if (!Hangout.on()) return; Party.create(this); }
                 Party.invite(java.util.Collections.singletonList(who));
                 Toasts.person(this, "Invited " + who + " to the party", who, Look.face(who));

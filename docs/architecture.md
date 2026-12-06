@@ -124,6 +124,13 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `ChatStore` (a phone's chat history: messages and party lines, one file per server and person signed in, kept 30
   days; `Hangout.deliver` is where every incoming message is kept) and `ChatLog` (its limits and unread count, plain
   Java). `TogetherData`'s inbox stays as it is (the last day's invites and messages for Play together). Nothing on a TV.
+- `ChatActivity` (a phone's chat screen; `ChatStore`'s conversations, one per person and per party, with unread
+  counts): upright the list, then a conversation (Back to the list); wide the list beside the conversation. A person's
+  line goes through the hangout when they are on, else waits (`Outbox`); a party's through `Party.say`. While a
+  conversation is open its messages show there (its `Hangout` listener comes first, and what waited is taken off the
+  waiting list), so no corner card or notification for them. On a phone Play together's Messages card, Reply / Message,
+  the message and party-line corner cards and a message or party notification open it; a TV keeps the dialogs
+  (`Messages`) and never opens it.
 - `Notify` (a phone's Android notifications: what waits in `Hangout`'s waiting list while none of our screens is
   visible, party lines, "Sam started ...", the party's end; channels Messages, Game invites, Party news and chat).
   Every notification carries who it was for (`ChatStore.who`); a profile or server switch clears them. A tap goes

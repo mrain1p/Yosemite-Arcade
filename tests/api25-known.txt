@@ -2,6 +2,8 @@
 # or is a callback old Android never calls. Written by tests\api25.ps1 -Update; review every new line
 # before accepting it. Format: File | compiler message | symbol | location
 AudioEngine.java | cannot find symbol | variable PERFORMANCE_MODE_LOW_LATENCY | class AudioTrack
+ChatActivity.java | cannot find symbol | variable ACTION_APP_NOTIFICATION_SETTINGS | class Settings
+ChatActivity.java | cannot find symbol | variable EXTRA_APP_PACKAGE | class Settings
 ControllerTestActivity.java | cannot find symbol | method setDefaultFocusHighlightEnabled(boolean) | variable col of type LinearLayout
 Device.java | cannot find symbol | method getCurrentWindowMetrics() | interface WindowManager
 Device.java | cannot find symbol | variable LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES | class LayoutParams
