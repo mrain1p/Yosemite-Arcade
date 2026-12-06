@@ -647,6 +647,7 @@ final class StreamParty {
                         boolean freed = !slots.containsAll(guestHeld);
                         guestHeld = slots;
                         if (in != null && freed) in.seatFreed();
+                        if (freed) Phones.seatFreed(); // a phone waiting without a seat may take it
                         if (in != null) in.setGuestP1(slots.contains(1));
                     }
                 });

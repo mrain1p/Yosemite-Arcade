@@ -140,7 +140,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (n != null && root != null) Overlays.notice(StreamActivity.this, root, n + " connected  ·  press a button on it to play");
         }
         @Override public void onInputDeviceChanged(int id) { }
-        @Override public void onInputDeviceRemoved(int id) { pads.onDeviceRemoved(id); }
+        @Override public void onInputDeviceRemoved(int id) { pads.onDeviceRemoved(id); Phones.seatFreed(); } // a phone waiting without a seat may take it
     };
 
     /** Starts the native player for a game. directHost: at home, the NAS address to reach the https name directly. */

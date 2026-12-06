@@ -163,7 +163,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
             if (n != null && root != null) Overlays.notice(MainActivity.this, root, n + " connected  ·  press a button on it to play");
         }
         @Override public void onInputDeviceChanged(int deviceId) { }
-        @Override public void onInputDeviceRemoved(int deviceId) { pads.onDeviceRemoved(deviceId); }
+        @Override public void onInputDeviceRemoved(int deviceId) { pads.onDeviceRemoved(deviceId); Phones.seatFreed(); } // a phone waiting without a seat may take it
     };
 
     // ---- lifecycle --------------------------------------------------------------
