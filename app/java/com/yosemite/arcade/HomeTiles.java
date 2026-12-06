@@ -724,28 +724,28 @@ final class HomeTiles {
             box.setBackground(diagonal(h, 18));
             box.addView(art(c.cover, 230, 322, 18), new FrameLayout.LayoutParams(MATCH, MATCH));
         } else if (c.covers.size() >= 2) {
-            // 2x2 of its games with 3 px of the page between them
+            // its games, each once, with 3 px of the page between them: four as 2x2, three as one tall beside
+            // two stacked, two as halves (the covers are already distinct, so nothing is drawn twice)
             box.setBackground(ui.round(Look.PAGE, 18));
             box.setClipToOutline(true);
             box.setOutlineProvider(ui.outline(18));
+            int[][] cols = CollectionsActivity.mosaic(c.covers.size());
             LinearLayout grid = new LinearLayout(a);
-            grid.setOrientation(LinearLayout.VERTICAL);
-            for (int r = 0; r < 2; r++) {
-                LinearLayout line = new LinearLayout(a);
-                for (int k = 0; k < 2; k++) {
-                    int i = r * 2 + k;
-                    String path = c.covers.get(i % c.covers.size());
+            for (int k = 0; k < cols.length; k++) {
+                LinearLayout column = new LinearLayout(a);
+                column.setOrientation(LinearLayout.VERTICAL);
+                for (int r = 0; r < cols[k].length; r++) {
                     ImageView iv = new ImageView(a);
                     iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
                     iv.setBackgroundColor(Look.RAISED);
-                    Library.cover(a, iv, path, px(114), px(160));
-                    LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(0, MATCH, 1);
-                    if (k > 0) il.leftMargin = px(3);
-                    line.addView(iv, il);
+                    Library.cover(a, iv, c.covers.get(cols[k][r]), px(114), px(cols[k].length > 1 ? 160 : 322));
+                    LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(MATCH, 0, 1);
+                    if (r > 0) il.topMargin = px(3);
+                    column.addView(iv, il);
                 }
-                LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(MATCH, 0, 1);
-                if (r > 0) gl.topMargin = px(3);
-                grid.addView(line, gl);
+                LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(0, MATCH, 1);
+                if (k > 0) gl.leftMargin = px(3);
+                grid.addView(column, gl);
             }
             box.addView(grid, new FrameLayout.LayoutParams(MATCH, MATCH));
         } else {
