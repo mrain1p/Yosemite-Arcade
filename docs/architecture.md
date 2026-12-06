@@ -173,7 +173,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
   draws the sideways face whole under a bar strip (a screen that is only the controller); `hide: false` drops Hide.
 - `StreamTouchPad`: on a phone or tablet, the game's controller on screen (a `TouchFace`; one more phone player for
   `StreamInput`), and the picture's shape upright (`shape()`); `StreamActivity.placePicture` puts the picture where the
-  pad leaves room.
+  pad leaves room. The face goes under the picture upright and, on a near-square window (an open Fold), either way up
+  (`stacked()`); on a tablet-sized window it takes at most `TouchFace.PAD_SHARE` of the height, never smaller than on a
+  phone (`TouchFace.stackedScale`; `touchpad.html` fits the face to the height it is given).
 - Controller only (a phone as the controller in a game on a TV, no picture): `PadLink` reads the TV's code or a pasted
   link (the TV's https phone-page code, a plain player link, or the TV's own Wi-Fi page). `PadSeat` takes a player
   seat of its own on the stream server with it, as the phone page does (`StationApi.seat`; the room, and the stream

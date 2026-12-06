@@ -80,8 +80,10 @@ body.wide:not(.solid) #bar .name, body.wide:not(.solid) #bar .grow { display: no
     c.style.width = opts.tall ? '' : Math.min(420, W) + 'px';
     if (opts.tall) {
       // the face as drawn for a 390-wide phone, at most opts.max css px per design px; on a wider screen the right
-      // hand's pieces go to the right edge and the middle ones to the middle (the face's --tr / --tc)
-      var s = Math.min(W / face.w, opts.max), bar = 44, tr = Math.max(0, W / s - face.w);
+      // hand's pieces go to the right edge and the middle ones to the middle (the face's --tr / --tc). It fits the
+      // height the app gave this view (on a tablet-sized window the app keeps the face to a share of the screen)
+      var bar = 44, fitH = H > bar + 20 ? (H - bar + 1) / face.h : opts.max;
+      var s = Math.min(W / face.w, opts.max, fitH), tr = Math.max(0, W / s - face.w);
       st.style.width = (face.w + tr) + 'px'; st.style.height = face.h + 'px';
       st.style.setProperty('--tr', tr + 'px'); st.style.setProperty('--tc', (tr / 2) + 'px');
       st.style.transform = 'translate(0px,' + bar + 'px) scale(' + s + ')';

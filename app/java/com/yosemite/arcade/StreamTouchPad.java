@@ -13,10 +13,11 @@ import org.json.JSONObject;
  * phone pads, played by finger with the phone page's own touch rules).
  *
  * To the game it is one more phone player: it takes a free seat in StreamInput, as a phone on the TV's Wi-Fi does,
- * so seats, extra seats, the party and "who is here" need nothing new. Held upright, the face sits at the bottom with
- * a small bar (Menu, Hide controller) and the picture above it, cut to the game's own shape (shape()). Sideways, the
- * sideways face lies see-through over the picture. A real controller pressed hides it and gives its seat back; a tap
- * on the picture brings it back.
+ * so seats, extra seats, the party and "who is here" need nothing new. Held upright, and either way up on a near-square
+ * window (an open Fold: stacked()), the face sits at the bottom with a small bar (Menu, Hide controller) and the
+ * picture above it, cut to the game's own shape (shape()); on a tablet-sized window the face takes at most
+ * TouchFace.PAD_SHARE of the height. Sideways on a phone, the sideways face lies see-through over the picture. A real
+ * controller pressed hides it and gives its seat back; a tap on the picture brings it back.
  */
 final class StreamTouchPad implements TouchFace.Sink {
     private final StreamActivity a;
@@ -112,22 +113,30 @@ final class StreamTouchPad implements TouchFace.Sink {
         face.destroy();
     }
 
-    /** Upright, shown: the room the bar and the face take at the bottom, in px (0 when nothing is under the picture). */
+    /**
+     * The face goes under the picture (the upright face) rather than see-through over it: upright, and either way up
+     * on a near-square window (an open Fold), where sideways would leave the picture too little room beside it.
+     */
+    boolean stacked(int w, int h) {
+        return h > w || Device.nearSquare(w, h);
+    }
+
+    /** Stacked and shown: the room the bar and the face take at the bottom, in px (0 when nothing is under the picture). */
     int height(int w, int h) {
-        if (!visible() || h <= w) return 0;
-        return TouchFace.uprightHeight(a, w, faceH);
+        if (!visible() || !stacked(w, h)) return 0;
+        return TouchFace.stackedHeight(a.getResources().getDisplayMetrics().density, w, h, faceH, Device.tablet(a));
     }
 
     /** Upright: the room the bar and the face take at the bottom when shown, in px, shown or not (the upright game menu's height). */
     int room(int w, int h) {
-        return TouchFace.uprightHeight(a, Math.min(w, h), faceH);
+        return TouchFace.stackedHeight(a.getResources().getDisplayMetrics().density, Math.min(w, h), h, faceH, Device.tablet(a));
     }
 
-    /** The keyboard came or went: upright, the pad rides on top of it (the picture behind may be covered meanwhile). */
+    /** The keyboard came or went: stacked, the pad rides on top of it (the picture behind may be covered meanwhile). */
     private void keyboard() {
         View r = a.root;
         if (r == null) return;
-        int k = TouchFace.keyboard(r, shown);
+        int k = shown && stacked(r.getWidth(), r.getHeight()) ? Device.keyboardHeight(r) : 0;
         if (k == lift) return;
         lift = k;
         refresh();
@@ -143,7 +152,7 @@ final class StreamTouchPad implements TouchFace.Sink {
         boolean on = visible() && w > 0 && h > 0;
         View web = face.view();
         if (on) {
-            boolean tall = h > w;
+            boolean tall = stacked(w, h); // the upright face, under the picture
             ViewGroup.LayoutParams old = web.getLayoutParams();
             int ph = tall ? height(w, h) : ViewGroup.LayoutParams.MATCH_PARENT, up = tall ? lift : 0;
             if (!(old instanceof FrameLayout.LayoutParams) || old.height != ph || ((FrameLayout.LayoutParams) old).bottomMargin != up) {
