@@ -73,9 +73,27 @@ public class PartyService extends Service {
     public void onDestroy() { starting = false; super.onDestroy(); }
 
     /**
+     * The party screen was left while still in the party (Back to another screen of ours, a game, Home). Main
+     * thread. The next other screen of ours to come up asks for notifications then (afterPartyScreen); coming back
+     * to the party screen first drops it.
+     */
+    static boolean leftPartyScreen;
+
+    /**
+     * From every screen of ours but the party's, when it comes up: if it is the one the party screen was left for,
+     * now is when the notification starts to matter ("keeps your place while you do something else"), so that is
+     * when Android's question comes, not over the party on joining.
+     */
+    static void afterPartyScreen(android.app.Activity a) {
+        if (!leftPartyScreen) return;
+        leftPartyScreen = false;
+        askToNotify(a);
+    }
+
+    /**
      * Android 13+ shows our notification ("Sam started Mario Kart: open Yosemite Arcade to join") only when the
      * person allowed notifications. Asked once, on phones and tablets, when they are in a party (a TV has no place
-     * to show it). The party works without it.
+     * to show it) and have just left the party screen for something else. The party works without it.
      */
     static void askToNotify(android.app.Activity a) {
         if (Build.VERSION.SDK_INT < 33 || !Party.in()) return;
