@@ -37,8 +37,14 @@ public class NotifyReceiver extends BroadcastReceiver {
     private static void toPerson(Context c, String name, String text) {
         if (name.isEmpty()) return;
         if (text.isEmpty()) { Notify.message(c, name, null, null, true); return; }
+        if (Hangout.online(name) && Hangout.tooOld(name)) { // their Yosemite Arcade can't get it: kept here as not delivered
+            ChatStore.said(c, name, text, "failed");
+            ChatStore.read(c, ChatLog.personKey(name));
+            Notify.message(c, name, null, Messages.needsUpdate(java.util.Collections.singletonList(name)), true);
+            return;
+        }
         boolean sent = false;
-        if (Hangout.online(name) && !Hangout.tooOld(name)) { // they just wrote: their Yosemite Arcade is open
+        if (Hangout.online(name)) { // they just wrote: their Yosemite Arcade is open
             try { sent = Hangout.send("msg", new JSONObject().put("text", text), name); } catch (Exception ignored) { }
         }
         if (!sent) { // kept until both are on (Outbox): it goes by itself
