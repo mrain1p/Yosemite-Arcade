@@ -90,8 +90,12 @@ final class SettingsKit {
         return r;
     }
 
-    /** Equal columns of focusable rows (the boards' grids of toggles). */
+    /**
+     * Equal columns of focusable rows (the boards' grids of toggles). Upright on a phone: one column (a screen that
+     * turns lays its page out again for its new form, so the grid follows).
+     */
     LinearLayout grid(float gap, int columns, View... views) {
+        if (Look.narrow(a)) columns = 1;
         LinearLayout out = new LinearLayout(a);
         out.setOrientation(LinearLayout.VERTICAL);
         out.setClipChildren(false);

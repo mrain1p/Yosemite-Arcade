@@ -95,11 +95,18 @@ final class Look {
     /** The page's side margin in design px: 96 wide (the TV's), 40 upright on a phone. */
     static int edge(Context c) { return narrow(c) ? 40 : 96; }
 
+    /** How far a notice (a toast, a corner card) sits above the bottom, in design px: 120, and above the bottom tabs upright. */
+    static int noticeBottom(Context c) { return narrow(c) ? Math.max(120, Device.tabsHeight(c) + 24) : 120; }
+
     /** The smallest tap target a narrow page shows (about 44 dp), and its text floors, in design px. */
     static final int TAP_N = 88, BODY_N = 24, SMALL_N = 20;
 
-    /** A text size in design px, raised to the narrow floor upright on a phone; the TV and wide pages keep it. */
-    static float text(Context c, float size, float floor) { return narrow(c) ? Math.max(size, floor) : size; }
+    /**
+     * A text size in design px as a page shows it: the TV and wide pages keep every size; upright on a phone, text
+     * from 15 up to BODY_N comes up between SMALL_N and BODY_N (a TV's 17 or 19 is too small in the hand), keeping
+     * the order of sizes. Tiny numbers (badges, the letter slider) and headings stay as they are.
+     */
+    static float text(Context c, float size) { return narrow(c) ? Device.handText(size) : size; }
 
     /** How many tiles tileW wide, gap apart, fit across the page between its edges. */
     static int columns(Context c, float tileW, float gap) {

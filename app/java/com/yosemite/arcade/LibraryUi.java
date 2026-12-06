@@ -56,11 +56,20 @@ final class LibraryUi {
     /** The room a focusable control keeps around its visible shape for the ring (7 design px). */
     int inset() { return Look.inset(a); }
 
+    /** The page's side margin in design px (96 wide, 40 upright on a phone). */
+    int edge() { return Look.edge(a); }
+
+    /** How many tiles tileW wide, gap apart, fit across the page between its edges. */
+    int columns(float tileW, float gap) { return Look.columns(a, tileW, gap); }
+
+    /** Upright on a phone: text sizes come up to the narrow floors (Look.text). Off while a wide bar is built there. */
+    private boolean floors = true;
+
     TextView text(String s, float size, int color, boolean bold) {
         TextView t = new TextView(a);
         t.setText(s);
         t.setTextColor(color);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(size));
+        t.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(floors ? Look.text(a, size) : size));
         t.setIncludeFontPadding(false);
         if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
         return t;
@@ -1124,6 +1133,108 @@ final class LibraryUi {
         return box;
     }
 
+    /**
+     * A choice of a few with its label: on a TV and wide, the labelled control box with every option showing
+     * (labelBox + seg); upright on a phone, one chip "Sort  Name" that opens the options as a list. A screen that
+     * turns builds it again for its new form (its re-arranging re-renders the page).
+     */
+    View choice(Icons.Icon icon, final String label, final String[] names, int on, int variant, final Ui.ChoiceListener l) {
+        if (!Look.narrow(a)) return labelBox(icon, label, seg(names, on, variant, l));
+        final int[] cur = {Math.max(0, Math.min(on, names.length - 1))};
+        final TextView chip = chipI(icon, "", C_52, null);
+        chip.setEllipsize(null);
+        chipLabel(chip, label, names[cur[0]] + "  \u25BE");
+        clickable(chip, () -> new Dlg.Builder(a, label).setSingleChoiceItems(names, cur[0], (d, i) -> {
+            d.dismiss();
+            if (i == cur[0]) return;
+            cur[0] = i;
+            chipLabel(chip, label, names[i] + "  \u25BE");
+            if (l != null) l.onChoice(i);
+        }).show());
+        return chip;
+    }
+
+    /**
+     * Children left to right, a new line when the next one doesn't fit (upright on a phone: a game's facts, a
+     * line of buttons). A turn re-wraps it by itself. hGap / vGap in px, between the children's boxes (which keep
+     * their focus-ring room: a negative gap overlaps the rooms, as elsewhere).
+     */
+    static final class FlowRow extends ViewGroup {
+        private final int hGap, vGap;
+
+        FlowRow(android.content.Context c, int hGap, int vGap) {
+            super(c);
+            this.hGap = hGap;
+            this.vGap = vGap;
+            setClipChildren(false);
+            setClipToPadding(false);
+        }
+
+        @Override protected void onMeasure(int wSpec, int hSpec) {
+            int mode = MeasureSpec.getMode(wSpec);
+            int most = mode == MeasureSpec.UNSPECIFIED ? Integer.MAX_VALUE : MeasureSpec.getSize(wSpec) - getPaddingLeft() - getPaddingRight();
+            int x = 0, y = 0, lineH = 0, used = 0;
+            boolean any = false;
+            for (int i = 0; i < getChildCount(); i++) {
+                View v = getChildAt(i);
+                if (v.getVisibility() == GONE) continue;
+                measureChildWithMargins(v, wSpec, 0, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), 0);
+                MarginLayoutParams lp = (MarginLayoutParams) v.getLayoutParams();
+                int cw = v.getMeasuredWidth() + lp.leftMargin + lp.rightMargin, ch = v.getMeasuredHeight() + lp.topMargin + lp.bottomMargin;
+                if (any && x + hGap + cw > most) { y += lineH + vGap; x = 0; lineH = 0; }
+                else if (any) x += hGap;
+                x += cw;
+                lineH = Math.max(lineH, ch);
+                used = Math.max(used, x);
+                any = true;
+            }
+            int w = used + getPaddingLeft() + getPaddingRight(), h = (any ? y + lineH : 0) + getPaddingTop() + getPaddingBottom();
+            setMeasuredDimension(resolveSize(w, wSpec), resolveSize(h, hSpec));
+        }
+
+        @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            int most = r - l - getPaddingLeft() - getPaddingRight();
+            int x = 0, y = 0, lineH = 0;
+            boolean any = false;
+            // a line's children are centred on the line: its children are gathered, then placed
+            java.util.ArrayList<View> line = new java.util.ArrayList<>();
+            java.util.ArrayList<Integer> xs = new java.util.ArrayList<>();
+            for (int i = 0; i < getChildCount(); i++) {
+                View v = getChildAt(i);
+                if (v.getVisibility() == GONE) continue;
+                MarginLayoutParams lp = (MarginLayoutParams) v.getLayoutParams();
+                int cw = v.getMeasuredWidth() + lp.leftMargin + lp.rightMargin, ch = v.getMeasuredHeight() + lp.topMargin + lp.bottomMargin;
+                if (any && x + hGap + cw > most) {
+                    place(line, xs, y, lineH);
+                    line.clear();
+                    xs.clear();
+                    y += lineH + vGap; x = 0; lineH = 0;
+                } else if (any) x += hGap;
+                xs.add(x);
+                x += cw;
+                lineH = Math.max(lineH, ch);
+                line.add(v);
+                any = true;
+            }
+            place(line, xs, y, lineH);
+        }
+
+        private void place(java.util.List<View> line, java.util.List<Integer> xs, int y, int lineH) {
+            for (int i = 0; i < line.size(); i++) {
+                View v = line.get(i);
+                MarginLayoutParams lp = (MarginLayoutParams) v.getLayoutParams();
+                int left = getPaddingLeft() + xs.get(i) + lp.leftMargin;
+                int top = getPaddingTop() + y + (lineH - v.getMeasuredHeight() - lp.topMargin - lp.bottomMargin) / 2 + lp.topMargin;
+                v.layout(left, top, left + v.getMeasuredWidth(), top + v.getMeasuredHeight());
+            }
+        }
+
+        @Override protected boolean checkLayoutParams(ViewGroup.LayoutParams p) { return p instanceof MarginLayoutParams; }
+        @Override protected ViewGroup.LayoutParams generateDefaultLayoutParams() { return new MarginLayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT); }
+        @Override public ViewGroup.LayoutParams generateLayoutParams(android.util.AttributeSet attrs) { return new MarginLayoutParams(getContext(), attrs); }
+        @Override protected ViewGroup.LayoutParams generateLayoutParams(ViewGroup.LayoutParams p) { return new MarginLayoutParams(p); }
+    }
+
     // ---- small shared pieces -----------------------------------------------------------------------
 
     /** 18/700 caps lavender. */
@@ -1452,6 +1563,170 @@ final class LibraryUi {
         return bar;
     }
 
+    /** Heights upright on a phone, in design px: the short top row and the tab bar along the bottom. */
+    static final int TOP_N = 112, TABS_N = 128;
+
+    /**
+     * The top bar of a screen that turns, in both its forms. wide: the bar above (on a TV the only one, built as
+     * always). On a phone or tablet also compact (a short top row: the logo, Play together with its count, Settings
+     * with the update dot, who's playing) and tabs (Home, Consoles, Collections and Search along the bottom, in
+     * reach of a thumb), shown instead of wide while the screen is upright (setForm). The screen puts wide and
+     * compact at its top and tabs at its bottom; none is built again on a turn, so the counts stay live.
+     */
+    final class TopBar {
+        final View wide;
+        final LinearLayout compact, tabs;
+        private final TextView[] wideTabs;
+        private final ImageView[] tabIcons;
+        private final TextView[] tabLabels;
+        private final Icons.Icon[] icons;
+        private final int count;
+        private int form = Device.WIDE, open = -1;
+
+        private TopBar(View wide, TextView[] wideTabs, LinearLayout compact, LinearLayout tabs, ImageView[] tabIcons,
+                       TextView[] tabLabels, Icons.Icon[] icons, int count) {
+            this.wide = wide;
+            this.wideTabs = wideTabs;
+            this.compact = compact;
+            this.tabs = tabs;
+            this.tabIcons = tabIcons;
+            this.tabLabels = tabLabels;
+            this.icons = icons;
+            this.count = count;
+        }
+
+        /** Device.WIDE: the bar above; Device.NARROW: the short row and the bottom tabs. A TV is always wide. */
+        void setForm(int f) {
+            if (compact == null) return;
+            form = f;
+            boolean n = f == Device.NARROW;
+            wide.setVisibility(n ? View.GONE : View.VISIBLE);
+            compact.setVisibility(n ? View.VISIBLE : View.GONE);
+            tabs.setVisibility(n ? View.VISIBLE : View.GONE);
+        }
+
+        /** The open tab in both sets: 0.. the tabs, 3 Search, -1 none. */
+        void open(int i) {
+            open = i;
+            for (int t = 0; t < wideTabs.length; t++) if (wideTabs[t] != null) styleTab(wideTabs[t], t == i);
+            if (tabIcons == null) return;
+            for (int t = 0; t < tabIcons.length; t++) {
+                boolean on = t < count ? t == i : i == 3;
+                int color = on ? Look.LAVENDER : MUTED;
+                tabIcons[t].setImageDrawable(Icons.draw(icons[t], color, px(40)));
+                tabLabels[t].setTextColor(color);
+                tabLabels[t].setTypeface(Look.font(on ? 700 : 500));
+            }
+        }
+
+        /** Room the bar takes at the top of the page, in px. */
+        int topH() { return form == Device.NARROW ? px(TOP_N) : px(150); }
+
+        /** Room the tabs take at the bottom of the page, in px (0 wide). */
+        int bottomH() { return form == Device.NARROW ? px(TABS_N) : 0; }
+    }
+
+    /** The top bar (topBar), and on a phone or tablet its upright pieces too: see TopBar. Tabs land in into[]. */
+    TopBar bar(final Bar b, TextView[] into) {
+        TextView[] wideTabs = into != null ? into : new TextView[b.tabs == null ? 0 : b.tabs.length];
+        boolean was = floors;
+        floors = false; // the wide bar is the same whichever way the phone was held when it was made
+        View wide;
+        try { wide = topBar(b, wideTabs); } finally { floors = was; }
+        if (Device.tv(a)) return new TopBar(wide, wideTabs, null, null, null, null, null, 0);
+        int in = inset();
+
+        // upright: a short row along the top
+        LinearLayout row = new LinearLayout(a);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setClipChildren(false);
+        row.setClipToPadding(false);
+        row.setPadding(px(40), 0, px(40) - in, 0);
+        ImageView logo = new ImageView(a);
+        logo.setImageResource(R.drawable.logo_mark_small);
+        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        logo.setFocusable(false);
+        row.addView(logo, new LinearLayout.LayoutParams(px(60), px(60)));
+        row.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));
+        final Runnable together = b.together != null ? b.together
+                : () -> a.startActivity(Party.in() ? Party.screen(a) : new android.content.Intent(a, TogetherActivity.class));
+        compactTogether = iconButton(Icons.I.PEOPLE, "", together);
+        big(compactTogether);
+        row.addView(compactTogether);
+        FrameLayout gear = iconButton(Icons.I.GEAR, "", b.settings);
+        big(gear);
+        ((LinearLayout.LayoutParams) gear.getLayoutParams()).leftMargin = px(16) - 2 * in;
+        setDot(gear, updateLabel != null);
+        row.addView(gear);
+        Profiles.Profile who = Profiles.active(a);
+        if (who != null) {
+            TextView face = avatar(who.name, Profiles.colour(a, who), 64, 28, 0);
+            FrameLayout f = new FrameLayout(a);
+            f.setBackground(Look.control(a, round(0x00000000, PILL), PILL));
+            Look.noShadow(f);
+            f.addView(face, new FrameLayout.LayoutParams(px(64), px(64), Gravity.CENTER));
+            clickable(f, () -> a.startActivity(new android.content.Intent(a, ProfilesActivity.class)));
+            LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(px(76) + 2 * in, px(76) + 2 * in);
+            fl.leftMargin = px(16) - 2 * in;
+            row.addView(f, fl);
+        }
+        setTogether(togetherCount);
+
+        // upright: the tabs along the bottom, an icon over its name, in reach of the thumb
+        LinearLayout tabs = new LinearLayout(a);
+        tabs.setGravity(Gravity.CENTER_VERTICAL);
+        tabs.setPadding(px(16), Math.max(1, px(1)), px(16), 0);
+        GradientDrawable line = new GradientDrawable();
+        line.setColor(Look.HBAR_LINE);
+        GradientDrawable body = new GradientDrawable();
+        body.setColor(Look.PAGE);
+        LayerDrawable bg = new LayerDrawable(new Drawable[]{line, body});
+        bg.setLayerInset(1, 0, Math.max(1, px(1)), 0, 0);
+        tabs.setBackground(bg);
+        tabs.setClickable(true); // a tap between the tabs doesn't reach the page under them
+        int count = b.tabs == null ? 0 : b.tabs.length, n = count + (b.search != null ? 1 : 0);
+        ImageView[] tabIcons = new ImageView[n];
+        TextView[] tabLabels = new TextView[n];
+        Icons.Icon[] icons = new Icons.Icon[n];
+        for (int i = 0; i < n; i++) {
+            final int idx = i;
+            boolean search = i == count;
+            icons[i] = search ? Icons.I.SEARCH : i < TAB_ICONS.length ? TAB_ICONS[i] : Icons.I.HOME;
+            LinearLayout cell = new LinearLayout(a);
+            cell.setOrientation(LinearLayout.VERTICAL);
+            cell.setGravity(Gravity.CENTER);
+            cell.setBackground(Look.control(a, round(0x00000000, 20), 20));
+            Look.noShadow(cell);
+            ImageView iv = new ImageView(a);
+            cell.addView(iv, new LinearLayout.LayoutParams(px(40), px(40)));
+            TextView label = text(search ? "Search" : b.tabs[i], 20, MUTED, 500);
+            label.setSingleLine(true);
+            LinearLayout.LayoutParams ll = wrap();
+            ll.topMargin = px(6);
+            cell.addView(label, ll);
+            clickable(cell, search ? b.search : () -> { if (b.pick != null) b.pick.pick(idx); });
+            if (search) cell.setTag("search");
+            tabs.addView(cell, new LinearLayout.LayoutParams(0, Math.max(px(Look.TAP_N), px(TABS_N) - px(8)), 1));
+            tabIcons[i] = iv;
+            tabLabels[i] = label;
+        }
+        TopBar t = new TopBar(wide, wideTabs, row, tabs, tabIcons, tabLabels, icons, count);
+        t.open(b.open);
+        t.setForm(Look.form(a));
+        return t;
+    }
+
+    /** Play together on the short top row (upright on a phone), or null. */
+    private FrameLayout compactTogether;
+
+    /** An icon button at the upright row's size: a tap target of 76 design px (about 38 dp). */
+    private void big(FrameLayout f) {
+        int in = inset();
+        f.setLayoutParams(new LinearLayout.LayoutParams(px(76) + 2 * in, px(76) + 2 * in));
+        View icon = f.getChildAt(0);
+        icon.setLayoutParams(new FrameLayout.LayoutParams(px(32), px(32), Gravity.CENTER));
+    }
+
     /** LB / RB at the ends of the tabs: there, but not louder than the tabs. */
     void quietKey(TextView k) {
         GradientDrawable g = round(0x00000000, 12);
@@ -1529,6 +1804,20 @@ final class LibraryUi {
         togetherBubble.setVisibility(green ? View.VISIBLE : View.GONE);
         togetherChip.setPadding(px(16) + inset(), 0, px(green || !you.isEmpty() ? 10 : 16) + inset(), 0);
         togetherChip.setBackground(Look.control(a, round(green ? Look.GREEN_BG : 0x00000000, PILL), PILL));
+        if (compactTogether != null) { // the short row upright: the people icon, green with its count when it's live
+            ((ImageView) compactTogether.getChildAt(0)).setImageDrawable(Icons.draw(Icons.I.PEOPLE, color));
+            compactTogether.setBackground(Look.control(a, round(green ? Look.GREEN_BG : Look.RAISED, PILL), PILL));
+            setBadge(compactTogether, green ? (party ? Party.members.size() : playing) : 0);
+            IconButton ib = (IconButton) compactTogether;
+            if (ib.badge != null) {
+                int ring = px(3);
+                LayerDrawable bg = new LayerDrawable(new Drawable[]{round(Look.PAGE, 14), round(GREEN, 11)});
+                bg.setLayerInset(1, ring, ring, ring, ring);
+                ib.badge.setBackground(bg);
+                ib.badge.setTextColor(Look.GREEN_TEXT);
+            }
+            compactTogether.setContentDescription(togetherLabel(playing) + (you.isEmpty() ? "" : " · " + you));
+        }
     }
 
     /** The open tab's section of the pill is filled; the others are plain words on it. */

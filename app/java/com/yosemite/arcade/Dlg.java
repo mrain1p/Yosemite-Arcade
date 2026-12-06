@@ -77,7 +77,7 @@ final class Dlg extends Dialog {
             w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
             w.setWindowAnimations(android.R.style.Animation_Dialog);
         }
-        root = new FrameLayout(c);
+        root = Device.touch(c) ? new SheetRoot(c, w) : new FrameLayout(c);
         root.setBackgroundColor(Look.SCRIM);
         root.setOnClickListener(v -> { if (cancelable) cancel(); }); // a tap on the dark around the card
         root.setFocusable(false);
@@ -85,6 +85,112 @@ final class Dlg extends Dialog {
         if (owner != null) root.setSystemUiVisibility(owner.getWindow().getDecorView().getSystemUiVisibility());
         Device.edges(w); // on a phone or tablet: the whole display, like the screen under it
         setContentView(root);
+    }
+
+    /**
+     * On a phone or tablet, the scrim the card sits on lays it out for the way the screen is held. Over a screen that
+     * turns, held upright (narrow, Device.formFor), the card is a sheet along the bottom, full width, its top corners
+     * round, a handle on it, at most 88% of the height (the middle scrolls), sliding up as it opens; otherwise the
+     * centred card. Decided each time it is measured, so a dialog open while the phone turns changes by itself.
+     * A sheet with a text field rides on the keyboard itself (Android's pan is off for it); a card pans as before.
+     */
+    static final class SheetRoot extends FrameLayout {
+        private final Window win;
+        private View card, handle;
+        private Drawable cardBg, sheetBg;
+        private int cardW, cardTop, cardBottom, cardGravity, pad = -1;
+        private boolean sheet, laidOut, slide, field;
+        private final android.view.ViewTreeObserver.OnGlobalLayoutListener keys = this::keyboard;
+
+        SheetRoot(Context c, Window win) {
+            super(c);
+            this.win = win;
+        }
+
+        void card(View box, FrameLayout.LayoutParams lp, boolean field) {
+            card = box;
+            this.field = field;
+            cardBg = box.getBackground();
+            cardW = lp.width;
+            cardTop = lp.topMargin;
+            cardBottom = lp.bottomMargin;
+            cardGravity = lp.gravity;
+            Context c = getContext();
+            float r = Look.px(c, 28);
+            GradientDrawable g = new GradientDrawable();
+            g.setColor(Look.CARD);
+            g.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+            sheetBg = g;
+            handle = new View(c);
+            handle.setBackground(Look.round(c, Look.DEEP, 4));
+            handle.setVisibility(GONE);
+            LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(Look.px(c, 72), Look.px(c, 8));
+            hl.gravity = Gravity.CENTER_HORIZONTAL;
+            hl.bottomMargin = Look.px(c, 16);
+            hl.topMargin = -Look.px(c, 6);
+            if (box instanceof LinearLayout) ((LinearLayout) box).addView(handle, 0, hl);
+        }
+
+        @Override protected void onMeasure(int w, int h) {
+            if (card != null) {
+                float k = Device.turningK(getContext());
+                boolean narrow = k > 0 && Device.formFor(MeasureSpec.getSize(w) / k) == Device.NARROW;
+                FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) card.getLayoutParams();
+                if (narrow) {
+                    lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                    lp.gravity = Gravity.BOTTOM;
+                    lp.topMargin = MeasureSpec.getSize(h) * 12 / 100; // at most 88% of the height
+                    lp.bottomMargin = 0;
+                } else {
+                    lp.width = cardW;
+                    lp.gravity = cardGravity;
+                    lp.topMargin = cardTop;
+                    lp.bottomMargin = cardBottom;
+                }
+                if (narrow != sheet) {
+                    sheet = narrow;
+                    card.setBackground(narrow ? sheetBg : cardBg);
+                    handle.setVisibility(narrow ? VISIBLE : GONE);
+                    if (narrow && !laidOut) slide = true;
+                    if (field) post(this::softInput);
+                }
+            }
+            super.onMeasure(w, h);
+        }
+
+        @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            super.onLayout(changed, l, t, r, b);
+            laidOut = true;
+            if (slide && card != null) {
+                slide = false;
+                card.setTranslationY(card.getHeight());
+                card.animate().translationY(0).setDuration(200).setInterpolator(Look.EASE).start();
+            }
+        }
+
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (field) getViewTreeObserver().addOnGlobalLayoutListener(keys);
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            getViewTreeObserver().removeOnGlobalLayoutListener(keys);
+            super.onDetachedFromWindow();
+        }
+
+        /** A sheet lifts itself over the keyboard; a card leaves it to Android's pan. */
+        private void softInput() {
+            if (win != null) win.setSoftInputMode(sheet ? WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+                    : WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
+            keyboard();
+        }
+
+        private void keyboard() {
+            int p = sheet ? Device.keyboardHeight(this) : 0;
+            if (p == pad) return;
+            pad = p;
+            setPadding(0, 0, 0, p);
+        }
     }
 
     /** The scrim the card sits on (a toast shown while the dialog is up goes here). */
@@ -243,7 +349,7 @@ final class Dlg extends Dialog {
             TextView t = new TextView(c);
             t.setText(s);
             t.setTextColor(color);
-            t.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(size));
+            t.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(Look.text(c, size)));
             t.setIncludeFontPadding(false);
             t.setTypeface(Look.font(weight));
             return t;
@@ -411,7 +517,9 @@ final class Dlg extends Dialog {
                 // side by side when every label fits its share of the width, else one under the other
                 int n = 0;
                 for (int i : order) if (labels[i] != null) n++;
-                float room = (px(width) - 2 * px(24) - (n - 1) * (px(14) - 2 * in)) / (float) n - 2 * (px(10) + in);
+                // (upright on a phone the sheet is the window's width, which may be less than the card's)
+                int fitW = Look.narrow(c) ? Math.min(width, (int) Look.dw(c)) : width;
+                float room = (px(fitW) - 2 * px(24) - (n - 1) * (px(14) - 2 * in)) / (float) n - 2 * (px(10) + in);
                 android.graphics.Paint pt = new android.graphics.Paint();
                 pt.setTypeface(Look.font(700));
                 pt.setTextSize(px(20));
@@ -462,7 +570,14 @@ final class Dlg extends Dialog {
             lp.topMargin = px(60);
             lp.bottomMargin = px(60);
             d.root.addView(box, lp);
+            if (d.root instanceof SheetRoot) ((SheetRoot) d.root).card(box, lp, hasField(view));
             return d;
+        }
+
+        private static boolean hasField(View v) {
+            if (v instanceof android.widget.EditText) return true;
+            if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) if (hasField(((ViewGroup) v).getChildAt(i))) return true;
+            return false;
         }
 
         private View footItem(String key, String word, boolean wide) {

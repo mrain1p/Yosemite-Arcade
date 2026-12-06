@@ -1,0 +1,34 @@
+package com.yosemite.arcade;
+
+/**
+ * Phone mode, upright screens: a page held upright on a phone brings small TV text up to a size a hand can read
+ * (Device.handText: 15-23 design px land between 20 and 24, in the same order; headings and tiny badge numbers stay),
+ * and a grid by finger counts its columns from its width (Device.gridColumns: at least two).
+ */
+public class UprightPagesKeepTextReadable {
+    public static void testSmallTextComesUpToTheFloor() {
+        T.eq(20f, Device.handText(15), "the smallest text that is raised: to 20");
+        T.yes(Device.handText(17) >= 20 && Device.handText(17) < 24, "a TV's 17 reads between 20 and 24");
+        T.eq(24f, Device.handText(24), "body text stays 24");
+    }
+
+    public static void testHeadingsAndBadgesStayAsTheyAre() {
+        T.eq(13f, Device.handText(13), "a badge's number");
+        T.eq(56f, Device.handText(56), "a title");
+    }
+
+    public static void testSizesKeepTheirOrder() {
+        float was = 0;
+        for (int s = 10; s <= 30; s++) {
+            float now = Device.handText(s);
+            T.yes(now >= was, "size " + s + " is not smaller than " + (s - 1));
+            was = now;
+        }
+    }
+
+    public static void testAGridByFingerHasAtLeastTwoColumns() {
+        T.eq(2, Device.gridColumns(300, 200, 20), "narrower than two: still two");
+        T.eq(3, Device.gridColumns(1000, 300, 20), "three of 300 fit in 1000");
+        T.eq(7, Device.gridColumns(2300, 300, 20), "sideways: seven");
+    }
+}
