@@ -245,8 +245,25 @@ final class StreamParty {
             DebugLog.add(a, DebugLog.EVENT, "Phone page: " + why + ", phones use the TV's own page");
             return;
         }
+        phonePath = path;
+        makePhonePage(0);
+    }
+
+    /** Where the phone page was found on the stream server (findPhonePage), for makePhonePage. */
+    private volatile String phonePath;
+
+    /**
+     * Builds phonePage from the path found. An invite the stream server didn't give (the room can still be starting)
+     * is asked for again a few times, 10 s apart; meanwhile phones get the TV's own page. Not on the main thread.
+     */
+    private void makePhonePage(final int tries) {
+        String path = phonePath;
         String play = inviteParam(inviteLink("participant")), watch = inviteParam(inviteLink("readonly"));
-        if (play == null) return;
+        if (play == null) {
+            if (tries < 3) a.main.postDelayed(() -> { if (!a.ending) Library.WORK.execute(() -> makePhonePage(tries + 1)); }, 10_000);
+            else DebugLog.add(a, DebugLog.EVENT, "Phone page: no invite from the stream server, phones use the TV's own page");
+            return;
+        }
         String slug = a.romJson == null ? "" : a.romJson.optString("platform_slug");
         phonePage = a.streamOrigin + path + "?v=" + Uri.encode(BuildInfo.VERSION) + "#i=" + Uri.encode(play)
                 + (watch != null ? "&w=" + Uri.encode(watch) : "") + "&g=" + Uri.encode(slug)
