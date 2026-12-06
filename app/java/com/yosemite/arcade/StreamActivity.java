@@ -1419,9 +1419,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             JSONObject o = new JSONObject(json);
             int[] allowed;
             // The host is unrestricted only when the server gives it no slot; since the Dec 2026 stream server it
-            // holds one slot like everyone else and other indexes are refused ("DENIED gamepad input").
-            if ("controller".equals(o.optString("role")) && (o.isNull("slot") || !o.has("slot"))) allowed = null;
+            // holds one slot like everyone else and other indexes are refused ("DENIED gamepad input"). There a host
+            // with no slot gave its own to a guest (the remote steps aside for a phone): it holds none, and players
+            // here get seats of their own (extra seats) instead of driving the guest's.
+            boolean host = "controller".equals(o.optString("role"));
+            if (host && (o.isNull("slot") || !o.has("slot"))) allowed = store.hostHoldsSlot(serverId()) ? new int[0] : null;
             else {
+                if (host) store.setHostHoldsSlot(serverId());
                 Object sl = o.opt("slot");
                 java.util.List<Integer> l = new java.util.ArrayList<>();
                 if (sl instanceof Number) l.add(((Number) sl).intValue() - 1);

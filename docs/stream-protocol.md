@@ -108,6 +108,8 @@ RomM never lets an account join its own session. Testing a join needs a second a
   its local players onto the seats it holds, in order, and opens an `ExtraSeat` (a participant of its own)
   for each extra local player. **No `js,` message goes out before the first seat message** (`StreamInput.seated`):
   pads are announced once the seat is known. A host that gets no readable seat within 3 s takes every index.
+  A host told `slot: null` on a server that once gave a host a slot of its own (`Store.hostHoldsSlot`) gave its
+  slot to a guest (the remote steps aside for a phone): it holds none, and its players get extra seats.
 - Guests (joined by invite or RomM join) send no `CLIENT_FRAME_ACK`, `LOST_FRAME`, `r,` or absolute `m,`.
 
 ## The session and room API (per station)
