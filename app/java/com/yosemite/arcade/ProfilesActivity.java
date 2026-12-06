@@ -119,7 +119,7 @@ public class ProfilesActivity extends TvActivity {
             col.addView(sv, rl);
         }
 
-        TextView note = ui.text("Each person uses their own RomM account: their games, saves, favorites and friends. "
+        TextView note = ui.text("Each person uses their own RomM account: their games, saves and favorites. "
                 + (Device.tv(this) ? "Controllers and picture settings belong to the TV." : "Controllers and picture settings belong to " + Device.here(this) + "."), 21, LibraryUi.MUTED, 400);
         note.setGravity(Gravity.CENTER);
         note.setMaxWidth(narrow ? page : ui.px(1100));
