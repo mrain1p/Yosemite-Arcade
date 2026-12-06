@@ -269,8 +269,9 @@
   // the host's device as its players call it: "TV" unless the link (&d=) or the host's info (dev) says phone or tablet
   function devWord(d) { return /^(TV|phone|tablet)$/.test(d || '') ? d : ''; }
   var DEV = devWord(hp.d) || 'TV';
-  // the game's own stream seat ("/streaming", "/streaming2", ...): the link says which; nothing else is taken
-  var ST = /^\/streaming[0-9]*$/.test(hp.s || '') ? hp.s : '/streaming';
+  // the game's own stream seat ("/streaming", "/streaming2", any path the server names): the link says which; only
+  // plain path segments are taken (none starting with a dot, no "..", no "//": it goes after location.origin)
+  var ST = /^(\/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)+$/.test(hp.s || '') && (hp.s || '').indexOf('..') < 0 ? hp.s : '/streaming';
   var ver = (location.search.match(/[?&]v=([^&]+)/) || [])[1] || '';
   var info = {}, ws = null, slot = 0, unread = 0, lanParked = false;
   var $ = function (id) { return document.getElementById(id); };
