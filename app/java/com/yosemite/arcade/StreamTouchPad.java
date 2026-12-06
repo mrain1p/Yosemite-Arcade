@@ -42,6 +42,11 @@ final class StreamTouchPad {
     /** Upright, while the keyboard is up (the chat's field): the pad sits this many px higher, on the keyboard. */
     private int lift;
     private final android.view.ViewTreeObserver.OnGlobalLayoutListener keys = this::keyboard;
+    /** The latest finger down not yet matched to a press: when Android read it, when our view got it (uptime ms, 0 = none). */
+    private volatile long downAt, seenAt;
+    /** A press counts for the delay only when it comes this soon after its finger down (a slide onto a button doesn't). */
+    private static final long MATCH_MS = 250;
+    private final TouchDelay delay = new TouchDelay();
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     StreamTouchPad(StreamActivity a, String slug) {
@@ -51,7 +56,16 @@ final class StreamTouchPad {
         try { h = new JSONObject(asset(a, "pad_" + fam + "_tall.json")).optInt("h", h); } catch (Exception ignored) { }
         faceH = h;
         if (a.store.debug()) WebView.setWebContentsDebuggingEnabled(true); // DevTools on the page (Debug mode)
-        web = new WebView(a);
+        web = new WebView(a) {
+            @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+                int act = e.getActionMasked();
+                if (act == android.view.MotionEvent.ACTION_DOWN || act == android.view.MotionEvent.ACTION_POINTER_DOWN) {
+                    downAt = e.getEventTime(); // when Android read the touch
+                    seenAt = android.os.SystemClock.uptimeMillis(); // when our view got it
+                }
+                return super.dispatchTouchEvent(e);
+            }
+        };
         web.setBackgroundColor(Color.TRANSPARENT);
         web.getSettings().setJavaScriptEnabled(true);
         web.setVerticalScrollBarEnabled(false);
@@ -300,12 +314,31 @@ final class StreamTouchPad {
 
     // ---- from the page (a binder thread) -----------------------------------------------------------------
 
+    /**
+     * The first press value after a finger down (within MATCH_MS): measured to the moment its message goes out
+     * (TouchDelay), and the down is used up. Null otherwise (nothing is measured).
+     */
+    private SelkiesSocket.Sent measure(float v) {
+        long seen = seenAt, down = downAt;
+        if (v == 0f || seen == 0 || android.os.SystemClock.uptimeMillis() - seen > MATCH_MS) return null;
+        seenAt = 0;
+        return at -> {
+            if (delay.add(seen - down, at - seen) && a.store.debug()) {
+                String line = delay.batchLine();
+                a.main.post(() -> DebugLog.add(a, DebugLog.EVENT, line));
+            }
+        };
+    }
+
+    /** For the session's summary line: "" when nothing was pressed. */
+    String delaySummary() { return delay.summary(); }
+
     private final class Bridge {
         @JavascriptInterface public void b(int i, float v) {
             if (i == 16) { if (v > 0 && slot >= 0) a.main.post(StreamTouchPad.this::home); return; } // Home: the app's, never the game's
-            StreamInput in = a.input; int s = slot; if (in != null && s >= 0) in.externalInput(s, true, i, v);
+            StreamInput in = a.input; int s = slot; if (in != null && s >= 0) in.externalInput(s, true, i, v, measure(v));
         }
-        @JavascriptInterface public void a(int i, float v) { StreamInput in = a.input; int s = slot; if (in != null && s >= 0) in.externalInput(s, false, i, v); }
+        @JavascriptInterface public void a(int i, float v) { StreamInput in = a.input; int s = slot; if (in != null && s >= 0) in.externalInput(s, false, i, v, measure(v)); }
         @JavascriptInterface public void k(String key, int down) { StreamInput in = a.input; if (in != null && slot >= 0 && key != null) in.key(key, down == 1); }
         @JavascriptInterface public void m(int dx, int dy) {
             StreamInput in = a.input;

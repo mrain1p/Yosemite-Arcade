@@ -2872,6 +2872,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 .append(" quiet gates; keyframe reasons ")
                 .append(keyReasons).append("; ").append(audio.output)
                 .append("; decoder ").append(video.decoderName());
+        if (touchPad != null) {
+            String d = touchPad.delaySummary();
+            if (!d.isEmpty()) summary.append("; ").append(d);
+        }
         DebugLog.add(this, DebugLog.EVENT, summary.toString());
         SetupTips.afterStream(this, secs, audio.outputMs, audio.underruns(), video.framesIn, video.framesDropped);
     }

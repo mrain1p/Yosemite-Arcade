@@ -111,6 +111,12 @@ final class ExtraSeat implements SelkiesSocket.Listener {
         if (s != null) s.sendText(m);
     }
 
+    /** The same, reporting when it went out (the phone's own controller measuring its delay). */
+    void send(String m, SelkiesSocket.Sent then) {
+        SelkiesSocket s = socket;
+        if (s != null) s.sendText(m, then);
+    }
+
     void stop() {
         stopped = true;
         main.removeCallbacksAndMessages(null);
