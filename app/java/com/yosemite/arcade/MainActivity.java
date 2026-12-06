@@ -572,7 +572,8 @@ public class MainActivity extends Activity implements PadBridge.Listener {
                         // RomM's page animation, cancelled because the native player is in front: harmless
                         || msg.contains("Transition was aborted because of invalid state"));
                 if (m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR && !expected) {
-                    String src = m.sourceId() == null ? "" : m.sourceId().replaceFirst("^https?://[^/]+", "");
+                    // the file and line only: no host, and no query (a stream page's address carries its room token)
+                    String src = m.sourceId() == null ? "" : m.sourceId().replaceFirst("^https?://[^/]+", "").replaceFirst("[?#].*", "");
                     DebugLog.add(MainActivity.this, DebugLog.ERROR, msg + (src.isEmpty() ? "" : "   [" + src + ":" + m.lineNumber() + "]"));
                 } else if (msg != null && msg.startsWith("[arcade] ")) {
                     DebugLog.add(MainActivity.this, DebugLog.EVENT, msg.substring(9));
@@ -624,6 +625,12 @@ public class MainActivity extends Activity implements PadBridge.Listener {
                         }
                         String m = message.getData();
                         if (m == null) return;
+                        // a frame on this server (RomM's pages, its EmulatorJS player, its stream player); not a frame
+                        // from elsewhere or a sign-on provider's page. Only "hello" is open to every frame: padshim
+                        // needs it there for controllers, and it only gets pad snapshots back.
+                        Store.Server sv = server;
+                        boolean ours = sv != null && sourceOrigin != null && sourceOrigin.getHost() != null
+                                && (sameHost(sourceOrigin, sv.local) || sameHost(sourceOrigin, sv.remote) || sameHost(sourceOrigin, base));
                         if (m.equals("hello")) {
                             synchronized (frames) {
                                 if (!frames.contains(reply)) frames.add(reply);
@@ -631,31 +638,27 @@ public class MainActivity extends Activity implements PadBridge.Listener {
                             reply.postMessage(pads.snapshotJson());
                             if (store.stats() && isStreamUrl(currentUrl)) reply.postMessage("{\"stats\":true}");
                         } else if (m.startsWith("rumble:")) {
-                            if (!store.rumble()) return;
+                            if (!ours || !store.rumble()) return;
                             String[] f = m.split(":");
                             try {
                                 pads.rumble(Integer.parseInt(f[1]), Integer.parseInt(f[2]),
                                         Float.parseFloat(f[3]), Float.parseFloat(f[4]), 1f);
                             } catch (Exception ignored) { }
                         } else if (m.startsWith("stats:")) {
-                            showStats(m.substring(6));
+                            if (ours) showStats(m.substring(6));
                         } else if (m.startsWith("toobig:")) {
                             String[] f = m.split(":", 3);
                             if (isMainFrame && f.length == 3) offerStreamInstead(f[1], f[2]);
                         } else if (m.startsWith("streamui:")) {
-                            onStreamUi(m.substring(9));
+                            if (ours) onStreamUi(m.substring(9));
                         } else if (m.startsWith("streamlink:")) {
                             String rest = m.substring(11);
                             int c = rest.indexOf(':');
-                            // only from a page on this server (not a frame from elsewhere, or a sign-on provider's page)
-                            Store.Server sv = server;
-                            boolean ours = sv != null && sourceOrigin != null && sourceOrigin.getHost() != null
-                                    && (sameHost(sourceOrigin, sv.local) || sameHost(sourceOrigin, sv.remote) || sameHost(sourceOrigin, base));
                             if (c > 0 && ours) showInvite(rest.substring(0, c), rest.substring(c + 1));
                         } else if (m.startsWith("edit:")) {
                             if (isMainFrame) pageEditing = m.endsWith("1");
                         } else if (m.startsWith("sound:")) {
-                            if (store.sounds()) sounds.play(m.endsWith("select"));
+                            if (ours && store.sounds()) sounds.play(m.endsWith("select"));
                         }
                     }
                 });

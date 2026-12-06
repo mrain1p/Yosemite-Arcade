@@ -28,7 +28,17 @@ final class DebugLog {
 
     private DebugLog() { }
 
+    /** A secret in an address (a stream page's room token, a sign-in code): its value never reaches the log. */
+    private static final java.util.regex.Pattern SECRET =
+            java.util.regex.Pattern.compile("(?i)\\b((?:access_|refresh_)?token|code|ticket)=[^&\\s#\"']+");
+
+    /** The line with every token=, code= and ticket= value cut to "…" (logcat, the stored log and its shared copy). */
+    static String scrub(String s) {
+        return s == null ? "" : SECRET.matcher(s).replaceAll("$1=…");
+    }
+
     static synchronized void add(Context c, String kind, String message) {
+        message = scrub(message);
         android.util.Log.i("ArcadeTV", kind + ": " + message); // also in logcat (adb logcat -s ArcadeTV)
         load(c);
         String time = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
