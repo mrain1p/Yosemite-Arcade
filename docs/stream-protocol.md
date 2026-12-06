@@ -32,7 +32,9 @@ Facts learned by building the native player. `<origin>` is the server's https or
      next start from the playlist is on that disc.
 2. Poll `GET /api/streaming/sessions/{platform}/status?claimed_at=` until `host` is set.
    **`host` is JSON null until ready; org.json's `optString` returns the text "null": use `isNull`.**
-   Status `ended` means RomM aborted the launch: stop waiting.
+   Status `ended`, or a 404, means RomM aborted the launch: stop waiting. Its reason (the seat's "rom path does
+   not exist") never reaches this route; the game's `missing_from_fs` (`GET /api/roms/{id}`) is checked before
+   the claim and again after such an end.
    **It answers `active` (with `host`) only for the signed-in user's own game, matched on the user id, with no
    admin reach.** So it is how the app proves a running game is yours before offering it back or ending it
    (`StreamSession.ownSession`). It doesn't give the container and doesn't look at staleness.

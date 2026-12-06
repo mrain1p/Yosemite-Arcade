@@ -409,6 +409,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             return;
         }
         if (checkRunning()) return; // a game of yours still running on this console: offered back first
+        if (rom.optBoolean("missing_from_fs")) {
+            // RomM lists the game but its file is gone from the library folder: the seat could only refuse it.
+            // Nothing is claimed, so no seat, party or running game is touched.
+            DebugLog.add(this, DebugLog.EVENT, "Native stream: " + gameName + " (" + session.platform + ") is missing from the library folder on the server, not started");
+            main.post(() -> fail("The game file is missing", missingText(), true));
+            return;
+        }
         // where to start: save states RomM offers for streams, in-game saves when the system can boot from one
         java.util.Set<Integer> pickable = new java.util.HashSet<>();
         for (int id : session.resumableStates()) pickable.add(id);
@@ -1009,7 +1016,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 }
                 if (ending) break;
             }
-            JSONObject s = session.status();
+            RommApi.Reply sr = session.statusReply();
+            if (sr.code == 404) { notStarted("404"); return; } // no game of ours with this claim any more: it's over
+            JSONObject s = sr.ok() ? sr.json() : null; // no answer or a server error: keep waiting
             if (s != null) {
                 String host = str(s, "host"); // JSON null while the room is still starting
                 String t = StreamSession.token(host);
@@ -1019,14 +1028,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                             "The server stopped the game before it started."), true));
                     return;
                 }
-                if ("ended".equals(str(s, "status"))) {
-                    // RomM gave up on the launch and let the console go (its reason only goes out on the socket),
-                    // e.g. the stream server still ran an earlier game that never shut down
-                    DebugLog.add(this, DebugLog.ERROR, "Native stream: RomM couldn't start " + gameName + " (session ended before the game ran)");
-                    main.post(() -> fail("The game didn't start", "The server couldn't start the game on the "
-                            + (platformName.isEmpty() ? "console" : platformName) + ". Try again in a moment.", true));
-                    return;
-                }
+                if ("ended".equals(str(s, "status"))) { notStarted("ended"); return; }
                 String phase = str(s, "extraction_phase").toLowerCase(java.util.Locale.ROOT);
                 step(1, phase.isEmpty() ? "Usually about 20 seconds"
                         : phase.contains("pkg") || phase.contains("install") ? "Installing the game files…" : "Unpacking the game…");
@@ -1039,6 +1041,29 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         work.post(party::loadRoomContext);
         step(2, null);
         main.post(this::connect);
+    }
+
+    /**
+     * RomM gave up on the launch and let the console go (status "ended", or a 404: no game of ours with this claim).
+     * Its reason only goes out on the socket: e.g. the seat refused a file missing from the library folder, or the
+     * stream server still ran an earlier game that never shut down. Work thread.
+     */
+    private void notStarted(String how) {
+        JSONObject again = session.rom(); // RomM may have noticed the file is gone by now
+        boolean missing = again != null && again.optBoolean("missing_from_fs");
+        DebugLog.add(this, DebugLog.ERROR, "Native stream: RomM couldn't start " + gameName + " on " + session.platform
+                + " (session " + how + " before the game ran" + (missing ? "; its file is missing from the library" : "") + ")");
+        main.post(() -> {
+            if (missing) fail("The game file is missing", missingText(), true);
+            else fail("The game didn't start", "The server couldn't start " + gameName + " on the "
+                    + (platformName.isEmpty() ? "console" : platformName) + ". Its file may be missing from the library, "
+                    + "or the console is still busy. Try again in a moment.", true);
+        });
+    }
+
+    private String missingText() {
+        return gameName + " is listed on " + serverName + ", but its file isn't in the library folder any more. "
+                + "Put the file back, or rescan the library in RomM.";
     }
 
     /**

@@ -26,7 +26,9 @@ will come back with a counter-observation and be right.
 | Controller or phone does nothing in a stream; seat log says `DENIED gamepad input ... does not match slot N` | Input sent on a gamepad index the server didn't give this connection. Seats are mapped in `StreamInput`; an extra local player needs its own `ExtraSeat`. |
 | Held buttons let go every few seconds; seat log "Neutralizing gamepad slot (heartbeat lost)" | Pad heartbeat (`js,h`) older than 2 s. |
 | "Connection lost" or 401 right at the start when another game is already running | The game was put on the second seat; something used the first seat's path. `StreamSession.station`. |
-| Loading screen forever, nothing in the app log | The seat refused the launch (file missing from disk: "rom path does not exist"), or RomM status went `ended`. |
+| "The game file is missing" before anything is claimed | RomM's `missing_from_fs` is set on the game: the file is gone from the library folder (the 2026-12 Wii U folder was empty). Nothing on the seat to fix. |
+| "The game didn't start ... Its file may be missing" after "Starting"; app log "RomM couldn't start ... (session ended/404 before the game ran)" | The seat refused the launch (file missing from disk: "rom path does not exist", in the seat log) and RomM dropped the session, or the seat still ran an earlier game. |
+| "No picture" | App log line has frames in / handed to the screen / rendered / keyframes. Frames in 0 at 10 s: nothing reached the TV (network, seat). Frames in but none rendered for 30 s (keyframes asked every 2 s): the decoder, often a phone's software one. |
 | Every claim fails with "a session is already active" | An orphaned session on the seat after a failed claim/release. End it the way RomM does (ask first). |
 | Black picture, 0 fps | The emulator exited or crashed on that file (exit code in the seat log), a missing BIOS, or a core that doesn't work for that console. |
 | No picture, decoder error at start | The server fell to a software 4:4:4 10-bit encode; the SETTINGS message must say full colour and 10-bit off. |
