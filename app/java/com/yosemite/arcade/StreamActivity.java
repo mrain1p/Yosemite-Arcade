@@ -112,6 +112,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     volatile boolean playing, ending;
     /** A game of yours that was still running (the app closed during it, or another device started it), gone back into. */
     volatile boolean reattached;
+    /** A heartbeat said RomM ended this session (the console is free): ending it here calls RomM no more. */
+    volatile boolean serverEnded;
     /** Gone back into a game another device started: whether others can join it isn't known here. */
     volatile boolean opennessUnknown;
     private volatile String noteWho; // the RomM account this device's claim note is kept for ("" unknown)
@@ -1356,7 +1358,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         startActivity(again);
     }
 
-    /** Back to the game page (frees anything claimed, without saving). */
+    /**
+     * Back to the game page: frees anything claimed without saving, except a game gone back into whose picture
+     * never showed, which is saved and quit, or stays running after giveUp let go of it (see endSession).
+     */
     private void leave() {
         endSession(false, "Back before playing");
         finish();
@@ -1367,6 +1372,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (ending) return;
             JSONObject s = session.heartbeat();
             if (s != null && !"active".equals(s.optString("status", "active"))) {
+                serverEnded = true;
                 clearNote(session.claimedAt);
                 main.post(() -> fail("Session ended", endedText(s.optJSONObject("termination"), "Your streaming session ended on the server."), false));
                 return;
@@ -1724,15 +1730,17 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     // ---- 3. ending -------------------------------------------------------------------------------
 
     /**
-     * save = save-and-exit (autosave slot; RomM waits for the emulator to confirm), else release
-     * without saving. The call finishes in the background, also after this screen is gone.
+     * Save-and-exit (autosave slot; RomM waits for the emulator to confirm) when saveAsked, and also for a game gone
+     * back into whose picture never showed; else release without saving. Neither when a heartbeat said RomM had
+     * ended the session already. The call finishes in the background, also after this screen is gone.
      */
     private void endSession(boolean saveAsked, String why) {
         if (ending) return;
         ending = true;
+        final boolean over = serverEnded; // RomM ended it: a save-and-exit or release would find nothing to end
         // a game gone back into holds progress before its picture shows: ending it never throws that away
-        final boolean save = saveAsked || reattached && !playing;
-        logSummary(why + (save ? ", saved" : ", not saved"));
+        final boolean save = !over && (saveAsked || reattached && !playing);
+        logSummary(why + (over ? ", already ended by RomM" : save ? ", saved" : ", not saved"));
         // (before teardown: whether the room showed anyone else)
         boolean tell = openToOthers || opennessUnknown && party.roomHasOthers();
         teardown();
@@ -1741,6 +1749,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (tell && !joined && !inviteMode) { // the people who joined leave at once (else they retry a while)
             try { Hangout.send("game-over", new JSONObject().put("rom_id", romId), (java.util.List<String>) null); } catch (Exception ignored) { }
         }
+        if (over) return; // (the heartbeat cleared the note)
         final String at = s.claimedAt;
         Lockout.ending(at, s.platform);
         new Thread(() -> {
@@ -1857,7 +1866,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         finish();
     }
 
-    /** The stream can't be shown: free the console (nothing is saved: no game was running) and say so. */
+    /**
+     * The stream can't be shown: free the console without saving (no game was running) and say so. A game gone
+     * back into is left running instead (detach: no call to RomM): Try again goes back in, Back leaves it running.
+     */
     private void giveUp(String heading, String message) {
         if (isFinishing()) return;
         if (reattached) detach(heading); // a game gone back into: left running, Try again goes back in
