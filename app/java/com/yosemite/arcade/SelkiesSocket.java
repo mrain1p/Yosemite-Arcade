@@ -234,7 +234,7 @@ final class SelkiesSocket {
                         byte[] payload = new byte[f[1] & 0x7F];
                         System.arraycopy(f, 2, payload, 0, payload.length);
                         writeFrame(out, f[0] & 0xFF, payload, maskKey);
-                        if ((f[0] & 0x0F) == 8) return;
+                        if ((f[0] & 0x0F) == 8) { out.flush(); return; } // the socket closes soon: send it now
                     }
                     if (outbox.isEmpty()) out.flush();
                 }
