@@ -396,6 +396,18 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 + (awayWatching ? " (the picture keeps coming, others may be watching it)" : ""));
     }
 
+    /**
+     * Away, and someone joined the room of a host that was alone when it left (a friend who opened the invite sent
+     * from the share sheet): the picture comes again and is acked, on a fresh connection (no START_VIDEO is relied
+     * on, as in comeBack), so it never slows or stops for them. Main thread.
+     */
+    void roomChangedWhileAway() {
+        if (awayAt == 0 || awayWatching || ending) return;
+        if (!StreamPicture.keepWhileAway(joined || inviteMode, openToOthers, partyGame, opennessUnknown, party.roomHasOthers())) return;
+        awayWatching = true;
+        reconnectNow("Native stream: someone joined while away, the picture keeps coming");
+    }
+
     /** Back in time: picture and sound on a fresh connection (the same seats), mic and camera as they were. */
     private void comeBack() {
         long away = android.os.SystemClock.elapsedRealtime() - awayAt;
