@@ -1,0 +1,225 @@
+package com.yosemite.arcade;
+
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.content.Context;
+import android.graphics.Color;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
+
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+
+/**
+ * A console's controller face on a phone or tablet's own screen (never on a TV): the phone pads (app/assets/pad_*),
+ * played by finger with the phone page's touch rules (pad_touch.js, in touchpad.html). The page, its bridge and the
+ * face's sizes; where the presses go is the owner's ({@link Sink}). Used by StreamTouchPad (the controller in a game).
+ */
+final class TouchFace {
+    /** Upright: at most this many screen dp per design px of a face (faces are drawn for a 390 dp wide phone). */
+    static final float MAX = 1.12f;
+    /** The bar over an upright face (Menu, Chat, Mic, Camera, Hide), in dp. */
+    static final int BAR_DP = 44;
+
+    /**
+     * Where the face's presses and its bar go. Presses (button, axis, key, mouse, mouseButtons) come on the page's own
+     * thread, as they happen; everything else on the main thread.
+     */
+    interface Sink {
+        void button(int i, float v);
+        void axis(int i, float v);
+        void key(String key, boolean down);
+        void mouse(int dx, int dy);
+        void mouseButtons(int mask);
+        void menu();
+        void hide();
+        void mic();
+        void cam();
+        /** The chat panel: {to, lines} as JSON text. */
+        String chat();
+        void say(String text);
+        /** The page is ready for a face (and again after it reloaded). */
+        void ready();
+    }
+
+    private final Activity a;
+    private final Sink sink;
+    private final WebView web;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private boolean pageReady;
+    private String loaded = "";
+
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    TouchFace(Activity a, boolean debug, Sink sink) {
+        this.a = a;
+        this.sink = sink;
+        if (debug) WebView.setWebContentsDebuggingEnabled(true); // DevTools on the page (Debug mode)
+        web = new WebView(a);
+        web.setBackgroundColor(Color.TRANSPARENT);
+        web.getSettings().setJavaScriptEnabled(true);
+        web.setVerticalScrollBarEnabled(false);
+        web.setHorizontalScrollBarEnabled(false);
+        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        // (focusable: the chat's field takes the keyboard. Controllers and Back are the screen's before any view)
+        web.setHapticFeedbackEnabled(false);
+        web.addJavascriptInterface(new Bridge(), "ArcadePad");
+        web.setVisibility(View.GONE);
+        web.loadUrl("file:///android_asset/touchpad.html");
+    }
+
+    WebView view() { return web; }
+
+    boolean ready() { return pageReady; }
+
+    /** The next load() puts the face in again even when it is the same. */
+    void reload() { loaded = ""; }
+
+    /**
+     * Main thread: the face of a family ("pad_" + fam, "_tall" upright) with the page's options {tall, max, name, mic,
+     * cam, solid, hide}. Nothing happens before the page is ready, or when the same face with the same options is in.
+     * True when the face was put in now.
+     */
+    boolean load(String fam, boolean tall, JSONObject opts) {
+        String f = "pad_" + fam + (tall ? "_tall" : "");
+        String key = f + "|" + opts;
+        if (!pageReady || key.equals(loaded)) return false;
+        loaded = key;
+        try {
+            String html = asset(a, f + ".html"), map = asset(a, f + ".json");
+            web.evaluateJavascript("TP.load(" + JSONObject.quote(html) + "," + map + "," + opts + ")", null);
+            return true;
+        } catch (Exception e) {
+            DebugLog.add(a, DebugLog.ERROR, "Touch controller: couldn't load " + fam + " (" + e + ")");
+            return false;
+        }
+    }
+
+    /** Mic and camera on or off in the bar. Main thread. */
+    void media(boolean mic, boolean cam) {
+        if (pageReady) web.evaluateJavascript("TP.media(" + mic + "," + cam + ")", null);
+    }
+
+    /** Everything held is let go (the game gets the releases). Main thread. */
+    void releaseAll() {
+        if (pageReady) web.evaluateJavascript("TP.releaseAll()", null);
+    }
+
+    void destroy() {
+        pageReady = false;
+        try { web.destroy(); } catch (Exception ignored) { }
+    }
+
+    // ---- sizes ------------------------------------------------------------------------------------------
+
+    /** The upright face's height in design px (from its touch map; 272 when it says nothing). */
+    static int faceHeight(Context c, String fam) {
+        int h = 272;
+        try { h = new JSONObject(asset(c, "pad_" + fam + "_tall.json")).optInt("h", h); } catch (Exception ignored) { }
+        return h;
+    }
+
+    /** Upright on a screen w px wide: the bar and the face, in px. */
+    static int uprightHeight(Context c, int w, int faceH) {
+        float d = c.getResources().getDisplayMetrics().density, s = Math.min(w / d / 390f, MAX);
+        return Math.round((BAR_DP + faceH * s) * d);
+    }
+
+    /**
+     * Upright, while the keyboard is up (the chat's field): how many px it covers at the bottom of root, so the face
+     * can sit on it; 0 when there is none (or on: false, or sideways).
+     */
+    static int keyboard(View r, boolean on) {
+        int k = 0, h = r.getHeight();
+        if (on && h > r.getWidth()) {
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.view.WindowInsets in = r.getRootWindowInsets();
+                if (in != null) k = in.getInsets(android.view.WindowInsets.Type.ime()).bottom;
+            } else {
+                android.graphics.Rect f = new android.graphics.Rect();
+                r.getWindowVisibleDisplayFrame(f);
+                int[] at = new int[2];
+                r.getLocationOnScreen(at);
+                k = at[1] + h - f.bottom;
+            }
+            if (k < h / 6) k = 0; // a navigation bar or a gap, not a keyboard
+        }
+        return k;
+    }
+
+    // ---- assets ------------------------------------------------------------------------------------------
+
+    /** The console's pad family; "Default" when there is none, or it has no upright face. */
+    static String family(Context c, String slug) {
+        try {
+            String f = new JSONObject(asset(c, "pad_index.json")).optString(slug == null ? "" : slug, "Default");
+            c.getAssets().open("pad_" + f + "_tall.json").close(); // (a family without an upright face: the default one)
+            return f;
+        } catch (Exception e) {
+            return "Default";
+        }
+    }
+
+    /** True when the family's face has keyboard keys or a mouse pad (as StreamParty.padHasKeys reads it). */
+    static boolean hasKeys(Context c, String fam) {
+        try {
+            String pad = asset(c, "pad_" + fam + ".json");
+            return pad.contains("\"key:") || pad.contains("\"mouse:") || pad.contains("\"pointer\"");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    static String asset(Context c, String name) throws java.io.IOException {
+        try (InputStream in = c.getAssets().open(name)) {
+            ByteArrayOutputStream b = new ByteArrayOutputStream();
+            byte[] buf = new byte[16384];
+            for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n);
+            return new String(b.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    static void vibrate(Context c, int ms) {
+        try {
+            android.os.Vibrator v = (android.os.Vibrator) c.getSystemService(Context.VIBRATOR_SERVICE);
+            if (v == null || !v.hasVibrator()) return;
+            if (Build.VERSION.SDK_INT >= 26) v.vibrate(android.os.VibrationEffect.createOneShot(ms, android.os.VibrationEffect.DEFAULT_AMPLITUDE));
+            else v.vibrate(ms);
+        } catch (Exception ignored) { }
+    }
+
+    // ---- from the page (a binder thread) -----------------------------------------------------------------
+
+    private final class Bridge {
+        @JavascriptInterface public void b(int i, float v) { sink.button(i, v); }
+        @JavascriptInterface public void a(int i, float v) { sink.axis(i, v); }
+        @JavascriptInterface public void k(String key, int down) { if (key != null) sink.key(key, down == 1); }
+        @JavascriptInterface public void m(int dx, int dy) { sink.mouse(dx, dy); }
+        @JavascriptInterface public void mb(int mask) { sink.mouseButtons(mask); }
+        @JavascriptInterface public void buzz(int ms) { vibrate(a, Math.max(1, Math.min(60, ms))); }
+        @JavascriptInterface public void menu() { main.post(sink::menu); }
+        @JavascriptInterface public void hide() { main.post(sink::hide); }
+        @JavascriptInterface public void mic() { main.post(sink::mic); }
+        @JavascriptInterface public void cam() { main.post(sink::cam); }
+        /** The chat panel: {to, lines} now. Waits for the main thread (the lists live there), briefly. */
+        @JavascriptInterface public String chat() {
+            final String[] r = {"{}"};
+            final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+            main.post(() -> {
+                try { String s = sink.chat(); if (s != null) r[0] = s; } catch (Exception ignored) { }
+                done.countDown();
+            });
+            try { done.await(500, java.util.concurrent.TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) { }
+            return r[0];
+        }
+        @JavascriptInterface public void say(String text) { main.post(() -> sink.say(text)); }
+        @JavascriptInterface public void ready() { main.post(() -> { pageReady = true; loaded = ""; sink.ready(); }); }
+    }
+}

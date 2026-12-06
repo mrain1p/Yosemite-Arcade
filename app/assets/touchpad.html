@@ -5,32 +5,36 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <!-- The controller on the app's own game screen, on a phone or tablet (StreamTouchPad). Upright: the small bar, then the
      console's upright face, under the picture. Sideways: the sideways face, see-through, over the picture.
+     With the 'solid' option (a screen that is only the controller) the sideways face is drawn whole, under a bar strip.
      Touches follow the same rules as the phone page (pad_touch.js); presses go to the app (ArcadePad). -->
 <style>
 html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
 body { font-family: Roboto, system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
 #pad { position: fixed; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; overflow: hidden; }
-body.tall #pad { background: #0C0A10; }
+body.tall #pad, body.solid #pad { background: #0C0A10; }
 #stage { position: absolute; left: 0; top: 0; width: 844px; height: 390px; transform-origin: 0 0; overflow: hidden; pointer-events: none; font-family: Roboto, system-ui, sans-serif; }
 #stage button { pointer-events: none; transition: transform .05s, filter .05s; }
 #stage [data-c].on { transform: translateY(3px) !important; filter: brightness(.82); }
 #stage svg[data-kid].on { filter: brightness(.82) drop-shadow(0 2px 3px rgba(0,0,0,.35)) !important; }
-body.wide #stage { opacity: .5; }
-body.wide #stage .stagebg, body.wide #stage .deco { display: none; } /* over the game: the buttons only, not the pad's body */
+body.wide:not(.solid) #stage { opacity: .5; }
+body.wide:not(.solid) #stage .stagebg, body.wide:not(.solid) #stage .deco { display: none; } /* over the game: the buttons only, not the pad's body */
 /* printed labels (N64 Start, pill captions) were inked for the shell, which is hidden over the game: light, shadowed */
-body.wide #stage span[aria-hidden="true"] { color: #F5F3F8 !important; text-shadow: 0 1px 2px rgba(0,0,0,.9), 0 0 4px rgba(0,0,0,.6); }
+body.wide:not(.solid) #stage span[aria-hidden="true"] { color: #F5F3F8 !important; text-shadow: 0 1px 2px rgba(0,0,0,.9), 0 0 4px rgba(0,0,0,.6); }
 #bar { position: absolute; left: 0; top: 0; right: 0; height: 44px; display: flex; align-items: center; gap: 6px; padding: 0 8px; box-sizing: border-box; }
 body.tall #bar { background: #17131F; border-top: 1px solid #2A2435; }
 body.wide #bar { left: 0; right: auto; padding: 6px 10px; height: auto; } /* the top right is the cameras' corner */
 #bar button { font: 500 14px Roboto, system-ui, sans-serif; color: #F5F3F8; background: #2A2435; border: 0; border-radius: 999px; height: 32px; padding: 0 12px; white-space: nowrap; }
 body.wide #bar button { background: rgba(42, 36, 53, .7); }
+body.wide.solid #bar { right: 0; height: 44px; padding: 0 8px; background: #17131F; border-bottom: 1px solid #2A2435; } /* nothing behind: a strip */
+body.wide.solid #bar button { background: #2A2435; }
+body.wide.solid #bar button.open { background: #4A3F5E; }
 #bar button:active { background: #3A3348; }
 #bar button.on, body.wide #bar button.on { background: #3DDC97; color: #08150F; }
 #bar button.open { background: #4A3F5E; }
 #bar button[hidden] { display: none; }
 #bar .grow { flex: 1; }
 #bar .name { color: #ADA5BB; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-body.wide #bar .name, body.wide #bar .grow { display: none; }
+body.wide:not(.solid) #bar .name, body.wide:not(.solid) #bar .grow { display: none; }
 #chat { position: absolute; left: 0; right: 0; bottom: 0; display: none; flex-direction: column; background: #17131F; border-top: 1px solid #2A2435; box-sizing: border-box; padding: 10px 12px; gap: 8px; touch-action: pan-y; }
 #chat.on { display: flex; }
 #lines { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; font-size: 15px; color: #F5F3F8; }
@@ -70,7 +74,7 @@ body.wide #bar .name, body.wide #bar .grow { display: none; }
   function layout() {
     if (!face) return;
     var W = window.innerWidth, H = window.innerHeight, st = $('stage'), c = $('chat');
-    c.style.top = (opts.tall ? 44 : 52) + 'px';
+    c.style.top = (opts.tall || opts.solid ? 44 : 52) + 'px';
     c.style.left = '0';
     c.style.right = opts.tall ? '0' : 'auto';
     c.style.width = opts.tall ? '' : Math.min(420, W) + 'px';
@@ -83,7 +87,8 @@ body.wide #bar .name, body.wide #bar .grow { display: none; }
       st.style.transform = 'translate(0px,' + bar + 'px) scale(' + s + ')';
       touch.frame(s, 0, bar, tr, tr / 2);
     } else {
-      var s2 = Math.min(W / 844, H / 390), ox = (W - 844 * s2) / 2, oy = H - 390 * s2;
+      // solid: the bar's strip on top, the face under it (nothing behind it to see through to)
+      var top = opts.solid ? 44 : 0, s2 = Math.min(W / 844, (H - top) / 390), ox = (W - 844 * s2) / 2, oy = top + (H - top - 390 * s2);
       st.style.width = '844px'; st.style.height = '390px';
       st.style.transform = 'translate(' + ox + 'px,' + oy + 'px) scale(' + s2 + ')';
       touch.frame(s2, ox, oy, 0, 0);
@@ -92,14 +97,14 @@ body.wide #bar .name, body.wide #bar .grow { display: none; }
   window.addEventListener('resize', layout);
 
   window.TP = {
-    /** A face (its html and touch map) and how to show it: {tall, max, name, mic, cam}. */
+    /** A face (its html and touch map) and how to show it: {tall, max, name, mic, cam, solid, hide (false: no Hide)}. */
     load: function (html, map, o) {
       opts = o;
-      document.body.className = o.tall ? 'tall' : 'wide';
+      document.body.className = (o.tall ? 'tall' : 'wide') + (o.solid ? ' solid' : '');
       face = touch.load(html.replace(/Space Grotesk, Inter, /g, 'Roboto, '), map);
       face.w = face.w || 844; face.h = face.h || 390;
       $('name').textContent = o.name || '';
-      $('mic').hidden = !o.mic; $('cam').hidden = !o.cam;
+      $('mic').hidden = !o.mic; $('cam').hidden = !o.cam; $('hide').hidden = o.hide === false;
       layout();
     },
     /** Mic and camera on or off. */

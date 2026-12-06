@@ -3,10 +3,10 @@
 // compares that with the control's idx in the face's json. Use it after regenerating the faces (gen_pads.py,
 // gen_tall.py) or changing pad_touch.js, phone.html or touchpad.html, before installing anything.
 //
-//   node tests/device/faces.mjs <assets dir> <out dir> [--family F] [--set wide|app|tall|both|all] [--shots]
+//   node tests/device/faces.mjs <assets dir> <out dir> [--family F] [--set wide|app|tall|solid|both|all] [--shots]
 //   node tests/device/faces.mjs app/assets tests/device/shots --family GameCube --shots
 //
-// Three places a face is played by finger (--set picks them; all is the default, both = wide + tall):
+// Four places a face is played by finger (--set picks them; all is the default, both = wide + tall):
 //   wide  the phone page beside a TV: a tiny pretend PhoneHub on localhost serves the app's own phone.html and pad
 //         files (as phonepage.mjs does), the console slug is set so the page picks the family, the page is opened at
 //         844x390 and joins (#play). Before pressing, the page must name the face ("· Game Boy") in its bar. What
@@ -16,6 +16,8 @@
 //         (a 20:9 phone). The small bar sits top left over the face, so a control under it is reported.
 //   tall  the app held upright: the same, with pad_<F>_tall.* and {tall: true}, in a window 44 + h * scale tall, at
 //         390 and 820 wide (scale min(width / 390, 1.12)).
+//   solid the controller-only screen (TouchFace with {solid: true, hide: false}): sideways at 915x412 the face is
+//         drawn whole under a full-width bar strip (nothing may sit under it), and upright at 390 and 820 as tall.
 // Everything is recorded in one form: b,i,v / a,i,v / k,name,v / m,dx,dy / mb,mask.
 // Every control: its drawing must sit on its own touch area (within 6 design px, as buttons and stick caps are drawn
 // up to 4 px off for their depth; a kidney: the middle of its arc), and not under the bar. Then a button, pill, key, shoulder or kidney is pressed (its own drawing must light, so a touch
@@ -26,7 +28,7 @@
 // its touch area between 390 and 820 wide (the face's side l / c / r against var(--tr / --tc)).
 // A tap is only a tap under 220 ms (pad_touch.js); a fresh Chrome is sometimes slower than that between touch down
 // and up, so a tap that took longer is tried again (up to three times; the summary counts them) instead of failing.
-// --shots saves <out dir>/wide-<F>.png, app-<F>.png and tall-<F>-<width>.png.
+// --shots saves <out dir>/wide-<F>.png, app-<F>.png, tall-<F>-<width>.png, solid-<F>.png and solid-<F>-<width>.png.
 // app also names, as a note (not a failure), any control other than a shoulder drawn in the cameras' corner: friends'
 // camera tiles lie over the top right of the game screen there (RoomMedia), hiding it while a camera is on.
 //
@@ -55,8 +57,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 const HUB_PORT = 8767, CDP_PORT = 9339, MAX = 1.12, BAR = 44, NEAR = 6, APP_W = 915, APP_H = 412;
-const USAGE = 'usage: node tests/device/faces.mjs <assets dir> <out dir> [--family F] [--set wide|app|tall|both|all] [--shots]';
-const SETS = { wide: ['wide'], app: ['app'], tall: ['tall'], both: ['wide', 'tall'], all: ['wide', 'app', 'tall'] };
+const USAGE = 'usage: node tests/device/faces.mjs <assets dir> <out dir> [--family F] [--set wide|app|tall|solid|both|all] [--shots]';
+const SETS = { wide: ['wide'], app: ['app'], tall: ['tall'], solid: ['solid'], both: ['wide', 'tall'], all: ['wide', 'app', 'tall', 'solid'] };
 const argv = process.argv.slice(2), pos = [];
 let only = null, set = 'all', shots = false, usage = false;
 for (let i = 0; i < argv.length; i++) {
@@ -344,12 +346,13 @@ async function runFace(map, skip, W, H) {
   return res;
 }
 
-// touchpad.html as StreamTouchPad.load: TP.load(<html as a string>, <the json as it is>, {tall, max, name, mic, cam}).
-async function touchpad(tp, W, H, html, json, tall, shotName) {
+// touchpad.html as StreamTouchPad.load: TP.load(<html as a string>, <the json as it is>, {tall, max, name, mic, cam}),
+// plus {solid: true, hide: false} for the controller-only screen (solid).
+async function touchpad(tp, W, H, html, json, tall, shotName, solid) {
   await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: true });
   await send('Page.navigate', { url: tp });
   if (!await until(`document.readyState === 'complete' && !!window.TP`, 10000)) return { ok: 0, total: JSON.parse(json).controls.length, bad: ['touchpad.html never got ready'], pos: {} };
-  await ev(`window.__m = ${json}; TP.load(${JSON.stringify(html)}, window.__m, ${JSON.stringify({ tall, max: MAX, name: 'Player 1', mic: true, cam: true })}); 1`);
+  await ev(`window.__m = ${json}; TP.load(${JSON.stringify(html)}, window.__m, ${JSON.stringify(Object.assign({ tall, max: MAX, name: 'Player 1', mic: true, cam: true }, solid ? { solid: true, hide: false } : {}))}); 1`);
   await sleep(150);
   if (shots) await shot(shotName);
   const map = await ev('JSON.stringify(window.__m)').then(JSON.parse);
@@ -377,7 +380,7 @@ async function phonePage(fam, map) {
 
 const total = { fams: 0, bad: 0, exc: 0, side: 0, moved: 0, sets: {} };
 const tally = (k, r) => { const t = total.sets[k] = total.sets[k] || { ok: 0, n: 0 }; t.ok += r.ok; t.n += r.total; };
-for (const k of sets) for (const s of k === 'tall' ? ['tall@390', 'tall@820'] : [k]) total.sets[s] = { ok: 0, n: 0 };
+for (const k of sets) for (const s of k === 'tall' ? ['tall@390', 'tall@820'] : k === 'solid' ? ['solid', 'solid@390', 'solid@820'] : [k]) total.sets[s] = { ok: 0, n: 0 };
 let failed = false, slowTaps = 0;
 try {
   await new Promise((res, rej) => { srv.once('error', rej); srv.listen(HUB_PORT, '127.0.0.1', res); })
@@ -412,7 +415,7 @@ try {
       lines.push(...r.bad.map(b => k + ': ' + b));
     };
     try {
-      if (sets.includes('wide') || sets.includes('app')) {
+      if (sets.includes('wide') || sets.includes('app') || sets.includes('solid')) {
         const map = readJson('pad_' + fam + '.json'), html = read('pad_' + fam + '.html');
         if (!slugOf[fam] && fam !== 'Default') lines.push('wide: no slug in pad_index.json picks this face (pressed with a made-up one)');
         if (sets.includes('wide')) {
@@ -439,6 +442,20 @@ try {
           const cam = camCorner(map, r.pos, APP_W);
           if (cam.length) notes.add("in the cameras' corner: " + cam.join(', '));
           report('app', r, from);
+        }
+        if (sets.includes('solid')) {
+          // the controller-only screen, sideways: drawn whole under its bar strip; the bar must cover nothing
+          const from = exc.length;
+          const r = await touchpad(tp, APP_W, APP_H, html, JSON.stringify(map), false, 'solid-' + fam, true);
+          report('solid', r, from);
+          const tallJson = 'pad_' + fam + '_tall.json';
+          if (existsSync(path.join(assets, tallJson))) {
+            const tm = readJson(tallJson), th = read('pad_' + fam + '_tall.html'), h = tm.h || 272;
+            for (const W of [390, 820]) {
+              const s = Math.min(W / 390, MAX), H = Math.round(BAR + h * s), f2 = exc.length;
+              report('solid@' + W, await touchpad(tp, W, H, th, JSON.stringify(tm), true, 'solid-' + fam + '-' + W, true), f2);
+            }
+          }
         }
       }
 
