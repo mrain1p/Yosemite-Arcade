@@ -89,6 +89,8 @@ final class PagePhones {
             @Override public void key(String name, boolean down) { }   // keypad / keyboard keys: streams only for now
             @Override public void mouse(int dx, int dy) { }
             @Override public void mouseButtons(int mask) { }
+            // (no home(): Home does nothing here. A phone can't work this screen's game menu, and Home never reaches
+            // the game either: Phones keeps button 16 for home())
         };
         Phones.attach(activity, hubHost);
         return Phones.url();

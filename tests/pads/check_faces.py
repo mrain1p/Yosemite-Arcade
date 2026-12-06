@@ -433,9 +433,9 @@ def check_face(fam, kind, face, html, other, env):
 # ---- --map ----------------------------------------------------------------------------------------------
 STD = {0: 'south (Xbox A)', 1: 'east (Xbox B)', 2: 'west (Xbox X)', 3: 'north (Xbox Y)', 4: 'LB', 5: 'RB', 6: 'LT', 7: 'RT',
        8: 'Select/Back', 9: 'Start', 10: 'left stick click', 11: 'right stick click', 12: 'D-pad up', 13: 'D-pad down',
-       14: 'D-pad left', 15: 'D-pad right', 16: 'Home', 17: 'extra (dropped by the app)'}
+       14: 'D-pad left', 15: 'D-pad right', 16: "Home (opens the app's game menu, never sent to the game)", 17: 'extra (dropped by the app)'}
 RETRO = {0: 'B', 1: 'A', 2: 'Y', 3: 'X', 4: 'L', 5: 'R', 6: 'L2', 7: 'R2', 8: 'Select', 9: 'Start', 10: 'L3', 11: 'R3',
-         12: 'D-pad up', 13: 'D-pad down', 14: 'D-pad left', 15: 'D-pad right', 16: 'Home'}
+         12: 'D-pad up', 13: 'D-pad down', 14: 'D-pad left', 15: 'D-pad right'}
 AXIS = {0: ('left stick', 'left', 'right'), 1: ('left stick', 'up', 'down'), 2: ('right stick', 'left', 'right'), 3: ('right stick', 'up', 'down')}
 MOUSE = {'1': 'left', '2': 'middle', '3': 'right', '4': 'wheel up', '5': 'wheel down'}
 def says(v):

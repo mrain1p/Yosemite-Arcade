@@ -3,9 +3,10 @@
 // phone or tablet (touchpad.html). Each place draws the face and says where its touches go (opts.out()).
 //
 // Every control's touch area is larger than its drawing; a thumb that slides from one button onto another moves the
-// press there; sticks centre where the thumb lands; the D-pad takes diagonals and sliding; a short vibration on every
-// press. Gamepad indices: 0 south, 1 east, 2 west, 3 north, 4/5 LB/RB, 6/7 LT/RT, 8 select, 9 start, 10/11 stick
-// clicks, 12-15 d-pad, 16 home, 17 extra; axes 0/1 left, 2/3 right.
+// press there (never onto Home); sticks centre where the thumb lands; the D-pad takes diagonals and sliding; a short
+// vibration on every press. Gamepad indices: 0 south, 1 east, 2 west, 3 north, 4/5 LB/RB, 6/7 LT/RT, 8 select,
+// 9 start, 10/11 stick clicks, 12-15 d-pad, 16 home (the app's game menu, never the game's), 17 extra; axes 0/1 left,
+// 2/3 right.
 //
 // opts: surface (the element that takes the pointers), stage (the element the face is drawn into),
 // out() -> {button(i, v), axis(i, v), key(name, v), mouse(dx, dy), mouseMask(m)} or null, buzz(ms),
@@ -153,7 +154,8 @@
       else if (c.t === 'trackpad') { mouseMove((p.x - st.lx) * 2.2, (p.y - st.ly) * 2.2); st.lx = p.x; st.ly = p.y; }
       else {
         var h = hit(p.x, p.y, true);
-        if (h && h !== c && h.t !== 'dpad' && h.t !== 'trackpad') { press(c, 0); st.c = h; press(h, 1); }   // slide onto a neighbour
+        // slide onto a neighbour; never onto Home (16 opens the game menu: only a fresh touch-down presses it)
+        if (h && h !== c && h.t !== 'dpad' && h.t !== 'trackpad' && h.idx !== 16) { press(c, 0); st.c = h; press(h, 1); }
       }
     }
     function onUp(e) {

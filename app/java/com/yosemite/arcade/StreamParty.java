@@ -88,8 +88,11 @@ final class StreamParty {
     // media channel (the server passes on any frame type; our pages and TVs skip the ones they don't know):
     //   FRAME_MENU, from the TV: [id 8][0x50][0][1 = the menu is open, 0 = closed], repeated while it is open
     //   FRAME_PAD, from a phone while the menu is open: [id 8][0x51][0 button / 1 axis][index][value]
-    // Only a phone that scanned this TV's own code may work the menu (RoomLink's "by the TV" proof).
-    static final int FRAME_MENU = 0x50, FRAME_PAD = 0x51;
+    //   FRAME_HOME, from a phone that scanned a TV's code: [id 8][0x52][0][that TV's number hi][lo]: Home pressed,
+    //     the game menu opens or closes on that TV only (frames go to the whole room; the number says whose)
+    // Only a phone that scanned this TV's own code may work the menu (RoomLink's "by the TV" proof; the host checks
+    // it for FRAME_HOME too, a guest TV can only check the number).
+    static final int FRAME_MENU = 0x50, FRAME_PAD = 0x51, FRAME_HOME = 0x52;
     private boolean menuSaid;
     private long menuSaidAt;
 
@@ -115,6 +118,14 @@ final class StreamParty {
         if (!rm.byTheTv(id)) return;
         boolean button = d[9] == 0;
         Phones.roomInput(id, button, d[10] & 0xFF, button ? d[11] : d[11] / 100f);
+    }
+
+    /** A phone that scanned a TV's own code pressed Home: only the TV whose number it carries opens its menu. */
+    private void roomHome(RoomMedia rm, byte[] d) {
+        if ((((d[10] & 0xFF) << 8) | (d[11] & 0xFF)) != RoomLink.LOCAL) return;
+        String id = new String(d, 0, 8, java.nio.charset.StandardCharsets.US_ASCII);
+        if (!a.joined && !rm.byTheTv(id)) return; // the host keeps its proof (three wrong numbers and out)
+        a.main.post(a::homePressed);
     }
 
     /** This game's side of the app-wide phone page (Phones): attached while the game runs. */
@@ -164,6 +175,7 @@ final class StreamParty {
                 if (!a.inFront) return TvActivity.front(); // one of our screens over the game (Players & controllers)
                 return a.panel != null || !a.playing ? a : null;
             }
+            @Override public void home() { a.main.post(a::homePressed); }
             @Override public void releaseSlot(int slot, String name) {
                 a.main.post(() -> {
                     int seat = a.seatOf(slot);
@@ -597,6 +609,7 @@ final class StreamParty {
                     @Override public void mediaPeople(java.util.Map<String, RoomMedia.Person> people) { rm.setPeople(people); }
                     @Override public void mediaFrame(byte[] data, int len) {
                         if (len >= 12 && (data[8] & 0xFF) == FRAME_PAD) { roomPad(rm, data); return; }
+                        if (len >= 12 && (data[8] & 0xFF) == FRAME_HOME) { roomHome(rm, data); return; }
                         rm.onFrame(data, len);
                     }
                     @Override public void keyframeWanted() { LocalMedia m = mine; if (m != null) m.keyframe(); }

@@ -313,6 +313,7 @@ final class StreamInput implements PadBridge.Direct {
         if (v != v) v = 0f;
         v = Math.max(button ? 0f : -1f, Math.min(1f, v));
         if (button) {
+            if (i == 16) return; // Home is the app's (the game menu), never the seat's
             if (i < 0 || i >= BUTTONS || sentB[s][i] == v) return;
             sentB[s][i] = v;
             long now = android.os.SystemClock.uptimeMillis();

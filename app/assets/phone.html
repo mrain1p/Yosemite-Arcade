@@ -688,10 +688,25 @@
     f[8] = 0x51; f[9] = kind; f[10] = i; f[11] = kind ? (Math.round(v * 100) & 0xFF) : (v ? 1 : 0);
     D.room.send(f.buffer);
   }
+  // Home never reaches the game. Scanned from a TV (its number in the link): that TV's game menu opens or closes
+  // (type 0x52 with the number, so only that TV acts; nothing while the room socket is reconnecting). Otherwise
+  // (away, no TV of ours here): this phone's own menu, with nothing left held in the game under it.
+  function home() {
+    var k = /^\d{4,5}$/.test(hp.tv || '') ? +hp.tv : 0;
+    if (k) {
+      if (!D.room || D.room.readyState !== 1) return;
+      var f = new Uint8Array(12);
+      f[8] = 0x52; f[10] = (k >> 8) & 0xFF; f[11] = k & 0xFF;
+      D.room.send(f.buffer);
+      return;
+    }
+    setTimeout(function () { releaseAll(); $('gear').onclick(); }, 0); // (after this press is done: it is let go too)
+  }
   function directOut() {
     var downAt = {}, keysDown = {}, toTv = {}, axTv = {};
     return {
       button: function (i, v) {
+        if (i === 16) { if (v) home(); return; } // Home: a menu, never the game (on the TV, whether its menu is open or not)
         if (v ? tvMenu() : toTv[i]) { toTv[i] = !!v; padToTv(0, i, v); return; } // a press that went to the TV ends there
         if (D.idx < 0) return;
         // a quick tap is held long enough for the game to see it (a game frame or more)

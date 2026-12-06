@@ -163,6 +163,7 @@ final class Phones {
         }
         @Override public int seatShown(int slot) { PhoneHub.Host g = game; return g == null ? slot + 1 : g.seatShown(slot); }
         @Override public void input(int slot, boolean button, int index, float value) {
+            if (button && index == 16) { pressHome(slot, value); return; } // Home: the app's, never the game's (nor a menu key)
             PhoneHub.Host g = game;
             if (g == null) { lobbyInput(slot, button, index, value); return; }
             boolean off = button ? value <= 0.5f : Math.abs(value) < 0.35f;
@@ -255,6 +256,17 @@ final class Phones {
             for (boolean[] b : held) java.util.Arrays.fill(b, false);
             for (int[] a : stick) java.util.Arrays.fill(a, 0);
         }
+    }
+
+    /** Home from a phone: pressed (not held, not let go), the attached game's menu opens or closes. */
+    private static void pressHome(int row, float value) {
+        boolean on = value > 0.5f;
+        synchronized (held) {
+            if (row < 0 || row >= held.length || held[row][16] == on) return;
+            held[row][16] = on;
+        }
+        PhoneHub.Host g = game;
+        if (on && g != null) g.home();
     }
 
     private static void lobbyInput(int slot, boolean button, int index, float value) {

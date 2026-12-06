@@ -1886,6 +1886,16 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         showMenu();
     }
 
+    /**
+     * Home on a touch controller (this device's own, a phone on this TV's page, a phone that scanned this TV's code):
+     * the game menu opens, or closes when it is open. Home never reaches the game. Main thread.
+     */
+    void homePressed() {
+        if (!playing || ending || !inFront) return; // loading, quitting, or another of our screens is over the game
+        DebugLog.add(this, DebugLog.EVENT, "Game menu: Home on a touch controller");
+        openMenu();
+    }
+
     private void showMenu() {
         if (panel != null || ending) return;
         StreamInput held = input;

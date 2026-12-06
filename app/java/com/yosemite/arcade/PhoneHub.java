@@ -64,6 +64,11 @@ final class PhoneHub {
          */
         default android.app.Activity menu() { return null; }
         /**
+         * Home on a phone's face: this game's own menu opens, or closes when it is open. Home never reaches the game;
+         * where there is no such menu (an in-browser game) it does nothing. Any thread.
+         */
+        default void home() { }
+        /**
          * Who holds each player seat (player number 1-4 -> name), TV controllers and guests included, or null when
          * unknown (the page then lists only the phones). Off the main thread.
          */
