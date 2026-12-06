@@ -804,6 +804,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         if (phones == null) phones = new PagePhones(this, pads, new PagePhones.Host() {
             @Override public String gameUrl() { return isPlayerUrl(currentUrl) ? currentUrl : ""; }
             @Override public void notice(String text) { Overlays.notice(MainActivity.this, root, text); }
+            @Override public void playersChanged() { refreshMenuPeople(); }
         });
         return phones;
     }
@@ -857,6 +858,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
             // waiting in "Add player" for a controller: it's in, back to the game
             PlayMenu.Panel top = gameMenu == null ? null : gameMenu.top();
             if (top != null && top.title != null && top.title.startsWith("Add ")) closeAll();
+            else refreshMenuPeople();
         });
     }
 
@@ -865,6 +867,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         main.post(() -> {
             Overlays.notice(this, root, "Player " + (slot + 1) + " disconnected  ·  their spot is kept");
             showBadge(4000);
+            refreshMenuPeople();
         });
     }
 
@@ -1086,21 +1089,8 @@ public class MainActivity extends Activity implements PadBridge.Listener {
                 });
             }, "arcade-menu-game").start();
         }
-        // who's playing: "You" (the first controller, or the remote), other controllers, phones ("You · Sam's phone")
-        java.util.List<String> names = new java.util.ArrayList<>(), words = new java.util.ArrayList<>();
-        java.util.List<Integer> colors = new java.util.ArrayList<>();
+        menuFaces(m);
         java.util.Map<Integer, String> onPhones = phones == null ? new java.util.TreeMap<>() : phones.players();
-        String me = Hangout.me() == null || Hangout.me().isEmpty() ? "You" : Hangout.me();
-        for (int s = 0; s < PadBridge.SLOTS; s++) {
-            String phone = onPhones.get(s);
-            boolean pad = pads.present(s), remote = s == 0 && !pad && phone == null;
-            if (!pad && phone == null && !remote) continue;
-            boolean you = names.isEmpty() && phone == null;
-            names.add(you ? me : phone != null ? phone : pads.name(s));
-            words.add(you ? "You" : phone != null ? phone + "'s phone" : pads.name(s));
-            colors.add(Look.SEATS[s % Look.SEATS.length]);
-        }
-        m.people(names, colors, android.text.TextUtils.join(" · ", words));
 
         m.resume(this::closeAll);
         boolean emu = c.optBoolean("emuMenu");
@@ -1116,11 +1106,8 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         if (three) m.row(Icons.I.LEAVE, "Leave this game", null, false, LibraryUi.ROW_PLAIN, () -> streamDo("leave", null));
 
         m.head("People");
-        if (player) {
-            int n = onPhones.size();
-            m.row(Icons.I.PEOPLE, "Players & invites", n > 0 ? n + (n == 1 ? " phone" : " phones") : "phones", true,
-                    LibraryUi.ROW_PLAIN, this::showPhonePlayers);
-        }
+        menuPhonesRow = !player ? null : m.row(Icons.I.PEOPLE, "Players & invites", phonesWord(onPhones.size()), true,
+                LibraryUi.ROW_PLAIN, this::showPhonePlayers);
         m.row(Icons.I.PAD, "Players & controllers", null, true, LibraryUi.ROW_PLAIN,
                 () -> { closeAll(); startActivity(new Intent(this, PlayersActivity.class)); });
 
@@ -1137,9 +1124,45 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         if (c.optBoolean("stop")) m.quietDanger("Quit without saving", () -> streamDo("stop", null));
         else if (c.optBoolean("leave") && c.optBoolean("saveExit")) m.quietDanger("Leave this game", () -> streamDo("leave", null));
         m.hints("OK", "Choose", "Back", "Resume", "Hold Select", "Opens this menu in a game");
-        m.onClose = () -> { if (gameMenu == m) gameMenu = null; menuClosed(); };
+        m.onClose = () -> { if (gameMenu == m) { gameMenu = null; menuPhonesRow = null; } menuClosed(); };
         menuOpening();
         m.show(root);
+    }
+
+    /** who's playing: "You" (the first controller, or the remote), other controllers, phones ("You · Sam's phone") */
+    private void menuFaces(PlayMenu m) {
+        java.util.List<String> names = new java.util.ArrayList<>(), words = new java.util.ArrayList<>();
+        java.util.List<Integer> colors = new java.util.ArrayList<>();
+        java.util.Map<Integer, String> onPhones = phones == null ? new java.util.TreeMap<>() : phones.players();
+        String me = Hangout.me() == null || Hangout.me().isEmpty() ? "You" : Hangout.me();
+        for (int s = 0; s < PadBridge.SLOTS; s++) {
+            String phone = onPhones.get(s);
+            boolean pad = pads.present(s), remote = s == 0 && !pad && phone == null;
+            if (!pad && phone == null && !remote) continue;
+            boolean you = names.isEmpty() && phone == null;
+            names.add(you ? me : phone != null ? phone : pads.name(s));
+            words.add(you ? "You" : phone != null ? phone + "'s phone" : pads.name(s));
+            colors.add(Look.SEATS[s % Look.SEATS.length]);
+        }
+        m.people(names, colors, android.text.TextUtils.join(" · ", words));
+    }
+
+    private static String phonesWord(int n) { return n > 0 ? n + (n == 1 ? " phone" : " phones") : "phones"; }
+
+    private PlayMenu.Row menuPhonesRow; // the game menu's "Players & invites" row (in-browser games on this device)
+
+    /**
+     * A phone or controller came or went while the game menu is open: its faces, the phones count, and an open
+     * Players & invites panel show who is here now (they were read once, when the menu opened). Main thread.
+     */
+    private void refreshMenuPeople() {
+        PlayMenu m = gameMenu;
+        if (m == null) return;
+        menuFaces(m);
+        int n = phones == null ? 0 : phones.players().size();
+        if (menuPhonesRow != null && menuPhonesRow.value != null) menuPhonesRow.value.setText(phonesWord(n));
+        PlayMenu.Panel top = m.top();
+        if (top != null && "Players & invites".equals(top.title)) { m.back(); showPhonePlayers(); }
     }
 
     private void menuHeader(PlayMenu m, boolean player, int rom) {
@@ -1277,11 +1300,9 @@ public class MainActivity extends Activity implements PadBridge.Listener {
                     Dlg.confirm(this, "Remove a phone player?",
                             "Every phone is dropped and gets a new code to scan. Controllers keep their seats.",
                             "Cancel", "Remove and make a new code", true, () -> {
-                                phones().restart();
+                                phones().restart(); // (its playersChanged() draws this panel again with the new code)
                                 Overlays.notice(this, root, "Phones removed · scan the new code to come back");
                                 DebugLog.add(this, DebugLog.EVENT, "Phone players removed (in-browser game)");
-                                PlayMenu.Panel top = gameMenu == m ? m.top() : null;
-                                if (top != null && "Players & invites".equals(top.title)) { m.back(); showPhonePlayers(); }
                             }));
         }
         p.row(Icons.I.PAD, "Players & controllers", null, true, LibraryUi.ROW_PLAIN,
