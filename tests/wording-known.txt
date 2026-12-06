@@ -52,6 +52,7 @@ phone.html | 'TV'
 ProfilesActivity.java | " They're using the TV now:"
 ProfilesActivity.java | "Controllers and picture settings belong to the TV."
 ProfilesActivity.java | "Using the TV now"
+QrScanner.java | "Scan the code on the TV"
 RoomLink.java | "by the TV"
 Seats.java | " · on their TV"
 Seats.java | "You · TV remote"
