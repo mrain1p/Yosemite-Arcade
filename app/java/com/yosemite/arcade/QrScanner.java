@@ -152,7 +152,7 @@ final class QrScanner extends FrameLayout {
 
     // ---- the owner's calls (main thread) ----------------------------------------------------------------------
 
-    /** The screen is in front (onResume), or the scanner was shown. Opens the camera, asking for it once. */
+    /** The screen is in front (onResume), or the scanner was shown. Opens the camera, asking for it unless it was refused before. */
     void resume() {
         resumed = true;
         open();
@@ -190,7 +190,13 @@ final class QrScanner extends FrameLayout {
         }
         if (!LocalMedia.allowed(a, Manifest.permission.CAMERA)) {
             finder.on = false;
-            if (!asked) { asked = true; a.requestPermissions(new String[]{Manifest.permission.CAMERA}, REQUEST); return; }
+            // Asked by itself only when never refused: Android remembers a refusal across scanners (Scan again, a
+            // bad paste, the screen opened again), and then the button below asks, or opens the app's settings.
+            if (!asked && !a.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
+                asked = true;
+                a.requestPermissions(new String[]{Manifest.permission.CAMERA}, REQUEST);
+                return;
+            }
             say("Yosemite Arcade may not use the camera. Allow it to scan the code, or paste a link.");
             retry.setText("Allow the camera");
             retry.setVisibility(VISIBLE);
