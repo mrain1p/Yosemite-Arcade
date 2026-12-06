@@ -350,7 +350,10 @@ final class StreamTouchPad {
             if (in != null && slot >= 0) in.mouse(Math.max(-200, Math.min(200, dx)), Math.max(-200, Math.min(200, dy)));
         }
         @JavascriptInterface public void mb(int mask) { StreamInput in = a.input; if (in != null && slot >= 0) in.mouseButtons(mask & 7); }
-        @JavascriptInterface public void buzz(int ms) { vibrate(Math.max(1, Math.min(60, ms))); }
+        @JavascriptInterface public void buzz(int ms) {
+            if (android.os.SystemClock.uptimeMillis() < rumbleUntil) return; // the game's rumble is on: a press buzz would cut it short
+            vibrate(Math.max(1, Math.min(60, ms)));
+        }
         @JavascriptInterface public void menu() { a.main.post(a::openMenu); }
         @JavascriptInterface public void hide() { a.main.post(StreamTouchPad.this::hide); }
         @JavascriptInterface public void mic() { a.main.post(() -> a.toggleMine(false, null)); }
@@ -369,6 +372,38 @@ final class StreamTouchPad {
         }
         @JavascriptInterface public void say(String text) { a.main.post(() -> a.chatSay(text)); }
         @JavascriptInterface public void ready() { a.main.post(() -> { pageReady = true; loaded = ""; refresh(); }); }
+    }
+
+    /** Until when (uptime ms) the game's rumble runs: press buzzes wait. */
+    private volatile long rumbleUntil;
+
+    /**
+     * The game's rumble ("rumble," on the stream, for this controller's seat): strong and weak motors 0..1 for ms.
+     * Both 0 stops it. At most 400 ms at a time, as on the phone page. Main thread.
+     */
+    @SuppressWarnings("deprecation")
+    void rumble(float strong, float weak, int ms) {
+        try {
+            android.os.Vibrator v = (android.os.Vibrator) a.getSystemService(android.content.Context.VIBRATOR_SERVICE);
+            if (v == null || !v.hasVibrator()) return;
+            if (strong <= 0f && weak <= 0f || ms <= 0) {
+                rumbleUntil = 0;
+                v.cancel();
+                return;
+            }
+            ms = Math.min(400, ms);
+            rumbleUntil = android.os.SystemClock.uptimeMillis() + ms;
+            if (Build.VERSION.SDK_INT >= 26) {
+                int amp = v.hasAmplitudeControl() ? rumbleAmplitude(strong, weak) : android.os.VibrationEffect.DEFAULT_AMPLITUDE;
+                v.vibrate(android.os.VibrationEffect.createOneShot(ms, amp));
+            } else v.vibrate(ms);
+        } catch (Exception ignored) { }
+    }
+
+    /** One motor here: the strong motor counts fully, the weak one a little over half. 1..255. */
+    static int rumbleAmplitude(float strong, float weak) {
+        float s = Math.max(strong, weak * 0.6f);
+        return Math.max(1, Math.min(255, Math.round(255 * s)));
     }
 
     @SuppressWarnings("deprecation")
