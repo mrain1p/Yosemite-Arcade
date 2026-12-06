@@ -140,8 +140,12 @@ function seen(lines, from, to, rs) {
     if (l.t < from || l.t > to) continue;
     l.b.forEach(b => got.add(`pad${l.pad} b${b}`));
     [1, 2, 4, 8].forEach(h => { if (l.hat & h) got.add(`pad${l.pad} hat${h}`); });
-    // a trigger rests at -10 but reads 0 until the page first sends it: that 0 is not a press
-    l.ax.forEach((v, k) => { const r = (rs[l.pad] || [])[k] ?? 0; if (r === -10 && v === 0) return; if (Math.abs(v - r) >= 3) got.add(`pad${l.pad} ax${k}${v > r ? '+' : '-'}`); });
+    // a trigger (axes 2 and 5) rests at -10 but reads 0 until the page first sends it: neither is a press
+    l.ax.forEach((v, k) => {
+      let r = (rs[l.pad] || [])[k] ?? 0;
+      if (k === 2 || k === 5) { if (v === 0 || v === -10) return; r = -10; }
+      if (Math.abs(v - r) >= 3) got.add(`pad${l.pad} ax${k}${v > r ? '+' : '-'}`);
+    });
   }
   return [...got];
 }

@@ -176,6 +176,9 @@ They prove what reached the seat, not what the emulator has mapped those numbers
 node tests/device/fingers.mjs <adb serial> <out dir> --ssh <server host> --seats /streaming=<seat 1>,/streaming2=<seat 2> [--sides tall,wide] [--name label]
 ```
 
+Start the emulator with `-feature -HardwareDecoder` (the app then decodes in software inside the phone): with the
+emulator's own decoder, which runs on the PC's graphics chip, long runs crashed it and lost touches; without it every
+control on every console landed (Switch is the exception: test it with the feature on, see the `arcade-pads` skill).
 Before reading a `BAD` as the app's fault, re-run that family: on a busy PC the emulator's `adb input swipe` can take seconds instead of its 900 ms, and the emulator's graphics can stall (an "isn't responding" with the app's drawing thread waiting on the emulator's GPU pipe). A `BAD` that moves to another control on the next run is the emulator; one that stays put is real.
 
 What none of these can tell you: how a pad feels under a thumb, touch on a real phone's browser, or voice and camera (those are in the app on the friend's own phone now, not on this page).

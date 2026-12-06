@@ -115,11 +115,14 @@ argument starts with `/`). A review of a few families runs each tool once per fa
    per family once the game runs. A `BAD` that moves to another control on a second run is the emulator (slow
    `adb` swipes, a stalled emulator GPU on a busy PC), not the face; one that stays put is real. Turn the
    emulator's Mic and Camera off on the controller bar first, and stop other emulators: less load, fewer of those.
-   Expect the emulator to miss about one stick click in three (a 90 ms tap arrives too late for the 0.22 s window)
-   and some quick stick drags; the same sticks pass every time in `faces.mjs`, so judge sticks there and on a real
-   phone. After hours of streaming the emulator program itself starts to crash (an access violation in
-   `qemu-system-x86_64`, logged in Windows' Application log), on the 2026-12-05 run every time a PlayStation game
-   played; software graphics and `-no-window` did not stop it. Skip that console on the emulator and say so. By hand instead: press on the phone emulator, or `tests/device/padtest.mjs`
+   **Start the phone emulator with `-feature -HardwareDecoder`** for this. Its own H.264 decoder
+   (`c2.goldfish.h264.decoder`) decodes on the PC's graphics chip; with it, a long run crashed the emulator ("bad
+   color buffer handle", then access violations in `qemu-system-x86_64`, every time a PlayStation game played),
+   stalled it, and lost about one stick click in three and some stick drags. With the feature off the app uses the
+   phone's software decoder (`c2.android.avc.decoder`, the log's "Native stream: picture ... decoder" line says
+   which): no crash, and every control landed. `-gpu swiftshader_indirect` and `-no-window` did not help. One
+   exception: Switch (Eden) shows "No picture" with the software decoder (its loading screen sends 2 or 3 frames in
+   10 s and that decoder holds them back); test Switch with the feature on. By hand instead: press on the phone emulator, or `tests/device/padtest.mjs`
    (the sideways phone page only, from the game's phone code: `Label`, `Label#2` for a repeated label,
    `drag:Label:dx:dy`), and watch the game or run `tests/server/sdl_watch.py` during the stream (its header says
    how). `tests/server/sdl_pads.py` lists the seat's four virtual pads, also on an idle seat; fewer than four means
