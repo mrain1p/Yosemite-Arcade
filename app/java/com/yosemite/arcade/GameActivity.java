@@ -461,7 +461,7 @@ public class GameActivity extends TvActivity {
             holdForMore(t);
             addAction(buttons, t);
         }
-        if (favoritesId > 0) {
+        { // a new account has no Favorites collection yet: the first heart makes it
             ImageView heart = new ImageView(this);
             heart.setImageDrawable(favorite ? Icons.drawFilled(Icons.I.HEART, Look.RED, ui.px(26)) : Icons.draw(Icons.I.HEART, LibraryUi.TEXT, ui.px(26)));
             heart.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -1431,12 +1431,20 @@ public class GameActivity extends TvActivity {
     }
 
     private void toggleFavorite() {
-        if (favoritesId <= 0) return;
         favorite = !favorite;
         Favorites.forget(); // read again for the hearts on covers
+        QuickActions.stale();
         render(false);
-        sendThenReload(favorite ? "POST" : "DELETE", "/api/collections/" + favoritesId + "/roms",
-                "{\"rom_ids\":[" + romId + "]}", favorite ? "Added to favorites" : "Removed from favorites");
+        final boolean add = favorite;
+        final int known = favoritesId;
+        final Store.Server s = store.active();
+        final String method = add ? "POST" : "DELETE", body = "{\"rom_ids\":[" + romId + "]}";
+        // no Favorites collection yet (a new account): the first heart makes it, then the game goes in
+        queueWrite(() -> {
+            int id = known > 0 ? known : Favorites.ensure(s);
+            return id <= 0 ? new RommApi.Reply(id, "no Favorites collection") : Library.send(s, method, "/api/collections/" + id + "/roms", body);
+        }, method + " /api/collections/" + (known > 0 ? String.valueOf(known) : "(Favorites)") + "/roms",
+                add ? "Added to favorites" : "Removed from favorites");
     }
 
     /** Your settings for this game, as RomM's own game page saves them (PUT /api/roms/{id}/props). */
@@ -1457,13 +1465,28 @@ public class GameActivity extends TvActivity {
 
     private void sendThenReload(String method, String path, String json, String done) {
         final Store.Server s = store.active();
-        Library.WORK.execute(() -> {
-            RommApi.Reply r = Library.send(s, method, path, json);
-            boolean ok = r != null && r.ok();
-            DebugLog.add(this, ok ? DebugLog.EVENT : DebugLog.ERROR, "Game page: " + method + " " + path + " -> " + (r == null ? "no server" : r.code));
+        queueWrite(() -> Library.send(s, method, path, json), method + " " + path, done);
+    }
+
+    private int pendingWrites; // main thread: changes sent and not answered yet
+
+    /**
+     * A change to RomM, on the one writer thread, so quick presses reach RomM in the order they were made. The page
+     * is read again once the last one is answered (not in between, when RomM holds only some of them), and the last
+     * one's success is the toast; every failure says so.
+     */
+    private void queueWrite(final java.util.concurrent.Callable<RommApi.Reply> send, final String what, final String done) {
+        pendingWrites++;
+        Library.WRITES.execute(() -> {
+            RommApi.Reply r;
+            try { r = send.call(); } catch (Exception e) { r = null; }
+            final boolean ok = r != null && r.ok();
+            DebugLog.add(this, ok ? DebugLog.EVENT : DebugLog.ERROR, "Game page: " + what + " -> " + (r == null ? "no server" : r.code));
             runOnUiThread(() -> {
-                Toasts.show(this, ok ? done : "Couldn't save that to your server", ok ? Toasts.OK : Toasts.WARN);
-                load(false);
+                pendingWrites--;
+                if (!ok) Toasts.show(this, "Couldn't save that to your server", Toasts.WARN);
+                else if (pendingWrites == 0) Toasts.show(this, done, Toasts.OK);
+                if (pendingWrites == 0) load(false);
             });
         });
     }
