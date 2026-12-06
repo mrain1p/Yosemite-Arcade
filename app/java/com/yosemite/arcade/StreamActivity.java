@@ -216,6 +216,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     protected void onResume() {
         super.onResume();
         inFront = true;
+        keepGame(); // a game that started while this screen was paused but visible (split screen, an overlay)
         Toasts.reattach(this); // a toast from the screen before stays up here
         if (pads != null) pads.reloadOptions();
         hideSystemUi();
@@ -413,6 +414,17 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (!StreamPicture.keepWhileAway(joined || inviteMode, openToOthers, partyGame, opennessUnknown, party.roomHasOthers())) return;
         awayWatching = true;
         reconnectNow("Native stream: someone joined while away, the picture keeps coming");
+    }
+
+    /**
+     * The game keeper: a quiet "Playing <game>" so Android doesn't freeze the game if you step away (the 2-minute wait
+     * needs it). Taken in front only (Android 12+ refuses it from the background): when the game starts, else as soon
+     * as the screen comes to the front. Phones and tablets.
+     */
+    private void keepGame() {
+        if (!inFront || !Device.touch(this) || !playing || ending || awayAt != 0 || PartyService.holdsGame(this)) return;
+        PartyService.holdGame(this, gameName);
+        PartyService.onSwiped = swiped;
     }
 
     /** Back in time: picture and sound on a fresh connection (the same seats), mic and camera as they were. */
@@ -2140,11 +2152,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                     }
                     touchPad.start();
                     placePicture();
-                    // the game keeper: a quiet "Playing <game>" so Android doesn't freeze the game if you step away
-                    if (inFront) {
-                        PartyService.holdGame(StreamActivity.this, gameName);
-                        PartyService.onSwiped = swiped;
-                    }
+                    keepGame();
                 }
                 // a phone's first game of its own on mobile data: say once what it streams at (never blocks the game)
                 if (metered && !joined && !inviteMode && UiPrefs.once(StreamActivity.this, "mobileData"))
