@@ -283,20 +283,25 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         }
         cardViews = cards;
         // the logo's mountain with the four seats on its slope, then the seats themselves
+        // upright on a phone: the seats two by two across the page, without the mountain (no room beside them)
+        boolean narrow = Look.narrow(a);
         LinearLayout top = kit.hrow();
         top.setGravity(Gravity.TOP);
-        LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(kit.px(CARD_H), kit.px(CARD_H));
-        ml.leftMargin = ml.topMargin = kit.in; // beside the cards' visible edges, not their ring room
-        ml.rightMargin = kit.px(16) - kit.in;
-        top.addView(new SeatMountain(a, taken), ml);
-        top.addView(kit.grid(16, 4, cards), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        if (!narrow) {
+            LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(kit.px(CARD_H), kit.px(CARD_H));
+            ml.leftMargin = ml.topMargin = kit.in; // beside the cards' visible edges, not their ring room
+            ml.rightMargin = kit.px(16) - kit.in;
+            top.addView(new SeatMountain(a, taken), ml);
+        }
+        top.addView(kit.grid(16, 4, 2, cards), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         kit.add(col, top, true);
 
         List<String> loose = unseated(seats());
         loose.addAll(phonesAside(seats));
         if (!loose.isEmpty()) {
             TextView t = ui.text("Also connected: " + TextUtils.join(", ", loose) + ". "
-                    + (loose.size() == 1 ? "It takes" : "They take") + " the next free seat when used, or OK on a seat to place it.", 17, Look.MUTED, 400);
+                    + (loose.size() == 1 ? "It takes" : "They take") + " the next free seat when used, or "
+                    + Device.say(a, "OK on a seat to place it.", "tap a seat to place it."), 17, Look.MUTED, 400);
             kit.add(col, t, false, 14);
         }
 
@@ -308,15 +313,23 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
                 : selected >= 0 ? options(selected, seats[selected]) : nobody();
         LinearLayout low = kit.hrow();
         low.setGravity(Gravity.TOP);
-        low.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
-        // both MATCH_PARENT: a row of only such children takes the taller one's height and gives it to both
-        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(kit.px(372), ViewGroup.LayoutParams.MATCH_PARENT);
-        al.leftMargin = kit.px(16);
-        low.addView(addPanel(), al);
+        if (narrow) { // upright: the chosen seat, then how a new player gets in, under it
+            low.setOrientation(LinearLayout.VERTICAL);
+            low.addView(left, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            al.topMargin = kit.px(16);
+            low.addView(addPanel(), al);
+        } else {
+            low.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+            // both MATCH_PARENT: a row of only such children takes the taller one's height and gives it to both
+            LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(kit.px(372), ViewGroup.LayoutParams.MATCH_PARENT);
+            al.leftMargin = kit.px(16);
+            low.addView(addPanel(), al);
+        }
         kit.add(col, low, false);
         linkFocus(cards, chosenCard);
 
-        kit.add(col, legend(), false);
+        if (Device.tv(a)) kit.add(col, legend(), false); // controller buttons on a TV; a phone's are in its game menu
         View forget = a.key("forget", ui.button(LibraryUi.DANGER, "Forget all controllers", null, () ->
                 Dlg.confirm(a, "Forget all controllers?", "Every controller loses its seat and its options. They take free seats again when used.",
                         "Cancel", "Forget all", true, () -> {
@@ -568,7 +581,8 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         hd.addView(smallChip(slot));
         LinearLayout t = kit.vcol();
         TextView tt = ui.text(title, 24, Look.TEXT, 700);
-        tt.setSingleLine(true);
+        if (Look.narrow(a)) tt.setMaxLines(2); // upright: "Press A on a controller or phone for player 2" needs two lines
+        else tt.setSingleLine(true);
         tt.setEllipsize(TextUtils.TruncateAt.END);
         t.addView(tt);
         if (sub != null) {
@@ -580,6 +594,16 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         LinearLayout.LayoutParams tl = SettingsKit.weight();
         tl.leftMargin = kit.px(14);
         hd.addView(t, tl);
+        if (Look.narrow(a)) { // upright: the buttons under the name, wrapping when they need two lines
+            LinearLayout both = kit.vcol();
+            both.addView(hd, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            ViewGroup act = kit.buttons(12, buttons);
+            LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            al.topMargin = kit.px(14) - kit.in;
+            al.leftMargin = -kit.in;
+            both.addView(act, al);
+            return both;
+        }
         LinearLayout act = kit.controls(12, buttons);
         LinearLayout.LayoutParams al = LibraryUi.wrap();
         al.leftMargin = kit.px(16);

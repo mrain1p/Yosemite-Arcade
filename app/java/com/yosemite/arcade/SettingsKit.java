@@ -91,11 +91,32 @@ final class SettingsKit {
     }
 
     /**
+     * controls(), except upright on a phone: there the buttons wrap onto a second line when the row is too wide for
+     * the page (a TV's row of four buttons is wider than a phone held upright).
+     */
+    ViewGroup buttons(float gap, View... views) {
+        if (!Look.narrow(a)) return controls(gap, views);
+        LibraryUi.FlowRow r = new LibraryUi.FlowRow(a, px(gap) - 2 * in, px(gap) - 2 * in);
+        for (View v : views) {
+            if (v == null) continue;
+            ViewGroup.LayoutParams p = v.getLayoutParams();
+            r.addView(v, p instanceof LinearLayout.LayoutParams ? p
+                    : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        return r;
+    }
+
+    /**
      * Equal columns of focusable rows (the boards' grids of toggles). Upright on a phone: one column (a screen that
      * turns lays its page out again for its new form, so the grid follows).
      */
     LinearLayout grid(float gap, int columns, View... views) {
-        if (Look.narrow(a)) columns = 1;
+        return grid(gap, columns, 1, views);
+    }
+
+    /** grid(), with its own number of columns upright on a phone (the four seat cards: two by two). */
+    LinearLayout grid(float gap, int columns, int narrowColumns, View... views) {
+        if (Look.narrow(a)) columns = narrowColumns;
         LinearLayout out = new LinearLayout(a);
         out.setOrientation(LinearLayout.VERTICAL);
         out.setClipChildren(false);
@@ -213,8 +234,12 @@ final class SettingsKit {
         return c;
     }
 
-    /** A plain card: title and sub-line on the left, a control (seg, button) at the right. */
+    /**
+     * A plain card: title and sub-line on the left, a control (seg, button) at the right. Upright on a phone there is
+     * no room beside the text: the control goes under it (stackCard), and slides sideways when it is wider than the page.
+     */
     LinearLayout sideCard(String t, String s, View control) {
+        if (Look.narrow(a)) return stackCard(t, s, control == null ? null : sliding(control));
         LinearLayout card = card(28, 30, null);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
@@ -238,6 +263,16 @@ final class SettingsKit {
             card.addView(control, l);
         }
         return card;
+    }
+
+    /** A control in a strip that slides sideways when it is wider than the card (a seg of long options, upright). */
+    private View sliding(View control) {
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(a);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        hs.setClipChildren(false);
+        hs.addView(control, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return hs;
     }
 
     // ---- rows ----------------------------------------------------------------------------------------------
@@ -319,6 +354,7 @@ final class SettingsKit {
 
     /** "label  value  meta" (the server card's details): key 14 caps lavender, value 19, meta 17 dim. */
     LinearLayout detail(String key, String value, String meta, int valueColor) {
+        if (Look.narrow(a)) return detailStacked(key, value, meta, valueColor);
         LinearLayout r = hrow();
         r.setGravity(Gravity.CENTER_VERTICAL);
         TextView k = ui.text(key, 14, Look.LAVENDER, 700);
@@ -337,6 +373,26 @@ final class SettingsKit {
             LinearLayout.LayoutParams ml = LibraryUi.wrap();
             ml.leftMargin = px(16);
             r.addView(m, ml);
+        }
+        return r;
+    }
+
+    /** detail() upright on a phone: the label over the value, the meta under it in full (no room for one line). */
+    private LinearLayout detailStacked(String key, String value, String meta, int valueColor) {
+        LinearLayout r = vcol();
+        TextView k = ui.text(key, 14, Look.LAVENDER, 700);
+        Look.caps(k, .14f);
+        r.addView(k);
+        TextView v = ui.text(value, 19, valueColor, 400);
+        v.setSingleLine(true);
+        v.setEllipsize(TextUtils.TruncateAt.MIDDLE); // an address: both its ends matter
+        LinearLayout.LayoutParams vl = LibraryUi.wrap();
+        vl.topMargin = px(2);
+        r.addView(v, vl);
+        if (meta != null && !meta.isEmpty()) {
+            TextView m = ui.text(meta, 17, Look.DIM, 400);
+            Look.lineHeight(m, 1.3f);
+            r.addView(m, LibraryUi.wrap());
         }
         return r;
     }
