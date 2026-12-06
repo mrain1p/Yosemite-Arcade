@@ -40,7 +40,7 @@ import java.nio.charset.StandardCharsets;
  * If the native player can't start, it says why (Try again / Back); RomM's web player is only used when the setting is off.
  */
 public class StreamActivity extends Activity implements PadBridge.Listener, SelkiesSocket.Listener,
-        VideoPipe.Listener, Device.LongSide {
+        VideoPipe.Listener, Device.LongSide, Device.Turning {
 
     static final String EXTRA_ROM = "rom", EXTRA_API = "api", EXTRA_STREAM = "streamOrigin",
             EXTRA_DIRECT = "directHost", EXTRA_NAME = "name",
@@ -440,6 +440,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         root.addView(statsView, lp);
         statsView.setLevel(store.statsLevel());
         statsView.setAlpha(0f); // not over the loading screen (its own status pill sits there): the tick shows it
+        if (Device.touch(this)) { // opened with the phone upright: the loading page is upright from the first frame
+            int ww = Device.windowWidth(this);
+            launch.arrange(Device.windowHeight(this) > ww, Math.round(ww / StreamScreens.scale(this)));
+        }
         root.requestFocus();
         if (Build.VERSION.SDK_INT >= 30) {
             root.requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_JOYSTICK | InputDevice.SOURCE_CLASS_BUTTON);
@@ -2840,6 +2844,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (touchPad != null) touchPad.refresh();
         orient();
         boolean tall = h > w;
+        formPages(w, tall);
         // the phone turned with the game menu open: the menu is made again for the new way up (it places the picture)
         if (panel != null && panel.isOpen() && panel.sheet() != tall && !ending) { main.post(this::reopenMenuIfTurned); return; }
         // the upright game menu sits where the controller was (the controller hides while the menu is open)
@@ -2876,20 +2881,38 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         surfaceView.setLayoutParams(lp);
     }
 
+    /** Phone or tablet: the game screen turns with the phone, from loading to the end (Device.enter asks for it). */
+    @Override public boolean turns() { return true; }
+
     /**
-     * Phone or tablet: while the game runs the screen turns with the phone (upright: picture on top, controller
-     * below), respecting the phone's own rotation lock. The game menu turns too (it is made again for the new way up:
-     * reopenMenu). Loading, a problem and the end stay sideways, as they are laid out.
+     * Phone or tablet: the whole game screen turns with the phone (upright: picture on top, controller below),
+     * respecting the phone's own rotation lock. The game menu is made again for the new way up (reopenMenu); the
+     * loading steps, a problem and the start screen are laid out again (formPages). Nothing runs again for a turn.
      */
     private void orient() {
         if (!Device.touch(this)) return;
-        boolean front = !ending && (launch == null || launch.getVisibility() != View.VISIBLE);
-        boolean free = front && (playing && panel == null || panel != null && panel.isOpen());
-        int want = free ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
-                : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;
+        int want = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER;
         if (getRequestedOrientation() != want) {
             try { setRequestedOrientation(want); } catch (IllegalStateException ignored) { }
         }
+    }
+
+    /**
+     * Phone or tablet, after a layout: the loading steps and a problem (Launch.arrange) and the start screen (made again
+     * from the same choices: ResumePicker.again) for the way the phone is held. Only views change: no step, claim, save
+     * or pick runs again, so a turn while saving or loading saves or loads once.
+     */
+    private void formPages(int w, boolean tall) {
+        if (launch != null) launch.arrange(tall, Math.round(w / StreamScreens.scale(this)));
+        StreamScreens.ResumePicker old = picker;
+        if (old == null || old.upright() == tall || old.getParent() != root) return;
+        StreamScreens.ResumePicker p = old.again(tall);
+        int at = root.indexOfChild(old);
+        root.removeView(old);
+        root.addView(p, at, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        picker = p;
+        p.focusFirst();
+        DebugLog.add(this, DebugLog.EVENT, "Native stream: start screen laid out " + (tall ? "upright" : "sideways"));
     }
 
     // ---- input ------------------------------------------------------------------------------------

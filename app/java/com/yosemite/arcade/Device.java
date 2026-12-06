@@ -211,6 +211,21 @@ final class Device {
         return wh > ww ? wh / 1920f : 0;
     }
 
+    /**
+     * The game screen's loading and problem pages (StreamScreens.Launch): where their parts go, in design px
+     * {width, height, x, y} (a width or height of WRAP_CONTENT: as big as it needs): the status pill, the cover, the
+     * steps' column, the problem's cover and the problem's column. Sideways: the boards' places. Upright on a phone designW wide: one column 40 in from each
+     * side, each cover centred above its column.
+     */
+    static float[][] launchPlaces(boolean up, int designW) {
+        final float wrap = android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
+        if (!up) return new float[][]{{wrap, 62, 96, 40}, {300, 420, 96, 196}, {1400, wrap, 444, 150}, {260, 364, 96, 120}, {1420, wrap, 404, 120}};
+        final int edge = 40;
+        float colW = designW - 2 * edge;
+        return new float[][]{{wrap, 62, edge, 40}, {240, 336, (designW - 240) / 2f, 128}, {colW, wrap, edge, 128 + 336 + 40},
+                {200, 280, (designW - 200) / 2f, 100}, {colW, wrap, edge, 100 + 280 + 40}};
+    }
+
     /** A drag along a slider's bar: x px from its left end, of width px, as a level in tens (0 to 10). */
     static int sliderTens(float x, int width) {
         if (width <= 0) return 0;

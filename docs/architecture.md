@@ -46,7 +46,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
     layout never reads the display's own size (`Device.width` / `Device.height` instead). The game screen held
     upright counts design pixels from its long side (`Device.unitWidth`), so what is drawn over the game keeps its
     sideways size; a dialog over it upright is a sheet along the bottom (`Device.sheetK`), and its game menu sits in
-    the controller's place and is made again when the phone turns (`StreamActivity.reopenMenu`). A screen that turns with the phone (`TvActivity.turns()`, `Device.Turning`) has a design pixel of
+    the controller's place and is made again when the phone turns (`StreamActivity.reopenMenu`). It turns from
+    loading to the end; a turn only lays its pages out again (`Launch.arrange`, `ResumePicker.again`), never runs a
+    step, claim or save again. A screen that turns with the phone (`TvActivity.turns()`, `Device.Turning`) has a design pixel of
     fixed size on the glass in the hand (`Device.kFor`: density x `Device.HAND_DP`), the same held either way, and
     one of two forms (`Look.form`): NARROW upright on a phone (the window's own width, about 820 design px; side
     margin `Look.edge` 40, tap targets `Look.TAP_N`, text floors `Look.text`), WIDE otherwise (1920 design px,
