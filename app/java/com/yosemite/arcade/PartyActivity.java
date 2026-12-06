@@ -270,7 +270,7 @@ public class PartyActivity extends TvActivity {
             } else if (all.size() <= 4 && i - shown < phones.size()) {
                 v = phoneSeat(phones.get(i - shown)[0], phones.get(i - shown)[1], i);
             } else {
-                v = emptySeat(i + 1);
+                v = emptyPlace(i + 1);
             }
             TogetherUi.put(ui, page, v, x, y, TILE_W, TILE_H, true);
         }
@@ -517,7 +517,11 @@ public class PartyActivity extends TvActivity {
         return c.outer;
     }
 
-    private View emptySeat(int n) {
+    /**
+     * A free place in the party (tile n of four). Worded without a number: a party place is not a player number,
+     * and "Seat 3" next to the game's "P2 free" chips read as one.
+     */
+    private View emptyPlace(int n) {
         GradientDrawable face = new GradientDrawable();
         face.setColor(0);
         face.setCornerRadius(ui.px(22));
@@ -533,7 +537,7 @@ public class PartyActivity extends TvActivity {
         plus.setPadding(pp, pp, pp, pp);
         plus.setBackground(Look.oval(Look.CARD));
         col.addView(plus, new LinearLayout.LayoutParams(ui.px(72), ui.px(72)));
-        TextView t = ui.text("Seat " + n + " is free", 22, Look.LAVENDER, 700);
+        TextView t = ui.text("Room for one more", 22, Look.LAVENDER, 700);
         LinearLayout.LayoutParams tl = LibraryUi.wrap();
         tl.topMargin = ui.px(12);
         col.addView(t, tl);
@@ -544,7 +548,7 @@ public class PartyActivity extends TvActivity {
         col.addView(s, sl);
         c.inner.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         ui.lift(c.outer, 1f);
-        ids.put(c.outer, "seat" + n);
+        ids.put(c.outer, "place" + n);
         return c.outer;
     }
 
@@ -1146,13 +1150,14 @@ public class PartyActivity extends TvActivity {
         }
         final String[] names = can.toArray(new String[0]);
         final boolean[] on = new boolean[names.length];
+        if (names.length == 1) on[0] = true; // the only one who can come: Invite just works
         Ui.dialog(a, Party.in() ? "Invite who to the party?" : "Invite who?")
                 .setSubtitle(Party.in() ? null : "They join your party: the group that stays together between games.")
                 .setMultiChoiceItems(names, on, (d, w, c) -> on[w] = c)
                 .setPositiveButton("Invite", (d, w) -> {
                     List<String> to = new ArrayList<>();
                     for (int i = 0; i < on.length; i++) if (on[i]) to.add(names[i]);
-                    if (to.isEmpty()) return;
+                    if (to.isEmpty()) { Toasts.show(a, "Nobody picked."); return; } // as Messages says it
                     List<String> old = new ArrayList<>();
                     for (String n : to) if (Hangout.tooOld(n)) old.add(n);
                     to.removeAll(old);
