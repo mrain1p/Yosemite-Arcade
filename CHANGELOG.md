@@ -2,6 +2,20 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.16 (2026-12-06)
+
+**Phone mode.** Yosemite Arcade now runs on phones and tablets too, with the same screens as the TV, worked by finger. In a game the controller is on screen: under the picture when you hold the phone upright, see-through over the game when you turn it sideways. The bar has Menu, Chat, Mic, Camera and Hide, and friends' cameras sit in the free space above the picture.
+
+**Chat to everyone in an open game.** When others have joined your game, the game's chat goes to all of them, and what they write shows in the game menu and on the phone.
+
+**The keyboard no longer covers the chat** when you hold the phone upright.
+
+**Quitting warns you about the others.** When people have joined your game, the game menu says that quitting ends it for everyone.
+
+**Phone controllers join the right console.** A phone that scans the code for a game on the second stream seat now joins that seat, not the first.
+
+**Cleaner on-screen controllers.** Held sideways over a game, the controller shows only its buttons, not the controller's body, and a few more consoles (Atari ST, Channel F, Intellivision, Sega Pico, SG-1000) get a picture cut to their real shape.
+
 ## 0.27.15 (2026-12-05)
 
 **Search works again.** Since 0.27.11, typing a few letters in Search closed the app and reopened it in the library. Results now show as before, with the consoles and their counts above them.

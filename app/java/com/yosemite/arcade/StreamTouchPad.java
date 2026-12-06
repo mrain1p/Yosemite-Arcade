@@ -254,6 +254,12 @@ final class StreamTouchPad {
             case "virtualboy": return new float[]{384 / 224f, 0f, 1f};
             case "supervision": return new float[]{1f, 0f, 1f};
             case "vectrex": return new float[]{5 / 6f, 0f, 1f};
+            // wider than 4:3 as the seats draw them (measured on the stream's picture, 2026-12-05)
+            case "atari-st": return new float[]{16 / 10f, 0f, 1f};
+            case "fairchild-channel-f": return new float[]{51 / 32f, 0f, 1f};
+            case "intellivision": return new float[]{11 / 7f, 0f, 1f};
+            case "sega-pico": return new float[]{10 / 7f, 0f, 1f};
+            case "sg1000": return new float[]{1648 / 1080f, 0f, 1f};
             case "ps3": case "ps4": case "switch": case "wii": case "wiiu": case "xbox360": case "psp":
             case "": return new float[]{16 / 9f, 0f, 1f};
             default: return new float[]{4 / 3f, 0f, 1f};
