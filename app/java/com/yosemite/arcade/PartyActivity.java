@@ -43,6 +43,7 @@ public class PartyActivity extends TvActivity {
     private FrameLayout root, page;
     private Map<View, String> ids = new HashMap<>();
     private boolean resumed;                  // in front: only then is the page built (onResume builds it anyway)
+    private boolean askingMedia;              // Android's mic / camera question is up: not a leaving of this screen
     private final Runnable refresh = () -> { if (!isFinishing() && resumed) render(); };
     private int pickTab = -1;                 // 0 suggested, 1 good for N, 2 your recent, 3 search; -1: not chosen yet
     private List<Library.Game> found;         // the last search (null: none yet)
@@ -108,12 +109,18 @@ public class PartyActivity extends TvActivity {
         PartyCall.peopleChanged = people;
         Phones.onChange = refresh; // a phone joins or leaves: its seat tile
         render();
-        PartyService.askToNotify(this);
+        askingMedia = false;
+        // back from Home or a game (neither is a screen of ours that asks): now Android's notifications question.
+        // On joining the flag is down, so nothing pops up over the party.
+        PartyService.afterPartyScreen(this);
     }
 
     @Override
     protected void onPause() {
         resumed = false;
+        // still in the party and really leaving (not our own mic or camera question, not a rotation): the next
+        // screen to come up asks for notifications, this one included when Home or a game comes first
+        if (Party.in() && !askingMedia && !isChangingConfigurations()) PartyService.leftPartyScreen = true;
         if (ui != null) {
             Party.onChange(null);
             Hangout.unwatch(refresh);
@@ -270,7 +277,7 @@ public class PartyActivity extends TvActivity {
             } else if (all.size() <= 4 && i - shown < phones.size()) {
                 v = phoneSeat(phones.get(i - shown)[0], phones.get(i - shown)[1], i);
             } else {
-                v = emptySeat(i + 1);
+                v = emptyPlace(i + 1);
             }
             TogetherUi.put(ui, page, v, x, y, TILE_W, TILE_H, true);
         }
@@ -517,7 +524,11 @@ public class PartyActivity extends TvActivity {
         return c.outer;
     }
 
-    private View emptySeat(int n) {
+    /**
+     * A free place in the party (tile n of four). Worded without a number: a party place is not a player number,
+     * and "Seat 3" next to the game's "P2 free" chips read as one.
+     */
+    private View emptyPlace(int n) {
         GradientDrawable face = new GradientDrawable();
         face.setColor(0);
         face.setCornerRadius(ui.px(22));
@@ -533,7 +544,7 @@ public class PartyActivity extends TvActivity {
         plus.setPadding(pp, pp, pp, pp);
         plus.setBackground(Look.oval(Look.CARD));
         col.addView(plus, new LinearLayout.LayoutParams(ui.px(72), ui.px(72)));
-        TextView t = ui.text("Seat " + n + " is free", 22, Look.LAVENDER, 700);
+        TextView t = ui.text("Room for one more", 22, Look.LAVENDER, 700);
         LinearLayout.LayoutParams tl = LibraryUi.wrap();
         tl.topMargin = ui.px(12);
         col.addView(t, tl);
@@ -544,7 +555,7 @@ public class PartyActivity extends TvActivity {
         col.addView(s, sl);
         c.inner.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         ui.lift(c.outer, 1f);
-        ids.put(c.outer, "seat" + n);
+        ids.put(c.outer, "place" + n);
         return c.outer;
     }
 
@@ -1109,7 +1120,7 @@ public class PartyActivity extends TvActivity {
         Store st = new Store(this);
         String perm = cam ? android.Manifest.permission.CAMERA : android.Manifest.permission.RECORD_AUDIO;
         boolean on = !((cam ? st.sendCam() : st.sendMic()) && LocalMedia.allowed(this, perm));
-        if (on && !LocalMedia.allowed(this, perm)) { requestPermissions(new String[]{perm}, cam ? 42 : 41); return; }
+        if (on && !LocalMedia.allowed(this, perm)) { askingMedia = true; requestPermissions(new String[]{perm}, cam ? 42 : 41); return; }
         if (cam) st.setSendCam(on); else st.setSendMic(on);
         DebugLog.add(this, DebugLog.EVENT, (cam ? "Your camera " : "Your mic ") + (on ? "on" : "off") + " (party)");
         Toasts.show(this, (cam ? "Your camera is " : "Your mic is ") + (on ? "on" : "off"), Toasts.INFO);
@@ -1147,13 +1158,14 @@ public class PartyActivity extends TvActivity {
         }
         final String[] names = can.toArray(new String[0]);
         final boolean[] on = new boolean[names.length];
+        if (names.length == 1) on[0] = true; // the only one who can come: Invite just works
         Ui.dialog(a, Party.in() ? "Invite who to the party?" : "Invite who?")
                 .setSubtitle(Party.in() ? null : "They join your party: the group that stays together between games.")
                 .setMultiChoiceItems(names, on, (d, w, c) -> on[w] = c)
                 .setPositiveButton("Invite", (d, w) -> {
                     List<String> to = new ArrayList<>();
                     for (int i = 0; i < on.length; i++) if (on[i]) to.add(names[i]);
-                    if (to.isEmpty()) return;
+                    if (to.isEmpty()) { Toasts.show(a, "Nobody picked."); return; } // as Messages says it
                     List<String> old = new ArrayList<>();
                     for (String n : to) if (Hangout.tooOld(n)) old.add(n);
                     to.removeAll(old);
