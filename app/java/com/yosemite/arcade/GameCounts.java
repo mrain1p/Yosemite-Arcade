@@ -61,10 +61,14 @@ final class GameCounts {
 
     interface Changed { void got(Map<Integer, Integer> games); }
 
+    /** New numbers are handed over in batches this far apart at most: each hand-over redraws the library. */
+    private static final long BATCH_MS = 300;
+
     /**
      * The library's consoles with their kept numbers in place of file counts (k.count must hold the file count when
-     * called). The ones not known (or a day old) are asked for on the side; `changed` runs once on the main thread
-     * with every new number (platform id -> games).
+     * called). The ones not known (or a day old) are asked for on the side; `changed` runs on the main thread as
+     * numbers arrive, possibly several times, each time with the new ones only (platform id -> games). Every number
+     * is kept before it is handed over, so known() has it from then on.
      */
     static void fill(final Context c, final String serverId, final String base, List<LibraryActivity.Console> consoles,
                      final Changed changed) {
@@ -79,16 +83,31 @@ final class GameCounts {
         synchronized (LOCK) {
             if (!asking.add(serverId)) return; // one round per server at a time
         }
-        final Map<Integer, Integer> got = new HashMap<>();
+        final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+        final Map<Integer, Integer> pending = new HashMap<>(); // asked, not handed over yet (guarded by itself)
+        final boolean[] queued = {false};                      // a hand-over is waiting on the main thread
+        final Runnable handOver = () -> {
+            Map<Integer, Integer> batch;
+            synchronized (pending) {
+                queued[0] = false;
+                if (pending.isEmpty()) return;
+                batch = new HashMap<>(pending);
+                pending.clear();
+            }
+            changed.got(batch);
+        };
         final java.util.concurrent.atomic.AtomicInteger left = new java.util.concurrent.atomic.AtomicInteger(todo.size());
         for (final Map.Entry<Integer, Integer> e : todo.entrySet()) {
             ASK.execute(() -> {
                 int n = -1;
                 try { n = ask(c, serverId, base, e.getKey(), e.getValue()); } catch (Throwable ignored) { }
-                synchronized (got) { if (n > 0) got.put(e.getKey(), n); }
-                if (left.decrementAndGet() > 0) return;
-                synchronized (LOCK) { asking.remove(serverId); }
-                if (!got.isEmpty()) new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> changed.got(got));
+                boolean last = left.decrementAndGet() == 0;
+                if (last) synchronized (LOCK) { asking.remove(serverId); }
+                synchronized (pending) {
+                    if (n > 0) pending.put(e.getKey(), n);
+                    if (last) { if (!pending.isEmpty()) main.post(handOver); } // the rest at once
+                    else if (n > 0 && !queued[0]) { queued[0] = true; main.postDelayed(handOver, BATCH_MS); }
+                }
             });
         }
     }
