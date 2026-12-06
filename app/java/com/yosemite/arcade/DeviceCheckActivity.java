@@ -147,8 +147,9 @@ public class DeviceCheckActivity extends TvActivity {
                 : widest > 0 ? widest + " × " + tallest : m.widthPixels + " × " + m.heightPixels;
         String value = kind + " · " + Math.round(d.getRefreshRate()) + " Hz";
         String sub;
-        if (widest > 1920 && store.hd1080()) sub = "Yosemite Arcade shows 1080p for quicker menus";
-        else if (widest > 1920) sub = "Showing " + m.widthPixels + " × " + m.heightPixels + " · 1080p picture is off";
+        boolean tv = Device.tv(this); // the 1080p picture setting is a TV's (Ui.applyDisplayMode, Settings)
+        if (tv && widest > 1920 && store.hd1080()) sub = "Yosemite Arcade shows 1080p for quicker menus";
+        else if (tv && widest > 1920) sub = "Showing " + m.widthPixels + " × " + m.heightPixels + " · 1080p picture is off";
         else sub = "Showing " + m.widthPixels + " × " + m.heightPixels;
         t.set(screen, value, sub, ToolsUi.PLAIN);
     }
