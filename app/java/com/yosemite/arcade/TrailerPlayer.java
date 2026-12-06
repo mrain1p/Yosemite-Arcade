@@ -76,9 +76,12 @@ final class TrailerPlayer {
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         card.addView(t);
 
+        // upright on a phone: the card as wide as the page between its edges, the video 16:9 of what is inside it
+        int cardW = Look.narrow(a) ? Math.round(Look.dw(a)) - 2 * Look.edge(a) : 720;
+        int slotW = cardW - 72, slotH = Look.narrow(a) ? Math.round(slotW * 9 / 16f) : 365;
         slot = new View(a);
         slot.setBackground(ui.round(Color.BLACK, 16));
-        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ui.px(648), ui.px(365));
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ui.px(slotW), ui.px(slotH));
         sl.topMargin = ui.px(20);
         sl.bottomMargin = ui.px(14);
         card.addView(slot, sl);
@@ -107,7 +110,7 @@ final class TrailerPlayer {
         kl.topMargin = ui.px(16);
         card.addView(keys, kl);
 
-        layer.addView(card, new FrameLayout.LayoutParams(ui.px(720), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        layer.addView(card, new FrameLayout.LayoutParams(ui.px(cardW), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
 
         frame = new FrameLayout(a);
         frame.setBackground(ui.round(Color.BLACK, 16));
@@ -131,7 +134,7 @@ final class TrailerPlayer {
         web.loadUrl("https://www.youtube-nocookie.com/embed/" + Uri.encode(video)
                 + "?autoplay=1&playsinline=1&rel=0&modestbranding=1&fs=0&controls=1", h);
         frame.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        layer.addView(frame, new FrameLayout.LayoutParams(ui.px(648), ui.px(365)));
+        layer.addView(frame, new FrameLayout.LayoutParams(ui.px(slotW), ui.px(slotH)));
         slot.addOnLayoutChangeListener((v, l, tp, r, bt, ol, ot, or, ob) -> place());
 
         host.addView(layer, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));

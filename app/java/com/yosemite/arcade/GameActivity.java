@@ -87,6 +87,22 @@ public class GameActivity extends TvActivity {
         load(true);
     }
 
+    /** On a phone a game's page turns: upright it lays itself out in one narrow column. */
+    @Override
+    public boolean turns() { return true; }
+
+    /**
+     * The phone turned: the page is drawn again for its new form from what it already holds (render(false): nothing
+     * is asked of the server), the same section kept in view. While the trailer plays it waits: the page is drawn
+     * when the trailer closes, as a reload is then.
+     */
+    @Override
+    protected void onResize(int form, boolean newForm) {
+        if (!newForm || rom == null || scroll == null) return;
+        if (trailer != null && trailer.showing()) { pendingRender = true; return; }
+        render(false);
+    }
+
     private void showWait() {
         dropTrailer();
         root.removeAllViews();
@@ -265,6 +281,8 @@ public class GameActivity extends TvActivity {
 
     private void render(boolean first) {
         int scrollY = scroll == null ? 0 : scroll.getScrollY();
+        // by finger nothing has focus to follow: the section nearest the top stays there (a turn changes the page's height)
+        Look.Anchor at = Device.touch(this) ? Look.anchor(scroll) : null;
         View had = getCurrentFocus();
         String hadKey = had == null ? null : keyOf.get(had);
         pendingRender = false;
@@ -300,7 +318,9 @@ public class GameActivity extends TvActivity {
             View again = byKey.get(hadKey);
             if (again != null && again.isShown()) again.requestFocus(); else if (firstFocus != null) firstFocus.requestFocus();
         }
-        if (!first) scroll.post(() -> scroll.scrollTo(0, scrollY));
+        if (first) return;
+        if (at != null) Look.restore(scroll, at);
+        else scroll.post(() -> scroll.scrollTo(0, scrollY));
     }
 
     private void lower() {
@@ -322,10 +342,13 @@ public class GameActivity extends TvActivity {
     private LinearLayout joinLine;
 
     private View hero() {
+        // upright on a phone: one column (the poster over the name, facts and buttons wrapping), as tall as it needs
+        final boolean narrow = Look.narrow(this);
+        int bannerH = ui.px(560); // (upright: then as tall as the column in front of it)
         FrameLayout hero = new FrameLayout(this);
         hero.setClipChildren(false);
         hero.setClipToPadding(false);
-        hero.setMinimumHeight(ui.px(560)); // the board's banner: its backdrop is exactly this high (a taller one pushed the rows down)
+        if (!narrow) hero.setMinimumHeight(ui.px(560)); // the board's banner: its backdrop is exactly this high (a taller one pushed the rows down)
         ImageView back = new ImageView(this);
         back.setScaleType(ImageView.ScaleType.CENTER_CROP);
         back.setAlpha(0.6f);
@@ -334,18 +357,25 @@ public class GameActivity extends TvActivity {
         String bg = shots == null || shots.isNull(0) ? "" : shots.optString(0, "");
         if (bg.isEmpty()) bg = RommApi.str(rom, "path_cover_large");
         Library.picture(this, back, bg, ui.px(960), ui.px(540));
-        hero.addView(back, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(560)));
+        hero.addView(back, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, bannerH));
         View side = new View(this);
-        side.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+        side.setBackground(narrow ? new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, // upright: the words sit under the poster
+                new int[]{0x990C0B0F, 0xCC0C0B0F, 0xEB0C0B0F, 0xF50C0B0F})
+                : new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
                 new int[]{0xF50C0B0F, 0xEB0C0B0F, 0x990C0B0F, 0x330C0B0F}));
-        hero.addView(side, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(560)));
+        hero.addView(side, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, bannerH));
         View fade = new View(this);
         fade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{0x000C0B0F, 0x000C0B0F, 0x990C0B0F, Look.PAGE}));
-        hero.addView(fade, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(560)));
+        hero.addView(fade, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, bannerH));
 
         LinearLayout row = new LinearLayout(this);
-        row.setPadding(ui.px(96), ui.px(96), ui.px(96), ui.px(16)); // the banner: 96 + 448 + 16 = 560
+        int e = ui.px(ui.edge());
+        if (narrow) {
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setGravity(Gravity.CENTER_HORIZONTAL);
+            row.setPadding(e, ui.px(40), e, ui.px(16));
+        } else row.setPadding(ui.px(96), ui.px(96), ui.px(96), ui.px(16)); // the banner: 96 + 448 + 16 = 560
         row.setClipChildren(false);
         row.setClipToPadding(false);
 
@@ -367,15 +397,22 @@ public class GameActivity extends TvActivity {
             poster.addView(iv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             posterArt = iv;
         }
-        row.addView(poster, new LinearLayout.LayoutParams(ui.px(320), ui.px(448)));
-        if (posterArt != null) Covers.into(this, posterArt, cover, slug(), poster, ui.px(320), ui.px(448), 0);
+        int pw = ui.px(narrow ? 300 : 320), ph = ui.px(narrow ? 420 : 448);
+        row.addView(poster, new LinearLayout.LayoutParams(pw, ph));
+        if (posterArt != null) Covers.into(this, posterArt, cover, slug(), poster, pw, ph, 0);
 
         LinearLayout info = new LinearLayout(this);
         info.setOrientation(LinearLayout.VERTICAL);
         info.setClipChildren(false);
         info.setClipToPadding(false);
-        LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        il.leftMargin = ui.px(56);
+        LinearLayout.LayoutParams il;
+        if (narrow) {
+            il = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            il.topMargin = ui.px(28);
+        } else {
+            il = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            il.leftMargin = ui.px(56);
+        }
         row.addView(info, il);
 
         // CONSOLE · YEAR
@@ -385,17 +422,23 @@ public class GameActivity extends TvActivity {
         // the info column: 14 between its parts, 6 more above the buttons
         info.addView(ui.eyebrow(eye.toString()), LibraryUi.wrap());
         String name = gameName();
-        TextView title = ui.text(name, 72, LibraryUi.TEXT, 700); // always 72 on one line; a long name is cut
-        title.setSingleLine(true);
+        TextView title = ui.text(name, narrow ? 48 : 72, LibraryUi.TEXT, 700); // always 72 on one line; a long name is cut
+        if (narrow) title.setMaxLines(2); // upright: 48, up to two lines
+        else title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setLetterSpacing(-0.015f);
         LinearLayout.LayoutParams tl = LibraryUi.wrap();
         tl.topMargin = ui.px(14);
         info.addView(title, tl);
 
-        // facts and scores
-        LinearLayout chips = new LinearLayout(this);
-        chips.setGravity(Gravity.CENTER_VERTICAL);
+        // facts and scores (upright: wrapping onto more lines)
+        ViewGroup chips;
+        if (narrow) chips = new LibraryUi.FlowRow(this, ui.px(10), ui.px(10));
+        else {
+            LinearLayout cr = new LinearLayout(this);
+            cr.setGravity(Gravity.CENTER_VERTICAL);
+            chips = cr;
+        }
         List<String> genres = meta("genres");
         if (!genres.isEmpty()) heroChip(chips, TextUtils.join(" · ", genres.subList(0, Math.min(2, genres.size()))));
         String players = players();
@@ -407,11 +450,12 @@ public class GameActivity extends TvActivity {
         View scores = scores();
         if (scores != null) {
             LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(38));
-            if (chips.getChildCount() > 0) sl.leftMargin = ui.px(16); // the chips' 10 + the board's 6 px spacer
+            if (chips.getChildCount() > 0 && !narrow) sl.leftMargin = ui.px(16); // the chips' 10 + the board's 6 px spacer
             chips.addView(scores, sl);
         }
         if (chips.getChildCount() > 0) {
-            LinearLayout.LayoutParams cl = LibraryUi.wrap();
+            LinearLayout.LayoutParams cl = narrow ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    : LibraryUi.wrap();
             cl.topMargin = ui.px(14);
             info.addView(chips, cl);
         }
@@ -420,22 +464,35 @@ public class GameActivity extends TvActivity {
         if (!summary.isEmpty()) {
             TextView sm = ui.text(summary.replaceAll("\\s+", " "), 20, LibraryUi.MUTED, 400);
             sm.setLineSpacing(0, 1.45f);
-            sm.setMaxLines(2);
+            sm.setMaxLines(narrow ? 3 : 2);
             sm.setEllipsize(TextUtils.TruncateAt.END);
-            LinearLayout.LayoutParams sml = new LinearLayout.LayoutParams(ui.px(1080), ViewGroup.LayoutParams.WRAP_CONTENT);
+            LinearLayout.LayoutParams sml = new LinearLayout.LayoutParams(narrow ? ViewGroup.LayoutParams.MATCH_PARENT : ui.px(1080),
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
             sml.topMargin = ui.px(14);
             info.addView(sm, sml);
         }
 
-        // Play / Resume, Trailer, Manual, favorite, ···
-        LinearLayout buttons = new LinearLayout(this);
-        buttons.setGravity(Gravity.CENTER_VERTICAL);
-        buttons.setClipChildren(false);
-        buttons.setClipToPadding(false);
+        // Play / Resume, Trailer, Manual, favorite, ··· (upright: Play across the width, the others wrapping under it)
+        ViewGroup buttons;
         TextView play = playButton();
         name(play, "play");
         holdForMore(play);
-        buttons.addView(play);
+        if (narrow) {
+            LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, play.getLayoutParams().height);
+            pl.topMargin = ui.px(20) - in;
+            pl.leftMargin = -in;
+            pl.rightMargin = -in;
+            play.setGravity(Gravity.CENTER);
+            info.addView(play, pl);
+            buttons = new LibraryUi.FlowRow(this, ui.px(14) - 2 * in, ui.px(12) - 2 * in);
+        } else {
+            LinearLayout br = new LinearLayout(this);
+            br.setGravity(Gravity.CENTER_VERTICAL);
+            buttons = br;
+            buttons.addView(play);
+        }
+        buttons.setClipChildren(false);
+        buttons.setClipToPadding(false);
         firstFocus = play;
         final Library.Game asGame = Library.Game.from(rom);
         String party = Party.canStartNow(asGame) ? "Start for the party" : Party.libraryLabel(asGame);
@@ -483,24 +540,39 @@ public class GameActivity extends TvActivity {
         more.setContentDescription("More");
         name(more, "more");
         addAction(buttons, more);
-        LinearLayout.LayoutParams bl = LibraryUi.wrap();
-        bl.topMargin = ui.px(20) - in;
+        LinearLayout.LayoutParams bl = narrow ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                : LibraryUi.wrap();
+        bl.topMargin = ui.px(narrow ? 12 : 20) - in;
         bl.leftMargin = -in;
+        if (narrow) bl.rightMargin = -in;
         info.addView(buttons, bl);
 
-        // who can join, in plain words
+        // who can join, in plain words (upright: the words over the switch or Join)
         joinLine = new LinearLayout(this);
         joinLine.setGravity(Gravity.CENTER_VERTICAL);
+        if (narrow) joinLine.setOrientation(LinearLayout.VERTICAL);
         joinLine.setClipChildren(false);
         joinLine.setClipToPadding(false);
         joinLine.setMinimumHeight(ui.px(52) + 2 * in); // the board's line is 52 high, its 46 controls centred
-        LinearLayout.LayoutParams jl = LibraryUi.wrap();
+        LinearLayout.LayoutParams jl = narrow ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                : LibraryUi.wrap();
         jl.topMargin = ui.px(14) - 2 * in;
         info.addView(joinLine, jl);
         fillJoin();
 
         hero.addView(row, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (narrow) { // the backdrop follows the column's height (a picture told to fill would take its own size instead)
+            final View[] layers = {back, side, fade};
+            row.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+                int rh = b - t;
+                for (View x : layers) {
+                    ViewGroup.LayoutParams lp = x.getLayoutParams();
+                    if (lp.height != rh) { lp.height = rh; x.setLayoutParams(lp); }
+                }
+            });
+        }
         hero.setTag("hero");
+        if (Device.touch(this)) Look.mark(hero, "hero"); // a place a turn comes back to
         return hero;
     }
 
@@ -513,10 +585,10 @@ public class GameActivity extends TvActivity {
         return platform;
     }
 
-    private void addAction(LinearLayout row, View v) {
+    private void addAction(ViewGroup row, View v) {
         ViewGroup.LayoutParams p = v.getLayoutParams();
         LinearLayout.LayoutParams l = p instanceof LinearLayout.LayoutParams ? (LinearLayout.LayoutParams) p : LibraryUi.wrap();
-        l.leftMargin = ui.px(14) - 2 * in;
+        l.leftMargin = row instanceof LibraryUi.FlowRow ? 0 : ui.px(14) - 2 * in; // a wrapping row keeps its own gaps
         row.addView(v, l);
     }
 
@@ -532,14 +604,14 @@ public class GameActivity extends TvActivity {
         return g;
     }
 
-    private void heroChip(LinearLayout row, String s) {
+    private void heroChip(ViewGroup row, String s) {
         TextView t = ui.text(s, 18, Look.SOFT, 400);
         t.setSingleLine(true);
         t.setGravity(Gravity.CENTER_VERTICAL);
         t.setPadding(ui.px(14), 0, ui.px(14), 0);
         t.setBackground(chipFace());
         LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(38));
-        if (row.getChildCount() > 0) l.leftMargin = ui.px(10);
+        if (row.getChildCount() > 0 && !(row instanceof LibraryUi.FlowRow)) l.leftMargin = ui.px(10);
         row.addView(t, l);
     }
 
@@ -698,22 +770,34 @@ public class GameActivity extends TvActivity {
             text = playing.host + " is playing this right now on your server." + (canJoin ? " There is a seat for you." : "");
             dot = Look.GREEN;
         }
+        // upright the line is a column: the dot and the words (wrapping), then the switch or Join under them
+        boolean narrow = joinLine.getOrientation() == LinearLayout.VERTICAL;
+        LinearLayout words = joinLine;
+        if (narrow) {
+            words = new LinearLayout(this);
+            words.setGravity(Gravity.CENTER_VERTICAL);
+            joinLine.addView(words, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
         View d = new View(this);
         d.setBackground(Look.oval(dot));
         LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(ui.px(12), ui.px(12));
         dl.leftMargin = in;
-        joinLine.addView(d, dl);
+        words.addView(d, dl);
         TextView t = ui.text(text, 19, Look.SOFT, 400);
-        t.setSingleLine(true);
+        if (narrow) t.setMaxLines(3);
+        else {
+            t.setSingleLine(true);
+            t.setMaxWidth(ui.px(820));
+        }
         t.setEllipsize(TextUtils.TruncateAt.END);
-        t.setMaxWidth(ui.px(820));
-        LinearLayout.LayoutParams tl = LibraryUi.wrap();
+        LinearLayout.LayoutParams tl = narrow ? new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1) : LibraryUi.wrap();
         tl.leftMargin = ui.px(12);
-        joinLine.addView(t, tl);
+        words.addView(t, tl);
         if (st && !canJoin && !canAsk) { // the board: the switch makes way for Join when a friend is in it
             View sw = othersSwitch(open);
             LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(46) + 2 * in);
-            sl.leftMargin = ui.px(14) - in;
+            sl.leftMargin = narrow ? 0 : ui.px(14) - in;
+            if (narrow) sl.topMargin = ui.px(12) - in;
             joinLine.addView(sw, sl);
         }
         if (canJoin) {
@@ -727,13 +811,18 @@ public class GameActivity extends TvActivity {
             holdForMore(j);
             name(j, "join");
             LinearLayout.LayoutParams jl = (LinearLayout.LayoutParams) j.getLayoutParams();
-            jl.leftMargin = ui.px(14) - in;
+            jl.leftMargin = narrow ? 0 : ui.px(14) - in;
+            if (narrow) jl.topMargin = ui.px(12) - in;
             joinLine.addView(j, jl);
         } else if (canAsk) {
             final LibraryActivity.Playing p = playing;
             TextView j = ui.button(LibraryUi.ASK, "Ask " + p.host + " to join", null, LibraryUi.S_46, () -> PlayingWatch.ask(this, p));
             name(j, "ask");
-            addAction(joinLine, j);
+            if (narrow) {
+                LinearLayout.LayoutParams al = (LinearLayout.LayoutParams) j.getLayoutParams();
+                al.topMargin = ui.px(12) - in;
+                joinLine.addView(j, al);
+            } else addAction(joinLine, j);
         }
     }
 
@@ -862,7 +951,8 @@ public class GameActivity extends TvActivity {
 
     private void states() {
         if (pickableStates.isEmpty()) return;
-        LinearLayout sec = section(Icons.I.SAVE, Look.GREEN, "Your save states", "OK starts the game from one", true);
+        LinearLayout sec = section(Icons.I.SAVE, Look.GREEN, "Your save states",
+                Device.say(this, "OK starts the game from one", "Tap one to start the game from it"), true);
         LinearLayout items = strip(sec);
         for (int i = 0; i < Math.min(12, pickableStates.size()); i++) {
             JSONObject st = pickableStates.get(i);
@@ -898,8 +988,10 @@ public class GameActivity extends TvActivity {
         SaveArchives.Overview o = saveInfo;
         if (o == null || o.versions.isEmpty() && o.spare.isEmpty() || !streamed()) return;
         boolean picker = data != null && data.savePicker;
-        LinearLayout sec = section(Icons.I.SAVE, Look.BLUE, "Your in-game saves", picker ? "OK starts the game with one"
-                : "OK starts at the title screen with that save: load it in the game", true);
+        LinearLayout sec = section(Icons.I.SAVE, Look.BLUE, "Your in-game saves", picker
+                ? Device.say(this, "OK starts the game with one", "Tap one to start the game with it")
+                : Device.say(this, "OK starts at the title screen with that save: load it in the game",
+                        "Tap one to start at the title screen with that save: load it in the game"), true);
         LinearLayout items = strip(sec);
         for (int i = 0; i < Math.min(12, o.versions.size()); i++) {
             SaveArchives.Version v = o.versions.get(i);
@@ -991,7 +1083,8 @@ public class GameActivity extends TvActivity {
     private void screenshots() {
         final JSONArray shots = rom.optJSONArray("merged_screenshots");
         if (shots == null || shots.length() == 0) return;
-        LinearLayout sec = section(Icons.I.PICTURE, Look.BLUE, "Screenshots", "OK opens them full screen", true);
+        LinearLayout sec = section(Icons.I.PICTURE, Look.BLUE, "Screenshots",
+                Device.say(this, "OK opens them full screen", "Tap one to see it full screen"), true);
         LinearLayout items = strip(sec);
         for (int i = 0; i < shots.length(); i++) {
             final int idx = i;
@@ -1069,16 +1162,19 @@ public class GameActivity extends TvActivity {
     }
 
     private void about() {
-        LinearLayout sec = section(Icons.I.INFO, Look.LAVENDER, "About this game", "OK on any value shows the games that share it", false);
+        final boolean narrow = Look.narrow(this); // upright: one fact per line, controls wrapping
+        LinearLayout sec = section(Icons.I.INFO, Look.LAVENDER, "About this game",
+                Device.say(this, "OK on any value shows the games that share it", "Tap a value for the games that share it"), false);
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setClipChildren(false);
         card.setClipToPadding(false);
         card.setBackground(ui.round(LibraryUi.CARD, 24));
-        card.setPadding(ui.px(36), ui.px(30), ui.px(36), ui.px(30));
+        int cp = ui.px(narrow ? 28 : 36);
+        card.setPadding(cp, ui.px(30), cp, ui.px(30));
         LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        cl.leftMargin = ui.px(96);
-        cl.rightMargin = ui.px(96);
+        cl.leftMargin = ui.px(ui.edge());
+        cl.rightMargin = ui.px(ui.edge());
         cl.topMargin = ui.px(16);
         sec.addView(card, cl);
 
@@ -1088,7 +1184,8 @@ public class GameActivity extends TvActivity {
             card.addView(label("Description"));
             TextView t = ui.text(summary, 21, Look.SOFT, 400);
             t.setLineSpacing(0, 1.5f);
-            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ui.px(1500), ViewGroup.LayoutParams.WRAP_CONTENT);
+            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(narrow ? ViewGroup.LayoutParams.MATCH_PARENT : ui.px(1500),
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
             tl.topMargin = ui.px(10);
             card.addView(t, tl);
             divider(card, 28, 20);
@@ -1100,7 +1197,7 @@ public class GameActivity extends TvActivity {
         playedHead.addView(label("You and this game"));
         fillPlayed();
         card.addView(playedHead);
-        LinearLayout mine = new LinearLayout(this);
+        ViewGroup mine = narrow ? new LibraryUi.FlowRow(this, ui.px(10) - 2 * in, ui.px(10) - 2 * in) : new LinearLayout(this);
         mine.setClipChildren(false);
         mine.setClipToPadding(false);
         mine.addView(setting("Status", STATUS_LABELS[statusIndex()], "status", () -> pick("Status", STATUS_LABELS, statusIndex(), i -> {
@@ -1174,8 +1271,13 @@ public class GameActivity extends TvActivity {
         }
         List<String> ages = ages();
         if (!ages.isEmpty()) cells.add(cell("Age rating", plain(TextUtils.join(" · ", ages))));
+        for (int i = 0; narrow && i < cells.size(); i++) { // upright: one fact to a line
+            LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            ll.topMargin = ui.px(i == 0 ? 0 : 24);
+            card.addView(cells.get(i), ll);
+        }
         LinearLayout line = null;
-        for (int i = 0; i < cells.size(); i++) {
+        for (int i = 0; !narrow && i < cells.size(); i++) {
             if (i % 3 == 0) {
                 line = new LinearLayout(this);
                 line.setClipChildren(false);
@@ -1208,18 +1310,25 @@ public class GameActivity extends TvActivity {
         if (cells.size() > 0) divider(card, 28, 18);
         LinearLayout footRow = new LinearLayout(this);
         footRow.setGravity(Gravity.CENTER_VERTICAL);
+        if (narrow) footRow.setOrientation(LinearLayout.VERTICAL); // upright: one under the other, wrapping
         if (!akaLine.isEmpty()) {
             TextView a = ui.text(akaLine, 18, LibraryUi.DIM, 400);
-            a.setSingleLine(true);
+            if (narrow) a.setMaxLines(2);
+            else {
+                a.setSingleLine(true);
+                a.setMaxWidth(ui.px(900)); // the board's line: left to right, 40 apart; a long list of names is cut, not the rest
+            }
             a.setEllipsize(TextUtils.TruncateAt.END);
-            a.setMaxWidth(ui.px(900)); // the board's line: left to right, 40 apart; a long list of names is cut, not the rest
             footRow.addView(a, LibraryUi.wrap());
         }
         for (String s : foot) {
             TextView t = ui.text(s, 18, LibraryUi.DIM, 400);
-            t.setSingleLine(true);
+            t.setSingleLine(!narrow);
             LinearLayout.LayoutParams l = LibraryUi.wrap();
-            if (footRow.getChildCount() > 0) l.leftMargin = ui.px(40);
+            if (footRow.getChildCount() > 0) {
+                if (narrow) l.topMargin = ui.px(8);
+                else l.leftMargin = ui.px(40);
+            }
             footRow.addView(t, l);
         }
         if (footRow.getChildCount() > 0) card.addView(footRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -1269,24 +1378,33 @@ public class GameActivity extends TvActivity {
     /** Chips, then plain text with the rest (other regions, game modes) beside them, up to two lines. */
     private View chipsPlus(View chips, String rest) {
         if (rest == null || rest.isEmpty()) return chips;
+        boolean narrow = Look.narrow(this); // upright: the rest goes under the chips
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
+        if (narrow) {
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setGravity(Gravity.START);
+        }
         row.setClipChildren(false);
         row.setClipToPadding(false);
         row.addView(chips, LibraryUi.wrap());
         TextView t = ui.text(rest, 18, LibraryUi.MUTED, 400);
         t.setMaxLines(2);
         t.setEllipsize(TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        l.leftMargin = ui.px(10) - in;
+        LinearLayout.LayoutParams l = narrow ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                : new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        if (narrow) {
+            l.leftMargin = in;
+            l.topMargin = ui.px(4) - in;
+        } else l.leftMargin = ui.px(10) - in;
         row.addView(t, l);
         return row;
     }
 
-    private void addChip(LinearLayout row, View v) {
+    private void addChip(ViewGroup row, View v) {
         ViewGroup.LayoutParams p = v.getLayoutParams();
         LinearLayout.LayoutParams l = p instanceof LinearLayout.LayoutParams ? (LinearLayout.LayoutParams) p : LibraryUi.wrap();
-        l.leftMargin = ui.px(10) - 2 * in;
+        l.leftMargin = row instanceof LibraryUi.FlowRow ? 0 : ui.px(10) - 2 * in; // a wrapping row keeps its own gaps
         row.addView(v, l);
     }
 
@@ -1354,7 +1472,8 @@ public class GameActivity extends TvActivity {
 
     /** Values you can press: 46 high, 19 text, a dim chevron (the board's facet chips). */
     private View chips(List<String> values, Filter f, final String what) {
-        LinearLayout row = new LinearLayout(this);
+        // upright: the values wrap onto more lines
+        ViewGroup row = Look.narrow(this) ? new LibraryUi.FlowRow(this, ui.px(10) - 2 * in, ui.px(10) - 2 * in) : new LinearLayout(this);
         row.setClipChildren(false);
         row.setClipToPadding(false);
         for (final String v : values) {
@@ -1608,13 +1727,15 @@ public class GameActivity extends TvActivity {
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setClipChildren(false);
         head.setClipToPadding(false);
-        head.setPadding(ui.px(96), 0, ui.px(96), 0);
+        head.setPadding(ui.px(ui.edge()), 0, ui.px(ui.edge()), 0);
         head.setMinimumHeight(ui.px(56));
         head.addView(iconTile(Icons.I.SPARKLE, Look.LAVENDER));
         TextView t = ui.text("More from", 30, LibraryUi.TEXT, 700);
         LinearLayout.LayoutParams tl = LibraryUi.wrap();
         tl.leftMargin = ui.px(18);
         head.addView(t, tl);
+        boolean narrow = Look.narrow(this);
+        if (Device.touch(this)) Look.mark(sec, "More from"); // a place a turn comes back to
         LinearLayout tabs = new LinearLayout(this);
         tabs.setClipChildren(false);
         tabs.setClipToPadding(false);
@@ -1632,7 +1753,7 @@ public class GameActivity extends TvActivity {
         }
         LinearLayout.LayoutParams sl = LibraryUi.wrap();
         sl.leftMargin = ui.px(22) - in;
-        head.addView(tabs, sl);
+        if (!narrow) head.addView(tabs, sl);
         moreHint = ui.text("", 20, LibraryUi.DIM, 400);
         moreHint.setSingleLine(true);
         moreHint.setEllipsize(TextUtils.TruncateAt.END);
@@ -1642,6 +1763,18 @@ public class GameActivity extends TvActivity {
         LinearLayout.LayoutParams sec0 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         sec0.topMargin = sectionGap();
         sec.addView(head);
+        if (narrow) { // upright: the tabs on their own line under the title, sliding sideways when they don't fit
+            HorizontalScrollView th = new HorizontalScrollView(this);
+            th.setHorizontalScrollBarEnabled(false);
+            th.setClipChildren(false);
+            th.setClipToPadding(false);
+            th.setFadingEdgeLength(0);
+            th.setPadding(ui.px(ui.edge()) - in, 0, ui.px(ui.edge()) - in, 0);
+            th.addView(tabs);
+            LinearLayout.LayoutParams thl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            thl.topMargin = ui.px(10) - in;
+            sec.addView(th, thl);
+        }
         moreItems = strip(sec);
         ((LinearLayout.LayoutParams) ((View) moreItems.getParent()).getLayoutParams()).topMargin = ui.px(14) - in;
         page.addView(sec, sec0);
@@ -1719,15 +1852,17 @@ public class GameActivity extends TvActivity {
         sec.setClipChildren(false);
         sec.setClipToPadding(false);
         sec.setTag(row ? "row" : "section");
+        if (Device.touch(this)) Look.mark(sec, title); // a place a turn comes back to
+        boolean narrow = Look.narrow(this);
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setPadding(ui.px(96), 0, ui.px(96), 0);
+        head.setPadding(ui.px(ui.edge()), 0, ui.px(ui.edge()), 0);
         head.addView(iconTile(icon, color));
         TextView t = ui.text(title, 30, LibraryUi.TEXT, 700);
         LinearLayout.LayoutParams tl = LibraryUi.wrap();
         tl.leftMargin = ui.px(16);
         head.addView(t, tl);
-        if (hint != null) {
+        if (hint != null && !narrow) {
             TextView h = ui.text(hint, 19, LibraryUi.DIM, 400);
             h.setSingleLine(true);
             LinearLayout.LayoutParams hl = LibraryUi.wrap();
@@ -1735,6 +1870,13 @@ public class GameActivity extends TvActivity {
             head.addView(h, hl);
         }
         sec.addView(head, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(46)));
+        if (hint != null && narrow) { // upright: the hint on its own line under the title, wrapping
+            TextView h = ui.text(hint, 19, LibraryUi.DIM, 400);
+            h.setMaxLines(2);
+            h.setEllipsize(TextUtils.TruncateAt.END);
+            h.setPadding(ui.px(ui.edge()), ui.px(8), ui.px(ui.edge()), 0);
+            sec.addView(h, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         sl.topMargin = sectionGap();
         sec.setLayoutParams(sl);
@@ -1767,7 +1909,7 @@ public class GameActivity extends TvActivity {
         hs.setClipChildren(false);
         hs.setClipToPadding(false);
         hs.setFadingEdgeLength(0);
-        hs.setPadding(ui.px(96) - in, 0, ui.px(96) - in, 0);
+        hs.setPadding(ui.px(ui.edge()) - in, 0, ui.px(ui.edge()) - in, 0);
         LinearLayout items = new LinearLayout(this);
         items.setClipChildren(false);
         items.setClipToPadding(false);
