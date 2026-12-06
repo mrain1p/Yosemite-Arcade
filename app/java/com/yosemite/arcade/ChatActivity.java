@@ -62,6 +62,9 @@ public class ChatActivity extends TvActivity {
     }
 
     private static void start(Context c, Intent i) {
+        // one chat screen: an existing one comes forward and switches conversation (onNewIntent), even when another
+        // screen (a notification's tap, Together) is on top of it; singleTop alone only reuses one already in front
+        i.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
         if (!(c instanceof Activity)) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         c.startActivity(i);
     }
