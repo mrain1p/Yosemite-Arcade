@@ -39,7 +39,7 @@ public class APhoneThatComesBackAsksForItsOwnSeat {
             Field f = Phones.class.getDeclaredField("RELAY");
             f.setAccessible(true);
             PhoneHub.Host relay = (PhoneHub.Host) f.get(null);
-            // no phones and no controllers: a plain hello gets player 2 first, a page coming back its own seat
+            // no phones and no controllers: a plain hello gets player 1 first, a page coming back its own seat
             T.eq(3, relay.claimSlot("Alex", PhoneHub.helloSeat("Alex,3")), "its seat from before");
             T.eq(0, relay.claimSlot("Alex", PhoneHub.helloSeat("Alex,0")), "player 1's seat too, when it held it");
         } finally {

@@ -367,10 +367,14 @@ final class PadBridge {
     /** A phone takes the first free player (0-based), or -1 when all four are in use. Main thread. */
     int addPhone(String name) { return addPhone(name, -1); }
 
-    /** The same, trying `prefer` (the phone's number from before) first. */
+    /**
+     * The same: player 1 first while nobody has it (the TV remote is never a player), then `prefer` (the phone's number
+     * from before), then the first free.
+     */
     int addPhone(String name, int prefer) {
-        for (int k = -1; k < SLOTS; k++) {
-            int i = k < 0 ? prefer : k;
+        int first = keptForController(0, null) ? -1 : 0;
+        for (int k = -2; k < SLOTS; k++) {
+            int i = k == -2 ? first : k < 0 ? prefer : k;
             if (i < 0 || i >= SLOTS) continue;
             if (pads[i] != null || takenElsewhere(i)) continue;
             Pad p = new Pad();
@@ -408,16 +412,42 @@ final class PadBridge {
     void setTaken(Taken t) { taken = t; }
     private boolean takenElsewhere(int slot) { Taken t = taken; return t != null && t.taken(slot); }
 
+    /**
+     * A switched-on controller other than `desc` is remembered on `slot`: it is that controller's, which takes it back
+     * with its first press (that may not have come yet). desc: null for a phone asking.
+     */
+    boolean keptForController(int slot, String desc) {
+        if (slots == null) return false;
+        for (int id : InputDevice.getDeviceIds()) {
+            InputDevice d = InputDevice.getDevice(id);
+            if (d == null || !(isController(d) || fakePads && d.isVirtual())) continue;
+            String k = d.getDescriptor();
+            if (k != null && !k.equals(desc) && slots.remembered(k) == slot) return true;
+        }
+        return false;
+    }
+
     private Pad padFor(InputDevice dev) {
         if (dev == null) return null;
         int id = dev.getId();
         for (Pad p : pads) if (p != null && p.deviceId == id) return p;
         String desc = dev.getDescriptor();
         String name = dev.getName() == null ? "Controller" : dev.getName();
-        // 1. its remembered slot, if free
-        int slot = slots == null ? -1 : slots.remembered(desc);
-        boolean rejoined = slot >= 0 && slot < SLOTS && pads[slot] == null && !takenElsewhere(slot);
-        if (!rejoined) {
+        int was = slots == null ? -1 : slots.remembered(desc);
+        int slot;
+        boolean rejoined;
+        boolean playerOne = pads[0] == null && !takenElsewhere(0) && !keptForController(0, desc);
+        if (playerOne) {
+            // 0. player 1 while nobody has it (the TV remote is never a player): the first controller here drives it,
+            // whatever number it had before (whoever was remembered there moves to this one's old number)
+            slot = 0;
+            rejoined = was == 0;
+        } else {
+            // 1. its remembered slot, if free
+            slot = was;
+            rejoined = slot >= 0 && slot < SLOTS && pads[slot] == null && !takenElsewhere(slot);
+        }
+        if (!playerOne && !rejoined) {
             slot = -1;
             // 2. a free slot nobody else is remembered in, 3. any free slot
             for (int pass = 0; pass < 2 && slot < 0; pass++) {

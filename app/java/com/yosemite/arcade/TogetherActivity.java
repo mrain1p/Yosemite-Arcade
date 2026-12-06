@@ -670,10 +670,10 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         }
         boolean friends = false;
         for (Seats.Seat s : who) friends |= s != null && s.friend;
-        // (a host with only the remote has no seat in the party's game: the first friend is player 1)
-        boolean watching = friends && Party.hosting && !Party.playsHere();
+        // (a host with no controller or phone has no seat in the party's game, alone too: the remote is no player)
+        boolean watching = Party.in() && Party.hosting && !Party.playsHere();
         return bigCard("players", 0xFF2C64C9, 0xFF16336B, Icons.I.PAD, Seats.taken(who) + " of 4", "On " + Device.here(this),
-                watching ? (Device.tv(this) ? "You watch with the remote · a controller or phone gets you a seat" : "You watch · a controller or phone gets you a seat")
+                watching ? "You watch · a controller or phone gets you a seat"
                         : friends ? "Controllers and phones here, and your party" : "People in the room: controllers and phones", live,
                 () -> startActivity(new Intent(this, PlayersActivity.class).putExtra(SettingsActivity.EXTRA_BACK, "Play together")));
     }

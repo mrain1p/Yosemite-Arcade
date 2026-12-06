@@ -331,7 +331,10 @@ final class Store {
         try { return new JSONObject(p.getString("players", "{}")); } catch (Exception e) { return new JSONObject(); }
     }
 
-    /** Put a controller in a slot; whoever held that slot moves to the controller's old slot. */
+    /**
+     * Put a controller in a slot; whoever held that slot moves to the controller's old slot (with none, it keeps its
+     * entry and options without a seat, as SettingsKit.freeSeat does).
+     */
     void assignPlayer(String descriptor, int slot, String name) {
         JSONObject all = players();
         try {
@@ -343,7 +346,7 @@ final class Store {
             for (String k : keys) {
                 JSONObject o = all.optJSONObject(k);
                 if (!k.equals(descriptor) && o != null && o.optInt("slot", -1) == slot) {
-                    if (old >= 0) o.put("slot", old); else all.remove(k);
+                    o.put("slot", old >= 0 ? old : -1);
                 }
             }
             JSONObject entry = mine == null ? new JSONObject() : mine; // keeps the controller's options
