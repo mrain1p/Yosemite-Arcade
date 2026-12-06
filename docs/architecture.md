@@ -83,7 +83,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `SelkiesSocket`: the websocket client. `VideoPipe`: hardware H.264 decode and frame pacing.
   `AudioEngine` + `NativeAudio` + `app/jni/arcadeaudio.c`: Opus to a low-latency output with an adaptive queue.
 - `StreamInput`: controllers, remote and phones to stream gamepad messages; packs local players onto seats.
-- `StreamScreens` (loading, start screen, stats overlay), `PlayMenu` (game menu: a Game tab and a Party tab in a stream).
+- `StreamScreens` (loading, start screen, stats overlay; `StatsVerdict` words it, network and sound apart), `PlayMenu` (game menu: a Game tab and a Party tab in a stream).
 - `StreamParty` (phones, room, invites, adding players), `RoomLink` (the stream room: who is here, chat,
   seating guests), `RoomMedia` (friends' voices and cameras), `LocalMedia` (our mic and camera),
   `ExtraSeat` (a seat of its own for each extra local player), `StationApi`, `SetupTips`.

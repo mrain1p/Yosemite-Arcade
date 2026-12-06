@@ -800,11 +800,15 @@ final class StreamScreens {
 
         int level() { return level; }
 
-        /** quality: 0 good, 1 uneven, 2 poor. detail = {value, sub} for Picture, Game, Sound, Network. */
-        void show(int quality, String simple, String[][] detail) {
+        /**
+         * net, sound: 0 good, 1 uneven, 2 poor (StatsVerdict); the dot shows the worse of the two, the
+         * words say which. detail = {value, sub} for Picture, Game, Sound, Network.
+         */
+        void show(int net, int sound, String simple, String[][] detail) {
+            int quality = Math.max(net, sound);
             dot.setBackground(Look.oval(quality == 0 ? OK : quality == 1 ? Look.AMBER : Look.RED));
             if (level == 1) {
-                String all = simple + "  ·  " + (quality == 0 ? "Connection good" : quality == 1 ? "Connection uneven" : "Connection poor");
+                String all = simple + "  ·  " + StatsVerdict.verdict(net, sound);
                 // the dots between the parts are dimmer than the numbers
                 android.text.SpannableString s = new android.text.SpannableString(all);
                 for (int i = all.indexOf('·'); i >= 0; i = all.indexOf('·', i + 1)) {
@@ -812,7 +816,7 @@ final class StreamScreens {
                 }
                 line.setText(s);
             } else if (level == 2) {
-                heading.setText("Stream " + (quality == 0 ? "running well" : quality == 1 ? "a little uneven" : "struggling"));
+                heading.setText(StatsVerdict.heading(net, sound));
                 for (int i = 0; i < 4 && i < detail.length; i++) {
                     values[i].setText(detail[i][0]);
                     subs[i].setText(detail[i][1]);
