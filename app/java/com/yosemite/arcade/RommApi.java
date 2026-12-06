@@ -25,17 +25,32 @@ final class RommApi {
         final String body;
         Reply(int code, String body) { this.code = code; this.body = body == null ? "" : body; }
         boolean ok() { return code >= 200 && code < 300; }
+        /** RomM turned a change down at its CSRF check: no sign-in token went with it, and the website sign-in's
+         *  CSRF cookie was missing, stale or doubled on this address. Nothing was done. */
+        boolean csrf() { return code == 403 && body.contains(CSRF_REFUSED); }
+        /** Not signed in (any more). */
+        boolean signedOut() { return code == 401; }
+        /** Signed in, but this account (or this sign-in's scopes) may not do it. */
+        boolean forbidden() { return code == 403 && !csrf(); }
         /** The body as an object ({} when it isn't one). */
         JSONObject json() { try { return new JSONObject(body); } catch (Exception e) { return new JSONObject(); } }
         /** The body as a list: a JSON array, or a paged answer's "items" (null when it's neither). */
         JSONArray array() { return items(body); }
     }
 
+    /** The body of RomM's CSRF refusal (a 403 before the request is looked at). */
+    static final String CSRF_REFUSED = "CSRF token verification failed";
+
     static Reply get(String url) { return call("GET", url, null, 15_000); }
 
     static Reply call(String method, String url, String json) { return call(method, url, json, 10_000); }
 
     static Reply call(String method, String url, String json, int readTimeoutMs) {
+        Reply r = callOnce(method, url, json, readTimeoutMs);
+        return freshCsrf(method, url, r) ? callOnce(method, url, json, readTimeoutMs) : r;
+    }
+
+    private static Reply callOnce(String method, String url, String json, int readTimeoutMs) {
         HttpURLConnection c = null;
         try {
             c = open(url, 5000, readTimeoutMs);
@@ -46,9 +61,7 @@ final class RommApi {
                 c.setRequestProperty("Content-Type", "application/json");
                 try (OutputStream o = c.getOutputStream()) { o.write(json.getBytes(StandardCharsets.UTF_8)); }
             }
-            int code = c.getResponseCode();
-            InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
-            return new Reply(code, in == null ? "" : Romm.read(in));
+            return answer(c, url);
         } catch (Exception e) {
             return new Reply(0, e.getMessage());
         } finally {
@@ -58,6 +71,11 @@ final class RommApi {
 
     /** POST of plain form fields as multipart/form-data (RomM endpoints that take a form, like a new collection). */
     static Reply form(String url, java.util.Map<String, String> fields) {
+        Reply r = formOnce(url, fields);
+        return freshCsrf("POST", url, r) ? formOnce(url, fields) : r;
+    }
+
+    private static Reply formOnce(String url, java.util.Map<String, String> fields) {
         HttpURLConnection c = null;
         try {
             String b = "arcadetv" + Long.toHexString(System.nanoTime());
@@ -73,9 +91,7 @@ final class RommApi {
             c.setDoOutput(true);
             c.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + b);
             try (OutputStream o = c.getOutputStream()) { o.write(sb.toString().getBytes(StandardCharsets.UTF_8)); }
-            int code = c.getResponseCode();
-            InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
-            return new Reply(code, in == null ? "" : Romm.read(in));
+            return answer(c, url);
         } catch (Exception e) {
             return new Reply(0, e.getMessage());
         } finally {
@@ -139,6 +155,11 @@ final class RommApi {
 
     /** PUT of one file as multipart/form-data field `field`, streamed from disk (big save archives). */
     static Reply putFile(String url, String field, String fileName, java.io.File file, int readMs) {
+        Reply r = putFileOnce(url, field, fileName, file, readMs); // the file is opened again for a second try
+        return freshCsrf("PUT", url, r) ? putFileOnce(url, field, fileName, file, readMs) : r;
+    }
+
+    private static Reply putFileOnce(String url, String field, String fileName, java.io.File file, int readMs) {
         HttpURLConnection c = null;
         try {
             String b = "arcadetv" + Long.toHexString(System.nanoTime());
@@ -157,14 +178,60 @@ final class RommApi {
                 for (int n; (n = in.read(buf)) > 0; ) o.write(buf, 0, n);
                 o.write(tail);
             }
-            int code = c.getResponseCode();
-            InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
-            return new Reply(code, in == null ? "" : Romm.read(in));
+            return answer(c, url);
         } catch (Exception e) {
             return new Reply(0, e.getMessage());
         } finally {
             if (c != null) c.disconnect();
         }
+    }
+
+    /** Reads an answer, keeping a CSRF cookie RomM hands out (see keepCsrf). */
+    private static Reply answer(HttpURLConnection c, String url) throws Exception {
+        int code = c.getResponseCode();
+        keepCsrf(c, url);
+        InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+        return new Reply(code, in == null ? "" : Romm.read(in));
+    }
+
+    /**
+     * RomM gives a fresh romm_csrftoken cookie to any request that came without one. It goes into the shared
+     * cookie store for that address, so the website sign-in's changes carry a matching pair from then on. Only
+     * that cookie (never the session: a sign-out stays one), and only from the active server's own addresses.
+     */
+    private static void keepCsrf(HttpURLConnection c, String url) {
+        if (!Auth.ours(url)) return;
+        String o = Romm.origin(url);
+        java.util.Map<String, java.util.List<String>> h = c.getHeaderFields();
+        if (o == null || h == null) return;
+        for (java.util.Map.Entry<String, java.util.List<String>> e : h.entrySet()) {
+            if (e.getKey() == null || !e.getKey().equalsIgnoreCase("Set-Cookie") || e.getValue() == null) continue;
+            for (String v : e.getValue()) {
+                if (v != null && v.trim().startsWith("romm_csrftoken=")) android.webkit.CookieManager.getInstance().setCookie(o, v.trim());
+            }
+        }
+    }
+
+    /**
+     * A change RomM refused at its CSRF check was never carried out, so it is safe to ask once more after the
+     * pair is mended: this address's CSRF cookie is dropped, RomM's public heartbeat hands out a new one (kept by
+     * keepCsrf), and true says "ask again". Only for the active server's own addresses, never for the sign-in itself.
+     */
+    static boolean freshCsrf(String method, String url, Reply r) {
+        if (r == null || !r.csrf() || "GET".equals(method) || url.contains("/api/login") || !Auth.ours(url)) return false;
+        String o = Romm.origin(url);
+        if (o == null) return false;
+        android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
+        cm.setCookie(o, "romm_csrftoken=; Path=/; Max-Age=0");
+        Reply hb = callOnce("GET", o + "/api/heartbeat", null, 10_000);
+        boolean got = cookie(cm.getCookie(o), "romm_csrftoken") != null;
+        Auth.note(DebugLog.NETWORK, "RomM refused a change at its CSRF check (" + method + " " + path(url) + "); "
+                + (got ? "got a fresh CSRF cookie, asking once more" : "no fresh CSRF cookie (heartbeat " + hb.code + "), not asked again"));
+        return got;
+    }
+
+    private static String path(String url) {
+        try { return new URL(url).getPath(); } catch (Exception e) { return "?"; }
     }
 
     /**
@@ -238,13 +305,18 @@ final class RommApi {
         return v.isEmpty() ? fallback : v;
     }
 
-    /** One cookie's value out of a Cookie header, or null. */
+    /**
+     * One cookie's value out of a Cookie header, or null. When the name is there twice (the same cookie set for
+     * two scopes of one address), the last one: that is the one RomM (Starlette) reads, so the CSRF header the app
+     * sends from it matches what RomM checks it against.
+     */
     static String cookie(String header, String name) {
         if (header == null) return null;
+        String v = null;
         for (String part : header.split(";")) {
             String p = part.trim();
-            if (p.startsWith(name + "=")) return p.substring(name.length() + 1);
+            if (p.startsWith(name + "=")) v = p.substring(name.length() + 1);
         }
-        return null;
+        return v;
     }
 }

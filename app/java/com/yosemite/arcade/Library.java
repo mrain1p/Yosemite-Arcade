@@ -105,6 +105,7 @@ final class Library {
         baseHome = home;
         base = Romm.origin(pick);
         baseAt = now;
+        Auth.reached(s, base); // an address RomM moved on (http -> https): its sign-in token goes there too
         return base;
     }
 

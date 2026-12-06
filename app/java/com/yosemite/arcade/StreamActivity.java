@@ -1299,7 +1299,19 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             });
             return;
         }
-        if (r.code == 401 || r.code == 403) {
+        if (r.csrf()) { // refused at RomM's CSRF check: no token went, and the website sign-in's CSRF cookie here
+            // didn't do even after RommApi mended it and asked again once
+            main.post(() -> fail("RomM didn't accept the start", "The sign-in on " + Device.here(this)
+                    + " is incomplete. Sign in again (Settings › Server & sign-in), then try again.", false));
+            return;
+        }
+        if (r.forbidden()) { // signed in, but this account (or this sign-in's scopes) may not stream
+            final String said = shortBody(RommApi.str(r.json(), "detail", r.body)).replaceAll("[.\\s]+$", "");
+            main.post(() -> fail("RomM didn't let you start this game", (said.isEmpty() ? "" : "RomM said \"" + said + "\". ")
+                    + "Sign in again (Settings › Server & sign-in), or ask whoever runs your RomM.", false));
+            return;
+        }
+        if (r.signedOut()) {
             main.post(() -> fail("Signed out of RomM", "Sign in again (Settings › Server & sign-in), then try again.", false));
             return;
         }
@@ -1450,7 +1462,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         step(0, null);
         RommApi.Reply r = session.join(joinPlatform, joinContainer);
         // the party's game (or a host who just let us in) may still be getting ready to take players: a few tries
-        for (int i = 0; i < 4 && !r.ok() && r.code != 0 && (partyGame || i < 1) && !ending; i++) {
+        for (int i = 0; i < 4 && !r.ok() && r.code != 0 && !r.csrf() && (partyGame || i < 1) && !ending; i++) {
             try { Thread.sleep(3000); } catch (InterruptedException e) { break; }
             r = session.join(joinPlatform, joinContainer);
         }
@@ -1459,6 +1471,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         String t = StreamSession.token(host);
         if (t == null) {
             main.post(() -> fail("Couldn't join", rr.code == 0 ? "Yosemite Arcade couldn't reach your server."
+                    : rr.csrf() ? "The sign-in on " + Device.here(this) + " is incomplete. Sign in again (Settings › Server & sign-in), then try again."
                     : "That game is no longer open to other players (" + rr.code + ").", false));
             return;
         }

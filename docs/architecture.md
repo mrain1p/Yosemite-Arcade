@@ -15,7 +15,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
 1. **Streaming-only.** Nothing is downloaded to the TV; games, saves and states live on the server and go
    through RomM's own API and behaviour.
 2. **One HTTP client.** `RommApi` makes every RomM call. `Auth.apply` adds the sign-in (cookies, CSRF header,
-   bearer token) and only to that server's own home and away origins.
+   bearer token) and only to that server's own origins: home, away, and the one `Library` reached after one of
+   them redirected (same host, http -> https), compared in one spelling (`Auth.key`). Every signed-in device holds
+   its own token (`Auth.ensureToken`); the cookie path mends its own CSRF pair (`RommApi.keepCsrf` / `freshCsrf`).
+   A refusal is told apart by `RommApi.Reply`: `signedOut()` (401), `csrf()`, `forbidden()` (any other 403).
 3. **One address decision.** `Library.choose(server)` is the home-or-away ladder; `Library.streamIntent` is the
    one place a stream route is worked out. Don't work either out a second time.
 4. **Old Android is real.** `minSdk` is 24 (Android 7.0) and a Fire TV on Android 7.1 (API 25) is in use. Anything newer than

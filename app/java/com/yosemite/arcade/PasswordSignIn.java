@@ -111,12 +111,25 @@ final class PasswordSignIn {
 
     /**
      * Signed in on the web: approve this TV's own device sign-in with it, so the TV stays signed in when the web
-     * sign-in runs out (and screens that use the token work as with "Approve with a code"). Best effort.
+     * sign-in runs out (and screens that use the token work as with "Approve with a code"). Best effort; a device
+     * left without one gets another try from the library (Auth.ensureToken).
      */
     static void pairDevice(Context c, Store.Server s, String base) {
+        String[] why = {null};
+        String at = approveOwn(c, base, why);
+        if (at == null) { note(c, why[0]); return; }
+        new Store(c).setToken(s.id, at);
+        Auth.load(c);
+    }
+
+    /**
+     * Asks RomM at base for this device's own sign-in and approves it with the web sign-in this device holds there
+     * (so it is the same person's). The token, or null with the reason in why[0]. Never on the main thread.
+     */
+    static String approveOwn(Context c, String base, String[] why) {
         try {
             RommApi.Reply init = RommApi.call("POST", base + "/api/auth/device/init", deviceRequest(c).toString());
-            if (!init.ok()) { note(c, "start " + init.code); return; }
+            if (!init.ok()) { why[0] = "start " + init.code; return null; }
             JSONObject j = init.json();
             String uc = j.optString("user_code"), dc = j.optString("device_code");
             JSONObject ap = new JSONObject();
@@ -129,21 +142,18 @@ final class PasswordSignIn {
             if (sc == null || sc.length() == 0) { sc = new JSONArray(); for (String x : SCOPES) sc.put(x); }
             ap.put("approved_scopes", sc);
             RommApi.Reply ok = RommApi.call("POST", base + "/api/auth/device/approve", ap.toString());
-            if (!ok.ok()) { note(c, "approve " + ok.code); return; }
+            if (!ok.ok()) { why[0] = "approve " + ok.code; return null; }
             for (int i = 0; i < 4; i++) {
                 RommApi.Reply t = RommApi.call("POST", base + "/api/auth/device/token", "{\"device_code\":\"" + dc + "\"}");
                 String at = t.ok() ? t.json().optString("access_token") : "";
-                if (!at.isEmpty()) {
-                    new Store(c).setToken(s.id, at);
-                    Auth.load(c);
-                    return;
-                }
+                if (!at.isEmpty()) return at;
                 Thread.sleep(1500);
             }
-            note(c, "no token");
+            why[0] = "no token";
         } catch (Exception e) {
-            note(c, e.getClass().getSimpleName());
+            why[0] = e.getClass().getSimpleName();
         }
+        return null;
     }
 
     private static void note(Context c, String why) {
