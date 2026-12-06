@@ -114,10 +114,20 @@ final class Lan {
 
     /** One complete answer; the connection closes after it. Never cached, never framed, no referrer. */
     static void respond(java.io.OutputStream out, int code, String type, byte[] body) throws java.io.IOException {
+        respond(out, code, type, body, false);
+    }
+
+    /**
+     * The same; page: the phone page itself, its faces and what it reads about the game (nothing secret in them) are
+     * "no-cache" instead (asked for anew every time, but not "no-store"): a browser keeps no page in its back-forward
+     * cache that came with no-store or read anything with it, so a phone that went Back and then forward again would
+     * load the page anew instead of coming back to its seat (PhoneHub's hello with the seat it had).
+     */
+    static void respond(java.io.OutputStream out, int code, String type, byte[] body, boolean page) throws java.io.IOException {
         String status = code == 200 ? "OK" : code == 404 ? "Not Found" : code == 405 ? "Method Not Allowed"
                 : code == 400 ? "Bad Request" : "Unavailable";
         out.write(("HTTP/1.1 " + code + " " + status + "\r\nContent-Type: " + type + "\r\nContent-Length: " + body.length
-                + "\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nX-Frame-Options: DENY\r\nConnection: close\r\n\r\n")
+                + "\r\nCache-Control: " + (page ? "no-cache" : "no-store") + "\r\nReferrer-Policy: no-referrer\r\nX-Frame-Options: DENY\r\nConnection: close\r\n\r\n")
                 .getBytes(java.nio.charset.StandardCharsets.US_ASCII));
         out.write(body);
         out.flush();
