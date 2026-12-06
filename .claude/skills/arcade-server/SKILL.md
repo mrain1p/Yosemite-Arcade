@@ -39,11 +39,15 @@ These survive a restart but **not a re-create or an image update**. After either
 | same file | whole entries added: `acpc` (core `cap32`, `.m3u` first in its extensions: start files for disks that don't autostart) and `pocket-challenge-v2` (the image's `benesse-pocket-challenge-v2` entry under RomM's slug) | the table had no entry for these slugs, so the games could not stream |
 | same file | `amiga`: `.m3u` moved to the front of its extensions | a multi-disk game folder starts from its playlist, so the core gets every disk; with `.m3u` last the seat starts disk 1 alone |
 | same file | `amiga` core options: `puae_chipmem_size` `"4"` (2 MB chip memory; `"2"` would cut an Amiga 1200 to 1 MB) | a playlist fills four drives and they use up an Amiga 500's own chip memory, so a game stops loading |
-| `/defaults/labwc.xml` | window rule for Azahar: no decoration, maximised | 3DS started in a small window |
-| `/opt/azahar/AppRun` | `QT_QPA_PLATFORM=wayland` | 3DS picture |
 
+After an image update, redo every row above in one go: `design/server/seat_redo_all.py` (run inside each
+seat, `dry` then `go`; edits keys in the new image's own file, never copies an old file over it), restart both
+seats, then `tests/server/seat-check.sh`. Read the new file against the old one first: a new image can add an
+entry or option of its own (0.16.1 added `core_option_seeds` to the DS entries), and the script keeps those.
 The broker reads `retroarch_platforms.json` at start-up only: restart both seats after editing.
-Don't send labwc a reload signal on a live seat; the stream service then refuses connections until restart.
+The seats run `ghcr.io/romm-streaming/romm-webstation` since 2026-12-06 (the linuxserver `webstation:romm` tag
+stopped getting the stream server's fixes). That image has its own window manager: the old 3DS window rule
+and AppRun edit are not needed and not redone.
 
 ## Changes that live in the seats' config folder (survive re-creates)
 
@@ -61,12 +65,37 @@ Don't send labwc a reload signal on a live seat; the stream service then refuses
   window), `check_for_updates=false`, `resolution_setup=6` (2x; the log names it `Res2X`),
   `max_anisotropy=5` (16x), `use_asynchronous_shaders=true`. Players 1-4 come bound to the seat's four
   virtual pads; buttons are by position (right-hand button = Switch A). No Switch firmware is installed:
-  a game that needs it says so in `/config/.local/share/eden/log/eden_log.txt`.
+  a game that needs it says so in `/config/.local/share/eden/log/eden_log.txt`, or stands still on a system page:
+  Mario Kart 8 Deluxe's "Select a Mii" with every box empty is the missing firmware (its Mii data), not input.
+  To see a seat's screen: run `screenshot.capture_frame()` from `webstation_broker` with the seat's own python
+  as `abc` (`docker exec -i <seat> with-contenv s6-setuidgid abc /lsiopy/bin/python3 -`); `xwd` returns nothing.
 - Eden updates and DLC come from the library, not from an install: `Paths\external_content_dirs\size=1` and
   `Paths\external_content_dirs\1\path=/romm/library/roms/switch` in the same `qt-config.ini` on **both** seats
   (backup `qt-config.ini.bak-20261205-extdirs`). A Switch game is a folder: base file on top, updates in
   `update/`, DLC in `dlc/`. Eden's launcher starts `.xci` / `.nsp` only, never a `.7z`. Proof an update is in:
   the log line "Booting game ... | <version>". The first launch after the folder changes scans it (about 45 s).
+- Adding Switch downloads: `design/library/switch_import.sh` (unpack, junk, then placement) with
+  `design/library/switch_audit.py` beside it on the NAS. Placement goes by the **title id inside each .nsp**
+  (000 game, 800 update, else DLC), never by words in the name: many add-ons and scene updates don't say
+  "DLC" or "update". `switch_audit.py` alone is a read-only check; `--fix` moves, never deletes.
+- Renaming a game's folder after RomM saw it leaves the old file name as the title, and no rescan replaces it
+  (RomM keeps a stored name that is no longer a placeholder of the current file name). Set its `name` to the new
+  `fs_name_no_tags`, then refresh that entry: `scan_platforms([platform], get_enabled_metadata_sources(),
+  ScanType.UPDATE, roms_ids=[...])` in the RomM container, inside `utils.context.initialize_context()`. Never
+  pass an empty `roms_ids`: that refreshes the whole platform. A stored `igdb_id` is fetched by id, so a game
+  the name search misses can be matched by storing the id checked with `get_matched_roms_by_name`.
+- Eden is offline and decodes video on the processor, on **both** seats (same `qt-config.ini`, backup
+  `qt-config.ini.bak-20261205-airplane`): `airplane_mode=true` and `nvdec_emulation=1`, each with its
+  `\default=false`. Online, a game that signs in to its publisher hangs on a black screen (GTA Vice City at
+  Rockstar's sign-in); with GPU decoding (`nvdec_emulation=2`) Eden died once with exit -11 when a game started a
+  video (later trials with CUDA decoding on the same seat ran through without a crash; still black). A "Userspace PANIC" as the last lines of Eden's log is the game being shut down, not a crash.
+- To try an Eden setting without touching a seat's file: `design/library/eden_hand_try.py` (temporary copy of
+  the settings). It does not reserve the seat; a RomM launch by someone else lands on top of it. From Git Bash run
+  it with `MSYS_NO_PATHCONV=1`, or the `/romm/...` path is rewritten to `C:/Program Files/Git/romm/...` and the
+  tool answers "missing". The first trial on a seat may sit about 100 s before "Eden starting" (library scan);
+  later ones boot in 2 s. A game that reads its RomFS as raw storage logs offsets, not file names, under
+  `Service.FS:Trace`. Decoded game videos still reach the screen black on Eden 0.2.1 (GTA Vice City: CPU and CUDA
+  decoding, any accuracy setting); see `design/backlog.md` section 5.
 - BIOS files go in RetroArch's `system` folder on **both** seats, keeping sub-folders. The list of what is
   missing: `design/bios/BIOS-list.md`.
 - `capsimg.so` (64-bit Linux build) sits in that same `system` folder on **both** seats. Without it the Amiga

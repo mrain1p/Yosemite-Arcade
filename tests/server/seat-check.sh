@@ -293,56 +293,9 @@ except Exception:
   esac
 }
 
-# ---- /defaults/labwc.xml: the window rule that shows Azahar (3DS) without a frame, maximised ----
-check_labwc() {
-  local seat="$1" what="/defaults/labwc.xml: window rule for Azahar (no decoration, maximised)" r
-  if ! rd "$tmp/labwc" "$DOCKER exec $seat cat /defaults/labwc.xml"; then
-    say UNKNOWN "$seat" "$what (could not read the file: $(why))"
-    return
-  fi
-  [ "$VERBOSE" = "1" ] && grep -a -n -i -A3 'zahar' "$tmp/labwc" | tr -d '\r' | cut -c1-200 | while IFS= read -r l; do detail "$l"; done
-  r=$(tr -d '\r' <"$tmp/labwc" | awk '
-    /<windowRule[^>]*zahar/ {
-      found = 1; inrule = 1
-      if ($0 ~ /serverDecoration=["\047]no["\047]/) deco = 1
-      if ($0 ~ /\/>[[:space:]]*$/ && $0 !~ /<action/) inrule = 0
-    }
-    inrule && /Maximize/ { max = 1 }
-    inrule && /<\/windowRule>/ { inrule = 0 }
-    END { print (found + 0) (deco + 0) (max + 0) }')
-  case "$r" in
-    111) say OK "$seat" "$what";;
-    000)
-      if grep -a -q -i 'zahar' "$tmp/labwc"; then
-        say UNKNOWN "$seat" "$what (the file mentions Azahar, but not as a windowRule on one line: read it by hand)"
-      else
-        say MISSING "$seat" "$what (no rule for Azahar in the file)"
-      fi;;
-    *) say UNKNOWN "$seat" "$what (a rule for Azahar is there, but without serverDecoration=\"no\" or without Maximize: read it by hand)";;
-  esac
-}
-
-# ---- /opt/azahar/AppRun: Azahar started as a native Wayland program ----
-check_apprun() {
-  local seat="$1" what="/opt/azahar/AppRun: QT_QPA_PLATFORM=wayland"
-  if ! rd "$tmp/apprun" "$DOCKER exec $seat cat /opt/azahar/AppRun"; then
-    say UNKNOWN "$seat" "$what (could not read the file: $(why))"
-    return
-  fi
-  [ "$VERBOSE" = "1" ] && grep -a -n 'QT_QPA_PLATFORM' "$tmp/apprun" | tr -d '\r' | cut -c1-200 | while IFS= read -r l; do detail "$l"; done
-  # the line that sets it (not a comment). On the seats it reads: export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-wayland}"
-  local line
-  line=$(tr -d '\r' <"$tmp/apprun" | grep -a -E '^[[:space:]]*(export[[:space:]]+)?QT_QPA_PLATFORM=' | tail -n 1)
-  if printf '%s\n' "$line" | grep -q -E "QT_QPA_PLATFORM=[\"']?(wayland|\\$\\{QT_QPA_PLATFORM:-wayland\\})"; then
-    say OK "$seat" "$what"
-  elif [ -n "$line" ]; then
-    say MISSING "$seat" "$what (it is set to something else: $(printf '%s' "$line" | cut -c1-80))"
-  elif grep -a -q 'QT_QPA_PLATFORM' "$tmp/apprun"; then
-    say UNKNOWN "$seat" "$what (the file mentions QT_QPA_PLATFORM, but no line sets it: read it by hand)"
-  else
-    say MISSING "$seat" "$what (not set in the file)"
-  fi
-}
+# The 3DS window rule (/defaults/labwc.xml) and Azahar as a Wayland program (/opt/azahar/AppRun) were
+# checked here until 2026-12-06. The romm-streaming image has its own window manager (no labwc) and
+# shows Azahar full size with a picture without either change, so neither is redone or checked.
 
 for seat in $SEATS; do
   case "$seat" in
@@ -354,8 +307,6 @@ for seat in $SEATS; do
     continue
   fi
   check_platforms "$seat"
-  check_labwc "$seat"
-  check_apprun "$seat"
 done
 
 echo "seat-check: $ok ok, $missing missing, $unknown unknown (read only; nothing was changed)"
