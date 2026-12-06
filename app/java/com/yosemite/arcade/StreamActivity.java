@@ -1929,9 +1929,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                     // TV hardware decoders take only 4:2:0 8-bit H.264; a browser that picked full colour / 10-bit
                     // leaves those on, and H.264 10-bit then falls to software x264 4:4:4 the TV can't decode
                     .put("video_fullcolor", false).put("video_10bit", false);
+            // the picture's size, as the seat's web client gives it: the capture opens at it (without it, at 1024x768
+            // and then a resize that rebuilds the encoder). A guest seat may not size the host's display (rule 10).
+            int[] size = askedSize();
+            if (!guest()) s.put("manual_resolution", false).put("initialClientWidth", size[0]).put("initialClientHeight", size[1]);
             socket.sendText("SETTINGS," + s);
         } catch (Exception ignored) { }
-        if (!guest()) socket.sendText(small ? "r,1280x720" : "r,1920x1080"); // a guest seat may not size the host's display
+        sizeChecked = false;
         // a decoder that was paced says so again on a new connection; resting (away, picture hidden) it says 0
         int pace = guest() ? -1 : video.paceToRestate();
         if (pace >= 0) socket.sendText("DECODE_PACE " + pace);
@@ -2047,10 +2051,34 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
     }
 
+    /** The picture size this connection asks for (SETTINGS' initialClientWidth / Height). */
+    private int[] askedSize() { return small ? new int[]{1280, 720} : new int[]{1920, 1080}; }
+
+    /** This connection's first frame was looked at: the size the server captures at is known. */
+    private volatile boolean sizeChecked;
+
+    /**
+     * The connection's first frame (network thread): the host's picture should come at the size SETTINGS asked for. If it
+     * doesn't (a server that skips initialClientWidth, a display already sized by someone else), "r," asks for it, as the
+     * web client does on a resize.
+     */
+    private void checkSize(byte[] d) {
+        sizeChecked = true;
+        if (guest()) return;
+        int w = ((d[6] & 0xFF) << 8) | (d[7] & 0xFF), h = ((d[8] & 0xFF) << 8) | (d[9] & 0xFF);
+        int[] want = askedSize();
+        if (w == want[0] && h == want[1]) return;
+        SelkiesSocket s = socket;
+        if (s != null) s.sendText("r," + want[0] + "x" + want[1]);
+        DebugLog.add(this, DebugLog.EVENT, "Native stream: the picture came at " + w + "x" + h + ", not the "
+                + want[0] + "x" + want[1] + " asked for; asked again with r,");
+    }
+
     @Override
     public void onBinary(byte[] d, int len) {
         if (len < 1) return;
         int type = d[0] & 0xFF;
+        if (type == 0x04 && len > 12 && !sizeChecked) checkSize(d);
         if (awayAt != 0) { // a phone's player stepped away: nothing is played; a picture still coming is only acked
             if (type == 0x04 && len > 12) { lastVideoId = ((d[2] & 0xFF) << 8) | (d[3] & 0xFF); lastVideoAt = System.nanoTime(); }
             return;
@@ -3309,11 +3337,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     /**
      * The seat's display in its own pixels (where an absolute mouse point lands): the stream's picture size, or before
-     * the first frame the size asked for with "r,".
+     * the first frame the size asked for in SETTINGS.
      */
     int[] deskSize() {
         if (videoW >= 160 && videoH >= 90) return new int[]{videoW, videoH};
-        return small ? new int[]{1280, 720} : new int[]{1920, 1080};
+        return askedSize();
     }
 
     /** Phone or tablet: the game screen turns with the phone, from loading to the end (Device.enter asks for it). */

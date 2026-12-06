@@ -32,7 +32,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
 9. **RomM publishes stream activity itself.** The app never reports a stream as "playing"; it only controls
    whether in-browser play is shared.
 10. **Guests send guest messages only.** A joined player, or one in from a friend's invite link, never sends the host-only stream messages
-    (`CLIENT_FRAME_ACK`, `LOST_FRAME`, `DECODE_PACE`, `r,`, the absolute mouse `m,`) and only uses the gamepad index of
+    (`CLIENT_FRAME_ACK`, `LOST_FRAME`, `DECODE_PACE`, the picture size: SETTINGS' `initialClientWidth` / `Height` and
+    `r,`, the absolute mouse `m,`) and only uses the gamepad index of
     the seat it was given.
 11. **Private things are sent privately.** In the hangout only `here` and `party-open` are broadcast;
     `game-over` and `party-closed` go to each connection privately (`Hangout.sendEach`); messages, invites and

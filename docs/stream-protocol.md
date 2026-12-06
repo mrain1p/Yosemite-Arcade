@@ -75,9 +75,13 @@ RomM never lets an account join its own session. Testing a join needs a second a
 - `wss://<origin><station>/stream/api/websockets?token=T`, subprotocols `selkies`,
   `selkies.token.<base64url(token)>`.
 - Handshake: `AUTH_SUCCESS` → `MODE websockets` → `server_settings`. Video starts only after the client sends
-  `SETTINGS,{encoder: h264enc, framerate: 60, video_bitrate: 16000, video_fullcolor: false, video_10bit: false, ...}`
-  and `r,1920x1080`. Leaving out the two `false` flags can inherit 4:4:4 10-bit from an earlier browser
-  session, which hardware decoders refuse.
+  `SETTINGS,{encoder: h264enc, framerate: 60, video_bitrate: 16000, video_fullcolor: false, video_10bit: false, ...}`.
+  Leaving out the two `false` flags can inherit 4:4:4 10-bit from an earlier browser session, which hardware
+  decoders refuse. The host's SETTINGS carry the picture size, as the seat's web client's do: `manual_resolution:
+  false, initialClientWidth: 1920, initialClientHeight: 1080` (1280x720 for 720p). Without them the capture opens at
+  1024x768 and a later `r,1920x1080` rebuilds the encoder ("Resize requested" in the seat log, sometimes after the first
+  1024x768 frames). `r,WxH` resizes the display later; the web client sends it only on a resize, the app only when a
+  connection's first frame comes at another size than it asked (a guest never sizes the display).
 - Video: H.264 frames with ids. A frame built on an older reference is normal; only frames built on a frame
   we let go are let go too. Host acks `CLIENT_FRAME_ACK <id> <heldMs>` every 50 ms.
 - A slow decoder (`DecodeGate`, `DecodePace`; the seat's own web client does the same, same numbers): a frame is
@@ -113,7 +117,7 @@ RomM never lets an account join its own session. Testing a join needs a second a
   draw; it is not part of the video. (Read from the seat's code, 2026-12-06; no live tap yet.)
   The app sends `m,` for one thing only: a finger on a DS / 3DS lower screen on a phone's picture, with Touch on,
   as host (`StreamTouchPad`, `StreamInput.pointerAt`). The point is mapped to the stream's picture size (the seat's
-  display; before the first frame the `r,` size), and a tap is held at least 80 ms, as buttons are.
+  display; before the first frame the size SETTINGS asked for), and a tap is held at least 80 ms, as buttons are.
 - What acts on whom (read from the seat's stream server, its log and its own web client, 2026-12-06):
   - `STOP_VIDEO` pauses only the socket that sends it. From a viewer (`PadSeat`, `ExtraSeat`): its own feed. From the
     controller (the host) with viewers attached: the controller's feed, the capture keeps running for the others.
@@ -147,7 +151,8 @@ RomM never lets an account join its own session. Testing a join needs a second a
   player 1 (with a seat list: anyone there; with every index ours: a player on slot 0), or a guest holds player 1, it
   lets go of held buttons and leaves (`js,d,0`), sent on the old mapping and before the newcomer's `js,c` on the same
   index. It is never in a seat list.
-- Guests (joined by invite or RomM join) send no `CLIENT_FRAME_ACK`, `LOST_FRAME`, `DECODE_PACE`, `r,` or absolute `m,`.
+- Guests (joined by invite or RomM join) send no `CLIENT_FRAME_ACK`, `LOST_FRAME`, `DECODE_PACE`, picture size
+  (`initialClientWidth` / `Height` in SETTINGS, `r,`) or absolute `m,`.
 
 ## The session and room API (per station)
 
