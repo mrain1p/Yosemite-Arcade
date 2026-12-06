@@ -1482,6 +1482,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             main.removeCallbacks(keepAlive);
             main.postDelayed(keepAlive, 500);
             main.removeCallbacks(pictureWatchdog);
+            pictureSince = System.currentTimeMillis();
+            pictureAsks = 0;
             if (!gotPicture) main.postDelayed(pictureWatchdog, 10_000);
         });
     }
@@ -1506,13 +1508,32 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
     };
 
-    private final Runnable pictureWatchdog = () -> {
-        if (!gotPicture && !ending) {
-            DebugLog.add(this, DebugLog.ERROR, "Native stream: no picture 10 s after connecting (decoder "
-                    + video.decoderName() + ", frames in " + video.framesIn + ")");
+    /**
+     * No picture 10 s after connecting. Nothing arrived at all: give up. Frames arriving but none shown (a software
+     * decoder holding back the first ones, a lost keyframe): ask for a keyframe every 2 s and wait up to 30 s.
+     */
+    private long pictureSince; // when this connection opened (the watchdog's clock)
+    private int pictureAsks;   // keyframes the watchdog asked for on this connection
+    private final Runnable pictureWatchdog = new Runnable() {
+        @Override public void run() {
+            if (gotPicture || ending) return;
+            long waited = System.currentTimeMillis() - pictureSince;
+            if (video.framesIn > 0 && waited < 30_000) {
+                if (pictureAsks == 0) DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: frames arriving ("
+                        + video.framesIn + ") but none shown " + waited / 1000 + " s after connecting (decoder "
+                        + video.decoderName() + "); asking for a keyframe every 2 s, waiting up to 30 s");
+                pictureAsks++;
+                needKeyframe("no picture yet");
+                main.postDelayed(this, 2000);
+                return;
+            }
+            DebugLog.add(StreamActivity.this, DebugLog.ERROR, "Native stream: no picture " + waited / 1000
+                    + " s after connecting (decoder " + video.decoderName() + ", frames in " + video.framesIn
+                    + ", handed to the screen " + video.framesReleased + ", rendered " + video.framesShown + ", keyframes in "
+                    + video.keyframes + ", keyframes asked " + pictureAsks + ")");
             giveUp("No picture", inviteMode || joined ? "The picture from the other player's game didn't arrive."
-                    : Device.tv(this) ? "The game started on your server, but its picture didn't reach this TV. Check the TV's network and try again."
-                    : "The game started on your server, but its picture didn't reach " + Device.here(this) + ". Check its network and try again.");
+                    : Device.tv(StreamActivity.this) ? "The game started on your server, but its picture didn't reach this TV. Check the TV's network and try again."
+                    : "The game started on your server, but its picture didn't reach " + Device.here(StreamActivity.this) + ". Check its network and try again.");
         }
     };
 
