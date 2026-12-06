@@ -288,6 +288,27 @@ final class StreamInput implements PadBridge.Direct {
         for (int i = 0; i < remote.length; i++) {
             if (remote[i] != 0f) { remote[i] = 0f; send("js,b,0," + i + ",0"); }
         }
+        releaseRemoteMenuKeys();
+    }
+
+    private final java.util.Set<Integer> remoteKeysDown = new java.util.HashSet<>();
+
+    /**
+     * The remote in the emulator's own menu (RetroArch): its D-pad and OK as keyboard arrows and Return, which that
+     * menu reads whoever holds player 1 (with a controller here the remote has no seat; as a pad its OK is the
+     * bottom face, Cancel in RetroArch). name: a keysym() name.
+     */
+    synchronized void remoteMenuKey(String name, boolean down) {
+        int k = keysym(name);
+        if (k == 0) return;
+        if (down ? !remoteKeysDown.add(k) : !remoteKeysDown.remove(k)) return; // (no second down, no stray up)
+        send((down ? "kd," : "ku,") + k);
+    }
+
+    /** Nothing the remote pressed in the emulator's menu stays down (the menu closed, the game menu opened). */
+    synchronized void releaseRemoteMenuKeys() {
+        for (int k : remoteKeysDown) send("ku," + k);
+        remoteKeysDown.clear();
     }
 
     private volatile boolean guestP1;
