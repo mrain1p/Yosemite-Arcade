@@ -57,6 +57,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             EXTRA_JOIN_PLATFORM = "joinPlatform", EXTRA_JOIN_CONTAINER = "joinContainer", EXTRA_JOIN_HOST = "joinHost",
             EXTRA_PARTY = "party", // the party's game (Party): the others follow the host in and out
             EXTRA_LET_IN = "letIn", // names who asked to join: invited (and let in) once the reopened game runs
+            EXTRA_RESEAT = "reseat", // the reopened game dropped people seated through its room: its new code goes on screen
             EXTRA_REATTACH = "reattach", // claimed_at of your own game still running on this console: go back into it
             EXTRA_KEEPER = "keeper"; // the game keeper's notification (PartyService): back to the running game, never a new one
 
@@ -1533,7 +1534,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 if (!asking.contains(from)) asking.add(from);
                 DebugLog.add(this, DebugLog.EVENT, who + " asks to join");
                 if (awayAt != 0) { // (a phone, the game waiting for its player): Android's notification asks them
-                    Notify.askToJoin(this, from, gameName, openToOthers);
+                    Notify.askToJoin(this, from, gameName, openToOthers, this.party.roomHasOthers()); // (this.: declared below)
                     return true;
                 }
                 // (an ask can reach an open game: the asker's list of joinable games lags behind its start)
@@ -1650,6 +1651,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             inviteTo(waitingIn, true);
             Overlays.notice(this, root, "Letting " + android.text.TextUtils.join(", ", waitingIn) + " in…");
         }
+        if (getIntent().getBooleanExtra(EXTRA_RESEAT, false)) { // phones that played from the old code scan the new one
+            getIntent().removeExtra(EXTRA_RESEAT); // once
+            if (inFront && panel == null) { openMenu(); party.showInvites(); }
+        }
     }
 
     /**
@@ -1670,6 +1675,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (!open && openToOthers) { // the people who joined leave at once (else they retry a while)
             try { Hangout.sendEach("game-over", new JSONObject().put("rom_id", romId)); } catch (Exception ignored) { }
         }
+        // everyone seated through the stream room (phones on the server's page, links) loses that seat with this
+        // session: they hear why, and the new code is on screen once the game is back (EXTRA_RESEAT)
+        boolean dropsRoom = open && party.roomHasOthers();
+        if (dropsRoom && party.room != null) party.room.chat("The game restarts to let someone in: scan its code again in a few seconds.");
         teardown();
         Toasts.show(this, open ? "Saving, then opening your game to others…" : "Saving, then closing your game to others…", Toasts.INFO, 3500);
         final StreamSession s = session;
@@ -1694,6 +1703,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 again.removeExtra(EXTRA_PICK);
                 if (saved) again.removeExtra(EXTRA_DISC); // (not saved: it starts over, on the disc that was picked)
                 if (!open) again.removeExtra(EXTRA_LET_IN);
+                if (dropsRoom) again.putExtra(EXTRA_RESEAT, true); else again.removeExtra(EXTRA_RESEAT);
                 if (isFinishing() || stopped) { finish(); return; } // they left meanwhile (Home): saved, and it stays quit
                 restarting = true;
                 finish();
@@ -2723,7 +2733,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             return;
         }
         Dlg.confirm(this, "Open your game to others?",
-                "Yosemite Arcade saves, then starts the game again with joining on. It takes about 10 seconds.",
+                "Yosemite Arcade saves, then starts the game again with joining on. It takes about 10 seconds"
+                        + (party.roomHasOthers() ? ", and phones playing from its code scan the new one." : "."),
                 "Not now", "Save and restart", false, this::reopenForOthers);
     }
 
