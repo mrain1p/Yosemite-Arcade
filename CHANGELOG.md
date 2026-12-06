@@ -2,6 +2,56 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.17 (2026-12-06)
+
+**Phone mode (preview).** Hold a phone or tablet upright and every screen now fits it: the library, game pages, search, Settings, Play together, the party screen and the game menu, which opens where the controller sits. In a game the picture sits on top and the controller below; turn the phone sideways and the controller lies see-through over the game. This is a preview: tell us what feels wrong on your phone.
+
+**A phone as the controller for the TV.** In Play together › People, "Use this phone as a controller" scans the code on the TV (or takes a pasted link) and turns the phone into that game's controller, with no picture. It works through the TV's Wi-Fi code too, keeps its player between games, and Home opens the TV's game menu.
+
+**Step away and come back.** On a phone, leaving the app mid-game keeps the game waiting for 2 minutes, with a countdown in the notification. Come back in time and you are straight back in; otherwise it saves and quits for you.
+
+**Messages and invites on a phone.** A chat screen lists every conversation, unread ones marked. Messages, invites and "Can I join?" reach the phone as notifications with Reply, Join, Allow and Not now. A message to someone who is away waits and goes when they are on. A game's invite link can go straight to any chat app.
+
+**Made for phones.** The game's rumble is felt on the phone. On mobile data games start at 720p to spare your data (Settings can change it). DS and 3DS games can take your finger on the lower screen (Touch in the controller's bar). An open Fold puts the game on top and the controller below either way up, and half folded like a laptop the game sits above the fold.
+
+**People, not friends.** Others on your server are called people everywhere now: the Play together card is "People", the Home row is "People are playing", and an empty seat reads "controller, phone or someone".
+
+**Your own game no longer locks you out.** If the app closed in the middle of a game, or you started it on another device, opening a game on that console now offers Go back in, Save and quit it, or Back, instead of saying "in use" for a few minutes. Only your own game is ever offered.
+
+**Missing games say so.** A game whose file is gone from the server shows "File missing on the server" on its page and no longer sits on "Starting" for two minutes.
+
+**"Sound delayed", not "Connection poor".** When only the TV's own sound is late (surround re-encoding, Game mode off), the stats say so instead of blaming your network.
+
+**Home on a phone controller opens the game menu.** On the app's on-screen controller and on a phone that scanned the TV's code, Home now opens and closes the game menu instead of the emulator's. The Atari 2600, Atari 5200, Arcadia, Supervision and 3DS controllers moved their buttons to the edges, clear of the picture and the cameras. Pocket Challenge V2 games get the WonderSwan controller, and the PS4 Touchpad now works.
+
+**Phones beside the TV.** A phone that scanned the TV's code says when its buttons are working the TV's game menu. With two TVs in one game, each phone works only its own TV's menu. A phone that closes its page lets go of its player at once, and gets the same player back when it returns.
+
+**In-browser games fill the screen** when the app starts them, and the second start of a game is quicker: its emulator is kept on the device.
+
+**The remote works RetroArch's own menu**, also with a controller connected.
+
+**Swap disc for more games.** Multi-disc Amstrad and PlayStation games get a Swap disc row in the game menu that takes you to the emulator's Disc Control.
+
+**Chat you won't miss.** A party or room chat line during a game marks the game menu's Party tab, and the next time you open the menu it starts there. A new line no longer moves your place in the list.
+
+**Favorites on a new account.** The first heart now makes your Favorites collection, the heart shows on the covers right away, and quick presses land in the order you made them.
+
+**Search finds every console.** Consoles that don't fit beside Filters go under More instead of vanishing. Voice search goes straight to the speech screen, never a "which app" question.
+
+**A tidier library.** Console tags read the same on every screen (GEN, not MD; ScummVM, not S). Game counts show sooner. Collection tiles show each cover once. "Yesterday" stays yesterday after the clocks change.
+
+**Joining a party that already ended** ends by itself instead of leaving you on an empty party screen. The party screen's empty places read "Room for one more", and Invite with nobody ticked says so.
+
+**Saves that need a fresh sign-in ask first.** When the server won't let this sign-in set a save's memory card, the game asks before starting: Sign in again, Start anyway, or Back.
+
+**Safer playing together.** Someone copying your name in Play together can no longer take over a party, drop a member or end a game you joined. The app's own log never keeps a stream's sign-in token.
+
+**Playing together, all combinations.** Phones joining or leaving mid-game no longer move the others onto another character, and a phone left waiting gets a seat as soon as one frees up. A TV can join as a player from a link. Taking a party invite asks before ending the party you are in. The party's chat and the game's chat are one conversation in a party game. A phone that moves between home Wi-Fi and mobile data keeps its game, messages and party.
+
+**Smaller fixes.** Someone starting a game shows one PLAYING NOW card, not two. Long console names fit at the top of the game menu. A missing name never shows as "null". A server with no name is called "your server". Atari ST no longer offers the emulator's settings file as a save. Slow-starting games and streams whose first picture is slow are no longer cut off. Leaving a game closes its connection cleanly. Very long play sessions keep the sound numbers right.
+
+**Update every TV and phone.** Games and parties work best when everyone runs this version: with an older host, a player on this version may not leave at once when the host ends the game.
+
 ## 0.27.16 (2026-12-06)
 
 **Phone mode.** Yosemite Arcade now runs on phones and tablets too, with the same screens as the TV, worked by finger. In a game the controller is on screen: under the picture when you hold the phone upright, see-through over the game when you turn it sideways. The bar has Menu, Chat, Mic, Camera and Hide, and friends' cameras sit in the free space above the picture.

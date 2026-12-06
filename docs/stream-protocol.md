@@ -104,8 +104,9 @@ RomM never lets an account join its own session. Testing a join needs a second a
   neither change and keeps acking, dropping the frames unseen; a guest, or a host alone, sends `STOP_VIDEO` and stops
   acking. Coming back always opens a new connection (no `START_VIDEO` relied on).
 - Seats: `AUTH_SUCCESS` / `ROLE_UPDATE {role, slot}`. The server holds **one gamepad slot per member** and
-  refuses any other index (`DENIED gamepad input ... does not match slot N` in the seat's log). The app maps
-  its local players onto the seats it holds, in order, and opens an `ExtraSeat` (a participant of its own)
+  refuses any other index (`DENIED gamepad input ... does not match slot N` in the seat's log). The app keeps
+  each running player on the seat it plays on (`StreamInput.seatMap`), fills free seats in order for new players,
+  and opens an `ExtraSeat` (a participant of its own)
   for each extra local player. **No `js,` message goes out before the first seat message** (`StreamInput.seated`):
   pads are announced once the seat is known. A host that gets no readable seat within 3 s takes every index.
   A host told `slot: null` on a server that once gave a host a slot of its own (`Store.hostHoldsSlot`) gave its
@@ -146,13 +147,14 @@ RomM never lets an account join its own session. Testing a join needs a second a
   4 PCM16 16 kHz. `audio_state` / `video_state`, `keyframe_request`.
 - Three frame types of our own ride the same relay (the server passes any type on; RomM's web player ignores
   them). `0x50` from a TV (host or guest: every TV in the game sends it), id all zero:
-  `[flags][open][TV number hi][lo]`, open 1 while that TV's game menu is open, repeated every 0.7 s while it is;
+  `[flags][open][TV number hi][lo]`, open 1 while that TV's game menu is open, repeated every 0.7 s while it is, once per number the TV answers to (kept numbers too);
   a phone heeds only the one carrying the number from the QR it scanned. `0x51` from a phone on the https page:
   `[kind][index][value]`, kind 0 button (value 0/1), 1 stick axis (value = hundredths, signed); a TV takes it
-  only from a phone whose room number is that TV's own `RoomLink.LOCAL` (`RoomLink.scannedHere`; a guest TV
-  checks it too) and uses it as remote keys for its menu. `0x52` from a phone on the https page opened from a
+  only from a phone whose room number is one of that TV's own (`RoomLink.isLocal`: this run's `RoomLink.LOCAL`, or a
+  number kept in the game's claim note from the run before the app closed and went back in; `RoomLink.scannedHere`;
+  a guest TV checks it too) and uses it as remote keys for its menu. `0x52` from a phone on the https page opened from a
   TV's QR, when Home is pressed: `[0][TV number hi][lo]` (the QR's `&tv=` number): only the TV whose
-  `RoomLink.LOCAL` it carries opens or closes its game menu (frames reach the whole room), and only for a phone
+  number it carries (`RoomLink.isLocal`, kept numbers included) opens or closes its game menu (frames reach the whole room), and only for a phone
   that scanned it (`scannedHere`; the host also counts three wrong numbers). Home never goes to the seat as Guide from our pages or the app's touch
   controller; a phone away from any TV opens its own page menu instead.
 
