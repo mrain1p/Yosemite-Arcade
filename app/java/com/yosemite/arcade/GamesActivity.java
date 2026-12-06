@@ -107,11 +107,6 @@ public class GamesActivity extends TvActivity {
         return Library.known(store.active());
     }
 
-    private String serverName() {
-        Store.Server s = store.active();
-        return s == null || s.name == null || s.name.matches("[0-9.:]+") ? "your server" : s.name;
-    }
-
     // ==== the console page ===========================================================================
 
     private ScrollView sv;
@@ -280,7 +275,7 @@ public class GamesActivity extends TvActivity {
         if (hoursPlayed > 0) stripPart(Icons.I.CLOCK, Look.LAVENDER, hoursPlayed < 1 ? "<1 h" : Math.round(hoursPlayed) + " h", "playing time");
         if (Library.isStreamed(slug) || (streamed && !Library.streamsKnown())) {
             String emu = Library.emulator(slug);
-            stripPart(Icons.I.STREAM, Look.BLUE, "Streams", "from " + serverName() + (emu.isEmpty() ? "" : " with " + emu));
+            stripPart(Icons.I.STREAM, Look.BLUE, "Streams", "from " + Store.Server.inSentence(store.active()) + (emu.isEmpty() ? "" : " with " + emu));
         } else if (Library.worksOnThisTv(slug)) {
             stripPart(Icons.here(this), Look.GREEN, "Plays", "on " + Device.here(this));
         } else if (Library.streamsKnown()) {
@@ -315,7 +310,7 @@ public class GamesActivity extends TvActivity {
     private String describe() {
         StringBuilder sb = new StringBuilder();
         if (Library.isStreamed(slug)) {
-            sb.append("Games stream from ").append(serverName()).append(".");
+            sb.append("Games stream from ").append(Store.Server.inSentence(store.active())).append(".");
             if (container != null) {
                 if (container.optBoolean("supports_live_states")) sb.append(" Save states work in every game.");
                 if (container.has("supports_save_picker") && !container.optBoolean("supports_save_picker"))
