@@ -85,20 +85,66 @@ public class HomeActivity extends TvActivity {
     private static final String STATE_SETUP = "arcade.setup";
 
     private boolean setupAgain;
-    private Boolean forwards;
+    private Boolean turnsHere;
 
     /**
-     * On a phone held upright, the launcher screen that only passes you on to the library (which turns) turns too,
-     * so the app opens upright instead of turning sideways and back. The first-run set-up stays sideways (it has no
-     * upright layout yet), and so does a start screen that doesn't turn (RomM's website, Settings, Who's playing).
+     * On a phone held upright the first-run set-up turns (it has an upright layout), and so does the launcher screen
+     * that only passes you on to a screen that turns (the library, Settings), so the app opens upright instead of
+     * turning sideways and back. A start screen that doesn't turn (RomM's website, Who's playing) keeps it sideways.
      */
     @Override
     public boolean turns() {
-        if (forwards == null) {
+        if (turnsHere == null) {
             Store s = new Store(this);
-            forwards = !setupAgain && s.active() != null && s.startScreen() == 0 && !(Profiles.askAtStart(this) && !Party.in());
+            boolean setupNow = setupAgain || s.active() == null;
+            turnsHere = setupNow || s.startScreen() != 1 && !(Profiles.askAtStart(this) && !Party.in());
         }
-        return forwards;
+        return turnsHere;
+    }
+
+    /** The phone turned during the set-up: the same views (what is picked, the search) take the form's sizes. */
+    @Override
+    protected void onResize(int form, boolean newForm) {
+        if (newForm) arrangeSetup();
+    }
+
+    private LinearLayout setupCol, setupSteps;
+    private TextView setupTitle;
+
+    /**
+     * Upright on a phone: one column between the page's edges, the title smaller, the rows across it and the three
+     * steps one under the other. Sideways: the centred 800 px column of the board. Only sizes change.
+     */
+    private void arrangeSetup() {
+        if (setupCol == null || !Device.touch(this)) return;
+        boolean n = Look.narrow(this);
+        int in = ui.inset(), edge = t.px(Look.edge(this));
+        setupCol.setPadding(edge, t.px(44), edge, t.px(40));
+        setupTitle.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, t.px(n ? 48 : 64));
+        int wide = n ? ViewGroup.LayoutParams.MATCH_PARENT : t.px(800);
+        for (View v : new View[]{line, httpsNote}) {
+            ViewGroup.LayoutParams lp = v.getLayoutParams();
+            lp.width = wide;
+            v.setLayoutParams(lp);
+        }
+        LinearLayout.LayoutParams xl = (LinearLayout.LayoutParams) list.getLayoutParams();
+        xl.width = n ? ViewGroup.LayoutParams.MATCH_PARENT : t.px(800) + 2 * in;
+        xl.leftMargin = xl.rightMargin = n ? -in : 0;
+        list.setLayoutParams(xl);
+        setupSteps.setOrientation(n ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        for (int i = 0; i < setupSteps.getChildCount(); i++) {
+            View st = setupSteps.getChildAt(i);
+            LinearLayout.LayoutParams sl = (LinearLayout.LayoutParams) st.getLayoutParams();
+            sl.width = n ? ViewGroup.LayoutParams.MATCH_PARENT : 0;
+            sl.height = n ? ViewGroup.LayoutParams.WRAP_CONTENT : ViewGroup.LayoutParams.MATCH_PARENT;
+            sl.weight = n ? 0 : 1;
+            sl.leftMargin = !n && i > 0 ? t.px(24) : 0;
+            sl.topMargin = n && i > 0 ? t.px(12) : 0;
+            st.setLayoutParams(sl);
+        }
+        LinearLayout.LayoutParams stl = (LinearLayout.LayoutParams) setupSteps.getLayoutParams();
+        stl.width = n ? ViewGroup.LayoutParams.MATCH_PARENT : t.px(1100);
+        setupSteps.setLayoutParams(stl);
     }
 
     @Override
@@ -208,6 +254,7 @@ public class HomeActivity extends TvActivity {
         col.setClipChildren(false);
         col.setClipToPadding(false);
         col.setPadding(t.px(96), t.px(44), t.px(96), t.px(40));
+        setupCol = col;
         sv.addView(col, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // logo (with the name), the question, what to do
@@ -217,6 +264,7 @@ public class HomeActivity extends TvActivity {
         col.addView(logo, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, t.px(108)));
         col.addView(ui.eyebrow("Welcome"), centered(20));
         TextView h = ui.text("Where is your RomM server?", 64, Look.TEXT, 700);
+        setupTitle = h;
         h.setGravity(Gravity.CENTER);
         Look.lineHeight(h, 1f);
         col.addView(h, centered(12));
@@ -276,9 +324,10 @@ public class HomeActivity extends TvActivity {
 
         // the three steps of the set-up
         LinearLayout steps = new LinearLayout(this);
+        setupSteps = steps;
         String[][] st = {{"Pick your server", "The RomM server you host yourself"},
                 {"Sign in", Device.tv(this) ? "Scan a code and sign in on your phone; nothing to type on the TV"
-                        : "Sign in from another phone, with a code, or type it here"},
+                        : "Type your username and password, or use a code or another phone"},
                 {"Your library", "Your own game collection, played from your server"}};
         for (int i = 0; i < st.length; i++) {
             LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
@@ -288,6 +337,7 @@ public class HomeActivity extends TvActivity {
         LinearLayout.LayoutParams stl = new LinearLayout.LayoutParams(t.px(1100), ViewGroup.LayoutParams.WRAP_CONTENT);
         stl.topMargin = t.px(18 + 26) - in;
         col.addView(steps, stl);
+        arrangeSetup();
 
         if (!choices.isEmpty()) pick(choices.get(0), false);
         showLine();

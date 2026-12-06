@@ -61,13 +61,14 @@ final class ToolsUi {
         return content;
     }
 
-    /** A column with the page's side margins (96) and the given top padding. */
+    /** A column with the page's side margins (96; upright on a phone, Look.edge) and the given top padding. */
     LinearLayout column(float top) {
         LinearLayout c = new LinearLayout(a);
         c.setOrientation(LinearLayout.VERTICAL);
         c.setClipChildren(false);
         c.setClipToPadding(false);
-        c.setPadding(px(96), px(top), px(96), 0);
+        int edge = px(Look.edge(a));
+        c.setPadding(edge, px(top), edge, 0);
         return c;
     }
 
@@ -86,7 +87,7 @@ final class ToolsUi {
         LinearLayout h = new LinearLayout(a);
         h.setOrientation(LinearLayout.VERTICAL);
         h.addView(ui.eyebrow(eyebrow));
-        TextView t = ui.text(title, 56, Look.TEXT, 700);
+        TextView t = ui.text(title, Look.narrow(a) ? 44 : 56, Look.TEXT, 700); // upright: a phone's width
         Look.lineHeight(t, 1.05f);
         h.addView(t, top(px(10)));
         TextView l = body(line == null ? "" : line);

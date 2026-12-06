@@ -7,7 +7,9 @@ import android.os.Looper;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -26,6 +28,9 @@ import org.json.JSONObject;
  * - **Approve with a code**: RomM's device pairing. The TV shows a short code; you approve it on a phone or computer
  *   that's already signed in to RomM. Works from anywhere, but gives only the device sign-in.
  * - **Type it on the TV**: the same password sign-in with the remote.
+ *
+ * On a phone or tablet the first screen is typing (the username and password on the screen itself), then the code,
+ * then another phone; its page server starts only when that is picked.
  *
  * Servers that turned passwords off (OIDC only) get the code, and RomM's own website sign-in as the other way.
  * Started by the first-run screen with EXTRA_SETUP: then it answers RESULT_OK when signed in, RESULT_WEB for the
@@ -55,8 +60,21 @@ public class SignInActivity extends TvActivity {
     /** What the server allows: passwords (phone page, typing on the TV), its own single sign-on. */
     private boolean passwords = true, oidc;
     private PhoneLogin phone;
-    /** "phone" or "code": the screen showing. */
+    /** "phone", "code" or "typing": the screen showing. */
     private String mode;
+    /** The screen's two columns, its heading and its row of buttons (placed again when the phone turns). */
+    private LinearLayout left, right, btnRow;
+    private TextView heading;
+    private EditText userField, passField;
+
+    @Override
+    public boolean turns() { return true; }
+
+    /** The phone turned: the same views take the form's arrangement. A code on screen stays (no new code is asked for). */
+    @Override
+    protected void onResize(int form, boolean newForm) {
+        if (newForm) arrange();
+    }
 
     @Override
     protected void onCreate(Bundle b) {
@@ -71,7 +89,15 @@ public class SignInActivity extends TvActivity {
         sect.setClipToPadding(false);
         sect.setPadding(t.px(96), t.px(96), t.px(96), 0);
         // as tall as the left column: the QR sits centred beside the steps, as on the board
-        content.addView(sect, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (Device.touch(this)) {
+            // a phone: the page scrolls (upright the code goes under the steps; typing, the keyboard takes room)
+            android.widget.ScrollView sv = new android.widget.ScrollView(this);
+            sv.setVerticalScrollBarEnabled(false);
+            sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            sv.setClipChildren(false);
+            content.addView(sv, ToolsUi.fill());
+            sv.addView(sect, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        } else content.addView(sect, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         final boolean wantCode = getIntent().getBooleanExtra(EXTRA_CODE, false);
         final Store.Server s = store.active();
         // what the server allows decides the first screen; the code is the fallback for everything
@@ -81,6 +107,7 @@ public class SignInActivity extends TvActivity {
             runOnUiThread(() -> {
                 if (isFinishing()) return;
                 if (p != null && p.isRomm) { passwords = p.passwordLogin; oidc = p.oidc; }
+                if (!wantCode && passwords && Device.touch(this)) { showTyping(); return; } // typing first on a phone
                 if (!wantCode && passwords && showPhone()) return;
                 showCode();
             });
@@ -102,6 +129,7 @@ public class SignInActivity extends TvActivity {
     /** Left column (heading + steps) and right column (QR on white + a line under it); returns the left one. */
     private LinearLayout columns(String heading, String... steps) {
         sect.removeAllViews();
+        btnRow = null;
         LibraryUi ui = t.ui;
         LinearLayout left = new LinearLayout(this);
         left.setOrientation(LinearLayout.VERTICAL);
@@ -112,6 +140,7 @@ public class SignInActivity extends TvActivity {
         TextView h = ui.text(heading, 56, Look.TEXT, 700);
         Look.lineHeight(h, 1.05f);
         left.addView(h, ToolsUi.top(t.px(10)));
+        this.heading = h;
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         step2 = null;
@@ -136,7 +165,57 @@ public class SignInActivity extends TvActivity {
         LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
         rl.leftMargin = t.px(56);
         sect.addView(right, rl);
+        this.left = left;
+        this.right = right;
+        arrange();
         return left;
+    }
+
+    /**
+     * On a phone or tablet: sideways the two columns of the board; upright one column between the page's edges, the
+     * code (smaller) under the steps and the buttons one under the other across it. Only sizes and places change.
+     * The typing screen has no code. A TV keeps the board as built.
+     */
+    private void arrange() {
+        if (left == null || !Device.touch(this)) return;
+        boolean n = Look.narrow(this);
+        int edge = t.px(Look.edge(this));
+        sect.setOrientation(n ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        sect.setPadding(edge, t.px(n ? 48 : 96), edge, n ? t.px(60) : 0);
+        LinearLayout.LayoutParams ll = (LinearLayout.LayoutParams) left.getLayoutParams();
+        ll.width = n ? ViewGroup.LayoutParams.MATCH_PARENT : t.px(880);
+        left.setLayoutParams(ll);
+        LinearLayout.LayoutParams rl = (LinearLayout.LayoutParams) right.getLayoutParams();
+        rl.width = n ? ViewGroup.LayoutParams.MATCH_PARENT : 0;
+        rl.height = n ? ViewGroup.LayoutParams.WRAP_CONTENT : ViewGroup.LayoutParams.MATCH_PARENT;
+        rl.weight = n ? 0 : 1;
+        rl.leftMargin = n ? 0 : t.px(56);
+        rl.topMargin = n ? t.px(40) : 0;
+        right.setLayoutParams(rl);
+        right.setVisibility("typing".equals(mode) ? View.GONE : View.VISIBLE);
+        LinearLayout.LayoutParams ql = (LinearLayout.LayoutParams) qr.getLayoutParams();
+        ql.width = ql.height = t.px(n ? 300 : 390);
+        qr.setLayoutParams(ql);
+        LinearLayout.LayoutParams nl = (LinearLayout.LayoutParams) note.getLayoutParams();
+        nl.topMargin = t.px(n ? 20 : 40);
+        note.setLayoutParams(nl);
+        heading.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, t.px(n ? 44 : 56));
+        if (code != null) code.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, t.px(n ? 72 : 96));
+        if (btnRow == null) return;
+        int in = t.ui.inset();
+        btnRow.setOrientation(n ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        for (int i = 0; i < btnRow.getChildCount(); i++) {
+            View b = btnRow.getChildAt(i);
+            LinearLayout.LayoutParams ol = (LinearLayout.LayoutParams) b.getLayoutParams();
+            ol.width = n ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT;
+            ol.leftMargin = !n && i > 0 ? t.px(16) - 2 * in : 0;
+            ol.topMargin = n && i > 0 ? t.px(12) - 2 * in : 0;
+            b.setLayoutParams(ol);
+        }
+        LinearLayout.LayoutParams bl = (LinearLayout.LayoutParams) btnRow.getLayoutParams();
+        bl.width = n ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT;
+        bl.rightMargin = n ? -in : 0;
+        btnRow.setLayoutParams(bl);
     }
 
     /** The row of buttons under the left column; the first one takes focus. */
@@ -157,6 +236,8 @@ public class SignInActivity extends TvActivity {
         bl.width = ViewGroup.LayoutParams.WRAP_CONTENT;
         bl.leftMargin = -in;
         left.addView(row, bl);
+        btnRow = row;
+        arrange();
         if (first != null) first.requestFocus();
     }
 
@@ -231,7 +312,7 @@ public class SignInActivity extends TvActivity {
         statusLine(left, tv ? "Your phone needs to be on the same Wi-Fi as this TV. Nothing is typed or kept on the TV."
                 : "That phone needs to be on the same Wi-Fi as " + Device.here(this) + ". Nothing is typed or kept on it.", 40);
         buttons(left, "Approve with a code", (Runnable) this::showCode,
-                tv ? "Type it on the TV" : "Type it here", (Runnable) this::typeOnTv);
+                tv ? "Type it on the TV" : "Type it here", (Runnable) this::typeHere);
         qr.setImageBitmap(Ui.qr(link, t.px(336)));
         note.setText("Same Wi-Fi only · " + Romm.shortForm(link.substring(0, link.lastIndexOf('/'))));
         return true;
@@ -240,6 +321,66 @@ public class SignInActivity extends TvActivity {
     private void stopPhone() {
         if (phone != null) phone.stop();
         phone = null;
+    }
+
+    /** "Type it here": on a phone or tablet the typing screen, on a TV the form for the remote. */
+    private void typeHere() {
+        if (Device.touch(this)) showTyping();
+        else typeOnTv();
+    }
+
+    /** Another phone signs in for this one (its page server starts now, not before). */
+    private void usePhone() {
+        if (!showPhone()) Toasts.show(this, Device.hereCap(this) + " isn't on a home network right now", Toasts.WARN);
+    }
+
+    // ---- typing it here (a phone or tablet) -----------------------------------------------------------------
+
+    /**
+     * A phone's first way: the username and password typed on the screen itself, then quieter, a code or another
+     * phone. The page for another phone isn't served until that is picked.
+     */
+    private void showTyping() {
+        stopCode();
+        stopPhone();
+        mode = "typing";
+        LinearLayout left = columns("Type your RomM username and password");
+        int in = t.ui.inset();
+        userField = field("Username", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, EditorInfo.IME_ACTION_NEXT);
+        passField = field("Password", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, EditorInfo.IME_ACTION_DONE);
+        passField.setOnEditorActionListener((v, action, e) -> {
+            if (action != EditorInfo.IME_ACTION_DONE) return false;
+            submitTyped();
+            return true;
+        });
+        left.addView(userField, ToolsUi.top(t.px(4))); // under the (empty) list of steps, 28 below the heading
+        left.addView(passField, ToolsUi.top(t.px(12)));
+        TextView go = t.ui.button(LibraryUi.PRIMARY, "Sign in", null, this::submitTyped);
+        LinearLayout.LayoutParams gl = (LinearLayout.LayoutParams) go.getLayoutParams();
+        gl.width = ViewGroup.LayoutParams.MATCH_PARENT;
+        gl.topMargin = t.px(28) - in;
+        gl.leftMargin = gl.rightMargin = -in;
+        left.addView(go, gl);
+        statusLine(left, "They go to " + serverName() + " and aren't kept on " + Device.here(this) + ".", 16);
+        buttons(left, "Approve with a code instead", (Runnable) this::showCode, "Use another phone", (Runnable) this::usePhone);
+        go.requestFocus(); // with a controller: Sign in, between the fields and the other ways
+    }
+
+    /** A field of the typing screen, as tall as a finger. */
+    private EditText field(String hint, int type, int action) {
+        EditText e = Ui.input(this, hint, "");
+        e.setInputType(type);
+        e.setImeOptions(action | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        e.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, t.px(28));
+        e.setMinHeight(t.px(Look.TAP_N));
+        return e;
+    }
+
+    private void submitTyped() {
+        if (userField == null || passField == null) return;
+        android.view.inputmethod.InputMethodManager im = (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (im != null) im.hideSoftInputFromWindow(passField.getWindowToken(), 0); // the status line shows how it went
+        typed(userField.getText().toString().trim(), passField.getText().toString());
     }
 
     /** Username and password with the remote (Ui.showForm: the keyboard waits for OK on a field). */
@@ -290,7 +431,7 @@ public class SignInActivity extends TvActivity {
                 "Scan this code, or go to /pair/device",
                 "Type the code and approve " + Device.here(this));
         left.addView(t.ui.eyebrow("Your code"), ToolsUi.top(t.px(40)));
-        code = t.ui.text("····-····", 96, Look.TEXT, 700);
+        code = t.ui.text("····-····", Look.narrow(this) ? 72 : 96, Look.TEXT, 700); // upright: fits a phone's width
         code.setLetterSpacing(0.12f);
         code.setSingleLine(true);
         Look.lineHeight(code, 1f);
@@ -298,9 +439,8 @@ public class SignInActivity extends TvActivity {
         statusLine(left, "Getting a code…", 14);
         if (passwords) {
             buttons(left, "New code", (Runnable) () -> { announce = true; newCode(); },
-                    tv ? "Use your phone" : "Use another phone",
-                    (Runnable) () -> { if (!showPhone()) Toasts.show(this, Device.hereCap(this) + " isn't on a home network right now", Toasts.WARN); },
-                    tv ? "Type it on the TV" : "Type it here", (Runnable) this::typeOnTv);
+                    tv ? "Use your phone" : "Use another phone", (Runnable) this::usePhone,
+                    tv ? "Type it on the TV" : "Type it here", (Runnable) this::typeHere);
         } else {
             buttons(left, "New code", (Runnable) () -> { announce = true; newCode(); },
                     oidc ? "Sign in on RomM's website" : "Sign in another way", (Runnable) this::otherWay);
