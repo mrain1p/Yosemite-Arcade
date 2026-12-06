@@ -1865,7 +1865,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         String tcpHost = (tls && directHost != null && !triedDirect) ? directHost : host;
         if (tcpHost.equals(directHost)) triedDirect = true;
         String b64 = Base64.encodeToString(token.getBytes(StandardCharsets.UTF_8), Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
-        video.host = !joined; // a guest's LOST_FRAME and DECODE_PACE never go out (rule 10)
+        video.host = !guest(); // a guest's LOST_FRAME and DECODE_PACE never go out (rule 10)
         socket = new SelkiesSocket(this);
         socket.silenceTimeoutMs = 15_000; // a stream sends picture or sound all the time: 15 s of nothing = reconnect
         StreamInput before = input;
@@ -1927,8 +1927,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                     .put("video_fullcolor", false).put("video_10bit", false);
             socket.sendText("SETTINGS," + s);
         } catch (Exception ignored) { }
-        if (!joined) socket.sendText(small ? "r,1280x720" : "r,1920x1080"); // a guest seat may not size the host's display
-        int pace = joined ? -1 : video.paceToRestate(); // a decoder that was paced says so again on a new connection
+        if (!guest()) socket.sendText(small ? "r,1280x720" : "r,1920x1080"); // a guest seat may not size the host's display
+        int pace = guest() ? -1 : video.paceToRestate(); // a decoder that was paced says so again on a new connection
         if (pace >= 0) socket.sendText("DECODE_PACE " + pace);
         final boolean away = awayAt != 0, quiet = away && !awayWatching; // (a phone's player stepped away)
         if (quiet) socket.sendText("STOP_VIDEO");
@@ -1956,7 +1956,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         @Override public void run() {
             if (ending || socket == null) return;
             int id = lastVideoId;
-            if (id >= 0 && !joined) socket.sendText("CLIENT_FRAME_ACK " + id + " " + Math.max(0, (System.nanoTime() - lastVideoAt) / 1_000_000));
+            if (id >= 0 && !guest()) socket.sendText("CLIENT_FRAME_ACK " + id + " " + Math.max(0, (System.nanoTime() - lastVideoAt) / 1_000_000));
             main.postDelayed(this, 50);
         }
     };
@@ -2163,6 +2163,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         } catch (Exception ignored) { }
     }
 
+    /**
+     * Someone else's game: joined on our server or from a friend's invite link. Messages that steer the shared picture
+     * (size, frame acks, lost frames, the decode pace) are the host's alone (rule 10).
+     */
+    private boolean guest() { return joined || inviteMode; }
+
     // ---- VideoPipe.Listener ---------------------------------------------------------------------
 
     @Override
@@ -2173,7 +2179,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         // A keyframe goes to everyone at the game (one shared encoder). A guest can't ask for fewer frames, so a slow
         // guest decoder asks after every frame it lets go: at most every 1.5 s, as the seat's own web client allows a
         // shared viewer; the host every 0.5 s.
-        if (now - lastKeyRequest < (joined ? 1500 : 500) || socket == null) return;
+        if (now - lastKeyRequest < (guest() ? 1500 : 500) || socket == null) return;
         lastKeyRequest = now;
         socket.sendText("REQUEST_KEYFRAME");
         if (store.debug() && playing) DebugLog.add(this, DebugLog.EVENT, "Native stream: asked for a keyframe (" + why + ")");
@@ -2181,13 +2187,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     @Override
     public void lostFrame(int id) {
-        if (socket != null && !joined) socket.sendText("LOST_FRAME " + id); // host-only, like frame acks
+        if (socket != null && !guest()) socket.sendText("LOST_FRAME " + id); // host-only, like frame acks
     }
 
     @Override
     public void decodePace(int fps) {
         SelkiesSocket s = socket;
-        if (s == null || joined) return; // host-only: it sets the frame rate the game is captured at, for everyone
+        if (s == null || guest()) return; // host-only: it sets the frame rate the game is captured at, for everyone
         s.sendText("DECODE_PACE " + fps);
         if (store.debug()) DebugLog.add(this, DebugLog.EVENT, fps > 0
                 ? "Native stream: the decoder keeps up with " + fps + " fps; asked the server for that"
