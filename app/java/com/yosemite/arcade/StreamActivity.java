@@ -397,6 +397,15 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         finish();
     };
 
+    /** A phone's player was away: the wait is over, however the game ended or went (no awayOver after this). */
+    private void stopWaiting() {
+        if (awayAt == 0) return;
+        awayMs += android.os.SystemClock.elapsedRealtime() - awayAt;
+        awayAt = 0;
+        main.removeCallbacks(awayOver);
+        releaseAwayLock();
+    }
+
     private void releaseAwayLock() {
         android.os.PowerManager.WakeLock l = awayLock;
         awayLock = null;
@@ -1336,7 +1345,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     private final Hangout.Listener hang = (type, from, m) -> {
         // a phone's player stepped away: it waits for them (an ask to join becomes a notification with Allow / Not now)
-        if (awayAt != 0 && !"game-over".equals(type) && !"ask".equals(type)) return false;
+        // (a game gone on to another of my devices lets go here too, or the end of the wait would end it there)
+        if (awayAt != 0 && !"game-over".equals(type) && !"ask".equals(type) && !"game-moved".equals(type)) return false;
         String who = from.isEmpty() ? "Someone" : from;
         switch (type) {
             case "ask":
@@ -1396,7 +1406,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             case "game-moved": // I went back into this game on another of my devices: let go of it, without ending it
                 if (joined || inviteMode || ending || session.claimedAt == null || !session.claimedAt.equals(m.optString("claimed_at"))
                         || !from.equalsIgnoreCase(Hangout.me())) return false;
-                DebugLog.add(this, DebugLog.EVENT, "Native stream: the game moved to another of your devices");
+                DebugLog.add(this, DebugLog.EVENT, "Native stream: the game moved to another of your devices"
+                        + (awayAt != 0 ? " (while it waited here)" : ""));
+                stopWaiting(); // (away: no save and quit at the end of the wait, the game keeper lets go)
+                if (Device.touch(this)) PartyService.dropGame(this);
                 partyGame = false; // never Party.ended(): this device's party guests leave with it
                 clearNote(session.claimedAt);
                 closeMenu();
@@ -1996,12 +2009,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private void endSession(boolean saveAsked, String why) {
         if (ending) return;
         ending = true;
-        if (awayAt != 0) { // (a phone's player was away: the wait is over, however it ended)
-            awayMs += android.os.SystemClock.elapsedRealtime() - awayAt;
-            awayAt = 0;
-            main.removeCallbacks(awayOver);
-            releaseAwayLock();
-        }
+        stopWaiting();
         if (Device.touch(this)) PartyService.dropGame(this); // the game keeper has nothing left to hold
         final boolean over = serverEnded; // RomM ended it: a save-and-exit or release would find nothing to end
         // a game gone back into holds progress before its picture shows: ending it never throws that away
