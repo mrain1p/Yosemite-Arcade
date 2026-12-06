@@ -87,7 +87,7 @@ final class RoomMedia {
     /** Main thread: the tiles where place() said, at the size that fits there. */
     private void arrange() {
         int n;
-        synchronized (tiles) { n = Math.max(1, tiles.size()); }
+        synchronized (tiles) { n = Math.max(1, tiles.size() + (selfBox != null ? 1 : 0)); }
         float gap = 14 * k, tw = 256 * k, th = 192 * k;
         float s = box == null ? 1f : Math.min(Math.min((box.height() - 2 * gap) / th, (box.width() - (n + 1) * gap) / (n * tw)), 3f);
         boolean row = box != null && th * s >= 90; // smaller than that, the corner is better
@@ -113,6 +113,29 @@ final class RoomMedia {
         column.setScaleX(s);
         column.setScaleY(s);
         column.setLayoutParams(lp);
+    }
+
+    /** Your own picture of yourself ("You"), first among the tiles; null when there is none. Main thread. */
+    private FrameLayout selfBox;
+
+    /**
+     * A phone or tablet with its camera on: your own picture as the first tile, labelled "You", in the same box as a
+     * friend's; null takes it away. Main thread. (A TV never calls this.)
+     */
+    void self(View picture) {
+        if (selfBox != null) {
+            column.removeView(selfBox);
+            selfBox = null;
+        }
+        if (picture != null && !stopped) {
+            TextView name = new TextView(ctx);
+            name.setText("You");
+            selfBox = tileBox(picture, name, new GradientDrawable());
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.bottomMargin = Math.round(14 * k);
+            column.addView(selfBox, 0, lp);
+        }
+        if (box != null) arrange();
     }
 
     void setMode(int m) {
@@ -150,7 +173,10 @@ final class RoomMedia {
         stopped = true;
         main.removeCallbacksAndMessages(null);
         synchronized (voices) { for (Voice v : voices.values()) v.release(); voices.clear(); }
-        main.post(() -> { synchronized (tiles) { for (String id : tiles.keySet().toArray(new String[0])) dropTile(id); } });
+        main.post(() -> {
+            synchronized (tiles) { for (String id : tiles.keySet().toArray(new String[0])) dropTile(id); }
+            if (selfBox != null) { column.removeView(selfBox); selfBox = null; }
+        });
     }
 
     /**
@@ -296,29 +322,11 @@ final class RoomMedia {
 
         Tile(String id, String label) {
             this.id = id;
-            box = new FrameLayout(ctx);
             TextureView tv = new TextureView(ctx);
             tv.setSurfaceTextureListener(this);
-            int w = Math.round(256 * k), h = Math.round(192 * k);
-            box.addView(tv, new FrameLayout.LayoutParams(w, h));
             name = new TextView(ctx);
             name.setText(label);
-            name.setTextColor(Color.WHITE);
-            name.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 20 * k);
-            name.setSingleLine(true);
-            name.setPadding(Math.round(10 * k), Math.round(4 * k), Math.round(10 * k), Math.round(4 * k));
-            name.setBackgroundColor(0x99000000);
-            box.addView(name, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.START));
-            View edge = new View(ctx);
-            ring.setCornerRadius(10 * k);
-            ring.setStroke(Math.round(4 * k), 0x00000000);
-            edge.setBackground(ring);
-            box.addView(edge, new FrameLayout.LayoutParams(w, h));
-            box.setClipToOutline(true);
-            box.setOutlineProvider(new android.view.ViewOutlineProvider() {
-                @Override public void getOutline(View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), 10 * k); }
-            });
+            box = tileBox(tv, name, ring);
         }
 
         @Override public synchronized void onSurfaceTextureAvailable(SurfaceTexture st, int w, int h) {
@@ -368,6 +376,30 @@ final class RoomMedia {
             try { if (dec != null) { dec.stop(); dec.release(); } } catch (Exception ignored) { }
             dec = null;
         }
+    }
+
+    /** A camera tile's box: the picture (256 x 192), the name at its bottom-left, the talking ring, round corners. */
+    private FrameLayout tileBox(View picture, TextView name, GradientDrawable ring) {
+        FrameLayout b = new FrameLayout(ctx);
+        int w = Math.round(256 * k), h = Math.round(192 * k);
+        b.addView(picture, new FrameLayout.LayoutParams(w, h));
+        name.setTextColor(Color.WHITE);
+        name.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 20 * k);
+        name.setSingleLine(true);
+        name.setPadding(Math.round(10 * k), Math.round(4 * k), Math.round(10 * k), Math.round(4 * k));
+        name.setBackgroundColor(0x99000000);
+        b.addView(name, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.START));
+        View edge = new View(ctx);
+        ring.setCornerRadius(10 * k);
+        ring.setStroke(Math.round(4 * k), 0x00000000);
+        edge.setBackground(ring);
+        b.addView(edge, new FrameLayout.LayoutParams(w, h));
+        b.setClipToOutline(true);
+        b.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override public void getOutline(View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), 10 * k); }
+        });
+        return b;
     }
 
     private void tileFor(String id) {

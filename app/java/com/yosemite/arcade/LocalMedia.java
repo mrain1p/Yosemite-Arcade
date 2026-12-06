@@ -56,7 +56,9 @@ final class LocalMedia {
     private CameraDevice camera;
     private MediaCodec venc;
     private Surface vin;
-    private CameraTurn turn; // a phone's camera turned upright on the graphics chip (null: sent as it comes)
+    private volatile CameraTurn turn; // a phone's camera turned upright on the graphics chip (null: sent as it comes)
+    private android.graphics.SurfaceTexture previewSt; // your own picture of yourself (null: none)
+    private int previewW, previewH;
     private volatile long lastKey;
     String problem = ""; // why the last start failed, for a notice
 
@@ -247,6 +249,22 @@ final class LocalMedia {
         }
     }
 
+    /** The camera goes through the turn (a phone or tablet): your own picture of yourself can be shown. */
+    boolean turned() { return turn != null; }
+
+    /**
+     * Your own picture of yourself, mirrored, drawn into st (w x h px); null stops it. Kept for the camera coming on
+     * again. done runs once nothing draws into the previous one any more (any thread).
+     */
+    synchronized void preview(android.graphics.SurfaceTexture st, int w, int h, Runnable done) {
+        previewSt = st;
+        previewW = w;
+        previewH = h;
+        CameraTurn t = turn;
+        if (t != null) t.setPreview(st, w, h, done);
+        else if (done != null) done.run();
+    }
+
     /** A full picture now (someone new joined or asked); at most twice a second. */
     void keyframe() {
         MediaCodec v = venc;
@@ -348,6 +366,7 @@ final class LocalMedia {
             Integer so = ch.get(CameraCharacteristics.SENSOR_ORIENTATION), facing = ch.get(CameraCharacteristics.LENS_FACING);
             turn = CameraTurn.start(h2, app, vin, w, h, so == null ? 0 : so, facing != null && facing == CameraCharacteristics.LENS_FACING_FRONT,
                     () -> { if (venc == enc) try { drain.run(); } catch (Exception ignored) { } }, this::failCamera);
+            if (previewSt != null) turn.setPreview(previewSt, previewW, previewH, null);
         }
         final Surface target = turned ? turn.input() : vin; // what the camera draws into
         final Range<Integer> fps = lowFps(ch);
