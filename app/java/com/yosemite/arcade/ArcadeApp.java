@@ -29,6 +29,13 @@ public final class ArcadeApp extends Application {
             registerActivityLifecycleCallbacks(Notify.WATCH);
             Notify.clearOthers(this);
             Outbox.init(this); // messages that wait for someone go once they are on
+            // a friend's invite link shared or tapped in another app comes to the Join screen (off on a TV)
+            android.content.ComponentName link = new android.content.ComponentName(this, LinkActivity.class);
+            android.content.pm.PackageManager pm = getPackageManager();
+            if (pm.getComponentEnabledSetting(link) != android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
+                pm.setComponentEnabledSetting(link, android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                        android.content.pm.PackageManager.DONT_KILL_APP);
+            }
         } catch (Exception ignored) { }
     }
 
