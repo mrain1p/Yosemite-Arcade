@@ -127,6 +127,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
   The `ArcadeTV` bridge hears every frame, but only `hello` is taken from a frame that isn't on the server's own
   host; `DebugLog.add` cuts every `token=` / `code=` / `ticket=` value from a log line.
 - `PageAudio` (native sound for in-browser games), `BackgroundMusic`, `Overlays`, `HomeData`.
+- `CoreCache`: the app's copy of EmulatorJS's emulator cores (`.../cores/*.data` from cdn.emulatorjs.org or the
+  server's own EmulatorJS copy), because an http page has no Cache API. Emulator code only, never a game; off with
+  the picture cache, cleared by its Clear.
 
 ### Shared look and pieces
 - `Device` (TV or phone / tablet, the window's size, full screen on hand-held; the device's name in player text:
