@@ -20,6 +20,11 @@ One device cannot test it; this setup can. Accounts, serials and the test token'
   configuration worth testing, not a flaw in the setup.
 - **Phones:** `tests/device/fakephone.mjs` (a LAN phone controller), `livephone.mjs` (taps from a file),
   `dbg.mjs` (through an adb-forwarded port, for a guest device's own phone page).
+- **The app as a controller** (the phone emulator, no picture: `PadActivity`): screencap the TV's Players &
+  invites, read the code with `java -cp libs/zxing-core-3.5.3.jar tests/device/QrRead.java <shot>`, then
+  `adb -s <phone> shell "am start -n com.yosemite.arcade/.HomeActivity --es padlink '<code>'"` (Debug mode on;
+  `--ei padaway 10` makes the wait after Home 10 s instead of 2 minutes). Its event log says
+  `Controller only: ...` and `Touch controller: player N (<face>)`, so `fingers.mjs` works on it too.
 - **A silent witness:** `tests/device/listener.mjs` sits in the hangout and logs what it receives. Use it to
   prove a message reached only the people it was for.
 - Never touch the server's real users or their games. Use only the owner's account and the test account.
@@ -45,6 +50,7 @@ Pick the rows the change could reach.
 | Phone joins between games, then a game starts | Phone keeps its number, pad changes to the console's, label shows the game seat |
 | Two local players on the host | Second pad or phone gets an extra seat; both reach the game; no `DENIED` |
 | Voice and camera | Speech track started on the other device; camera tile appears within ~2 s |
+| The app as a controller (code from the TV's screen) | "Player N · on X's TV" upright; the TV says "<name> joined as player N"; presses reach pad N-1 (`fingers.mjs`); the TV's menu open: the pad moves its focus and nothing reaches the seat; Home on the phone: releases at the seat, back within the wait and presses work; host quits: "The game ended" within ~2 s |
 
 ## Grade it
 

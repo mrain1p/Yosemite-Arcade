@@ -46,7 +46,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
     (`Look.k`, from `Device.width`). Only a TV is 1080 design px tall: a page takes the height there is, and
     layout never reads the display's own size (`Device.width` / `Device.height` instead). The game screen held
     upright counts design pixels from its long side (`Device.unitWidth`), so what is drawn over the game keeps its
-    sideways size; a dialog over it upright is a sheet along the bottom (`Device.sheetK`), and its game menu sits in
+    sideways size (the controller screen, `PadActivity`, counts the same way); a dialog over it upright is a sheet along the bottom (`Device.sheetK`), and its game menu sits in
     the controller's place and is made again when the phone turns (`StreamActivity.reopenMenu`). It turns from
     loading to the end; a turn only lays its pages out again (`Launch.arrange`, `ResumePicker.again`), never runs a
     step, claim or save again. A screen that turns with the phone (`TvActivity.turns()`, `Device.Turning`) has a design pixel of
@@ -111,7 +111,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `PlayingWatch` (who is playing; the corner card), `Presence` (RomM activity, notifications, live socket).
 - `Hangout` (a RomM netplay room used as the message bus between devices), `Messages`.
 - `Party`, `PartyActivity`, `PartyService` (keeps a party alive in the background; on a phone or tablet it also
-  holds the running game, "Playing <game>", so it can wait while the player steps away), `PartyCall` +
+  holds the running game, "Playing <game>", so it can wait while the player steps away; or the controller screen's
+  seat, whose notification brings back `PadActivity`), `PartyCall` +
   `assets/call.html` (voice and video between games).
 - `TogetherActivity`, `TogetherData`, `TogetherUi`, `JoinActivity` (join with a link; on a phone a Paste link button
   instead of the code to scan, and the field filled from a shared link).
@@ -164,6 +165,14 @@ These are the invariants. A change that breaks one is wrong even when it works.
   library that already draws the app's codes) or takes a pasted link; only a code `PadLink` reads is handed on, and the
   camera is closed first (so the front camera is free for `LocalMedia`). Its owner passes on resume / pause and the
   camera question's answer (request 44).
+  `PadActivity` is the screen: a plain `Activity` like the game screen (no idle screen, no corner card), closed at once
+  on a TV. It turns with the phone (`Device.Turning`) and counts design px from the long side (`Device.LongSide`), so
+  its header is one size either way and its menu is a sheet upright. Upright: a header (the game, whose device, the
+  player number), friends' cameras (`RoomMedia`), then the face (`TouchFace`) at the bottom; sideways the face fills the
+  screen (`solid`). `PadRoute` (plain Java) sends buttons and the left stick to the TV while the TV says its menu is
+  open (only for a code with the TV's number), Home to the TV's menu (else this screen's menu). Back opens the menu;
+  Leave is asked. Leaving the app keeps the seat 2 minutes (`PartyService.holdGame(..., PadActivity.class)`, the game
+  keeper), then gives it back. Debug hook: `HomeActivity --es padlink '<code>'`.
 - Home (button 16) on any touch face opens the game menu (`StreamActivity.homePressed`); it never reaches the seat
   (`StreamInput.externalInput` drops it) and does nothing in in-browser games. A real controller's Home is not
   touched by this.

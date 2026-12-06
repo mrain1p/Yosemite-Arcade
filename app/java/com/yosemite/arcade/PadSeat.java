@@ -221,6 +221,12 @@ final class PadSeat {
 
     int index() { return idx; }
 
+    /** Bytes the stream socket in use has received (Debug mode's per-minute line: the game's sound only, no picture). */
+    long bytesIn() {
+        SelkiesSocket s = socket;
+        return s == null ? 0 : s.bytesIn;
+    }
+
     /** The player leaves: the pad goes from the game, both sockets close. */
     void stop() {
         stopped = true;

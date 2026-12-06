@@ -224,6 +224,14 @@ public class HomeActivity extends TvActivity {
         if (playing != null && store.debug()) LibraryActivity.debugPlaying = playing;
         int rom = getIntent().getIntExtra("rom", 0);
         if (rom > 0 && store.debug()) Library.openPage(this, rom);
+        // test hook (debug mode, phones and tablets only): --es padlink '<a TV's controller code>' opens the controller
+        // screen with it (read off the TV's screen with tests/device/QrRead.java); --ei padaway <s> shortens the wait
+        // after leaving the app
+        String padLink = getIntent().getStringExtra("padlink");
+        if (padLink != null && store.debug() && Device.touch(this)) {
+            startActivity(new Intent(this, PadActivity.class).putExtra(PadActivity.EXTRA_LINK, padLink)
+                    .putExtra(PadActivity.EXTRA_AWAY_S, getIntent().getIntExtra("padaway", 0)));
+        }
         // test hook (debug mode only): --ez party true opens a party of this TV's own a few seconds in (the app
         // itself only starts one by inviting someone, and a test often has nobody to invite)
         if (getIntent().getBooleanExtra("party", false) && store.debug()) {

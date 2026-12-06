@@ -49,7 +49,7 @@ mkdirSync(OUT, { recursive: true });
 // ---- what the game screen says: the face and the seat ----
 const log = adb('shell', 'cat', LOG);
 const faceLine = [...log.matchAll(/Touch controller: player (\d+) \(([^)]+)\)/g)].pop();
-const seatLine = [...log.matchAll(/Native stream: connecting via \S+ (\/\S+)/g)].pop();
+const seatLine = [...log.matchAll(/(?:Native stream|Controller only): connecting via \S+ (\/\S+)/g)].pop(); // (the game, or the controller screen)
 if (!faceLine) { console.error('stopped: no "Touch controller: player" line in the event log (game running, Debug mode on, controller shown?)'); process.exit(1); }
 const PLAYER = +faceLine[1], FAM = faceLine[2], STATION = seatLine ? seatLine[1] : '/streaming', SEAT = SEATS[STATION];
 if (!SEAT) { console.error('stopped: the game is on ' + STATION + ', which --seats does not name'); process.exit(1); }

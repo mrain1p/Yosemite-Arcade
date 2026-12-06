@@ -278,6 +278,19 @@ final class UiPrefs {
     /** Stores {@link #streamVolume}. */
     static void setStreamVolume(Context c, int pct) { put(c, "streamVolume", Math.max(0, Math.min(100, pct))); }
 
+    /**
+     * This phone as a controller (PadActivity): friends' voices played here. By the TV (its own code) off by default:
+     * the TV plays them, and this phone's speaker would only echo. From afar on by default. Remembered apart.
+     */
+    static boolean padVoices(Context c, boolean byTheTv) {
+        return p(c).getBoolean(byTheTv ? "padVoicesTv" : "padVoices", !byTheTv);
+    }
+
+    /** Stores {@link #padVoices}. */
+    static void setPadVoices(Context c, boolean byTheTv, boolean on) {
+        p(c).edit().putBoolean(byTheTv ? "padVoicesTv" : "padVoices", on).apply();
+    }
+
     // ---- RomM website ---------------------------------------------------------------------------
 
     /** Keep-the-page choices in minutes (0 = never keep it). */
