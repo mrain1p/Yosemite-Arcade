@@ -1658,7 +1658,8 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
                         final String why = r == null ? "Can't reach your server" : r.code == 409 ? "You already have a collection called " + name
                                 : "RomM didn't make it (" + r.code + ")";
                         runOnUiThread(() -> {
-                            Toasts.show(this, ok ? "Made " + name + ". Add games with Hold OK on any game." : why, ok ? Toasts.OK : Toasts.WARN, 4000);
+                            Toasts.show(this, ok ? "Made " + name + ". " + Device.say(this, "Add games with Hold OK on any game.", "Add games by holding any game.")
+                                    : why, ok ? Toasts.OK : Toasts.WARN, 4000);
                             if (ok) refreshSoon();
                         });
                     });

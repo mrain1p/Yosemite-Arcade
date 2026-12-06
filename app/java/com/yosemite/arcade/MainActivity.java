@@ -1521,20 +1521,28 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         hintDue = false;
         if (isGameUrl(currentUrl) || menuOpen() || banner != null) return;
         if (menuHint != null) root.removeView(menuHint); // rebuilt: the controller part comes and goes
+        // a phone or tablet: Back is a gesture there and can't be held, so only a controller's Hold Select is told
+        // (and nothing when no controller is connected)
+        final boolean finger = Device.touch(this);
+        if (finger && !hasController()) { menuHint = null; return; }
         // [Hold Back] Yosemite Arcade menu · [Hold Select] on a controller, with a bar that runs out with the 7 s
         LibraryUi ui = new LibraryUi(this);
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(Look.px(this, 10), 0, Look.px(this, 20), 0);
         // (the board: keys 38 high with 10 after them, 4 between all the parts, 19 px text)
-        row.addView(hintKey(ui, DeviceCheckActivity.isFireTv(this) ? "Menu ☰ / Hold Back" : "Hold Back"));
-        row.addView(ui.text("Yosemite Arcade menu", 19, Look.TEXT, 400));
+        if (!finger) {
+            row.addView(hintKey(ui, DeviceCheckActivity.isFireTv(this) ? "Menu ☰ / Hold Back" : "Hold Back"));
+            row.addView(ui.text("Yosemite Arcade menu", 19, Look.TEXT, 400));
+        }
         if (hasController()) {
-            TextView dot = ui.text("·", 19, Look.FAINT, 400);
-            dot.setPadding(Look.px(this, 12 + 4), 0, Look.px(this, 12 + 4), 0);
-            row.addView(dot);
+            if (!finger) {
+                TextView dot = ui.text("·", 19, Look.FAINT, 400);
+                dot.setPadding(Look.px(this, 12 + 4), 0, Look.px(this, 12 + 4), 0);
+                row.addView(dot);
+            }
             row.addView(hintKey(ui, "Hold Select"));
-            row.addView(ui.text("on a controller", 19, Look.TEXT, 400));
+            row.addView(ui.text(finger ? "on a controller: Yosemite Arcade menu" : "on a controller", 19, Look.TEXT, 400));
         }
         menuHint = new FrameLayout(this);
         GradientDrawable bg = new GradientDrawable();

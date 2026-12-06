@@ -1392,6 +1392,7 @@ final class LibraryUi {
         TextView lb = key("LB", 40, 17);
         quietKey(lb);
         ((LinearLayout.LayoutParams) lb.getLayoutParams()).leftMargin = px(16);
+        if (Device.touch(a)) lb.setVisibility(View.GONE); // a finger taps the tabs: no shoulder buttons to tell
         bar.addView(lb);
         int count = b.tabs == null ? 0 : b.tabs.length;
         TextView[] secs = new TextView[count + (b.search != null ? 1 : 0)];
@@ -1419,6 +1420,7 @@ final class LibraryUi {
         TextView rb = key("RB", 40, 17);
         quietKey(rb);
         ((LinearLayout.LayoutParams) rb.getLayoutParams()).leftMargin = px(8) - in;
+        if (Device.touch(a)) rb.setVisibility(View.GONE);
         bar.addView(rb);
 
         bar.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));

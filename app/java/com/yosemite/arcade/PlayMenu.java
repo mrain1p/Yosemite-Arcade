@@ -227,6 +227,7 @@ final class PlayMenu extends FrameLayout {
         track.setBackground(ui.sectionTrack(Look.CARD, true));
         TextView lb = ui.key("LB", 36, 17);
         ui.quietKey(lb);
+        if (Device.touch(a)) lb.setVisibility(View.GONE); // a finger taps the tabs: no shoulder buttons to tell
         tabBar.addView(lb);
         tabViews = new TextView[names.length];
         for (int i = 0; i < names.length; i++) {
@@ -248,6 +249,7 @@ final class PlayMenu extends FrameLayout {
         tabBar.addView(track, tl);
         TextView rb = ui.key("RB", 36, 17);
         ui.quietKey(rb);
+        if (Device.touch(a)) rb.setVisibility(View.GONE);
         tabBar.addView(rb);
         dot(dot);
     }
