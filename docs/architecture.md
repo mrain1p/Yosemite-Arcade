@@ -124,6 +124,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
 ### RomM in a WebView (in-browser games and the full website)
 - `MainActivity`: the WebView host, Back logic, menus, page recycling after a game.
 - `assets/tv.js` (page layer on the server's origins) and `assets/padshim.js` (virtual gamepads in every frame).
+  The `ArcadeTV` bridge hears every frame, but only `hello` is taken from a frame that isn't on the server's own
+  host; `DebugLog.add` cuts every `token=` / `code=` / `ticket=` value from a log line.
 - `PageAudio` (native sound for in-browser games), `BackgroundMusic`, `Overlays`, `HomeData`.
 
 ### Shared look and pieces
