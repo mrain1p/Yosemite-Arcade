@@ -588,18 +588,21 @@ final class PlayMenu extends FrameLayout {
         return !stack.isEmpty() && e.getX() < px(640);
     }
 
-    /** A tap on the game beside the menu closes it; one on the dimmed sidebar steps back; the menu's own empty room does nothing. */
+    /**
+     * A tap on the game beside the menu closes it; one on the dimmed sidebar steps back; the menu's own empty room does
+     * nothing. There the whole touch is the menu's, its down too: the lift comes here, and nothing under the menu
+     * (the controller on the screen) hears any of it.
+     */
     @Override
     public boolean onTouchEvent(android.view.MotionEvent e) {
-        if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP && !stack.isEmpty() && e.getX() < px(640)) {
-            back();
-            return true;
+        boolean stepBack = !stack.isEmpty() && e.getX() < px(640);
+        boolean closes = e.getX() > px(640 + (stack.isEmpty() ? 0 : 620));
+        if (!stepBack && !closes) return super.onTouchEvent(e);
+        if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
+            if (stepBack) back();
+            else close();
         }
-        if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP && e.getX() > px(640 + (stack.isEmpty() ? 0 : 620))) {
-            close();
-            return true;
-        }
-        return super.onTouchEvent(e);
+        return true;
     }
 
     void close() {
