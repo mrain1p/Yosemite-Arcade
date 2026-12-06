@@ -320,6 +320,24 @@ check_azahar() {
   loaded_check "$seat" "$path" "azahar.py: loaded by the broker (the seat started after the file's last edit)"
 }
 
+# ---- RetroArch's own settings (config folder; survives a re-create) ----
+# Every key goes to the game: with game focus on "detect" (2) MSX and ZX Spectrum lost Space to fast-forward and an
+# Esc closed the game without saving. Esc never quits (the broker quits through stdin), F9 never mutes.
+check_retroarch_cfg() {
+  local seat="$1" f=/config/.config/retroarch/retroarch.cfg
+  if ! rd "$tmp/ra.cfg" "$DOCKER exec $seat cat $f" || [ ! -s "$tmp/ra.cfg" ]; then
+    say UNKNOWN "$seat" "RetroArch settings (retroarch.cfg not read)"; return
+  fi
+  local key want what
+  for kv in 'input_auto_game_focus|"1"|keys go to the game, not RetroArch (game focus on)' \
+            'input_exit_emulator|"nul"|Esc does not close RetroArch' \
+            'input_audio_mute|"nul"|F9 does not mute RetroArch'; do
+    key=${kv%%|*}; want=${kv#*|}; what=${want#*|}; want=${want%%|*}
+    if grep -qE "^$key = $want\$" "$tmp/ra.cfg"; then say OK "$seat" "RetroArch: $what"
+    else say MISSING "$seat" "RetroArch: $what ($key should be $want)"; fi
+  done
+}
+
 for seat in $SEATS; do
   case "$seat" in
     *[!A-Za-z0-9_.-]*) echo "seat-check: '$seat' is not a container name" >&2; exit 2;;
@@ -331,6 +349,7 @@ for seat in $SEATS; do
   fi
   check_platforms "$seat"
   check_azahar "$seat"
+  check_retroarch_cfg "$seat"
 done
 
 echo "seat-check: $ok ok, $missing missing, $unknown unknown (read only; nothing was changed)"

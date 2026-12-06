@@ -53,8 +53,9 @@ and AppRun edit are not needed and not redone.
 
 ## Changes that live in the seats' config folder (survive re-creates)
 
-- RetroArch `retroarch.cfg`: `input_auto_game_focus = "2"` (keyboard cores get the keys, not RetroArch's
-  hotkeys) and `input_audio_mute = "nul"`.
+- RetroArch `retroarch.cfg`: `input_auto_game_focus = "1"` (every key goes to the game, never to RetroArch's
+  hotkeys; "2", detect, missed MSX and ZX Spectrum, where Space fast-forwarded and Esc closed the game unsaved),
+  `input_exit_emulator = "nul"` and `input_audio_mute = "nul"`. The broker saves and quits through stdin, not keys.
 - RetroArch remap for the PlayStation core: DualShock device on all four ports.
 - Azahar `qt-config.ini`: update check off (value **and** its `\default=false`: a citra-style config ignores
   a value while its default flag is true), Vulkan instead of OpenGL (OpenGL presented black), status bar off,
