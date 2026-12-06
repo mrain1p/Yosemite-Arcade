@@ -554,6 +554,7 @@ public class SettingsActivity extends TvActivity {
     private void reset() {
         if (Party.in()) Party.leave();
         store.resetAll();
+        ChatStore.forgetAll(this); // (a phone's chat history; nothing on a TV)
         CookieManager.getInstance().removeAllCookies(null);
         CookieManager.getInstance().flush();
         WebStorage.getInstance().deleteAllData();

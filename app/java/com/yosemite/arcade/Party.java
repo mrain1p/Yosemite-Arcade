@@ -920,6 +920,7 @@ final class Party {
     private static void addChat(String from, String text) {
         chat.add(new String[]{from, text});
         while (chat.size() > 30) chat.remove(0);
+        ChatStore.partyLine(app, id, host, from, text); // (a phone's chat history; nothing on a TV)
     }
 
     /** Shows party lines wherever this TV is (a game screen sets one; main thread). */
