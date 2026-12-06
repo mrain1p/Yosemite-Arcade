@@ -33,6 +33,7 @@ import java.util.List;
  * / Quit without saving at the bottom. Second-level panels (boards MenuSound, MenuPlayers, MenuLinks,
  * MenuPhones) open beside it, 620 px wide, with a "‹ Game menu" crumb; the sidebar dims behind them and Back
  * returns. The game keeps showing on the right. Used by the stream player and by games on this TV.
+ * A phone held upright gets the same menu as a sheet across the bottom, in the controller's place ({@link #sheet}).
  */
 final class PlayMenu extends FrameLayout {
 
@@ -54,6 +55,8 @@ final class PlayMenu extends FrameLayout {
     private final ImageView cover;
     private final TextView eyebrow, title, line1, line2, who;
     private final FrameLayout hintsHolder;
+    private final View shade;
+    private int sheetH; // upright on a phone or tablet: the menu is a sheet this tall at the bottom (0: the sidebar)
     private String[] menuHints = {};
     private final List<Panel> stack = new ArrayList<>();
     private View firstRow;
@@ -67,7 +70,7 @@ final class PlayMenu extends FrameLayout {
         setClickable(true); // nothing behind it gets touched
         int h = Device.height(a);
 
-        View shade = new View(a);
+        shade = new View(a);
         shade.setBackground(new Shade(px(640), px(900)));
         addView(shade, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h - px(100), Gravity.TOP));
 
@@ -511,9 +514,35 @@ final class PlayMenu extends FrameLayout {
         hintsHolder.addView(ui.hints(pairs), new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
-    /** Over the game: full screen, Resume focused. */
+    /**
+     * Upright on a phone or tablet, before show(): the menu is a sheet heightPx tall across the bottom, where the
+     * controller was, with the game's picture still above it. The sidebar fills the sheet; a panel opens over it, full
+     * width, and its crumb steps back. A tap on the picture closes the menu (the game screen's own).
+     */
+    void sheet(int heightPx) {
+        sheetH = Math.max(1, heightPx);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Look.PANEL_SOLID);
+        bg.setCornerRadii(topCorners());
+        shade.setBackground(bg);
+        shade.setLayoutParams(new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        side.setLayoutParams(new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        side.setPadding(px(17), px(28), px(17), px(21));
+        hintsHolder.setVisibility(GONE); // no legend of buttons by finger
+    }
+
+    /** The menu is the upright sheet. */
+    boolean sheet() { return sheetH > 0; }
+
+    /** The upright sheet's height in px (0: the sidebar). */
+    int sheetHeight() { return sheetH; }
+
+    private float[] topCorners() { float r = px(28); return new float[]{r, r, r, r, 0, 0, 0, 0}; }
+
+    /** Over the game: full screen (upright on a phone, the sheet at the bottom), Resume focused. */
     void show(FrameLayout root) {
-        root.addView(this, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (sheet()) root.addView(this, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, sheetH, Gravity.BOTTOM));
+        else root.addView(this, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         ready();
     }
 
@@ -526,6 +555,7 @@ final class PlayMenu extends FrameLayout {
         removeView(p.view);
         if (stack.isEmpty()) {
             side.setAlpha(1f);
+            if (sheet()) side.setVisibility(VISIBLE);
             side.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
             showHints(menuHints);
         } else {
@@ -538,15 +568,20 @@ final class PlayMenu extends FrameLayout {
         return true;
     }
 
-    /** With a panel open, a touch on the dimmed sidebar is the menu's own: a tap there steps back, like B. */
+    /**
+     * With a panel open, a touch on the dimmed sidebar is the menu's own: a tap there steps back, like B. The upright
+     * sheet has no sidebar beside its panels: their rows take every touch (the crumb steps back).
+     */
     @Override
     public boolean onInterceptTouchEvent(android.view.MotionEvent e) {
+        if (sheet()) return false;
         return !stack.isEmpty() && e.getX() < px(640);
     }
 
     /** A tap on the game beside the menu closes it; one on the dimmed sidebar steps back; the menu's own empty room does nothing. */
     @Override
     public boolean onTouchEvent(android.view.MotionEvent e) {
+        if (sheet()) return super.onTouchEvent(e); // the sheet's own room: nothing behind it gets the touch
         if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP && !stack.isEmpty() && e.getX() < px(640)) {
             back();
             return true;
@@ -598,6 +633,16 @@ final class PlayMenu extends FrameLayout {
             crumb.setCompoundDrawablePadding(px(12));
             crumb.setGravity(Gravity.CENTER_VERTICAL);
             headBox.addView(crumb);
+            if (sheet()) {
+                // upright: the panel covers the whole sheet, so the crumb is the way back by finger (as Back is)
+                GradientDrawable pb = new GradientDrawable();
+                pb.setColor(PANEL_BG);
+                pb.setCornerRadii(topCorners());
+                view.setBackground(pb);
+                view.setPadding(px(32) - in, px(18), px(32) - in, px(28));
+                crumb.setPadding(0, px(12), px(32), px(12));
+                crumb.setOnClickListener(v -> back());
+            }
             TextView t = ui.text(titleText, 30, Look.TEXT, 700);
             t.setPadding(0, px(15), 0, 0); // title 41 under the crumb, as drawn
             headBox.addView(t);
@@ -743,12 +788,10 @@ final class PlayMenu extends FrameLayout {
         p.crumb.setText(below == null ? "Game menu" : below.title);
         if (below != null) below.view.setVisibility(GONE);
         side.setAlpha(.45f);
+        if (sheet()) side.setVisibility(INVISIBLE); // the panel covers the whole sheet
         side.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         stack.add(p);
-        int h = Device.height(a);
-        LayoutParams lp = new LayoutParams(px(620), h - px(100), Gravity.TOP | Gravity.START);
-        lp.leftMargin = px(640);
-        addView(p.view, lp);
+        addView(p.view, panelLp());
         showHints(p.hints);
         if (p.first != null) p.first.requestFocus(); else p.view.requestFocus();
     }
@@ -763,12 +806,18 @@ final class PlayMenu extends FrameLayout {
         p.crumb.setText(below == null ? "Game menu" : below.title);
         p.opener = old.opener;
         stack.add(p);
+        addView(p.view, panelLp());
+        showHints(p.hints);
+        if (p.first != null) p.first.requestFocus(); else p.view.requestFocus();
+    }
+
+    /** Where a panel goes: beside the sidebar, 620 wide; on the upright sheet, over all of it. */
+    private LayoutParams panelLp() {
+        if (sheet()) return new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         int h = Device.height(a);
         LayoutParams lp = new LayoutParams(px(620), h - px(100), Gravity.TOP | Gravity.START);
         lp.leftMargin = px(640);
-        addView(p.view, lp);
-        showHints(p.hints);
-        if (p.first != null) p.first.requestFocus(); else p.view.requestFocus();
+        return lp;
     }
 
     // ---- builders shared by the sidebar and panels -------------------------------------------------------
