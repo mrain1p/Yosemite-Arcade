@@ -329,6 +329,13 @@ final class AudioEngine {
 
     private static int highFor(int targetMs) { return RATE * (targetMs + 50) / 1000; }
 
+    /**
+     * Frames written but not heard yet. AudioTrack's play position (timestamp or head position) keeps only its low
+     * 32 bits, so it wraps after about 24.8 h at 48 kHz while our written count doesn't: the signed 32-bit
+     * difference is right whatever the wrap, as long as the real backlog is under 2^31 frames (it is a few hundred ms).
+     */
+    static long behind(long written, long heard32) { return (int) (written - heard32); }
+
     /** Runs on the audio thread when it ends and again from stop(): each piece is released once. */
     private synchronized void releaseAll() {
         MediaCodec d = decoder; decoder = null;
@@ -378,8 +385,8 @@ final class AudioEngine {
             try {
                 if (t.getTimestamp(trackTs)) {
                     long heard = trackTs.framePosition + (System.nanoTime() - trackTs.nanoTime) * RATE / 1_000_000_000L;
-                    inTrack = trackWritten - heard;
-                } else inTrack = trackWritten - (t.getPlaybackHeadPosition() & 0xFFFFFFFFL);
+                    inTrack = behind(trackWritten, heard);
+                } else inTrack = behind(trackWritten, t.getPlaybackHeadPosition());
             } catch (Exception e) { return -1; }
             return (int) ((level + Math.max(0, inTrack)) * 1000 / RATE);
         }
