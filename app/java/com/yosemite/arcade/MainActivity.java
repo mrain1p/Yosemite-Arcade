@@ -197,6 +197,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     @Override
     protected void onResume() {
         super.onResume();
+        Device.turn(this); // the Fold opened or closed while another screen was in front (nothing on a TV)
         Toasts.reattach(this); // a toast from the screen before stays up here
         inFront = true;
         nativeRom = -1; // back from a stream: pressing Stream again right away is a new press, not a repeat
@@ -278,6 +279,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     public void onConfigurationChanged(android.content.res.Configuration c) {
         super.onConfigurationChanged(c);
         Device.resized(this);
+        Device.turn(this); // a Fold closed while upright: sideways again (open, near square, it turns freely)
     }
 
     @Override

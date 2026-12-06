@@ -18,7 +18,8 @@ import android.view.WindowManager;
  *
  * On a TV nothing in this class does anything: sizes come from the display as they always have.
  * In the hand, every screen of ours calls {@link #enter} before it builds its views. That keeps the screen
- * sideways, or lets it turn with the phone when it has an upright layout ({@link Turning}), takes the whole
+ * sideways, or lets it turn with the phone when it has an upright layout ({@link Turning}) or the window is near
+ * square (an open folding phone: {@link #square}), takes the whole
  * display (no system bars, the camera cut-out's side included) and measures the window, which is what a design
  * pixel is worked out from ({@link Look#k}).
  */
@@ -327,19 +328,60 @@ final class Device {
     static void enter(Activity a) {
         if (tv(a)) return;
         boolean turns = a instanceof Turning && ((Turning) a).turns();
-        try {
-            a.setRequestedOrientation(turns ? ActivityInfo.SCREEN_ORIENTATION_FULL_USER    // as the phone's own lock says
-                    : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);                // sideways, either way up
-        } catch (IllegalStateException e) { /* Android 8.0 refuses this for a see-through window: stays as declared */ }
         edges(a.getWindow());
         measure(a);
+        turn(a);
         // a screen that stays sideways, opened while the phone is still upright (from one that turns): measured
         // as it will be once Android has turned it, so it is not built upright and then blown up
-        if (!turns && a instanceof TvActivity && h > w && !a.isInMultiWindowMode()) {
+        if (!turns && !square(a) && a instanceof TvActivity && h > w && !a.isInMultiWindowMode()) {
             int t = w;
             w = h;
             h = t;
         }
+    }
+
+    /**
+     * A window this near to square counts as square: its long side at most this many times its short side. An open
+     * folding phone's inner screen is 1.1 to 1.25 (an open Galaxy Z Fold 3 or 4: 1.249); a 4:3 tablet is 1.33, a
+     * closed Fold or a phone over 2. Upright or sideways, a 1920 design px wide layout is about the same size there.
+     */
+    static final float NEAR_SQUARE = 1.3f;
+
+    /** A window w x h px is near square (NEAR_SQUARE): an open folding phone. */
+    static boolean nearSquare(int w, int h) {
+        if (w <= 0 || h <= 0) return false;
+        return Math.max(w, h) <= NEAR_SQUARE * Math.min(w, h);
+    }
+
+    /**
+     * In the hand: our window is near square (an open folding phone, or split screen that happens to be). Every screen
+     * of ours turns freely there, because a sideways layout is about the same size held upright. Never on a TV.
+     */
+    static boolean square(Context c) {
+        return !tv(c) && nearSquare(windowWidth(c), windowHeight(c));
+    }
+
+    /**
+     * The way a screen of ours may be held: free (as the phone's own rotation lock says) for a screen with an upright
+     * layout and on a near-square window; otherwise sideways, either way up.
+     */
+    static int orientationFor(boolean turns, boolean square) {
+        return turns || square ? ActivityInfo.SCREEN_ORIENTATION_FULL_USER : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;
+    }
+
+    /**
+     * In the hand: asks Android for the way this screen may be held now (orientationFor), only when that is not what
+     * it asked already. Called when a screen is made, when its window changes (a Fold opened or closed: a screen that
+     * stays sideways turns sideways again once the Fold is closed upright) and when it comes back to the front (a Fold
+     * closed while it was behind another). Does nothing on a TV.
+     */
+    static void turn(Activity a) {
+        if (tv(a)) return;
+        int want = orientationFor(a instanceof Turning && ((Turning) a).turns(), square(a));
+        if (a.getRequestedOrientation() == want) return;
+        try {
+            a.setRequestedOrientation(want);
+        } catch (IllegalStateException e) { /* Android 8.0 refuses this for a see-through window: stays as declared */ }
     }
 
     /**
