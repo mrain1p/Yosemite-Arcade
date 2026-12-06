@@ -167,9 +167,13 @@ final class RommApi {
         }
     }
 
-    /** A connection with this TV's sign-in on it (for downloads: pictures, manuals). */
+    /**
+     * A connection with this TV's sign-in on it (for downloads: pictures, manuals). Spaces go out encoded: RomM's
+     * cover addresses carry a date with a space (?ts=2026-09-21 23:11:12), some devices send it as it is, and RomM
+     * answers 400.
+     */
     static HttpURLConnection open(String url, int connectMs, int readMs) throws java.io.IOException {
-        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        HttpURLConnection c = (HttpURLConnection) new URL(url.replace(" ", "%20")).openConnection();
         c.setConnectTimeout(connectMs);
         c.setReadTimeout(readMs);
         Auth.apply(c, url);
@@ -177,7 +181,8 @@ final class RommApi {
     }
 
     /** Who a code sign-in belongs to: asked with that token alone, without the website sign-in this TV may also
-     *  hold (RomM goes by the website sign-in first). null when RomM doesn't say. */
+     *  hold (RomM goes by the website sign-in first). null when RomM doesn't say.
+     *  Opens its own connection on purpose: open() would add the cookies, and those would answer instead. */
     static String userOf(String base, String token) {
         HttpURLConnection c = null;
         try {
