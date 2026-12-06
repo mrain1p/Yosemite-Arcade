@@ -36,6 +36,8 @@ Facts learned by building the native player. `<origin>` is the server's https or
    **It answers `active` (with `host`) only for the signed-in user's own game, matched on the user id, with no
    admin reach.** So it is how the app proves a running game is yours before offering it back or ending it
    (`StreamSession.ownSession`). It doesn't give the container and doesn't look at staleness.
+   Only a 404 or a status other than `active` says the game is over; no answer (or a 5xx) says nothing, and
+   `active` with `host` null is your game still starting (`Lockout.ownState`).
 3. `POST .../{platform}/heartbeat?container=&claimed_at=` every 15 s or the claim goes stale.
    **Stale = 180 s without a heartbeat.** RomM's reaper (every minute, skipped during its restart grace), or
    your next claim on that console, then saves the game and frees the seat; a teardown that fails before the

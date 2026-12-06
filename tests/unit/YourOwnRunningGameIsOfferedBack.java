@@ -37,6 +37,17 @@ public class YourOwnRunningGameIsOfferedBack {
         }
     }
 
+    public static void testOnlyRommSayingSoEndsAGame() {
+        T.eq(Lockout.MINE, Lockout.ownState(200, "active", true), "active with its room: yours to offer back");
+        T.eq(Lockout.STARTING, Lockout.ownState(200, "active", false), "active, room not ready: still starting, not ended");
+        T.eq(Lockout.ENDED, Lockout.ownState(200, "ended", false), "RomM says ended");
+        T.eq(Lockout.ENDED, Lockout.ownState(404, null, false), "no game of yours with that claim");
+        T.eq(Lockout.NO_ANSWER, Lockout.ownState(0, null, false), "no answer: nothing known, the note stays");
+        T.eq(Lockout.NO_ANSWER, Lockout.ownState(502, null, false), "the server in trouble: nothing known");
+        T.eq(Lockout.NO_ANSWER, Lockout.ownState(401, null, false), "signed out: nothing known");
+        T.eq(Lockout.NO_ANSWER, Lockout.ownState(200, null, false), "an answer without a status (a proxy page): nothing known");
+    }
+
     public static void testANewScreenWaitsForASaveStillUnderWay() throws Exception {
         Lockout.ending("2026-12-06T10:00:00", "gc");
         T.yes(Lockout.isEnding("2026-12-06T10:00:00"), "being saved: never offered back");
