@@ -53,14 +53,7 @@ final class PagePhones {
         final int rom = m.find() ? Integer.parseInt(m.group(1)) : 0;
         final String origin = Romm.origin(page);
         game = "Game"; slug = ""; console = "";
-        new Thread(() -> { // what's playing, for the phone page's title and the console-shaped pad
-            JSONObject o = rom > 0 && origin != null ? RommApi.json(origin + "/api/roms/" + rom) : null;
-            if (o == null) return;
-            if (!RommApi.str(o, "name").isEmpty()) game = RommApi.str(o, "name");
-            slug = RommApi.str(o, "platform_slug");
-            console = RommApi.str(o, "platform_display_name");
-        }, "arcade-phone-info").start();
-        hubHost = new PhoneHub.Host() {
+        final PhoneHub.Host h = hubHost = new PhoneHub.Host() {
             @Override public String gameName() { return game; }
             @Override public String consoleSlug() { return slug; }
             @Override public String consoleName() { return console; }
@@ -100,8 +93,19 @@ final class PagePhones {
             // (no home(): Home does nothing here. A phone can't work this screen's game menu, and Home never reaches
             // the game either: Phones keeps button 16 for home())
         };
-        Phones.attach(activity, hubHost);
-        return Phones.url();
+        String url = Phones.start(activity); // the QR is ready now; seating waits for the game's name
+        new Thread(() -> { // what's playing, for the phone page's title and the console-shaped pad
+            JSONObject o = rom > 0 && origin != null ? RommApi.json(origin + "/api/roms/" + rom) : null;
+            if (o != null) {
+                if (!RommApi.str(o, "name").isEmpty()) game = RommApi.str(o, "name");
+                slug = RommApi.str(o, "platform_slug");
+                console = RommApi.str(o, "platform_display_name");
+            }
+            // only now do the phones hear "game": what they ask then is the real name and console face (a failed
+            // answer still seats them, as "Game" with the default face)
+            main.post(() -> { if (hubHost == h) Phones.attach(activity, h); });
+        }, "arcade-phone-info").start();
+        return url;
     }
 
     /** "Game Boy pad": the touch pad the phones get (WHO'S HERE), or null before the game is known. */
