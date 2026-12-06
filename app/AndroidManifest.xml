@@ -179,7 +179,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Keeps the user's game-night party (chat and who is ready) connected while they briefly leave the app" />
+                android:value="Keeps the user's game-night party (chat and who is ready) connected, and holds their running streamed game for up to 2 minutes, while they briefly leave the app" />
         </service>
 
         <provider

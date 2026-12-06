@@ -91,7 +91,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
 ### Playing together
 - `PlayingWatch` (who is playing; the corner card), `Presence` (RomM activity, notifications, live socket).
 - `Hangout` (a RomM netplay room used as the message bus between devices), `Messages`.
-- `Party`, `PartyActivity`, `PartyService` (keeps a party alive in the background), `PartyCall` +
+- `Party`, `PartyActivity`, `PartyService` (keeps a party alive in the background; on a phone or tablet it also
+  holds the running game, "Playing <game>", so it can wait while the player steps away), `PartyCall` +
   `assets/call.html` (voice and video between games).
 - `TogetherActivity`, `TogetherData`, `TogetherUi`, `JoinActivity` (join with a link).
 
