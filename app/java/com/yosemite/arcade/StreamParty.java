@@ -160,14 +160,15 @@ final class StreamParty {
                 a.main.post(() -> {
                     if (!open.compareAndSet(true, false)) return; // too late: the phone was already told there's no seat
                     try {
-                        // player 1 too when no controller holds it (the TV remote is no player)
+                        // player 1 first while no controller holds it or is switched on to take it back (the TV
+                        // remote is no player), then the phone's number from before (it waited between games with it)
                         // (as a guest in someone's game we hold one seat: a phone can take it when no controller has)
-                        // the phone's number from before first (it waited between games with it)
                         // (and never the seat a controller here is playing on: with every seat in use the phone waits)
                         int seats = a.input == null || !a.input.roomForOne() ? 0 : a.input.seats();
-                        for (int pass = 0; pass < 2 && got[0] < 0; pass++) {
+                        int first = a.pads.keptForController(0, null) ? -1 : 0;
+                        for (int pass = 0; pass < 3 && got[0] < 0; pass++) {
                             for (int s = 0; s < seats && got[0] < 0; s++) {
-                                if (pass == 0 && s != prefer) continue;
+                                if (pass == 0 && s != first || pass == 1 && s != prefer) continue;
                                 if (!a.pads.present(s) && a.input != null && !a.input.isExternal(s) && !guestHeld.contains(s + 1)) got[0] = s;
                             }
                         }

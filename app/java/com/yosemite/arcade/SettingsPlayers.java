@@ -120,8 +120,8 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
                 Seat off = offIn(slot);
                 JSONObject was = store.players().optJSONObject(dev.getDescriptor());
                 int oldSeat = was == null ? -1 : was.optInt("slot", -1);
-                // a controller without a seat of its own: whoever sits here has no old seat to move to. Store.assignPlayer
-                // would forget them (options too), so they keep their entry without a seat instead.
+                // a controller without a seat of its own: whoever sits here has no old seat to move to, so they keep
+                // their entry (and options) without a seat (Store.assignPlayer does the same).
                 JSONObject mine = store.players().optJSONObject(dev.getDescriptor());
                 if (mine == null || mine.optInt("slot", -1) < 0) {
                     Seat[] now = seats();
