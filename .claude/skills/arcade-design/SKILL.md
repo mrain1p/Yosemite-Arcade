@@ -76,7 +76,8 @@ tiles. Bands (People are playing, Random pick) line their items up with the page
   first row of More. Random game is a button.
 - **By finger, a tap on a cover opens its page;** only a button that says so starts a game (Resume, Play, a save
   tile, Join, a game in Play together's Host row, whose hint says "Tap one to start it"). Nothing moves under a
-  finger: late data waits for the hand to lift (`afterHandsOff`) and a start control gets `Hands.guard`.
+  finger: late data waits for the hand to lift (`afterHandsOff`) and a start control gets `Hands.guard`, a card
+  that joins a game when tapped anywhere (a person playing, an invite) too.
 - **Tabs open on OK, Down or LB/RB, not on focus.** Up and Down move by rows and a row remembers its item.
   Back steps out one level and never into a sign-in page.
 - **A console in use** offers: Try again, Pick another game, Play on this TV instead (this phone / tablet in the

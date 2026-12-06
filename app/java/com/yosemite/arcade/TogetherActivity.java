@@ -128,7 +128,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
                 asked = true;
                 if (b0 != null) base = b0;
                 if (now != null) { playing.clear(); playing.addAll(now); }
-                render(false);
+                renderLater();
                 art();
             });
         });
@@ -262,7 +262,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         playing.clear();
         playing.addAll(now);
         asked = true;
-        if (!same) render(false); // (asked every 10 s here: the page is only built again when something changed)
+        if (!same) renderLater(); // (asked every 10 s here: the page is only built again when something changed)
         art();
         // how long each game has run: asked again when someone new shows up (at most every 30 s)
         final String b0 = base;
@@ -272,7 +272,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             sinceAt = System.currentTimeMillis();
             Library.WORK.execute(() -> {
                 TogetherData.loadSince(b0);
-                runOnUiThread(() -> { if (!isFinishing()) render(false); });
+                runOnUiThread(this::renderLater);
             });
         }
     }
@@ -281,10 +281,25 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
     private void art() {
         List<Integer> want = new ArrayList<>();
         for (LibraryActivity.Playing p : playing) want.add(p.romId);
-        TogetherData.art(this, base, want, () -> render(false));
+        TogetherData.art(this, base, want, this::renderLater);
     }
 
     // ---- the page ------------------------------------------------------------------------------------
+
+    /**
+     * Late data (who is playing, invites, parties, box art): the page drawn again. By finger only once no hand is on
+     * it (afterHandsOff) and with the card nearest the top kept where it was (at the very top it stays at the top),
+     * so a tap on its way down lands on what it was aimed at. A TV draws it now, as it always did.
+     */
+    private void renderLater() {
+        afterHandsOff("page", () -> {
+            if (isFinishing()) return;
+            boolean hand = Device.touch(this) && sc.isInTouchMode() && sc.getScrollY() > 0;
+            Look.Anchor at = hand ? Look.anchor(sc) : null;
+            render(false);
+            Look.restore(sc, at);
+        });
+    }
 
     private void render(boolean first) {
         View had = getCurrentFocus();
@@ -876,6 +891,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         r.addView(t, tl);
         boolean join = "Join".equals(act);
         r.addView(visualButton(join ? LibraryUi.JOIN : LibraryUi.SECONDARY, act, join ? Icons.I.PLAY : null));
+        if (join && "invite".equals(e.kind)) Hands.guard(c.outer, "an invite's Join"); // a tap anywhere on it joins the game
         c.inner.addView(r, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         if (fresh) {
             View stripe = new View(this);
@@ -935,6 +951,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             else Library.openPage(this, p.romId);
         };
         TogetherUi.Card c = TogetherUi.card(ui, 560, 250, 22, TogetherUi.cardFace(ui, 22), go);
+        if (p.joinable) Hands.guard(c.outer, "Join on Play together"); // a tap anywhere on it joins the game
         int w = ui.px(560), h = ui.px(250);
         if (g != null && !g.cover.isEmpty()) {
             ImageView bg = TogetherUi.backdrop(ui, .22f);
@@ -1308,7 +1325,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
 
     // ---- coming and going -----------------------------------------------------------------------------------
 
-    private final Runnable refresh = () -> { if (!isFinishing()) render(false); };
+    private final Runnable refresh = this::renderLater;
 
     @Override
     protected void onResume() {

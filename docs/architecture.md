@@ -100,7 +100,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
     the last lift, and a redraw keeps the place (`Look.anchor` / `restore`; at the very top it stays at the top),
     never jumping to the first item. A control that starts a game or joins one by a plain tap (Resume, Play, a
     save state or in-game save, Join, a game to host) gets `Hands.guard`: it ignores a touch that came down before it
-    had stood still in its place `Hands.GRACE_MS` (the corner card waits the same). A TV runs it all at once, as before.
+    had stood still in its place `Hands.GRACE_MS` (the corner card waits the same); a card that does it on a tap anywhere
+    (a person playing, an invite) gets it too, and a page drawn again that puts the same control back in the same
+    place doesn't start its wait again. A TV runs it all at once, as before.
 
 ## Map by area
 
