@@ -162,7 +162,8 @@ argument starts with `/`). A review of a few families runs each tool once per fa
 - **`check_tall.py` must follow `pad_touch.js`.** It and `check_faces.py` carry a copy of the touch rules; change
   the rules and change both copies, or their "pass" means nothing.
 - **The key tables are two:** `StreamInput.keysym` and `phone.html`'s `KEYSYM`. A key added to one only works on
-  one path.
+  one path. The unit test `ThePhonePageAndTheAppKnowTheSameKeys` fails on any difference in names or numbers (it
+  runs on every commit that touches `app/`): add a key to both.
 - **Fake-phone scripts drift.** `padrun.sh`'s game-menu key paths are from 0.17: walk the menu once and set
   `QR_KEYS`, `QR_CLOSE_KEYS`, `QUIT_KEYS` first. Run one script at a time: they share ports and output files.
   Ports in use: phonepage 8765 / 9333, lanphone 9334 (and 9222), padtest 9335, faces 8767 / 9339, render 9347,
