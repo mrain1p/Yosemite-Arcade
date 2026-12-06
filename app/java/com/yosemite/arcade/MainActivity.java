@@ -1156,21 +1156,27 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         m.show(root);
     }
 
-    /** who's playing: "You" (the first controller, or the remote), other controllers, phones ("You · Sam's phone") */
+    /**
+     * who's playing: "You" (the first controller; on a phone or tablet its touch controls), other controllers, phones
+     * ("You · Sam's phone"). The TV remote is never a player: with nobody here at all a TV shows only your face, in a
+     * plain colour, never player 1's.
+     */
     private void menuFaces(PlayMenu m) {
         java.util.List<String> names = new java.util.ArrayList<>(), words = new java.util.ArrayList<>();
         java.util.List<Integer> colors = new java.util.ArrayList<>();
         java.util.Map<Integer, String> onPhones = phones == null ? new java.util.TreeMap<>() : phones.players();
         String me = Hangout.me() == null || Hangout.me().isEmpty() ? "You" : Hangout.me();
+        boolean tv = Device.tv(this);
         for (int s = 0; s < PadBridge.SLOTS; s++) {
             String phone = onPhones.get(s);
-            boolean pad = pads.present(s), remote = s == 0 && !pad && phone == null;
-            if (!pad && phone == null && !remote) continue;
+            boolean pad = pads.present(s), finger = !tv && s == 0 && !pad && phone == null; // EmulatorJS's touch pad
+            if (!pad && phone == null && !finger) continue;
             boolean you = names.isEmpty() && phone == null;
             names.add(you ? me : phone != null ? phone : pads.name(s));
             words.add(you ? "You" : phone != null ? phone + "'s phone" : pads.name(s));
             colors.add(Look.SEATS[s % Look.SEATS.length]);
         }
+        if (names.isEmpty()) { names.add(me); words.add("You"); colors.add(Look.face(me)); } // only the remote here
         m.people(names, colors, android.text.TextUtils.join(" · ", words));
     }
 
@@ -1311,11 +1317,13 @@ public class MainActivity extends Activity implements PadBridge.Listener {
             int seat = Look.SEATS[s % Look.SEATS.length];
             if (phone != null) p.person(phone, seat, "player " + (s + 1) + " · phone" + (pad != null ? " · " + pad : ""));
             else if (pads.present(s)) { p.person(youShown ? Device.hereCap(this) : "You", seat, "player " + (s + 1) + " · " + pads.name(s)); youShown = true; }
-            else if (s == 0) { p.person("You", seat, Device.tv(this) ? "player 1 · TV remote" : "player 1 · touch controls"); youShown = true; } // the remote (EmulatorJS's touch pad on a phone) plays player 1
+            else if (s == 0 && !Device.tv(this)) { p.person("You", seat, "player 1 · touch controls"); youShown = true; } // EmulatorJS's touch pad on a phone
         }
+        // the TV remote is never a player: with nobody here at all, you watch (and player 1 is free to add)
+        if (!youShown && onPhones.isEmpty()) p.person("You", Look.face(Hangout.me() == null ? "You" : Hangout.me()), "watching");
         PlayMenu.Row firstSeat = null;
         for (int s = 0; s < PadBridge.SLOTS; s++) {
-            if (onPhones.get(s) != null || pads.present(s) || s == 0) continue;
+            if (onPhones.get(s) != null || pads.present(s) || s == 0 && !Device.tv(this)) continue;
             final int seat = s + 1;
             PlayMenu.Row r = p.row(Icons.I.PLUS, "Add player " + seat, "controller or phone", true, LibraryUi.ROW_PLAIN,
                     () -> addPlayer(seat, url));

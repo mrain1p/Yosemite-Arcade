@@ -165,7 +165,7 @@ final class Phones {
             PhoneHub.Host g = game;
             if (g != null) return g.claimSlot(name, prefer);
             // the lobby: its old number when no other phone has it, else the first free from player 2
-            // (player 1 is usually this TV's controller or remote)
+            // (player 1 is usually this TV's controller; the remote is never a player)
             // a seat a controller that's switched on holds counts as taken too
             Map<Integer, String> taken = players();
             java.util.Set<Integer> pads = controllerSeats();

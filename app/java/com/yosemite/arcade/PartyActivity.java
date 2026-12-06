@@ -1314,7 +1314,8 @@ public class PartyActivity extends TvActivity {
         return t;
     }
 
-    /** Seat chips P1..P4 as the game will seat people: a host with only the remote watches, the first member is P1. */
+    /** Seat chips P1..P4 as the game will seat people: a host with no controller or phone watches (the remote is no
+     *  player), the first member is P1. */
     private View seats(int romId) {
         // (upright on a phone the chips wrap onto another line)
         boolean narrow = Look.narrow(this);
@@ -1322,8 +1323,10 @@ public class PartyActivity extends TvActivity {
         int max = TogetherData.maxPlayers(romId);
         int count = max >= 2 ? Math.min(4, max) : 4;
         java.util.List<String> order = Party.seatChips();
-        if (Party.hostSeats.isEmpty() && Party.members.size() > 1) { // the host watches: say so, in front of the seats
-            TextView w = ui.text(Party.hosting ? (Device.tv(this) ? "You watch with the remote  ·  connect a controller to play"
+        // the host watches: say so, in front of the seats (alone too: the remote holds no seat; a member only hears
+        // "<host> watches" when there are others to seat)
+        if (Party.hostSeats.isEmpty() && (Party.hosting || Party.members.size() > 1)) {
+            TextView w = ui.text(Party.hosting ? (Device.tv(this) ? "You watch  ·  connect a controller or a phone to play"
                     : "You watch  ·  connect a controller to play")
                     : Party.host + " watches", 16, Look.MUTED, 500);
             LinearLayout.LayoutParams wl = LibraryUi.wrap();
