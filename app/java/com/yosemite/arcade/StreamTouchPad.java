@@ -1,24 +1,16 @@
 package com.yosemite.arcade;
 
-import android.annotation.SuppressLint;
-import android.graphics.Color;
 import android.os.Build;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.webkit.JavascriptInterface;
-import android.webkit.WebView;
 import android.widget.FrameLayout;
 
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
-
 /**
- * The controller on the game screen of a phone or a tablet (never on a TV): the console's face from the phone pads
- * (app/assets/pad_*), played by finger with the phone page's own touch rules (pad_touch.js, in touchpad.html).
+ * The controller on the game screen of a phone or a tablet (never on a TV): the console's face ({@link TouchFace}: the
+ * phone pads, played by finger with the phone page's own touch rules).
  *
  * To the game it is one more phone player: it takes a free seat in StreamInput, as a phone on the TV's Wi-Fi does,
  * so seats, extra seats, the party and "who is here" need nothing new. Held upright, the face sits at the bottom with
@@ -26,60 +18,30 @@ import java.nio.charset.StandardCharsets;
  * sideways face lies see-through over the picture. A real controller pressed hides it and gives its seat back; a tap
  * on the picture brings it back.
  */
-final class StreamTouchPad {
-    /** Upright: at most this many screen dp per design px of a face (faces are drawn for a 390 dp wide phone). */
-    private static final float MAX = 1.12f;
-    private static final int BAR_DP = 44;
-
+final class StreamTouchPad implements TouchFace.Sink {
     private final StreamActivity a;
-    private final WebView web;
+    private final TouchFace face;
     private final String fam;
     private final int faceH; // the upright face's height in design px
     private volatile int slot = -1;
-    private boolean pageReady, shown, started;
-    private String loaded = "";
+    private boolean shown, started;
     private String name = "Phone";
     /** Upright, while the keyboard is up (the chat's field): the pad sits this many px higher, on the keyboard. */
     private int lift;
     private final android.view.ViewTreeObserver.OnGlobalLayoutListener keys = this::keyboard;
-    /** The latest finger down not yet matched to a press: when Android read it, when our view got it (uptime ms, 0 = none). */
-    private volatile long downAt, seenAt;
     /** A press counts for the delay only when it comes this soon after its finger down (a slide onto a button doesn't). */
     private static final long MATCH_MS = 250;
     private final TouchDelay delay = new TouchDelay();
 
-    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     StreamTouchPad(StreamActivity a, String slug) {
         this.a = a;
-        fam = family(a, slug);
-        int h = 272;
-        try { h = new JSONObject(asset(a, "pad_" + fam + "_tall.json")).optInt("h", h); } catch (Exception ignored) { }
-        faceH = h;
-        if (a.store.debug()) WebView.setWebContentsDebuggingEnabled(true); // DevTools on the page (Debug mode)
-        web = new WebView(a) {
-            @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
-                int act = e.getActionMasked();
-                if (act == android.view.MotionEvent.ACTION_DOWN || act == android.view.MotionEvent.ACTION_POINTER_DOWN) {
-                    downAt = e.getEventTime(); // when Android read the touch
-                    seenAt = android.os.SystemClock.uptimeMillis(); // when our view got it
-                }
-                return super.dispatchTouchEvent(e);
-            }
-        };
-        web.setBackgroundColor(Color.TRANSPARENT);
-        web.getSettings().setJavaScriptEnabled(true);
-        web.setVerticalScrollBarEnabled(false);
-        web.setHorizontalScrollBarEnabled(false);
-        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        // (focusable: the chat's field takes the keyboard. Controllers and Back are the game screen's before any view)
-        web.setHapticFeedbackEnabled(false);
-        web.addJavascriptInterface(new Bridge(), "ArcadePad");
-        web.setVisibility(View.GONE);
-        web.loadUrl("file:///android_asset/touchpad.html");
+        fam = TouchFace.family(a, slug);
+        faceH = TouchFace.faceHeight(a, fam);
+        face = new TouchFace(a, a.store.debug(), this);
     }
 
     /** The pad's layer, to sit over the picture and under everything else on the game screen. */
-    View view() { return web; }
+    View view() { return face.view(); }
 
     /** The game runs: the controller comes up, unless a real controller is already there. */
     void start() {
@@ -109,10 +71,10 @@ final class StreamTouchPad {
     }
 
     /** Hide controller, or a real controller was pressed: gone, and its seat is free again. */
-    void hide() {
+    @Override public void hide() {
         if (!shown) return;
         shown = false;
-        if (pageReady) web.evaluateJavascript("TP.releaseAll()", null);
+        face.releaseAll();
         release();
         refresh();
     }
@@ -122,13 +84,13 @@ final class StreamTouchPad {
      * (upright, in the controller's place). Main thread.
      */
     private void home() {
-        if (pageReady) web.evaluateJavascript("TP.releaseAll()", null);
+        face.releaseAll();
         a.homePressed();
     }
 
     /** Nothing stays held (the app left the screen, the player stepped away); the seat is kept. Main thread. */
     void releaseAll() {
-        if (pageReady) web.evaluateJavascript("TP.releaseAll()", null);
+        face.releaseAll();
     }
 
     /** A real controller was used: it plays, the finger controller steps aside. */
@@ -147,27 +109,25 @@ final class StreamTouchPad {
         release();
         shown = false;
         if (a.root != null) a.root.getViewTreeObserver().removeOnGlobalLayoutListener(keys);
-        try { web.destroy(); } catch (Exception ignored) { }
+        face.destroy();
     }
 
     /** Upright, shown: the room the bar and the face take at the bottom, in px (0 when nothing is under the picture). */
     int height(int w, int h) {
         if (!visible() || h <= w) return 0;
-        float d = a.getResources().getDisplayMetrics().density, s = Math.min(w / d / 390f, MAX);
-        return Math.round((BAR_DP + faceH * s) * d);
+        return TouchFace.uprightHeight(a, w, faceH);
     }
 
     /** Upright: the room the bar and the face take at the bottom when shown, in px, shown or not (the upright game menu's height). */
     int room(int w, int h) {
-        float d = a.getResources().getDisplayMetrics().density, s = Math.min(Math.min(w, h) / d / 390f, MAX);
-        return Math.round((BAR_DP + faceH * s) * d);
+        return TouchFace.uprightHeight(a, Math.min(w, h), faceH);
     }
 
     /** The keyboard came or went: upright, the pad rides on top of it (the picture behind may be covered meanwhile). */
     private void keyboard() {
         View r = a.root;
         if (r == null) return;
-        int k = shown && r.getHeight() > r.getWidth() ? Device.keyboardHeight(r) : 0;
+        int k = TouchFace.keyboard(r, shown);
         if (k == lift) return;
         lift = k;
         refresh();
@@ -181,6 +141,7 @@ final class StreamTouchPad {
     void refresh() {
         int w = a.root.getWidth(), h = a.root.getHeight();
         boolean on = visible() && w > 0 && h > 0;
+        View web = face.view();
         if (on) {
             boolean tall = h > w;
             ViewGroup.LayoutParams old = web.getLayoutParams();
@@ -191,22 +152,17 @@ final class StreamTouchPad {
                 web.setLayoutParams(lp);
             }
             load(tall);
-        } else if (pageReady) web.evaluateJavascript("TP.releaseAll()", null);
+        } else face.releaseAll();
         int v = on ? View.VISIBLE : View.GONE;
         if (web.getVisibility() != v) web.setVisibility(v);
     }
 
     private void load(boolean tall) {
-        String key = fam + (tall ? "_tall" : "") + "|" + name;
-        if (!pageReady || key.equals(loaded)) return;
-        loaded = key;
+        if (!face.ready()) return;
         try {
-            String f = "pad_" + fam + (tall ? "_tall" : "");
-            String html = asset(a, f + ".html"), map = asset(a, f + ".json");
-            JSONObject o = new JSONObject().put("tall", tall).put("max", MAX).put("name", label())
+            JSONObject o = new JSONObject().put("tall", tall).put("max", TouchFace.MAX).put("name", label())
                     .put("mic", LocalMedia.hasMic(a)).put("cam", LocalMedia.hasCamera(a));
-            web.evaluateJavascript("TP.load(" + JSONObject.quote(html) + "," + map + "," + o + ")", null);
-            media();
+            if (face.load(fam, tall, o)) media();
         } catch (Exception e) {
             DebugLog.add(a, DebugLog.ERROR, "Touch controller: couldn't load " + fam + " (" + e + ")");
         }
@@ -214,8 +170,7 @@ final class StreamTouchPad {
 
     /** Mic or camera went on or off (here or from the game menu): the bar shows it. Main thread. */
     void media() {
-        if (!pageReady) return;
-        web.evaluateJavascript("TP.media(" + a.mineOn(false) + "," + a.mineOn(true) + ")", null);
+        face.media(a.mineOn(false), a.mineOn(true));
     }
 
     private String label() {
@@ -236,7 +191,7 @@ final class StreamTouchPad {
                 slot = s;
                 in.externalConnect(s, name);
                 DebugLog.add(a, DebugLog.EVENT, "Touch controller: player " + a.seatOf(s) + " (" + fam + ")");
-                loaded = ""; // the bar says the player number
+                face.reload(); // the bar says the player number
                 return true;
             }
         }
@@ -289,37 +244,39 @@ final class StreamTouchPad {
         }
     }
 
-    // ---- assets ------------------------------------------------------------------------------------------
+    // ---- from the face (TouchFace.Sink): presses on the page's thread, the rest on the main thread --------
 
-    private static String family(android.content.Context c, String slug) {
-        try {
-            String f = new JSONObject(asset(c, "pad_index.json")).optString(slug == null ? "" : slug, "Default");
-            c.getAssets().open("pad_" + f + "_tall.json").close(); // (a family without an upright face: the default one)
-            return f;
-        } catch (Exception e) {
-            return "Default";
-        }
+    @Override public void button(int i, float v) {
+        if (i == 16) { if (v > 0 && slot >= 0) a.main.post(this::home); return; } // Home: the app's, never the game's
+        StreamInput in = a.input; int s = slot; if (in != null && s >= 0) in.externalInput(s, true, i, v, measure(v));
     }
-
-    private static String asset(android.content.Context c, String name) throws java.io.IOException {
-        try (InputStream in = c.getAssets().open(name)) {
-            ByteArrayOutputStream b = new ByteArrayOutputStream();
-            byte[] buf = new byte[16384];
-            for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n);
-            return new String(b.toByteArray(), StandardCharsets.UTF_8);
-        }
+    @Override public void axis(int i, float v) { StreamInput in = a.input; int s = slot; if (in != null && s >= 0) in.externalInput(s, false, i, v, measure(v)); }
+    @Override public void key(String key, boolean down) { StreamInput in = a.input; if (in != null && slot >= 0) in.key(key, down); }
+    @Override public void mouse(int dx, int dy) {
+        StreamInput in = a.input;
+        if (in != null && slot >= 0) in.mouse(Math.max(-200, Math.min(200, dx)), Math.max(-200, Math.min(200, dy)));
     }
+    @Override public void mouseButtons(int mask) { StreamInput in = a.input; if (in != null && slot >= 0) in.mouseButtons(mask & 7); }
+    @Override public void menu() { a.openMenu(); }
+    @Override public void mic() { a.toggleMine(false, null); }
+    @Override public void cam() { a.toggleMine(true, null); }
+    @Override public String chat() {
+        try { return new JSONObject().put("to", a.chatTo() == null ? JSONObject.NULL : a.chatTo()).put("lines", new org.json.JSONArray(a.chatLines())).toString(); }
+        catch (Exception e) { return "{}"; }
+    }
+    @Override public void say(String text) { a.chatSay(text); }
+    @Override public void ready() { refresh(); }
 
-    // ---- from the page (a binder thread) -----------------------------------------------------------------
+    // ---- the press delay --------------------------------------------------------------------------------
 
     /**
-     * The first press value after a finger down (within MATCH_MS): measured to the moment its message goes out
-     * (TouchDelay), and the down is used up. Null otherwise (nothing is measured).
+     * The first press value after a finger down on the face (within MATCH_MS): measured to the moment its message
+     * goes out (TouchDelay), and the down is used up. Null otherwise (nothing is measured). The page's thread.
      */
     private SelkiesSocket.Sent measure(float v) {
-        long seen = seenAt, down = downAt;
+        long seen = face.seenAt, down = face.downAt;
         if (v == 0f || seen == 0 || android.os.SystemClock.uptimeMillis() - seen > MATCH_MS) return null;
-        seenAt = 0;
+        face.seenAt = 0;
         return at -> {
             if (delay.add(seen - down, at - seen) && a.store.debug()) {
                 String line = delay.batchLine();
@@ -331,44 +288,7 @@ final class StreamTouchPad {
     /** For the session's summary line: "" when nothing was pressed. */
     String delaySummary() { return delay.summary(); }
 
-    private final class Bridge {
-        @JavascriptInterface public void b(int i, float v) {
-            if (i == 16) { if (v > 0 && slot >= 0) a.main.post(StreamTouchPad.this::home); return; } // Home: the app's, never the game's
-            StreamInput in = a.input; int s = slot; if (in != null && s >= 0) in.externalInput(s, true, i, v, measure(v));
-        }
-        @JavascriptInterface public void a(int i, float v) { StreamInput in = a.input; int s = slot; if (in != null && s >= 0) in.externalInput(s, false, i, v, measure(v)); }
-        @JavascriptInterface public void k(String key, int down) { StreamInput in = a.input; if (in != null && slot >= 0 && key != null) in.key(key, down == 1); }
-        @JavascriptInterface public void m(int dx, int dy) {
-            StreamInput in = a.input;
-            if (in != null && slot >= 0) in.mouse(Math.max(-200, Math.min(200, dx)), Math.max(-200, Math.min(200, dy)));
-        }
-        @JavascriptInterface public void mb(int mask) { StreamInput in = a.input; if (in != null && slot >= 0) in.mouseButtons(mask & 7); }
-        @JavascriptInterface public void buzz(int ms) {
-            if (android.os.SystemClock.uptimeMillis() < rumbleUntil) return; // the game's rumble is on: a press buzz would cut it short
-            vibrate(Math.max(1, Math.min(60, ms)));
-        }
-        @JavascriptInterface public void menu() { a.main.post(a::openMenu); }
-        @JavascriptInterface public void hide() { a.main.post(StreamTouchPad.this::hide); }
-        @JavascriptInterface public void mic() { a.main.post(() -> a.toggleMine(false, null)); }
-        @JavascriptInterface public void cam() { a.main.post(() -> a.toggleMine(true, null)); }
-        /** The chat panel: {to, lines} now. Waits for the main thread (the lists live there), briefly. */
-        @JavascriptInterface public String chat() {
-            final String[] r = {"{}"};
-            final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
-            a.main.post(() -> {
-                try { r[0] = new JSONObject().put("to", a.chatTo() == null ? JSONObject.NULL : a.chatTo()).put("lines", new org.json.JSONArray(a.chatLines())).toString(); }
-                catch (Exception ignored) { }
-                done.countDown();
-            });
-            try { done.await(500, java.util.concurrent.TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) { }
-            return r[0];
-        }
-        @JavascriptInterface public void say(String text) { a.main.post(() -> a.chatSay(text)); }
-        @JavascriptInterface public void ready() { a.main.post(() -> { pageReady = true; loaded = ""; refresh(); }); }
-    }
-
-    /** Until when (uptime ms) the game's rumble runs: press buzzes wait. */
-    private volatile long rumbleUntil;
+    // ---- the game's rumble ------------------------------------------------------------------------------
 
     /**
      * The game's rumble ("rumble," on the stream, for this controller's seat): strong and weak motors 0..1 for ms.
@@ -380,12 +300,12 @@ final class StreamTouchPad {
             android.os.Vibrator v = (android.os.Vibrator) a.getSystemService(android.content.Context.VIBRATOR_SERVICE);
             if (v == null || !v.hasVibrator()) return;
             if (strong <= 0f && weak <= 0f || ms <= 0) {
-                rumbleUntil = 0;
+                face.rumbleUntil = 0;
                 v.cancel();
                 return;
             }
             ms = Math.min(400, ms);
-            rumbleUntil = android.os.SystemClock.uptimeMillis() + ms;
+            face.rumbleUntil = android.os.SystemClock.uptimeMillis() + ms; // (the face's press buzzes wait meanwhile)
             if (Build.VERSION.SDK_INT >= 26) {
                 int amp = v.hasAmplitudeControl() ? rumbleAmplitude(strong, weak) : android.os.VibrationEffect.DEFAULT_AMPLITUDE;
                 v.vibrate(android.os.VibrationEffect.createOneShot(ms, amp));
@@ -397,15 +317,5 @@ final class StreamTouchPad {
     static int rumbleAmplitude(float strong, float weak) {
         float s = Math.max(strong, weak * 0.6f);
         return Math.max(1, Math.min(255, Math.round(255 * s)));
-    }
-
-    @SuppressWarnings("deprecation")
-    private void vibrate(int ms) {
-        try {
-            android.os.Vibrator v = (android.os.Vibrator) a.getSystemService(android.content.Context.VIBRATOR_SERVICE);
-            if (v == null || !v.hasVibrator()) return;
-            if (Build.VERSION.SDK_INT >= 26) v.vibrate(android.os.VibrationEffect.createOneShot(ms, android.os.VibrationEffect.DEFAULT_AMPLITUDE));
-            else v.vibrate(ms);
-        } catch (Exception ignored) { }
     }
 }

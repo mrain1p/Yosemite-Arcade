@@ -1,0 +1,49 @@
+package com.yosemite.arcade;
+
+/** A friend's invite link is found inside a chat message, a shared text or a paste (InviteLinks); a TV's controller
+ *  code and junk are not. */
+public class AnInviteLinkIsFoundInAnyText {
+
+    public static void testALinkInsideASentence() {
+        T.eq("https://romm.example.com/streaming/?invite=abc123",
+                InviteLinks.find("Join me in Mario Kart: https://romm.example.com/streaming/?invite=abc123 see you"), "the link alone");
+        T.eq("https://romm.example.com/streaming/?invite=abc123",
+                InviteLinks.find("Join me (https://romm.example.com/streaming/?invite=abc123)."), "the sentence's own punctuation is left out");
+    }
+
+    public static void testAPortAndAnotherSeat() {
+        T.eq("http://192.168.0.10:8080/streaming2/?invite=x-y",
+                InviteLinks.find("http://192.168.0.10:8080/streaming2/?invite=x-y"), "port and second seat kept");
+    }
+
+    public static void testAServerInASubFolder() {
+        T.eq("https://romm.example.com/games/streaming/?invite=q",
+                InviteLinks.find("https://romm.example.com/games/streaming/?invite=q"), "any station path");
+    }
+
+    public static void testThePhonePageBecomesThePlainLink() {
+        T.eq("https://romm.example.com/streaming2/?invite=pl%20ay",
+                InviteLinks.find("Play with us https://romm.example.com/arcade-tv/phone.html?v=0.27.16#i=pl%20ay&w=wt&g=n64&s=/streaming2"),
+                "the phone page's invite and seat, as a player link");
+        T.eq("https://romm.example.com/streaming/?invite=abc",
+                InviteLinks.find("https://romm.example.com/assets/romm/resources/arcade-tv/phone.html#i=abc"), "the other place it lives; no seat: the first");
+    }
+
+    public static void testATvsControllerCodeIsNotAJoin() {
+        T.yes(InviteLinks.find("https://romm.example.com/arcade-tv/phone.html?v=1#i=abc&s=/streaming&tv=12345") == null, "phone page with tv=");
+        T.yes(InviteLinks.find("https://romm.example.com/streaming/?invite=abc&tv=1234") == null, "player link with tv=");
+    }
+
+    public static void testJunkIsNothing() {
+        T.yes(InviteLinks.find("no link here") == null, "words");
+        T.yes(InviteLinks.find("https://romm.example.com/streaming/") == null, "no invite");
+        T.yes(InviteLinks.find("https://romm.example.com/streaming/?invite=") == null, "an empty invite");
+        T.yes(InviteLinks.find("ftp://romm.example.com/streaming/?invite=a") == null, "not the web");
+        T.yes(InviteLinks.find(null) == null, "nothing");
+    }
+
+    public static void testTheFirstRealLinkWins() {
+        T.eq("https://romm.example.com/streaming/?invite=b",
+                InviteLinks.find("see https://example.com/page then https://romm.example.com/streaming/?invite=b"), "skips a plain web link");
+    }
+}

@@ -18,6 +18,25 @@ public final class ArcadeApp extends Application {
     public void onCreate() {
         super.onCreate();
         try { strict(new Store(this).debug()); } catch (Exception ignored) { }
+        handHeld();
+    }
+
+    /** A phone or tablet: notifications follow which of our screens is up, none are left for someone else (a profile
+     *  switch starts this process again), and messages kept for someone away go when they are on. Nothing on a TV. */
+    private void handHeld() {
+        try {
+            if (Device.tv(this)) return;
+            registerActivityLifecycleCallbacks(Notify.WATCH);
+            Notify.clearOthers(this);
+            Outbox.init(this); // messages that wait for someone go once they are on
+            // a friend's invite link shared or tapped in another app comes to the Join screen (off on a TV)
+            android.content.ComponentName link = new android.content.ComponentName(this, LinkActivity.class);
+            android.content.pm.PackageManager pm = getPackageManager();
+            if (pm.getComponentEnabledSetting(link) != android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
+                pm.setComponentEnabledSetting(link, android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                        android.content.pm.PackageManager.DONT_KILL_APP);
+            }
+        } catch (Exception ignored) { }
     }
 
     /** Call on the main thread: the thread half of the watch belongs to the thread that sets it. */

@@ -326,7 +326,7 @@ final class Profiles {
         synchronized (LOCK) {
             List<Profile> l = list(a, s.id);
             wasActive = profileId.equals(activeId(a, s.id));
-            for (Profile f : l) if (!f.id.equals(profileId)) rest.add(f);
+            for (Profile f : l) if (!f.id.equals(profileId)) rest.add(f); else { ChatStore.forget(a, s.id, f.name); Outbox.forget(a, s.id, f.name); } // (their chats on a phone go too)
             write(a, s.id, rest, wasActive ? null : activeId(a, s.id));
         }
         DebugLog.add(a, DebugLog.EVENT, "Profiles: removed one (" + rest.size() + " left)");
@@ -347,7 +347,7 @@ final class Profiles {
         synchronized (LOCK) {
             String id = activeId(c, s.id);
             List<Profile> rest = new ArrayList<>();
-            for (Profile f : list(c, s.id)) if (!f.id.equals(id)) rest.add(f);
+            for (Profile f : list(c, s.id)) if (!f.id.equals(id)) rest.add(f); else { ChatStore.forget(c, s.id, f.name); Outbox.forget(c, s.id, f.name); } // (their chats on a phone go too)
             write(c, s.id, rest, null);
         }
     }

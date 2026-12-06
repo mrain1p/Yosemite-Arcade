@@ -31,6 +31,9 @@ import java.net.Socket;
  */
 public class JoinActivity extends TvActivity {
 
+    /** A link to put in the field (a phone: shared to Yosemite Arcade from another app, LinkActivity). */
+    static final String EXTRA_LINK = "link";
+
     private final Handler main = new Handler(Looper.getMainLooper());
     private Inbox inbox;
     private TextView status;
@@ -43,7 +46,7 @@ public class JoinActivity extends TvActivity {
     private LinearLayout narrowCol;
     private LinearLayout left, cap;
     private ImageView qr;
-    private TextView or, join;
+    private TextView paste, or, join; // (paste: a phone or tablet only)
     private EditText link;
     private String url;
 
@@ -76,9 +79,10 @@ public class JoinActivity extends TvActivity {
         LinearLayout.LayoutParams hl = LibraryUi.wrap();
         hl.topMargin = ui.px(10);
         left.addView(h1, hl);
+        final boolean hand = Device.touch(this); // a phone or tablet: the link is shared to it or pasted, no code to scan
         TextView body = ui.text(Device.say(this, "Your friend sends an invite link from their game menu. Scan the code with your phone and paste "
-                + "the link there, or type it here.", "Your friend sends an invite link from their game menu. Copy it from their message "
-                + "and paste it here."), 22, Look.MUTED, 400);
+                + "the link there, or type it here.", "Your friend sends an invite link from their game menu. Share it to Yosemite Arcade from the "
+                + "chat app, or copy it and press Paste link."), 22, Look.MUTED, 400);
         Look.lineHeight(body, 1.45f);
         LinearLayout.LayoutParams bl = LibraryUi.wrap();
         bl.topMargin = ui.px(18);
@@ -91,8 +95,10 @@ public class JoinActivity extends TvActivity {
         left.addView(small, sl);
 
         // ---- right: the phone's way in (QR), then the field
-        inbox = new Inbox();
-        url = inbox.start();
+        if (hand) // Paste reads the clipboard only when pressed (Android 12+ shows its own "pasted" note)
+            paste = ui.button(LibraryUi.SECONDARY, "Paste link", null, LibraryUi.S_76, () -> paste(link, join));
+        inbox = hand ? null : new Inbox();
+        url = hand ? null : inbox.start();
         if (url != null) {
             qr = new ImageView(this);
             qr.setImageBitmap(Ui.qr(url, 600));
@@ -113,7 +119,8 @@ public class JoinActivity extends TvActivity {
         or = ui.eyebrow("");
 
         // the board's field: a card (r24) with a 3 px purple line along its bottom, 24 px words
-        link = Ui.input(this, "https://arcade.example/streaming/?invite=…", "");
+        String given = hand ? getIntent().getStringExtra(EXTRA_LINK) : null;
+        link = Ui.input(this, "https://arcade.example/streaming/?invite=…", given == null ? "" : given);
         link.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(24));
         link.setTypeface(Look.font(400));
         android.graphics.drawable.LayerDrawable face = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
@@ -155,7 +162,7 @@ public class JoinActivity extends TvActivity {
     private void arrange() {
         boolean narrow = Look.narrow(this);
         boolean typing = link.hasFocus();
-        View[] parts = {left, qr, cap, or, link, join, status};
+        View[] parts = {left, qr, cap, paste, or, link, join, status};
         for (View v : parts) if (v != null && v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
         if (narrowPage != null) {
             narrowCol.removeAllViews();
@@ -166,13 +173,16 @@ public class JoinActivity extends TvActivity {
         if (!narrow) {
             TogetherUi.put(ui, page, left, 96, 96, 560, 0, false);
             float y = 96;
+            if (paste != null) {
+                TogetherUi.put(ui, page, paste, 712, y, 0, 76, true);
+                y += 76 + 28 + 12;
+            }
             if (url != null) {
                 TogetherUi.put(ui, page, qr, 712, y, 260, 260, false);
                 TogetherUi.put(ui, page, cap, 1012, y + 84, 520, 0, false);
                 y += 260 + 28 + 12; // (the board's 28 gap, and 12 above the eyebrow)
             }
-            or.setText(Device.say(this, url != null ? "Or type the link here" : "Type the link here",
-                    url != null ? "Or paste the link here" : "Paste the link here"));
+            or.setText(url != null || paste != null ? "Or type the link here" : "Type the link here");
             TogetherUi.put(ui, page, or, 712, y, 0, 0, false);
             y += 20 + 28;
             TogetherUi.put(ui, page, link, 712, y, 1112, 84, true);
@@ -183,7 +193,13 @@ public class JoinActivity extends TvActivity {
             int e = ui.px(ui.edge());
             narrowCol.setPadding(e, ui.px(64), e, ui.px(64));
             narrowCol.addView(left, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            or.setText("Paste the link here");
+            if (paste != null) { // the copied link in one tap, across the width
+                LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(76) + 2 * in);
+                pl.setMargins(-in, ui.px(40) - in, -in, 0);
+                paste.setGravity(Gravity.CENTER);
+                narrowCol.addView(paste, pl);
+            }
+            or.setText(paste != null ? "Or type the link here" : "Paste the link here");
             LinearLayout.LayoutParams ol = LibraryUi.wrap();
             ol.topMargin = ui.px(40);
             narrowCol.addView(or, ol);
@@ -218,6 +234,29 @@ public class JoinActivity extends TvActivity {
         super.onDestroy();
     }
 
+    /** A phone's Paste link: the copied text's invite link goes in the field, and Join is next. */
+    private void paste(EditText field, TextView join) {
+        String text = null;
+        try {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            android.content.ClipData clip = cm == null ? null : cm.getPrimaryClip();
+            if (clip != null && clip.getItemCount() > 0) {
+                CharSequence t = clip.getItemAt(0).coerceToText(this);
+                if (t != null) text = t.toString().trim();
+            }
+        } catch (Exception ignored) { }
+        String found = InviteLinks.find(text);
+        status.setTextColor(found == null ? Look.AMBER : Look.MUTED);
+        if (found == null) {
+            status.setText(text == null || text.isEmpty() ? "Nothing is copied yet. Copy the link, then press Paste link."
+                    : "The copied text isn't an invite link (it has ?invite= in it).");
+            return;
+        }
+        if (field != null) field.setText(found);
+        status.setText("Pasted. Press Join.");
+        if (join != null) join.requestFocus();
+    }
+
     /** Checks the link and starts the game as a guest. Returns an error for the phone page, or null. */
     private String join(String raw) {
         String s = raw == null ? "" : raw.trim();
@@ -225,6 +264,7 @@ public class JoinActivity extends TvActivity {
         if (at > 0) s = s.substring(at); // "Join me in Mario 64 as a player: https://..."
         int sp = s.indexOf(' ');
         if (sp > 0) s = s.substring(0, sp);
+        if (Device.touch(this)) { String found = InviteLinks.find(raw); s = found == null ? "" : found; } // (any sentence, the phone page's form)
         Uri u = Uri.parse(s);
         String invite = u.isHierarchical() ? u.getQueryParameter("invite") : null; // "https:host?..." has no query to read
         if (u.getScheme() == null || !u.getScheme().startsWith("http") || u.getHost() == null || invite == null || invite.isEmpty()) {

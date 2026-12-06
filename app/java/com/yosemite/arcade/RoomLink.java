@@ -39,6 +39,10 @@ final class RoomLink implements SelkiesSocket.Listener {
         default void keyframeWanted() { }
         /** The room connection is (again) open: say our mic / camera state (any thread). */
         default void roomOpen() { }
+        /** Everyone in the room as the server lists them (state_update's viewers; socket reader thread). */
+        default void viewers(JSONArray viewers) { }
+        /** The server ended the session (the host quit). On the main thread. */
+        default void sessionEnded() { }
     }
 
     /** Our own voice / camera frame ([8 bytes id][type][flag][data]; the server stamps the id). */
@@ -160,7 +164,11 @@ final class RoomLink implements SelkiesSocket.Listener {
         JSONObject m;
         try { m = new JSONObject(text); } catch (Exception e) { return; }
         String type = m.optString("type");
-        if ("state_update".equals(type)) people(m.optJSONArray("viewers"));
+        if ("state_update".equals(type)) {
+            JSONArray v = m.optJSONArray("viewers");
+            people(v);
+            if (v != null) events.viewers(v);
+        }
         else if ("keyframe_request".equals(type)) events.keyframeWanted();
         else if ("resolution_update".equals(type) && m.optInt("width") >= 1 && m.optInt("width") <= 3 && m.optInt("height") >= 1) {
             String id = m.optString("public_id");
@@ -190,6 +198,7 @@ final class RoomLink implements SelkiesSocket.Listener {
                 if (events.isHost() && lastViewers != null) seatGuests(lastViewers);
             }
         }
+        else if ("session_ended".equals(type)) main.post(events::sessionEnded);
         else if ("chat_message".equals(type)) {
             String from = RommApi.str(m, "username", RommApi.str(m, "sender", "Someone"));
             String msg = RommApi.str(m, "message", RommApi.str(m, "text"));

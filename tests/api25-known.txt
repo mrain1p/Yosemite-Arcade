@@ -17,6 +17,14 @@ Look.java | no suitable method found for create(Typeface,int,boolean) |  |
 MainActivity.java | cannot find symbol | class RenderProcessGoneDetail | 
 MainActivity.java | cannot find symbol | class RenderProcessGoneDetail | package android.webkit
 MainActivity.java | method does not override or implement a method from a supertype |  | 
+Notify.java | cannot find symbol | class NotificationChannel | class Notify
+Notify.java | cannot find symbol | class NotificationChannel | package android.app
+Notify.java | cannot find symbol | method getNotificationChannel(String) | variable nm of type NotificationManager
+Notify.java | cannot find symbol | method setGroupConversation(boolean) | variable st of type MessagingStyle
+Notify.java | cannot find symbol | method setTimeoutAfter(long) | variable b of type Builder
+Notify.java | cannot find symbol | variable FLAG_MUTABLE | class PendingIntent
+Notify.java | cannot find symbol | variable GROUP_ALERT_SUMMARY | class Notification
+Notify.java | constructor Builder in class Builder cannot be applied to given types; |  | 
 PadBridge.java | cannot find symbol | class BatteryState | package android.hardware
 PadBridge.java | cannot find symbol | class VibrationEffect | package android.os
 PadBridge.java | cannot find symbol | method getBatteryState() | variable dev of type InputDevice
@@ -42,6 +50,7 @@ StreamScreens.java | cannot find symbol | class RenderEffect | package android.g
 StreamTouchPad.java | cannot find symbol | class VibrationEffect | package android.os
 StreamTouchPad.java | cannot find symbol | method hasAmplitudeControl() | variable v of type Vibrator
 TogetherUi.java | cannot find symbol | class RenderEffect | package android.graphics
+TouchFace.java | cannot find symbol | class VibrationEffect | package android.os
 Ui.java | cannot find symbol | variable WIFI_MODE_FULL_LOW_LATENCY | class WifiManager
 Updates.java | cannot find symbol | variable GET_SIGNING_CERTIFICATES | class PackageManager
 Updates.java | cannot find symbol | variable signingInfo | variable p of type PackageInfo

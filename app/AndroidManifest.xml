@@ -169,6 +169,28 @@
         <activity android:name=".RestartActivity" android:exported="false" android:process=":restart"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" android:noHistory="true" />
 
+        <!-- a tap on one of our notifications (phones): see-through, so a game under it keeps running -->
+        <activity android:name=".NotifyOpen" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" android:noHistory="true" />
+        <!-- a Reply typed in one of our notifications (phones) -->
+        <receiver android:name=".NotifyReceiver" android:exported="false" />
+        <!-- a friend's invite link shared or tapped in another app (phones). Off here; ArcadeApp switches it on in
+             the hand only, so a TV never offers it. Join stays one tap on the Join screen. -->
+        <activity android:name=".LinkActivity" android:enabled="false" android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" android:noHistory="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="*" android:pathPrefix="/streaming" />
+            </intent-filter>
+        </activity>
+
         <activity android:name=".DebugActivity" android:exported="false"
             android:theme="@style/AppTheme" android:screenOrientation="landscape"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
