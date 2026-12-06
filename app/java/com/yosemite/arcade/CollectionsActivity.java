@@ -50,7 +50,8 @@ public class CollectionsActivity extends TvActivity {
     private GridView grid;
     private Adapter adapter;
     private TextView titleV, empty;
-    private LinearLayout sortSeg;
+    private LinearLayout sortSeg, head;
+    private View controlsV;
     private BrowseUi.Slider slider;
 
     @Override
@@ -71,7 +72,7 @@ public class CollectionsActivity extends TvActivity {
         content.setClipChildren(false);
 
         // header: eyebrow, "All franchises · 1,143", Sort + the note (scrolls away with the first row)
-        LinearLayout head = new LinearLayout(this);
+        head = new LinearLayout(this);
         head.setOrientation(LinearLayout.VERTICAL);
         head.setGravity(Gravity.BOTTOM);
         head.setBackgroundColor(LibraryUi.BG);
@@ -83,22 +84,15 @@ public class CollectionsActivity extends TvActivity {
         LinearLayout.LayoutParams tl = LibraryUi.wrap();
         tl.topMargin = ui.px(10);
         head.addView(titleV, tl);
-        LinearLayout controls = new LinearLayout(this);
-        controls.setGravity(Gravity.CENTER_VERTICAL);
-        controls.setClipChildren(false);
-        controls.setClipToPadding(false);
-        sortSeg = ui.seg(SORTS, 0, LibraryUi.SEG_BOX, i -> { az = i == 1; sort(); });
-        controls.addView(ui.labelBox(Icons.I.SORT, "Sort", sortSeg));
-        TextView note = ui.text("The letters on the right jump; nothing is hidden.", 20, LibraryUi.MUTED, 400);
-        LinearLayout.LayoutParams nl = LibraryUi.wrap();
-        nl.leftMargin = ui.px(24) - in;
-        controls.addView(note, nl);
+        LinearLayout controls = wideControls(in);
+        controlsV = controls;
         LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         cl.topMargin = ui.px(24) - in;
         head.addView(controls, cl);
         content.addView(head, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(HEAD_H), Gravity.TOP));
 
-        grid = new GridView(this);
+        // by finger the grid counts its columns from its width (upright: two); the TV's is fixed
+        grid = Device.touch(this) ? new BrowseUi.AutoGrid(this, ui.px(BW) + 2 * in, 0) : new GridView(this);
         grid.setId(View.generateViewId());
         grid.setNumColumns(COLS);
         grid.setColumnWidth(ui.px(BW) + 2 * in);
@@ -144,7 +138,7 @@ public class CollectionsActivity extends TvActivity {
         el.topMargin = ui.px(HEAD_H + 30);
         content.addView(empty, el);
 
-        BrowseUi.follow(grid, head, slider, ui.px(HEAD_H), null);
+        BrowseUi.follow(grid, head, slider, Device.touch(this) ? 0 : ui.px(HEAD_H), null); // (by finger: the header's own height)
         // Down from the header lands in the grid (it lies under the header, so Android's own search misses it)
         for (int i = 0; i < sortSeg.getChildCount(); i++) sortSeg.getChildAt(i).setNextFocusDownId(grid.getId());
 
@@ -152,7 +146,88 @@ public class CollectionsActivity extends TvActivity {
         showTitle();
         View start = sortSeg.getChildAt(0); // the board starts on the sort
         if (start != null) start.requestFocus();
+        if (Device.touch(this)) { // the header's height decides where the grid starts (upright it wraps)
+            head.addOnLayoutChangeListener((v, l, t, r, bo, ol, ot, or, ob) -> { if (bo - t != ob - ot) placeUnderHeader(bo - t); });
+            if (Look.narrow(this)) arrange(true);
+        }
         load();
+    }
+
+    /** On a phone the banners turn: upright, two to a line under a smaller header. */
+    @Override
+    public boolean turns() { return true; }
+
+    /** The phone turned: the header and the grid re-arrange, the same banner kept in view; nothing is loaded again. */
+    @Override
+    protected void onResize(int form, boolean newForm) {
+        final int pos = grid.getFirstVisiblePosition();
+        if (newForm) arrange(form == Device.NARROW);
+        grid.post(() -> { if (pos > 0 && pos < adapter.getCount()) grid.setSelection(pos); });
+    }
+
+    /** Sort with both orders showing, and the note about the letters (on a TV, and a phone held sideways). */
+    private LinearLayout wideControls(int in) {
+        LinearLayout controls = new LinearLayout(this);
+        controls.setGravity(Gravity.CENTER_VERTICAL);
+        controls.setClipChildren(false);
+        controls.setClipToPadding(false);
+        sortSeg = ui.seg(SORTS, az ? 1 : 0, LibraryUi.SEG_BOX, this::sortPicked);
+        controls.addView(ui.labelBox(Icons.I.SORT, "Sort", sortSeg));
+        TextView note = ui.text("The letters on the right jump; nothing is hidden.", 20, LibraryUi.MUTED, 400);
+        LinearLayout.LayoutParams nl = LibraryUi.wrap();
+        nl.leftMargin = ui.px(24) - in;
+        controls.addView(note, nl);
+        return controls;
+    }
+
+    /** Upright on a phone: Sort as a chip that opens its list (the letter slider explains itself by finger). */
+    private View narrowControls(int in) {
+        sortSeg = null;
+        LibraryUi.FlowRow row = new LibraryUi.FlowRow(this, ui.px(12) - 2 * in, ui.px(12) - 2 * in);
+        row.addView(ui.choice(Icons.I.SORT, "Sort", SORTS, az ? 1 : 0, LibraryUi.SEG_BOX, this::sortPicked));
+        return row;
+    }
+
+    private void sortPicked(int i) {
+        az = i == 1;
+        sort();
+    }
+
+    /**
+     * The header and grid for the way the phone is held (touch only): upright, a smaller title and the Sort chip,
+     * the header as tall as it needs, banners two to a line as wide as the page allows, with room for the letter
+     * slider. Sideways, the TV's header and grid.
+     */
+    private void arrange(boolean narrow) {
+        int in = ui.inset(), e = ui.px(ui.edge());
+        titleV.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(narrow ? 40 : 56));
+        int at = head.indexOfChild(controlsV);
+        ViewGroup.LayoutParams cl = controlsV.getLayoutParams();
+        head.removeView(controlsV);
+        controlsV = narrow ? narrowControls(in) : wideControls(in);
+        head.addView(controlsV, at, cl);
+        head.setPadding(e, narrow ? ui.px(24) : 0, e, ui.px(30) - in);
+        FrameLayout.LayoutParams hl = (FrameLayout.LayoutParams) head.getLayoutParams();
+        hl.height = narrow ? ViewGroup.LayoutParams.WRAP_CONTENT : ui.px(HEAD_H);
+        head.setLayoutParams(hl);
+        // upright the banners shrink to share the line; sideways they keep their size and the gaps grow
+        grid.setStretchMode(narrow ? GridView.STRETCH_COLUMN_WIDTH : GridView.STRETCH_SPACING);
+        FrameLayout.LayoutParams gl = (FrameLayout.LayoutParams) grid.getLayoutParams();
+        gl.width = narrow ? ViewGroup.LayoutParams.MATCH_PARENT : ui.px(1728) + 2 * in;
+        gl.leftMargin = e - in;
+        gl.rightMargin = narrow ? ui.px(36 + 52 + 12) : 0; // upright: room for the letter slider at the right
+        grid.setLayoutParams(gl);
+        if (sortSeg != null) for (int i = 0; i < sortSeg.getChildCount(); i++) sortSeg.getChildAt(i).setNextFocusDownId(grid.getId());
+    }
+
+    /** By finger: the first row, the letter slider and the empty note start under the header, however tall it is. */
+    private void placeUnderHeader(int headH) {
+        int in = ui.inset();
+        grid.setPadding(0, headH - in, 0, ui.px(40));
+        FrameLayout.LayoutParams sl = (FrameLayout.LayoutParams) slider.getLayoutParams();
+        if (sl.topMargin != headH - in) { sl.topMargin = headH - in; slider.setLayoutParams(sl); }
+        FrameLayout.LayoutParams el = (FrameLayout.LayoutParams) empty.getLayoutParams();
+        if (el.topMargin != headH + ui.px(30)) { el.topMargin = headH + ui.px(30); el.leftMargin = ui.px(ui.edge()); empty.setLayoutParams(el); }
     }
 
     /** "franchises", "play modes", ... for the eyebrow and the title. */

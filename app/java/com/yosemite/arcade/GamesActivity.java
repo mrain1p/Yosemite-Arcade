@@ -97,6 +97,30 @@ public class GamesActivity extends TvActivity {
         if (rowsView) buildConsole(); else buildGrid(i.getIntExtra(X_GFILTER, -1));
     }
 
+    /** On a phone a console's page and a grid of games turn: upright they lay themselves out in one narrow column. */
+    @Override
+    public boolean turns() { return true; }
+
+    /**
+     * The phone turned: the page re-arranges what it has. A console's page moves its billboard about and its rows'
+     * margins; a grid re-counts its columns and swaps its Sort / Filter controls, the same game kept in view. Nothing
+     * is asked of the server again.
+     */
+    @Override
+    protected void onResize(int form, boolean newForm) {
+        if (rowsView) {
+            if (heroRow == null) return;
+            Look.Anchor at = Look.anchor(sv); // the row nearest the top stays there
+            arrangeConsole(form == Device.NARROW);
+            Look.restore(sv, at);
+            return;
+        }
+        if (gridView == null) return;
+        final int pos = gridView.getFirstVisiblePosition();
+        if (newForm) arrangeGrid(form == Device.NARROW);
+        gridView.post(() -> { if (pos > 0 && pos < adapter.getCount()) gridView.setSelection(pos); });
+    }
+
     private void setCount(int c) {
         count = c;
         allBtn.setText("All games");
@@ -115,7 +139,8 @@ public class GamesActivity extends TvActivity {
     // ==== the console page ===========================================================================
 
     private ScrollView sv;
-    private LinearLayout heroButtons, strip;
+    private LinearLayout heroButtons;
+    private ViewGroup strip; // the facts: a pill (LinearLayout), or upright on a phone a FlowRow of chips
     private TextView eyebrowV, descV, allBtn;
     private View resumeBtn;
     private LinearLayout slotCont, slotGenres, slotTop, slotMulti, slotFav, slotRecent, slotNever;
@@ -157,8 +182,88 @@ public class GamesActivity extends TvActivity {
         slotRecent = slot(column);
         slotNever = slot(column);
         ui.mountHints(root, sv, "OK", "Open", "Hold OK", "More", "Y", "Favorite", "Back", "Consoles");
+        if (Look.narrow(this)) arrangeConsole(true);
         allBtn.requestFocus();
         loadConsole();
+    }
+
+    private FrameLayout heroView, heroArt;
+    private LinearLayout heroRow, heroInfo;
+    private ImageView heroPic;
+    private TextView heroName;
+
+    /**
+     * The console's page for the way the phone is held (touch only; nothing is built again): upright, the art over
+     * the name, the facts wrapping as chips, the buttons one under the other across the width, the rows at the
+     * narrow edge; sideways, the TV's layout.
+     */
+    private void arrangeConsole(boolean narrow) {
+        int in = ui.inset(), e = ui.px(ui.edge());
+        ViewGroup.LayoutParams hl = heroView.getLayoutParams();
+        hl.height = narrow ? ViewGroup.LayoutParams.WRAP_CONTENT : ui.px(500);
+        heroView.setLayoutParams(hl);
+        heroRow.setOrientation(narrow ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        heroRow.setGravity(narrow ? Gravity.CENTER_HORIZONTAL : Gravity.NO_GRAVITY);
+        heroRow.setPadding(e, ui.px(narrow ? 40 : 96), e, narrow ? ui.px(32) : 0);
+        heroArt.setLayoutParams(new LinearLayout.LayoutParams(ui.px(narrow ? 240 : 340), ui.px(narrow ? 240 : 340)));
+        heroPic.setLayoutParams(new FrameLayout.LayoutParams(ui.px(narrow ? 190 : 270), ui.px(narrow ? 190 : 270), Gravity.CENTER));
+        LinearLayout.LayoutParams il = narrow ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                : new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        if (narrow) il.topMargin = ui.px(28); else il.leftMargin = ui.px(56);
+        heroInfo.setLayoutParams(il);
+        heroName.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(narrow ? 48 : 72));
+        heroName.setSingleLine(!narrow);
+        if (narrow) heroName.setMaxLines(2);
+        descV.setSingleLine(!narrow);
+        if (narrow) descV.setMaxLines(3);
+        // the facts: one pill sideways; upright each part its own chip, wrapping onto more lines
+        int at = heroInfo.indexOfChild(strip);
+        if (narrow != strip instanceof LibraryUi.FlowRow && at >= 0) {
+            LinearLayout.LayoutParams sl = (LinearLayout.LayoutParams) strip.getLayoutParams();
+            heroInfo.removeViewAt(at);
+            strip = narrow ? new LibraryUi.FlowRow(this, ui.px(10), ui.px(10)) : stripPill();
+            LinearLayout.LayoutParams nl = narrow ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(40));
+            nl.topMargin = sl.topMargin;
+            heroInfo.addView(strip, at, nl);
+            fillStrip();
+        }
+        LinearLayout.LayoutParams bl = (LinearLayout.LayoutParams) heroButtons.getLayoutParams();
+        bl.width = narrow ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT;
+        bl.rightMargin = narrow ? -in : 0;
+        heroButtons.setLayoutParams(bl);
+        arrangeButtons();
+        for (LinearLayout s : new LinearLayout[]{slotCont, slotGenres, slotTop, slotMulti, slotFav, slotRecent, slotNever}) {
+            s.setPadding(e, s.getPaddingTop(), e, s.getPaddingBottom());
+        }
+    }
+
+    /** The billboard's buttons: side by side, or (upright) one under the other across the width. */
+    private void arrangeButtons() {
+        if (!Device.touch(this)) return;
+        boolean narrow = Look.narrow(this);
+        int in = ui.inset();
+        heroButtons.setOrientation(narrow ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        for (int i = 0; i < heroButtons.getChildCount(); i++) {
+            View b = heroButtons.getChildAt(i);
+            LinearLayout.LayoutParams l = (LinearLayout.LayoutParams) b.getLayoutParams();
+            l.width = narrow ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT;
+            l.leftMargin = narrow || i == 0 ? 0 : ui.px(14) - 2 * in;
+            l.topMargin = narrow && i > 0 ? ui.px(12) - 2 * in : 0;
+            b.setLayoutParams(l);
+            if (b instanceof TextView) ((TextView) b).setGravity(narrow ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
+        }
+    }
+
+    /** The facts' pill (sideways and on a TV). */
+    private LinearLayout stripPill() {
+        LinearLayout s = new LinearLayout(this);
+        s.setGravity(Gravity.CENTER_VERTICAL);
+        s.setPadding(ui.px(18), 0, ui.px(18), 0);
+        GradientDrawable sbg = ui.round(Look.HERO_CHIP, 20);
+        sbg.setStroke(Math.max(1, ui.px(1)), Look.WHITE_14);
+        s.setBackground(sbg);
+        return s;
     }
 
     private LinearLayout slot(LinearLayout column) {
@@ -166,8 +271,9 @@ public class GamesActivity extends TvActivity {
         s.setOrientation(LinearLayout.VERTICAL);
         s.setClipChildren(false);
         s.setClipToPadding(false);
-        s.setPadding(ui.px(96), 0, ui.px(96), 0);
+        s.setPadding(ui.px(ui.edge()), 0, ui.px(ui.edge()), 0);
         s.setVisibility(View.GONE);
+        if (Device.touch(this)) Look.mark(s, column.getChildCount()); // by finger: a place a turn comes back to
         column.addView(s, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return s;
     }
@@ -177,8 +283,11 @@ public class GamesActivity extends TvActivity {
         FrameLayout hero = new FrameLayout(this);
         hero.setClipChildren(false);
         hero.setBackground(backdrop(h));
+        heroView = hero;
+        if (Device.touch(this)) Look.mark(hero, -1);
 
         LinearLayout row = new LinearLayout(this);
+        heroRow = row;
         row.setClipChildren(false);
         row.setClipToPadding(false);
         row.setPadding(ui.px(96), ui.px(96), ui.px(96), 0);
@@ -194,7 +303,9 @@ public class GamesActivity extends TvActivity {
         artBg.setStroke(Math.max(1, ui.px(1)), Look.WHITE_12);
         art.setBackground(artBg);
         art.setElevation(ui.px(30));
+        heroArt = art;
         ImageView pic = new ImageView(this);
+        heroPic = pic;
         pic.setScaleType(ImageView.ScaleType.FIT_CENTER);
         pic.setElevation(ui.px(8));
         Library.picture(this, pic, Library.consoleArt(slug), ui.px(270), ui.px(270));
@@ -206,18 +317,15 @@ public class GamesActivity extends TvActivity {
         info.setClipChildren(false);
         info.setClipToPadding(false);
         info.setPadding(0, ui.px(6), 0, 0);
+        heroInfo = info;
         eyebrowV = ui.eyebrow("Console");
         info.addView(eyebrowV);
         TextView name = ui.line(title, 72, LibraryUi.TEXT, true);
+        heroName = name;
         LinearLayout.LayoutParams nl = LibraryUi.wrap();
         nl.topMargin = ui.px(16);
         info.addView(name, nl);
-        strip = new LinearLayout(this);
-        strip.setGravity(Gravity.CENTER_VERTICAL);
-        strip.setPadding(ui.px(18), 0, ui.px(18), 0);
-        GradientDrawable sbg = ui.round(Look.HERO_CHIP, 20);
-        sbg.setStroke(Math.max(1, ui.px(1)), Look.WHITE_14);
-        strip.setBackground(sbg);
+        strip = stripPill();
         LinearLayout.LayoutParams stl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(40));
         stl.topMargin = ui.px(16);
         info.addView(strip, stl);
@@ -289,7 +397,12 @@ public class GamesActivity extends TvActivity {
     }
 
     private void stripPart(Icons.Icon icon, int color, String bold, String label) {
-        if (strip.getChildCount() > 0) {
+        ViewGroup strip = this.strip;
+        if (strip instanceof LibraryUi.FlowRow) { // upright on a phone: each part its own chip, kept whole when the line wraps
+            LinearLayout piece = stripPill();
+            strip.addView(piece, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(40)));
+            strip = piece;
+        } else if (strip.getChildCount() > 0) {
             View sep = new View(this);
             sep.setBackgroundColor(0x29FFFFFF);
             LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(Math.max(1, ui.px(1)), ui.px(22));
@@ -497,7 +610,7 @@ public class GamesActivity extends TvActivity {
         slotFav.removeAllViews();
         slotFav.addView(bu.rowTitle(Icons.I.HEART, Look.PINK, "Favorites", "none here yet: open a game and pick the heart"),
                 new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(46)));
-        slotFav.setPadding(ui.px(96), 0, ui.px(96), ui.px(34));
+        slotFav.setPadding(ui.px(ui.edge()), 0, ui.px(ui.edge()), ui.px(34));
         slotFav.setVisibility(View.VISIBLE);
     }
 
@@ -541,6 +654,7 @@ public class GamesActivity extends TvActivity {
         heroButtons.addView(b, 0);
         ((LinearLayout.LayoutParams) allBtn.getLayoutParams()).leftMargin = ui.px(14) - 2 * in;
         allBtn.requestLayout();
+        arrangeButtons(); // (by finger: for the way the phone is held)
         if (!userMoved) b.requestFocus(); // the board starts on Resume
     }
 
@@ -558,7 +672,7 @@ public class GamesActivity extends TvActivity {
             bu.add(items, bu.rowCover(g, t, true, () -> Library.openPage(this, g.id), () -> Library.play(this, store, g)));
         }
         if (allCount >= 0 && all != null) bu.add(items, bu.allTile(allCount > 0 ? String.format(Locale.US, "%,d", allCount) : null, all));
-        slot.setPadding(ui.px(96), 0, ui.px(96), ui.px(34));
+        slot.setPadding(ui.px(ui.edge()), 0, ui.px(ui.edge()), ui.px(34));
         slot.setVisibility(View.VISIBLE);
         register(slot, items);
     }
@@ -581,7 +695,7 @@ public class GamesActivity extends TvActivity {
             c.setText(sb);
             bu.add(items, c);
         }
-        slotGenres.setPadding(ui.px(96), 0, ui.px(96), ui.px(49));
+        slotGenres.setPadding(ui.px(ui.edge()), 0, ui.px(ui.edge()), ui.px(49));
         slotGenres.setVisibility(View.VISIBLE);
         register(slotGenres, items);
     }
@@ -705,48 +819,23 @@ public class GamesActivity extends TvActivity {
         LinearLayout.LayoutParams tl = LibraryUi.wrap();
         tl.topMargin = ui.px(10);
         head.addView(titleV, tl);
-        LinearLayout controls = new LinearLayout(this);
-        controls.setGravity(Gravity.CENTER_VERTICAL);
-        controls.setClipChildren(false);
-        controls.setClipToPadding(false);
-        sortSeg = ui.seg(sortNames, sortIdx, LibraryUi.SEG_BOX, i -> {
-            sortIdx = i;
-            sort = sortBy[i];
-            upFromGrid();
-            if (quietSort) return; // set by the screen itself (RomM couldn't sort that way)
-            if (remember && i < UiPrefs.GSORT_ORDER_BY.length) UiPrefs.setGridSort(this, i);
-            reload();
-        });
-        View sortBox = ui.labelBox(Icons.I.SORT, "Sort", sortSeg);
         // a hand-picked list (Recommended for you): RomM keeps its own order there and ignores any sort
         ranked = filter != null && filter.startsWith("rom_ids=");
-        if (ranked) sortBox.setVisibility(View.GONE);
-        controls.addView(sortBox);
-        filterSeg = ui.seg(UiPrefs.GFILTER_NAMES, filterIdx, LibraryUi.SEG_BOX, i -> {
-            filterIdx = i;
-            upFromGrid();
-            if (remember) UiPrefs.setGridFilter(this, i);
-            reload();
-        });
-        LinearLayout.LayoutParams fl = LibraryUi.wrap();
-        fl.leftMargin = ranked ? 0 : ui.px(24);
-        controls.addView(ui.labelBox(Icons.I.FILTER, "Filter", filterSeg), fl);
-        controls.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
-        TextView random = ui.chipI(Icons.I.DICE, "Random game", LibraryUi.C_56, () -> randomGame(null));
-        ui.chipAccent(random);
-        LinearLayout.LayoutParams rl = (LinearLayout.LayoutParams) random.getLayoutParams();
-        rl.rightMargin = -in;
-        controls.addView(random);
+        LinearLayout controls = wideControls(in);
+        TextView random = randomChip;
         LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         cl.topMargin = ui.px(24) - in;
         head.addView(controls, cl);
         header = head;
+        gridHead = head;
+        controlsV = controls;
         content.addView(head, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(300), Gravity.TOP));
 
-        gridView = new GridView(this);
-        gridView.setId(View.generateViewId());
         // a console's own grid, with "Box's own shape": columns as wide as that console's box art
         coverW = shapeSlug != null && Covers.natural(this) ? Covers.width(ui.px(BrowseUi.CH), Covers.console(shapeSlug)) : ui.px(BrowseUi.CW);
+        // by finger the grid counts its columns from its width (a turn re-counts them); the TV's is fixed
+        gridView = Device.touch(this) ? new BrowseUi.AutoGrid(this, coverW + 2 * in, 0) : new GridView(this);
+        gridView.setId(View.generateViewId());
         int cols = coverW == ui.px(BrowseUi.CW) ? COLS : Math.max(3, Math.min(12, ui.px(1728) / (coverW + 2 * in))); // 1728: the grid's width on the board
         gridView.setNumColumns(cols);
         gridView.setColumnWidth(coverW + 2 * in);
@@ -794,7 +883,7 @@ public class GamesActivity extends TvActivity {
         el.topMargin = ui.px(330);
         content.addView(empty, el);
 
-        BrowseUi.follow(gridView, header, slider, ui.px(300), null);
+        BrowseUi.follow(gridView, header, slider, Device.touch(this) ? 0 : ui.px(300), null); // (by finger: the header's own height)
         // Down from the header lands in the grid (it lies under the header, so Android's own search misses it)
         for (LinearLayout seg : new LinearLayout[]{sortSeg, filterSeg}) {
             for (int i = 0; i < seg.getChildCount(); i++) seg.getChildAt(i).setNextFocusDownId(gridView.getId());
@@ -807,7 +896,112 @@ public class GamesActivity extends TvActivity {
         // the board starts on the chosen sort
         View start = sortIdx >= 0 && !ranked ? sortSeg.getChildAt(sortIdx) : filterSeg.getChildAt(Math.max(0, filterIdx));
         if (start != null) start.requestFocus();
+        if (Device.touch(this)) { // the header's height decides where the grid starts (upright it wraps)
+            head.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (b - t != ob - ot) placeUnderHeader(b - t); });
+            if (Look.narrow(this)) arrangeGrid(true);
+        }
         loadPage(0, true);
+    }
+
+    private LinearLayout gridHead;
+    private View controlsV;
+    private TextView randomChip;
+
+    /** Sort and Filter with every option showing, and Random game (on a TV, and a phone held sideways). */
+    private LinearLayout wideControls(int in) {
+        LinearLayout controls = new LinearLayout(this);
+        controls.setGravity(Gravity.CENTER_VERTICAL);
+        controls.setClipChildren(false);
+        controls.setClipToPadding(false);
+        sortSeg = ui.seg(sortNames, sortIdx, LibraryUi.SEG_BOX, this::sortPicked);
+        View sortBox = ui.labelBox(Icons.I.SORT, "Sort", sortSeg);
+        if (ranked) sortBox.setVisibility(View.GONE);
+        controls.addView(sortBox);
+        filterSeg = ui.seg(UiPrefs.GFILTER_NAMES, filterIdx, LibraryUi.SEG_BOX, this::filterPicked);
+        LinearLayout.LayoutParams fl = LibraryUi.wrap();
+        fl.leftMargin = ranked ? 0 : ui.px(24);
+        controls.addView(ui.labelBox(Icons.I.FILTER, "Filter", filterSeg), fl);
+        controls.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        TextView random = ui.chipI(Icons.I.DICE, "Random game", LibraryUi.C_56, () -> randomGame(null));
+        ui.chipAccent(random);
+        LinearLayout.LayoutParams rl = (LinearLayout.LayoutParams) random.getLayoutParams();
+        rl.rightMargin = -in;
+        controls.addView(random);
+        randomChip = random;
+        return controls;
+    }
+
+    /** Upright on a phone: Sort and Filter as chips (each opens its list) and Random game as a die, on one line. */
+    private View narrowControls(int in) {
+        sortSeg = null;
+        filterSeg = null;
+        LibraryUi.FlowRow row = new LibraryUi.FlowRow(this, ui.px(12) - 2 * in, ui.px(12) - 2 * in);
+        if (!ranked) row.addView(ui.choice(Icons.I.SORT, "Sort", sortNames, sortIdx, LibraryUi.SEG_BOX, this::sortPicked));
+        row.addView(ui.choice(Icons.I.FILTER, "Filter", UiPrefs.GFILTER_NAMES, filterIdx, LibraryUi.SEG_BOX, this::filterPicked));
+        TextView random = ui.chipI(Icons.I.DICE, "", LibraryUi.C_52, () -> randomGame(null));
+        random.setCompoundDrawablePadding(0);
+        random.setContentDescription("Random game");
+        ui.chipAccent(random);
+        row.addView(random);
+        randomChip = random;
+        return row;
+    }
+
+    private void sortPicked(int i) {
+        sortIdx = i;
+        sort = sortBy[i];
+        upFromGrid();
+        if (quietSort) return; // set by the screen itself (RomM couldn't sort that way)
+        if (remember && i < UiPrefs.GSORT_ORDER_BY.length) UiPrefs.setGridSort(this, i);
+        reload();
+    }
+
+    private void filterPicked(int i) {
+        filterIdx = i;
+        upFromGrid();
+        if (remember) UiPrefs.setGridFilter(this, i);
+        reload();
+    }
+
+    /**
+     * The grid's header for the way the phone is held (touch only; the grid and what it loaded stay): upright, a
+     * smaller title and the chips, the header as tall as it needs; the grid across the page with room for the
+     * letter slider. Sideways, the TV's header and grid.
+     */
+    private void arrangeGrid(boolean narrow) {
+        int in = ui.inset(), e = ui.px(ui.edge());
+        titleV.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(narrow ? 40 : 56));
+        int at = gridHead.indexOfChild(controlsV);
+        ViewGroup.LayoutParams cl = controlsV.getLayoutParams();
+        gridHead.removeView(controlsV);
+        controlsV = narrow ? narrowControls(in) : wideControls(in);
+        gridHead.addView(controlsV, at, cl);
+        gridHead.setPadding(e, narrow ? ui.px(24) : 0, e, ui.px(30) - in);
+        FrameLayout.LayoutParams hl = (FrameLayout.LayoutParams) gridHead.getLayoutParams();
+        hl.height = narrow ? ViewGroup.LayoutParams.WRAP_CONTENT : ui.px(300);
+        gridHead.setLayoutParams(hl);
+        FrameLayout.LayoutParams gl = (FrameLayout.LayoutParams) gridView.getLayoutParams();
+        gl.width = narrow ? ViewGroup.LayoutParams.MATCH_PARENT : ui.px(1728) + 2 * in;
+        gl.leftMargin = e - in;
+        gl.rightMargin = narrow ? ui.px(36 + 52 + 12) : 0; // upright: room for the letter slider at the right
+        gridView.setLayoutParams(gl);
+        if (!narrow) {
+            for (LinearLayout seg : new LinearLayout[]{sortSeg, filterSeg}) {
+                for (int i = 0; i < seg.getChildCount(); i++) seg.getChildAt(i).setNextFocusDownId(gridView.getId());
+            }
+            randomChip.setNextFocusDownId(gridView.getId());
+        }
+        upFromGrid();
+    }
+
+    /** By finger: the grid's first row, the letter slider and the empty note start under the header, however tall it is. */
+    private void placeUnderHeader(int headH) {
+        int in = ui.inset();
+        gridView.setPadding(0, headH - in, 0, ui.px(40));
+        FrameLayout.LayoutParams sl = (FrameLayout.LayoutParams) slider.getLayoutParams();
+        if (sl.topMargin != headH - in) { sl.topMargin = headH - in; slider.setLayoutParams(sl); }
+        FrameLayout.LayoutParams el = (FrameLayout.LayoutParams) empty.getLayoutParams();
+        if (el.topMargin != headH + ui.px(30)) { el.topMargin = headH + ui.px(30); el.leftMargin = ui.px(ui.edge()); empty.setLayoutParams(el); }
     }
 
     /** Up from the grid's first row goes to the chosen sort (the header lies over the grid). */
@@ -936,8 +1130,13 @@ public class GamesActivity extends TvActivity {
                 if (gen != sortGen || adapter == null) return;
                 if (byName) { // show "Name A–Z" as the chosen sort, without loading again
                     quietSort = true;
-                    View o = sortSeg.getChildAt(0);
-                    if (o != null) o.performClick(); else { sortIdx = 0; sort = "name"; }
+                    View o = sortSeg == null ? null : sortSeg.getChildAt(0);
+                    if (o != null) o.performClick();
+                    else {
+                        sortIdx = 0;
+                        sort = "name";
+                        if (sortSeg == null && controlsV != null && Look.narrow(this)) arrangeGrid(true); // the Sort chip says so
+                    }
                     quietSort = false;
                 }
                 if (first) {
