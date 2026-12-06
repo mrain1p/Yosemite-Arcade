@@ -35,4 +35,19 @@ public final class ACollectionShowsEachCoverOnce {
                 CollectionsActivity.distinctCovers(l("/a.png", "/a.png", "/b.png", "/b.png", "/c.png", "/d.png"), 3),
                 "repeats don't use up the places");
     }
+
+    /** The library tile's mosaic: every cover it has, each once (it used to fill 2x2 as a,b,a,b and a,b,c,a). */
+    public static void testTheLibraryMosaicDrawsEachCoverOnce() {
+        for (int n = 2; n <= 4; n++) {
+            List<Integer> drawn = new java.util.ArrayList<>();
+            for (int[] col : CollectionsActivity.mosaic(n)) for (int i : col) drawn.add(i);
+            java.util.Collections.sort(drawn);
+            List<Integer> want = new java.util.ArrayList<>();
+            for (int i = 0; i < n; i++) want.add(i);
+            T.eq(want, drawn, n + " covers: each drawn once");
+        }
+        T.eq(2, CollectionsActivity.mosaic(4)[0].length, "four: 2x2");
+        T.eq(1, CollectionsActivity.mosaic(3)[0].length, "three: one tall on the left");
+        T.eq(2, CollectionsActivity.mosaic(3)[1].length, "three: two stacked on the right");
+    }
 }

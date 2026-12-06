@@ -279,6 +279,16 @@ public class CollectionsActivity extends TvActivity {
         return out;
     }
 
+    /**
+     * The library's collection mosaic for n distinct covers (2 to 4): its columns, left to right, each the cover
+     * indexes from top to bottom. Four make 2x2, three one tall beside two stacked, two halves: each cover once.
+     */
+    static int[][] mosaic(int n) {
+        if (n >= 4) return new int[][]{{0, 2}, {1, 3}};
+        if (n == 3) return new int[][]{{0}, {1, 2}};
+        return new int[][]{{0}, {1}};
+    }
+
     /** Covers on a banner: {right, top, rotation} in design px (back to front). */
     private static final float[][] FAN = {{-14, 22, 10}, {62, 10, 3}, {136, 30, -6}};
 
