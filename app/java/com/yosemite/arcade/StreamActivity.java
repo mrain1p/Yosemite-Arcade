@@ -1682,6 +1682,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
     };
 
+    private boolean rumbleSeen; // (Debug log: the first rumble of the session for the controller on a phone's screen)
+
     @Override
     public void onText(String t) {
         if (t.startsWith("rumble,")) {
@@ -1698,6 +1700,16 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             f[1] = String.valueOf(local);
             final String rumbleMsg = android.text.TextUtils.join(",", f);
             if (store.rumble()) main.post(() -> StreamInput.rumble(rumbleMsg, pads));
+            StreamTouchPad tp = touchPad; // a phone: the controller on its own screen buzzes too
+            if (tp != null && store.rumble() && awayAt == 0 && local == tp.slot()) {
+                try {
+                    final float strong = Float.parseFloat(f[2]), weak = Float.parseFloat(f[3]);
+                    final int ms = Math.round(Float.parseFloat(f[4]));
+                    if (!rumbleSeen && store.debug()) DebugLog.add(this, DebugLog.EVENT, "Rumble from the game: pad " + (local + 1));
+                    rumbleSeen = true;
+                    main.post(() -> tp.rumble(strong, weak, ms));
+                } catch (Exception ignored) { }
+            }
             if (party.hub != null) {
                 try { party.hub.rumble(local, Math.round(Float.parseFloat(f[4]))); } catch (Exception ignored) { }
             }

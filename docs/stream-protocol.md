@@ -80,7 +80,8 @@ RomM never lets an account join its own session. Testing a join needs a second a
 - Input: `js,c|b|a|h|d,<index>,...` (connect, button, axis, heartbeat, disconnect). **`js,h` at least every
   2 s per pad or the server releases its held controls**; the app sends every 500 ms. Quick taps are held
   80 ms or games miss them. Keys `kd,/ku,<X11 keysym>`, mouse `m2,dx,dy,mask,scroll`. Rumble comes back as
-  `rumble,<pad>,<strong>,<weak>,<ms>`.
+  `rumble,<pad>,<strong>,<weak>,<ms>`. It goes to real controllers, to phones on the LAN page, and to the controller
+  on a phone's own game screen (`StreamTouchPad.rumble`, one motor, at most 400 ms at a time).
 - `STOP_VIDEO` pauses the picture on that socket (used by seats that only send input).
 - A phone or tablet whose player steps away from a game (the 2-minute wait, `StreamActivity.goAway`) keeps its
   stream socket, seats and `js,h` heartbeats. Not yet read in the seat's source: whether a *controller's*
