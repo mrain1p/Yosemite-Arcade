@@ -343,10 +343,13 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         col.addView(t, lp);
     }
 
-    /** Cards in rows of three (560 wide, 24 apart). Upright on a phone: as many as fit (one), sharing the line. */
+    /**
+     * Cards in rows of three (560 wide, 24 apart). Upright on a phone: sideways-laid cards (Device.WIDE_CARD), as many
+     * as fit sharing the line (one on a phone).
+     */
     private void grid(List<View> cards) {
         boolean narrow = Look.narrow(this);
-        int per = narrow ? ui.columns(560, 24) : 3;
+        int per = narrow ? ui.perLine(Device.WIDE_CARD) : 3;
         LinearLayout row = null;
         for (int i = 0; i < cards.size(); i++) {
             if (i % per == 0) {

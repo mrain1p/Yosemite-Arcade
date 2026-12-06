@@ -484,18 +484,29 @@ final class HomeTiles {
         LinearLayout mid = new LinearLayout(a);
         mid.setGravity(Gravity.CENTER_VERTICAL);
         mid.addView(ui.text(LibraryUi.games(c.count), 17, Look.MUTED, 400));
-        mid.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));
+        // upright two cards share a line: the pill gets the room the count leaves and is cut short, the count stays whole
+        boolean narrow = Look.narrow(a);
+        FrameLayout rest = narrow ? new FrameLayout(a) : null;
+        if (narrow) {
+            LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(0, WRAP, 1);
+            rl.leftMargin = px(8);
+            mid.addView(rest, rl);
+        } else {
+            mid.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));
+        }
         String how = how(c.slug);
         if (!how.isEmpty()) {
             TextView pill = ui.text(how, 15, Look.SOFT, 500);
             pill.setSingleLine(true);
+            if (narrow) pill.setEllipsize(android.text.TextUtils.TruncateAt.END);
             pill.setGravity(Gravity.CENTER_VERTICAL);
             Icons.Icon icon = Library.isStreamed(c.slug) ? Icons.I.STREAM : Library.worksOnThisTv(c.slug) ? Icons.I.TV : Icons.I.LOCK;
             pill.setCompoundDrawables(Icons.draw(icon, howColor(c.slug), px(16)), null, null, null);
             pill.setCompoundDrawablePadding(px(6));
             pill.setPadding(px(10), 0, px(12), 0);
             pill.setBackground(ui.round(Look.RAISED, LibraryUi.PILL));
-            mid.addView(pill, lp(WRAP, px(28)));
+            if (narrow) rest.addView(pill, new FrameLayout.LayoutParams(WRAP, px(28), Gravity.END | Gravity.CENTER_VERTICAL));
+            else mid.addView(pill, lp(WRAP, px(28)));
         }
         LinearLayout.LayoutParams ml = lp(MATCH, WRAP);
         ml.topMargin = px(8);

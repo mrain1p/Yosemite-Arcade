@@ -58,7 +58,11 @@ These are the invariants. A change that breaks one is wrong even when it works.
     fixed size on the glass in the hand (`Device.kFor`: density x `Device.HAND_DP`), the same held either way, and
     one of two forms (`Look.form`): NARROW upright on a phone (the window's own width, about 820 design px; side
     margin `Look.edge` 40, tap targets `Look.TAP_N`, text floors `Look.text`), WIDE otherwise (1920 design px,
-    shown scaled to the window). A TV is always WIDE.
+    shown scaled to the window). A TV is always WIDE. Upright, every grid and line of tiles is counted by one rule,
+    `Device.grid`, from a few tile families (`Device.COVER` three to a line on a phone, `WIDE_COVER` two for a console
+    whose boxes are wide, `CARD` two, `WIDE_CARD` one): the tiles share the line and never overlap, and a grid by
+    finger (`BrowseUi.AutoGrid.fill`) has its owner build its cells at the width it worked out. Never a TV tile's width
+    as the narrowest a phone allows.
     One primary (purple) action per screen; green means live people; red means something is lost; focus is
     a white ring.
 14. **Assets are flat.** aapt2 on Windows stores asset sub-folders with backslashes and Android can't open
@@ -252,7 +256,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
 ### Shared look and pieces
 - `Device` (TV or phone / tablet, the window's size, full screen on hand-held; the device's name in player text:
   `here` / `hereCap` / `kind`, never "this TV" written out).
-- `Look` (tokens; `form`, `edge`, `dw`, `columns`, `text` for the upright form; `anchor` / `restore` to keep a
+- `Look` (tokens; `form`, `edge`, `dw`, `grid`, `text` for the upright form; `anchor` / `restore` to keep a
   page's place over a turn), `Ui`, `Dlg` (pop-ups; a window of their own), `Toasts`, `Icons`, `UiSounds`, `Sounds`,
   `IdleScreen`, `SettingsKit`, `ToolsUi`, `ImageCache`.
 

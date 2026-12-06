@@ -83,7 +83,7 @@ final class Look {
 
     /**
      * How wide the page is in design px: 1920 on a TV and on every wide screen (shown scaled to the window), the
-     * window's own width upright on a phone (about 820; 700 on a closed Fold).
+     * window's own width upright on a phone (twice its dp: 720 on a 360 dp phone, 822 on a 411 dp one; about 690 on a closed Fold).
      */
     static float dw(Context c) { return Device.width(c) / k(c); }
 
@@ -108,9 +108,12 @@ final class Look {
      */
     static float text(Context c, float size) { return narrow(c) ? Device.handText(size) : size; }
 
-    /** How many tiles tileW wide, gap apart, fit across the page between its edges. */
-    static int columns(Context c, float tileW, float gap) {
-        return Device.columns(dw(c) - 2 * edge(c), tileW, gap);
+    /**
+     * Upright on a phone: a line of tiles of a family (Device.COVER, CARD, ...) across the page between its edges,
+     * {how many, each one's width} in design px. Wide pages keep their own fixed counts and sizes.
+     */
+    static int[] grid(Context c, int[] family) {
+        return Device.grid((int) (dw(c) - 2 * edge(c)), family, 1f);
     }
 
     /**

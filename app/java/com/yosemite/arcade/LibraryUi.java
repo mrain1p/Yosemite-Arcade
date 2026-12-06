@@ -59,8 +59,8 @@ final class LibraryUi {
     /** The page's side margin in design px (96 wide, 40 upright on a phone). */
     int edge() { return Look.edge(a); }
 
-    /** How many tiles tileW wide, gap apart, fit across the page between its edges. */
-    int columns(float tileW, float gap) { return Look.columns(a, tileW, gap); }
+    /** Upright on a phone: how many tiles of a family (Device.CARD, ...) go to a line across the page (Look.grid). */
+    int perLine(int[] family) { return Look.grid(a, family)[0]; }
 
     /** Upright on a phone: text sizes come up to the narrow floors (Look.text). Off while a wide bar is built there. */
     private boolean floors = true;

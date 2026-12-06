@@ -53,6 +53,7 @@ public class CollectionsActivity extends TvActivity {
     private LinearLayout sortSeg, head;
     private View controlsV;
     private BrowseUi.Slider slider;
+    private int bw, bh; // a banner now, in px: the board's 414 x 210, or upright as wide as the grid's lines make it (2:1)
 
     @Override
     protected void onCreate(Bundle b) {
@@ -91,6 +92,8 @@ public class CollectionsActivity extends TvActivity {
         head.addView(controls, cl);
         content.addView(head, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(HEAD_H), Gravity.TOP));
 
+        bw = ui.px(BW);
+        bh = ui.px(BH);
         // by finger the grid counts its columns from its width (upright: two); the TV's is fixed
         grid = Device.touch(this) ? new BrowseUi.AutoGrid(this, ui.px(BW) + 2 * in, 0) : new GridView(this);
         grid.setId(View.generateViewId());
@@ -210,8 +213,20 @@ public class CollectionsActivity extends TvActivity {
         FrameLayout.LayoutParams hl = (FrameLayout.LayoutParams) head.getLayoutParams();
         hl.height = narrow ? ViewGroup.LayoutParams.WRAP_CONTENT : ui.px(HEAD_H);
         head.setLayoutParams(hl);
-        // upright the banners shrink to share the line; sideways they keep their size and the gaps grow
+        // upright the banners are cards (Device.CARD) that fill the line, two on a phone, half as tall as wide;
+        // sideways they keep their size and the gaps grow
         grid.setStretchMode(narrow ? GridView.STRETCH_COLUMN_WIDTH : GridView.STRETCH_SPACING);
+        grid.setVerticalSpacing(ui.px(narrow ? Device.CARD[1] : ROW - BH) - 2 * in);
+        if (grid instanceof BrowseUi.AutoGrid) {
+            BrowseUi.AutoGrid ag = (BrowseUi.AutoGrid) grid;
+            if (narrow) ag.fill(Device.CARD, in, w -> { bw = w; bh = Math.round(w / 2f); adapter.notifyDataSetChanged(); });
+            else {
+                ag.fill(null, 0, null);
+                bw = ui.px(BW);
+                bh = ui.px(BH);
+                adapter.notifyDataSetChanged();
+            }
+        }
         FrameLayout.LayoutParams gl = (FrameLayout.LayoutParams) grid.getLayoutParams();
         gl.width = narrow ? ViewGroup.LayoutParams.MATCH_PARENT : ui.px(1728) + 2 * in;
         gl.leftMargin = e - in;
@@ -373,6 +388,9 @@ public class CollectionsActivity extends TvActivity {
         @Override public long getItemId(int i) { return i; }
 
         @Override public View getView(int pos, View convert, ViewGroup parent) {
+            int in = ui.inset();
+            // a cell of another size (the phone turned) is not used again
+            if (convert != null && (convert.getLayoutParams().width != bw + 2 * in || convert.getLayoutParams().height != bh + 2 * in)) convert = null;
             if (convert == null) convert = newCell();
             Object[] c = (Object[]) convert.getTag();
             JSONObject o = shown.get(pos);
@@ -390,7 +408,7 @@ public class CollectionsActivity extends TvActivity {
                 if (j < 0) { covers[i].setVisibility(View.INVISIBLE); covers[i].setImageDrawable(null); covers[i].setTag(null); continue; }
                 covers[i].setVisibility(View.VISIBLE);
                 covers[i].setBackground(BrowseUi.grad(h, ui.px(10)));
-                Library.cover(CollectionsActivity.this, covers[i], p.get(j), ui.px(92), ui.px(128));
+                Library.cover(CollectionsActivity.this, covers[i], p.get(j), ui.px(92 * fan()), ui.px(128 * fan()));
             }
             mark(convert, grid.hasFocus() && grid.getSelectedItemPosition() == pos);
             return convert;
@@ -403,8 +421,16 @@ public class CollectionsActivity extends TvActivity {
             return g;
         }
 
+        /** Upright: a banner of another size than the board's. */
+        private boolean small() { return bw != ui.px(BW) || bh != ui.px(BH); }
+
+        /** The covers' size and places on a banner, from its height: 1 for the board's banner. */
+        private float fan() { return small() ? bh / (float) ui.px(BH) : 1f; }
+
         private View newCell() {
             int in = ui.inset();
+            float f = fan();
+            boolean small = small(); // upright: its name on up to two lines
             FrameLayout t = new FrameLayout(CollectionsActivity.this);
             t.setClipToOutline(true);
             t.setOutlineProvider(ui.outline(20));
@@ -416,9 +442,9 @@ public class CollectionsActivity extends TvActivity {
                 iv.setOutlineProvider(ui.outline(10));
                 iv.setAlpha(.85f);
                 iv.setElevation(ui.px(2 + 2 * i));
-                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ui.px(92), ui.px(128), Gravity.TOP | Gravity.END);
-                lp.rightMargin = ui.px(FAN[i][0]);
-                lp.topMargin = ui.px(FAN[i][1]);
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ui.px(92 * f), ui.px(128 * f), Gravity.TOP | Gravity.END);
+                lp.rightMargin = ui.px(FAN[i][0] * f);
+                lp.topMargin = ui.px(FAN[i][1] * f);
                 iv.setRotation(FAN[i][2]);
                 t.addView(iv, lp);
                 covers[i] = iv;
@@ -432,12 +458,13 @@ public class CollectionsActivity extends TvActivity {
             LinearLayout lines = new LinearLayout(CollectionsActivity.this);
             lines.setOrientation(LinearLayout.VERTICAL);
             lines.setElevation(ui.px(10));
-            TextView name = ui.text("", 32, LibraryUi.TEXT, 800);
-            name.setSingleLine(true); // one line across the covers, as on the board
+            TextView name = ui.text("", small ? 26 : 32, LibraryUi.TEXT, 800);
+            if (small) name.setMaxLines(2);
+            else name.setSingleLine(true); // one line across the covers, as on the board
             name.setEllipsize(TextUtils.TruncateAt.END);
             name.setLetterSpacing(-.01f);
             name.setIncludeFontPadding(false);
-            name.setMaxWidth(ui.px(BW - 48));
+            name.setMaxWidth(small ? bw - ui.px(48) : ui.px(BW - 48));
             lines.addView(name, LibraryUi.wrap());
             TextView n = ui.text("", 18, 0xFFCDC8D4, 400);
             LinearLayout.LayoutParams cnl = LibraryUi.wrap();
@@ -445,7 +472,7 @@ public class CollectionsActivity extends TvActivity {
             lines.addView(n, cnl);
             FrameLayout.LayoutParams ll = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.START);
-            ll.setMargins(ui.px(24), 0, ui.px(24), ui.px(20));
+            ll.setMargins(ui.px(small ? 18 : 24), 0, ui.px(small ? 18 : 24), ui.px(small ? 14 : 20));
             t.addView(lines, ll);
             // the ring sits outside the banner (as on the game grids): the banner clips to its rounded corners,
             // so both go in an unclipped cell with the ring's room around the banner
@@ -459,7 +486,7 @@ public class CollectionsActivity extends TvActivity {
             ring.setElevation(ui.px(11));
             ring.setVisibility(View.INVISIBLE);
             cell.addView(ring, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            cell.setLayoutParams(new AbsListView.LayoutParams(ui.px(BW) + 2 * in, ui.px(BH) + 2 * in));
+            cell.setLayoutParams(new AbsListView.LayoutParams(bw + 2 * in, bh + 2 * in));
             cell.setTag(new Object[]{covers, name, n, ring, t});
             return cell;
         }

@@ -43,9 +43,9 @@ public class ScreensTurnWithoutChangingSize {
     }
 
     public static void testColumnsCountWhatFits() {
-        T.eq(2, Device.columns(823 - 80, 320, 32), "upright emulator, console tiles");
-        T.eq(5, Device.columns(1920 - 192, 320, 32), "wide: the TV's five");
-        T.eq(1, Device.columns(100, 320, 32), "never none");
+        T.eq(2, Device.grid(823 - 80, Device.CARD, 1f)[0], "upright emulator, console cards");
+        T.eq(2, Device.grid(720 - 80, Device.CARD, 1f)[0], "a 360 dp phone, console cards: two, not one big banner");
+        T.eq(1, Device.grid(100, 320, 32, 1)[0], "never none");
     }
 
     public static void testATurnKeepsTheFirstMarkedViewStillInSight() {

@@ -53,6 +53,7 @@ public class SearchActivity extends TvActivity {
     private static final int PAGE = 60; // results per request: ten rows of six
     private static final int COLS = 6;
     private static final float CW = 181, CH = 254; // a result's cover (board .sres)
+    private int cw, ch; // a result's cover now, in px: the board's, or upright as wide as the grid's lines make it
 
     private Store store;
     private LibraryUi ui;
@@ -313,6 +314,8 @@ public class SearchActivity extends TvActivity {
         right.addView(body, bl);
 
         // by finger the grid counts its columns from its width (three upright; a turn re-counts them)
+        cw = ui.px(CW);
+        ch = ui.px(CH);
         grid = touch ? new BrowseUi.AutoGrid(this, ui.px(CW), ui.px(24)) : new GridView(this);
         grid.setId(gridId);
         grid.setNextFocusRightId(gridId); // Right at a row's end stays (else Android picks the console chips above)
@@ -416,6 +419,18 @@ public class SearchActivity extends TvActivity {
         gl.width = narrow ? ViewGroup.LayoutParams.MATCH_PARENT : ui.px(COLS * CW + (COLS - 1) * 24 + 20);
         gl.rightMargin = narrow ? -ui.px(10) : 0;
         grid.setLayoutParams(gl);
+        // upright the covers fill the lines, three on a phone (Device.COVER), as the games grids do; sideways the board's
+        if (grid instanceof BrowseUi.AutoGrid) {
+            BrowseUi.AutoGrid ag = (BrowseUi.AutoGrid) grid;
+            if (narrow) ag.fill(Device.COVER, 0, w -> { cw = w; ch = Math.round(w * CH / CW); adapter.notifyDataSetChanged(); });
+            else {
+                ag.fill(null, 0, null);
+                grid.setStretchMode(GridView.STRETCH_SPACING);
+                cw = ui.px(CW);
+                ch = ui.px(CH);
+                adapter.notifyDataSetChanged();
+            }
+        }
         showRecent();
         showRecentSpot();
         // the Console control for this form (a box of choices, or one chip)
@@ -1486,6 +1501,8 @@ public class SearchActivity extends TvActivity {
 
         @Override public View getView(int pos, View convert, ViewGroup parent) {
             boolean titles = UiPrefs.coverTitles(SearchActivity.this);
+            // a cell of another size (the phone turned) is not used again
+            if (convert != null && ((View) ((Object[]) convert.getTag())[0]).getLayoutParams().width != cw) convert = null;
             if (convert == null) {
                 LinearLayout col = new LinearLayout(SearchActivity.this);
                 col.setOrientation(LinearLayout.VERTICAL);
@@ -1510,18 +1527,18 @@ public class SearchActivity extends TvActivity {
                 FrameLayout.LayoutParams rl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
                 rl.setMargins(-ui.inset(), -ui.inset(), -ui.inset(), -ui.inset());
                 box.addView(ring, rl);
-                col.addView(box, new LinearLayout.LayoutParams(ui.px(CW), ui.px(CH)));
+                col.addView(box, new LinearLayout.LayoutParams(cw, ch));
                 TextView name = ui.line("", 20, LibraryUi.TEXT, false);
                 name.setTypeface(Look.font(500));
-                LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(ui.px(CW), ViewGroup.LayoutParams.WRAP_CONTENT);
+                LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(cw, ViewGroup.LayoutParams.WRAP_CONTENT);
                 nl.topMargin = ui.px(10);
                 col.addView(name, nl);
                 TextView sub = ui.line("", 18, LibraryUi.MUTED, false);
                 sub.setTypeface(Look.font(400));
-                LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ui.px(CW), ViewGroup.LayoutParams.WRAP_CONTENT);
+                LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(cw, ViewGroup.LayoutParams.WRAP_CONTENT);
                 sl.topMargin = ui.px(4);
                 col.addView(sub, sl);
-                col.setLayoutParams(new AbsListView.LayoutParams(ui.px(CW), ViewGroup.LayoutParams.WRAP_CONTENT));
+                col.setLayoutParams(new AbsListView.LayoutParams(cw, ViewGroup.LayoutParams.WRAP_CONTENT));
                 col.setTag(new Object[]{box, art, noArt, ring, name, sub, marks});
                 convert = col;
             }
@@ -1547,7 +1564,7 @@ public class SearchActivity extends TvActivity {
             if (!ui.showConsole && !g.platformName.isEmpty()) line.add(g.platformName);
             sub.setText(TextUtils.join(" · ", line));
             ((TextView) c[2]).setText(g.cover.isEmpty() ? g.name : "");
-            Library.cover(SearchActivity.this, (ImageView) c[1], g.cover, ui.px(CW), ui.px(CH));
+            Library.cover(SearchActivity.this, (ImageView) c[1], g.cover, cw, ch);
             mark(convert, grid.hasFocus() && grid.getSelectedItemPosition() == pos);
             return convert;
         }

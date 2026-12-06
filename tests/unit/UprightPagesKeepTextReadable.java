@@ -3,7 +3,7 @@ package com.yosemite.arcade;
 /**
  * Phone mode, upright screens: a page held upright on a phone brings small TV text up to a size a hand can read
  * (Device.handText: 15-23 design px land between 20 and 24, in the same order; headings and tiny badge numbers stay),
- * and a grid by finger counts its columns from its width (Device.gridColumns: at least two).
+ * and a grid by finger held sideways counts its columns from its width (Device.grid: at least two).
  */
 public class UprightPagesKeepTextReadable {
     public static void testSmallTextComesUpToTheFloor() {
@@ -27,8 +27,10 @@ public class UprightPagesKeepTextReadable {
     }
 
     public static void testAGridByFingerHasAtLeastTwoColumns() {
-        T.eq(2, Device.gridColumns(300, 200, 20), "narrower than two: still two");
-        T.eq(3, Device.gridColumns(1000, 300, 20), "three of 300 fit in 1000");
-        T.eq(7, Device.gridColumns(2300, 300, 20), "sideways: seven");
+        T.eq(3, Device.grid(1000, 300, 20, 2)[0], "three of 300 fit in 1000");
+        T.eq(7, Device.grid(2300, 300, 20, 2)[0], "sideways: seven");
+        int[] g = Device.grid(300, 200, 20, 2);
+        T.eq(2, g[0], "narrower than two: still two");
+        T.yes(2 * g[1] + 20 <= 300, "and then they share the line instead of overlapping, got " + g[1]);
     }
 }

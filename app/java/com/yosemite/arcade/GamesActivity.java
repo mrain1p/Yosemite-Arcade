@@ -785,7 +785,9 @@ public class GamesActivity extends TvActivity {
     private LinearLayout sortSeg, filterSeg;
     private boolean ranked; // a hand-picked list in RomM's own order (Recommended for you): no Sort
     private GridView gridView;
-    private int coverW; // the grid's art width in pixels
+    private int coverW, coverH; // the grid's art size in pixels
+    private int wideCoverW;     // its width sideways (and on a TV): the board's 194, or as wide as the console's box at 272 high
+    private float gridShape;    // its covers' shape (width / height): the console's own box, or the board's 194 x 272
     private String shapeSlug; // the one console this grid shows (its covers share a shape), or null
     private static final String X_SHAPE = "shape";
     private GameAdapter adapter;
@@ -843,7 +845,10 @@ public class GamesActivity extends TvActivity {
         content.addView(head, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(300), Gravity.TOP));
 
         // a console's own grid, with "Box's own shape": columns as wide as that console's box art
-        coverW = shapeSlug != null && Covers.natural(this) ? Covers.width(ui.px(BrowseUi.CH), Covers.console(shapeSlug)) : ui.px(BrowseUi.CW);
+        boolean own = shapeSlug != null && Covers.natural(this);
+        gridShape = own ? Covers.clamp(Covers.console(shapeSlug)) : BrowseUi.CW / BrowseUi.CH;
+        coverW = wideCoverW = own ? Covers.width(ui.px(BrowseUi.CH), gridShape) : ui.px(BrowseUi.CW);
+        coverH = ui.px(BrowseUi.CH);
         // by finger the grid counts its columns from its width (a turn re-counts them); the TV's is fixed
         gridView = Device.touch(this) ? new BrowseUi.AutoGrid(this, coverW + 2 * in, 0) : new GridView(this);
         gridView.setId(View.generateViewId());
@@ -996,6 +1001,17 @@ public class GamesActivity extends TvActivity {
         gl.leftMargin = e - in;
         gl.rightMargin = narrow ? ui.px(36 + 52 + 12) : 0; // upright: room for the letter slider at the right
         gridView.setLayoutParams(gl);
+        if (gridView instanceof BrowseUi.AutoGrid) {
+            BrowseUi.AutoGrid ag = (BrowseUi.AutoGrid) gridView;
+            if (narrow) ag.fill(Device.coverFamily(gridShape), in, this::gridTile); // (wide boxes: two to a line)
+            else {
+                ag.fill(null, 0, null);
+                gridView.setStretchMode(GridView.STRETCH_SPACING);
+                coverW = wideCoverW;
+                coverH = ui.px(BrowseUi.CH);
+                adapter.notifyDataSetChanged();
+            }
+        }
         if (!narrow) {
             for (LinearLayout seg : new LinearLayout[]{sortSeg, filterSeg}) {
                 for (int i = 0; i < seg.getChildCount(); i++) seg.getChildAt(i).setNextFocusDownId(gridView.getId());
@@ -1013,6 +1029,17 @@ public class GamesActivity extends TvActivity {
         if (sl.topMargin != headH - in) { sl.topMargin = headH - in; slider.setLayoutParams(sl); }
         FrameLayout.LayoutParams el = (FrameLayout.LayoutParams) empty.getLayoutParams();
         if (el.topMargin != headH + ui.px(30)) { el.topMargin = headH + ui.px(30); el.leftMargin = ui.px(ui.edge()); empty.setLayoutParams(el); }
+    }
+
+    /**
+     * Upright the covers fill the grid's lines (BrowseUi.AutoGrid): three to a line, two for a console whose boxes
+     * are wide; each as tall as its shape makes it, so nothing is cut or overlaps. The cells are built again at the
+     * new size from what was loaded (nothing is asked of the server).
+     */
+    private void gridTile(int w) {
+        coverW = w;
+        coverH = Math.round(w / gridShape);
+        adapter.notifyDataSetChanged();
     }
 
     /** Up from the grid's first row goes to the chosen sort (the header lies over the grid). */
@@ -1217,9 +1244,12 @@ public class GamesActivity extends TvActivity {
 
         @Override public View getView(int pos, View convert, ViewGroup parent) {
             BrowseUi.Cover c;
+            // a cell of another size (the phone turned) is not used again
+            if (convert != null && (((BrowseUi.Cover) convert.getTag()).cw != coverW || ((BrowseUi.Cover) convert.getTag()).ch != coverH)) convert = null;
             if (convert == null) {
-                c = bu.new Cover(true, coverW);
-                c.col.setLayoutParams(new AbsListView.LayoutParams(coverW + 2 * ui.inset(), ui.px(BrowseUi.CELL_H)));
+                c = bu.new Cover(true, coverW, coverH);
+                c.col.setLayoutParams(new AbsListView.LayoutParams(coverW + 2 * ui.inset(),
+                        Look.narrow(GamesActivity.this) ? coverH + ui.px(BrowseUi.CELL_H - BrowseUi.CH) : ui.px(BrowseUi.CELL_H)));
                 c.col.setTag(c);
                 convert = c.col;
             }

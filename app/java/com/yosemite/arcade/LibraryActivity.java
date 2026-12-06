@@ -1110,8 +1110,8 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         LinearLayout s = section(col, 28);
         LinearLayout band = tiles.band(0x1A3DDC97, 0x2E3DDC97);
         LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        bl.leftMargin = ui.px(68);
-        bl.rightMargin = ui.px(68);
+        bl.leftMargin = ui.px(ui.edge() - 28); // its items start at the page's edge, as every row's do (68 on a TV)
+        bl.rightMargin = ui.px(ui.edge() - 28);
         s.addView(band, bl);
         LinearLayout.LayoutParams hl = LibraryUi.wrap();
         hl.leftMargin = ui.px(28);
@@ -1235,8 +1235,8 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         LinearLayout s = section(col, 24);
         LinearLayout band = tiles.band(0xFF141119, Look.HBAR_LINE);
         LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        bl.leftMargin = ui.px(68);
-        bl.rightMargin = ui.px(68);
+        bl.leftMargin = ui.px(ui.edge() - 28); // its items start at the page's edge, as every row's do (68 on a TV)
+        bl.rightMargin = ui.px(ui.edge() - 28);
         s.addView(band, bl);
         boolean ann = !sd.anniversaries.isEmpty();
         LinearLayout.LayoutParams hl = LibraryUi.wrap();
@@ -1456,9 +1456,9 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         if (consoleCount != null) consoleCount.setText(num(list.size()) + (list.size() == 1 ? " console · " : " consoles · ") + LibraryUi.games(games));
         View first = null;
         LinearLayout line = null;
-        // upright on a phone: as many to a line as fit, sharing the line's width (two on most phones)
+        // upright on a phone: cards (Device.CARD), as many to a line as fit sharing its width (two on every phone)
         boolean narrow = Look.narrow(this);
-        int per = narrow ? ui.columns(320, 32) : 5;
+        int per = narrow ? ui.perLine(Device.CARD) : 5, gap = narrow ? Device.CARD[1] : 32;
         for (int i = 0; i < list.size(); i++) {
             if (i % per == 0) {
                 line = new LinearLayout(this);
@@ -1466,7 +1466,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
                 line.setClipToPadding(false);
                 line.setPadding(ui.px(ui.edge()), 0, ui.px(ui.edge()), 0);
                 LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                ll.topMargin = ui.px(i == 0 ? 0 : narrow ? 32 : 60); // the board's lines are 350 apart
+                ll.topMargin = ui.px(i == 0 ? 0 : narrow ? gap : 60); // the board's lines are 350 apart
                 col.addView(line, ll);
             }
             final Console c = list.get(i);
@@ -1475,7 +1475,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             View t = tiles.consoleTile(c, n, lastGame, () -> openConsole(c), () -> playOn(c));
             LinearLayout.LayoutParams tl = narrow ? new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1)
                     : new LinearLayout.LayoutParams(ui.px(320), ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (i % per > 0) tl.leftMargin = ui.px(32);
+            if (i % per > 0) tl.leftMargin = ui.px(gap);
             line.addView(t, tl);
             keys.put(t, "cg:" + c.slug);
             if (first == null) first = t;
@@ -1483,7 +1483,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         // upright: the last line keeps the tiles' width (empty places after them)
         for (int i = list.size(); narrow && line != null && i % per != 0; i++) {
             LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(0, 1, 1);
-            fl.leftMargin = ui.px(32);
+            fl.leftMargin = ui.px(gap);
             line.addView(new View(this), fl);
         }
         if (list.isEmpty()) {
