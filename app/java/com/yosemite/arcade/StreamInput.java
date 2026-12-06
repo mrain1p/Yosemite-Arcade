@@ -10,8 +10,9 @@ import java.nio.charset.StandardCharsets;
  * or stick changes (js,c connect, js,b button, js,a axis, js,h keep-alive, js,d disconnect).
  * Player slot N (1-4) is the stream's gamepad index N-1, so players keep their places.
  *
- * Without a controller in player 1's place, the TV remote's D-pad and OK act as player 1's D-pad and A
- * (enough for menus and many games).
+ * The TV remote is never a player: it has no seat and is never listed. Only while no controller, phone or finger
+ * pad plays here do its D-pad and OK move this TV's own seat (player 1's D-pad and A, as a plain "Gamepad"), so a TV
+ * with only its remote is not stuck; the moment anyone plays here that fallback pad leaves the game (dropFallback).
  */
 final class StreamInput implements PadBridge.Direct {
     private static final int BUTTONS = 17, AXES = 4;
@@ -24,7 +25,8 @@ final class StreamInput implements PadBridge.Direct {
     private final long[] remoteDownAt = new long[BUTTONS];
     private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
     private static final long MIN_PRESS_MS = 80; // shorter than a game frame and the game never sees it
-    private boolean remoteAnnounced;
+    /** The remote's fallback pad is announced on local slot 0 (this TV's own seat); only while nobody plays here. */
+    private boolean fallbackOn;
     private final boolean[] external = new boolean[PadBridge.SLOTS]; // slots held by phones (PhoneHub)
     private final long[][] extDownAt = new long[PadBridge.SLOTS][BUTTONS];
     volatile long messages, lastSendNanos;
@@ -101,7 +103,7 @@ final class StreamInput implements PadBridge.Direct {
         }
         boolean any = false;
         for (int s = 0; s < PadBridge.SLOTS; s++) any |= active(s);
-        if (!any) return out; // only the remote here: a phone may take player 1 (the remote steps aside)
+        if (!any) return out; // nobody plays here (the remote is no player): a phone may take player 1
         for (int i : a) out.add(i + 1);
         for (ExtraSeat e : extras) if (e.index >= 0) out.add(e.index + 1);
         return out;
@@ -124,7 +126,7 @@ final class StreamInput implements PadBridge.Direct {
         return map[s] >= 0 ? map[s] + 1 : lastSeat[s];
     }
 
-    /** True when a controller or phone plays here (the remote then has no seat of its own). */
+    /** True when a controller, phone or finger pad plays here (the remote is never counted: it is no player). */
     synchronized boolean anyPlayers() {
         for (int s = 0; s < PadBridge.SLOTS; s++) if (active(s)) return true;
         return false;
@@ -140,7 +142,8 @@ final class StreamInput implements PadBridge.Direct {
      * Under a seat list a controller or phone already playing keeps the seat it plays on, so someone joining or
      * leaving moves nobody onto another character. The others fill our free seats in order, whatever player number
      * they are remembered as: a lone controller kept as player 2 still drives the one seat the server gave us. Players
-     * beyond our seats get extra seats (host only). The remote uses the first seat when nothing else is here.
+     * beyond our seats get extra seats (host only). With nobody here the first seat stays mapped: it is this TV's own
+     * seat, which the remote's fallback pad moves (it holds no seat of its own).
      * When our own seat list changed (setAllowed), the old seats aren't found and everyone fills the new ones in order.
      */
     private int[] seatMap(ExtraSeat[] carrier) {
@@ -211,6 +214,7 @@ final class StreamInput implements PadBridge.Direct {
      * seat list changed): everything again.
      */
     private boolean remap() {
+        if (anyPlayers()) dropFallback(); // before the mapping changes, and before a newcomer's js,c on index 0
         ExtraSeat[] carrier = new ExtraSeat[PadBridge.SLOTS];
         int[] m = seatMap(carrier);
         boolean all = forceRemap;
@@ -223,12 +227,12 @@ final class StreamInput implements PadBridge.Direct {
             if (!all && m[s] == map[s] && carrier[s] == via[s]) continue;
             changed = true;
             moved[s] = true;
-            boolean remoteHere = s == 0 && remoteAnnounced;
+            boolean remoteHere = s == 0 && fallbackOn;
             if (announced[s] || remoteHere) send("js,d," + s); // the old way, while map / via still say so
             int[] nm = map.clone(); nm[s] = m[s]; map = nm;
             ExtraSeat[] nv = via.clone(); nv[s] = carrier[s]; via = nv;
             announced[s] = false;
-            if (s == 0) remoteAnnounced = false;
+            if (s == 0) fallbackOn = false;
             java.util.Arrays.fill(sentB[s], 0f);
             java.util.Arrays.fill(sentA[s], 0f);
             if (m[s] >= 0) lastSeat[s] = m[s] + 1;
@@ -253,7 +257,6 @@ final class StreamInput implements PadBridge.Direct {
                 continue;
             }
             if (!announced[s]) {
-                if (s == 0 && remoteAnnounced) { send("js,d,0"); remoteAnnounced = false; }
                 announce(s, p.name(s));
                 java.util.Arrays.fill(sentB[s], 0f);
                 java.util.Arrays.fill(sentA[s], 0f);
@@ -269,12 +272,21 @@ final class StreamInput implements PadBridge.Direct {
         }
     }
 
-    /** Remote D-pad / OK as player 1, when no controller is player 1. Returns true when used. */
+    /**
+     * The remote's D-pad / OK in the game. The remote is no player: false (not used) as soon as a controller, phone or
+     * finger pad plays here, or a guest on the https page holds player 1. Only while nobody is here it moves this TV's
+     * own seat as player 1's D-pad and A, a quiet fallback so a TV with only its remote is not stuck.
+     */
     synchronized boolean onRemoteKey(KeyEvent e, PadBridge pads) {
-        if (pads.present(0) || external[0] || guestP1) return false;
-        if (allowed != null) { for (int s = 0; s < PadBridge.SLOTS; s++) if (active(s)) return false; } // a controller here holds our seat
+        if (pads != null) for (int s = 0; s < PadBridge.SLOTS; s++) if (pads.present(s)) return false;
+        return remoteKey(e.getKeyCode(), e.getAction() == KeyEvent.ACTION_DOWN, e.getRepeatCount());
+    }
+
+    /** onRemoteKey with the key as plain numbers (KeyEvent's codes). True when the key is the game's. */
+    synchronized boolean remoteKey(int code, boolean down, int repeat) {
+        if (guestP1 || anyPlayers()) return false;
         int i;
-        switch (e.getKeyCode()) {
+        switch (code) {
             case KeyEvent.KEYCODE_DPAD_UP: i = 12; break;
             case KeyEvent.KEYCODE_DPAD_DOWN: i = 13; break;
             case KeyEvent.KEYCODE_DPAD_LEFT: i = 14; break;
@@ -287,9 +299,10 @@ final class StreamInput implements PadBridge.Direct {
             default: return false;
         }
         if (!seated) return true; // no seat yet: the key is ours, but nothing goes to the game
-        if (e.getRepeatCount() > 0) return true;
-        float v = e.getAction() == KeyEvent.ACTION_DOWN ? 1f : 0f;
-        if (!remoteAnnounced) { announce(0, "TV remote"); announced[0] = false; remoteAnnounced = true; }
+        if (repeat > 0) return true;
+        float v = down ? 1f : 0f;
+        // a plain pad, lazily, on this TV's own seat: never named or counted as a player (no seat list shows it)
+        if (!fallbackOn) { announce(0, null); announced[0] = false; fallbackOn = true; }
         if (remote[i] == v) return true;
         remote[i] = v;
         final int b = i;
@@ -298,9 +311,21 @@ final class StreamInput implements PadBridge.Direct {
         else {
             long wait = MIN_PRESS_MS - (now - remoteDownAt[b]);
             if (wait <= 0) send("js,b,0," + b + ",0");
-            else main.postDelayed(() -> { if (remote[b] == 0f) send("js,b,0," + b + ",0"); }, wait);
+            else main.postDelayed(() -> { synchronized (this) { if (fallbackOn && remote[b] == 0f) send("js,b,0," + b + ",0"); } }, wait);
         }
         return true;
+    }
+
+    /**
+     * Someone plays here now (a controller, phone or finger pad), or a guest holds player 1: the remote's fallback pad
+     * lets go of what it holds and leaves the game, sent while the old mapping still stands and before anyone's js,c
+     * on the same index (else the server drops the pad that just connected).
+     */
+    private void dropFallback() {
+        if (!fallbackOn) return;
+        for (int i = 0; i < remote.length; i++) if (remote[i] != 0f) { remote[i] = 0f; send("js,b,0," + i + ",0"); }
+        send("js,d,0");
+        fallbackOn = false;
     }
 
     /** Let go of everything the remote holds (menu opened, app paused): its key-ups go elsewhere then. */
@@ -315,8 +340,8 @@ final class StreamInput implements PadBridge.Direct {
 
     /**
      * The remote in the emulator's own menu (RetroArch): its D-pad and OK as keyboard arrows and Return, which that
-     * menu reads whoever holds player 1 (with a controller here the remote has no seat; as a pad its OK is the
-     * bottom face, Cancel in RetroArch). name: a keysym() name.
+     * menu reads whoever holds player 1 (the remote is no player; as a pad its OK is the bottom face, Cancel in
+     * RetroArch). name: a keysym() name.
      */
     synchronized void remoteMenuKey(String name, boolean down) {
         int k = keysym(name);
@@ -333,11 +358,11 @@ final class StreamInput implements PadBridge.Direct {
 
     private volatile boolean guestP1;
 
-    /** A guest in the stream server's room (a phone on Yosemite Arcade's https page) holds player 1: the remote steps aside. */
+    /** A guest in the stream server's room (a phone on Yosemite Arcade's https page) holds player 1: the remote's fallback goes. */
     synchronized void setGuestP1(boolean held) {
         if (held == guestP1) return;
         guestP1 = held;
-        if (held && remoteAnnounced) { send("js,d,0"); remoteAnnounced = false; }
+        if (held) dropFallback();
     }
 
     // ---- phones as controllers (PhoneHub) --------------------------------------------------------
@@ -346,7 +371,6 @@ final class StreamInput implements PadBridge.Direct {
 
     synchronized void externalConnect(int s, String name) {
         extName[s] = name;
-        if (s == 0 && remoteAnnounced) { send("js,d,0"); remoteAnnounced = false; } // a phone takes player 1 over from the TV remote
         external[s] = true;
         if (remap()) { if (lastPads != null) onPadsChanged(lastPads); return; }
         java.util.Arrays.fill(sentB[s], 0f);
@@ -469,7 +493,7 @@ final class StreamInput implements PadBridge.Direct {
     /** Every couple of seconds: tells the server the pads are still there. */
     synchronized void keepAlive() {
         for (int s = 0; s < PadBridge.SLOTS; s++) if (announced[s]) send("js,h," + s);
-        if (remoteAnnounced) send("js,h,0");
+        if (fallbackOn) send("js,h,0");
     }
 
     /** Server asks for rumble: "rumble,<pad>,<strong>,<weak>,<ms>". */

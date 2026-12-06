@@ -85,7 +85,7 @@ public final class PlayersPackOntoSeatsInOrder {
         in.setAllowed(new int[]{0});
         in.externalConnect(3, "Dee");
         T.eq(1, in.gameSeat(3), "the game's player number");
-        T.yes(in.anyPlayers(), "someone plays here (the remote has no seat of its own then)");
+        T.yes(in.anyPlayers(), "someone plays here (the remote is never a player)");
         T.eq(new HashSet<>(Arrays.asList(1)), in.heldSlots(), "the server seats this TV holds");
     }
 
