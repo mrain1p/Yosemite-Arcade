@@ -26,17 +26,25 @@ typedef struct {
     int channels, rate;
     int16_t *ring;          /* capacity frames * channels */
     int capacity;           /* frames, power of two */
-    atomic_ulong wr, rd;    /* frame counters (monotonic; unsigned, so wrapping after hours is harmless) */
+    /* Frame counters (monotonic). 32 bits on armeabi-v7a, so they wrap after about 24.8 h at 48 kHz:
+     * harmless, because only the unsigned difference wr - rd is used, and the ring index is masked by
+     * a power-of-two capacity, which divides 2^32. */
+    atomic_ulong wr, rd;
     atomic_int target, high;
     atomic_int playing;     /* 0 = filling up to target, 1 = playing */
-    atomic_long underruns;  /* callbacks that ran out */
-    atomic_long silentFrames;
-    atomic_long dropped;    /* frames dropped to bring the level down */
-    atomic_long played;
+    /* Totals handed to Java: 64 bits on every ABI. A 32-bit long would go negative after about 12 h. */
+    atomic_llong underruns;  /* callbacks that ran out */
+    atomic_llong silentFrames;
+    atomic_llong dropped;    /* frames dropped to bring the level down */
+    atomic_llong played;
     atomic_int gainQ8;      /* volume 0..256 */
     atomic_int quiet;       /* the server said the game went silent: running dry isn't a dropout */
     atomic_int disconnected; /* the output device went away (HDMI re-sync, receiver switched): reopen */
 } Out;
+
+/* The sound callback must never take a lock: 64-bit atomics have to be lock-free on every ABI built
+ * (armv7-a does them with ldrexd/strexd). */
+_Static_assert(ATOMIC_LLONG_LOCK_FREE == 2, "64-bit atomics would take a lock in the sound callback");
 
 static aaudio_data_callback_result_t onData(AAudioStream *s, void *user, void *audio, int32_t n) {
     Out *o = (Out *) user;
