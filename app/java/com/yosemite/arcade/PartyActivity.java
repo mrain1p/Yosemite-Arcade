@@ -456,7 +456,7 @@ public class PartyActivity extends TvActivity {
                 acts.add(() -> Party.setReady(!r));
             }
             if (items.isEmpty()) {
-                Toasts.show(this, "This TV has no mic or camera. Phones and TVs with one show their picture here.", Toasts.INFO, 3500);
+                Toasts.show(this, Device.hereCap(this) + " has no mic or camera. Phones and TVs with one show their picture here.", Toasts.INFO, 3500);
                 return;
             }
         } else {
@@ -506,7 +506,7 @@ public class PartyActivity extends TvActivity {
         names.setGravity(Gravity.CENTER_VERTICAL);
         names.setPadding(ui.px(18), 0, ui.px(16), 0);
         names.addView(TogetherUi.one(ui, name, 22, Look.TEXT, 700));
-        TextView sub = TogetherUi.one(ui, here ? "Phone controller  ·  plays on " + Device.here(this) : "Phone controller  ·  on " + whose + "’s TV", 15, Look.MUTED, 400);
+        TextView sub = TogetherUi.one(ui, here ? "Phone controller  ·  plays on " + Device.here(this) : (Device.tv(this) ? "Phone controller  ·  on " + whose + "’s TV" : "Phone controller  ·  with " + whose), 15, Look.MUTED, 400);
         LinearLayout.LayoutParams sl = LibraryUi.wrap();
         sl.topMargin = ui.px(3);
         names.addView(sub, sl);
@@ -866,7 +866,8 @@ public class PartyActivity extends TvActivity {
         int count = max >= 2 ? Math.min(4, max) : 4;
         java.util.List<String> order = Party.seatChips();
         if (Party.hostSeats.isEmpty() && Party.members.size() > 1) { // the host watches: say so, in front of the seats
-            TextView w = ui.text(Party.hosting ? "You watch with the remote  ·  connect a controller to play"
+            TextView w = ui.text(Party.hosting ? (Device.tv(this) ? "You watch with the remote  ·  connect a controller to play"
+                    : "You watch  ·  connect a controller to play")
                     : Party.host + " watches", 16, Look.MUTED, 500);
             LinearLayout.LayoutParams wl = LibraryUi.wrap();
             wl.rightMargin = ui.px(14);
@@ -1010,7 +1011,7 @@ public class PartyActivity extends TvActivity {
         for (int i = 0; i < games.size(); i++) {
             final Library.Game g = games.get(i);
             int max = TogetherData.maxPlayers(g.id);
-            String sub = pickTab == 0 ? "by " + Party.byLine(Party.suggestion(g.id)) : TogetherUi.sub(g);
+            String sub = pickTab == 0 ? "by " + Party.byLine(Party.suggestion(g.id)) : TogetherUi.sub(this, g);
             View c = TogetherUi.cover(ui, g, 194, 272, sub, () -> choose(g), max >= 2 ? max + "P" : null);
             View box = ((ViewGroup) c).getChildAt(0);
             ids.put(box, "g" + g.id);

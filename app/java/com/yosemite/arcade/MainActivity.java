@@ -605,7 +605,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         if (!store.bridge()) return;
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
                 || !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-            Toasts.show(this, "This TV's WebView is too old for the controller bridge;"
+            Toasts.show(this, Device.hereCap(this) + "'s WebView is too old for the controller bridge;"
                     + " using its built-in controller support.", Toasts.WARN, 3500);
             return;
         }
@@ -673,7 +673,9 @@ public class MainActivity extends Activity implements PadBridge.Listener {
                 + ",width:" + store.layoutWidth() + ",perf:" + store.perf()
                 + ",sounds:" + store.sounds() + ",debug:" + store.debug()
                 + ",nativeAudio:" + (store.nativeGameSound() && PageAudio.supported())
-                + ",shareActivity:" + store.shareActivity() + "};\n" + tvJsTemplate;
+                + ",shareActivity:" + store.shareActivity()
+                + (Device.touch(this) ? ",touch:true" : "") // a phone or tablet: EmulatorJS's own touch pad stays (tv.js)
+                + "};\n" + tvJsTemplate;
         tvJsAtStart = false;
         Set<String> origins = new HashSet<>();
         for (String a : new String[]{server.local, server.remote, base}) {
@@ -995,7 +997,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     /** R3: the few settings you change while browsing. Everything else is on the Yosemite Arcade home screen. */
     private void openQuickSettings() {
         Overlays.Panel p = newPanel("Quick settings", "B or Back closes", Gravity.END);
-        p.choice("Layout", Store.LAYOUT_NAMES, Store.indexOf(Store.LAYOUTS, store.layoutWidth(), 2), i -> {
+        p.choice("Layout", Store.layoutNames(this), Store.indexOf(Store.LAYOUTS, store.layoutWidth(), 2), i -> {
             store.setLayoutWidth(Store.LAYOUTS[i]);
             pendingRebuild = true;
         });
@@ -1146,7 +1148,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         long now = System.currentTimeMillis();
         String played = menuGameAt > 0 ? joinWords(StreamScreens.duration(now - menuGameAt) + partOfDay(now),
                 menuSavedAt > 0 ? "saved " + StreamScreens.clock(menuSavedAt) : null) : null;
-        m.header(player ? "Game on this TV" : "Streamed in RomM's player",
+        m.header(player ? "Game on " + Device.here(this) : "Streamed in RomM's player",
                 known && menuName != null && !menuName.isEmpty() ? menuName : "Game menu",
                 joinWords(platform, player ? "EmulatorJS" : "RomM's own stream player"),
                 // as drawn: "1 h 12 min tonight · saved 8:40 PM" (games on this TV also say they're paused)
@@ -1244,9 +1246,11 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         if (m == null) return;
         final String url = phones().start();
         PlayMenu.Panel p = m.panel("Players & invites",
-                "Phones on the same Wi-Fi as the TV join here. A game on this TV can't take friends elsewhere.");
-        if (url == null) p.note("This TV isn't on a network phones can reach right now.");
-        else p.add(m.qrCentred(Ui.qr(url, 520), "Same Wi-Fi as the TV. Each phone gets a touch pad for this console and the next free seat.",
+                Device.tv(this) ? "Phones on the same Wi-Fi as the TV join here. A game on this TV can't take friends elsewhere."
+                        : "Phones on the same Wi-Fi as " + Device.here(this) + " join here. A game in the browser can't take friends elsewhere.");
+        if (url == null) p.note(Device.hereCap(this) + " isn't on a network phones can reach right now.");
+        else p.add(m.qrCentred(Ui.qr(url, 520), (Device.tv(this) ? "Same Wi-Fi as the TV." : "Same Wi-Fi as " + Device.here(this) + ".")
+                        + " Each phone gets a touch pad for this console and the next free seat.",
                 () -> PlayMenu.bigQr(this, "Scan to join on a phone", url)));
         p.head("Who's here");
         java.util.Map<Integer, String> onPhones = phones().players();
@@ -1256,8 +1260,8 @@ public class MainActivity extends Activity implements PadBridge.Listener {
             String phone = onPhones.get(s);
             int seat = Look.SEATS[s % Look.SEATS.length];
             if (phone != null) p.person(phone, seat, "player " + (s + 1) + " · phone" + (pad != null ? " · " + pad : ""));
-            else if (pads.present(s)) { p.person(youShown ? "This TV" : "You", seat, "player " + (s + 1) + " · " + pads.name(s)); youShown = true; }
-            else if (s == 0) { p.person("You", seat, "player 1 · TV remote"); youShown = true; } // the remote plays player 1
+            else if (pads.present(s)) { p.person(youShown ? Device.hereCap(this) : "You", seat, "player " + (s + 1) + " · " + pads.name(s)); youShown = true; }
+            else if (s == 0) { p.person("You", seat, Device.tv(this) ? "player 1 · TV remote" : "player 1 · touch controls"); youShown = true; } // the remote (EmulatorJS's touch pad on a phone) plays player 1
         }
         PlayMenu.Row firstSeat = null;
         for (int s = 0; s < PadBridge.SLOTS; s++) {
@@ -1291,11 +1295,12 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         final PlayMenu m = gameMenu;
         if (m == null) return;
         PlayMenu.Panel p = m.panel("Add player " + seat, "Turn a controller on and press any button: it takes the first "
-                + "free seat and this menu closes. Or scan with a phone on the TV's Wi-Fi.");
+                + "free seat and this menu closes. Or scan with a phone on " + (Device.tv(this) ? "the TV's Wi-Fi." : "the same Wi-Fi."));
         p.hints("Back", "Players & invites");
         if (url != null) p.add(m.qrCentred(Ui.qr(url, 520), "A phone on the same Wi-Fi gets a touch pad for this console.",
                 () -> PlayMenu.bigQr(this, "Scan to join on a phone", url)));
-        p.note("A controller this TV hasn't met yet needs pairing first, in the TV's Bluetooth settings (Players & controllers › Pair).");
+        p.note(Device.tv(this) ? "A controller this TV hasn't met yet needs pairing first, in the TV's Bluetooth settings (Players & controllers › Pair)."
+                : "A controller " + Device.here(this) + " hasn't met yet needs pairing first, in its Bluetooth settings (Players & controllers › Pair).");
         p.row(Icons.I.PLAY, "Back to the game", null, false, LibraryUi.ROW_PLAIN, this::closeAll);
         m.push(p);
     }
@@ -1313,10 +1318,10 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         final Got<String> go = path -> { if (web != null) web.evaluateJavascript(
                 "(function(){var r=document.querySelector('#app').__vue_app__.config.globalProperties.$router;"
                 + "r.replace('" + path + "');})()", null); };
-        Ui.dialog(this, system + " games stream on this TV")
-                .setMessage("This TV runs 32-bit apps, and " + system + " needs more memory than its web browser can give a "
+        Ui.dialog(this, system + " games stream on " + Device.here(this))
+                .setMessage(Device.hereCap(this) + " runs 32-bit apps, and " + system + " needs more memory than its web browser can give a "
                         + "game, so it can't play in the browser here. Your server can stream it instead: the game runs "
-                        + "on the server and plays smoothly on the TV.")
+                        + "on the server and plays smoothly " + (Device.tv(this) ? "on the TV." : "here."))
                 .setPositiveButton("Stream it", (d, w) -> go.got(game + "/stream"))
                 .setNegativeButton("Back to the game", (d, w) -> go.got(game))
                 .setOnCancelListener(d -> go.got(game))
@@ -1492,12 +1497,13 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         web.evaluateJavascript("window.__arcadeWebGL?__arcadeWebGL():true", r -> {
             if (!"false".equals(r)) return;
             DebugLog.add(this, DebugLog.ERROR, "This TV's web view has no WebGL: RomM hides Play for in-browser games");
-            Ui.dialog(this, "In-browser games aren't available on this TV")
-                    .setMessage("RomM's Play button needs 3D graphics (WebGL) in the TV's web view, and this TV's "
+            Ui.dialog(this, "In-browser games aren't available on " + Device.here(this))
+                    .setMessage((Device.tv(this) ? "RomM's Play button needs 3D graphics (WebGL) in the TV's web view, and this TV's "
+                            : "RomM's Play button needs 3D graphics (WebGL) in the web view, and " + Device.here(this) + "'s ")
                             + "web view doesn't offer it. " + (DeviceCheckActivity.isFireTv(this)
                             ? "On Fire TV it updates with the system: Settings › My Fire TV › About › Check for updates. "
                             : "Updating \"Android System WebView\" in the Play Store can fix it. ")
-                            + "Streaming isn't affected. Yosemite Arcade home › Updates › This TV shows more.")
+                            + "Streaming isn't affected. Settings › Updates & about › " + Device.hereCap(this) + " shows more.")
                     .setPositiveButton("OK", null).show();
         });
     }
@@ -1979,7 +1985,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         boolean toSignIn = isPlayerUrl(previous) && !inGame && nowPath != null && isSignedOutPage(nowPath);
         if (toSignIn) {
             DebugLog.add(this, DebugLog.EVENT, "In-browser game: RomM's website asks to sign in first");
-            Overlays.notice(this, root, "Games that run on this TV use RomM's website: sign in to it once");
+            Overlays.notice(this, root, "Games that run on " + Device.here(this) + " use RomM's website: sign in to it once");
         }
         if (isPlayerUrl(previous) && !inGame && !toSignIn && libraryGame > 0) {
             // The game Yosemite Arcade started ended (wherever RomM went next): Yosemite Arcade's own game page again, and
@@ -2138,8 +2144,9 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         qrLp.topMargin = Ui.dp(this, 12);
         qrLp.bottomMargin = Ui.dp(this, 10);
         c.addView(qr, qrLp);
-        TextView hint = Ui.text(this, "Scan with your phone's camera and enter your RomM login there.\n"
-                + "Or sign in on screen with the remote. Back hides this.", 13, Ui.MUTED);
+        TextView hint = Ui.text(this, Device.tv(this) ? "Scan with your phone's camera and enter your RomM login there.\n"
+                + "Or sign in on screen with the remote. Back hides this." : "Scan with another phone's camera and enter your RomM login there.\n"
+                + "Or sign in right here on the page. Back hides this.", 13, Ui.MUTED);
         hint.setGravity(Gravity.CENTER);
         c.addView(hint);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Ui.dp(this, 300), ViewGroup.LayoutParams.WRAP_CONTENT,

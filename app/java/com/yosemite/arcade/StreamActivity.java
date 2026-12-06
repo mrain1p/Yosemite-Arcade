@@ -750,7 +750,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         try { if (code == 200 && body != null) o = new JSONObject(body); } catch (Exception ignored) { }
         String t = o == null ? "" : str(o, "userToken");
         if (t.isEmpty()) {
-            final String why = code == 0 ? "Yosemite Arcade couldn't reach your friend's server. Check the link and this TV's internet."
+            final String why = code == 0 ? "Yosemite Arcade couldn't reach your friend's server. Check the link and " + Device.here(this) + "'s internet."
                     : code == 409 ? "Your friend's game isn't running any more. Ask them to start it and send a new link."
                     : code == 401 ? "This invite link doesn't work any more. Ask your friend for a new one."
                     : code == 429 ? "Your friend's game is full."
@@ -1158,7 +1158,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             DebugLog.add(this, DebugLog.ERROR, "Native stream: no picture 10 s after connecting (decoder "
                     + video.decoderName() + ", frames in " + video.framesIn + ")");
             giveUp("No picture", inviteMode || joined ? "The picture from the other player's game didn't arrive."
-                    : "The game started on your server, but its picture didn't reach this TV. Check the TV's network and try again.");
+                    : Device.tv(this) ? "The game started on your server, but its picture didn't reach this TV. Check the TV's network and try again."
+                    : "The game started on your server, but its picture didn't reach " + Device.here(this) + ". Check its network and try again.");
         }
     };
 
@@ -1225,7 +1226,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 // mid-game: stay, and let the player decide (Reconnect / Save and quit)
                 showLost(0);
             } else {
-                giveUp("Connection lost", "The connection to your server kept dropping before the game showed. Check the TV's network and try again.");
+                giveUp("Connection lost", "The connection to your server kept dropping before the game showed. Check "
+                        + (Device.tv(this) ? "the TV" : Device.here(this)) + "'s network and try again.");
             }
         });
     }
@@ -1246,7 +1248,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         String stopped = gone > 0 ? "The picture stopped " + gone + " s ago. " : "The picture stopped. ";
         Dlg.Builder b = Ui.dialog(this, "Connection lost")
                 .setMessage(attempt > 0 ? stopped + "Your game is still running on the server, so nothing is lost yet."
-                        : stopped + "The connection to your server keeps dropping. Check the TV's network, then reconnect. "
+                        : stopped + "The connection to your server keeps dropping. Check "
+                        + (Device.tv(this) ? "the TV" : Device.here(this)) + "'s network, then reconnect. "
                         + (joined || small ? "" : "On a slow connection, Stream picture 720p (Settings › Streaming & picture) "
                         + "needs about half the data. ")
                         + "Save and quit stores your game if the server can still be reached.")
@@ -1463,7 +1466,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             labels.add("Pick another game");
             actions.add(this::pickAnother);
             if (romJson != null && Library.worksOnThisTv(str(romJson, "platform_slug"))) {
-                labels.add("Play on this TV instead");
+                labels.add("Play on " + Device.here(this) + " instead");
                 actions.add(this::playOnTvInstead);
             }
         }
@@ -1719,14 +1722,15 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             r[0] = m.switchRow(Icons.I.CAMERA, "Your camera", "On", "Off", mineOn(true), () -> toggleMine(true, r[0]));
         }
         final String[] friends = { "Off", "Voices", "Cameras", "Voices + cameras" };
-        final PlayMenu.Row fm = m.row(Icons.I.PEOPLE, "Friends on the TV", friends[store.roomMedia()], false, LibraryUi.ROW_PLAIN, null);
+        final PlayMenu.Row fm = m.row(Icons.I.PEOPLE, Device.tv(this) ? "Friends on the TV" : "Friends on " + Device.here(this), friends[store.roomMedia()], false, LibraryUi.ROW_PLAIN, null);
         fm.view.setOnClickListener(v -> {
             int was = store.roomMedia(), next = was == 3 ? 1 : was == 1 ? 2 : was == 2 ? 0 : 3;
             store.setRoomMedia(next);
             if (party.roomMedia != null) party.roomMedia.setMode(next);
             fm.value.setText(friends[next]);
         });
-        if (!mic && !cam) m.note("This TV has no microphone or camera. Scan the code below to talk from your phone.");
+        if (!mic && !cam) m.note(Device.tv(this) ? "This TV has no microphone or camera. Scan the code below to talk from your phone."
+                : Device.hereCap(this) + " has no microphone or camera. Scan the code below to talk from another phone.");
 
         // the phone code, always here: a phone that lost its page scans again
         final String link = party.phoneLink();

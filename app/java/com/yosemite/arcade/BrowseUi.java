@@ -193,7 +193,7 @@ final class BrowseUi {
         StringBuilder sb = new StringBuilder();
         if (mode == UiPrefs.LANG_FLAG && !flag.isEmpty()) sb.append(flag);
         if (!lang.isEmpty()) sb.append(sb.length() > 0 ? " " : "").append(lang);
-        String how = Library.isStreamed(g.platform) ? "Streamed" : Library.worksOnThisTv(g.platform) ? "On this TV" : "";
+        String how = Library.isStreamed(g.platform) ? "Streamed" : Library.worksOnThisTv(g.platform) ? "On " + Device.here(a) : "";
         if (!how.isEmpty()) sb.append(sb.length() > 0 ? "  ·  " : "").append(how);
         return sb.toString();
     }

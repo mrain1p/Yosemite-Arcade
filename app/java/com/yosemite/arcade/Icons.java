@@ -112,6 +112,9 @@ final class Icons {
                 CLOCK, SORT, FILTER, TV, GRID, HISTORY, WIFI, UPDATE, SHUFFLE, USER, CHAT, CAMERA, LEAVE, LINK, ARROW};
     }
 
+    /** The icon of the device the app runs on: a TV, or a phone for a phone or tablet (goes with Device.here). */
+    static Icon here(android.content.Context c) { return Device.tv(c) ? I.TV : I.PHONE; }
+
     private static boolean checked;
 
     /** Debug mode: every icon's path must parse (a bad one draws nothing). Logged once per app run. */

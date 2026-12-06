@@ -62,7 +62,7 @@ public class ConnectionTestActivity extends TvActivity {
         line = t.headerLine(head);
         col.addView(head);
 
-        tv = t.fact(Icons.I.TV, "This TV");
+        tv = t.fact(Icons.here(this), Device.hereCap(this));
         home = t.fact(Icons.I.HOME, "Home address");
         away = t.fact(Icons.I.WEB, "Away address");
         speed = t.fact(Icons.I.GAUGE, "Speed to your server");
@@ -284,8 +284,9 @@ public class ConnectionTestActivity extends TvActivity {
             // 3. what the last streams showed
             if (history.dips > 0) {
                 String what = history.dips + (history.dips == 1 ? " stall" : " stalls") + " in your last streams";
-                if (net.wifi) (history.dips >= 3 ? urgent : tips).add("The " + what + " look like Wi-Fi: an Ethernet cable "
-                        + "between the TV and your router fixes them.");
+                if (net.wifi) (history.dips >= 3 ? urgent : tips).add(Device.tv(this)
+                        ? "The " + what + " look like Wi-Fi: an Ethernet cable between the TV and your router fixes them."
+                        : "The " + what + " look like Wi-Fi: move closer to the router or use its 5 GHz network.");
                 else (history.dips >= 3 ? urgent : tips).add("There were " + what + ". If it keeps happening, check what else "
                         + "is busy on your network while you play.");
             }
@@ -334,7 +335,7 @@ public class ConnectionTestActivity extends TvActivity {
             n.label = "Not connected";
             n.detail = "no network";
             n.tone = ToolsUi.BAD;
-            n.advice = "Connect the TV to your network.";
+            n.advice = Device.tv(c) ? "Connect the TV to your network." : "Connect " + Device.here(c) + " to your network.";
             n.urgent = true;
         } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) {
             n.label = "Ethernet";
@@ -356,15 +357,16 @@ public class ConnectionTestActivity extends TvActivity {
                 if (f > 0 && f < 4900) {
                     n.tone = ToolsUi.WARN;
                     n.urgent = true;
-                    n.advice = "The TV is on 2.4 GHz Wi-Fi, which is slow and crowded. Use your router's 5 GHz network, or "
-                            + "better, an Ethernet cable (Valve recommends wiring both the TV and the server).";
+                    n.advice = Device.tv(c) ? "The TV is on 2.4 GHz Wi-Fi, which is slow and crowded. Use your router's 5 GHz network, or "
+                            + "better, an Ethernet cable (Valve recommends wiring both the TV and the server)."
+                            : Device.hereCap(c) + " is on 2.4 GHz Wi-Fi, which is slow and crowded. Use your router's 5 GHz network.";
                 } else if (rssi < -67) {
                     n.tone = ToolsUi.WARN;
                     n.urgent = true;
-                    n.advice = "Wi-Fi signal is " + signal + ". Move the router or TV closer, add a mesh point, or use an "
-                            + "Ethernet cable.";
+                    n.advice = "Wi-Fi signal is " + signal + (Device.tv(c) ? ". Move the router or TV closer, add a mesh point, or use an "
+                            + "Ethernet cable." : ". Move closer to the router or add a mesh point.");
                 } else {
-                    n.advice = "Wi-Fi is fine, but an Ethernet cable is still the steadiest for game streams.";
+                    if (Device.tv(c)) n.advice = "Wi-Fi is fine, but an Ethernet cable is still the steadiest for game streams.";
                 }
             }
         } else {

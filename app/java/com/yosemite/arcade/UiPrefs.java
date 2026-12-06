@@ -237,8 +237,8 @@ final class UiPrefs {
 
     /** Consoles filter values: playable, streamed, on this TV, all. */
     static final int CSHOW_PLAYABLE = 0, CSHOW_STREAMED = 1, CSHOW_TV = 2, CSHOW_ALL = 3;
-    /** Names of the console filter choices, by value. */
-    static final String[] CSHOW_NAMES = {"Playable", "Streamed", "On this TV", "All"};
+    /** Names of the console filter choices, by value ("On this TV" is "On this phone" on a phone: Device.here). */
+    static String[] cshowNames(Context c) { return new String[]{"Playable", "Streamed", "On " + Device.here(c), "All"}; }
     /** Consoles tab filter: CSHOW_* (default playable). */
     static int consoleFilter(Context c) { return choice(c, "consoleFilter", CSHOW_PLAYABLE, 4); }
     /** Stores {@link #consoleFilter}. */

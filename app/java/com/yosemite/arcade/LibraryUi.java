@@ -302,7 +302,7 @@ final class LibraryUi {
         lines.addView(n, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(games(count) + " · ");
         int st = sb.length();
-        sb.append(streamed ? "Streamed" : "On this TV");
+        sb.append(streamed ? "Streamed" : "On " + Device.here(a));
         sb.setSpan(new android.text.style.ForegroundColorSpan(streamed ? EYEBROW : GREEN), st, sb.length(), 0);
         TextView c = text("", 15, MUTED, false);
         c.setText(sb);
@@ -338,7 +338,7 @@ final class LibraryUi {
         lines.addView(n, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(games(count) + " · ");
         int st = sb.length();
-        sb.append(streamed ? "Streamed" : "On this TV");
+        sb.append(streamed ? "Streamed" : "On " + Device.here(a));
         sb.setSpan(new android.text.style.ForegroundColorSpan(streamed ? EYEBROW : GREEN), st, sb.length(), 0);
         TextView c = text("", 14, MUTED, false);
         c.setText(sb);

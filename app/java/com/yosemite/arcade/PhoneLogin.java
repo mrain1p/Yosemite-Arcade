@@ -52,6 +52,9 @@ final class PhoneLogin {
         secret = Lan.secret(16);
     }
 
+    /** The device signing in, as the phone's page names it: "TV", "tablet" or "phone" ("the TV"). */
+    private String kind() { return Device.kind(context); }
+
     /** The server's name for the page's heading ("Sign in to Yosemite"). */
     void setServerName(String name) { serverName = name; }
 
@@ -135,7 +138,7 @@ final class PhoneLogin {
         OutputStream out = s.getOutputStream();
 
         if (!path.equals("/" + secret)) {
-            respond(out, 404, page("Not found", "<p>This sign-in link has expired. Scan the code on the TV again.</p>"));
+            respond(out, 404, page("Not found", "<p>This sign-in link has expired. Scan the code on the " + kind() + " again.</p>"));
             return;
         }
         if ("GET".equals(method)) {
@@ -167,23 +170,23 @@ final class PhoneLogin {
         String result;
         boolean tooMany;
         synchronized (signInLock) { // one sign-in at a time
-            if (!running) { respond(out, 404, page("Not found", "<p>This sign-in link has expired. Scan the code on the TV again.</p>")); return; }
+            if (!running) { respond(out, 404, page("Not found", "<p>This sign-in link has expired. Scan the code on the " + kind() + " again.</p>")); return; }
             attempts++;
             result = handler.signIn(user, pass);
             pass = null; // drop our reference as soon as RomM has it
             tooMany = !"ok".equals(result) && attempts >= MAX_ATTEMPTS;
         }
         if ("ok".equals(result)) {
-            respond(out, 200, page("Signed in", "<p class=ok>&#10003; Your TV is signed in to RomM.</p><p>You can close this page.</p>"));
+            respond(out, 200, page("Signed in", "<p class=ok>&#10003; Your " + kind() + " is signed in to RomM.</p><p>You can close this page.</p>"));
             stop();
             handler.onSignedIn();
         } else if (tooMany) {
-            respond(out, 200, page("Too many attempts", "<p>Too many attempts. Use the code on the TV to start again.</p>"));
+            respond(out, 200, page("Too many attempts", "<p>Too many attempts. Use the code on the " + kind() + " to start again.</p>"));
             expire(false);
         } else if ("denied".equals(result)) {
             respond(out, 200, form("Wrong username or password."));
         } else {
-            respond(out, 200, form("The TV couldn't reach RomM (" + esc(result) + "). Try again."));
+            respond(out, 200, form("The " + kind() + " couldn't reach RomM (" + esc(result) + "). Try again."));
         }
     }
 
@@ -199,8 +202,8 @@ final class PhoneLogin {
                         + "<form method=post action=\"/" + secret + "\" autocomplete=on>"
                         + "<label>Username<input name=u autocomplete=username autocapitalize=none required></label>"
                         + "<label>Password<input name=p type=password autocomplete=current-password required></label>"
-                        + "<button type=submit>Sign in on the TV</button></form>"
-                        + "<p class=note>Your RomM username and password. They go straight from this page to your TV, "
+                        + "<button type=submit>Sign in on the " + kind() + "</button></form>"
+                        + "<p class=note>Your RomM username and password. They go straight from this page to your " + kind() + ", "
                         + "which signs in to RomM with them. They aren't saved anywhere.</p>");
     }
 

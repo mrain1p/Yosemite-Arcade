@@ -613,7 +613,7 @@ public class SearchActivity extends TvActivity {
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                     .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say a game's name"), REQ_VOICE);
         } catch (Exception e) {
-            Toasts.show(this, "Voice search isn't available on this TV");
+            Toasts.show(this, "Voice search isn't available on " + Device.here(this));
         }
     }
 
@@ -981,7 +981,8 @@ public class SearchActivity extends TvActivity {
         setTitle(n > 0 ? "Type to search " + String.format(java.util.Locale.getDefault(), "%,d", n) + " games" : "Type to search your library", hintLine());
         boolean voice = !getPackageManager().queryIntentActivities(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH), 0).isEmpty();
         // Fire TV has no speech screen for apps (its voice button goes to Alexa): don't promise voice there
-        body.setText(voice ? "Results appear as you type. A real keyboard or the remote’s voice button works too."
+        body.setText(voice ? (Device.tv(this) ? "Results appear as you type. A real keyboard or the remote’s voice button works too."
+                : "Results appear as you type. A real keyboard or voice search works too.")
                 : "Results appear as you type. A real keyboard works too.");
         body.setVisibility(View.VISIBLE);
     }
@@ -1135,7 +1136,7 @@ public class SearchActivity extends TvActivity {
             String m = marks(g.marks);
             if (!m.isEmpty()) line.add(m);
             if (streamed) line.add("Streamed");
-            else if (tv) line.add("On this TV");
+            else if (tv) line.add("On " + Device.here(SearchActivity.this));
             else if (Library.streamsKnown()) line.add("Can't play here");
             if (!ui.showConsole && !g.platformName.isEmpty()) line.add(g.platformName);
             sub.setText(TextUtils.join(" · ", line));

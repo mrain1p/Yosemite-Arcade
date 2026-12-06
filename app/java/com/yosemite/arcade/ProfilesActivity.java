@@ -68,7 +68,7 @@ public class ProfilesActivity extends TvActivity {
         View first = null;
         for (final Profiles.Profile p : people) {
             boolean isNow = now != null && now.id.equals(p.id);
-            View tile = tile(ui.avatar(p.name, Profiles.colour(this, p), 200, 88, 0), p.name, isNow ? "Using the TV now" : "",
+            View tile = tile(ui.avatar(p.name, Profiles.colour(this, p), 200, 88, 0), p.name, isNow ? (Device.tv(this) ? "Using the TV now" : "Using " + Device.here(this) + " now") : "",
                     () -> {
                         if (isNow) { finish(); return; }
                         partyFirst("Switching to " + p.name, "switch", () -> Profiles.switchTo(this, p.id));
@@ -92,7 +92,7 @@ public class ProfilesActivity extends TvActivity {
         col.addView(sv, rl);
 
         TextView note = ui.text("Each person uses their own RomM account: their games, saves, favorites and friends. "
-                + "Controllers and picture settings belong to the TV.", 21, LibraryUi.MUTED, 400);
+                + (Device.tv(this) ? "Controllers and picture settings belong to the TV." : "Controllers and picture settings belong to " + Device.here(this) + "."), 21, LibraryUi.MUTED, 400);
         note.setGravity(Gravity.CENTER);
         note.setMaxWidth(ui.px(1100));
         LinearLayout.LayoutParams nl = LibraryUi.wrap();
@@ -103,7 +103,7 @@ public class ProfilesActivity extends TvActivity {
         content.setClipChildren(false);
         content.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         String back = atStart && now != null ? "Keep " + now.name : "Back";
-        ui.mountHints(root, content, "OK", "Choose", "Hold OK", "Remove from this TV", "Back", back);
+        ui.mountHints(root, content, "OK", "Choose", "Hold OK", "Remove from " + Device.here(this), "Back", back);
         final View focus = first;
         focus.post(focus::requestFocus);
     }
@@ -178,9 +178,9 @@ public class ProfilesActivity extends TvActivity {
         Store.Server s = new Store(this).active();
         String server = s == null ? "the server" : s.displayName();
         boolean isNow = Profiles.active(this) != null && Profiles.active(this).id.equals(p.id);
-        Dlg.confirm(this, "Remove " + p.name + " from this TV?",
-                "Their account on " + server + " stays as it is; to use this TV again they sign in again."
-                        + (isNow ? " They're using the TV now: it switches to someone else." : ""),
+        Dlg.confirm(this, "Remove " + p.name + " from " + Device.here(this) + "?",
+                "Their account on " + server + " stays as it is; to use " + Device.here(this) + " again they sign in again."
+                        + (isNow ? (Device.tv(this) ? " They're using the TV now:" : " They're using " + Device.here(this) + " now:") + " it switches to someone else." : ""),
                 "Cancel", "Remove " + p.name, true, () -> {
                     if (!isNow) { Profiles.remove(this, p.id); build(); return; }
                     partyFirst("Removing " + p.name, "remove them", () -> Profiles.remove(this, p.id));

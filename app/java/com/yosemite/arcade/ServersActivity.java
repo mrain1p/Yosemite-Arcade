@@ -157,7 +157,7 @@ public class ServersActivity extends TvActivity {
         left.addView(h1, hl);
         String body = target != null
                 ? "Name is optional. Pick http or https for each address; Save checks both answer and belong to the same server."
-                : (firstRun ? "Yosemite Arcade plays your RomM library on this TV. " : "")
+                : (firstRun ? "Yosemite Arcade plays your RomM library on " + Device.here(this) + ". " : "")
                 + "Pick a server found on this network, or type its address. Fill in one address or both: at home Yosemite Arcade "
                 + "uses the home address whenever it answers, the away address everywhere else.";
         TextView bt = ui.text(body, 22, Look.MUTED, 400);
@@ -618,13 +618,13 @@ public class ServersActivity extends TvActivity {
             if (known == null && hOk && aOk) known = store.byAddress(a.base);
             if (known != null) {
                 store.setActive(known.id);
-                Toasts.show(this, known.displayName() + " is already on this TV: using it", Toasts.OK);
+                Toasts.show(this, known.displayName() + " is already on " + Device.here(this) + ": using it", Toasts.OK);
                 done();
                 return;
             }
             final Store.Server same = store.byFingerprint(ok.fingerprint);
             if (same != null) {
-                Ui.dialog(this, "Same server?").setMessage("This looks like " + same.displayName() + ", already on this TV. "
+                Ui.dialog(this, "Same server?").setMessage("This looks like " + same.displayName() + ", already on " + Device.here(this) + ". "
                         + "Add these addresses to it? At home Yosemite Arcade then uses the faster home address by itself.")
                         .setPositiveButton("Add to " + same.displayName(), (d, w) -> {
                             if (hOk && same.local == null) same.local = h.base;
@@ -692,7 +692,7 @@ public class ServersActivity extends TvActivity {
                         Store.Server act = store.active();
                         Hangout.server(act == null ? null : Library.known(act));
                     }
-                    Toasts.show(this, s.displayName() + " removed from this TV", Toasts.OK);
+                    Toasts.show(this, s.displayName() + " removed from " + Device.here(this), Toasts.OK);
                     setResult(store.active() == null ? RESULT_CANCELED : RESULT_OK);
                     finish();
                 });
@@ -734,7 +734,7 @@ public class ServersActivity extends TvActivity {
         Store.Server known = store.byAddress(p.base);
         Store.Server same = known == null ? store.byFingerprint(p.fingerprint) : null;
         String sub = Romm.shortForm(p.base) + " · RomM " + shortVersion(p.version)
-                + (known != null ? " · already on this TV as " + known.displayName() : same != null ? " · another address of " + same.displayName() + "?" : "");
+                + (known != null ? " · already on " + Device.here(this) + " as " + known.displayName() : same != null ? " · another address of " + same.displayName() + "?" : "");
         View row = ui.srow(Icons.I.SERVER, known != null ? known.displayName() : "RomM", sub, null, () -> pick(p));
         kit.add(found, row, true, foundCount == 1 ? 14 : 12);
         if (!touched && foundCount == 1) row.requestFocus();

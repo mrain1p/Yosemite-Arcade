@@ -69,10 +69,11 @@ small thumbnails always use `Library.cover`.
   first row of More. Random game is a button.
 - **Tabs open on OK, Down or LB/RB, not on focus.** Up and Down move by rows and a row remembers its item.
   Back steps out one level and never into a sign-in page.
-- **A console in use** offers: Try again, Pick another game, Play on this TV instead, Back.
+- **A console in use** offers: Try again, Pick another game, Play on this TV instead (this phone / tablet in the
+  hand), Back.
 - **The game menu has two tabs** (LB / RB, or OK on one): Game (this game, its picture, quitting) and Party
   (seats, talk, the party). After a message card or an ask to join it opens on Party, on the answer.
-- **Invites live in Players & invites**: On this TV, On your server, Elsewhere.
+- **Invites live in Players & invites**: On this TV (On this phone / tablet in the hand), On your server, Elsewhere.
 - **Invite means "into what I am doing now"**: in a game, into the game; otherwise into the party, which the first
   invite creates. Play together has three cards by where the other person is: On this TV, With friends, Messages.
 - **Dialogs** are the app's own card (`Dlg`), open on the safe choice ("Stay in the party", "Cancel"), and a
@@ -89,6 +90,11 @@ Plain words, the player's point of view, no jargon. One name per thing, used eve
 "party", "Save and quit", "Quit without saving". Say what a choice will do when it isn't obvious
 ("Open to others · restarts the game"). Player labels show the seat a person really has in the game.
 Wording in store or public text: avoid "wrapper"; it is a client for RomM.
+The device is never written out: `Device.here` ("this TV" / "this phone" / "this tablet"), `Device.hereCap`, and
+`Device.kind` ("the TV" on a page read on another phone). Wording that only fits a TV (the remote, Ethernet, Game
+mode, 4K) sits in a `Device.tv()` branch with its own touch wording, so a TV's text never changes. Other people's
+devices are unknown: neutral words in the hand ("on their own", "Not streamed"). `tests\wording.ps1` lists every
+literal that still says TV.
 
 ## Mechanics that fail silently
 

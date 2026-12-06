@@ -239,12 +239,14 @@ public class GameActivity extends TvActivity {
     private String howLine() {
         String emu = emulatorName();
         if (streamed() && onTv()) return "Streams from " + serverName() + (emu.isEmpty() ? "" : " (" + emu + ")")
-                + ": best picture and sound. It can also run right here on this TV.";
+                + ": best picture and sound. It can also run right here on " + Device.here(this) + ".";
         if (streamed()) return "Streams from " + serverName() + ": " + (emu.isEmpty() ? "your server" : emu)
-                + " runs it there, picture and sound come to this TV, your controller goes back.";
-        if (onTv()) return "Plays on this TV: the game runs right here in RomM's browser player, nothing is streamed.";
-        if (Library.playsOnTv(slug())) return "This console is too big for this TV's browser, and your server doesn't stream it.";
-        return "This console doesn't play on a TV yet: your server doesn't stream it and there's no browser player for it.";
+                + " runs it there, picture and sound come to " + Device.here(this)
+                + (Device.tv(this) ? ", your controller goes back." : ", your controls go back.");
+        if (onTv()) return "Plays on " + Device.here(this) + ": the game runs right here in RomM's browser player, nothing is streamed.";
+        if (Library.playsOnTv(slug())) return "This console is too big for " + Device.here(this) + "'s browser, and your server doesn't stream it.";
+        return (Device.tv(this) ? "This console doesn't play on a TV yet:" : "This console doesn't play here yet:")
+                + " your server doesn't stream it and there's no browser player for it.";
     }
 
     // ---- page ---------------------------------------------------------------------------------------
@@ -639,8 +641,8 @@ public class GameActivity extends TvActivity {
                 go = () -> Library.playStream(this, store, romId, 0);
             }
         } else if (tv) {
-            label = "Play on this TV";
-            sub = "runs on this TV";
+            label = "Play on " + Device.here(this);
+            sub = Device.tv(this) ? "runs on this TV" : "in RomM's browser player";
             go = () -> Library.playOnTv(this, romId);
         } else {
             label = "Can't play here";
@@ -681,7 +683,7 @@ public class GameActivity extends TvActivity {
                     : who + (open ? "friends on your server can watch and talk while you play" : "it's closed, so nobody can watch");
             dot = open ? Look.GREEN : Look.DIM;
         } else if (onTv()) {
-            text = "Runs on this TV: friends elsewhere can't join this one. Phones in the room can play.";
+            text = "Runs on " + Device.here(this) + ": friends elsewhere can't join this one. Phones in the room can play.";
             dot = Look.DIM;
         } else {
             text = howLine();
@@ -793,7 +795,7 @@ public class GameActivity extends TvActivity {
             }
         }
         if (st && tv) {
-            labels.add("Play on this TV instead"); icons.add(Icons.I.TV); notes.add("nothing streamed"); // one line in the 560 card
+            labels.add("Play on " + Device.here(this) + " instead"); icons.add(Icons.here(this)); notes.add("nothing streamed"); // one line in the 560 card
             runs.add(() -> Library.playOnTv(this, romId));
         }
         labels.add("Add to a collection"); icons.add(Icons.I.BOOKMARKS);
@@ -1672,7 +1674,7 @@ public class GameActivity extends TvActivity {
     }
 
     private View moreCover(final Library.Game g) {
-        String how = Library.isStreamed(g.platform) ? "Streamed" : Library.worksOnThisTv(g.platform) ? "On this TV" : "";
+        String how = Library.isStreamed(g.platform) ? "Streamed" : Library.worksOnThisTv(g.platform) ? "On " + Device.here(this) : "";
         String marks = langOnly(g.marks);
         String second = marks.isEmpty() ? how : how.isEmpty() ? marks : marks + " · " + how;
         return gameCover(g, UiPrefs.coverTitles(this) ? g.name : null, second, null, () -> Library.openPage(this, g.id),

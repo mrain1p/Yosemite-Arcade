@@ -834,7 +834,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         if (x != null && x.rating > 0) addChip(chips, tiles.heroChip(String.valueOf(x.rating), Icons.I.STAR, Look.AMBER));
         // how it plays (the old Continue card said so; the board has no place for it, so it closes the facts)
         if (Library.isStreamed(g.platform)) addChip(chips, tiles.heroChip("Streamed from " + serverName(), Icons.I.STREAM, Look.LAVENDER));
-        else if (Library.worksOnThisTv(g.platform)) addChip(chips, tiles.heroChip("Plays on this TV", Icons.I.TV, Look.GREEN));
+        else if (Library.worksOnThisTv(g.platform)) addChip(chips, tiles.heroChip("Plays on " + Device.here(this), Icons.here(this), Look.GREEN));
         LinearLayout.LayoutParams cl = LibraryUi.wrap();
         cl.topMargin = ui.px(13);
         heroInfo.addView(chips, cl);
@@ -1256,7 +1256,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         LinearLayout sort = ui.seg(UiPrefs.CSORT_NAMES, UiPrefs.consoleSort(this), LibraryUi.SEG_BOX, i -> { UiPrefs.setConsoleSort(this, i); fillConsoles(); });
         for (int i = 0; i < sort.getChildCount(); i++) keys.put(sort.getChildAt(i), "csort:" + i);
         bar.addView(ui.labelBox(Icons.I.SORT, "Sort", sort));
-        LinearLayout show = ui.seg(UiPrefs.CSHOW_NAMES, UiPrefs.consoleFilter(this), LibraryUi.SEG_BOX, i -> { UiPrefs.setConsoleFilter(this, i); fillConsoles(); });
+        LinearLayout show = ui.seg(UiPrefs.cshowNames(this), UiPrefs.consoleFilter(this), LibraryUi.SEG_BOX, i -> { UiPrefs.setConsoleFilter(this, i); fillConsoles(); });
         for (int i = 0; i < show.getChildCount(); i++) keys.put(show.getChildAt(i), "cshow:" + i);
         LinearLayout.LayoutParams fl = LibraryUi.wrap();
         fl.leftMargin = ui.px(28);
@@ -1921,7 +1921,8 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER_HORIZONTAL);
         box.addView(ui.text("Sign in to see your library", 34, Look.TEXT, 700));
-        TextView t = ui.text("Scan a code and sign in on your phone: nothing to type on the TV.", 21, Look.MUTED, 400);
+        TextView t = ui.text(Device.tv(this) ? "Scan a code and sign in on your phone: nothing to type on the TV."
+                : "Sign in from another phone, with a code, or type it here.", 21, Look.MUTED, 400);
         LinearLayout.LayoutParams tl = LibraryUi.wrap();
         tl.topMargin = ui.px(14);
         box.addView(t, tl);

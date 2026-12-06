@@ -190,7 +190,7 @@ final class TrailerPlayer {
             a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=" + video)));
             close();
         } catch (Exception e) {
-            Toasts.show(a, "No YouTube app on this TV", Toasts.WARN);
+            Toasts.show(a, "No YouTube app on " + Device.here(a), Toasts.WARN);
         }
     }
 

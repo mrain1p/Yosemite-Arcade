@@ -29,15 +29,17 @@ final class SetupTips {
         int mhz = wifiMhz(c);
         if (mhz > 0 && mhz < 3000 && p.getInt("wifi", 0) < (rough ? 3 : 1)) {
             key = "wifi";
-            text = "This TV is on 2.4 GHz Wi-Fi, which stalls streams now and then. A 5 GHz network or a network cable "
+            text = Device.tv(c) ? "This TV is on 2.4 GHz Wi-Fi, which stalls streams now and then. A 5 GHz network or a network cable "
+                    + "makes games smoother."
+                    : Device.hereCap(c) + " is on 2.4 GHz Wi-Fi, which stalls streams now and then. Its router's 5 GHz network "
                     + "makes games smoother.";
-        } else if (outputMs > 100 && surroundEncoded(c) && p.getInt("sound", 0) < 3) {
+        } else if (Device.tv(c) && outputMs > 100 && surroundEncoded(c) && p.getInt("sound", 0) < 3) { // TV boxes only
             key = "sound";
             text = fire ? "Sound runs about " + outputMs + " ms late on this Fire TV. Settings › Display & Sounds › Audio › "
                     + "Surround Sound › PCM makes it quicker."
                     : "This TV box adds about " + outputMs + " ms to sound. If its sound settings offer Stereo or PCM "
                     + "instead of surround / Dolby, pick it.";
-        } else if (Build.VERSION.SDK_INT < 30 && p.getInt("game", 0) < 1) {
+        } else if (Device.tv(c) && Build.VERSION.SDK_INT < 30 && p.getInt("game", 0) < 1) { // a TV's own Game mode
             key = "game";
             text = "Turn on your TV's Game mode for this input: this " + (fire ? "Fire TV" : "TV box")
                     + " can't switch it on by itself, and it makes controls feel quicker.";

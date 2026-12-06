@@ -29,7 +29,8 @@ final class PadNotice {
         return new android.hardware.input.InputManager.InputDeviceListener() {
             @Override public void onInputDeviceAdded(int id) {
                 String n = connected(id);
-                if (n != null) Toasts.show(a, n + " connected · it works like the remote here, and plays in games", Toasts.OK, 3500);
+                if (n != null) Toasts.show(a, n + (Device.tv(a) ? " connected · it works like the remote here, and plays in games"
+                        : " connected · it works the menus here, and plays in games"), Toasts.OK, 3500);
             }
             @Override public void onInputDeviceChanged(int id) { }
             @Override public void onInputDeviceRemoved(int id) { }

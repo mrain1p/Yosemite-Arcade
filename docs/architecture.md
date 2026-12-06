@@ -122,7 +122,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `PageAudio` (native sound for in-browser games), `BackgroundMusic`, `Overlays`, `HomeData`.
 
 ### Shared look and pieces
-- `Device` (TV or phone / tablet, the window's size, full screen on hand-held).
+- `Device` (TV or phone / tablet, the window's size, full screen on hand-held; the device's name in player text:
+  `here` / `hereCap` / `kind`, never "this TV" written out).
 - `Look` (tokens), `Ui`, `Dlg` (pop-ups; a window of their own), `Toasts`, `Icons`, `UiSounds`, `Sounds`,
   `IdleScreen`, `SettingsKit`, `ToolsUi`, `ImageCache`.
 

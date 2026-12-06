@@ -58,9 +58,11 @@ public class DeviceCheckActivity extends TvActivity {
         LinearLayout col = t.column(80);
         col.setPadding(col.getPaddingLeft(), col.getPaddingTop(), col.getPaddingRight(), t.px(40));
         sv.addView(col, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        col.addView(t.header("Updates & about", "This TV", "What Yosemite Arcade knows about the TV it runs on, and what costs speed.", 10));
+        col.addView(t.header("Updates & about", Device.hereCap(this), Device.tv(this)
+                ? "What Yosemite Arcade knows about the TV it runs on, and what costs speed."
+                : "What Yosemite Arcade knows about " + Device.here(this) + ", and what costs speed.", 10));
 
-        adviceCard = t.advice("Advice for this TV");
+        adviceCard = t.advice("Advice for " + Device.here(this));
         col.addView(adviceCard.view, ToolsUi.top(t.px(32)));
 
         device = t.fact(Icons.I.TV, "Device");
@@ -117,7 +119,7 @@ public class DeviceCheckActivity extends TvActivity {
         long maxKhz = 0;
         for (int i = 0; i < cores; i++) maxKhz = Math.max(maxKhz, readLong("/sys/devices/system/cpu/cpu" + i + "/cpufreq/cpuinfo_max_freq"));
         String hw = Build.VERSION.SDK_INT >= 31 && !Build.SOC_MODEL.equals(Build.UNKNOWN) ? Build.SOC_MODEL + " · " : "";
-        if (!is64) advice.add("This TV runs 32-bit apps only: in-browser games have less memory to work with, and the bigger "
+        if (!is64) advice.add(Device.hereCap(this) + " runs 32-bit apps only: in-browser games have less memory to work with, and the bigger "
                 + "systems can't run in its browser. Yosemite Arcade streams those from your server instead.");
         if (cores <= 4 && maxKhz > 0 && maxKhz < 1_600_000) advice.add("The processor is on the slow side for in-browser "
                 + "games: streaming them from the server will be smoother.");
@@ -125,7 +127,7 @@ public class DeviceCheckActivity extends TvActivity {
         ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
         am.getMemoryInfo(mi);
         double totalGb = mi.totalMem / 1073741824.0, freeGb = mi.availMem / 1073741824.0;
-        if (totalGb < 1.6 || am.isLowRamDevice()) advice.add("This TV has little memory: close other apps, keep the "
+        if (totalGb < 1.6 || am.isLowRamDevice()) advice.add(Device.hereCap(this) + " has little memory: close other apps, keep the "
                 + "picture cache small (Settings › Updates & about), and prefer streaming games.");
         String sub = hw + cores + " cores" + (maxKhz > 0 ? " up to " + String.format(Locale.US, "%.1f GHz", maxKhz / 1e6) : "")
                 + " · " + String.format(Locale.US, "%.0f GB RAM, %.1f GB free", Math.ceil(totalGb), freeGb)
@@ -163,7 +165,8 @@ public class DeviceCheckActivity extends TvActivity {
             advice.add(isFireTv(this)
                     ? "The web view is old (" + webMajor + "). Fire TV updates it with the system: Settings › My Fire TV › "
                     + "About › Check for updates."
-                    : "The web view is old (" + webMajor + "). Update \"Android System WebView\" in the Play Store on the TV.");
+                    : "The web view is old (" + webMajor + "). Update \"Android System WebView\" in the Play Store"
+                    + (Device.tv(this) ? " on the TV." : "."));
         }
         webDetail = "Web view " + v + " (" + p.packageName + ")";
         webLabel = webMajor > 0 ? "Chrome " + webMajor : v;
@@ -243,12 +246,13 @@ public class DeviceCheckActivity extends TvActivity {
     // ---- Yosemite Arcade settings that cost speed ---------------------------------------------------------
 
     private String pageSize() {
-        return Store.LAYOUT_NAMES[Store.indexOf(Store.LAYOUTS, store.layoutWidth(), 2)];
+        return Store.layoutNames(this)[Store.indexOf(Store.LAYOUTS, store.layoutWidth(), 2)];
     }
 
     private void settingsAdvice() {
         if (store.debug()) advice.add("Turn Debug mode off (Settings › Updates & about): it records every press and page change.");
-        if (!store.perf()) advice.add("Turn on Lighter effects (Settings › RomM website): RomM's blurs and animations are heavy on TVs.");
+        if (!store.perf()) advice.add("Turn on Lighter effects (Settings › RomM website): RomM's blurs and animations are heavy"
+                + (Device.tv(this) ? " on TVs." : "."));
     }
 
     private String multiThreading = "";
@@ -323,7 +327,7 @@ public class DeviceCheckActivity extends TvActivity {
         if (!webgl) advice.add(0, "The web view has no 3D graphics (WebGL), so RomM hides Play for in-browser games and "
                 + "everything draws slowly. " + webViewUpdateHint());
         else if (software) advice.add(0, "The web view draws in software, not on the graphics chip: menus and in-browser "
-                + "games will be sluggish. " + webViewUpdateHint() + " If that doesn't help, this TV's graphics driver is "
+                + "games will be sluggish. " + webViewUpdateHint() + " If that doesn't help, " + Device.here(this) + "'s graphics driver is "
                 + "blocked by the web view: stream games from the server instead.");
         if (fps > 0 && fps < 45) advice.add("The web view only manages " + fps + " frames per second here: set Page size to "
                 + "Large (Settings › RomM website) and keep Lighter effects on.");
@@ -335,13 +339,14 @@ public class DeviceCheckActivity extends TvActivity {
     private String webViewUpdateHint() {
         return isFireTv(this)
                 ? "On Fire TV the web view updates with the system: Settings › My Fire TV › About › Check for updates."
-                : "Update \"Android System WebView\" (and \"Google Chrome\" if it's installed) in the Play Store on the TV.";
+                : "Update \"Android System WebView\" (and \"Google Chrome\" if it's installed) in the Play Store"
+                + (Device.tv(this) ? " on the TV." : ".");
     }
 
     private void showAdvice() {
         if (advice.isEmpty()) {
             t.tone(adviceCard, ToolsUi.GOOD);
-            adviceCard.body.setText("Nothing stands out on this TV. Everything that plays here should run fine.");
+            adviceCard.body.setText("Nothing stands out on " + Device.here(this) + ". Everything that plays here should run fine.");
             return;
         }
         t.tone(adviceCard, ToolsUi.WARN);

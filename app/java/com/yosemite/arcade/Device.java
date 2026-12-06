@@ -52,6 +52,12 @@ final class Device {
     /** The device the app runs on, as the player calls it: "this TV", "this tablet" or "this phone". */
     static String here(Context c) { return tv(c) ? "this TV" : tablet(c) ? "this tablet" : "this phone"; }
 
+    /** {@link #here} at the start of a sentence, and the name of the This TV screen: "This TV", "This phone". */
+    static String hereCap(Context c) { String h = here(c); return Character.toUpperCase(h.charAt(0)) + h.substring(1); }
+
+    /** "TV", "tablet" or "phone": the noun alone, for text read on ANOTHER device ("the TV", "the phone"). */
+    static String kind(Context c) { return tv(c) ? "TV" : tablet(c) ? "tablet" : "phone"; }
+
     /** A tablet, or a folding phone while it is open (it changes as it folds: ask each time). */
     static boolean tablet(Context c) {
         return touch(c) && c.getResources().getConfiguration().smallestScreenWidthDp >= 600;

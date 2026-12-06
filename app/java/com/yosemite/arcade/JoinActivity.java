@@ -213,13 +213,14 @@ public class JoinActivity extends TvActivity {
                 String form = body.toString("UTF-8"), link = "";
                 for (String kv : form.split("&")) if (kv.startsWith("link=")) link = java.net.URLDecoder.decode(kv.substring(5), "UTF-8");
                 String err = join(link);
-                reply(out, 200, "text/html; charset=utf-8", page(err == null ? "Sent to the TV. Have fun!" : err, err == null));
+                reply(out, 200, "text/html; charset=utf-8", page(err == null ? "Sent to the " + Device.kind(JoinActivity.this) + ". Have fun!" : err, err == null));
                 return;
             }
             reply(out, 200, "text/html; charset=utf-8", page(null, false));
         }
 
         private String page(String msg, boolean done) {
+            String kind = Device.kind(JoinActivity.this); // read on the joining phone: "the TV", "the phone"
             return "<!doctype html><html><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
                     + "<title>Join with a link</title><style>body{margin:0;background:#0B0612;color:#F4EEFF;font-family:system-ui,sans-serif;padding:32px 22px}"
                     + "h1{font-size:26px;margin:8px 0}p{color:#B7A8D1;line-height:1.45}textarea{width:100%;box-sizing:border-box;height:120px;border-radius:14px;border:0;"
@@ -228,10 +229,10 @@ public class JoinActivity extends TvActivity {
                     + "<div style='font-size:12px;letter-spacing:2px;color:#C08CFF;font-weight:700'>YOSEMITE ARCADE</div><h1>Join with a link</h1>"
                     + (done ? "" : "<p>This is for joining a <b>friend's game</b> that streams from their own server. "
                     + "They make the link in their game menu (Players &amp; invites › Friends elsewhere) and send it to you, "
-                    + "by text or a chat app. Copy it from that message, paste it here and tap Join: the TV takes it from there.</p>"
-                    + "<p style='font-size:14px'>Wanted this phone as a controller? That's another code: on the TV, open "
+                    + "by text or a chat app. Copy it from that message, paste it here and tap Join: the " + kind + " takes it from there.</p>"
+                    + "<p style='font-size:14px'>Wanted this phone as a controller? That's another code: on the " + kind + ", open "
                     + "Settings › Players &amp; controllers › Use a phone (or a game's menu › Players &amp; invites).</p>"
-                    + "<form method=post><textarea name=link placeholder='https://…/streaming/?invite=…' autofocus></textarea><button>Join on the TV</button></form>")
+                    + "<form method=post><textarea name=link placeholder='https://…/streaming/?invite=…' autofocus></textarea><button>Join on the " + kind + "</button></form>")
                     + (msg == null ? "" : "<div class=m>" + android.text.Html.escapeHtml(msg) + "</div>") + "</body></html>";
         }
 

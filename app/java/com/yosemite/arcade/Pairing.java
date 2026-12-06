@@ -78,7 +78,8 @@ final class Pairing {
         boolean ok = results.length > 0;
         for (int r : results) ok &= r == PackageManager.PERMISSION_GRANTED;
         if (ok) look(a, fb);
-        else Toasts.show(a, "Without “Nearby devices” the app can't look for controllers. Pair it in the TV's own settings instead.", Toasts.WARN, 4500);
+        else Toasts.show(a, "Without “Nearby devices” the app can't look for controllers. Pair it in "
+                + (Device.tv(a) ? "the TV's own settings instead." : Device.here(a) + "'s Bluetooth settings instead."), Toasts.WARN, 4500);
     }
 
     private static void look(final Activity a, final Runnable fallback) {
@@ -147,7 +148,8 @@ final class Pairing {
                     DebugLog.add(a, DebugLog.EVENT, "Pairing: the controller did not pair");
                     final Runnable again = () -> start(a, () -> { });
                     end();
-                    Dlg.confirm(a, "That didn't pair", "Put the controller in pairing mode again (the light blinks fast) and keep it close to the TV.",
+                    Dlg.confirm(a, "That didn't pair", "Put the controller in pairing mode again (the light blinks fast) and keep it close to "
+                            + (Device.tv(a) ? "the TV." : Device.here(a) + "."),
                             "Cancel", "Look again", false, again);
                 }
             }
@@ -220,12 +222,13 @@ final class Pairing {
             if (!d.createBond()) throw new SecurityException("refused");
         } catch (SecurityException e) {
             end();
-            Toasts.show(a, "The TV didn't start pairing. Try again, or pair it in the TV's own settings.", Toasts.WARN, 4500);
+            Toasts.show(a, Device.tv(a) ? "The TV didn't start pairing. Try again, or pair it in the TV's own settings."
+                    : Device.hereCap(a) + " didn't start pairing. Try again, or pair it in its own Bluetooth settings.", Toasts.WARN, 4500);
             return;
         }
         DebugLog.add(a, DebugLog.EVENT, "Pairing: asked the TV to pair a controller");
         dlg = Ui.dialog(a, "Pairing " + name(d) + "…")
-                .setMessage("Keep it close to the TV. This takes a few seconds.")
+                .setMessage("Keep it close to " + (Device.tv(a) ? "the TV" : Device.here(a)) + ". This takes a few seconds.")
                 .setNegativeButton("Cancel", null)
                 .setOnDismissListener(x -> { if (x == dlg) end(); })
                 .show();

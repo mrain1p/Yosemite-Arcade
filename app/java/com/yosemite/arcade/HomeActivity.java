@@ -148,7 +148,7 @@ public class HomeActivity extends TvActivity {
         if (token != null && !token.isEmpty() && store.debug() && store.active() != null && Party.in()) {
             // (the party question can't be asked from here: a sign-in from outside never ends a party)
             DebugLog.add(this, DebugLog.EVENT, "Debug: sign-in by a start command refused, this TV is in a party");
-            Toasts.show(this, "Not signed in by the test command: this TV is in a party", Toasts.WARN);
+            Toasts.show(this, "Not signed in by the test command: " + Device.here(this) + " is in a party", Toasts.WARN);
         } else if (token != null && !token.isEmpty() && store.debug() && store.active() != null) {
             DebugLog.add(this, DebugLog.EVENT, "Debug: this TV was signed in by a start command (Debug mode is on)");
             Toasts.show(this, "Signed in by a test command (Debug mode is on)", Toasts.WARN);
@@ -220,7 +220,7 @@ public class HomeActivity extends TvActivity {
             Choice c = new Choice();
             c.saved = s;
             c.title = s.displayName();
-            c.sub = s.summary() + " · saved on this TV";
+            c.sub = s.summary() + " · saved on " + Device.here(this);
             addChoice(c);
         }
         // (how far the network search got is in the line above, not a row of its own: the board fits two rows)
@@ -259,7 +259,8 @@ public class HomeActivity extends TvActivity {
         // the three steps of the set-up
         LinearLayout steps = new LinearLayout(this);
         String[][] st = {{"Pick your server", "The RomM server you host yourself"},
-                {"Sign in", "Scan a code and sign in on your phone; nothing to type on the TV"},
+                {"Sign in", Device.tv(this) ? "Scan a code and sign in on your phone; nothing to type on the TV"
+                        : "Sign in from another phone, with a code, or type it here"},
                 {"Your library", "Your own game collection, played from your server"}};
         for (int i = 0; i < st.length; i++) {
             LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);

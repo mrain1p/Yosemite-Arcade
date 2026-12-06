@@ -467,7 +467,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         tag.setBackground(ui.round(Look.tint(Look.LAVENDER), 999));
         TextView face = ui.avatar(g.friend ? g.name : Hangout.me(), Look.SEATS[at], 56, 24, 0);
         LinearLayout c = seatBase(at, false, face, tag, g.friend ? g.name : "You",
-                "Player " + (at + 1) + (g.friend ? " · on their TV" : " · TV remote"), () -> a.startActivity(Party.screen(a)));
+                "Player " + (at + 1) + (Device.tv(a) ? (g.friend ? " · on their TV" : " · TV remote") : g.friend ? " · on their own" : " · " + Device.here(a)), () -> a.startActivity(Party.screen(a)));
         c.setContentDescription("Player " + (at + 1) + ": " + (g.friend ? g.name : "you"));
         return c;
     }
@@ -483,7 +483,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         sl.leftMargin = kit.px(6);
         st.addView(stt, sl);
         int pct = battery(s.device);
-        String sub = spare ? "Sits out · one player per TV in a friend's game" : s.phone ? "Phone · next game" : !on ? "Keeps its seat"
+        String sub = spare ? (Device.tv(a) ? "Sits out · one player per TV in a friend's game" : "Sits out · one player per device in a friend's game") : s.phone ? "Phone · next game" : !on ? "Keeps its seat"
                 : pct >= 0 ? "Controller · battery " + pct + "%" : "Controller";
         LinearLayout c = seatBase(at, sel, number(at, spare), st, s.name, sub, () -> {
             if (waitingSlot >= 0) { waitingSlot = slot; a.renderBody("seat_" + slot, false); return; }
@@ -528,7 +528,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
     private void pairController() {
         Pairing.start(a, () -> {
             try { a.startActivity(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)); }
-            catch (Exception e) { Toasts.show(a, "Pair it in the TV's own settings: Remotes & accessories", Toasts.WARN); }
+            catch (Exception e) { Toasts.show(a, Device.tv(a) ? "Pair it in the TV's own settings: Remotes & accessories" : "Pair it in " + Device.here(a) + "'s Bluetooth settings", Toasts.WARN); }
         });
     }
 
@@ -723,7 +723,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
     /** The app's phone page as a big code: a phone joins now and plays in the next game (or this one). */
     void usePhone() {
         String url = Phones.start(a);
-        if (url == null) { Toasts.show(a, "This TV isn't on a network phones can reach right now", Toasts.WARN); return; }
+        if (url == null) { Toasts.show(a, Device.hereCap(a) + " isn't on a network phones can reach right now", Toasts.WARN); return; }
         android.widget.ImageView q = new android.widget.ImageView(a);
         q.setImageBitmap(Ui.qr(url, 700));
         q.setBackground(Look.round(a, Look.WHITE, 18));
@@ -733,7 +733,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         box.setGravity(Gravity.CENTER_HORIZONTAL);
         box.addView(q, new LinearLayout.LayoutParams(Look.px(a, 460), Look.px(a, 460)));
         Ui.dialog(a, "Use a phone as a controller")
-                .setSubtitle("Scan with the phone's camera. It has to be on the same Wi-Fi as this TV. The phone gets a touch pad "
+                .setSubtitle("Scan with the phone's camera. It has to be on the same Wi-Fi as " + Device.here(a) + ". The phone gets a touch pad "
                         + "and keeps its player number from game to game.")
                 .setView(box).setPositiveButton("Done", (d, w) -> a.renderBody(a.focusedKey(), false)).show();
     }
@@ -770,8 +770,10 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         p.addView(ui.text("No controllers switched on", 24, Look.TEXT, 700));
         TextView t = ui.text("Turn one on (one that played here before gets its seat back), pair a new one, or scan the code with a "
                 + "phone. " + (Seats.party() != null && Party.hosting && Party.members.size() > 1
-                ? "With only the remote you watch the party's game: the first friend is player 1."
-                : "The remote always works as player 1 when no controller has that seat."), 17, Look.MUTED, 400);
+                ? (Device.tv(a) ? "With only the remote you watch the party's game: the first friend is player 1."
+                        : "With no controller you watch the party's game: the first friend is player 1.")
+                : Device.tv(a) ? "The remote always works as player 1 when no controller has that seat."
+                : "In a game, the touch controls work as player 1 when no controller has that seat."), 17, Look.MUTED, 400);
         Look.lineHeight(t, 1.4f);
         LinearLayout.LayoutParams tl = LibraryUi.wrap();
         tl.topMargin = kit.px(6);
@@ -815,7 +817,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         LinearLayout.LayoutParams hl = LibraryUi.wrap();
         hl.topMargin = kit.px(14);
         mid.addView(h, hl);
-        TextView t = ui.text(url != null ? "On the same Wi-Fi as this TV" : "This TV isn't on a network phones can reach", 17, Look.MUTED, 400);
+        TextView t = ui.text(url != null ? "On the same Wi-Fi as " + Device.here(a) : Device.hereCap(a) + " isn't on a network phones can reach", 17, Look.MUTED, 400);
         t.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams tl = LibraryUi.wrap();
         tl.topMargin = kit.px(2);

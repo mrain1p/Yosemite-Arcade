@@ -147,7 +147,7 @@ final class TogetherData {
         String n = null;
         try { n = android.provider.Settings.Global.getString(c.getContentResolver(), "device_name"); } catch (Exception ignored) { }
         if (n == null || n.trim().isEmpty()) n = android.os.Build.MODEL;
-        return n == null ? "this TV" : n.trim();
+        return n == null ? Device.here(c) : n.trim();
     }
 
     // ---- how long games have been running ------------------------------------------------------------------

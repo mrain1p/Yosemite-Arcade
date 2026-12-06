@@ -178,9 +178,9 @@ final class SearchFilters {
 
     // ---- the dialog -------------------------------------------------------------------------------------------
 
-    private String[] rows() {
+    private String[] rows(Activity a) {
         return new String[]{
-                "Playable here: " + (playable ? "On (streamed or on this TV)" : "Off (show every match)"),
+                "Playable here: " + (playable ? "On (streamed or on " + Device.here(a) + ")" : "Off (show every match)"),
                 "Players: " + PLAYERS[players],
                 "Your games: " + YOURS[yours],
                 "Genre: " + (genre == null ? "Any" : genre),
@@ -193,7 +193,7 @@ final class SearchFilters {
         Dlg.Builder b = new Dlg.Builder(a, "Filters")
                 .setMessage("OK changes a line. Everything here comes from RomM.")
                 .setFooter("Change", "Done")
-                .setItems(rows(), (d, i) -> {
+                .setItems(rows(a), (d, i) -> {
                     switch (i) {
                         case 0: playable = !playable; break;
                         case 1: players = (players + 1) % PLAYERS.length; break;

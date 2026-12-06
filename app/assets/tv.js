@@ -31,7 +31,7 @@
  *      streams use RomM's stream toolbar (save/load state, disc, mute, volume,
  *      save & exit, stop); in-browser games use EmulatorJS's menu bar with RomM's
  *      "Save and quit" / "Quit", and pause while the menu is open. Also for
- *      in-browser games on a TV: no touch controls, OK presses START GAME, and
+ *      in-browser games on a TV: no touch controls (a phone keeps them), OK presses START GAME, and
  *      EmulatorJS's loader waits until RomM has set the game up.
  *   7. RomM's home through its router (Back's last step)
  *   8. Optional navigation sound cues, played by the shell
@@ -223,8 +223,9 @@
   css += '.r-gc.arcade-open .r-gc__overlay,.r-gc.arcade-open .r-v2-game-btn--action-status{opacity:1!important;}' +
     '.r-gc.arcade-open{outline:3px solid #c08cff!important;outline-offset:3px!important;}';
 
-  /* in-browser games: EmulatorJS draws touch controls (the WebView says "Mobile") */
-  css += '.ejs_virtualGamepad_parent,.ejs_virtualGamepad_open{display:none!important;}';
+  /* in-browser games: EmulatorJS draws touch controls (the WebView says "Mobile"). Hidden on a TV; a phone or
+     tablet (cfg.touch, decided by the shell's Device.touch) plays with them. */
+  if (!cfg.touch) css += '.ejs_virtualGamepad_parent,.ejs_virtualGamepad_open{display:none!important;}';
   /* streaming-only: a TV can't download a game, so RomM's Download buttons would do nothing */
   css += '.r-v2-game-btn--action-download{display:none!important;}';
 

@@ -124,8 +124,8 @@ final class TogetherUi {
     }
 
     /** "EN · Streamed" under a cover. */
-    static String sub(Library.Game g) {
-        String how = Library.isStreamed(g.platform) ? "Streamed" : Library.worksOnThisTv(g.platform) ? "On this TV" : "";
+    static String sub(android.content.Context c, Library.Game g) {
+        String how = Library.isStreamed(g.platform) ? "Streamed" : Library.worksOnThisTv(g.platform) ? "On " + Device.here(c) : "";
         if (g.marks.isEmpty()) return how;
         return how.isEmpty() ? g.marks : g.marks + "  ·  " + how;
     }
