@@ -107,7 +107,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     boolean joined;       // playing in someone else's session (RomM Join): no claim, no saving, Leave  // RetroArch's own menu is showing (we opened it): Back closes it
 
     int romId;
-    String apiOrigin, streamOrigin, directHost, gameName = "";
+    /** RomM's address for this game's calls: home or away, the one that answered when it started; it moves when only
+     *  the other one answers (a phone that left home Wi-Fi), see apiElsewhere. */
+    volatile String apiOrigin;
+    String streamOrigin, directHost, gameName = "";
     /** The game's stream seat path on streamOrigin ("/streaming", "/streaming2", ...): from RomM's host / the invite. */
     volatile String station = "/streaming";
     volatile boolean playing, ending;
@@ -1743,7 +1746,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private final Runnable heartbeat = new Runnable() {
         @Override public void run() {
             if (ending) return;
-            JSONObject s = session.heartbeat();
+            JSONObject got = session.heartbeat();
+            if (got == null && !ending && apiElsewhere()) got = session.heartbeat(); // the missed heartbeat, at once
+            final JSONObject s = got;
+            apiSilent = s == null;
             if (s != null && !"active".equals(s.optString("status", "active"))) {
                 serverEnded = true;
                 clearNote(session.claimedAt);
@@ -1753,6 +1759,28 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             work.postDelayed(this, 15_000);
         }
     };
+
+    /** The last heartbeat got no answer from RomM at either of its addresses. */
+    private volatile boolean apiSilent;
+
+    /**
+     * RomM didn't answer at this game's address: a phone that left home Wi-Fi for mobile data (or came back) reaches
+     * it at its other one now. Asks the one home-or-away ladder (Library.choose) afresh and moves this game's calls
+     * (heartbeat, save and quit, release) and the hangout there. True when it moved. Not on the main thread. A TV's
+     * address doesn't change during a game: the ladder gives the same one and nothing moves.
+     */
+    private boolean apiElsewhere() {
+        if (inviteMode || inviteLink != null) return false; // a game on a friend's server: our server's addresses don't apply
+        Store.Server sv = store.active();
+        Library.Pick p = sv == null ? null : Library.choose(sv);
+        String o = p == null || p.address == null || p.probe == null || p.probe.base == null ? null : Romm.origin(p.probe.base);
+        if (o == null || o.equals(apiOrigin)) return false;
+        DebugLog.add(this, DebugLog.NETWORK, "Native stream: RomM answers at the " + (p.home ? "home" : "away") + " address now");
+        apiOrigin = o;
+        session.api = o;
+        main.post(() -> { if (!ending && !isDestroyed()) Hangout.hold(this, this, o); }); // (the hangout moves when the address differs)
+        return true;
+    }
 
     // ---- 2. connection ---------------------------------------------------------------------------
 
@@ -2224,6 +2252,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         new Thread(() -> {
             final StreamSession.End e;
             try {
+                if (apiSilent) apiElsewhere(); // the save and quit has to reach RomM where it answers now
                 e = s.end(save); // (asks again when there is no answer; see there for what follows what)
                 if (!e.held) clearNote(at);
             } finally { Lockout.ended(at); }
