@@ -77,7 +77,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     StreamTouchPad touchPad;
     private int videoW = 16, videoH = 9; // the stream's picture size (its shape is what counts)
     private int fixedW, fixedH;          // the picture buffer's size, once set (phone or tablet)
-    private boolean menuAfterTurn;       // upright: the game menu opens once the screen has turned sideways
     StreamScreens.Launch launch;
     private StreamScreens.ResumePicker picker;
     StreamScreens.StatsOverlay statsView;
@@ -424,7 +423,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (Device.touch(this)) {
             // a phone or tablet: the picture goes where the controller leaves room, in the game's shape
             root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> main.post(this::placePicture));
-            surfaceView.setOnClickListener(v -> { if (touchPad != null) touchPad.show(); });
+            // a tap on the picture: closes the upright game menu below it, else brings the controller back
+            surfaceView.setOnClickListener(v -> { if (panel != null) closeMenu(); else if (touchPad != null) touchPad.show(); });
         }
 
         launch = new StreamScreens.Launch(this);
@@ -2092,14 +2092,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     void openMenu() {
         if (panel != null) { closeMenu(); return; }
         if (ending) return; // saving to reopen the game, or quitting: nothing in the menu applies any more
-        if (touchPad != null && root.getHeight() > root.getWidth()) {
-            // upright: the menu is laid out sideways, so the screen turns first (placePicture opens it then)
-            if (menuAfterTurn) return;
-            menuAfterTurn = true;
-            orient();
-            main.postDelayed(() -> { if (menuAfterTurn) { menuAfterTurn = false; showMenu(); } }, 1500); // didn't turn
-            return;
-        }
         showMenu();
     }
 
@@ -2119,6 +2111,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (held != null) held.releaseRemote(); // the menu takes the remote's key-ups from here
         final PlayMenu m = new PlayMenu(this);
         m.compact();
+        // a phone or tablet held upright: the menu is a sheet in the controller's place, the picture above it
+        if (Device.touch(this) && root.getHeight() > root.getWidth()) m.sheet(menuHeight());
         panel = m;
         statsShown();
         final boolean host = !joined && !inviteMode;
@@ -2129,6 +2123,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         fillMenu(m);
         m.show(root);
         placePicture();
+    }
+
+    /** Upright: the game menu sheet's height in px: at least the controller's room and a bit over half the screen, at most three quarters. */
+    private int menuHeight() {
+        int w = root.getWidth(), h = root.getHeight();
+        int want = Math.max(touchPad == null ? 0 : touchPad.room(w, h), Math.round(h * .55f));
+        return Math.min(want, Math.round(h * .75f));
     }
 
     private int menuTab;       // the game menu's open tab: 0 Game, 1 Party
@@ -2808,9 +2809,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (w <= 0 || h <= 0) return;
         if (touchPad != null) touchPad.refresh();
         orient();
-        if (menuAfterTurn && w > h) { menuAfterTurn = false; main.post(this::showMenu); }
         boolean tall = h > w;
-        int padH = touchPad == null ? 0 : touchPad.height(w, h), room = h - padH;
+        // the upright game menu sits where the controller was (the controller hides while the menu is open)
+        int padH = panel != null && panel.sheet() ? panel.sheetHeight() : touchPad == null ? 0 : touchPad.height(w, h), room = h - padH;
         // a DS's lower screen is cut off only while the controller sits there; hidden, both screens show
         float[] sh = StreamTouchPad.shape(romJson == null ? "" : romJson.optString("platform_slug"), tall && padH > 0);
         float f = videoW / (float) videoH, c = sh[0];
@@ -2845,13 +2846,17 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     /**
      * Phone or tablet: while the game runs the screen turns with the phone (upright: picture on top, controller
-     * below), respecting the phone's own rotation lock. Loading, a problem, the game menu and the end stay
-     * sideways, as they are laid out.
+     * below), respecting the phone's own rotation lock. Loading, a problem, the sideways game menu and the end stay
+     * sideways, as they are laid out; the upright game menu stays upright while it is open (turning the phone would
+     * build it again).
      */
     private void orient() {
         if (!Device.touch(this)) return;
-        boolean free = playing && !ending && panel == null && !menuAfterTurn && (launch == null || launch.getVisibility() != View.VISIBLE);
-        int want = free ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;
+        boolean free = playing && !ending && panel == null && (launch == null || launch.getVisibility() != View.VISIBLE);
+        boolean sheet = !free && !ending && panel != null && panel.sheet();
+        int want = free ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+                : sheet ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
+                : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;
         if (getRequestedOrientation() != want) {
             try { setRequestedOrientation(want); } catch (IllegalStateException ignored) { }
         }

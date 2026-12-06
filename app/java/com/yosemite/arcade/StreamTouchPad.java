@@ -118,8 +118,8 @@ final class StreamTouchPad {
     }
 
     /**
-     * Home on the face: everything held is let go first (as the bar's Menu button does; upright the screen turns before
-     * the menu opens, and the pad stays live meanwhile), then the game menu opens. Main thread.
+     * Home on the face: everything held is let go first (as the bar's Menu button does), then the game menu opens
+     * (upright, in the controller's place). Main thread.
      */
     private void home() {
         if (pageReady) web.evaluateJavascript("TP.releaseAll()", null);
@@ -154,6 +154,12 @@ final class StreamTouchPad {
     int height(int w, int h) {
         if (!visible() || h <= w) return 0;
         float d = a.getResources().getDisplayMetrics().density, s = Math.min(w / d / 390f, MAX);
+        return Math.round((BAR_DP + faceH * s) * d);
+    }
+
+    /** Upright: the room the bar and the face take at the bottom when shown, in px, shown or not (the upright game menu's height). */
+    int room(int w, int h) {
+        float d = a.getResources().getDisplayMetrics().density, s = Math.min(Math.min(w, h) / d / 390f, MAX);
         return Math.round((BAR_DP + faceH * s) * d);
     }
 
