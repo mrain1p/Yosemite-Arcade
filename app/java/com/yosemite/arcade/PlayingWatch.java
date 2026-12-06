@@ -160,6 +160,7 @@ final class PlayingWatch {
                 e.from = who;
                 e.pid = pid;
                 e.host = partyHost;
+                if (partyHost.equalsIgnoreCase(from)) e.hostKey = m.optString("fromKey");
                 TogetherData.record(a, e);
                 card(a, "PARTY", who, who + " invites you", partyHost.equalsIgnoreCase(from) ? "to a party · talk, pick a game, play together" : "to " + partyHost + "’s party",
                         "Hold OK to join the party  ·  or hold Select on a controller", null, 30_000, () -> {
