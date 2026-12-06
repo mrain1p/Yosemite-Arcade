@@ -19,7 +19,7 @@ import java.nio.charset.StandardCharsets;
 final class StreamSession {
 
     /** Result of an HTTP call. */
-    final String api;        // RomM origin for API calls (home or away)
+    volatile String api;     // RomM origin for API calls (home or away; moves when the other one answers, StreamActivity)
     final int romId;
     String platform, container, label, romName;
     volatile String claimedAt; // set on the work thread, read when the screen ends
