@@ -1536,7 +1536,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                     Notify.askToJoin(this, from, gameName, openToOthers);
                     return true;
                 }
-                PlayingWatch.gameCard(this, "ASK TO JOIN", who, who + " asks to join", "Your game is closed to others", "Open the game menu to let them in", 12_000);
+                // (an ask can reach an open game: the asker's list of joinable games lags behind its start)
+                PlayingWatch.gameCard(this, "ASK TO JOIN", who, who + " asks to join", openToOthers ? "Others can join your game" : "Your game is closed to others",
+                        "Open the game menu to let them in", 12_000);
                 return true;
             case "msg":
                 lastFrom = from;
