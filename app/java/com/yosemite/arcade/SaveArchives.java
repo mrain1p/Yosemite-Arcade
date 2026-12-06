@@ -103,12 +103,14 @@ final class SaveArchives {
     /**
      * The game's own saves, not what changes on every run: the archive's manifest, save state copies
      * (Dolphin StateSaves/, RetroArch states/, PCSX2 sstates/), clock files, GameCube SRAM, Wii / Wii U / 3DS
-     * system files.
+     * system files, Hatari NVRAM (the Atari ST emulator's settings, not a game save; only that exact name, since
+     * other cores keep real saves and high scores under .nvram names).
      */
     static boolean isGameFile(String name) {
         String n = name.replace('\\', '/').toLowerCase(Locale.ROOT);
         if (n.isEmpty() || n.endsWith("/")) return false;
         if (n.equals(".broker-manifest.json") || n.endsWith(".rtc")) return false;
+        if (n.substring(n.lastIndexOf('/') + 1).equals("hatari.nvram")) return false;
         int slash = n.indexOf('/');
         String first = slash < 0 ? "" : n.substring(0, slash);
         if (first.equals("statesaves") || first.equals("states") || first.equals("sstates") || first.equals("savestates")) return false;
