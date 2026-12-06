@@ -2170,7 +2170,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         long now = System.currentTimeMillis();
         String reason = why;
         synchronized (keyReasons) { Integer n = keyReasons.get(reason); keyReasons.put(reason, n == null ? 1 : n + 1); }
-        if (now - lastKeyRequest < 500 || socket == null) return;
+        // A keyframe goes to everyone at the game (one shared encoder). A guest can't ask for fewer frames, so a slow
+        // guest decoder asks after every frame it lets go: at most every 1.5 s, as the seat's own web client allows a
+        // shared viewer; the host every 0.5 s.
+        if (now - lastKeyRequest < (joined ? 1500 : 500) || socket == null) return;
         lastKeyRequest = now;
         socket.sendText("REQUEST_KEYFRAME");
         if (store.debug() && playing) DebugLog.add(this, DebugLog.EVENT, "Native stream: asked for a keyframe (" + why + ")");
