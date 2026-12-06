@@ -19,11 +19,30 @@ import org.json.JSONObject;
  * TouchFace.PAD_SHARE of the height; half folded on its side like a laptop (Hinge), the picture above the fold and the
  * controller below it. Sideways on a phone, the sideways face lies see-through over the picture. A real
  * controller pressed hides it and gives its seat back; a tap on the picture brings it back.
+ *
+ * DS and 3DS: the bar's Touch (off by default, kept per console family) shows both screens upright too and lays a
+ * see-through zone over the lower screen on the picture: a finger there is the seat's mouse at that point (touchScreen,
+ * desk). Host only: a guest doesn't hold the seat's keyboard and mouse.
  */
 final class StreamTouchPad implements TouchFace.Sink {
     private final StreamActivity a;
     private final TouchFace face;
     private final String fam;
+    /** The console's touch screen inside the game's picture (touchScreen), or null: no Touch. */
+    private final float[] screen;
+    /** Touch is on (Store.gameTouch): the lower screen is touched by finger. */
+    private boolean touchOn;
+    /** Over the lower screen on the picture while Touch is on, or null (no touch screen). */
+    private final View zone;
+    /** The game inside the stream's picture {left, top, right, bottom} (0..1), as the zone was last placed. */
+    private float[] zoneGame;
+    /** The finger on the zone (its pointer id, -1 none), where it was sent (the seat's pixels), when it went down. */
+    private int finger = -1, fx = -1, fy = -1;
+    private long fingerAt;
+    /** A tap's release waiting for the shortest press a game sees (TAP_MS), or null. */
+    private Runnable upLater;
+    /** A tap is held at least this long, or a game reading the pointer once a frame can miss it (as for buttons). */
+    private static final long TAP_MS = 80;
     private final int faceH; // the upright face's height in design px
     private volatile int slot = -1;
     private boolean shown, started;
@@ -43,10 +62,20 @@ final class StreamTouchPad implements TouchFace.Sink {
         faceH = TouchFace.faceHeight(a, fam);
         face = new TouchFace(a, a.store.debug(), this);
         hinge = Hinge.make(a, a::placePicture);
+        screen = touchScreen(slug);
+        touchOn = screen != null && a.store.gameTouch(fam);
+        if (screen != null) {
+            zone = new View(a);
+            zone.setVisibility(View.GONE);
+            zone.setOnTouchListener(this::onZone);
+        } else zone = null;
     }
 
     /** The pad's layer, to sit over the picture and under everything else on the game screen. */
     View view() { return face.view(); }
+
+    /** The lower screen's touch zone, to sit right over the pad's layer; null for a console without a touch screen. */
+    View zone() { return zone; }
 
     /** The game runs: the controller comes up, unless a real controller is already there. */
     void start() {
@@ -97,6 +126,7 @@ final class StreamTouchPad implements TouchFace.Sink {
     /** Nothing stays held (the app left the screen, the player stepped away); the seat is kept. Main thread. */
     void releaseAll() {
         face.releaseAll();
+        letGo();
     }
 
     /** A real controller was used: it plays, the finger controller steps aside. */
@@ -123,6 +153,7 @@ final class StreamTouchPad implements TouchFace.Sink {
     /** The game screen ends: the seat goes, the page goes. */
     void stop() {
         pause();
+        letGo();
         release();
         shown = false;
         if (a.root != null) a.root.getViewTreeObserver().removeOnGlobalLayoutListener(keys);
@@ -161,7 +192,7 @@ final class StreamTouchPad implements TouchFace.Sink {
         int k = shown && stacked(r.getWidth(), r.getHeight()) ? Device.keyboardHeight(r) : 0;
         if (k == lift) return;
         lift = k;
-        refresh();
+        a.placePicture(); // the pad (refresh) and the touch zone, which steps aside while the pad rides the keyboard
     }
 
     private boolean visible() {
@@ -192,7 +223,8 @@ final class StreamTouchPad implements TouchFace.Sink {
         if (!face.ready()) return;
         try {
             JSONObject o = new JSONObject().put("tall", tall).put("max", TouchFace.MAX).put("name", label())
-                    .put("mic", LocalMedia.hasMic(a)).put("cam", LocalMedia.hasCamera(a));
+                    .put("mic", LocalMedia.hasMic(a)).put("cam", LocalMedia.hasCamera(a))
+                    .put("touch", touchable()).put("touchOn", touchOn);
             if (face.load(fam, tall, o)) media();
         } catch (Exception e) {
             DebugLog.add(a, DebugLog.ERROR, "Touch controller: couldn't load " + fam + " (" + e + ")");
@@ -236,12 +268,160 @@ final class StreamTouchPad implements TouchFace.Sink {
         if (s >= 0 && in != null) in.externalGone(s);
     }
 
+    // ---- the lower screen by finger (DS / 3DS, Touch on) -------------------------------------------------
+
+    /** The console has a touch screen and we host the game: a guest doesn't hold the seat's keyboard and mouse. */
+    private boolean touchable() {
+        return screen != null && !a.joined && !a.inviteMode;
+    }
+
+    /** Touch is on here: both screens show (no top-screen cut) and the zone lies over the lower one. */
+    boolean touchOn() {
+        return touchOn && touchable();
+    }
+
+    /** The bar's Touch: on or off, kept for this console family; the picture and the zone follow. Main thread. */
+    @Override public void touch() {
+        if (!touchable()) return;
+        touchOn = !touchOn;
+        a.store.setGameTouch(fam, touchOn);
+        DebugLog.add(a, DebugLog.EVENT, "Touch controller: lower screen by finger " + (touchOn ? "on" : "off") + " (" + fam + ")");
+        a.placePicture();
+    }
+
+    /**
+     * After every placing of the picture (StreamActivity.placePicture, also when the picture stays where it is): the
+     * stream's whole picture is fw x fh px with its top left at left, top, the game in it of shape game (width over
+     * height). The zone lies over the game's lower screen while Touch is on, the game runs, no menu or loading page is
+     * up and the pad isn't riding the keyboard; otherwise it is gone and a finger on it is let go. Main thread.
+     */
+    void placeZone(float left, float top, float fw, float fh, float game) {
+        if (zone == null) return;
+        boolean on = touchOn() && fw > 0 && fh > 0 && a.playing && !a.ending && a.panel == null && lift == 0
+                && (a.launch == null || a.launch.getVisibility() != View.VISIBLE);
+        if (!on) {
+            letGo();
+            if (zone.getVisibility() != View.GONE) zone.setVisibility(View.GONE);
+            return;
+        }
+        float[] g = gameIn(game, fw / fh);
+        zoneGame = g;
+        float gw = g[2] - g[0], gh = g[3] - g[1];
+        int l = Math.round(left + (g[0] + screen[0] * gw) * fw), t = Math.round(top + (g[1] + screen[1] * gh) * fh);
+        int w = Math.round(left + (g[0] + screen[2] * gw) * fw) - l, h = Math.round(top + (g[1] + screen[3] * gh) * fh) - t;
+        ViewGroup.LayoutParams old = zone.getLayoutParams();
+        if (!(old instanceof FrameLayout.LayoutParams) || old.width != w || old.height != h
+                || ((FrameLayout.LayoutParams) old).leftMargin != l || ((FrameLayout.LayoutParams) old).topMargin != t) {
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, h, Gravity.TOP | Gravity.START);
+            lp.leftMargin = l;
+            lp.topMargin = t;
+            zone.setLayoutParams(lp);
+        }
+        if (zone.getVisibility() != View.VISIBLE) zone.setVisibility(View.VISIBLE);
+    }
+
+    /** A finger on the zone: the first one only, kept inside the lower screen. Main thread. */
+    private boolean onZone(View v, android.view.MotionEvent e) {
+        int act = e.getActionMasked();
+        if (act == android.view.MotionEvent.ACTION_DOWN) {
+            if (finger >= 0) letGo(); // (a lift we never heard of)
+            Runnable up = upLater;
+            if (up != null) { a.main.removeCallbacks(up); up.run(); } // the last tap's release first
+            finger = e.getPointerId(0);
+            fingerAt = android.os.SystemClock.uptimeMillis();
+            if (fingerAt >= face.rumbleUntil) TouchFace.vibrate(a, 8);
+            send(v, e.getX(), e.getY(), true);
+            return true;
+        }
+        if (finger < 0) return true;
+        if (act == android.view.MotionEvent.ACTION_MOVE) {
+            int i = e.findPointerIndex(finger);
+            if (i >= 0) send(v, e.getX(i), e.getY(i), false);
+        } else if (act == android.view.MotionEvent.ACTION_UP || act == android.view.MotionEvent.ACTION_CANCEL
+                || act == android.view.MotionEvent.ACTION_POINTER_UP && e.getPointerId(e.getActionIndex()) == finger) {
+            letGo();
+        }
+        return true;
+    }
+
+    private void send(View v, float x, float y, boolean first) {
+        StreamInput in = a.input;
+        float[] g = zoneGame;
+        if (in == null || g == null || v.getWidth() <= 0 || v.getHeight() <= 0) return;
+        int[] d = a.deskSize();
+        int[] p = desk(x / v.getWidth(), y / v.getHeight(), g, screen, d[0], d[1]);
+        if (!first && p[0] == fx && p[1] == fy) return;
+        fx = p[0];
+        fy = p[1];
+        in.pointerAt(fx, fy, true);
+        if (first && a.store.debug()) DebugLog.add(a, DebugLog.EVENT, "Touch screen " + fx + "," + fy);
+    }
+
+    /** The finger on the zone is lifted (or the zone went): the button goes up where it was, a quick tap after TAP_MS. */
+    private void letGo() {
+        if (finger < 0) return;
+        finger = -1;
+        StreamInput in = a.input;
+        final int x = fx, y = fy;
+        fx = fy = -1;
+        if (in == null || x < 0) return;
+        long wait = TAP_MS - (android.os.SystemClock.uptimeMillis() - fingerAt);
+        if (wait <= 0) { in.pointerAt(x, y, false); return; }
+        Runnable up = new Runnable() {
+            @Override public void run() {
+                if (upLater == this) upLater = null;
+                StreamInput now = a.input; // (the stream may have connected again meanwhile)
+                if (now != null) now.pointerAt(x, y, false);
+            }
+        };
+        upLater = up;
+        a.main.postDelayed(up, wait);
+    }
+
+    /**
+     * The console's touch screen inside the game's own picture {left, top, right, bottom} (0..1), as the seats lay it
+     * out (docs/stream-protocol.md): the DS's lower half; the 3DS's centred 320 of the 400 wide lower half. Null for
+     * any other console.
+     */
+    static float[] touchScreen(String slug) {
+        if (slug == null) return null;
+        switch (slug) {
+            case "nds": case "nintendo-ds-lite": case "nintendo-dsi": case "nintendo-dsi-xl":
+                return new float[]{0f, .5f, 1f, 1f};
+            case "3ds": case "new-nintendo-3ds":
+                return new float[]{.1f, .5f, .9f, 1f};
+            default: return null;
+        }
+    }
+
+    /**
+     * The game inside the stream's picture {left, top, right, bottom} (0..1): a game of shape game (width over height)
+     * drawn as large as it fits, in the middle of a picture of shape picture (as placePicture lays it out).
+     */
+    static float[] gameIn(float game, float picture) {
+        float cw = game < picture ? game / picture : 1f, ch = game > picture ? picture / game : 1f;
+        return new float[]{(1 - cw) / 2, (1 - ch) / 2, (1 + cw) / 2, (1 + ch) / 2};
+    }
+
+    /**
+     * A finger at u, v (0..1, kept inside) on the touch screen scr of the game (gameIn) → the point in the seat's
+     * display of dw x dh px, the absolute mouse's own pixels: {x, y}.
+     */
+    static int[] desk(float u, float v, float[] game, float[] scr, int dw, int dh) {
+        u = Math.max(0f, Math.min(1f, u));
+        v = Math.max(0f, Math.min(1f, v));
+        float gw = game[2] - game[0], gh = game[3] - game[1];
+        float sx = game[0] + (scr[0] + u * (scr[2] - scr[0])) * gw, sy = game[1] + (scr[1] + v * (scr[3] - scr[1])) * gh;
+        return new int[]{Math.max(0, Math.min(dw - 1, Math.round(sx * dw))), Math.max(0, Math.min(dh - 1, Math.round(sy * dh)))};
+    }
+
     // ---- the picture's shape ------------------------------------------------------------------------------
 
     /**
      * The game's own picture inside the stream: {its width over its height, top and bottom of the part shown (0..1)}.
      * The stream is a 16:9 desktop with the game in the middle and black bars beside it; upright, only the game is
-     * shown, full width. DS and 3DS upright show their top screen only (Michael's call); sideways both screens.
+     * shown, full width. DS and 3DS upright show their top screen only (Michael's call), both while Touch is on;
+     * sideways both screens.
      * Consoles not listed are taken as 4:3; the wide ones as 16:9 (nothing cut).
      */
     static float[] shape(String slug, boolean upright) {

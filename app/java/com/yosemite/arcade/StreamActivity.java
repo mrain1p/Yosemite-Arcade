@@ -1956,6 +1956,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                     if (touchPad == null) {
                         touchPad = new StreamTouchPad(StreamActivity.this, romJson == null ? "" : romJson.optString("platform_slug"));
                         root.addView(touchPad.view(), 1, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                        // DS / 3DS: the lower screen's touch zone, right over the controller and under the menu
+                        if (touchPad.zone() != null) root.addView(touchPad.zone(), 2, new FrameLayout.LayoutParams(0, 0));
                     }
                     touchPad.start();
                     placePicture();
@@ -2914,8 +2916,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         // the upright game menu sits where the controller was (the controller hides while the menu is open)
         int padH = panel != null && panel.sheet() ? panel.sheetHeight() : touchPad == null ? 0 : touchPad.height(w, h), room = h - padH;
         // a DS's lower screen is cut off only while the controller sits there (upright, or under the picture either
-        // way up on an open Fold); hidden, both screens show
-        float[] sh = StreamTouchPad.shape(romJson == null ? "" : romJson.optString("platform_slug"), padH > 0);
+        // way up on an open Fold); hidden, or with Touch on (the lower screen by finger), both screens show
+        float[] sh = StreamTouchPad.shape(romJson == null ? "" : romJson.optString("platform_slug"),
+                padH > 0 && !(touchPad != null && touchPad.touchOn()));
         float f = videoW / (float) videoH, c = sh[0];
         float cw = c < f ? c / f : 1f, ch = c > f ? f / c : 1f;      // the game inside the stream's picture
         float x0 = (1 - cw) / 2, x1 = x0 + cw, y0 = (1 - ch) / 2 + sh[1] * ch, y1 = (1 - ch) / 2 + sh[2] * ch;
@@ -2928,6 +2931,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (rm != null) rm.place(padH > 0 ? new android.graphics.Rect(0, 0, w, Math.round(pt)) : null);
         float fw = pw / (x1 - x0), fh = ph / (y1 - y0);                    // the whole stream picture, bars and all
         int lw = Math.round(fw), lh = Math.round(fh), ll = Math.round(pl - x0 * fw), lt = Math.round(pt - y0 * fh);
+        // the DS / 3DS lower screen's touch zone follows Touch, the menu and Hide even when the picture stays put
+        if (touchPad != null) touchPad.placeZone(pl - x0 * fw, pt - y0 * fh, fw, fh, c);
         // the decoder draws at the stream's own size and the display scales that to the view: a picture that moves
         // or changes size (the phone turned) never waits for the decoder to catch up with a new buffer size
         if (gotPicture && (fixedW != videoW || fixedH != videoH)) {
@@ -2944,6 +2949,15 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         lp.leftMargin = ll;
         lp.topMargin = lt;
         surfaceView.setLayoutParams(lp);
+    }
+
+    /**
+     * The seat's display in its own pixels (where an absolute mouse point lands): the stream's picture size, or before
+     * the first frame the size asked for with "r,".
+     */
+    int[] deskSize() {
+        if (videoW >= 160 && videoH >= 90) return new int[]{videoW, videoH};
+        return small ? new int[]{1280, 720} : new int[]{1920, 1080};
     }
 
     /** Phone or tablet: the game screen turns with the phone, from loading to the end (Device.enter asks for it). */

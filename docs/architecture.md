@@ -32,7 +32,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
 9. **RomM publishes stream activity itself.** The app never reports a stream as "playing"; it only controls
    whether in-browser play is shared.
 10. **Guests send guest messages only.** A joined player never sends the host-only stream messages
-    (`CLIENT_FRAME_ACK`, `LOST_FRAME`, `r,`) and only uses the gamepad index of the seat it was given.
+    (`CLIENT_FRAME_ACK`, `LOST_FRAME`, `r,`, the absolute mouse `m,`) and only uses the gamepad index of the seat it
+    was given.
 11. **Private things are sent privately.** In the hangout only `here`, `party-open`, `party-closed` and
     `game-over` are broadcast; messages, invites and party state go to named connections. Receiving follows
     the same rule: any other kind that arrives as a broadcast is dropped (`Hangout.broadcastKind`), and a
@@ -178,6 +179,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
   phone (`TouchFace.stackedScale`; `touchpad.html` fits the face to the height it is given). Half folded on its side
   like a laptop (`Hinge`: Android 11+'s hinge-angle sensor and the rotation, listened to only while the game screen is
   in front), the controller takes the half below the fold, its face at the bottom.
+  DS and 3DS, as host: the bar's Touch (off by default, `Store.gameTouch` per family) shows both screens upright too
+  and lays a see-through zone over the lower screen on the picture (`touchScreen()`, placed on every placing of the
+  picture); a finger there is the seat's absolute mouse at that point (`desk()`, `StreamInput.pointerAt`).
 - Controller only (a phone as the controller in a game on a TV, no picture): `PadLink` reads the TV's code or a pasted
   link (the TV's https phone-page code, a plain player link, or the TV's own Wi-Fi page). `PadSeat` takes a player
   seat of its own on the stream server with it, as the phone page does (`StationApi.seat`; the room, and the stream

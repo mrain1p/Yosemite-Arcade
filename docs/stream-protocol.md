@@ -88,6 +88,9 @@ RomM never lets an account join its own session. Testing a join needs a second a
   keyboard-and-mouse control is heard. That is the host unless `assign_mk` handed it to a guest, so a guest's
   `m,` / `m2,` / `kd,` go nowhere. The pointer's shape comes back as a `cursor` message for the client to
   draw; it is not part of the video. (Read from the seat's code, 2026-12-06; no live tap yet.)
+  The app sends `m,` for one thing only: a finger on a DS / 3DS lower screen on a phone's picture, with Touch on,
+  as host (`StreamTouchPad`, `StreamInput.pointerAt`). The point is mapped to the stream's picture size (the seat's
+  display; before the first frame the `r,` size), and a tap is held at least 80 ms, as buttons are.
 - `STOP_VIDEO` pauses the picture on that socket (used by seats that only send input).
 - A phone or tablet whose player steps away from a game (the 2-minute wait, `StreamActivity.goAway`) keeps its
   stream socket, seats and `js,h` heartbeats. Not yet read in the seat's source: whether a *controller's*
@@ -99,7 +102,7 @@ RomM never lets an account join its own session. Testing a join needs a second a
   refuses any other index (`DENIED gamepad input ... does not match slot N` in the seat's log). The app maps
   its local players onto the seats it holds, in order, and opens an `ExtraSeat` (a participant of its own)
   for each extra local player.
-- Guests (joined by invite or RomM join) send no `CLIENT_FRAME_ACK`, `LOST_FRAME` or `r,`.
+- Guests (joined by invite or RomM join) send no `CLIENT_FRAME_ACK`, `LOST_FRAME`, `r,` or absolute `m,`.
 
 ## The session and room API (per station)
 

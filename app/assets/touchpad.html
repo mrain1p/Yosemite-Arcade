@@ -33,6 +33,8 @@ body.wide.solid #bar button.open { background: #4A3F5E; }
 #bar button.open { background: #4A3F5E; }
 #bar button[hidden] { display: none; }
 #bar .grow { flex: 1; }
+body.crowd #bar { gap: 4px; } /* one button more (Touch): a little tighter, so a 360 dp phone still fits them all */
+body.crowd #bar button { padding: 0 9px; }
 #bar .name { color: #ADA5BB; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 body.wide:not(.solid) #bar .name, body.wide:not(.solid) #bar .grow { display: none; }
 #chat { position: absolute; left: 0; right: 0; bottom: 0; display: none; flex-direction: column; background: #17131F; border-top: 1px solid #2A2435; box-sizing: border-box; padding: 10px 12px; gap: 8px; touch-action: pan-y; }
@@ -52,7 +54,7 @@ body.wide:not(.solid) #bar .name, body.wide:not(.solid) #bar .grow { display: no
 </head>
 <body class="tall">
 <div id="pad"><div id="stage"></div>
-  <div id="bar"><button id="menu">Menu</button><button id="chatBtn">Chat</button><button id="mic" hidden>Mic</button><button id="cam" hidden>Camera</button><span class="grow"></span><span class="name" id="name"></span><button id="hide">Hide</button></div>
+  <div id="bar"><button id="menu">Menu</button><button id="chatBtn">Chat</button><button id="mic" hidden>Mic</button><button id="cam" hidden>Camera</button><span class="grow"></span><span class="name" id="name"></span><button id="touch" hidden>Touch</button><button id="hide">Hide</button></div>
   <div id="chat"><div id="to"></div><div id="lines"></div><div id="reacts"></div>
     <form id="say"><input id="text" maxlength="300" autocomplete="off" placeholder="Say something"><button id="send">Send</button></form></div>
 </div>
@@ -102,14 +104,18 @@ body.wide:not(.solid) #bar .name, body.wide:not(.solid) #bar .grow { display: no
   window.addEventListener('resize', layout);
 
   window.TP = {
-    /** A face (its html and touch map) and how to show it: {tall, max, name, mic, cam, solid, hide (false: no Hide)}. */
+    /**
+     * A face (its html and touch map) and how to show it: {tall, max, name, mic, cam, solid, hide (false: no Hide),
+     * touch (the console's touch screen can be touched on the picture: the Touch button), touchOn (it is on)}.
+     */
     load: function (html, map, o) {
       opts = o;
-      document.body.className = (o.tall ? 'tall' : 'wide') + (o.solid ? ' solid' : '');
+      document.body.className = (o.tall ? 'tall' : 'wide') + (o.solid ? ' solid' : '') + (o.touch ? ' crowd' : '');
       face = touch.load(html.replace(/Space Grotesk, Inter, /g, 'Roboto, '), map);
       face.w = face.w || 844; face.h = face.h || 390;
       $('name').textContent = o.name || '';
       $('mic').hidden = !o.mic; $('cam').hidden = !o.cam; $('hide').hidden = o.hide === false;
+      $('touch').hidden = !o.touch; $('touch').classList.toggle('on', !!o.touchOn);
       layout();
     },
     /** Mic and camera on or off. */
@@ -120,6 +126,7 @@ body.wide:not(.solid) #bar .name, body.wide:not(.solid) #bar .grow { display: no
   $('hide').onclick = function () { touch.releaseAll(); chatOpen(false); A.hide(); };
   $('mic').onclick = function () { A.mic(); };
   $('cam').onclick = function () { A.cam(); };
+  $('touch').onclick = function () { touch.releaseAll(); A.touch(); };
 
   // ---- chat: over the controller while it is open; the game keeps running ----
   var REACT = ['👍', '😂', '🎉', '😮', '❤️', 'GG'], poll = 0, shown = '';
