@@ -471,7 +471,7 @@ public class HomeActivity extends TvActivity {
 
     private void showLine() {
         if (line == null) return;
-        String then = " You sign in on the next screen, with your phone.";
+        String then = Device.say(this, " You sign in on the next screen, with your phone.", " You sign in on the next screen.");
         int saved = store.servers().size();
         // while the search runs, how far it got (the board has no row for it)
         String looking = scanDone || !scanning ? "" : " Still looking (" + scanPct + "%)…";
