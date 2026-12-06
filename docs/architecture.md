@@ -120,7 +120,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - Controller only (a phone as the controller in a game on a TV, no picture): `PadLink` reads the TV's code or a pasted
   link (the TV's https phone-page code, a plain player link, or the TV's own Wi-Fi page). `PadSeat` takes a player
   seat of its own on the stream server with it, as the phone page does (`StationApi.seat`; the room, and the stream
-  socket for this seat's gamepad only).
+  socket for this seat's gamepad only). `QrScanner` reads the TV's code with the back camera (Camera2 into zxing, the
+  library that already draws the app's codes) or takes a pasted link; only a code `PadLink` reads is handed on, and the
+  camera is closed first (so the front camera is free for `LocalMedia`). Its owner passes on resume / pause and the
+  camera question's answer (request 44).
 - Home (button 16) on any touch face opens the game menu (`StreamActivity.homePressed`); it never reaches the seat
   (`StreamInput.externalInput` drops it) and does nothing in in-browser games. A real controller's Home is not
   touched by this.
