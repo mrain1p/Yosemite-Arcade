@@ -28,9 +28,9 @@ Facts learned by building the native player. `<origin>` is the server's https or
      file** (PlayStation: `Game (Disc 2).srm` appears beside the restored `Game.srm`, empty), so the game
      page offers no start disc there (`Discs.startsOnAnyDisc`). Their way to another disc is the play menu's
      "Swap disc" row (shown for a multi-disc RetroArch game even when RomM's `supports_disc_swap` is false, as
-     for acpc and psx), which opens RetroArch's menu at its Disc Control (Eject Disc, Current Disc Index, Insert Disc): the card stays,
-     and RetroArch writes the disc into `Game.ldci`, which RomM keeps with the save and restores, so the
-     next start from the playlist is on that disc.
+     for acpc and psx): it opens RetroArch's menu and says to use its Disc Control (Eject Disc, Current Disc
+     Index, Insert Disc). The card stays, and RetroArch writes the disc into `Game.ldci`, which RomM keeps with
+     the save and restores, so the next start from the playlist is on that disc.
 2. Poll `GET /api/streaming/sessions/{platform}/status?claimed_at=` until `host` is set.
    **`host` is JSON null until ready; org.json's `optString` returns the text "null": use `isNull`.**
    Status `ended`, or a 404, means RomM aborted the launch: stop waiting. Its reason (the seat's "rom path does
