@@ -101,7 +101,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
   visible, party lines, "Sam started ...", the party's end; channels Messages, Game invites, Party news and chat).
   Every notification carries who it was for (`ChatStore.who`); a profile or server switch clears them. A tap goes
   through `NotifyOpen`, a see-through screen that never stops a running game (with one alive it only brings it
-  forward). `PartyService`'s ongoing notification is separate. Nothing on a TV.
+  forward); so does a Join button (never a broadcast: Android 12+ won't start a screen from one). Join buttons go
+  while a game runs. A Reply typed in a notification goes to `NotifyReceiver`, which sends it through the hangout
+  itself (`Hangout.send`, not `Messages.send`, so the TV's send path stays as it is). `PartyService`'s ongoing
+  notification is separate. Nothing on a TV.
 
 ### Players, controllers and phones
 - `PadBridge`: controllers to a standard gamepad state, four sticky seats, per-controller options.

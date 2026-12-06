@@ -172,6 +172,8 @@
         <!-- a tap on one of our notifications (phones): see-through, so a game under it keeps running -->
         <activity android:name=".NotifyOpen" android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" android:noHistory="true" />
+        <!-- a Reply typed in one of our notifications (phones) -->
+        <receiver android:name=".NotifyReceiver" android:exported="false" />
 
         <activity android:name=".DebugActivity" android:exported="false"
             android:theme="@style/AppTheme" android:screenOrientation="landscape"
