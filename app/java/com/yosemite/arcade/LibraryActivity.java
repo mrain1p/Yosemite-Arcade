@@ -1910,12 +1910,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         String own = o.isNull("path_cover_large") ? "" : o.optString("path_cover_large", "");
         if (own.isEmpty() && !o.isNull("path_cover_small")) own = o.optString("path_cover_small", "");
         c.cover = own;
-        JSONArray covers = o.optJSONArray("path_covers_large");
-        if (covers == null || covers.length() == 0) covers = o.optJSONArray("path_covers_small");
-        if (covers != null) for (int i = 0; i < covers.length() && c.covers.size() < 4; i++) {
-            String p = covers.optString(i, "");
-            if (!p.isEmpty() && !"null".equals(p)) c.covers.add(p);
-        }
+        c.covers.addAll(CollectionsActivity.distinctCovers(o, 4)); // each picture once
         // RomM fills the collection's own picture from its first games when you gave it none: that's the mosaic's job
         if (!c.cover.isEmpty() && c.covers.contains(c.cover)) c.cover = "";
         return c;
