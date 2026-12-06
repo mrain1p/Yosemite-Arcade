@@ -1,6 +1,11 @@
 package com.yosemite.arcade;
 
+import android.content.ComponentName;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.graphics.Paint;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -329,7 +334,7 @@ public class SearchActivity extends TvActivity {
         kl.leftMargin = ui.px(6);
         f.addView(caret, kl);
         f.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
-        boolean voice = !getPackageManager().queryIntentActivities(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH), 0).isEmpty();
+        boolean voice = voiceIntent() != null;
         if (voice) {
             ImageView m = new ImageView(this);
             m.setId(View.generateViewId());
@@ -454,7 +459,13 @@ public class SearchActivity extends TvActivity {
 
     private final int gridId = View.generateViewId(); // the results' id, known before they are built
 
-    /** The Console box (.ctl): All, then the consoles with matches, each with its count; as many as fit. */
+    /** The Console control's id for More (the consoles that don't fit beside Filters); 0 is All. */
+    private static final int MORE_ID = -2;
+
+    /**
+     * The Console box (.ctl): All, then the consoles with matches, each with its count, as many as fit beside
+     * Filters; the rest go under a last option, More with how many it holds, which lists them.
+     */
     private void buildConsoles() {
         boolean hadFocus = controls.getChildAt(0).hasFocus();
         // the option that has focus now (by console id): it keeps the focus when the control is redrawn
@@ -463,48 +474,59 @@ public class SearchActivity extends TvActivity {
             for (int i = 0; i < seg.getChildCount() && i < segIds.size(); i++) if (seg.getChildAt(i).hasFocus()) focusedId = segIds.get(i);
         }
         boolean typed = !shownQuery.isEmpty();
-        List<ConsoleCount> shown = new ArrayList<>();
         // what fits beside Filters: the box's own parts, then each option's text + padding
         Paint p = new Paint();
         p.setTypeface(Look.font(700));
         p.setTextSize(ui.px(19));
         float room = ui.px(1208 - 200 - 16) - ui.px(22 + 22 + 9 + 14 + 8 + 14) - p.measureText("Console");
         room -= p.measureText("All " + Math.max(0, allTotal)) + ui.px(48);
-        ConsoleCount picked = null;
-        for (ConsoleCount c : consoles) if (c.id == consoleId) picked = c;
-        if (picked != null) room -= p.measureText(picked.name + " " + picked.count) + ui.px(48);
-        for (ConsoleCount c : consoles) {
-            if (c == picked) { shown.add(c); continue; }
-            float w = p.measureText(c.name + " " + c.count) + ui.px(48);
-            if (w > room) continue;
-            room -= w;
-            shown.add(c);
+        int picked = -1;
+        float[] widths = new float[consoles.size()];
+        for (int i = 0; i < consoles.size(); i++) {
+            ConsoleCount c = consoles.get(i);
+            if (c.id == consoleId) picked = i;
+            widths[i] = p.measureText(c.count >= 0 ? c.name + " " + c.count : c.name) + ui.px(48);
         }
-        String[] names = new String[shown.size() + 1];
+        // More's own width, its count at its widest (every console but the picked one)
+        float moreWidth = p.measureText("More " + consoles.size()) + ui.px(48);
+        List<Integer> fit = fitConsoles(room, widths, picked, moreWidth);
+        List<ConsoleCount> shown = new ArrayList<>();
+        final List<ConsoleCount> hidden = new ArrayList<>();
+        for (int i = 0; i < consoles.size(); i++) (fit.contains(i) ? shown : hidden).add(consoles.get(i));
+        boolean more = !hidden.isEmpty();
+        String[] names = new String[shown.size() + 1 + (more ? 1 : 0)];
         names[0] = "All";
         int on = 0;
         for (int i = 0; i < shown.size(); i++) {
             names[i + 1] = shown.get(i).name;
             if (shown.get(i).id == consoleId) on = i + 1;
         }
+        if (more) names[names.length - 1] = "More";
         if (on == 0) consoleId = 0;
         List<Integer> ids = new ArrayList<>();
         ids.add(0);
         for (ConsoleCount c : shown) ids.add(c.id);
+        if (more) ids.add(MORE_ID);
         if (seg != null && ids.equals(segIds) && seg.getChildCount() == names.length) {
             // the same options (counts arrived, say): new numbers in place, focus and choice untouched
             for (int i = 0; i < names.length; i++) {
                 TextView t = (TextView) seg.getChildAt(i);
                 t.setText(names[i]);
-                int n = i == 0 ? (typed ? allTotal : -1) : shown.get(i - 1).count;
+                int n = i == 0 ? (typed ? allTotal : -1) : i <= shown.size() ? shown.get(i - 1).count : hidden.size();
                 if (n >= 0) ui.segCount(t, n);
             }
+            moreOptions = hidden;
             return;
         }
         final List<ConsoleCount> opts = shown;
-        LinearLayout next = ui.seg(names, on, LibraryUi.SEG_BOX, i -> pickConsole(i == 0 ? 0 : opts.get(i - 1).id));
+        moreOptions = hidden;
+        LinearLayout next = ui.seg(names, on, LibraryUi.SEG_BOX, i -> {
+            if (i <= opts.size()) pickConsole(i == 0 ? 0 : opts.get(i - 1).id);
+            else showMoreConsoles();
+        });
         if (typed && allTotal >= 0) ui.segCount((TextView) next.getChildAt(0), allTotal);
         for (int i = 0; i < shown.size(); i++) if (shown.get(i).count >= 0) ui.segCount((TextView) next.getChildAt(i + 1), shown.get(i).count);
+        if (more) ui.segCount((TextView) next.getChildAt(names.length - 1), hidden.size());
         // Down from an option goes to the results (else the nearest thing below wins: the mic)
         for (int i = 0; i < next.getChildCount(); i++) next.getChildAt(i).setNextFocusDownId(gridId);
         View box = ui.labelBox(Icons.I.PAD, "Console", next);
@@ -519,6 +541,54 @@ public class SearchActivity extends TvActivity {
         seg = next;
         segIds.clear();
         segIds.addAll(ids);
+    }
+
+    /** The consoles under More in the Console control as shown (none when everything fits). */
+    private List<ConsoleCount> moreOptions = new ArrayList<>();
+
+    /**
+     * Which consoles fit in room, by index, in their order: the picked one (picked, -1 = none) always, every other
+     * while it fits (a wide one is skipped, a narrower one after it may still fit). When one is left out, More
+     * (moreWidth) needs its room too, so the fit is done again without it.
+     */
+    static List<Integer> fitConsoles(float room, float[] widths, int picked, float moreWidth) {
+        List<Integer> all = fitIn(room, widths, picked);
+        return all.size() == widths.length ? all : fitIn(room - moreWidth, widths, picked);
+    }
+
+    private static List<Integer> fitIn(float room, float[] widths, int picked) {
+        List<Integer> out = new ArrayList<>();
+        if (picked >= 0 && picked < widths.length) room -= widths[picked];
+        for (int i = 0; i < widths.length; i++) {
+            if (i == picked) { out.add(i); continue; }
+            if (widths[i] > room) continue;
+            room -= widths[i];
+            out.add(i);
+        }
+        return out;
+    }
+
+    /**
+     * More in the Console control: the consoles that didn't fit, each with its count (none when not counted).
+     * Picking one makes it the chosen console, shown in the control; the focus comes back to the control.
+     */
+    private void showMoreConsoles() {
+        final List<ConsoleCount> list = new ArrayList<>(moreOptions);
+        if (list.isEmpty()) return;
+        CharSequence[] items = new CharSequence[list.size()];
+        CharSequence[] notes = new CharSequence[list.size()];
+        for (int i = 0; i < list.size(); i++) {
+            items[i] = list.get(i).name;
+            int n = list.get(i).count;
+            notes[i] = n >= 0 ? String.format(java.util.Locale.getDefault(), "%,d", n) : null;
+        }
+        new Dlg.Builder(this, "Console")
+                .setItems(items, (d, i) -> { if (i >= 0 && i < list.size()) pickConsole(list.get(i).id); })
+                .setItemNotes(notes)
+                // drawn again either way: More was marked as the choice when pressed, and a picked console now
+                // shows in the control
+                .setOnDismissListener(d -> { if (!isFinishing()) { segIds.clear(); buildConsoles(); } })
+                .show();
     }
 
     private void pickConsole(int id) {
@@ -608,13 +678,80 @@ public class SearchActivity extends TvActivity {
     }
 
     private void voice() {
+        Intent named = voiceIntent();
         try {
-            startActivityForResult(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say a game's name"), REQ_VOICE);
+            startActivityForResult(named != null ? named : speechIntent(), REQ_VOICE);
         } catch (Exception e) {
-            Toasts.show(this, "Voice search isn't available on " + Device.here(this));
+            // the speech screen picked didn't open: once more as Android would pick it, then the toast
+            boolean opened = false;
+            if (named != null) {
+                try {
+                    startActivityForResult(speechIntent(), REQ_VOICE);
+                    opened = true;
+                } catch (Exception ignored) { }
+            }
+            if (!opened) Toasts.show(this, "Voice search isn't available on " + Device.here(this));
         }
+    }
+
+    private static Intent speechIntent() {
+        return new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say a game's name");
+    }
+
+    /**
+     * The speech screen to open, named, so Android never asks which app (a device with two speech apps and no
+     * default showed its chooser): the default when one is set, else the TV's own (see pickRecognizer). null:
+     * nothing here does speech (no mic, no voice hint).
+     */
+    private Intent voiceIntent() {
+        Intent i = speechIntent();
+        PackageManager pm = getPackageManager();
+        List<ResolveInfo> all;
+        try {
+            all = pm.queryIntentActivities(i, 0);
+        } catch (RuntimeException e) {
+            return null;
+        }
+        List<ActivityInfo> can = new ArrayList<>();
+        if (all != null) for (ResolveInfo r : all) {
+            ActivityInfo a = r.activityInfo;
+            if (a != null && (a.exported || getPackageName().equals(a.packageName))) can.add(a);
+        }
+        if (can.isEmpty()) return null;
+        ActivityInfo pick = null;
+        // a default set by the user: one of these (else what comes back is Android's chooser)
+        ResolveInfo def = pm.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY);
+        if (def != null && def.activityInfo != null) {
+            for (ActivityInfo a : can) if (a.packageName.equals(def.activityInfo.packageName) && a.name.equals(def.activityInfo.name)) pick = a;
+        }
+        if (pick == null) {
+            String[] pkgs = new String[can.size()];
+            boolean[] system = new boolean[can.size()];
+            for (int k = 0; k < can.size(); k++) {
+                pkgs[k] = can.get(k).packageName;
+                ApplicationInfo app = can.get(k).applicationInfo;
+                system[k] = app != null && (app.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
+            }
+            pick = can.get(Math.max(0, pickRecognizer(pkgs, system)));
+        }
+        return i.setComponent(new ComponentName(pick.packageName, pick.name));
+    }
+
+    /** Speech apps known to be the device's own, best first: Android TV / Google TV, Google, Google's speech. */
+    private static final String[] RECOGNIZERS = {"com.google.android.katniss", "com.google.android.googlequicksearchbox", "com.google.android.tts"};
+
+    /**
+     * Which of these speech apps (packages, and whether each came with the device) to open when none is the
+     * default: a known one, then Amazon's (Fire TV), then any that came with the device, then the first. -1: none.
+     */
+    static int pickRecognizer(String[] packages, boolean[] system) {
+        if (packages == null || packages.length == 0) return -1;
+        for (String known : RECOGNIZERS) for (int i = 0; i < packages.length; i++) if (known.equals(packages[i])) return i;
+        for (int i = 0; i < packages.length; i++) if (packages[i] != null && packages[i].startsWith("com.amazon.")) return i;
+        for (int i = 0; i < packages.length; i++) if (system != null && i < system.length && system[i]) return i;
+        return 0;
     }
 
     @Override
@@ -779,8 +916,9 @@ public class SearchActivity extends TvActivity {
     }
 
     /**
-     * More matches than one page: ask RomM how many each console holds (the biggest 8, plus the picked one). On
-     * its own thread; a newer search stops it between requests.
+     * More matches than one page: ask RomM how many each console holds (the biggest 8, plus the picked one). The
+     * others stay with no count (-1), after the counted ones: still there to pick under More. On its own thread; a
+     * newer search stops it between requests.
      */
     private void countConsoles(final int tg, final String b, final String q, final SearchFilters f,
                                final Map<String, Integer> ids, final List<ConsoleCount> found) {
@@ -790,17 +928,18 @@ public class SearchActivity extends TvActivity {
             for (int i = 0; i < found.size(); i++) {
                 if (tg != textGen) return;
                 ConsoleCount c = found.get(i);
-                if (i >= 8 && c.id != picked) continue;
-                Page one = fetch(b, q, f, c.id, ids, 1, 0);
-                if (one.failed) continue;
                 ConsoleCount n = new ConsoleCount();
                 n.slug = c.slug;
                 n.name = c.name;
                 n.id = c.id;
-                n.count = one.total;
+                n.count = -1;
+                if (i < 8 || c.id == picked) {
+                    Page one = fetch(b, q, f, c.id, ids, 1, 0);
+                    if (!one.failed) n.count = one.total;
+                }
                 counted.add(n);
             }
-            Collections.sort(counted, (x, y) -> y.count - x.count);
+            Collections.sort(counted, SearchActivity::countedFirst);
             runOnUiThread(() -> {
                 if (tg != textGen || isFinishing()) return;
                 // the console picked meanwhile stays in the control even when it wasn't counted
@@ -814,6 +953,12 @@ public class SearchActivity extends TvActivity {
                 buildConsoles();
             });
         });
+    }
+
+    /** The order of the Console control: most matches first, the consoles with no count (-1) last, as they came. */
+    private static int countedFirst(ConsoleCount x, ConsoleCount y) {
+        if (x.count < 0 || y.count < 0) return (x.count < 0 ? 1 : 0) - (y.count < 0 ? 1 : 0);
+        return y.count - x.count;
     }
 
     /** Consoles among these games with how many each has, most first (consoles RomM has no id for are left out). */
@@ -979,7 +1124,7 @@ public class SearchActivity extends TvActivity {
         if (!query.toString().trim().isEmpty() || title == null) return;
         int n = SearchFilters.libraryTotal();
         setTitle(n > 0 ? "Type to search " + String.format(java.util.Locale.getDefault(), "%,d", n) + " games" : "Type to search your library", hintLine());
-        boolean voice = !getPackageManager().queryIntentActivities(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH), 0).isEmpty();
+        boolean voice = voiceIntent() != null;
         // Fire TV has no speech screen for apps (its voice button goes to Alexa): don't promise voice there
         body.setText(voice ? (Device.tv(this) ? "Results appear as you type. A real keyboard or the remote’s voice button works too."
                 : "Results appear as you type. A real keyboard or voice search works too.")
