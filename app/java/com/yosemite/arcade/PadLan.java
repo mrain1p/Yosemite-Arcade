@@ -14,7 +14,8 @@ import org.json.JSONObject;
  * nothing else is needed here. No room: no mic, camera or friends' voices on this route.
  *
  * Between games the TV says "wait": the face and the number stay. A new game says "game": the console's face follows.
- * A dropped connection is tried again three times over about 10 s (a Wi-Fi blink), then it ends.
+ * A dropped connection is tried again three times over about 10 s (a Wi-Fi blink), then it ends; back on, it asks
+ * "info" again, so a game that started while it was away takes over the face.
  */
 final class PadLan implements PadConn {
 
@@ -29,7 +30,7 @@ final class PadLan implements PadConn {
     private volatile SelkiesSocket socket;
     private volatile boolean stopped;
     private volatile String gameName = "", hostName = "", devWord = "TV";
-    private boolean ended, up;
+    private boolean ended, up, everUp;
     private int fails, idx = -1;
     private volatile int seat = -1; // the TV's index of our seat, asked for again on a reconnect ("hello,<name>,<seat>")
     private volatile boolean between; // the TV said "wait": no game whose menu Home could open
@@ -180,6 +181,8 @@ final class PadLan implements PadConn {
                 if (!current()) return;
                 fails = 0;
                 if (!up) { up = true; l.connection(true); }
+                if (everUp) refresh(); // a reconnect: a game may have started meanwhile (its "game" went to the old socket)
+                everUp = true;
             });
         }
 
@@ -220,6 +223,19 @@ final class PadLan implements PadConn {
             case Msg.BYE: end("The " + devWord + " let go of its phones. Scan its new code."); break;
             default: break;
         }
+    }
+
+    /** Main thread, after a reconnect: the running game's face and name; between games the TV's "wait" already says so. */
+    private void refresh() {
+        Library.WORK.execute(() -> {
+            Info i = info();
+            main.post(() -> {
+                if (stopped || i == null || i.code != 200 || i.game.isEmpty()) return;
+                between = false;
+                took(i);
+                l.lobby(false);
+            });
+        });
     }
 
     /** Main thread: the socket closed: a few quick tries (a Wi-Fi blink), then it ends. */
