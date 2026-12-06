@@ -2647,15 +2647,18 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (party.roomMedia != null) party.roomMedia.setMode(next);
             fm.value.setText(friends[next]);
         });
-        if (!mic && !cam) m.note(Device.tv(this) ? "This TV has no microphone or camera. Scan the code below to talk from your phone."
-                : Device.hereCap(this) + " has no microphone or camera. Scan the code below to talk from another phone.");
+        // only the phone page on the stream server's https address has Talk, mic and camera; this TV's own page plays
+        final boolean talkPage = party.phonePage != null;
+        if (!mic && !cam) m.note(Device.tv(this) ? "This TV has no microphone or camera." + (talkPage ? " Scan the code below to talk from your phone." : "")
+                : Device.hereCap(this) + " has no microphone or camera." + (talkPage ? " Scan the code below to talk from another phone." : ""));
 
         // the phone code, always here: a phone that lost its page scans again
         final String link = party.phoneLink();
-        if (link != null) m.add(m.qrBlock(Ui.qr(link, 360), "Phones", "Scan to play or talk", "Lost the page? Scan again.",
-                () -> PlayMenu.bigQr(this, "Scan to play or talk from a phone", link)));
-        else if (!party.phoneProbed) Library.WORK.execute(() -> { party.findPhonePage(); main.post(() -> {
-            if (panel == m && m.top() == null && menuTab == 1 && party.phoneLink() != null) { fillMenu(m); m.ready(); } }); });
+        if (link != null) m.add(m.qrBlock(Ui.qr(link, 360), "Phones", talkPage ? "Scan to play or talk" : "Scan to play", "Lost the page? Scan again.",
+                () -> PlayMenu.bigQr(this, talkPage ? "Scan to play or talk from a phone" : "Scan to play from a phone", link)));
+        // (drawn again when the check finds a code, or the page that can talk)
+        if (!party.phoneProbed) Library.WORK.execute(() -> { party.findPhonePage(); main.post(() -> {
+            if (panel == m && m.top() == null && menuTab == 1 && (link == null ? party.phoneLink() != null : party.phonePage != null)) { fillMenu(m); m.ready(); } }); });
 
         m.head("More");
         m.row(Icons.I.PEOPLE, "Players & invites", null, true, LibraryUi.ROW_PLAIN, party::showInvites);

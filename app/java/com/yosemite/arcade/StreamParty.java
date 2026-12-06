@@ -392,7 +392,8 @@ final class StreamParty {
                 : "The game keeps running while you're here.");
         final String link = phonePage != null ? phonePage + "&tv=" + RoomLink.localKey() : hubUrl;
         if (link != null) {
-            p.add(m.qrBlock(Ui.qr(link, 480), "On " + Device.here(a), "Scan to join on a phone", "Touch pad, watch, or just talk.",
+            p.add(m.qrBlock(Ui.qr(link, 480), "On " + Device.here(a), "Scan to join on a phone",
+                    phonePage != null ? "Touch pad, watch, or just talk." : "Touch pad or watch.", // (only the https page talks)
                     () -> PlayMenu.bigQr(a, "Scan to join on a phone", link)));
         }
         p.head("Who's here");
