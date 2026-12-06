@@ -81,7 +81,8 @@ RomM never lets an account join its own session. Testing a join needs a second a
 - Video: H.264 frames with ids. A frame built on an older reference is normal; only frames built on a frame
   we let go are let go too. Host acks `CLIENT_FRAME_ACK <id> <heldMs>` every 50 ms.
 - A slow decoder (`DecodeGate`, `DecodePace`; the seat's own web client does the same, same numbers): a frame is
-  let go only once more than 6 frames have stood waiting for the decoder for 250 ms, never a keyframe; a keyframe
+  let go only once more than 6 frames have stood waiting for the decoder for 250 ms, never a keyframe (frames a decoder
+  holds even while it keeps up, which some do before giving a frame out, don't count as waiting: `DecoderHold`); a keyframe
   that finds the decoder behind flushes it and is decoded in place of the backlog. The host sends `LOST_FRAME <id>`
   for each frame let go; a guest, and a host on Android's software decoder (`c2.android.*`, `OMX.google.*`, which
   seem to freeze on a gap in the frames; not yet checked on a device), ask for a keyframe instead; so does anyone after 1 s of frames built on lost ones.

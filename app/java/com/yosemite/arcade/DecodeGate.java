@@ -77,7 +77,8 @@ final class DecodeGate {
      * @param key     the frame decodes on its own
      * @param id      its id (16-bit)
      * @param ref     the id it builds on; its own id where the encoder doesn't say
-     * @param backlog frames handed to the decoder (or waiting to be) that have not come out yet
+     * @param backlog frames handed to the decoder (or waiting to be) that have not come out yet, less those the
+     *                decoder holds even while it keeps up (DecoderHold)
      * @param now     a clock in ms, above 0
      */
     int decide(boolean key, int id, int ref, int backlog, long now) {

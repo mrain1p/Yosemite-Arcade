@@ -82,8 +82,10 @@ final class VideoPipe {
     private Thread feedThread;
     private int lastId = -1;
     private long lastAskMs;
-    // the decoder's own backlog: pts of the last frame handed to it, and of the last one it turned out
+    // the decoder's own backlog: pts of the last frame handed to it, and of the last one it turned out; less what it
+    // holds even while keeping up
     private volatile long fed, lastOut;
+    private final DecoderHold hold = new DecoderHold();
     // A flush fails the output thread's calls: the waiting dequeue is cancelled, and every call fails at once until the
     // flush is done (MediaCodec isn't "executing" while FLUSHING). The output thread carries on while flushing is set,
     // and once more after it (flushGen moves on when the flush is done).
@@ -149,11 +151,13 @@ final class VideoPipe {
         return everPaced ? pace.cap() : -1;
     }
 
-    /** Decode backlog: frames decided on and not yet turned out by the decoder. Under feedLock. */
+    /**
+     * Decode backlog: frames decided on and not yet turned out by the decoder, less those it holds even while keeping
+     * up (DecoderHold). Under feedLock.
+     */
     private int backlog() {
         if (opening) return 0;
-        long inDecoder = fed - lastOut;
-        return feed.size() + (feeding != null ? 1 : 0) + (int) Math.max(0, Math.min(1000, inDecoder));
+        return feed.size() + (feeding != null ? 1 : 0) + hold.behind(fed - lastOut);
     }
 
     /** Smooth pacing: one decoded frame per screen refresh. */
@@ -173,6 +177,9 @@ final class VideoPipe {
     };
 
     String decoderName() { return codecName; }
+
+    /** Frames the decoder holds even while it keeps up (for the stats). */
+    int decoderHolds() { return hold.held(); }
 
     /** Game runs at about 30 fps (detected), for the stats. */
     boolean game30() { return game30; }
@@ -479,6 +486,7 @@ final class VideoPipe {
                 }, vsync);
                 c.start();
                 lastOut = fed; // nothing of the old decoder's is waiting any more
+                hold.reset(); // and how many frames this one holds is learnt again
                 codec = c;
                 codecName = c.getName();
                 String n = codecName.toLowerCase(java.util.Locale.ROOT);
@@ -575,6 +583,7 @@ final class VideoPipe {
 
     /** Output thread: the decoder turned out the frame handed to it as pts. */
     private void turnedOut(long pts) {
+        hold.turnedOut(pts, fed);
         if (pts > lastOut) lastOut = pts;
         pace.decoded();
     }
