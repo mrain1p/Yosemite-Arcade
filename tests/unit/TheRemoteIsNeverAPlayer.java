@@ -130,6 +130,26 @@ public final class TheRemoteIsNeverAPlayer {
         T.eq(new ArrayList<String>(), line.sent(), "but a repeat sends nothing");
     }
 
+    /** Between games: a phone that scans with no controller switched on is player 1, not player 2 kept for the remote. */
+    public static void testInTheLobbyTheFirstPhoneIsPlayerOne() throws Exception {
+        Field g = Phones.class.getDeclaredField("game");
+        g.setAccessible(true);
+        Object before = g.get(null);
+        int kept = Phones.nextSeat;
+        g.set(null, null);
+        Phones.nextSeat = -1;
+        try {
+            Field f = Phones.class.getDeclaredField("RELAY");
+            f.setAccessible(true);
+            PhoneHub.Host relay = (PhoneHub.Host) f.get(null);
+            T.eq(0, relay.claimSlot("Ana", -1), "the first free seat is player 1");
+            T.eq(1, relay.freeSeat(), "and the page's free seat says player 1");
+        } finally {
+            g.set(null, before);
+            Phones.nextSeat = kept;
+        }
+    }
+
     public static void testTheRemoteIsBackWhenEveryoneLeft() throws Exception {
         android.os.Handler.forget();
         Line line = new Line();
