@@ -548,9 +548,14 @@ final class StreamParty {
                 // a phone or tablet: a tap sends the link in a chat app (the game waits 2 minutes meanwhile); the code
                 // stays for people in the room. A TV: OK shows the code bigger, as always.
                 final boolean hand = Device.touch(a);
+                // only an https address works from anywhere: the stream server's page doesn't run in a browser over
+                // http, and a home address can't be reached from elsewhere (Yosemite Arcade on the same network can)
+                final boolean anywhere = a.streamOrigin != null && a.streamOrigin.startsWith("https://");
+                String reach = anywhere ? "The game streams from your server, so it works from anywhere."
+                        : "Your server has no https address, so these work only in Yosemite Arcade, and only where your server's address reaches.";
                 PlayMenu.Panel p = m.panel("Links for friends elsewhere", hand
-                        ? "Tap one to send it in a chat app. People here can scan it. The game streams from your server, so it works from anywhere."
-                        : "They scan one with a phone. The game streams from your server, so it works from anywhere.");
+                        ? "Tap one to send it in a chat app. People here can scan it. " + reach
+                        : "They scan one with a phone. " + reach);
                 p.hints("OK", "Show bigger", "Back", "Players & invites");
                 if (player != null) p.add(m.qrCard(Ui.qr(player, 360), "Join as a player", "A seat and a touch pad for this console.",
                         () -> { if (!hand || !shareInvite(player, "as a player")) PlayMenu.bigQr(a, "Join as a player", player); }));
