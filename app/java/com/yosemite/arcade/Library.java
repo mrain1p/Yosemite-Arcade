@@ -410,8 +410,15 @@ final class Library {
     static RommApi.Reply send(Store.Server s, String method, String path, String json) {
         String b = base(s);
         if (b == null) return null;
-        return RommApi.call(method, b + path, json);
+        RommApi.Reply r = RommApi.call(method, b + path, json);
+        if (r != null && r.ok() && path.startsWith("/api/collections")) COLLECTION_CHANGES.incrementAndGet();
+        return r;
     }
+
+    /** Every change to a collection RomM saved this run (a heart, a game in or out), for screens that list them. */
+    private static final java.util.concurrent.atomic.AtomicInteger COLLECTION_CHANGES = new java.util.concurrent.atomic.AtomicInteger();
+
+    static int collectionChanges() { return COLLECTION_CHANGES.get(); }
 
     // ---- pictures ------------------------------------------------------------------------------
 
