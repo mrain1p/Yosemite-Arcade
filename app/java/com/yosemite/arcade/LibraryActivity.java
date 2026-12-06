@@ -59,6 +59,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     private HomeTiles tiles;
     private FrameLayout root, body;
     private View topBar, hintsBar;
+    private LibraryUi.TopBar bar;   // the top bar, and on a phone its upright row and bottom tabs
     private final TextView[] tabViews = new TextView[3];
     private int tab = -1;
     private Data data;
@@ -182,6 +183,46 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         out.putInt("tab", Math.max(0, tab));
     }
 
+    /** On a phone the library turns: upright it has the short top row, the tabs along the bottom and one column. */
+    @Override
+    public boolean turns() { return true; }
+
+    @Override
+    int tabsHeight() { return bar != null && bar.bottomH() > 0 ? LibraryUi.TABS_N : 0; }
+
+    /**
+     * The phone turned (or the window changed size): the bar takes its form, and the open tab lays itself out again
+     * from what is already here (no asking the server), keeping the place on the page.
+     */
+    @Override
+    protected void onResize(int form, boolean newForm) {
+        if (ui == null || bar == null) return;
+        bar.setForm(form);
+        placeBody();
+        fitBackdrop();
+        if (body.getChildCount() == 0) return;
+        Look.Anchor at = Look.anchor(scroll);
+        render(true);
+        Look.restore(scroll, at);
+    }
+
+    /** The page between the top bar and (upright) the bottom tabs. */
+    private void placeBody() {
+        FrameLayout.LayoutParams cl = (FrameLayout.LayoutParams) body.getLayoutParams();
+        cl.topMargin = bar.topH();
+        cl.bottomMargin = bar.bottomH();
+        body.setLayoutParams(cl);
+    }
+
+    /** Home's backdrop: as tall as the billboard and a little more upright (where the billboard is tall), 870 wide. */
+    private void fitBackdrop() {
+        if (backdropLayer == null || bar == null) return;
+        int h = Look.narrow(this) && heroSection != null && heroSection.getHeight() > 0
+                ? bar.topH() + heroSection.getBottom() + ui.px(120) : ui.px(870);
+        ViewGroup.LayoutParams lp = backdropLayer.getLayoutParams();
+        if (lp != null && lp.height != h) { lp.height = h; backdropLayer.setLayoutParams(lp); }
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
@@ -278,12 +319,18 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         b.pick = i -> { showTab(i); enterTab(); };
         b.search = () -> startActivity(new Intent(this, SearchActivity.class));
         b.settings = () -> startActivity(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_BACK, SettingsActivity.backFrom(this)));
-        topBar = ui.topBar(b, tabViews);
+        bar = ui.bar(b, tabViews);
+        topBar = bar.wide;
         content.addView(topBar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(150), Gravity.TOP));
+        if (bar.compact != null) { // a phone or tablet: the upright row along the top, the tabs along the bottom
+            content.addView(bar.compact, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(LibraryUi.TOP_N), Gravity.TOP));
+            content.addView(bar.tabs, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(LibraryUi.TABS_N), Gravity.BOTTOM));
+        }
         body = new FrameLayout(this);
         FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         cl.topMargin = ui.px(150);
         content.addView(body, cl);
+        if (bar.compact != null) placeBody();
     }
 
     /** The bar along the bottom: what the buttons do on this tab. */
@@ -347,7 +394,12 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     private View firstItem;          // where the tab starts (and where Down from the tabs lands)
     private final java.util.WeakHashMap<View, View> lastIn = new java.util.WeakHashMap<>();  // row -> item last used in it
     private final java.util.WeakHashMap<View, View> entries = new java.util.WeakHashMap<>(); // section -> where Up / Down lands
-    private final java.util.WeakHashMap<View, String> keys = new java.util.WeakHashMap<>();  // focusable -> a name that survives a rebuild
+    private final java.util.WeakHashMap<View, String> keys = new java.util.WeakHashMap<View, String>() {  // focusable -> a name that survives a rebuild
+        @Override public String put(View v, String k) {
+            if (Device.touch(LibraryActivity.this)) Look.mark(v, k); // by finger: the places a turn comes back to
+            return super.put(v, k);
+        }
+    };
 
     /** Each tab's place (the focused item's name and the page's scroll), kept while you visit the others. */
     private final String[] tabKey = new String[3];
@@ -363,7 +415,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             tabY[tab] = scroll.getScrollY();
         }
         tab = i;
-        for (int t = 0; t < tabViews.length; t++) if (tabViews[t] != null) ui.styleTab(tabViews[t], t == i);
+        bar.open(i);
         showHints();
         render(false);
     }
@@ -511,7 +563,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
 
     private boolean inBar(View v) {
         while (v != null) {
-            if (v == topBar) return true;
+            if (v == topBar || (bar != null && bar.compact != null && (v == bar.compact || v == bar.tabs))) return true;
             v = v.getParent() instanceof View ? (View) v.getParent() : null;
         }
         return false;
@@ -652,14 +704,14 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     /** A row's title at the page's 96 px edge. */
     private void title(LinearLayout s, View head) {
         LinearLayout.LayoutParams l = LibraryUi.wrap();
-        l.leftMargin = ui.px(96);
-        l.rightMargin = ui.px(96);
+        l.leftMargin = ui.px(ui.edge());
+        l.rightMargin = ui.px(ui.edge());
         s.addView(head, l);
     }
 
     /** A sideways row whose items start at the page's edge and scroll off the screen's. */
     private HomeTiles.Strip strip(LinearLayout s) {
-        HomeTiles.Strip st = tiles.strip(96, 24);
+        HomeTiles.Strip st = tiles.strip(ui.edge(), 24);
         LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         l.topMargin = ui.px(4);
         s.addView(st.scroll, l);
@@ -674,6 +726,8 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     private FrameLayout heroPoster;
     private TextView heroPlay, heroPage;
     private int heroIndex;
+    private boolean heroNarrow;            // the billboard was laid out upright (one column)
+    private static final int HERO_N_W = 280, HERO_N_H = 392; // its poster then
     private Runnable heroFetch;
 
     private View homeTab(LinearLayout col) {
@@ -712,14 +766,19 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
 
     /** The billboard: poster, what you played and when, facts, progress, Resume / Game page / ···. */
     private void heroSection(LinearLayout col) {
+        // upright on a phone: one column, the poster over the words, Resume across the width (a tap on the poster opens the page)
+        final boolean narrow = Look.narrow(this);
+        heroNarrow = narrow;
         LinearLayout hero = new LinearLayout(this);
-        hero.setGravity(Gravity.CENTER_VERTICAL);
+        hero.setGravity(narrow ? Gravity.CENTER_HORIZONTAL : Gravity.CENTER_VERTICAL);
+        if (narrow) hero.setOrientation(LinearLayout.VERTICAL);
         hero.setClipChildren(false);
         hero.setClipToPadding(false);
-        hero.setPadding(ui.px(96), 0, ui.px(96), 0);
+        hero.setPadding(ui.px(ui.edge()), narrow ? ui.px(8) : 0, ui.px(ui.edge()), 0);
         heroPoster = new FrameLayout(this);
         heroPoster.setElevation(ui.px(16));
-        hero.addView(heroPoster, new LinearLayout.LayoutParams(ui.px(220), ui.px(308)));
+        hero.addView(heroPoster, narrow ? new LinearLayout.LayoutParams(ui.px(HERO_N_W), ui.px(HERO_N_H)) : new LinearLayout.LayoutParams(ui.px(220), ui.px(308)));
+        if (narrow) ui.clickable(heroPoster, () -> { Library.Game g = heroGame(); if (g != null) Library.openPage(this, g.id); });
         LinearLayout text = new LinearLayout(this);
         text.setOrientation(LinearLayout.VERTICAL);
         text.setClipChildren(false);
@@ -732,21 +791,35 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         buttons.setClipChildren(false);
         heroPlay = ui.button(LibraryUi.PRIMARY, "Resume", Icons.I.PLAY, LibraryUi.S_76, this::heroPlay);
         buttons.addView(heroPlay);
+        if (narrow) { // Resume across the width, ··· beside it
+            LinearLayout.LayoutParams pl = (LinearLayout.LayoutParams) heroPlay.getLayoutParams();
+            pl.width = 0;
+            pl.weight = 1;
+            heroPlay.setGravity(Gravity.CENTER);
+        }
         heroPage = ui.button(LibraryUi.SECONDARY, "Game page", null, LibraryUi.S_76, () -> { Library.Game g = heroGame(); if (g != null) Library.openPage(this, g.id); });
         ((LinearLayout.LayoutParams) heroPage.getLayoutParams()).leftMargin = ui.px(16) - 2 * ui.inset();
         buttons.addView(heroPage);
         TextView more = ui.moreButton("···", () -> { Library.Game g = heroGame(); if (g != null) QuickActions.show(this, store, g, this::refreshSoon); });
         ((LinearLayout.LayoutParams) more.getLayoutParams()).leftMargin = ui.px(16) - 2 * ui.inset();
         buttons.addView(more);
-        LinearLayout.LayoutParams bl = LibraryUi.wrap();
+        LinearLayout.LayoutParams bl = narrow ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT) : LibraryUi.wrap();
         bl.topMargin = ui.px(17) - ui.inset();
         bl.leftMargin = -ui.inset();
+        if (narrow) bl.rightMargin = -ui.inset();
         text.addView(buttons, bl);
-        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        tl.leftMargin = ui.px(40);
+        LinearLayout.LayoutParams tl;
+        if (narrow) {
+            tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            tl.topMargin = ui.px(24);
+        } else {
+            tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            tl.leftMargin = ui.px(40);
+        }
         hero.addView(text, tl);
-        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(372));
+        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, narrow ? ViewGroup.LayoutParams.WRAP_CONTENT : ui.px(372));
         col.addView(hero, hl);
+        if (narrow) hero.addOnLayoutChangeListener((v, l, t, r, bt, ol, ot, or, ob) -> { if (bt != ob) fitBackdrop(); });
         heroSection = hero;
         entries.put(hero, heroPlay);
         keys.put(heroPlay, "hero:play");
@@ -793,7 +866,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         heroPoster.removeAllViews();
         heroPoster.setBackground(tiles.diagonal(HomeTiles.hue(g.platform), 16));
         heroPoster.setOutlineProvider(ui.outline(16));
-        heroPoster.addView(tiles.art(g.cover, 220, 308, 16), match());
+        heroPoster.addView(heroNarrow ? tiles.art(g.cover, HERO_N_W, HERO_N_H, 16) : tiles.art(g.cover, 220, 308, 16), match());
         if (g.cover.isEmpty()) {
             TextView n = ui.text(g.name, 24, Look.TEXT, 700);
             n.setGravity(Gravity.BOTTOM | Gravity.START);
@@ -816,14 +889,20 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         eye.setCompoundDrawables(Icons.draw(Icons.I.PLAYCIRCLE, Look.LAVENDER, ui.px(22)), null, null, null);
         eye.setCompoundDrawablePadding(ui.px(10));
         heroInfo.addView(eye);
-        TextView title = tiles.line(g.name, 72, Look.TEXT, 700);
+        TextView title = tiles.line(g.name, heroNarrow ? 52 : 72, Look.TEXT, 700);
         title.setLetterSpacing(-.01f);
+        if (heroNarrow) { title.setSingleLine(false); title.setMaxLines(2); }
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         tl.topMargin = ui.px(13);
         heroInfo.addView(title, tl);
-        // facts
-        LinearLayout chips = new LinearLayout(this);
-        chips.setGravity(Gravity.CENTER_VERTICAL);
+        // facts (upright: they wrap onto more lines)
+        ViewGroup chips;
+        if (heroNarrow) chips = new LibraryUi.FlowRow(this, ui.px(10), ui.px(10));
+        else {
+            LinearLayout one = new LinearLayout(this);
+            one.setGravity(Gravity.CENTER_VERTICAL);
+            chips = one;
+        }
         String year = x == null ? "" : HomeTiles.year(x.released);
         addChip(chips, tiles.heroChip(HomeTiles.join(" · ", BrowseUi.shortName(g.platform, g.platformName), year), null, 0));
         if (x != null && !x.genre.isEmpty()) addChip(chips, tiles.heroChip(x.genre, null, 0));
@@ -836,7 +915,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         // how it plays (the old Continue card said so; the board has no place for it, so it closes the facts)
         if (Library.isStreamed(g.platform)) addChip(chips, tiles.heroChip("Streamed from " + serverName(), Icons.I.STREAM, Look.LAVENDER));
         else if (Library.worksOnThisTv(g.platform)) addChip(chips, tiles.heroChip("Plays on " + Device.here(this), Icons.here(this), Look.GREEN));
-        LinearLayout.LayoutParams cl = LibraryUi.wrap();
+        LinearLayout.LayoutParams cl = heroNarrow ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT) : LibraryUi.wrap();
         cl.topMargin = ui.px(13);
         heroInfo.addView(chips, cl);
         // progress: your completion in RomM and the time you played
@@ -869,7 +948,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         boolean canPlay = playable(g.platform);
         heroPlay.setText(canPlay ? "Resume" : "Game page");
         heroPlay.setCompoundDrawables(canPlay ? Icons.draw(Icons.I.PLAY, Look.WHITE, ui.px(26)) : null, null, null, null);
-        heroPage.setVisibility(canPlay ? View.VISIBLE : View.GONE);
+        heroPage.setVisibility(canPlay && !heroNarrow ? View.VISIBLE : View.GONE); // (upright the poster opens the page)
         if (!canPlay && heroPage.hasFocus()) heroPlay.requestFocus();
         showBackdrop();
         heroDetail(g);
@@ -880,9 +959,9 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         return s == null || s.name == null || s.name.trim().isEmpty() || s.name.trim().matches("[0-9.:]+") ? "your server" : s.name.trim();
     }
 
-    private void addChip(LinearLayout chips, View c) {
+    private void addChip(ViewGroup chips, View c) {
         LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(38));
-        if (chips.getChildCount() > 0) l.leftMargin = ui.px(10);
+        if (chips.getChildCount() > 0 && !(chips instanceof LibraryUi.FlowRow)) l.leftMargin = ui.px(10);
         chips.addView(c, l);
     }
 
@@ -957,7 +1036,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         LinearLayout.LayoutParams l1 = LibraryUi.wrap();
         l1.leftMargin = ui.px(14);
         head.addView(t, l1);
-        TextView h = ui.text("OK opens · Y favorite · Up for more", 19, Look.DIM, 400);
+        TextView h = ui.text(Device.say(this, "OK opens · Y favorite · Up for more", "Hold a cover for more"), 19, Look.DIM, 400);
         LinearLayout.LayoutParams l2 = LibraryUi.wrap();
         l2.leftMargin = ui.px(14);
         head.addView(h, l2);
@@ -1195,20 +1274,31 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         for (Console c : data.byCount) if (c.streamed) streamed++;
         int colls = data.mine.size();
         for (Integer n : data.totals.values()) colls += n == null ? 0 : n;
+        boolean narrow = Look.narrow(this); // upright: two to a line
         LinearLayout line = new LinearLayout(this);
+        LinearLayout lines = new LinearLayout(this);
+        lines.setOrientation(LinearLayout.VERTICAL);
         String[][] stats = {{num(games), games == 1 ? "game" : "games"}, {num(data.byCount.size()), data.byCount.size() == 1 ? "console" : "consoles"},
                 {num(streamed), (streamed == 1 ? "console streams" : "consoles stream") + " from your server"}, {num(colls), colls == 1 ? "collection" : "collections"}};
         Icons.Icon[] icons = {Icons.I.BOOKMARKS, Icons.I.PAD, Icons.I.STREAM, Icons.I.STAR};
         for (int i = 0; i < stats.length; i++) {
+            if (narrow && i > 0 && i % 2 == 0) {
+                lines.addView(line);
+                line = new LinearLayout(this);
+            }
             LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, ui.px(112), 1);
-            if (i > 0) l.leftMargin = ui.px(24);
+            if (narrow ? i % 2 > 0 : i > 0) l.leftMargin = ui.px(24);
+            if (narrow && i >= 2) l.topMargin = ui.px(24);
             line.addView(tiles.stat(icons[i], stats[i][0], stats[i][1]), l);
         }
         LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        ll.leftMargin = ui.px(96);
-        ll.rightMargin = ui.px(96);
+        ll.leftMargin = ui.px(ui.edge());
+        ll.rightMargin = ui.px(ui.edge());
         ll.topMargin = ui.px(12);
-        s.addView(line, ll);
+        if (narrow) {
+            lines.addView(line);
+            s.addView(lines, ll);
+        } else s.addView(line, ll);
     }
 
     /** PlayingWatch: the games open to others changed. */
@@ -1249,6 +1339,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     private TextView consoleCount;
 
     private View consolesTab(LinearLayout col) {
+        if (Look.narrow(this)) return consolesTabNarrow(col);
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setClipChildren(false);
@@ -1274,6 +1365,46 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(110)); // the board's 110 block
         col.addView(bar, bl);
         // the grid's lines are the page's sections (Up / Down between them), so they go straight into the column
+        return fillConsoles(col);
+    }
+
+    /**
+     * The Consoles tab upright on a phone: Sort and Filter as two chips on one line (each opens its list), the count
+     * and Random game on the next, then the consoles as many to a line as fit (two on most phones).
+     */
+    private View consolesTabNarrow(LinearLayout col) {
+        int in = ui.inset(), e = ui.px(ui.edge());
+        LinearLayout block = new LinearLayout(this);
+        block.setOrientation(LinearLayout.VERTICAL);
+        block.setClipChildren(false);
+        block.setClipToPadding(false);
+        block.setPadding(e - in, ui.px(16), e - in, ui.px(24));
+        LibraryUi.FlowRow choices = new LibraryUi.FlowRow(this, ui.px(12) - 2 * in, ui.px(12) - 2 * in);
+        View sort = ui.choice(Icons.I.SORT, "Sort", UiPrefs.CSORT_NAMES, UiPrefs.consoleSort(this), LibraryUi.SEG_BOX, i -> { UiPrefs.setConsoleSort(this, i); fillConsoles(); });
+        View show = ui.choice(Icons.I.FILTER, "Filter", UiPrefs.cshowNames(this), UiPrefs.consoleFilter(this), LibraryUi.SEG_BOX, i -> { UiPrefs.setConsoleFilter(this, i); fillConsoles(); });
+        choices.addView(sort);
+        choices.addView(show);
+        keys.put(sort, "csort");
+        keys.put(show, "cshow");
+        block.addView(choices, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout line = new LinearLayout(this);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.setClipChildren(false);
+        line.setClipToPadding(false);
+        consoleCount = ui.text("", 21, Look.MUTED, 400);
+        consoleCount.setSingleLine(true);
+        consoleCount.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams ccl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        ccl.leftMargin = in;
+        line.addView(consoleCount, ccl);
+        TextView random = ui.chipI(Icons.I.DICE, "Random game", LibraryUi.C_52, () -> randomGame(null));
+        ui.chipAccent(random);
+        line.addView(random);
+        keys.put(random, "crandom");
+        LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ll.topMargin = ui.px(12) - 2 * in;
+        block.addView(line, ll);
+        col.addView(block, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return fillConsoles(col);
     }
 
@@ -1303,30 +1434,40 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         if (consoleCount != null) consoleCount.setText(num(list.size()) + (list.size() == 1 ? " console · " : " consoles · ") + LibraryUi.games(games));
         View first = null;
         LinearLayout line = null;
+        // upright on a phone: as many to a line as fit, sharing the line's width (two on most phones)
+        boolean narrow = Look.narrow(this);
+        int per = narrow ? ui.columns(320, 32) : 5;
         for (int i = 0; i < list.size(); i++) {
-            if (i % 5 == 0) {
+            if (i % per == 0) {
                 line = new LinearLayout(this);
                 line.setClipChildren(false);
                 line.setClipToPadding(false);
-                line.setPadding(ui.px(96), 0, ui.px(96), 0);
+                line.setPadding(ui.px(ui.edge()), 0, ui.px(ui.edge()), 0);
                 LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                ll.topMargin = ui.px(i == 0 ? 0 : 60); // the board's lines are 350 apart
+                ll.topMargin = ui.px(i == 0 ? 0 : narrow ? 32 : 60); // the board's lines are 350 apart
                 col.addView(line, ll);
             }
             final Console c = list.get(i);
             int n = pb == null || !pb.ok ? -1 : playedOn(pb, c.slug);
             Library.Game lastGame = pb == null ? null : pb.last.get(c.slug);
             View t = tiles.consoleTile(c, n, lastGame, () -> openConsole(c), () -> playOn(c));
-            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ui.px(320), ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (i % 5 > 0) tl.leftMargin = ui.px(32);
+            LinearLayout.LayoutParams tl = narrow ? new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1)
+                    : new LinearLayout.LayoutParams(ui.px(320), ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (i % per > 0) tl.leftMargin = ui.px(32);
             line.addView(t, tl);
             keys.put(t, "cg:" + c.slug);
             if (first == null) first = t;
         }
+        // upright: the last line keeps the tiles' width (empty places after them)
+        for (int i = list.size(); narrow && line != null && i % per != 0; i++) {
+            LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(0, 1, 1);
+            fl.leftMargin = ui.px(32);
+            line.addView(new View(this), fl);
+        }
         if (list.isEmpty()) {
             TextView t = ui.text("No consoles match this filter.", 22, Look.MUTED, 400);
             LinearLayout.LayoutParams l = LibraryUi.wrap();
-            l.leftMargin = ui.px(96);
+            l.leftMargin = ui.px(ui.edge());
             l.topMargin = ui.px(40);
             col.addView(t, l);
         }
@@ -1420,10 +1561,14 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         // More ways to browse: four cards with how many there are and the biggest few
         LinearLayout m = section(col, 20);
         title(m, tiles.head(Icons.I.GRID, Look.LAVENDER, "More ways to browse", null));
+        boolean narrow = Look.narrow(this); // upright: two to a line
         LinearLayout cards = new LinearLayout(this);
         cards.setClipChildren(false);
         cards.setClipToPadding(false);
-        cards.setPadding(ui.px(96), ui.px(14), ui.px(96), ui.px(14));
+        cards.setPadding(ui.px(ui.edge()), ui.px(14), ui.px(ui.edge()), ui.px(14));
+        LinearLayout cardLines = new LinearLayout(this);
+        cardLines.setOrientation(LinearLayout.VERTICAL);
+        cardLines.setClipChildren(false);
         String[][] kinds = {{"collection", "Series"}, {"developer", "Developers"}, {"publisher", "Publishers"}, {"company", "Companies"}};
         Icons.Icon[] icons = {HomeTiles.SERIES, HomeTiles.DEV, HomeTiles.PUB, HomeTiles.COMPANY};
         for (int i = 0; i < kinds.length; i++) {
@@ -1431,12 +1576,22 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             HomeFeed.Kind info = data.kinds.get(k[0]);
             View c = tiles.browse(icons[i], k[1], info == null ? -1 : info.count, info == null ? null : info.names,
                     () -> startActivity(CollectionsActivity.of(this, k[0], k[1])));
+            if (narrow && i > 0 && i % 2 == 0) {
+                cardLines.addView(cards, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                cards = new LinearLayout(this);
+                cards.setClipChildren(false);
+                cards.setClipToPadding(false);
+                cards.setPadding(ui.px(ui.edge()), ui.px(10), ui.px(ui.edge()), ui.px(14));
+            }
             LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, ui.px(128), 1);
-            if (i > 0) l.leftMargin = ui.px(24);
+            if (narrow ? i % 2 > 0 : i > 0) l.leftMargin = ui.px(24);
             cards.addView(c, l);
             keys.put(c, "br:" + k[0]);
         }
-        m.addView(cards, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (narrow) {
+            cardLines.addView(cards, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            m.addView(cardLines, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        } else m.addView(cards, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         askKinds(data);
         return first;
     }
@@ -1945,6 +2100,10 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         gl.topMargin = ui.px(30) - ui.inset();
         box.addView(go, gl);
         body.addView(box, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        if (Look.narrow(this)) { // upright: a centred column inside the page's edges
+            t.setGravity(Gravity.CENTER);
+            box.setPadding(ui.px(ui.edge()), 0, ui.px(ui.edge()), 0);
+        }
         go.requestFocus();
     }
 

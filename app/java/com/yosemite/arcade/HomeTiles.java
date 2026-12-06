@@ -191,6 +191,7 @@ final class HomeTiles {
         if (hint != null && !hint.isEmpty()) {
             TextView s = ui.text(hint, 19, Look.DIM, 400);
             s.setSingleLine(true);
+            if (Device.touch(a)) s.setEllipsize(TextUtils.TruncateAt.END); // upright the page is narrow: the hint gives way
             LinearLayout.LayoutParams sl = LibraryUi.wrap();
             sl.leftMargin = px(16);
             h.addView(s, sl);

@@ -73,6 +73,7 @@ public class HomeActivity extends TvActivity {
 
     @Override
     protected void onCreate(Bundle b) {
+        setupAgain = b != null && b.getBoolean(STATE_SETUP);
         super.onCreate(b);
         store = new Store(this);
         // rebuilt by Android while the code screen was on top: still the set-up (the picked server is already
@@ -82,6 +83,23 @@ public class HomeActivity extends TvActivity {
     }
 
     private static final String STATE_SETUP = "arcade.setup";
+
+    private boolean setupAgain;
+    private Boolean forwards;
+
+    /**
+     * On a phone held upright, the launcher screen that only passes you on to the library (which turns) turns too,
+     * so the app opens upright instead of turning sideways and back. The first-run set-up stays sideways (it has no
+     * upright layout yet), and so does a start screen that doesn't turn (RomM's website, Settings, Who's playing).
+     */
+    @Override
+    public boolean turns() {
+        if (forwards == null) {
+            Store s = new Store(this);
+            forwards = !setupAgain && s.active() != null && s.startScreen() == 0 && !(Profiles.askAtStart(this) && !Party.in());
+        }
+        return forwards;
+    }
 
     @Override
     protected void onSaveInstanceState(Bundle out) {
