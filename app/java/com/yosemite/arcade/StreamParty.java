@@ -649,6 +649,7 @@ final class StreamParty {
                         if (in != null && freed) in.seatFreed();
                         if (freed) Phones.seatFreed(); // a phone waiting without a seat may take it
                         if (in != null) in.setGuestP1(slots.contains(1));
+                        a.main.post(a::roomChangedWhileAway); // a host away alone: the picture keeps coming for them
                     }
                 });
                 room.start();
