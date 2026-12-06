@@ -1,0 +1,62 @@
+package com.yosemite.arcade;
+
+/**
+ * By finger a control that starts a game (Resume, Play, a save, a game to host) takes a touch only once it has stood
+ * still in its place on the page for Hands.GRACE_MS; and late data moves a page only while no finger is on it and
+ * Hands.QUIET_MS after the last lift (Hands.quietIn).
+ * Incident (0.27.17, 2026-12-06): off the home network, taps meant for "All games" or a cover started Super Mario
+ * Sunshine: the console page's Resume and Home's Continue playing arrived late and moved under the finger.
+ */
+public final class AStartButtonTakesNoTapItWasNotThereFor {
+
+    public static void testATouchRightAfterItAppearsIsIgnored() {
+        Hands.Still s = new Hands.Still();
+        T.yes(s.at(0, 500, 300, 88, 1000), "first drawn: new");
+        T.no(s.takes(1000 + 200), "a touch 200 ms after it appeared");
+        T.no(s.takes(1000 + Hands.GRACE_MS - 1), "a touch just before the grace is over");
+        T.yes(s.takes(1000 + Hands.GRACE_MS), "a touch once it stood still for the grace");
+    }
+
+    public static void testNothingIsTakenBeforeItWasEverDrawn() {
+        T.no(new Hands.Still().takes(1_000_000), "never drawn: no touch counts");
+    }
+
+    public static void testStandingStillKeepsItsTime() {
+        Hands.Still s = new Hands.Still();
+        s.at(0, 500, 300, 88, 1000);
+        T.no(s.at(0, 500, 300, 88, 1300), "the same place again is not new");
+        T.no(s.at(0, 500, 300, 88, 1700), "nor later");
+        T.yes(s.takes(1000 + Hands.GRACE_MS), "counted from when it first stood there");
+    }
+
+    public static void testMovingStartsTheGraceAgain() {
+        Hands.Still s = new Hands.Still();
+        s.at(0, 500, 300, 88, 1000);
+        T.yes(s.at(0, 600, 300, 88, 5000), "pushed down by a row that came in above it");
+        T.no(s.takes(5000 + 300), "a touch 300 ms after it moved");
+        T.yes(s.takes(5000 + Hands.GRACE_MS), "once it stood still again");
+        T.yes(s.at(0, 600, 320, 88, 9000), "a new width (its game's name changed) counts as moving");
+    }
+
+    public static void testHiddenAndShownAgainIsNew() {
+        Hands.Still s = new Hands.Still();
+        s.at(0, 500, 300, 88, 1000);
+        s.gone();
+        T.no(s.takes(9000), "hidden: no touch counts");
+        T.yes(s.at(0, 500, 300, 88, 9000), "shown again in the same place: new");
+        T.no(s.takes(9100), "a touch right after it showed again");
+    }
+
+    public static void testHeldUpdatesWaitForTheHand() {
+        T.eq(-1L, Hands.quietIn(true, 1000, 0, 1200), "a finger is down: wait for the lift");
+        T.eq(Hands.QUIET_MS, Hands.quietIn(false, 1000, 2000, 2000), "just lifted: the whole quiet time");
+        T.eq(Hands.QUIET_MS - 100, Hands.quietIn(false, 1000, 2000, 2100), "lifted 100 ms ago");
+        T.eq(0L, Hands.quietIn(false, 1000, 2000, 2000 + Hands.QUIET_MS), "quiet long enough: now");
+        T.eq(0L, Hands.quietIn(false, 0, 0, 50_000), "never touched: now");
+    }
+
+    public static void testAFingerThatNeverLiftsStopsHoldingUpdates() {
+        T.eq(-1L, Hands.quietIn(true, 1000, 0, 1000 + Hands.STUCK_MS - 1), "still down within the limit");
+        T.eq(0L, Hands.quietIn(true, 1000, 0, 1000 + Hands.STUCK_MS), "a lift that never came: run them");
+    }
+}

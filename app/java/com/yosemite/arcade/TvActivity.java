@@ -197,8 +197,62 @@ public class TvActivity extends Activity implements Device.Turning {
     /** A finger counts as "someone is here" for the idle screen, and a tap takes it away like any press. */
     @Override
     public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+        int act = e.getActionMasked();
+        if (act == android.view.MotionEvent.ACTION_DOWN) {
+            fingerDown = true;
+            fingerDownAt = e.getEventTime();
+        } else if (act == android.view.MotionEvent.ACTION_UP || act == android.view.MotionEvent.ACTION_CANCEL) {
+            fingerDown = false;
+            fingerUpAt = e.getEventTime();
+            if (!held.isEmpty()) runHeld();
+        }
         if (IdleScreen.touch(e)) return true;
         return super.dispatchTouchEvent(e);
+    }
+
+    // ---- hands off: late data moves the page only while no finger is on it (Hands) ----------------------------
+
+    private boolean fingerDown;
+    private long fingerDownAt, fingerUpAt;
+    /** Page updates waiting for the hand to lift, in the order they came; one per key (the newest). */
+    private final java.util.LinkedHashMap<Object, Runnable> held = new java.util.LinkedHashMap<>();
+    private final android.os.Handler handsOff = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable runHeld = this::runHeld;
+
+    /**
+     * Late data that moves what is on the page (rows filling in, a Resume button appearing, a page redrawn): on a
+     * TV it runs now; by finger it runs once no finger is on the glass and Hands.QUIET_MS after the last one
+     * lifted, so nothing moves under a tap on its way down. key: updates with the same key replace each other (a
+     * page redrawn twice is drawn once, the newest); null keeps each one, in order. Main thread.
+     */
+    void afterHandsOff(Object key, Runnable r) {
+        if (!Device.touch(this)) { r.run(); return; }
+        Object k = key != null ? key : new Object();
+        held.remove(k); // (re-added at the end: the newest of a key runs after the ones that came before it)
+        held.put(k, r);
+        runHeld();
+    }
+
+    private void runHeld() {
+        handsOff.removeCallbacks(runHeld);
+        if (held.isEmpty()) return;
+        if (isFinishing() || isDestroyed()) { held.clear(); return; }
+        long now = android.os.SystemClock.uptimeMillis();
+        long wait = Hands.quietIn(fingerDown, fingerDownAt, fingerUpAt, now);
+        if (wait != 0) { // a finger down: the lift runs them (a look now and then, in case the lift never comes)
+            handsOff.postDelayed(runHeld, wait < 0 ? Math.max(1, fingerDownAt + Hands.STUCK_MS - now) : wait);
+            return;
+        }
+        java.util.List<Runnable> due = new java.util.ArrayList<>(held.values());
+        held.clear();
+        for (Runnable r : due) r.run();
+    }
+
+    @Override
+    protected void onDestroy() {
+        handsOff.removeCallbacks(runHeld);
+        held.clear();
+        super.onDestroy();
     }
 
     /** The screen of ours in front now (resumed), or null: phones between games work its menus. Main thread. */

@@ -86,6 +86,12 @@ These are the invariants. A change that breaks one is wrong even when it works.
     server), its field kept. A screen with a field along the bottom upright sets `SOFT_INPUT_ADJUST_NOTHING` and
     rides it on the keyboard (`Device.keyboardHeight`). Words that say how to do something come from
     `Device.say(c, keys, finger)`.
+    **Nothing moves under a finger.** Late data that moves a page (a row, a count, Resume, a game's saves) goes
+    through `TvActivity.afterHandsOff`: by finger it is drawn once no finger is down and `Hands.QUIET_MS` after
+    the last lift, and a redraw keeps the place (`Look.anchor` / `restore`; at the very top it stays at the top),
+    never jumping to the first item. A control that starts a game or joins one by a plain tap (Resume, Play, a
+    save state or in-game save, Join, a game to host) gets `Hands.guard`: it ignores a touch that came down before it
+    had stood still in its place `Hands.GRACE_MS` (the corner card waits the same). A TV runs it all at once, as before.
 
 ## Map by area
 
@@ -94,7 +100,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
   debug-mode start hooks.
 - `TvActivity`: base of every native screen. Controller A/B, Fire TV remote aliases, corner-card keys first
   (`PlayingWatch.key`), idle screen, sounds, display mode. In the hand: `turns()` (has an upright layout),
-  the form it is in, `onResize` when the window changes, and `fit` (a wide screen scaled to the window).
+  the form it is in, `onResize` when the window changes, `fit` (a wide screen scaled to the window), and
+  `afterHandsOff` (late data waits for the finger to lift).
+- `Hands`: by finger nothing moves under a hand: the quiet time after a lift (`quietIn`) and the start guard
+  (`guard`: a control that starts a game ignores a touch until it has stood still `GRACE_MS`).
 - `RestartActivity`: runs in its own process to kill and restart the app after a profile switch.
 - `Store`: all preferences (servers, settings, player seats). `UiPrefs`: look-and-feel settings.
 

@@ -425,6 +425,15 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         if (data != null && loadedChanges != Library.collectionChanges()) refreshSoon();
     }
 
+    /**
+     * Late data for the open tab (a row, the people playing, counts): drawn again where you are. By finger only once
+     * no hand is on the page (afterHandsOff), so a tap on its way down lands on what it was aimed at; one redraw for
+     * several answers that came meanwhile. A TV draws it now, as it always did.
+     */
+    private void renderLater() {
+        afterHandsOff("page", () -> { if (!isFinishing()) render(true); });
+    }
+
     /** Builds the current tab's content. keepFocus: a refresh, so don't move the selection to the top. */
     private void render(boolean keepFocus) {
         rendering = true;
@@ -437,6 +446,10 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         // a refresh (coming back after a game, new data): remember the place, to put the selection back
         String keepKey = keepFocus && focused != null ? keys.get(focused) : null;
         int keepSection = -1, keepItem = -1, keepY = scroll != null ? scroll.getScrollY() : 0;
+        // by finger nothing has focus: a refresh keeps the page where it is (the row nearest the top stays there), and
+        // never jumps it to the top under a hand. At the very top it stays at the top (a section that arrived shows).
+        boolean stay = keepFocus && focused == null && Device.touch(this) && scroll != null && scroll.isInTouchMode();
+        Look.Anchor stayAt = stay && keepY > 0 ? Look.anchor(scroll) : null;
         if (keepFocus && focused != null && column != null) {
             View sec = sectionOf(focused);
             if (sec != null) {
@@ -496,6 +509,12 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         if (!inBar && want == null && !keepFocus && tabKey[tab] != null) { // back on a tab: where you were on it
             want = find(tabKey[tab]);
             if (want != null) keepY = tabY[tab];
+        }
+        if (stay) {
+            final int y = keepY;
+            sc.post(() -> sc.scrollTo(0, y)); // (the backdrop follows: the scroll listener)
+            Look.restore(sc, stayAt);
+            return;
         }
         if (want == null && !inBar && first != null && (!keepFocus || focused == null || !focused.isAttachedToWindow())) {
             want = first;
@@ -795,6 +814,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         buttons.setGravity(Gravity.CENTER_VERTICAL);
         buttons.setClipChildren(false);
         heroPlay = ui.button(LibraryUi.PRIMARY, "Resume", Icons.I.PLAY, LibraryUi.S_76, this::heroPlay);
+        Hands.guard(heroPlay, "Resume on Home"); // by finger: no start from a tap aimed at what was there before
         buttons.addView(heroPlay);
         if (narrow) { // Resume across the width, ··· beside it
             LinearLayout.LayoutParams pl = (LinearLayout.LayoutParams) heroPlay.getLayoutParams();
@@ -1103,8 +1123,10 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         View first = null;
         for (final Playing p : data.playing) {
             TextView b;
-            if (p.joinable) b = ui.button(LibraryUi.JOIN, "Join", Icons.I.PLAY, LibraryUi.S_50, () -> PlayingWatch.join(this, p, data.base));
-            else if (PlayingWatch.canAsk(p)) b = ui.button(LibraryUi.ASK, "Ask to join", Icons.I.PEOPLE, LibraryUi.S_50, () -> PlayingWatch.ask(this, p));
+            if (p.joinable) {
+                b = ui.button(LibraryUi.JOIN, "Join", Icons.I.PLAY, LibraryUi.S_50, () -> PlayingWatch.join(this, p, data.base));
+                Hands.guard(b, "Join on Home");
+            } else if (PlayingWatch.canAsk(p)) b = ui.button(LibraryUi.ASK, "Ask to join", Icons.I.PEOPLE, LibraryUi.S_50, () -> PlayingWatch.ask(this, p));
             else b = ui.button(LibraryUi.SECONDARY, "Game page", null, LibraryUi.S_50, () -> Library.openPage(this, p.romId));
             b.setOnLongClickListener(v -> { personMenu(p); return true; });
             HomeFeed.Detail d = HomeFeed.cachedDetail(p.romId);
@@ -1259,7 +1281,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
                 if (isFinishing() || r == null || d.side == null) return;
                 d.side.random = r;
                 d.extras.put(r.game.id, r.extra);
-                if (data == d && tab == 0) render(true);
+                if (data == d && tab == 0) renderLater();
             });
         });
     }
@@ -1320,7 +1342,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         d.playing.clear();
         d.playing.addAll(now);
         ui.setTogether(now.size());
-        if (!was.equals(is) && tab == 0 && !loading) render(true);
+        if (!was.equals(is) && tab == 0 && !loading) renderLater();
         if (!missing.isEmpty()) people(d, missing);
     }
 
@@ -1330,7 +1352,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         HomeFeed.POOL.execute(() -> {
             HomeFeed.since(base, who);
             for (Playing p : who) HomeFeed.detail(base, p.romId);
-            runOnUiThread(() -> { if (data == d && tab == 0 && !isFinishing() && !loading) render(true); });
+            runOnUiThread(() -> { if (data == d && tab == 0 && !isFinishing() && !loading) renderLater(); });
         });
     }
 
@@ -1678,7 +1700,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             runOnUiThread(() -> {
                 if (isFinishing()) return;
                 d.kinds.putAll(got);
-                if (data == d && tab == 2) render(true);
+                if (data == d && tab == 2) renderLater();
             });
         });
     }
@@ -1765,7 +1787,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
                             if (late == null || data != d || isFinishing()) return;
                             for (Library.Game g : late.played) HomeFeed.seen(g);
                             merge(d, late);
-                            render(true); // where you are stays where you are
+                            renderLater(); // where you are stays where you are
                         });
                     });
                 }
@@ -1775,7 +1797,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
                 if (!face().equals(faceShown)) { int t = Math.max(0, tab); build(); tab = -1; showTab(t); }
                 last = d;
                 ui.setTogether(d.playing.size());
-                render(had);
+                if (had) renderLater(); else render(false);
                 firstData = false;
                 side(d);
                 if (!d.playing.isEmpty()) people(d, new ArrayList<>(d.playing));
@@ -1863,7 +1885,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
                         else HomeFeed.fill(have, e.getValue());
                     }
                 }
-                if ((data == d || also) && (tab == 0 || tab == 1) && !loading) render(true);
+                if ((data == d || also) && (tab == 0 || tab == 1) && !loading) renderLater();
             });
         }, "arcade-home-side").start();
     }
@@ -1912,7 +1934,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         GameCounts.fill(this, sid, base, all, got -> {
             if (isFinishing() || data == null || !sid.equals(data.serverId)) return;
             for (Console c : data.byCount) { Integer n = got.get(c.id); if (n != null) c.count = n; }
-            render(true);
+            renderLater();
         });
         Collections.sort(all, (a, b) -> b.count - a.count);
         d.byCount.addAll(all);

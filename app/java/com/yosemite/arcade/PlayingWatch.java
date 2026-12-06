@@ -721,7 +721,7 @@ final class PlayingWatch {
         lp.setMargins(0, 0, Math.round((Look.narrow(a) ? Look.edge(a) : 48) * k), Math.round(Look.noticeBottom(a) * k));
         c.setFocusable(false);
         // by finger the card itself is the button for its offer (the newest card only: an older one's offer has gone)
-        final long tappable = android.os.SystemClock.uptimeMillis() + 220 + TAP_GRACE_MS;
+        final long tappable = android.os.SystemClock.uptimeMillis() + 220 + Hands.GRACE_MS;
         if (action != null && Device.touch(a)) c.setOnClickListener(v -> {
             if (c != cardView || cardAction != action || android.os.SystemClock.uptimeMillis() < tappable) return;
             hideCard();
@@ -767,9 +767,6 @@ final class PlayingWatch {
             y += v.getHeight() + gap;
         }
     }
-
-    /** By finger: how long a card has to have been in full view before a tap takes its offer (joining, leaving a party). */
-    private static final long TAP_GRACE_MS = 600;
 
     private static final int CARD_W = 600, POSTER_W = 112, POSTER_H = 152; // the box art on a card, in design px
 

@@ -484,7 +484,7 @@ public class GamesActivity extends TvActivity {
         final String known = baseOrNull();
         Library.WORK.execute(() -> {
             String b = known != null ? known : Library.base(store.active());
-            if (b == null) { ui(() -> descV.setText("Can't reach your server right now")); return; }
+            if (b == null) { page(() -> descV.setText("Can't reach your server right now")); return; }
             Library.streamed(b); // so "Streamed" / "On this TV" are known
             final String q = platformQuery(), r = b + "/api/roms?" + q;
             final int nPlayed = loadPlayed(b);
@@ -492,7 +492,7 @@ public class GamesActivity extends TvActivity {
             if (gone()) return;
             final JSONObject plat = BrowseData.platform(b, platformId);
             final JSONObject cont = Library.isStreamed(slug) ? BrowseData.container(b, slug) : null;
-            ui(() -> {
+            page(() -> {
                 container = cont;
                 if (plat != null) {
                     int c = plat.optInt("rom_count", -1);
@@ -510,7 +510,7 @@ public class GamesActivity extends TvActivity {
                 int g = GameCounts.known(this, sid, platformId, files);
                 if (g <= 0) g = GameCounts.ask(this, sid, b, platformId, files);
                 final int games = g;
-                if (games > 0) ui(() -> { if (games != count) { setCount(games); fillStrip(); descV.setText(describe()); } });
+                if (games > 0) page(() -> { if (games != count) { setCount(games); fillStrip(); descV.setText(describe()); } });
             }
             if (gone()) return;
 
@@ -518,23 +518,23 @@ public class GamesActivity extends TvActivity {
             final JSONObject fv = BrowseData.filterValues(b, q);
             final int genreTotal = BrowseData.values(fv, "genres").size();
             final List<String[]> genres = genreTotal > 0 ? BrowseData.genres(b, q, fv, 12, this::gone) : new ArrayList<>();
-            ui(() -> genreRow(genres, genreTotal));
+            page(() -> genreRow(genres, genreTotal));
             if (gone()) return;
 
             BrowseData.Page top = BrowseData.page(r + "&order_by=" + SORT_RATING + "&order_dir=desc&limit=7");
             final boolean rated = top.ok;
-            ui(() -> coverRow(slotTop, Icons.I.STAR, Look.AMBER, "Top rated", "best score first", top.hits, "score", top.total,
+            page(() -> coverRow(slotTop, Icons.I.STAR, Look.AMBER, "Top rated", "best score first", top.hits, "score", top.total,
                     () -> openGrid("top rated", "", SORT_RATING, -1)));
             if (gone()) return;
 
             String mq = BrowseData.playersQuery(fv, true);
             BrowseData.Page multi = ranked(r + mq, rated, 7);
-            ui(() -> coverRow(slotMulti, Icons.I.PEOPLE, Look.GREEN, "Multiplayer", "on the couch, or with people on your server",
+            page(() -> coverRow(slotMulti, Icons.I.PEOPLE, Look.GREEN, "Multiplayer", "on the couch, or with people on your server",
                     multi.hits, "players", multi.total, () -> openGrid("multiplayer", "", "name", UiPrefs.GFILTER_MULTI)));
             if (gone()) return;
 
             BrowseData.Page fav = BrowseData.page(r + "&favorite=true&order_by=name&order_dir=asc&limit=7");
-            ui(() -> {
+            page(() -> {
                 if (fav.ok && fav.hits.isEmpty()) { emptyFavorites(); return; }
                 coverRow(slotFav, Icons.I.HEART, Look.PINK, "Favorites", LibraryUi.games(fav.total), fav.hits, null,
                         fav.total > fav.hits.size() ? fav.total : -1, () -> openGrid("favorites", "&favorite=true", "name", -1));
@@ -542,20 +542,20 @@ public class GamesActivity extends TvActivity {
             if (gone()) return;
 
             BrowseData.Page added = BrowseData.page(r + "&order_by=created_at&order_dir=desc&limit=7");
-            ui(() -> coverRow(slotRecent, Icons.I.SPARKLE, Look.BLUE, "Recently added", null, added.hits, "added", added.total,
+            page(() -> coverRow(slotRecent, Icons.I.SPARKLE, Look.BLUE, "Recently added", null, added.hits, "added", added.total,
                     () -> openGrid("recently added", "", "created_at", -1)));
             if (gone()) return;
 
             BrowseData.Page never = ranked(r + "&last_played=false", rated, 7);
             for (Iterator<BrowseData.Hit> it = never.hits.iterator(); it.hasNext(); ) if (it.next().g.lastPlayed != 0) it.remove();
-            ui(() -> coverRow(slotNever, Icons.I.DICE, Look.AMBER, "Never played",
+            page(() -> coverRow(slotNever, Icons.I.DICE, Look.AMBER, "Never played",
                     never.total > 0 ? String.format(Locale.US, "%,d game%s you haven't started", never.total, never.total == 1 ? "" : "s") : null,
                     never.hits, null, never.total, () -> openGrid("never played", "&last_played=false", "name", -1)));
             if (gone()) return;
 
             if (nPlayed != 0) {
                 double hrs = BrowseData.hours(b, BrowseData.playedIds(b, q));
-                ui(() -> { hoursPlayed = hrs; fillStrip(); });
+                page(() -> { hoursPlayed = hrs; fillStrip(); });
             }
         });
     }
@@ -573,7 +573,7 @@ public class GamesActivity extends TvActivity {
         StringBuilder key = new StringBuilder().append(nPlayed);
         for (BrowseData.Hit h : played) key.append(',').append(h.g.id).append(':').append(h.g.lastPlayed);
         final String k = key.toString();
-        ui(() -> {
+        page(() -> {
             if (k.equals(playedKey)) return;
             playedKey = k;
             playedCount = nPlayed >= 0 ? nPlayed : played.size();
@@ -622,6 +622,21 @@ public class GamesActivity extends TvActivity {
         runOnUiThread(() -> { if (!isFinishing()) r.run(); });
     }
 
+    /**
+     * A console page's late data that moves the page (Resume, the count, the facts, a row filling in): by finger
+     * drawn only once no hand is on the page (afterHandsOff), each in turn, so a tap meant for "All games" can't
+     * land on a Resume that came in front of it, and the row nearest the top stays where it is once you have scrolled
+     * down. A TV draws it now.
+     */
+    private void page(Runnable r) {
+        runOnUiThread(() -> afterHandsOff(null, () -> {
+            if (isFinishing()) return;
+            Look.Anchor at = Device.touch(this) && sv != null && sv.getScrollY() > 0 ? Look.anchor(sv) : null;
+            r.run();
+            Look.restore(sv, at);
+        }));
+    }
+
     /** "NINTENDO · HOME CONSOLE" from RomM's console data. */
     private static String eyebrow(JSONObject plat) {
         List<String> parts = new ArrayList<>();
@@ -643,6 +658,7 @@ public class GamesActivity extends TvActivity {
         int in = ui.inset();
         TextView b = ui.button(LibraryUi.PRIMARY, "Resume", Icons.I.PLAY, LibraryUi.S_76,
                 () -> { if (resumeGame != null) Library.play(this, store, resumeGame); });
+        Hands.guard(b, "Resume on a console's page"); // by finger: it arrives late, in front of All games
         ui.buttonSuffix(b, "· " + g.name);
         b.setMaxWidth(ui.px(620));
         resumeBtn = b;
