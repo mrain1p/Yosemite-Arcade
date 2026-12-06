@@ -109,7 +109,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `StreamSession`: RomM's streaming API (claim, status, heartbeat, save-and-exit, release, states).
 - `Lockout`: your own game still running on a console (the app closed during it, or another device started
   it): the busy screen's choices, and the saves and quits under way that a new screen waits for.
-- `SelkiesSocket`: the websocket client. `VideoPipe`: hardware H.264 decode and frame pacing. The network thread only
+- `SelkiesSocket`: the websocket client. `FrameAck` (plain Java): the host's frame acks in the web client's four
+  fields, sent from their own thread (`StreamActivity.ackTick`). `VideoPipe`: hardware H.264 decode and frame pacing. The network thread only
   decides on each frame and queues it; a feed thread waits for the decoder's input and a third takes its output.
   A decoder that falls behind never makes the player call frames lost at once: `DecodeGate` (plain Java) lets a frame go
   only after 6 frames of backlog have stood 250 ms (not counting what the decoder holds even while it keeps up,
