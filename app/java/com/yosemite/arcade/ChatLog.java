@@ -33,9 +33,11 @@ final class ChatLog {
     }
 
     /** Adds a line in time order. False when a line with the same wid is there already (kept once). Writing in a
-     *  conversation reads it up to there. */
+     *  conversation reads it up to there. A line someone wrote that arrives after the conversation was read (it
+     *  waited on their phone) goes at the end, unread, whatever time it was written. */
     static boolean add(Talk t, Line l) {
         if (l.wid != null && !l.wid.isEmpty()) for (Line o : t.lines) if (l.wid.equals(o.wid)) return false;
+        if (!l.mine && !l.from.isEmpty() && l.at <= t.lastRead) l.at = Math.max(t.lastRead, t.last()) + 1;
         int i = t.lines.size();
         while (i > 0 && t.lines.get(i - 1).at > l.at) i--;
         t.lines.add(i, l);
