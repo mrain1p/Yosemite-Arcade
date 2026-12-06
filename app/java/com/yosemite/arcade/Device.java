@@ -127,6 +127,15 @@ final class Device {
         return Math.max(1, (int) Math.floor((room + gap) / (tileW + gap)));
     }
 
+    /**
+     * A finger's move across a page of pages (a manual, screenshots), from where it went down, in px: 1 (it went
+     * left: the next one), -1 (it went right: the one before), or 0 (shorter than min, or more up and down than across).
+     */
+    static int swipeStep(float dx, float dy, float min) {
+        if (Math.abs(dx) < min || Math.abs(dx) < 1.5f * Math.abs(dy)) return 0;
+        return dx < 0 ? 1 : -1;
+    }
+
     /** A grid by finger (BrowseUi.AutoGrid): columns of colW px, gap apart, in innerW px; at least two. */
     static int gridColumns(int innerW, int colW, int gap) { return Math.max(2, (innerW + gap) / (colW + gap)); }
 
