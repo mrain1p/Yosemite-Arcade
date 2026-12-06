@@ -133,7 +133,7 @@ RomM never lets an account join its own session. Testing a join needs a second a
   socket keeps failing it asks `GET <station>/api/session/context?token=`: 401 / 403 / 404 / 409 mean the seat is
   gone (a new one with the same invite), no answer means no network (keep waiting, 2 minutes at most).
   The controller screen (`PadActivity`) believes `0x50` only for a code with a `tv=` number (only then does the
-  TV take its `0x51`); any TV in the room that sends `0x50` still diverts it, as on the phone page. The TV's local
+  TV take its `0x51`), and only from the TV carrying that number (`PadSeat.menuWord`), as on the phone page. The TV's local
   code (its Wi-Fi page) goes through `PhoneHub`'s own text protocol instead (`PadLan`), never the stream server.
 - A guest arrives with `slot: null`; the host (`RoomLink.seatGuests`) gives the next free slot, skips
   talk-only people, and unseats someone whose phone has been offline 20 s.
