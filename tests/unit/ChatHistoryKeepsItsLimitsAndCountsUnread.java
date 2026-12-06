@@ -47,13 +47,28 @@ public class ChatHistoryKeepsItsLimitsAndCountsUnread {
 
     public static void testOnlyOthersLinesAfterLastReadAreUnread() {
         ChatLog.Talk t = talk("party:p1");
-        t.lastRead = NOW;
         ChatLog.add(t, line("Sam", "old", NOW - 1000, false, "1"));
+        t.lastRead = NOW; // read after the old line came
         ChatLog.add(t, line("Sam", "new", NOW + 1000, false, "2"));
         ChatLog.add(t, line("", "Jo joined the party", NOW + 2000, false, "3"));
         T.eq(1, ChatLog.unread(t), "one line by someone after the last read; news lines don't count");
         ChatLog.add(t, line("Me", "hi", NOW + 3000, true, "4"));
         T.eq(0, ChatLog.unread(t), "writing in it reads it");
+    }
+
+    public static void testAMessageThatWaitedIsUnreadAndLast() {
+        // Sam wrote at 10:00 while I was away; I wrote to Sam at 10:30; Sam's waiting message arrives at 11:00
+        long ten = NOW, tenThirty = NOW + 30 * 60_000L;
+        List<ChatLog.Talk> all = new ArrayList<>();
+        ChatLog.Talk t = talk("p:sam");
+        t.title = "Sam";
+        all.add(t);
+        ChatLog.add(t, line("", "Are you on?", tenThirty, true, "mine"));
+        T.yes(ChatLog.add(t, line("Sam", "Want to play?", ten, false, "w1")), "kept");
+        T.eq(1, ChatLog.unread(t), "it came after I read the conversation: unread");
+        T.eq("Want to play?", t.lines.get(t.lines.size() - 1).text, "it goes at the end");
+        T.eq("Want to play?", ChatLog.briefs(all).get(0).last, "the list shows it as the last line");
+        T.no(ChatLog.add(t, line("Sam", "Want to play?", ten, false, "w1")), "the same message again is still kept once");
     }
 
     public static void testThirtyDaysAndTwoHundredLines() {
