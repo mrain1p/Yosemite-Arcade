@@ -1442,7 +1442,9 @@ public class GameActivity extends TvActivity {
         // no Favorites collection yet (a new account): the first heart makes it, then the game goes in
         queueWrite(() -> {
             int id = known > 0 ? known : Favorites.ensure(s);
-            return id <= 0 ? new RommApi.Reply(id, "no Favorites collection") : Library.send(s, method, "/api/collections/" + id + "/roms", body);
+            RommApi.Reply r = id <= 0 ? new RommApi.Reply(id, "no Favorites collection") : Library.send(s, method, "/api/collections/" + id + "/roms", body);
+            Favorites.forget(); // ensure() learnt the collection from before this change: read it again for the hearts on covers
+            return r;
         }, method + " /api/collections/" + (known > 0 ? String.valueOf(known) : "(Favorites)") + "/roms",
                 add ? "Added to favorites" : "Removed from favorites");
     }
