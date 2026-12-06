@@ -639,7 +639,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         main.post(() -> {
             launch.setGame(gameName, platformName, emulator.isEmpty() ? null : emulator + " · streamed from " + serverName, null);
             // as drawn: "Reserving a GameCube console" (the chips above already say where it streams from)
-            launch.rename(0, platformName.isEmpty() ? "Reserving a console on " + serverName : "Reserving a " + platformName + " console");
+            launch.rename(0, platformName.isEmpty() ? "Reserving a console on " + serverName
+                    : "Reserving " + BrowseUi.aOrAn(platformName) + " " + platformName + " console");
             if (!emulator.isEmpty()) launch.rename(1, "Starting " + emulator);
         });
         coverArt = HomeData.image(this, apiOrigin, str(rom, "path_cover_large"), 400, 600);
@@ -827,6 +828,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         boolean same, here;   // it is this game; this device started it (its note says so)
         boolean open;         // started with Others can join on (known only when this device started it)
         int disc = 1;
+        int[] tvs;            // this device's numbers for it (RoomLink.numbers) when it started it, else null
+        JSONObject marks;     // what the phones in its room had said (RoomLink.marks), when this device started it
         long since;
     }
 
@@ -893,6 +896,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             g.open = note.optBoolean("open");
             g.disc = Math.max(1, note.optInt("disc", 1));
             if (g.name.isEmpty()) g.name = note.optString("romName");
+            org.json.JSONArray tv = note.optJSONArray("tvs");
+            if (tv != null) { g.tvs = new int[tv.length()]; for (int i = 0; i < g.tvs.length; i++) g.tvs[i] = tv.optInt(i); }
+            g.marks = note.optJSONObject("phones");
         } else { // another device or a browser started it: RomM's activity says which game, and its container
             JSONObject act = session.myStream(noteWho);
             if (act != null) {
@@ -999,6 +1005,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         openToOthers = g.open;
         opennessUnknown = !g.here;
         currentDisc = g.disc;
+        // the phones that scanned this device's code before the app closed still carry its number, and the room
+        // won't tell the new run what they asked for: both come from the note
+        RoomLink.keep(g.tvs);
+        keptMarks = g.marks;
         writeNote(currentDisc); // it is this device's game now
         DebugLog.add(this, DebugLog.EVENT, "Native stream: went back into " + gameName + " (claimed " + g.claimedAt + ", started "
                 + (g.here ? "on this device" : "elsewhere") + ")");
@@ -1095,11 +1105,22 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (noteWho == null) noteWho = Presence.me(apiOrigin);
         if (at == null || noteWho.isEmpty() || joined || inviteMode) return;
         try {
+            org.json.JSONArray tvs = new org.json.JSONArray();
+            for (int n : RoomLink.numbers()) tvs.put(n);
+            JSONObject phones = party == null ? null : party.roomMarks();
+            if (phones == null) phones = keptMarks;
             store.setStreamClaim(serverId(), noteWho, new JSONObject().put("romId", romId).put("romName", gameName)
                     .put("platform", session.platform).put("container", session.container == null ? "" : session.container)
-                    .put("claimedAt", at).put("open", openToOthers).put("disc", disc).put("pid", android.os.Process.myPid()));
+                    .put("claimedAt", at).put("open", openToOthers).put("disc", disc).put("pid", android.os.Process.myPid())
+                    .put("tvs", tvs).put("phones", phones == null ? new JSONObject() : phones));
         } catch (Exception ignored) { }
     }
+
+    /** Going back in: what the phones had said in this game's room (from its claim note), for the new room link. */
+    volatile JSONObject keptMarks;
+
+    /** A phone in the room said what it wants, or left: the claim note keeps it (any thread). */
+    void noteChanged() { work.post(() -> { if (!ending) writeNote(currentDisc); }); }
 
     private void clearNote(String claimedAt) {
         String who = noteWho;
@@ -1293,6 +1314,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (session.startDisc > 0) currentDisc = Math.max(1, discNumber(session.startDisc));
         if (session.startDisc == 0) store.setStreamDisc(serverId(), romId, 0, 0);
         else if (stateId == null) store.setStreamDisc(serverId(), romId, session.startDisc, StreamScreens.isoTime(session.claimedAt));
+        RoomLink.keep(null); // a game of this run: its phones scan this run's number
+        keptMarks = null;
         writeNote(currentDisc); // until it ends cleanly: a note still here later means the app closed during it
         step(1, "Usually about 20 seconds");
         long until = System.currentTimeMillis() + 120_000;
@@ -1456,9 +1479,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             JSONObject o = new JSONObject(json);
             int[] allowed;
             // The host is unrestricted only when the server gives it no slot; since the Dec 2026 stream server it
-            // holds one slot like everyone else and other indexes are refused ("DENIED gamepad input").
-            if ("controller".equals(o.optString("role")) && (o.isNull("slot") || !o.has("slot"))) allowed = null;
+            // holds one slot like everyone else and other indexes are refused ("DENIED gamepad input"). There a host
+            // with no slot gave its own to a guest (the remote steps aside for a phone): it holds none, and players
+            // here get seats of their own (extra seats) instead of driving the guest's.
+            boolean host = "controller".equals(o.optString("role"));
+            if (host && (o.isNull("slot") || !o.has("slot"))) allowed = store.hostHoldsSlot(serverId()) ? new int[0] : null;
             else {
+                if (host) store.setHostHoldsSlot(serverId());
                 Object sl = o.opt("slot");
                 java.util.List<Integer> l = new java.util.ArrayList<>();
                 if (sl instanceof Number) l.add(((Number) sl).intValue() - 1);

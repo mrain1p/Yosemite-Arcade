@@ -333,7 +333,7 @@ public class SearchActivity extends TvActivity {
         grid.setAdapter(adapter);
         grid.setOnItemClickListener((p, v, pos, id) -> { if (pos < results.size()) open(results.get(pos)); });
         grid.setOnItemLongClickListener((p, v, pos, id) -> {
-            if (pos < results.size()) QuickActions.show(this, store, results.get(pos), null);
+            if (pos < results.size()) QuickActions.show(this, store, results.get(pos), null, hearts(v));
             return true;
         });
         grid.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
@@ -703,7 +703,10 @@ public class SearchActivity extends TvActivity {
      * The Console box (.ctl): All, then the consoles with matches, each with its count, as many as fit beside
      * Filters; the rest go under a last option, More with how many it holds, which lists them.
      */
-    private void buildConsoles() {
+    private void buildConsoles() { buildConsoles(false); }
+
+    /** anew: drawn again even when the options are the same (More's list closed), the focus kept where it was. */
+    private void buildConsoles(boolean anew) {
         if (recentBox != null && Look.narrow(this)) { narrowConsoles(); return; } // upright: one chip
         boolean hadFocus = controls.getChildAt(0).hasFocus();
         // the option that has focus now (by console id): it keeps the focus when the control is redrawn
@@ -745,7 +748,7 @@ public class SearchActivity extends TvActivity {
         ids.add(0);
         for (ConsoleCount c : shown) ids.add(c.id);
         if (more) ids.add(MORE_ID);
-        if (seg != null && ids.equals(segIds) && seg.getChildCount() == names.length) {
+        if (!anew && seg != null && ids.equals(segIds) && seg.getChildCount() == names.length) {
             // the same options (counts arrived, say): new numbers in place, focus and choice untouched
             for (int i = 0; i < names.length; i++) {
                 TextView t = (TextView) seg.getChildAt(i);
@@ -813,6 +816,7 @@ public class SearchActivity extends TvActivity {
     private void showMoreConsoles() {
         final List<ConsoleCount> list = new ArrayList<>(moreOptions);
         if (list.isEmpty()) return;
+        final int before = consoleId;
         CharSequence[] items = new CharSequence[list.size()];
         CharSequence[] notes = new CharSequence[list.size()];
         for (int i = 0; i < list.size(); i++) {
@@ -824,8 +828,13 @@ public class SearchActivity extends TvActivity {
                 .setItems(items, (d, i) -> { if (i >= 0 && i < list.size()) pickConsole(list.get(i).id); })
                 .setItemNotes(notes)
                 // drawn again either way: More was marked as the choice when pressed, and a picked console now
-                // shows in the control
-                .setOnDismissListener(d -> { if (!isFinishing()) { segIds.clear(); buildConsoles(); } })
+                // shows in the control and takes the focus; closed with nothing new picked, More keeps it
+                .setOnDismissListener(d -> {
+                    if (isFinishing()) return;
+                    if (consoleId == before) { buildConsoles(true); return; }
+                    segIds.clear();
+                    buildConsoles();
+                })
                 .show();
     }
 
@@ -1566,6 +1575,11 @@ public class SearchActivity extends TvActivity {
         return pos >= 0 && pos < results.size() ? pos : -1;
     }
 
+    /** A result cell's frame for the game's heart, or null. */
+    private static View hearts(View cell) {
+        return cell != null && cell.getTag() instanceof Object[] ? (View) ((Object[]) cell.getTag())[6] : null;
+    }
+
     @Override
     protected boolean keys(KeyEvent e) {
         int k = e.getKeyCode();
@@ -1603,7 +1617,7 @@ public class SearchActivity extends TvActivity {
             if (k == KeyEvent.KEYCODE_BUTTON_X) {
                 // on a result: its quick menu; anywhere else X deletes a letter
                 int pos = selected();
-                if (pos >= 0) QuickActions.show(this, store, results.get(pos), null);
+                if (pos >= 0) QuickActions.show(this, store, results.get(pos), null, hearts(grid.getSelectedView()));
                 else backspace();
                 return true;
             }
@@ -1611,8 +1625,7 @@ public class SearchActivity extends TvActivity {
         if (k == KeyEvent.KEYCODE_BUTTON_Y) {
             int pos = selected();
             if (e.getAction() == KeyEvent.ACTION_UP && pos >= 0) {
-                View cell = grid.getSelectedView();
-                Favorites.toggle(this, store, results.get(pos), cell != null && cell.getTag() instanceof Object[] ? (View) ((Object[]) cell.getTag())[6] : null);
+                Favorites.toggle(this, store, results.get(pos), hearts(grid.getSelectedView()));
             }
             return true;
         }

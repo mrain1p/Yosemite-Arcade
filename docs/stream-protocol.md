@@ -108,6 +108,8 @@ RomM never lets an account join its own session. Testing a join needs a second a
   its local players onto the seats it holds, in order, and opens an `ExtraSeat` (a participant of its own)
   for each extra local player. **No `js,` message goes out before the first seat message** (`StreamInput.seated`):
   pads are announced once the seat is known. A host that gets no readable seat within 3 s takes every index.
+  A host told `slot: null` on a server that once gave a host a slot of its own (`Store.hostHoldsSlot`) gave its
+  slot to a guest (the remote steps aside for a phone): it holds none, and its players get extra seats.
 - Guests (joined by invite or RomM join) send no `CLIENT_FRAME_ACK`, `LOST_FRAME`, `r,` or absolute `m,`.
 
 ## The session and room API (per station)
@@ -122,7 +124,10 @@ RomM never lets an account join its own session. Testing a join needs a second a
   `assign_mk` (the one keyboard-and-mouse seat), `client_resolution` (the app's phone page uses width/height
   as a marker: width 1 talk-only, 2 controller, 3 controller that wants keys; height 1, or, when opened from
   the TV's own QR, the number from that QR (`RoomLink.LOCAL`, 1000 to 16384: the server drops sizes above 16384). Only that number makes a
-  phone "by the TV" for the host: keyboard and mouse, and its voice not played on the TV).
+  phone "by the TV" for the host: keyboard and mouse, and its voice not played on the TV). A phone sends this marker
+  only when it joins, and `LOCAL` is new per app run, so the game's claim note keeps both (`tvs`, `phones`): a run
+  that goes back into the game takes the earlier numbers too (`RoomLink.keep`) and the phones' markers
+  (`RoomLink.seed`), and sends its menu frame once per number.
 - `session_ended` on the room socket: the host quit (the phone page and the app's controller screen end there).
 - The app's controller-only seat (`PadSeat`, a phone as the controller in a game on a TV) takes a seat as the
   phone page's direct mode does: `?invite=` from the TV's code, the room (`set_username`, `client_resolution`

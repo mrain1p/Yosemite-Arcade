@@ -111,6 +111,22 @@ final class BrowseUi {
         return (Math.round(alpha * 255) << 24) | (LibraryUi.BG & 0x00FFFFFF);
     }
 
+    /**
+     * "a" or "an" before a console's name, as it is said: "an Amstrad CPC", "an Atari ST/STE", "an NES", "an MSX",
+     * but "a GameCube", "a 3DO", "a Uzebox". Letters read out one by one (a first word in capitals) go by their sound.
+     */
+    static String aOrAn(String name) {
+        String n = name == null ? "" : name.trim();
+        if (n.isEmpty()) return "a";
+        String first = n.split("[\\s/-]", 2)[0];
+        char c = Character.toLowerCase(n.charAt(0));
+        boolean spelled = first.length() >= 2 && first.length() <= 4 && Character.isLetter(first.charAt(0))
+                && first.equals(first.toUpperCase(java.util.Locale.ROOT)) && !first.equals("SEGA") && !first.equals("NUON");
+        if (spelled) return "aefhilmnorsx".indexOf(c) >= 0 ? "an" : "a"; // "an F", "an N", "an S", "an X"; "a U", "a P"
+        if (c == 'u') return n.toLowerCase(java.util.Locale.ROOT).matches("u(ni|se|si|su|ze|ra|ro|ti).*") ? "a" : "an";
+        return "aeiox".indexOf(c) >= 0 ? "an" : "a"; // "an Xbox"
+    }
+
     /** A console's name without its maker when the rest stands alone ("Nintendo GameCube" -> "GameCube"). */
     static String plainConsoleName(String name) {
         if (name == null) return "";
@@ -449,7 +465,7 @@ final class BrowseUi {
         Cover c = new Cover(false);
         c.bind(g, tag, showConsole);
         ui.clickable(c.box, open);
-        c.box.setOnLongClickListener(x -> { QuickActions.show(a, new Store(a), g, null); return true; });
+        c.box.setOnLongClickListener(x -> { QuickActions.show(a, new Store(a), g, null, c.marks); return true; });
         c.box.setTag((Runnable) () -> Favorites.toggle(a, new Store(a), g, c.marks)); // the quick button: favorite
         ui.lift(c.box);
         return c.col;

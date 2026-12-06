@@ -32,17 +32,22 @@ final class QuickActions {
     static void stale() { known = null; knownFor = null; }
 
     static void show(final Activity a, final Store store, final Library.Game g, final Runnable changed) {
+        show(a, store, g, changed, null);
+    }
+
+    /** hearts (may be null): the cover's frame for its heart, which the menu's Favorite changes as Y does. */
+    static void show(final Activity a, final Store store, final Library.Game g, final Runnable changed, final android.view.View hearts) {
         if (g == null || a.isFinishing() || opening) return;
         final Store.Server s = store.active();
         final String key = s == null ? "" : s.id;
         final JSONArray have = key.equals(knownFor) ? known : null;
-        if (have != null) open(a, store, s, g, changed, have);
+        if (have != null) open(a, store, s, g, changed, hearts, have);
         else opening = true; // the first time: one quick question to RomM, then the menu
         Library.WORK.execute(() -> {
             final String b = s == null ? null : Library.base(s);
             final JSONArray cols = b == null ? null : Library.array(b + "/api/collections");
             if (cols != null) { known = cols; knownFor = key; }
-            if (have == null) a.runOnUiThread(() -> { opening = false; if (a.hasWindowFocus()) open(a, store, s, g, changed, cols); });
+            if (have == null) a.runOnUiThread(() -> { opening = false; if (a.hasWindowFocus()) open(a, store, s, g, changed, hearts, cols); });
         });
     }
 
@@ -55,7 +60,7 @@ final class QuickActions {
     }
 
     private static void open(final Activity a, final Store store, final Store.Server s, final Library.Game g, final Runnable changed,
-                             final JSONArray cols) {
+                             final android.view.View hearts, final JSONArray cols) {
         {
             int favId = -1;
             boolean fav = g.favorite;
@@ -63,7 +68,11 @@ final class QuickActions {
             for (int i = 0; cols != null && i < cols.length(); i++) {
                 JSONObject c = cols.optJSONObject(i);
                 if (c == null) continue;
-                if (c.optBoolean("is_favorite")) { favId = c.optInt("id"); fav = has(c.optJSONArray("rom_ids"), g.id); }
+                if (c.optBoolean("is_favorite")) {
+                    favId = c.optInt("id");
+                    fav = has(c.optJSONArray("rom_ids"), g.id);
+                    Favorites.learn(s, c); // the heart's toggle then starts from what this menu says
+                }
                 else if (!c.optBoolean("is_virtual") && !c.optBoolean("is_smart")) mine.add(c);
             }
             final int fFav = favId;
@@ -88,24 +97,12 @@ final class QuickActions {
                     labels.add(party); runs.add(() -> Party.fromLibrary(a, g)); icons.add(Icons.I.SPARKLE);
                     notes.add(Party.hosting ? "start it later from the party" : Party.host + " picks");
                 }
-                if (fFav > 0) {
+                if (cols != null) { // no Favorites collection yet (fFav -1): the first heart makes it
                     icons.add(Icons.I.HEART);
                     notes.add(null);
-                    labels.add(isFav ? "Remove from favorites" : "Add to favorites");
-                    runs.add(() -> send(a, s, isFav ? "DELETE" : "POST", fFav, g.id, isFav ? "Removed from favorites" : "Added to favorites",
-                            () -> { g.favorite = !isFav; Favorites.forget(); if (changed != null) changed.run(); }));
-                } else if (cols != null) { // no Favorites collection yet: the first heart makes it
-                    icons.add(Icons.I.HEART);
-                    notes.add(null);
-                    labels.add("Add to favorites");
-                    runs.add(() -> Library.WRITES.execute(() -> {
-                        final int id = Favorites.ensure(s);
-                        a.runOnUiThread(() -> {
-                            if (id > 0) send(a, s, "POST", id, g.id, "Added to favorites",
-                                    () -> { g.favorite = true; Favorites.forget(); if (changed != null) changed.run(); });
-                            else Toasts.show(a, id == 0 ? "Can't reach your server" : "RomM didn't save that. Try again.", Toasts.WARN);
-                        });
-                    }));
+                    labels.add(fFav > 0 && isFav ? "Remove from favorites" : "Add to favorites");
+                    // the same toggle as Y: RomM, the hearts this run and the cover's own heart move together
+                    runs.add(() -> Favorites.toggle(a, store, g, hearts, () -> { refresh(s); if (changed != null) changed.run(); }));
                 }
                 if (cols != null) {
                     labels.add("Add to a collection…"); runs.add(() -> pickCollections(a, s, g, mine, changed)); icons.add(Icons.I.BOOKMARKS);

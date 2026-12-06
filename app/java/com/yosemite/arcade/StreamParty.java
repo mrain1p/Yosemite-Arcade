@@ -86,7 +86,8 @@ final class StreamParty {
     // ---- phones on the stream server's page and this TV's menu --------------------------------------------
     // Such a phone plays through the stream, so this TV never sees its presses. Two small frames ride the room's
     // media channel (the server passes on any frame type; our pages and TVs skip the ones they don't know):
-    //   FRAME_MENU, from the TV: [id 8][0x50][0][1 = the menu is open, 0 = closed][this TV's number hi][lo],
+    //   FRAME_MENU, from the TV: [id 8][0x50][0][1 = the menu is open, 0 = closed][this TV's number hi][lo] (one per
+    //   number, RoomLink.numbers),
     //     repeated while it is open; a phone heeds only the TV whose code it scanned (every TV in the room sends it)
     //   FRAME_PAD, from a phone while the menu is open: [id 8][0x51][0 button / 1 axis][index][value]
     //   FRAME_HOME, from a phone that scanned a TV's code: [id 8][0x52][0][that TV's number hi][lo]: Home pressed,
@@ -105,12 +106,16 @@ final class StreamParty {
             boolean open = phonePage != null && h != null && h.menu() != null;
             long now = android.os.SystemClock.uptimeMillis();
             if (open != menuSaid || open && now - menuSaidAt > 700) {
-                byte[] f = new byte[13];
-                f[8] = FRAME_MENU;
-                f[10] = (byte) (open ? 1 : 0);
-                f[11] = (byte) (RoomLink.LOCAL >> 8);
-                f[12] = (byte) RoomLink.LOCAL;
-                if (r.sendMedia(f)) { menuSaid = open; menuSaidAt = now; }
+                boolean sent = false;
+                for (int n : RoomLink.numbers()) { // phones from an earlier run's code too (gone back in)
+                    byte[] f = new byte[13];
+                    f[8] = FRAME_MENU;
+                    f[10] = (byte) (open ? 1 : 0);
+                    f[11] = (byte) (n >> 8);
+                    f[12] = (byte) n;
+                    sent |= r.sendMedia(f);
+                }
+                if (sent) { menuSaid = open; menuSaidAt = now; }
             }
             a.main.postDelayed(this, 250);
         }
@@ -125,7 +130,7 @@ final class StreamParty {
 
     /** A phone that scanned a TV's own code pressed Home: only the TV whose number it carries opens its menu. */
     private void roomHome(RoomMedia rm, byte[] d) {
-        if ((((d[10] & 0xFF) << 8) | (d[11] & 0xFF)) != RoomLink.LOCAL) return;
+        if (!RoomLink.isLocal(((d[10] & 0xFF) << 8) | (d[11] & 0xFF))) return;
         String id = new String(d, 0, 8, java.nio.charset.StandardCharsets.US_ASCII);
         if (!rm.scannedHere(id)) return; // its room number is ours too (the host: and no three wrong ones)
         a.main.post(a::homePressed);
@@ -597,6 +602,9 @@ final class StreamParty {
 
     /** The stream server's session context: our token for its own calls (invites, menu), our role, the emulator. */
     RoomLink room;
+
+    /** What the phones in the room said they want (RoomLink.marks), for the game's claim note; null before the room. */
+    JSONObject roomMarks() { RoomLink r = room; return r == null ? null : r.marks(); }
     RoomMedia roomMedia; // friends' voices + cameras on the TV
     volatile LocalMedia mine; // our own microphone / camera to them
 
@@ -665,6 +673,7 @@ final class StreamParty {
                         rm.onFrame(data, len);
                     }
                     @Override public void keyframeWanted() { LocalMedia m = mine; if (m != null) m.keyframe(); }
+                    @Override public void marksChanged() { a.noteChanged(); }
                     @Override public void roomOpen() { LocalMedia m = mine; if (m != null) m.announce(); }
                     @Override public void guestSlots(java.util.Set<Integer> slots) {
                         StreamInput in = a.input;
@@ -678,6 +687,7 @@ final class StreamParty {
                         a.main.post(a::roomChangedWhileAway); // a host away alone: the picture keeps coming for them
                     }
                 });
+                room.seed(a.keptMarks); // gone back in: what the phones here said before the app closed
                 room.start();
                 a.main.postDelayed(menuBeat, 250);
                 // this device's own microphone / camera (a phone with Yosemite Arcade, a TV with a USB mic or webcam)

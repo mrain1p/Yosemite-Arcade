@@ -253,6 +253,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             else if (data != null && !needSignIn) render(true);
         }
         if (data != null && System.currentTimeMillis() - loadedAt > 30_000) load(); // played something: refresh rows
+        else if (data != null && loadedChanges != Library.collectionChanges()) refreshSoon(); // a heart or collection changed elsewhere
         else if (data == null && !loading) load(); // couldn't reach the server last time: try again
     }
 
@@ -420,6 +421,8 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         bar.open(i);
         showHints();
         render(false);
+        // a heart given on this screen (Y) since the last answer: Your collections and the rows read RomM again
+        if (data != null && loadedChanges != Library.collectionChanges()) refreshSoon();
     }
 
     /** Builds the current tab's content. keepFocus: a refresh, so don't move the selection to the top. */
@@ -1684,6 +1687,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
 
     private volatile String why = ""; // why the last load gave nothing (for the event log)
     private long loadedAt;
+    private int loadedChanges; // Library.collectionChanges() when the shown answer was asked for
     private boolean firstData;
 
     private void load() {
@@ -1708,6 +1712,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             android.util.Log.w("ArcadeTV", sb.toString());
             DebugLog.add(this, DebugLog.NETWORK, sb.toString());
         }, 10_000);
+        final int changesAsked = Library.collectionChanges(); // what this answer already holds
         Library.WORK.execute(() -> {
             long t0 = System.currentTimeMillis();
             Auth.shareBoth(s); // signed in on one of the server's addresses = signed in on both
@@ -1736,6 +1741,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
                 needSignIn = false;
                 for (Library.Game g : d.played) HomeFeed.seen(g); // played again: its billboard facts are read anew
                 loadedAt = System.currentTimeMillis();
+                loadedChanges = changesAsked;
                 boolean had = data != null;
                 firstData = !had; // the first answer: start on its main item, not the tab
                 if (had && data.serverId != null && data.serverId.equals(d.serverId)) carry(d, data);
