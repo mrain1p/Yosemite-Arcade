@@ -32,6 +32,7 @@ final class PadLan implements PadConn {
     private boolean ended, up;
     private int fails, idx = -1;
     private volatile int seat = -1; // the TV's index of our seat, asked for again on a reconnect ("hello,<name>,<seat>")
+    private volatile boolean between; // the TV said "wait": no game whose menu Home could open
 
     PadLan(android.content.Context c, PadLink link, String name, PadSeat.Listener l) {
         this.link = link;
@@ -201,8 +202,9 @@ final class PadLan implements PadConn {
                 seat = m.n > 0 ? m.seat : -1;
                 if (at != idx) { idx = at; l.seated(at); }
                 break;
-            case Msg.WAIT: l.lobby(true); break;
+            case Msg.WAIT: between = true; l.lobby(true); break;
             case Msg.GAME:
+                between = false;
                 Library.WORK.execute(() -> {
                     Info i = info();
                     main.post(() -> {
@@ -257,10 +259,14 @@ final class PadLan implements PadConn {
 
     @Override public void press(boolean button, int i, float v) { send(pressText(button, i, v)); }
 
-    /** Home goes to the TV like any button: it opens or closes the TV's game menu (never the game). */
+    /**
+     * Home goes to the TV like any button: it opens or closes the TV's game menu (never the game). Between games the TV
+     * has none: this screen's menu opens. Always sent, so the TV's record of Home held stays in step with presses and
+     * releases (the TV ignores it with no game).
+     */
     @Override public boolean home(float v) {
         send(pressText(true, 16, v));
-        return true;
+        return !between;
     }
 
     @Override public boolean key(String k, boolean down) {
