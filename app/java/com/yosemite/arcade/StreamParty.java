@@ -503,6 +503,7 @@ final class StreamParty {
                     for (Integer s : gone.keySet()) if (a.input != null) a.input.externalGone(s);
                     hub = null;
                     hubUrl = null;
+                    clearInvites(); // the panel's links for friends elsewhere are new ones too
                     startPhoneHub();
                     Overlays.notice(a, a.root, "Phones removed · scan the new code to come back");
                     DebugLog.add(a, DebugLog.EVENT, "Phone players removed (" + gone.size() + "): new code");
@@ -665,9 +666,33 @@ final class StreamParty {
         try (java.io.InputStream in = a.getAssets().open(name)) { return Romm.read(in); }
     }
 
+    /** The invite links made for this seat and token (permission -> link); a link works more than once. */
+    private final java.util.Map<String, String> invites = new java.util.HashMap<>();
+    private String invitesFor; // the stream origin, seat, token and round those links were made with (guarded by invites)
+    private volatile int inviteRound; // clearInvites starts a new one
+
+    /**
+     * An invite link of the stream server for this game ("participant" or "readonly"), made once and handed out
+     * again: the panel, the phones' Share / Watch and each extra seat used to make a new one every time. Made
+     * again when the seat or the token changed, after clearInvites, and after a try that failed (null isn't kept).
+     * Not on the main thread. Its own lock, so padHasKeys and clearInvites never wait on the stream server.
+     */
     String inviteLink(String permission) {
-        return StationApi.invite(a.streamOrigin, a.station, a.roomUserToken != null ? a.roomUserToken : a.token, permission);
+        synchronized (invites) { // one maker at a time: two callers at once still get the same link
+            String token = a.roomUserToken != null ? a.roomUserToken : a.token;
+            String key = a.streamOrigin + "|" + a.station + "|" + token + "|" + inviteRound;
+            if (!key.equals(invitesFor)) { invites.clear(); invitesFor = key; }
+            String link = invites.get(permission);
+            if (link != null) return link;
+            link = StationApi.invite(a.streamOrigin, a.station, token, permission);
+            DebugLog.add(a, link != null ? DebugLog.EVENT : DebugLog.NETWORK, "Invite link (" + permission + "): " + (link != null ? "made" : "not made"));
+            if (link != null) invites.put(permission, link);
+            return link;
+        }
     }
+
+    /** The next invite asked for is a new link (after the phones were removed). Any thread, never waits. */
+    void clearInvites() { inviteRound++; }
 
     /** A call to the stream server's own session API. Body text or null. */
     String roomCall(String method, String path, String json) {
