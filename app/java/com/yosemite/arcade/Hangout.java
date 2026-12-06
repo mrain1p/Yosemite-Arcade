@@ -145,6 +145,7 @@ final class Hangout {
             stop();
             me = "";
             MAIN.post(waiting::clear); // messages kept for the last person are theirs
+            MAIN.post(() -> Notify.clearAll(app)); // (so are a phone's notifications)
             if (signedOut) { base = b; tried = false; later(60_000); } // (a sign-in comes back here sooner)
             else start(b);
         });
@@ -154,6 +155,7 @@ final class Hangout {
      *  hangout is left now and the next screen brings the address (hold). */
     static void server(final String b) {
         MAIN.post(waiting::clear);
+        MAIN.post(() -> Notify.clearAll(app)); // (a phone's notifications were that server's)
         thread().post(() -> { if (b != null) start(b); else stop(); });
     }
 
@@ -286,8 +288,35 @@ final class Hangout {
         for (Iterator<Object[]> it = waiting.iterator(); it.hasNext(); ) {
             Object[] w = it.next();
             if (now - (Long) w[3] > 15 * 60_000L) { it.remove(); continue; }
-            if (l.message((String) w[0], (String) w[1], (JSONObject) w[2])) { it.remove(); return; } // one at a time
+            if (l.message((String) w[0], (String) w[1], (JSONObject) w[2])) { // one at a time
+                it.remove();
+                Notify.taken(app, (String) w[0], (String) w[1], (JSONObject) w[2]); // (a phone: its notification goes)
+                return;
+            }
         }
+    }
+
+    /** What waits now, oldest first: {type, from, message, at} (main thread; a copy). */
+    static List<Object[]> waitingNow() { return new ArrayList<>(waiting); }
+
+    /** Takes that message off the waiting list (a notification's tap handled it); null when it isn't there. Main thread. */
+    static JSONObject take(String id) {
+        if (id == null || id.isEmpty()) return null;
+        for (Iterator<Object[]> it = waiting.iterator(); it.hasNext(); ) {
+            JSONObject m = (JSONObject) it.next()[2];
+            if (id.equals(m.optString("id"))) { it.remove(); return m; }
+        }
+        return null;
+    }
+
+    /** Takes everything of that kind from that person off the waiting list (main thread), oldest first. */
+    static List<JSONObject> takeFrom(String type, String name) {
+        List<JSONObject> out = new ArrayList<>();
+        for (Iterator<Object[]> it = waiting.iterator(); it.hasNext(); ) {
+            Object[] w = it.next();
+            if (type.equals(w[0]) && ((String) w[1]).equalsIgnoreCase(name)) { it.remove(); out.add((JSONObject) w[2]); }
+        }
+        return out;
     }
 
     // ---- the connection -------------------------------------------------------------------------
@@ -678,6 +707,7 @@ final class Hangout {
     private static void deliver(String type, String from, JSONObject m) {
         // a phone keeps every message in its chat history, wherever it ends up (a card, a game, the waiting list)
         if ("msg".equals(type)) ChatStore.heard(app, from, m.optString("text"), m.optString("wid", "h:" + m.optString("id")), System.currentTimeMillis());
+        if ("game-over".equals(type)) Notify.gameOver(app, from, m.optInt("rom_id")); // (a phone: the invite to it goes)
         for (Listener l : listeners) if (l.message(type, from, m)) return;
         if ("ask".equals(type)) { // nobody here is hosting a game they could open: say so at once
             try {
@@ -689,6 +719,7 @@ final class Hangout {
         if ("game-over".equals(type) || "game-moved".equals(type) || type.startsWith("party-") && !"party-invite".equals(type)) return; // only means something right away
         waiting.add(new Object[]{type, from, m, System.currentTimeMillis()});
         while (waiting.size() > 10) waiting.remove(0);
+        Notify.waiting(app); // a phone with none of our screens up: an Android notification, a moment later
     }
 
     private static String token(int n) {

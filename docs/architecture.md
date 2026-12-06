@@ -97,6 +97,11 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `ChatStore` (a phone's chat history: messages and party lines, one file per server and person signed in, kept 30
   days; `Hangout.deliver` is where every incoming message is kept) and `ChatLog` (its limits and unread count, plain
   Java). `TogetherData`'s inbox stays as it is (the last day's invites and messages for Play together). Nothing on a TV.
+- `Notify` (a phone's Android notifications: what waits in `Hangout`'s waiting list while none of our screens is
+  visible, party lines, "Sam started ...", the party's end; channels Messages, Game invites, Party news and chat).
+  Every notification carries who it was for (`ChatStore.who`); a profile or server switch clears them. A tap goes
+  through `NotifyOpen`, a see-through screen that never stops a running game (with one alive it only brings it
+  forward). `PartyService`'s ongoing notification is separate. Nothing on a TV.
 
 ### Players, controllers and phones
 - `PadBridge`: controllers to a standard gamepad state, four sticky seats, per-controller options.

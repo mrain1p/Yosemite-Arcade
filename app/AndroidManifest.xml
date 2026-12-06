@@ -169,6 +169,10 @@
         <activity android:name=".RestartActivity" android:exported="false" android:process=":restart"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" android:noHistory="true" />
 
+        <!-- a tap on one of our notifications (phones): see-through, so a game under it keeps running -->
+        <activity android:name=".NotifyOpen" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" android:noHistory="true" />
+
         <activity android:name=".DebugActivity" android:exported="false"
             android:theme="@style/AppTheme" android:screenOrientation="landscape"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
