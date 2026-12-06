@@ -793,9 +793,8 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         LinearLayout p = panel();
         p.addView(ui.text("No controllers switched on", 24, Look.TEXT, 700));
         TextView t = ui.text("Turn one on (one that played here before gets its seat back), pair a new one, or scan the code with a "
-                + "phone. " + (Seats.party() != null && Party.hosting && Party.members.size() > 1
-                ? (Device.tv(a) ? "With only the remote you watch the party's game: the first friend is player 1."
-                        : "With no controller you watch the party's game: the first friend is player 1.")
+                + "phone. " + (Device.tv(a) && Seats.party() != null && Party.hosting && Party.members.size() > 1
+                ? "With only the remote you watch the party's game: the first friend is player 1."
                 : Device.tv(a) ? "The remote always works as player 1 when no controller has that seat."
                 : "In a game, the touch controls work as player 1 when no controller has that seat."), 17, Look.MUTED, 400);
         Look.lineHeight(t, 1.4f);

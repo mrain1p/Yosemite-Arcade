@@ -29,14 +29,16 @@ final class Party {
     static boolean hosting;
     static final List<String> members = new ArrayList<>();  // host first
     /**
-     * The host has a controller or a phone pad on its TV, so it plays (player 1). With only the remote the host
-     * watches and the first member gets player 1: the party screen's seat chips say which it will be.
+     * The host has a controller or a phone pad on its TV, or is a phone or tablet (its own finger controller), so it
+     * plays (player 1). A TV with only the remote watches and the first member gets player 1: the party screen's seat
+     * chips say which it will be.
      */
     static boolean hostPlays = true;
 
-    /** A controller or a phone pad is on this TV now. */
+    /** A controller or a phone pad is on this TV now, or this is a phone or tablet: it plays by finger (StreamTouchPad). */
     static boolean playsHere() {
-        return PadBridge.connectedControllers() > 0 || !Phones.players().isEmpty();
+        Context c = app;
+        return PadBridge.connectedControllers() > 0 || !Phones.players().isEmpty() || c != null && Device.touch(c);
     }
 
     /** Phone controllers per TV: lower-case member name -> the names of the phones on that person's TV. The host
