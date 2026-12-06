@@ -164,7 +164,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
   N" is the seat the joiner gets. With nobody here a TV's game screen says so (`StreamActivity.nobodyNote`) and the
   remote's D-pad and OK quietly move the TV's own seat until anyone plays. A phone or tablet's own touch controls are
   a player ("You · this phone"); they are not the remote.
-- `PadBridge`: controllers to a standard gamepad state, four sticky seats, per-controller options.
+- `PadBridge`: controllers to a standard gamepad state, four sticky seats, per-controller options. Player 1 first: the first controller or phone takes player 1 while nobody has it and no switched-on controller remembered there can take it back (`keptForController`); after that seats are sticky.
 - `Seats`: who holds players 1-4 before a game (this TV's controllers and phones, and the party's seat order).
   Play together's "On this TV" card and the seat cards of Players & controllers read it; in a game the truth is
   `StreamParty.whoIsHere`.
