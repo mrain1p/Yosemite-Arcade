@@ -1947,8 +1947,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         } catch (Exception ignored) { }
         sizeChecked = false;
         // a decoder that was paced says so again on a new connection; resting (away, picture hidden) it says 0
-        int pace = guest() ? -1 : video.paceToRestate();
-        if (pace >= 0) socket.sendText("DECODE_PACE " + pace);
+        if (!guest()) video.restatePace();
         final boolean away = awayAt != 0, quiet = away && !awayWatching; // (a phone's player stepped away)
         if (quiet) socket.sendText("STOP_VIDEO");
         if (away) socket.setSilence(0); // reconnected while away: a quiet game must not count as a dead connection either
@@ -2285,18 +2284,17 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      * only once the decoder is back and still behind (DecodePace).
      */
     private void restPace(String why) {
-        if (!video.restPace() || guest()) return;
-        SelkiesSocket s = socket;
-        if (s != null) s.sendText("DECODE_PACE 0");
+        if (!video.restPace(why) || guest()) return; // (it sends DECODE_PACE 0 itself, in one step with the decision)
         DebugLog.add(this, DebugLog.EVENT, "Native stream: " + why + "; the decoder's pace is off until it is behind again");
     }
 
+    /** Under VideoPipe's pace lock: only queues the message (SelkiesSocket's outbox keeps the order). */
     @Override
-    public void decodePace(int fps) {
+    public void decodePace(int fps, String why) {
         SelkiesSocket s = socket;
         if (s == null || guest()) return; // host-only: it sets the frame rate the game is captured at, for everyone
         s.sendText("DECODE_PACE " + fps);
-        if (store.debug()) DebugLog.add(this, DebugLog.EVENT, fps > 0
+        if (why == null && store.debug()) DebugLog.add(this, DebugLog.EVENT, fps > 0
                 ? "Native stream: the decoder keeps up with " + fps + " fps; asked the server for that"
                 : "Native stream: the decoder keeps up again; asked the server for the full frame rate");
     }
