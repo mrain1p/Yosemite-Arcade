@@ -183,6 +183,11 @@ argument starts with `/`). A review of a few families runs each tool once per fa
 - **The top right of the app's sideways face is the cameras' corner** (touchpad.html moved its bar left for it).
   Atari 2600, Atari 5200, Arcadia, Supervision and 3DS were laid out to the edges with that corner kept clear;
   the R / RB shoulders already there are the accepted exception.
+- **The phone page places its cameras around the face.** On the https copy, while playing, friends' pictures and
+  your own sit in a strip (`#padCams`) where no touch reaches (`PadTouch.at`), no drawing and no note is; with no
+  room, fewer or none show. A face that fills its middle shrinks or hides them: after changing a face run
+  `node tests/device/padcams.mjs app/assets [--family F]` (no TV; every tile clear of every touch area, at six
+  sideways sizes and two upright).
 - **Each tool has its job.** `faces.mjs` proves what a touch sends and lights on the page; `check_faces.py` that the
   faces agree and every key name exists; `fingers.mjs` that a finger in the app reaches the right pad at the seat.
   Whether an idx is the right button for the console is a person's step 4.
