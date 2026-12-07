@@ -111,7 +111,10 @@ final class RoomMedia {
     private final android.os.HandlerThread decoders = new android.os.HandlerThread("arcade-tile-decoders");
     private final Handler build;
 
-    RoomMedia(Context ctx, FrameLayout root, float k, int mode, Host host) {
+    RoomMedia(Context ctx, FrameLayout root, float k, int mode, Host host) { this(ctx, root, -1, k, mode, host); }
+
+    /** at: where among root's children the tiles' layer goes (under a game's loading screen), -1 on top of them all. */
+    RoomMedia(Context ctx, FrameLayout root, int at, float k, int mode, Host host) {
         this.ctx = ctx;
         this.k = k;
         this.mode = mode;
@@ -119,7 +122,7 @@ final class RoomMedia {
         store = new Store(ctx);
         // the tiles, each at a place and size of its own (CameraPlace): a layer over the screen that takes no touch
         layer = new FrameLayout(ctx);
-        root.addView(layer, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        root.addView(layer, at, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         decoders.start();
         build = new Handler(decoders.getLooper());
         main.postDelayed(sweep, 1000);
