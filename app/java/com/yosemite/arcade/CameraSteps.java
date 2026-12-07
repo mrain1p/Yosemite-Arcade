@@ -18,6 +18,29 @@ final class CameraSteps {
         return NOTHING;
     }
 
+    // ---- one camera at a time in the app: a new game's camera waits for the last game's to be closed ----
+
+    /**
+     * Each game has a LocalMedia of its own, and the last one's camera closes on its own thread after the game has
+     * gone (an emulator's camera takes 6-13 s to close). An open while that close still runs can get a camera that
+     * never sends a picture, so a new open waits for it, at most this long (a close that hangs can't keep your camera
+     * off for good).
+     */
+    static final long GATE_CAP_MS = 15_000;
+
+    static final int GO = 0, WAIT = 1, GO_LATE = 2;
+
+    /**
+     * An open is due. others: another LocalMedia's camera is open, opening or closing now; waited: how long this open
+     * has waited for it so far (ms). GO: open now; WAIT: ask again shortly; GO_LATE: open anyway, the other one hangs.
+     */
+    static int gate(boolean others, long waited) {
+        if (!others) return GO;
+        return waited < GATE_CAP_MS ? WAIT : GO_LATE;
+    }
+
+    // ---- after a failure ----
+
     static final int FOLLOW = 0, OFF = 1, REOPEN = 2;
 
     /** A camera opened again after a failure that fails again within this long is not opened a third time. */
