@@ -47,7 +47,7 @@ final class RoomLink implements SelkiesSocket.Listener {
         default void marksChanged() { }
         /**
          * Is n the number of the TV this device sits by? A TV (or a phone running the game): its own code's
-         * (isLocal). A phone that is only a controller: the number in the TV code it scanned. Any thread.
+         * (isLocal). A phone that is only a controller by a TV: any TV's number (PadSeat.besideTv). Any thread.
          */
         default boolean ourTv(int n) { return isLocal(n); }
         /** A line for the event log: whether a phone counts as by the TV here, and why. Any thread. */
@@ -317,8 +317,8 @@ final class RoomLink implements SelkiesSocket.Listener {
     /** What a phone wants (width) and whether it is by this TV (height): said now (live), or before (seed). */
     private void marker(String id, int w, int h, boolean live) {
         marks.put(id, w + "," + h);
-        // "By the TV" is proven with the number from this TV's own code (LOCAL, or a kept one; a controller phone:
-        // the code it scanned): saying so is not enough. Three wrong tries and the host ignores that guest's claims.
+        // "By the TV" is proven with the number from this TV's own code (LOCAL, or a kept one; a controller phone
+        // by a TV: any TV's): saying so is not enough. Three wrong tries and the host ignores that guest's claims.
         // (not ours: -1, which no phone sends; LOCAL would be a controller phone's own run number, not its TV's)
         int mine = events.ourTv(h) ? h : -1;
         if (live && wrongClaim(events.isHost(), h, mine)) {

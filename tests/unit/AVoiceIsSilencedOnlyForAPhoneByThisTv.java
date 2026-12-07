@@ -38,11 +38,16 @@ public final class AVoiceIsSilencedOnlyForAPhoneByThisTv {
         T.no(RoomMedia.heard(BOTH, null), "someone not in the room list");
     }
 
-    /** A phone that is only a controller sits by the TV whose code it scanned, and no other. */
+    /**
+     * A phone that is only a controller, by a TV, plays no phone with a TV's number. Its TV, gone back into a game,
+     * keeps the older numbers its phones still send, which this phone can't tell from another TV's: playing them would
+     * put a phone's voice out of a speaker beside it (2026-12-07 review). A phone by another TV is heard from the TV.
+     */
     public static void testAControllerPhoneSitsByTheTvItScanned() {
         PadLink byTv = PadLink.parse("https://romm.example.com/arcade-tv/phone.html#i=abc&tv=" + HOSTS);
         T.yes(PadSeat.besideTv(byTv, HOSTS), "the TV whose code it scanned");
-        T.no(PadSeat.besideTv(byTv, MINE), "not another TV in the game");
+        T.yes(PadSeat.besideTv(byTv, MINE), "an older number of that TV (gone back in), or another TV's: not played here");
+        T.no(PadSeat.besideTv(byTv, 1), "a player on their own phone is heard");
         PadLink far = PadLink.parse("https://romm.example.com/arcade-tv/phone.html#i=abc");
         T.no(PadSeat.besideTv(far, HOSTS), "a player link from far away: by no TV, everyone is heard");
     }

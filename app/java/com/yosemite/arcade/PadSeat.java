@@ -280,10 +280,13 @@ final class PadSeat implements PadConn {
     // ---- the room ----------------------------------------------------------------------------------------
 
     /**
-     * Is n the number of the TV this phone sits by? Only the one whose code it scanned: other phones by that TV aren't
-     * played here (they are in the same room); everyone else is. A player link from far away has no TV: all are heard.
+     * Does a phone with number n sit by the TV this phone sits by (its voice not played here: same room, and its mic
+     * would pick this speaker up again)? A phone that scanned a TV's code takes any TV's number: it knows only the
+     * number in its own code, while its TV, gone back into a game after the app closed, still counts the phones with
+     * that game's older numbers (RoomLink.keep), which look like another TV's from here. A phone by another TV is
+     * heard all the same, out of the TV this phone sits by. A player link from far away has no TV: all are heard.
      */
-    static boolean besideTv(PadLink link, int n) { return link.byTheTv() && Integer.parseInt(link.tv) == n; }
+    static boolean besideTv(PadLink link, int n) { return link.byTheTv() && n >= 1000 && n <= 16384; }
 
     /** What this phone asks of the host: 2 a controller, 3 one that wants keys too; height: the TV's number or 1. */
     private void wants() {
