@@ -82,6 +82,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         final Map<Integer, HomeFeed.Extra> extras = new ConcurrentHashMap<>(); // year, genre, completion, ... per game
         int playedTotal = -1, addedTotal = -1, favTotal = -1;
         Side side;                                            // asked for after the rest (null until it arrives)
+        Map<String, Integer> playedKept;                      // games played per console as last known (null: never)
         final Map<String, HomeFeed.Kind> kinds = new HashMap<>(); // "More ways to browse" (asked when Collections opens)
         boolean kindsAsked;
     }
@@ -1507,7 +1508,37 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         java.util.Set<String> here = new java.util.HashSet<>();
         for (Console c : data.consoles) if (Library.worksOnThisTv(c.slug)) here.add(c.slug);
         HomeFeed.PlayedBy pb = data.side == null ? null : data.side.playedBy;
-        return shown(data.consoles, UiPrefs.consoleFilter(this), sort, pb != null && pb.ok ? pb.count : null, here);
+        // until RomM's numbers come (Home's side rows, after the first picture) the last ones known stand in, so
+        // the first picture is already in the order it settles to (it showed the library's order for 2-3 s first)
+        return shown(data.consoles, UiPrefs.consoleFilter(this), sort, pb != null && pb.ok ? pb.count : data.playedKept, here);
+    }
+
+    /** Games played per console, kept per server and person for the next start's first picture (shownConsoles). */
+    private android.content.SharedPreferences playedPrefs() { return getSharedPreferences("played_per_console", MODE_PRIVATE); }
+
+    private String playedKey(String serverId) { return serverId + "|" + Profiles.activeId(this, serverId); }
+
+    /** "nes=3,psx=6": console slug -> games played on it. */
+    static String playedLine(Map<String, Integer> played) {
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<String, Integer> e : new java.util.TreeMap<>(played).entrySet()) {
+            if (e.getKey().isEmpty() || e.getKey().contains(",") || e.getKey().contains("=") || e.getValue() == null) continue;
+            sb.append(sb.length() == 0 ? "" : ",").append(e.getKey()).append('=').append(e.getValue());
+        }
+        return sb.toString();
+    }
+
+    /** playedLine read back; null when there is none. A part that doesn't read is left out. */
+    static Map<String, Integer> playedFrom(String line) {
+        if (line == null) return null;
+        Map<String, Integer> m = new HashMap<>();
+        for (String part : line.split(",")) {
+            int eq = part.indexOf('=');
+            if (eq <= 0) continue;
+            try { m.put(part.substring(0, eq), Integer.parseInt(part.substring(eq + 1))); }
+            catch (NumberFormatException ignored) { }
+        }
+        return m;
     }
 
     /**
@@ -1893,6 +1924,9 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             runOnUiThread(() -> {
                 sideAsking = false;
                 if (isFinishing()) return;
+                if (s.playedBy != null && s.playedBy.ok && d.serverId != null) { // for the next start's first picture
+                    playedPrefs().edit().putString(playedKey(d.serverId), playedLine(s.playedBy.count)).apply();
+                }
                 // a query that didn't answer this time keeps what the last one showed
                 Side old = d.side;
                 if (old != null) {
@@ -1970,6 +2004,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         Collections.sort(all, (a, b) -> b.count - a.count);
         d.byCount.addAll(all);
         d.consoles.addAll(all);
+        d.playedKept = playedFrom(playedPrefs().getString(playedKey(sid), null)); // Home's consoles in their order from the start
 
         // collections: yours (Favorites first: Home's Favorites row is off by default, so this is its way in) + smart,
         // then RomM's automatic ones by type
