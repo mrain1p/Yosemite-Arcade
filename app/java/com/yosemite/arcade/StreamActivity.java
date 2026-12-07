@@ -176,8 +176,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         streamOrigin = getIntent().getStringExtra(EXTRA_STREAM);
         directHost = getIntent().getStringExtra(EXTRA_DIRECT);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        // the chat's keyboard never moves or shrinks the window, so never the picture: the controller's chat rides on it
-        if (Device.touch(this)) getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
+        // the chat's keyboard never moves or shrinks the window, so never the picture: the controller's chat rides on it.
+        // Only from Android 11: there the keyboard is still measured (Device.keyboardHeight, its insets); below, a window
+        // the keyboard doesn't adjust never learns it is up, and it would hide the chat's field
+        if (Device.touch(this) && Build.VERSION.SDK_INT >= 30) getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
         if (Build.VERSION.SDK_INT >= 30) getWindow().setPreferMinimalPostProcessing(true); // TV game mode (ALLM)
         buildUi();
         Library.trimMemory(); // the library's covers aren't needed during a game: this TV is short on memory

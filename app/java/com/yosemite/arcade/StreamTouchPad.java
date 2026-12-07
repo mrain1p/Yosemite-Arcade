@@ -83,7 +83,7 @@ final class StreamTouchPad implements TouchFace.Sink {
     void start() {
         if (started) return;
         started = true;
-        // the keyboard lies over the game screen (it never moves the window): the chat's field moves up onto it instead
+        // the keyboard lies over the game screen (from Android 11 it never moves the window): the chat's field moves up onto it
         if (a.root != null) a.root.getViewTreeObserver().addOnGlobalLayoutListener(keys);
         if (a.inFront) resume();
         boolean pad = false;
