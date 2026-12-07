@@ -272,6 +272,8 @@ final class RoomMedia {
         volatile boolean playing, silent, behind;
         boolean saidPlaying, saidSilent, saidBehind; // the reader thread's only
         private long firstSound; // when the first bit was played (0: not yet)
+        private long stuckSince; // since when every bit was skipped as too far behind (0: it plays)
+        static final long STUCK_MS = 1000;
         private boolean sound;   // anything but zeros so far
 
         synchronized void opus(byte[] b, int off, int n) {
@@ -332,14 +334,35 @@ final class RoomMedia {
                 track.play();
             }
             long queued = written - (track.getPlaybackHeadPosition() & 0xFFFFFFFFL);
-            if (queued > r * 3L / 10) { behind = true; return; } // too far behind: skip this bit
+            if (queued > r * 3L / 10) { // too far behind: skip this bit
+                behind = true;
+                long now = SystemClock.uptimeMillis();
+                if (stuckSince == 0) stuckSince = now;
+                else if (now - stuckSince > STUCK_MS) { // skipping drains it in 300 ms: this output stopped playing
+                    problem = "its sound output stopped; opened again";
+                    closeTrack();
+                }
+                return;
+            }
+            stuckSince = 0;
             if (queued < r / 50) { // ran dry (or the first words): 60 ms of quiet first, so it doesn't stutter
                 byte[] quiet = new byte[r * 6 / 100 * 2];
-                written += track.write(quiet, 0, quiet.length, AudioTrack.WRITE_NON_BLOCKING) / 2;
+                int q = track.write(quiet, 0, quiet.length, AudioTrack.WRITE_NON_BLOCKING);
+                if (q > 0) written += q / 2;
             }
             int w = track.write(b, off, n, AudioTrack.WRITE_NON_BLOCKING);
             if (w > 0) { written += w / 2; listen(b, off, w); }
-            else if (w < 0) problem = "its sound output failed (" + w + ")";
+            else if (w < 0) { // a dead output (the sound device changed, the audio server restarted): a new one next time
+                problem = "its sound output failed (" + w + "); opened again";
+                closeTrack();
+            }
+        }
+
+        /** The sound output goes; the next bit opens a new one. */
+        private void closeTrack() {
+            try { if (track != null) track.release(); } catch (Exception ignored) { }
+            track = null;
+            stuckSince = 0;
         }
 
         /**
