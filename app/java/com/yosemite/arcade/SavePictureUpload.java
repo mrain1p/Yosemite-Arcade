@@ -69,13 +69,13 @@ final class SavePictureUpload {
         }
         JSONArray st = RommApi.array(base + "/api/states?rom_id=" + rom);
         if (st == null) { say(app, "not added (RomM's save states couldn't be read)"); return; }
-        boolean pictureState = SavePicture.pictureStateWith(filed, states(st));
+        boolean pictureState = SavePicture.pictureStateWith(filed, states(st), emulator);
         String why = SavePicture.whyNotSave(filed, rom, me, pictureState);
         if (why != null) { say(app, "not added (" + why + ")"); return; }
-        // the game's own save files: in the new archive, and in the saves the game may have started with
+        // the game's own save files: in the new save, and in the saves the game may have started with
         List<SavePicture.Save> before = SavePicture.before(saves, rom, me, startSave, claimed, emulator);
-        filed.card = SaveArchives.card(base, filed.id);
-        for (SavePicture.Save b : before) b.card = SaveArchives.card(base, b.id);
+        filed.card = card(base, filed);
+        for (SavePicture.Save b : before) b.card = card(base, b);
         why = SavePicture.whyNot(filed, rom, me, pictureState, before);
         if (why != null) { say(app, "not added to " + filed.name + " (" + why + ")"); return; }
         // the save as RomM has it now: a picture added meanwhile (another device, RomM itself) is never replaced
@@ -115,8 +115,15 @@ final class SavePictureUpload {
         s.created = SaveArchives.created(o);
         s.updated = SaveArchives.updated(o);
         s.archive = SaveArchives.isArchive(o);
+        s.bare = !s.archive && s.name.toLowerCase(java.util.Locale.ROOT).endsWith(".srm") && !o.optBoolean("missing_from_fs");
+        s.hash = RommApi.str(o, "content_hash");
         s.picture = o.optJSONObject("screenshot") != null;
         return s;
+    }
+
+    /** The game's own save files in a save: an archive's read from it, a bare save's is its content. */
+    private static String card(String base, SavePicture.Save s) {
+        return s.archive ? SaveArchives.card(base, s.id) : SavePicture.bareCard(s);
     }
 
     private static List<SavePicture.Save> saves(JSONArray a) {
