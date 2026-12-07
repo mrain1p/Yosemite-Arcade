@@ -837,23 +837,23 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         final StreamScreens.Choice cont = states.isEmpty() ? null : states.get(0);
         JSONObject paired = cont == null ? null : SaveArchives.pairedWith(stateJson.get(cont.stateId), saves);
         if (session.savePicker) {
-            // the newest in-game save RomM can boot (N64, PlayStation, ...): offered when it's newer than the state
-            long newest = 0;
-            for (int i = 0; i < saves.length(); i++) {
-                JSONObject sv = saves.optJSONObject(i);
-                if (sv == null) continue;
-                long t = SaveArchives.updated(sv);
-                if (t < newest) continue;
-                newest = t;
-                saveJson = sv;
-                save = new StreamScreens.Choice();
-                save.saveId = sv.optInt("id");
-                save.time = t;
-                save.when = StreamScreens.when(t);
-                save.line = "The game's own save from " + lower(save.when) + (saves.length() > 1 ? " (newest of " + saves.length() + ")" : "");
+            // the newest in-game save RomM can boot (N64, PlayStation, a RetroArch game's bare battery save, ...): the
+            // game page's first tile (SaveArchives.overview; an archive with only a state's copy is nothing to boot
+            // from), offered when it's newer than the state
+            SaveArchives.Overview o = null;
+            try { o = SaveArchives.overview(apiOrigin, saves, null, START_READ, 0); } catch (RuntimeException e) {
+                DebugLog.add(this, DebugLog.EVENT, "Native stream: in-game saves not read: " + e);
             }
-            // a stream archive with no game save in it (only a copy of the state) is nothing to boot from
-            if (saveJson != null && "".equals(SaveArchives.card(apiOrigin, saveJson))) { save = null; saveJson = null; }
+            SaveArchives.Version first = o == null || o.versions.isEmpty() ? null : o.versions.get(0);
+            if (first != null) {
+                int n = o.versions.size();
+                saveJson = first.newest;
+                save = new StreamScreens.Choice();
+                save.saveId = saveJson.optInt("id");
+                save.time = first.time;
+                save.when = StreamScreens.when(first.time);
+                save.line = "The game's own save from " + lower(save.when) + (n > 1 ? " (newest of " + n + ")" : "");
+            }
         } else if (cont != null && paired != null) {
             // GameCube, Wii, PS2: a state starts with the memory card from its own quit (cardForState). When the game
             // saved after that (and the player quit without a save state), that newer card is a choice of its own.
@@ -875,9 +875,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         // console is a question of its own (claim, 428).
         final StreamScreens.Choice inGame = save;
         boolean newerSave = cont != null && inGame != null && inGame.time > cont.time + 120_000;
-        if (newerSave && session.savePicker && paired != null && SaveArchives.sameCard(apiOrigin, saveJson, paired)) {
+        if (newerSave && session.savePicker && paired != null && SaveArchives.sameSave(apiOrigin, saveJson, paired)) {
             // RomM files a save archive on every exit, also "Quit without saving": one holding the same game save
-            // as the archive filed with the state is no real choice
+            // as the save filed with the state is no real choice (a bare save: the same content back again)
             newerSave = false;
         }
         boolean onlySave = cont == null && inGame != null;
@@ -1270,6 +1270,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         return when == null || when.isEmpty() ? "" : Character.toLowerCase(when.charAt(0)) + when.substring(1);
     }
 
+    /** How many of a game's newest save archives the start screen reads for its in-game save card (cards are kept). */
+    private static final int START_READ = 12;
+
     /**
      * The in-game save filed at the same quit as this state (RomM writes the state, then the save archive a few
      * seconds later). Without it RomM restores the NEWEST in-game save, and a state older than that save leaves
@@ -1302,7 +1305,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (session.savePicker) { claim(null, saveId, null); return; }
         org.json.JSONArray saves = session.savesList();
         JSONObject sv = SaveArchives.byId(saves, saveId);
-        if (sv != null && !cardAnyway && makeRestored(sv, saves, "in-game save " + saveId, "Getting your in-game save ready")) {
+        // (only an archive can be made the one RomM restores; such a console never boots a bare save)
+        if (sv != null && SaveArchives.isArchive(sv) && !cardAnyway && makeRestored(sv, saves, "in-game save " + saveId, "Getting your in-game save ready")) {
             cardRefused(() -> claim(null, null, null));
             return;
         }

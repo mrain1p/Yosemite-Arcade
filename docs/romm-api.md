@@ -121,7 +121,13 @@ check (see the `arcade-upstream` skill) before trusting any of this.
   archive. Archives stay for other emulators and for RetroArch games with no `.srm` or more than one save file. On
   this server: NES (RA Mesen) Zelda filed `.srm`. Other `.srm` saves there (gambatte, mgba, snes9x, swanstation ...)
   look the same; which came from a seat and which from the in-browser player wasn't checked.
-  The app's game page lists archives only; the start screen offers a bare save.
+  What RomM restores with nothing picked (`default_save`): of every `.srm` of this game and person, whatever its
+  emulator name, the one written last (`updated_at`, then id), when that is newer than the newest archive and the seat
+  imports saves. A claim's `save_id` may name a bare save: `resolve_save_archive` takes it as an import where the
+  console has `supports_save_picker` and its seat's `import_kinds` hold `save` (every RetroArch seat here); elsewhere 400.
+  A bare save sits in a channel (`channel_id` set); `POST /api/saves/delete` refuses the whole batch with 409 when a
+  channel or branch snapshot holds one of them (none held Zelda's on 2026-12-07). The game page lists bare saves beside
+  archives (one tile per `content_hash`), and so does the start screen's in-game save card.
 - A save's picture (read from RomM 5.5.0-beta.3's code and `/openapi.json`, 2026-12-07). A save or state shows the
   screenshot of the same rom and user whose `file_name` or `file_name_no_ext` equals its own `file_name` or
   `file_name_no_ext` (`db_screenshot_handler.get_screenshot`; the exact stem first, then the newest). `file_name_no_ext`

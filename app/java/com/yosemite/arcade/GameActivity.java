@@ -834,10 +834,8 @@ public class GameActivity extends TvActivity {
 
     /** A streamed game with no save state to start from: "Resume" with an in-game save, else "Play" (GameData.resumes). */
     private String startWord() {
-        boolean archives = false;
         JSONArray saves = rom.optJSONArray("user_saves");
-        for (int i = 0; saves != null && i < saves.length() && !archives; i++) archives = SaveArchives.isArchive(saves.optJSONObject(i));
-        return GameData.resumes(false, archives, saveInfo) ? "Resume" : "Play";
+        return GameData.resumes(false, SaveArchives.anyBare(saves), SaveArchives.anyArchive(saves), saveInfo) ? "Resume" : "Play";
     }
 
     /**
@@ -1123,7 +1121,10 @@ public class GameActivity extends TvActivity {
             FrameLayout box = picture(SAVE_W, SAVE_H, null);
             ownOrStandIn(box, shot, Icons.I.SAVE, Look.BLUE); // its state's picture, else the copy's own (SaveArchives.picture)
             if (i == 0) tag(box, "Newest");
-            ui.clickable(box, () -> Library.playStreamSave(this, store, romId, id));
+            // a bare save starts only where RomM takes a picked save (it imports it: resolve_save_archive); a console
+            // that always boots its newest archive has nothing to make one of these
+            if (v.bare && (data == null || !data.savePicker)) ui.clickable(box, () -> Toasts.show(this, "This save can't be picked to start the game here", Toasts.INFO, 3500));
+            else ui.clickable(box, () -> Library.playStreamSave(this, store, romId, id));
             Hands.guard(box, "an in-game save", () -> id); // (these arrive late, above Screenshots and More like this)
             holdForMore(box);
             name(box, "save" + id);
@@ -1137,7 +1138,8 @@ public class GameActivity extends TvActivity {
             holdForMore(box);
             name(box, "tidy");
             int n = o.spare.size();
-            add(items, tile(box, "Tidy up · " + n + (n == 1 ? " old copy" : " old copies"), o.versions.isEmpty() ? "No in-game save in them" : "Keeps your newest " + o.keepNewest, 326, false), 24);
+            add(items, tile(box, "Tidy up · " + n + (n == 1 ? " old copy" : " old copies"), o.versions.isEmpty() ? "No in-game save in them"
+                    : onlyBare(o.spare) ? "Keeps one copy of each" : "Keeps your newest " + o.keepNewest, 326, false), 24);
         }
         savesHolder.addView(sec);
     }
@@ -1253,10 +1255,12 @@ public class GameActivity extends TvActivity {
         final SaveArchives.Overview o = saveInfo;
         if (o == null || o.spare.isEmpty()) return;
         final int n = o.spare.size();
+        final boolean bare = onlyBare(o.spare);
         Dlg.confirm(this, "Remove " + n + (n == 1 ? " old in-game save copy?" : " old in-game save copies?"),
-                "RomM stores a copy of the game's saves at every quit, also when nothing changed, and never removes one. "
+                (bare ? "RomM filed the same in-game save more than once. This keeps one copy of each (the one with its picture), "
+                        : "RomM stores a copy of the game's saves at every quit, also when nothing changed, and never removes one. "
                         + (o.versions.isEmpty() ? "None of these holds an in-game save. This keeps "
-                                : "This keeps your newest " + o.keepNewest + " in-game saves (one copy each, with its picture), ")
+                                : "This keeps your newest " + o.keepNewest + " in-game saves (one copy each, with its picture), "))
                         + "the copies your save states use and the one the game "
                         + "starts with next. The other " + n + " go from RomM for good. Your save states stay.",
                 "Cancel", "Remove " + n + (n == 1 ? " copy" : " copies"), true, () -> {
@@ -1293,6 +1297,12 @@ public class GameActivity extends TvActivity {
                         });
                     });
                 });
+    }
+
+    /** Every copy a tidy-up would remove is a bare save (a RetroArch game's battery save filed again with the same content). */
+    private static boolean onlyBare(List<JSONObject> spare) {
+        for (JSONObject sv : spare) if (!SaveArchives.isBare(sv)) return false;
+        return !spare.isEmpty();
     }
 
     /** "Quick save · RomM keeps this one", "Slot 2" or "Save state", from the state's file name. */

@@ -232,13 +232,13 @@ final class HomeFeed {
         if (r != null) return r;
         Detail d = detail(base, id);
         if (d == null) return null;
-        boolean state = d.states != null && d.states.length() > 0, archives = false;
-        for (int i = 0; d.saves != null && i < d.saves.length() && !archives; i++) archives = SaveArchives.isArchive(d.saves.optJSONObject(i));
+        boolean state = d.states != null && d.states.length() > 0;
+        boolean bare = SaveArchives.anyBare(d.saves), archives = SaveArchives.anyArchive(d.saves);
         SaveArchives.Overview read = null;
-        if (!state && archives) {
+        if (!state && !bare && archives) {
             try { read = SaveArchives.overview(base, d.saves, d.states, RESUME_READ, 5); } catch (RuntimeException ignored) { }
         }
-        r = GameData.resumes(state, archives, read);
+        r = GameData.resumes(state, bare, archives, read);
         RESUMES.put(id, r);
         return r;
     }

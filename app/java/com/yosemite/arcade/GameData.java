@@ -242,12 +242,13 @@ final class GameData {
      * A streamed game's start word on its page: "Resume" only when there is something to continue from, a save state
      * the stream can start from or an in-game save; "Play" otherwise, also for a game played before (the stream server
      * files an archive on every quit, also without saving, so an archive alone is not a save: only one holding the
-     * game's own save files is, {@link SaveArchives#overview}'s versions). {@code archives}: the player has stream
-     * save archives for it; {@code read}: what they hold (null: not read yet, or the read failed). An archive that
-     * couldn't be read may be a save: Resume.
+     * game's own save files is, {@link SaveArchives#overview}'s versions). {@code bare}: the player has a bare
+     * battery save of it (a RetroArch game's, SaveArchives.isBare): RomM files one only when it changed, so it is a
+     * real save without a read. {@code archives}: the player has stream save archives for it; {@code read}: what they
+     * hold (null: not read yet, or the read failed). An archive that couldn't be read may be a save: Resume.
      */
-    static boolean resumes(boolean state, boolean archives, SaveArchives.Overview read) {
-        if (state) return true;
+    static boolean resumes(boolean state, boolean bare, boolean archives, SaveArchives.Overview read) {
+        if (state || bare) return true;
         if (!archives || read == null) return false;
         return !read.versions.isEmpty() || read.unread > 0;
     }
