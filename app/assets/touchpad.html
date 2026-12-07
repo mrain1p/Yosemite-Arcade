@@ -33,6 +33,9 @@ body.wide.solid #bar button.open { background: #4A3F5E; }
 #bar button.open { background: #4A3F5E; }
 #bar button[hidden] { display: none; }
 #bar .grow { flex: 1; }
+/* lines said while the chat was closed: a count on Chat (the app's message strip said them, PhoneNotes) */
+#chatBtn { position: relative; }
+#chatBtn.unread::after { content: attr(data-n); position: absolute; top: -4px; right: -5px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: #B13BFF; color: #FFFFFF; font: 700 11px/18px Roboto, system-ui, sans-serif; text-align: center; }
 body.crowd #bar { gap: 4px; } /* one button more (Touch): a little tighter, so a 360 dp phone still fits them all */
 body.crowd #bar button { padding: 0 9px; }
 #bar .name { color: #ADA5BB; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
@@ -107,6 +110,8 @@ body.wide:not(.solid) #bar .name, body.wide:not(.solid) #bar .grow { display: no
       touch.frame(s2, ox, oy, 0, 0);
     }
     fitName();
+    // where the bar ends: sideways the app's message strip goes at the top beside it, never over it
+    if (A.bar) A.bar($('bar').getBoundingClientRect().right);
   }
   window.addEventListener('resize', layout);
 
@@ -147,8 +152,14 @@ body.wide:not(.solid) #bar .name, body.wide:not(.solid) #bar .grow { display: no
     },
     /** Mic and camera on or off. */
     media: function (mic, cam) { $('mic').classList.toggle('on', !!mic); $('cam').classList.toggle('on', !!cam); },
-    /** The chat open or closed from the app (Back closes it first). */
+    /** The chat open or closed from the app (Back closes it first; a tap on a message's strip opens it). */
     chat: function (on) { chatOpen(!!on); },
+    /** Lines not yet read: a count on Chat (0: none). */
+    unread: function (n) {
+      var b = $('chatBtn');
+      b.setAttribute('data-n', n > 9 ? '9+' : String(n));
+      b.classList.toggle('unread', n > 0);
+    },
     releaseAll: function () { touch.releaseAll(); }
   };
   $('menu').onclick = function () { touch.releaseAll(); chatOpen(false); A.menu(); };

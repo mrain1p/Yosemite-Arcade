@@ -223,7 +223,7 @@ final class StreamParty {
             }
             @Override public void chat(String from, String text) {
                 a.main.post(() -> {
-                    if (!a.bridgesParty()) Overlays.notice(a, a.root, from + ":  " + text); // (else its party card)
+                    if (!a.bridgesParty()) a.lineIn(from, text); // (else its party card)
                     rememberChat(from, text);
                     a.heard(from, text, true);
                     if (room != null) room.chat(from + ": " + text);
@@ -685,7 +685,7 @@ final class StreamParty {
                         // a TV in the party's game as a guest: the host's TV brings the room's lines into the party,
                         // which reaches us (and our phones) already
                         if (a.joined && a.partyGame && Party.in()) return;
-                        if (!a.bridgesParty() || Party.has(from)) Overlays.notice(a, a.root, from + ":  " + text); // (else its party card)
+                        if (!a.bridgesParty() || Party.has(from)) a.lineIn(from, text); // (else its party card)
                         rememberChat(from, text);
                         a.heard(from, text);
                         if (hub != null && !a.bridgesParty()) hub.broadcastChat(from, text); // (else as a party line, Phones.partyChat)

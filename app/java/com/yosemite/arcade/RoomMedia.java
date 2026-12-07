@@ -155,6 +155,21 @@ final class RoomMedia {
         apply(CameraPlace.box(w, h, b, k, friends(), selfShown()));
     }
 
+    /**
+     * The left edge (px) of the tiles that reach into the band from top to bottom px as last placed, or
+     * Float.MAX_VALUE when none does (the message strip keeps clear of them). Main thread.
+     */
+    float leftOfTiles(float top, float bottom) {
+        CameraPlace.Plan p = plan;
+        float left = Float.MAX_VALUE;
+        if (p == null) return left;
+        for (int i = 0; i < p.s.length; i++) {
+            float y = p.y[i], hh = CameraPlace.TILE_H * k * p.s[i];
+            if (y < bottom && y + hh > top) left = Math.min(left, p.x[i]);
+        }
+        return left;
+    }
+
     /** Main thread: every tile where the plan says, at its size, as see-through as it says. */
     private CameraPlace.Plan apply(CameraPlace.Plan p) {
         plan = p;

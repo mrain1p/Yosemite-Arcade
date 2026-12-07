@@ -106,6 +106,25 @@ final class StreamTouchPad implements TouchFace.Sink {
     /** Closes the bar's chat (Back while it is open). Main thread. */
     void closeChat() { face.closeChat(); }
 
+    /** Opens the bar's chat (a tap on a message's strip, PhoneNotes). Main thread. */
+    void openChat() { if (visible()) face.openChat(); }
+
+    /** Unread lines: a count on the bar's Chat button. Main thread. */
+    void unread(int n) { face.unread(n); }
+
+    /** Sideways with the face shown: where the bar ends on the right, px from the screen's left; 0 when it isn't there. */
+    int barRight() {
+        View r = a.root;
+        return r != null && visible() && !stacked(r.getWidth(), r.getHeight()) ? face.barRight() : 0;
+    }
+
+    /** The DS / 3DS lower screen's touch zone on the picture: its top, px from the screen's top; -1 when it isn't there. */
+    int zoneTop() {
+        if (zone == null || zone.getVisibility() != View.VISIBLE) return -1;
+        ViewGroup.LayoutParams lp = zone.getLayoutParams();
+        return lp instanceof FrameLayout.LayoutParams ? ((FrameLayout.LayoutParams) lp).topMargin : -1;
+    }
+
     /** The game ran and the controller came up once (or a real controller stood in for it): shown() is the truth since. */
     boolean started() { return started; }
 
@@ -579,6 +598,7 @@ final class StreamTouchPad implements TouchFace.Sink {
         catch (Exception e) { return "{}"; }
     }
     @Override public void say(String text) { a.chatSay(text); }
+    @Override public void chatShown(boolean on) { a.chatShown(on); }
     @Override public void ready() { refresh(); }
 
     // ---- the press delay --------------------------------------------------------------------------------

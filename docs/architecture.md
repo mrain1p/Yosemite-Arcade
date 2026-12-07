@@ -331,6 +331,18 @@ These are the invariants. A change that breaks one is wrong even when it works.
   and Join with a link, which sends a TV's own code (`PadLink.controllerCode`: with the TV's number, or its Wi-Fi
   page) to `PadActivity`; a friend's link, also the phone page's form without a TV's number, still joins with the
   picture.
+- Messages and notices on a phone's game screen and controller screen (`StreamActivity`, `PadActivity`, each a
+  `PhoneNotes.Owner`) never lie over the controller, its bar or the keyboard: one line at a time in a see-through
+  strip (`PhoneNotes`) in free room the screen names (`slot()`): upright just above the bar, under the picture (above
+  a DS's touch zone); sideways at the top, beside the bar and left of others' camera tiles (`RoomMedia.leftOfTiles`,
+  `NoteQueue.across`). Every way in leads there: `Overlays.notice` and any toast (`Toasts.place` hands it on while no
+  pop-up is up), the game's chat lines (`StreamActivity.lineIn`, from the room and from phones on the TV's Wi-Fi) and
+  its message and party cards (`StreamActivity.card`; the TV keeps its corner cards, `PlayingWatch.gameCard`).
+  `NoteQueue` (plain Java, unit-tested) decides: a line someone says goes before any notice and cuts one short; lines
+  never cut each other; notices are kept about 4 s at most and go when they waited too long; with the chat open
+  nothing shows and nothing counts. Each line counts on the bar's Chat (`TouchFace.unread`, `TP.unread`) until the
+  chat opens (the bar's Chat, a tap on the strip, or the menu's Party tab). The strip takes a tap only when it has
+  something to open (a line: the chat; someone asking to join: the Party tab); otherwise a finger goes through it.
 - Home (button 16) on a touch face by a TV (the app's own, or a phone page that scanned that TV) opens that TV's
   game menu (`StreamActivity.homePressed`); a phone away from any TV opens its own page menu instead. It never
   goes to the seat as Guide (`StreamInput.externalInput` drops it) and does nothing in in-browser games. A real
@@ -354,7 +366,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `Device` (TV or phone / tablet, the window's size, full screen on hand-held; the device's name in player text:
   `here` / `hereCap` / `kind`, never "this TV" written out).
 - `Look` (tokens; `form`, `edge`, `dw`, `grid`, `text` for the upright form; `anchor` / `restore` to keep a
-  page's place over a turn), `Ui`, `Dlg` (pop-ups; a window of their own), `Toasts`, `Icons`, `UiSounds`, `Sounds`,
+  page's place over a turn), `Ui`, `Dlg` (pop-ups; a window of their own), `Toasts` (on a `PhoneNotes.Owner`
+  screen it hands the words to that screen's strip), `Icons`, `UiSounds`, `Sounds`,
   `IdleScreen`, `SettingsKit`, `ToolsUi`, `ImageCache`.
 
 ### Settings and tools
