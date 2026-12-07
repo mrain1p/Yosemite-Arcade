@@ -117,8 +117,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
   debug-mode start hooks.
 - `TvActivity`: base of every native screen. Controller A/B, Fire TV remote aliases, corner-card keys first
   (`PlayingWatch.key`), idle screen, sounds, display mode. In the hand: `turns()` (has an upright layout),
-  the form it is in, `onResize` when the window changes, `fit` (a wide screen scaled to the window), and
-  `afterHandsOff` (late data waits for the finger to lift).
+  the form it is in, `onResize` when the window changes, `fit` (a wide screen scaled to the window),
+  `afterHandsOff` (late data waits for the finger to lift), and one more frame once Android has brought the window in
+  (`onEnterAnimationComplete`: frames drawn while it came in, a screen turned while behind another, can stay cut off).
 - `Hands`: by finger nothing moves under a hand: the quiet time after a lift (`quietIn`) and the start guard
   (`guard`: a control that starts a game ignores a touch until it has stood still `GRACE_MS`).
 - `RestartActivity`: runs in its own process to kill and restart the app after a profile switch.

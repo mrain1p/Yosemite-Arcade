@@ -506,7 +506,11 @@ final class BrowseUi {
 
     // ---- rows ---------------------------------------------------------------------------------------
 
-    /** A row's title: icon tile (its colour at low alpha), title 30/700, hint 19 DIM. */
+    /**
+     * A row's title: icon tile (its colour at low alpha), title 30/700, hint 19 DIM. In the hand a hint longer than
+     * the room beside the title (upright: "your Nintendo Entertainment System games, last played first") ends in an
+     * ellipsis, never cut off at the page's edge.
+     */
     View rowTitle(Icons.Icon icon, int color, String title, String hint) {
         LinearLayout h = new LinearLayout(a);
         h.setGravity(Gravity.CENTER_VERTICAL);
@@ -523,6 +527,7 @@ final class BrowseUi {
         if (hint != null && !hint.isEmpty()) {
             TextView t = ui.text(hint, 19, LibraryUi.DIM, 400);
             t.setSingleLine(true);
+            if (Device.touch(a)) t.setEllipsize(TextUtils.TruncateAt.END); // as Home's rows (HomeTiles.head)
             LinearLayout.LayoutParams tl = LibraryUi.wrap();
             tl.leftMargin = px(18);
             tl.topMargin = px(6);

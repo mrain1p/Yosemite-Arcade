@@ -161,9 +161,12 @@ final class Device {
 
     /**
      * Which of a page's marked views a turn keeps in sight (Look.anchor): the first whose foot is below the top
-     * of what shows (scrollY), in the order given (top to bottom). -1 when none is.
+     * of what shows (scrollY), in the order given (top to bottom). -1 when none is, and at the very top (scrollY 0):
+     * a page at its top stays at its top, whatever is above its first marked view (the Consoles tab's Sort and Filter
+     * are taller upright, so keeping its first card in place scrolled them half under the top bar).
      */
     static int anchorOf(int[] tops, int[] bottoms, int scrollY) {
+        if (scrollY <= 0) return -1;
         int best = -1;
         for (int i = 0; i < tops.length; i++) {
             if (bottoms[i] <= scrollY) continue;
