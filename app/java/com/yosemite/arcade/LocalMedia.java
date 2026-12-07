@@ -477,29 +477,37 @@ final class LocalMedia {
      * Camera thread: the capture session into the encoder (or the turn) and, from the plain camera while it is wanted,
      * your own picture too. Made again only when that picture comes or goes; the session before it closes first, and
      * then what it drew into is let go and done runs.
+     * What it looks at and sets is decided under this, as closeCamera clears it: a camera switched off meanwhile
+     * leaves no session behind for the next start to take as its own.
      */
     private void configure(CameraDevice c, MediaCodec enc, Runnable done) {
-        if (c == null || camera != c || venc != enc || enc == null) { if (done != null) done.run(); return; } // not open (yet): the opening picks it up
-        android.graphics.SurfaceTexture want;
-        synchronized (this) { want = turn == null && plainSelf && !selfRefused ? previewSt : null; }
-        if (session != null && want == outSt) { if (done != null) done.run(); return; } // as it is
-        final Session old = session;
-        final Surface oldOut = out;
-        outSt = want;
-        out = null;
-        if (want != null) {
-            try {
-                want.setDefaultBufferSize(bufW, bufH); // the camera's own size; the view's transform fits it (fit)
-                out = new Surface(want);
-            } catch (Exception e) { outSt = null; } // (already let go: no picture of yourself)
+        Session old = null, s = null;
+        Surface oldOut = null, o = null;
+        synchronized (this) {
+            boolean open = c != null && camera == c && venc == enc && enc != null; // not open (yet): the opening picks it up
+            android.graphics.SurfaceTexture want = turn == null && plainSelf && !selfRefused ? previewSt : null;
+            if (open && !(session != null && want == outSt)) { // (else as it is)
+                old = session;
+                oldOut = out;
+                outSt = want;
+                Surface n = null;
+                if (want != null) {
+                    try {
+                        want.setDefaultBufferSize(bufW, bufH); // the camera's own size; the view's transform fits it (fit)
+                        n = new Surface(want);
+                    } catch (Exception e) { outSt = null; } // (already let go: no picture of yourself)
+                }
+                out = o = n;
+                session = s = new Session(c, enc, n, old != null);
+            }
         }
-        Runnable after = () -> { if (oldOut != null) oldOut.release(); if (done != null) done.run(); };
+        if (s == null) { if (done != null) done.run(); return; }
+        final Surface gone = oldOut;
+        Runnable after = () -> { if (gone != null) gone.release(); if (done != null) done.run(); };
         if (old == null) after.run(); else old.whenClosed(after);
-        Session s = new Session(c, enc, out, old != null);
-        session = s;
         try {
             Surface t = target;
-            c.createCaptureSession(out == null ? Collections.singletonList(t) : java.util.Arrays.asList(t, out), s, camH);
+            c.createCaptureSession(o == null ? Collections.singletonList(t) : java.util.Arrays.asList(t, o), s, camH);
         } catch (Exception e) {
             s.flush();
             failCamera(e);
@@ -594,13 +602,13 @@ final class LocalMedia {
     }
 
     private void failCamera(Exception e) {
-        synchronized (this) {
+        synchronized (this) { // closed under this, as setCam does (configure decides under it too)
             if (!camOn) return;
             camOn = false;
+            closeCamera();
         }
         problem = "The camera stopped" + (e == null ? "" : " (" + e.getClass().getSimpleName() + ")");
         DebugLog.add(app, DebugLog.EVENT, "Your camera: " + problem);
-        closeCamera();
         sink.state("video", false);
     }
 
