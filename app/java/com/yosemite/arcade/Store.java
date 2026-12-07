@@ -295,10 +295,15 @@ final class Store {
     void setSendMic(boolean on) { chose(false, on, true); }
     void setSendCam(boolean on) { chose(true, on, true); }
 
-    /** echoes: a phone's mic by the TV (it would carry the TV's sound to the others): off until chosen. */
+    /**
+     * echoes: a phone's mic by the TV (it would carry the TV's sound to the others): off until turned on there. It
+     * keeps a choice of its own, so an On chosen in a party or a game of the phone's own never starts it by the TV.
+     */
     boolean sendMedia(boolean cam, boolean echoes) {
         if (!Device.touch(app)) return p.getBoolean(cam ? "sendCam" : "sendMic", false);
-        return MediaStart.on(mediaChoice(cam), true, echoes && !cam) && !(cam ? camFailed : micFailed);
+        boolean byTv = echoes && !cam;
+        int chosen = byTv ? p.getInt("micTvChoice", MediaStart.UNSET) : mediaChoice(cam);
+        return MediaStart.on(chosen, true, byTv) && !(cam ? camFailed : micFailed);
     }
 
     /**
@@ -312,12 +317,15 @@ final class Store {
     }
 
     /** The person switched it: on as asked, ok: it really started (MediaStart.remember). */
-    void chose(boolean cam, boolean on, boolean ok) {
+    void chose(boolean cam, boolean on, boolean ok) { chose(cam, on, ok, false); }
+
+    /** The same, echoes: the mic of a phone by the TV, whose choice is its own (sendMedia). */
+    void chose(boolean cam, boolean on, boolean ok, boolean echoes) {
         boolean hand = Device.touch(app);
         int r = MediaStart.remember(hand, on, ok);
         if (!hand) { p.edit().putBoolean(cam ? "sendCam" : "sendMic", r == MediaStart.ON).apply(); return; }
         if (cam) camFailed = on && !ok; else micFailed = on && !ok;
-        if (r != MediaStart.KEEP) p.edit().putInt(cam ? "camChoice" : "micChoice", r).apply();
+        if (r != MediaStart.KEEP) p.edit().putInt(cam ? "camChoice" : echoes ? "micTvChoice" : "micChoice", r).apply();
     }
 
     /** It didn't start by itself (the party's call): off, as a TV remembers it; on a phone for this run only. */

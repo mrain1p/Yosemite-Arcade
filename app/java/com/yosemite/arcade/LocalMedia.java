@@ -98,7 +98,8 @@ final class LocalMedia {
         if (Device.touch(c) && !askedThisRun) { // (once a run at most: a question Android dropped isn't asked over and over)
             Store s = new Store(c);
             String mic = android.Manifest.permission.RECORD_AUDIO, cam = android.Manifest.permission.CAMERA;
-            if (hasMic(c) && MediaStart.ask(s.mediaChoice(false), true, echoes, allowed(c, mic))) l.add(mic);
+            // (by the TV the mic starts off, whatever was chosen elsewhere: nothing to ask)
+            if (!echoes && hasMic(c) && MediaStart.ask(s.mediaChoice(false), true, false, allowed(c, mic))) l.add(mic);
             if (hasCamera(c) && MediaStart.ask(s.mediaChoice(true), true, false, allowed(c, cam))) l.add(cam);
             askedThisRun = !l.isEmpty();
         }
