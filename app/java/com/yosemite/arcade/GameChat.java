@@ -21,4 +21,12 @@ final class GameChat {
         if (writer) return WRITER;
         return room && hand ? ROOM : NOBODY;
     }
+
+    /**
+     * The game's room as Chat names it. others: someone else is in it. Alone, a line reaches nobody (the room keeps
+     * no history for whoever joins later), so the name says so instead of looking sent.
+     */
+    static String roomName(boolean others) {
+        return others ? "everyone in this game" : "everyone in this game: nobody else is here yet";
+    }
 }

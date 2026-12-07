@@ -2774,8 +2774,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         unreadFrom = false;
         final boolean group = partyTalk() || roomChat(); // the party, or everyone in this game (on a phone alone too)
         final String groupName = partyTalk() ? "the party" : "everyone in this game";
+        // where it lands, said plainly: a phone alone in its game is told nobody else is here yet (GameChat.roomName)
+        final String groupTo = partyTalk() ? groupName : GameChat.roomName(party != null && party.roomHasOthers());
         if (group || canWrite) {
-            m.row(Icons.I.CHAT, "Message", group ? (canWrite ? groupName + " or one person" : groupName) : "someone on your server", true,
+            m.row(Icons.I.CHAT, "Message", group ? (canWrite ? groupName + " or one person" : groupTo) : "someone on your server", true,
                     LibraryUi.ROW_PLAIN, () -> {
                         final Runnable toGroup = () -> { closeMenu(); Messages.pickText(this, "Say what to " + groupName + "?", this::chatSay); };
                         final Runnable toOne = () -> { closeMenu(); Messages.compose(this, apiOrigin, null); };
@@ -2791,9 +2793,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 String r = Messages.REACTIONS[i];
                 if (to == null) chatSay(r);
                 else { Messages.sendTo(this, apiOrigin, to, r); talk.add(new String[]{"You", r}); }
-                Overlays.notice(this, root, "Sent " + r + " to " + (to == null ? groupName : to));
+                Overlays.notice(this, root, "Sent " + r + " to " + (to == null ? groupTo : to));
             });
-            m.note("One press sends it to " + (to == null ? groupName : to) + ".");
+            m.note("One press sends it to " + (to == null ? groupTo : to) + ".");
         }
 
         // talking out loud and being seen: one place (it was the Party tab, Players & invites and Picture & sound)
@@ -3137,7 +3139,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      *  wrote last; null = nobody yet. */
     String chatTo() {
         if (partyTalk()) return "the party";
-        if (roomChat()) return "everyone in this game";
+        if (roomChat()) return GameChat.roomName(party.roomHasOthers()); // (alone: says nobody else is here yet)
         return lastFrom != null && Messages.canWrite(apiOrigin) ? lastFrom : null;
     }
 
