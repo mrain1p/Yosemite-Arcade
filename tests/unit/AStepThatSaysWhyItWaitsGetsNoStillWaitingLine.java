@@ -27,4 +27,23 @@ public class AStepThatSaysWhyItWaitsGetsNoStillWaitingLine {
     public static void testNoWordsNoLine() {
         T.no(StreamScreens.Launch.showLongWait(false, false, false, LONG * 3), "no line set (the game runs)");
     }
+
+    /*
+     * Review of 903c95d: "Closing Mario Bros" for 15 s or more, then the claim on the same step: the line came at once,
+     * as the step's clock still ran from before the wait. When the wait ends on the same step, its clock starts over.
+     */
+    public static void testTheStepStartsOverWhenItsWaitEnds() {
+        T.yes(StreamScreens.Launch.waitEnds(true, true, false, ""), "the console let the last game go: the claim starts now");
+    }
+
+    public static void testTheWaitsOwnRepeatsDoNotRestartIt() {
+        T.no(StreamScreens.Launch.waitEnds(true, true, true, "Waiting for the console to free up"),
+                "asked again every 3 s: its seconds keep counting");
+        T.no(StreamScreens.Launch.waitEnds(true, true, false, null), "the same step asked again with nothing new");
+    }
+
+    public static void testOnlyAfterAWaitWithItsOwnReason() {
+        T.no(StreamScreens.Launch.waitEnds(false, true, false, "Usually about 20 seconds"), "a plain step's new note");
+        T.no(StreamScreens.Launch.waitEnds(true, false, false, ""), "a new step has its own clock anyway");
+    }
 }
