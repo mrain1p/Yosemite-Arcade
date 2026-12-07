@@ -144,7 +144,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
   `evaluateJavascript`, no bridge object every frame would see). **Nothing is ever drawn over the player**: our controls
   sit beside it (`fullBox`). TV: a card `TV_CARD` of the screen wide, the video 16:9 across it, our controls under it.
   In the hand: full screen, the page held sideways while it plays (`TvActivity.heldSideways`, `Device.turn`), the
-  controls in the black room beside the video on a tap. A video YouTube refuses says so in plain words
+  controls in the black room beside the video on a tap or a controller's press (a tap is kept from the player, so
+  YouTube's own buttons never come up). While it is up no key of ours reaches the page behind it
+  (`TrailerPlayer.controlKey`), and one trailer at a time. A video YouTube refuses says so in plain words
   (`errorWords`); Open in YouTube stays.
 
 ### Streaming (the native player)

@@ -37,8 +37,11 @@ import org.json.JSONObject;
  * ◀ ▶ jump 10 s and Back comes back to the card; Back on the card closes it.
  * <p>
  * Phone or tablet: straight into full screen, the screen turned sideways while it plays (Device.turn, held by
- * GameActivity.heldSideways); the controls stand in the black room beside the video (fullBox), show on a tap and go
- * after BAR_MS. Back closes and gives the screen its own way up again.
+ * GameActivity.heldSideways); the controls stand in the black room beside the video (fullBox), show on a tap (kept
+ * from the player: YouTube's own buttons stay away) or a controller's press and go after BAR_MS. Back closes and gives
+ * the screen its own way up again.
+ * <p>
+ * Keys: while it is up, no key of ours reaches the page behind it (controlKey); the focus stays on the controls.
  * <p>
  * A video YouTube won't play here (its owner allows it only on YouTube, it's gone, the player can't load) says so in
  * plain words beside the player (errorWords), and Open in YouTube is the way to watch it.
@@ -82,7 +85,7 @@ final class TrailerPlayer {
 
     // in the hand: the two columns beside the video
     private LinearLayout leftCol, rightCol;
-    private final Runnable hideBar = () -> showColumns(false);
+    private final Runnable hideBar = this::hideColumns;
 
     // both
     private View playButton, outButton;
@@ -141,6 +144,7 @@ final class TrailerPlayer {
         host.addView(layer, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         if (hand) {
             Device.turn(a); // sideways while it plays (GameActivity.heldSideways)
+            layer.requestFocus(); // (with a controller: off the page's Trailer button; a finger has no focus)
             showColumns(true);
         } else {
             playButton.requestFocus();
@@ -390,15 +394,20 @@ final class TrailerPlayer {
         note.setGravity(Gravity.CENTER);
         layer.addView(note, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // a tap anywhere shows the controls: on the black room (the layer) or on the video (the player gets the tap too)
+        // a tap anywhere shows our controls: on the black room (the layer) or on the video. A tap on the video is kept
+        // from the player: it would call up YouTube's own bars and buttons over the video (the player is driven
+        // through cmd() / st() and needs no touch)
         layer.setOnClickListener(v -> showColumns(true));
         final android.view.GestureDetector taps = new android.view.GestureDetector(a, new android.view.GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onSingleTapUp(android.view.MotionEvent e) {
                 showColumns(true);
-                return false;
+                return true;
             }
         });
-        web.setOnTouchListener((v, e) -> { taps.onTouchEvent(e); return false; });
+        web.setOnTouchListener((v, e) -> { taps.onTouchEvent(e); return true; });
+        // a controller in the hand: while the columns are away the focus waits on the layer, never on the page behind
+        layer.setFocusable(true);
+        if (Build.VERSION.SDK_INT >= 26) layer.setDefaultFocusHighlightEnabled(false); // (no tint over the video)
     }
 
     private LinearLayout column() {
@@ -419,6 +428,13 @@ final class TrailerPlayer {
         leftCol.setVisibility(v);
         rightCol.setVisibility(v);
         if (on && note.getVisibility() != View.VISIBLE) layer.postDelayed(hideBar, BAR_MS);
+    }
+
+    /** BAR_MS after the last tap or press: the controls go; a controller's focus waits on the layer, not the page. */
+    private void hideColumns() {
+        View f = a.getCurrentFocus();
+        if (f != null && inControls(f)) layer.requestFocus(); // (a hidden control would hand the focus to the page)
+        showColumns(false);
     }
 
     // ---- placing -------------------------------------------------------------------------------------------
@@ -597,29 +613,71 @@ final class TrailerPlayer {
         }
         if (k == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) { if (down) seek(10); return true; }
         if (k == KeyEvent.KEYCODE_MEDIA_REWIND) { if (down) seek(-10); return true; }
-        if (hand) return false;
         if (fullScreen) {
-            if (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_BUTTON_A) {
+            if (isPress(k)) {
                 if (first) toggle();
                 return true;
             }
             if (k == KeyEvent.KEYCODE_DPAD_LEFT) { if (down) seek(-10); return true; }
             if (k == KeyEvent.KEYCODE_DPAD_RIGHT) { if (down) seek(10); return true; }
-            if (k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN) return true;
-            return false;
+            return ownKey(k);
         }
-        // the card's controls: focus stays inside the card (nothing on the page behind it)
-        if (k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_DPAD_LEFT
-                || k == KeyEvent.KEYCODE_DPAD_RIGHT) {
-            if (!down) return true;
-            View f = a.getCurrentFocus();
-            if (f == null || !isIn(f, card)) { playButton.requestFocus(); return true; }
-            View next = f.focusSearch(k == KeyEvent.KEYCODE_DPAD_UP ? View.FOCUS_UP : k == KeyEvent.KEYCODE_DPAD_DOWN
-                    ? View.FOCUS_DOWN : k == KeyEvent.KEYCODE_DPAD_LEFT ? View.FOCUS_LEFT : View.FOCUS_RIGHT);
-            if (next != null && isIn(next, card)) next.requestFocus();
-            return true;
+        // the controls (the TV's card, the columns in the hand): the focus stays on them, nothing on the page behind
+        View f = a.getCurrentFocus();
+        boolean shown = !hand || leftCol.getVisibility() == View.VISIBLE;
+        switch (controlKey(k, shown, f != null && inControls(f))) {
+            case WAKE:
+                if (down) { showColumns(true); playButton.requestFocus(); }
+                return true;
+            case MOVE: {
+                if (!down) return true;
+                View next = f.focusSearch(k == KeyEvent.KEYCODE_DPAD_UP ? View.FOCUS_UP : k == KeyEvent.KEYCODE_DPAD_DOWN
+                        ? View.FOCUS_DOWN : k == KeyEvent.KEYCODE_DPAD_LEFT ? View.FOCUS_LEFT : View.FOCUS_RIGHT);
+                if (next != null && inControls(next)) next.requestFocus();
+                showColumns(true);
+                return true;
+            }
+            case PRESS: return false; // the focused control takes it (TvActivity.keys: A is OK)
+            case KEEP: return true;
+            default: return false;
         }
-        return false;
+    }
+
+    /** What a key does to the trailer's controls (controlKey). */
+    static final int PASS = 0, WAKE = 1, MOVE = 2, PRESS = 3, KEEP = 4;
+
+    /**
+     * A key while the trailer's controls are up (not the TV's full screen): shown, whether they are on screen (in the
+     * hand they hide after BAR_MS); inside, whether one of them has the focus. A move or a press while they are away,
+     * or the focus isn't on them, brings them back with the focus on Play (WAKE); with the focus on them it moves
+     * among them (MOVE) or presses the focused one (PRESS). Every other key of ours is kept (KEEP): none reaches the
+     * page behind. The system's own (volume) go on (PASS).
+     */
+    static int controlKey(int k, boolean shown, boolean inside) {
+        if (!ownKey(k)) return PASS;
+        boolean move = k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_DPAD_LEFT
+                || k == KeyEvent.KEYCODE_DPAD_RIGHT;
+        if (!move && !isPress(k)) return KEEP;
+        if (!shown || !inside) return WAKE;
+        return move ? MOVE : PRESS;
+    }
+
+    /** OK: the remote's, Enter, a controller's A. */
+    static boolean isPress(int k) {
+        return k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_NUMPAD_ENTER
+                || k == KeyEvent.KEYCODE_BUTTON_A;
+    }
+
+    /** The keys the trailer keeps from the page while it is up: the D-pad, OK, the menu key and a controller's buttons. */
+    static boolean ownKey(int k) {
+        return k >= KeyEvent.KEYCODE_DPAD_UP && k <= KeyEvent.KEYCODE_DPAD_CENTER || isPress(k) || k == KeyEvent.KEYCODE_MENU
+                || k >= KeyEvent.KEYCODE_BUTTON_A && k <= KeyEvent.KEYCODE_BUTTON_MODE
+                || k >= KeyEvent.KEYCODE_BUTTON_1 && k <= KeyEvent.KEYCODE_BUTTON_16;
+    }
+
+    /** Is this view one of the controls (the TV's card, the columns in the hand)? */
+    private boolean inControls(View v) {
+        return hand ? isIn(v, leftCol) || isIn(v, rightCol) : isIn(v, card);
     }
 
     private static boolean isIn(View v, View group) {
