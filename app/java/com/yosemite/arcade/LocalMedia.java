@@ -52,21 +52,31 @@ final class LocalMedia {
 
     private final Context app;
     private final Sink sink;
-    private volatile boolean micOn, camOn;
+    private volatile boolean micOn;
     private volatile Thread micThread; // read by the mic loop itself
-    private HandlerThread camThread;
+    // The camera switch as asked (what the switch shows): set at once by setCam, and off by the camera thread when the
+    // camera fails. wish counts the changes (guarded by this). stopped: stop() ran, nothing starts again.
+    private volatile boolean camOn;
+    private int wish;
+    private boolean stopped;
+    // The camera's own thread, for the life of this (made at the first start, ended once stop() closed everything):
+    // every Camera2 open, configure and close and every encoder start and stop happens there, never on the main thread.
+    private HandlerThread camThread; // guarded by this
+    private volatile Handler camH;
+    // The camera as it runs: camera thread only (venc, turn and the textures are read elsewhere, hence volatile).
     private CameraDevice camera;
-    private MediaCodec venc;
+    private volatile MediaCodec venc;
     private Surface vin;
+    private boolean running, opening; // a start is under way or running; Android is opening the camera for it
+    private int gen, startWish;       // which start callbacks belong to (a newer one makes them stale); its wish
     private volatile CameraTurn turn; // a phone's camera turned upright on the graphics chip (null: sent as it comes)
     private android.graphics.SurfaceTexture previewSt; // the turn's picture of yourself (null: none; guarded by this)
     private int previewW, previewH;
     private volatile long lastKey;
-    // The camera as it runs (set while it starts, before the camera opens): its thread, what it draws into for the
-    // encoder, its frame rates; and, for your own picture from the plain camera (no turn), its buffer and angle.
-    private volatile Handler camH;
-    private volatile Surface target;
-    private volatile Range<Integer> camFps;
+    // What the camera draws into for the encoder and its frame rates; for your own picture from the plain camera (no
+    // turn), its buffer and angle.
+    private Surface target;
+    private Range<Integer> camFps;
     private int bufW, bufH, sensorDeg; // guarded by this
     private boolean external;          // guarded by this
     private volatile boolean selfRefused; // the plain camera wouldn't draw your own picture as well (not asked again)
@@ -75,7 +85,7 @@ final class LocalMedia {
     private volatile SelfTexture pendingSelf, selfTex;
     private SelfTile selfTile; // the tile showing it now (main thread)
     private final Handler main = new Handler(android.os.Looper.getMainLooper());
-    String problem = ""; // why the last start failed, for a notice
+    volatile String problem = ""; // why the last start failed, for a notice
 
     LocalMedia(Context c, Sink sink) {
         this.app = c.getApplicationContext();
@@ -110,10 +120,17 @@ final class LocalMedia {
         if (camOn) { sink.state("video", true); keyframe(); }
     }
 
+    /** For good: mic and camera off; the camera's thread ends once the camera is closed. */
     void stop() {
         setMic(false);
         setCam(false);
-        pausedMic = pausedCam = false;
+        Handler h;
+        synchronized (this) {
+            pausedMic = pausedCam = false;
+            stopped = true;
+            h = camH;
+        }
+        if (h != null) h.post(this::syncCam);
     }
 
     /** Mic and camera that were on when the player stepped away, to come back on with them. */
@@ -242,26 +259,45 @@ final class LocalMedia {
 
     // ---- camera -------------------------------------------------------------------------------------
 
-    /** true: the camera is starting (or on). */
+    /**
+     * true: the camera is starting (or on), or off as asked. Returns at once, any thread: the camera opens and closes on
+     * its own thread, which follows the latest wish however quickly it changes (syncCam). One that fails to start
+     * turns the switch off again later (Sink.state).
+     */
     synchronized boolean setCam(boolean on) {
         if (on == camOn) return true;
-        if (!on) {
-            camOn = false;
-            closeCamera();
-            sink.state("video", false);
-            return true;
+        if (on && stopped) return false;
+        if (on && !allowed(app, Manifest.permission.CAMERA)) { problem = "Yosemite Arcade may not use the camera"; return false; }
+        camOn = on;
+        wish++;
+        Handler h = camH;
+        if (h == null && on) {
+            camThread = new HandlerThread("arcade-camera");
+            camThread.start();
+            camH = h = new Handler(camThread.getLooper());
         }
-        if (!allowed(app, Manifest.permission.CAMERA)) { problem = "Yosemite Arcade may not use the camera"; return false; }
-        try {
-            openCamera();
-            camOn = true;
-            sink.state("video", true);
-            return true;
-        } catch (Exception e) {
-            problem = "The camera didn't start (" + e.getClass().getSimpleName() + ")";
-            DebugLog.add(app, DebugLog.EVENT, "Your camera: " + problem);
-            closeCamera();
-            return false;
+        if (h != null) h.post(this::syncCam);
+        sink.state("video", on);
+        return true;
+    }
+
+    /** Camera thread: the camera as the switch now says (opened or closed); the thread ends once stopped and closed. */
+    private void syncCam() {
+        boolean want, quit;
+        int w;
+        synchronized (this) {
+            want = camOn && !stopped;
+            w = wish;
+        }
+        int step = CameraSteps.next(want, running, opening);
+        if (step == CameraSteps.OPEN) openCamera(w);
+        else if (step == CameraSteps.CLOSE) closeCamera();
+        synchronized (this) {
+            quit = stopped && !running && !opening && camThread != null;
+            if (quit) {
+                camThread.quitSafely(); // (what is already posted runs first: the turn's graphics, the drain's end)
+                camThread = null;
+            }
         }
     }
 
@@ -459,24 +495,32 @@ final class LocalMedia {
     }
 
     /**
-     * A phone or tablet sends its camera turned the right way up (CameraTurn); if the graphics chip can't, or on a
-     * TV (a USB webcam), the camera's picture goes to the encoder as it comes.
+     * Camera thread: a start for wish w. A phone or tablet sends its camera turned the right way up (CameraTurn); if
+     * the graphics chip can't, or on a TV (a USB webcam), the camera's picture goes to the encoder as it comes.
      */
-    private void openCamera() throws Exception {
-        if (CameraTurn.use(app)) {
-            try {
-                openCamera(true);
-                return;
-            } catch (Exception e) {
-                DebugLog.add(app, DebugLog.EVENT, "Your camera: turning not available (" + e.getMessage() + ")");
-                closeCamera();
+    private void openCamera(int w) {
+        running = true;
+        startWish = w;
+        int g = ++gen;
+        try {
+            if (CameraTurn.use(app)) {
+                try {
+                    openCamera(g, true);
+                    return;
+                } catch (Exception e) {
+                    DebugLog.add(app, DebugLog.EVENT, "Your camera: turning not available (" + e.getMessage() + ")");
+                    letGo();
+                }
             }
+            openCamera(g, false);
+        } catch (Exception e) {
+            letGo();
+            failCamera(g, e, true);
         }
-        openCamera(false);
     }
 
     @SuppressWarnings("MissingPermission")
-    private void openCamera(boolean turned) throws Exception {
+    private void openCamera(final int g, boolean turned) throws Exception {
         CameraManager cm = (CameraManager) app.getSystemService(Context.CAMERA_SERVICE);
         String id = null, external = null, any = null;
         for (String c : cm.getCameraIdList()) {
@@ -506,15 +550,13 @@ final class LocalMedia {
         f.setInteger(MediaFormat.KEY_BIT_RATE, 400_000);
         f.setInteger(MediaFormat.KEY_FRAME_RATE, 20);
         f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2); // a full picture every 2 s: someone new sees us quickly
-        venc = MediaCodec.createEncoderByType("video/x-vnd.on2.vp8");
-        venc.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
-        vin = venc.createInputSurface();
-        venc.start();
+        final MediaCodec enc = MediaCodec.createEncoderByType("video/x-vnd.on2.vp8");
+        venc = enc;
+        enc.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+        vin = enc.createInputSurface();
+        enc.start();
 
-        camThread = new HandlerThread("arcade-camera");
-        camThread.start();
-        final Handler h2 = new Handler(camThread.getLooper());
-        final MediaCodec enc = venc;
+        final Handler h2 = camH;
         final MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
         final Runnable drain = () -> { // encoded pictures out to the room (throws once the encoder stopped)
             int oi;
@@ -544,9 +586,13 @@ final class LocalMedia {
         });
         Integer so = ch.get(CameraCharacteristics.SENSOR_ORIENTATION), facing = ch.get(CameraCharacteristics.LENS_FACING);
         if (turned) {
-            turn = CameraTurn.start(h2, app, vin, w, h, so == null ? 0 : so, facing != null && facing == CameraCharacteristics.LENS_FACING_FRONT,
-                    () -> { if (venc == enc) try { drain.run(); } catch (Exception ignored) { } }, this::failCamera);
-            synchronized (this) { if (previewSt != null) turn.setPreview(previewSt, previewW, previewH, null); }
+            CameraTurn t = CameraTurn.start(h2, app, vin, w, h, so == null ? 0 : so, facing != null && facing == CameraCharacteristics.LENS_FACING_FRONT,
+                    () -> { if (venc == enc) try { drain.run(); } catch (Exception ignored) { } }, e -> failCamera(g, e, false));
+            synchronized (this) { // with preview(), so the newest picture of yourself is the one drawn
+                turn = t;
+                if (previewSt != null) t.setPreview(previewSt, previewW, previewH, null);
+            }
+            sink.selfChanged(); // the turn draws "You"
         }
         synchronized (this) { // for your own picture from the plain camera (fit)
             bufW = w;
@@ -564,16 +610,27 @@ final class LocalMedia {
         }
         target = turned ? turn.input() : vin; // what the camera draws into
         camFps = lowFps(ch);
-        camH = h2;
-        cm.openCamera(id, new CameraDevice.StateCallback() {
-            @Override public void onOpened(CameraDevice c) {
-                if (!camOn || venc != enc) { c.close(); return; } // switched off while it opened
-                camera = c;
-                configure(c, enc, pendingSelf);
-            }
-            @Override public void onDisconnected(CameraDevice c) { c.close(); failCamera(null); }
-            @Override public void onError(CameraDevice c, int error) { c.close(); failCamera(null); }
-        }, h2);
+        opening = true;
+        try {
+            cm.openCamera(id, new CameraDevice.StateCallback() {
+                @Override public void onOpened(CameraDevice c) {
+                    opening = false;
+                    if (g != gen) { c.close(); syncCam(); return; } // switched off while it opened
+                    camera = c;
+                    configure(g, c, pendingSelf);
+                }
+                @Override public void onDisconnected(CameraDevice c) { gone(c); }
+                @Override public void onError(CameraDevice c, int error) { gone(c); }
+                private void gone(CameraDevice c) {
+                    opening = false;
+                    c.close();
+                    if (g == gen) failCamera(g, null, camera == null); else syncCam();
+                }
+            }, h2);
+        } catch (Exception e) {
+            opening = false;
+            throw e;
+        }
     }
 
     /**
@@ -581,13 +638,13 @@ final class LocalMedia {
      * picture too (self), both for the camera's whole life: made once per start, never again for what is shown. A
      * camera that can't draw both goes on without your picture (made once more, at the start only).
      */
-    private void configure(final CameraDevice c, final MediaCodec enc, final SelfTexture self) {
+    private void configure(final int g, final CameraDevice c, final SelfTexture self) {
         try {
             Surface t = target;
             c.createCaptureSession(self == null ? Collections.singletonList(t) : java.util.Arrays.asList(t, self.surface),
                     new CameraCaptureSession.StateCallback() {
                 @Override public void onConfigured(CameraCaptureSession s) {
-                    if (camera != c || venc != enc) return; // switched off meanwhile (the camera's closing ends it)
+                    if (g != gen) return; // switched off meanwhile (the camera's closing ends it)
                     try {
                         CaptureRequest.Builder b = c.createCaptureRequest(CameraDevice.TEMPLATE_RECORD);
                         b.addTarget(target);
@@ -595,7 +652,7 @@ final class LocalMedia {
                         Range<Integer> fps = camFps;
                         if (fps != null) b.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, fps);
                         s.setRepeatingRequest(b.build(), null, camH);
-                    } catch (Exception e) { failCamera(e); return; }
+                    } catch (Exception e) { failCamera(g, e, false); return; }
                     if (self != null) { // your own picture runs: "You" may show it
                         selfTex = self;
                         main.post(LocalMedia.this::showSelfTexture);
@@ -604,18 +661,18 @@ final class LocalMedia {
                 }
 
                 @Override public void onConfigureFailed(CameraCaptureSession s) {
-                    if (camera != c || venc != enc) return;
-                    if (self == null) { failCamera(null); return; }
+                    if (g != gen) return;
+                    if (self == null) { failCamera(g, null, false); return; }
                     // this camera can't draw your own picture as well: it goes on sending as before, without it
                     selfRefused = true;
                     DebugLog.add(app, DebugLog.EVENT, "Your camera: the picture of yourself isn't possible with this camera");
                     pendingSelf = null;
                     self.cameraDone();
-                    configure(c, enc, null);
+                    configure(g, c, null);
                 }
             }, camH);
         } catch (Exception e) {
-            failCamera(e);
+            failCamera(g, e, false);
         }
     }
 
@@ -644,38 +701,53 @@ final class LocalMedia {
         return best;
     }
 
-    private void failCamera(Exception e) {
-        synchronized (this) { // closed under this, as setCam does (configure decides under it too)
-            if (!camOn) return;
+    /**
+     * Camera thread: start g failed (e: why, if known; early: before the camera even opened). It is closed; the switch
+     * goes off and the others are told, unless it was switched meanwhile (then it follows that wish).
+     */
+    private void failCamera(int g, Exception e, boolean early) {
+        if (g != gen) return; // an older start's
+        closeCamera();
+        synchronized (this) {
+            if (CameraSteps.afterFailure(camOn, stopped, wish, startWish) == CameraSteps.FOLLOW) {
+                camH.post(this::syncCam); // switched meanwhile: as the switch says now
+                return;
+            }
             camOn = false;
-            closeCamera();
+            wish++;
         }
-        problem = "The camera stopped" + (e == null ? "" : " (" + e.getClass().getSimpleName() + ")");
+        problem = (early ? "The camera didn't start" : "The camera stopped") + (e == null ? "" : " (" + e.getClass().getSimpleName() + ")");
         DebugLog.add(app, DebugLog.EVENT, "Your camera: " + problem);
         sink.state("video", false);
+        syncCam();
     }
 
+    /** Camera thread: this start is over (its callbacks are stale from now on) and all it held is let go. */
     private void closeCamera() {
+        letGo();
+        running = false;
+        gen++;
+    }
+
+    /** Camera thread: everything the camera held, let go: the turn, the camera, your own picture, the encoder. */
+    private void letGo() {
         CameraTurn tn = turn;
         turn = null;
         if (tn != null) tn.release(); // stops drawing now; its graphics go on the camera thread, before it ends
         CameraDevice c = camera;
         camera = null;
-        camH = null;
-        if (c != null) try { c.close(); } catch (Exception ignored) { }
+        if (c != null) try { c.close(); } catch (Exception ignored) { } // (waits until the camera draws no more)
         // closed: nothing draws into your own picture any more; it goes once no view shows it either
         SelfTexture st = selfTex, ps = pendingSelf;
         selfTex = pendingSelf = null;
         if (st != null) st.cameraDone();
-        if (ps != null) ps.cameraDone();
+        if (ps != null && ps != st) ps.cameraDone();
         MediaCodec v = venc;
         venc = null;
         if (v != null) { try { v.stop(); } catch (Exception ignored) { } try { v.release(); } catch (Exception ignored) { } }
         Surface s = vin;
         vin = null;
         if (s != null) s.release();
-        HandlerThread t = camThread;
-        camThread = null;
-        if (t != null) t.quitSafely();
+        target = null;
     }
 }

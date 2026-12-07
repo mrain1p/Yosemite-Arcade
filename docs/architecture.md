@@ -158,7 +158,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
   Android's share sheet, `Ui.share`, while the game waits its 2 minutes), `RoomLink` (the stream room: who is here, chat,
   seating guests; never itself among the others, `isMe`), `RoomMedia` (others' voices and cameras, a friend elsewhere
   before a phone by the TV; your own picture, "You", first on a phone or a TV with a webcam), `LocalMedia` (our mic and
-  camera; on a phone or tablet in Debug mode, until a device check, the camera goes through `CameraTurn`, which turns
+  camera; the switch returns at once and the camera's own thread opens, configures and closes the camera and starts and
+  stops its encoder, never the main thread, following the latest switch, `CameraSteps`; on a phone or tablet in Debug
+  mode, until a device check, the camera goes through `CameraTurn`, which turns
   it upright on the graphics chip with `CameraFrame`'s plain geometry and draws "You" too; otherwise, on a TV (a USB
   webcam), the camera draws "You" beside the encoder's picture, turned and mirrored by `CameraFrame.selfView`, into a
   texture of its own that is part of the capture for the camera's whole life (`SelfTexture`): "You" coming or going
