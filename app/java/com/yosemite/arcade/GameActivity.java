@@ -91,6 +91,10 @@ public class GameActivity extends TvActivity {
     @Override
     public boolean turns() { return true; }
 
+    /** In the hand the trailer plays full screen, sideways: the page is held so while it is up (TrailerPlayer). */
+    @Override
+    boolean heldSideways() { return trailer != null && trailer.holdsSideways(); }
+
     /**
      * The phone turned: the page is drawn again for its new form from what it already holds (render(false): nothing
      * is asked of the server), the same section kept in view. While the trailer plays it waits: the page is drawn
@@ -98,7 +102,7 @@ public class GameActivity extends TvActivity {
      */
     @Override
     protected void onResize(int form, boolean newForm) {
-        if (trailer != null && trailer.showing()) trailer.resized(); // the pop-up takes the new width; the video plays on
+        if (trailer != null && trailer.showing()) trailer.resized(); // the trailer takes the new size; the video plays on
         if (!newForm || rom == null || scroll == null) return;
         if (trailer != null && trailer.showing()) { pendingRender = true; return; }
         render(false);

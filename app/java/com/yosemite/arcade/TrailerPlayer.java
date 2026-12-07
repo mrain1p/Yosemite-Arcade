@@ -3,260 +3,555 @@ package com.yosemite.arcade;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
+import android.graphics.Outline;
+import android.graphics.drawable.LayerDrawable;
 import android.net.Uri;
+import android.os.Build;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import java.util.HashMap;
-import java.util.Map;
+import org.json.JSONObject;
 
 /**
- * A game's trailer in a pop-up over the game page (board GamePage, the trailer dialog): a 720 wide card with the
- * video, then Full screen / Open in YouTube / Close. YouTube's own embeddable player in a small WebView (the only
- * allowed way to play YouTube outside its app). X or ⏯ plays / pauses; in full screen OK plays / pauses and
- * ◀ ▶ jump 10 s; Back leaves full screen, then closes. "Open in YouTube" for videos that block embedding.
- * By finger the rows are tapped and the keys line is hidden; in full screen a tap shows a bar (Play / pause,
- * back and ahead 10 s, Leave full screen) for 3 s.
+ * A game's trailer over the game page (the page's Trailer button). YouTube's own embeddable player (the only allowed
+ * way to play YouTube outside its app) through its IFrame API, in a WebView of our own page (assets/trailer.html),
+ * with YouTube's bars, end cards and annotations left out by its own embed options; the app's controls sit beside
+ * the player, never over it, and nothing of what YouTube draws is covered, cut or hidden.
+ * <p>
+ * TV: a card TV_CARD of the screen wide, centred over the dimmed page: the video 16:9 across its whole width, a
+ * thin progress line, the game's name and the time, then the controls (Play / Pause, back 10 s, ahead 10 s, Full
+ * screen, Open in YouTube, Close). X or ⏯ plays / pauses anywhere, ⏪ ⏩ jump 10 s; in full screen OK plays / pauses,
+ * ◀ ▶ jump 10 s and Back comes back to the card; Back on the card closes it.
+ * <p>
+ * Phone or tablet: straight into full screen, the screen turned sideways while it plays (Device.turn, held by
+ * GameActivity.heldSideways); the controls stand in the black room beside the video (fullBox), show on a tap and go
+ * after BAR_MS. Back closes and gives the screen its own way up again.
+ * <p>
+ * A video YouTube won't play here (its owner allows it only on YouTube, it's gone, the player can't load) says so in
+ * plain words beside the player (errorWords), and Open in YouTube is the way to watch it.
  */
 final class TrailerPlayer {
 
+    /** The TV's card: this share of the screen's width. The video is 16:9 across all of it, the controls under it. */
+    static final float TV_CARD = .70f;
+
+    /** In the hand: how long the controls stay after a tap or a press. */
+    static final int BAR_MS = 3000;
+
+    /** How long the player may take to be ready before the card says it didn't load. */
+    static final int LOAD_MS = 20000;
+
+    /** How often the player's state (playing, time, an error) is read. */
+    private static final int TICK_MS = 500;
+
+    /** The page's address: YouTube needs a referrer (error 153 without one); the page itself comes from the app. */
+    private static final String BASE = "https://com.yosemite.arcade/";
+
     private final Activity a;
     private final FrameLayout host;
-    private final String video, title;
-    private FrameLayout layer, frame;
-    private LinearLayout card;
-    private View slot; // where the video sits in the card
-    private WebView web;
-    private View full;
-    private TextView fullLabel;
-    private boolean fullScreen;
+    private final String video; // a checked video id (videoId), or null when RomM's isn't one
+    private final String raw;   // RomM's, for Open in YouTube
+    private final String name;
     private final LibraryUi ui;
-    private View before;      // what had focus on the page: it gets it back when the pop-up closes
-    private Runnable onClose;
-    private ViewGroup fingerBar; // by finger, in full screen: the player's buttons, shown by a tap
-    private final Runnable hideBar = () -> { if (fingerBar != null) fingerBar.setVisibility(View.GONE); };
+    private final boolean hand;
 
-    TrailerPlayer(Activity a, FrameLayout host, String videoId) { this(a, host, videoId, null); }
+    private FrameLayout layer, frame;
+    private WebView web;
+    private Runnable onClose;
+    private View before; // what had focus on the page: it gets it back when the trailer closes
+    private boolean fullScreen;
+
+    // the TV's card
+    private LinearLayout card;
+    private View slot;            // where the video sits in the card
+    private View progress;        // the played part of the line under the video
+    private View fullButton;
+
+    // in the hand: the two columns beside the video
+    private LinearLayout leftCol, rightCol;
+    private final Runnable hideBar = () -> showColumns(false);
+
+    // both
+    private View playButton, outButton;
+    private ImageView playIcon;
+    private TextView time, note;
+    private boolean playing, ready;
+    private int shownError;
+    private long opened;
+    private boolean noteForLoad;
 
     TrailerPlayer(Activity a, FrameLayout host, String videoId, String gameName) {
         this.a = a;
         this.host = host;
-        this.video = videoId;
-        this.title = gameName == null || gameName.isEmpty() ? "Trailer" : gameName + " · trailer";
+        this.raw = videoId == null ? "" : videoId;
+        this.video = videoId(videoId);
+        this.name = gameName == null || gameName.isEmpty() ? "Trailer" : gameName;
         this.ui = new LibraryUi(a);
+        this.hand = Device.touch(a);
     }
 
     boolean showing() { return layer != null; }
 
-    /** Runs after the pop-up has closed (any way: a row, Back, Open in YouTube, the page leaving). */
+    /** In the hand, while it is up: the screen is held sideways (GameActivity.heldSideways, Device.turn). */
+    boolean holdsSideways() { return hand && layer != null; }
+
+    /** Runs after the trailer has closed (any way: Close, Back, Open in YouTube, the page leaving). */
     void setOnClose(Runnable r) { onClose = r; }
 
     void show() {
         if (layer != null) return;
         before = a.getCurrentFocus();
-        int in = ui.inset();
+        opened = SystemClock.uptimeMillis();
         layer = new FrameLayout(a);
-        layer.setBackgroundColor(0xCC0C0B0F);
         layer.setClickable(true);
-
-        card = new LinearLayout(a);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setClipChildren(false);
-        card.setClipToPadding(false);
-        card.setBackground(ui.round(LibraryUi.CARD, 28));
-        card.setElevation(ui.px(24));
-        card.setPadding(ui.px(36), ui.px(32), ui.px(36), ui.px(26));
-        TextView t = ui.text(title, 30, LibraryUi.TEXT, 700);
-        t.setSingleLine(true);
-        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        card.addView(t);
-
-        int[] size = sizes();
-        int cardW = size[0], slotW = size[1], slotH = size[2];
-        slot = new View(a);
-        slot.setBackground(ui.round(Color.BLACK, 16));
-        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ui.px(slotW), ui.px(slotH));
-        sl.topMargin = ui.px(20);
-        sl.bottomMargin = ui.px(14);
-        card.addView(slot, sl);
-
-        // plain rows, as the board's dialog has them
-        full = row(null, "Full screen", this::toggleFull);
-        fullLabel = labelOf(full);
-        addRow(full, in);
-        addRow(row(null, "Open in YouTube", this::openApp), in);
-        addRow(row(null, "Close", this::close), in);
-
-        // footer: the keys
-        LinearLayout keys = new LinearLayout(a);
-        keys.setGravity(Gravity.CENTER_VERTICAL);
-        keys.addView(ui.key("OK", 32, 18));
-        keys.addView(ui.text("Choose", 18, LibraryUi.MUTED, 400));
-        TextView x = ui.key("X", 32, 18);
-        ((LinearLayout.LayoutParams) x.getLayoutParams()).leftMargin = ui.px(26);
-        keys.addView(x);
-        keys.addView(ui.text("Play / pause", 18, LibraryUi.MUTED, 400));
-        TextView b = ui.key("Back", 32, 18);
-        ((LinearLayout.LayoutParams) b.getLayoutParams()).leftMargin = ui.px(26);
-        keys.addView(b);
-        keys.addView(ui.text("Close", 18, LibraryUi.MUTED, 400));
-        LinearLayout.LayoutParams kl = LibraryUi.wrap();
-        kl.topMargin = ui.px(16);
-        card.addView(keys, kl);
-        if (Device.touch(a)) keys.setVisibility(View.GONE); // the rows are tapped: no keys to tell
-
-        layer.addView(card, new FrameLayout.LayoutParams(ui.px(cardW), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        layer.setBackgroundColor(hand ? Color.BLACK : Look.SCRIM);
 
         frame = new FrameLayout(a);
-        frame.setBackground(ui.round(Color.BLACK, 16));
+        frame.setBackgroundColor(Color.BLACK);
+        frame.setOutlineProvider(new ViewOutlineProvider() {
+            @Override public void getOutline(View v, Outline o) {
+                int r = hand || fullScreen ? 0 : ui.px(28); // the card's top corners; its bottom edge runs on into the card
+                o.setRoundRect(0, 0, v.getWidth(), v.getHeight() + r, r);
+                o.setAlpha(0f); // clips, casts no shadow on the card
+            }
+        });
         frame.setClipToOutline(true);
-        frame.setElevation(ui.px(25)); // over the card
-        web = new WebView(a);
-        WebSettings s = web.getSettings();
+        web = player();
+        frame.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        if (hand) buildHand();
+        else buildCard();
+
+        layer.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (r - l != or - ol || b - t != ob - ot) v.post(this::place);
+        });
+        host.addView(layer, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (hand) {
+            Device.turn(a); // sideways while it plays (GameActivity.heldSideways)
+            showColumns(true);
+        } else {
+            playButton.requestFocus();
+        }
+        if (video == null) showNote(2);
+        layer.postDelayed(tick, TICK_MS);
+    }
+
+    // ---- the player --------------------------------------------------------------------------------------
+
+    private WebView player() {
+        WebView w = new WebView(a);
+        WebSettings s = w.getSettings();
         s.setJavaScriptEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setDomStorageEnabled(true);
-        web.setBackgroundColor(Color.BLACK);
-        web.setFocusable(false); // the remote talks to the pop-up's rows; the player is driven from here
-        web.setWebChromeClient(new WebChromeClient());
-        web.setWebViewClient(new WebViewClient() {
-            @Override public boolean shouldOverrideUrlLoading(WebView v, android.webkit.WebResourceRequest r) {
-                return !r.getUrl().toString().contains("/embed/"); // stay on the player: no YouTube pages inside
+        w.setBackgroundColor(Color.BLACK);
+        w.setFocusable(false); // the remote talks to our controls; the player is driven from here
+        w.setWebChromeClient(new WebChromeClient());
+        w.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                return r.isForMainFrame(); // stay on the player: no YouTube pages inside (Open in YouTube does that)
             }
         });
-        Map<String, String> h = new HashMap<>();
-        h.put("Referer", "https://com.yosemite.arcade/"); // YouTube refuses embeds that carry no referrer (error 153)
-        web.loadUrl("https://www.youtube-nocookie.com/embed/" + Uri.encode(video)
-                + "?autoplay=1&playsinline=1&rel=0&modestbranding=1&fs=0&controls=1", h);
-        frame.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        layer.addView(frame, new FrameLayout.LayoutParams(ui.px(slotW), ui.px(slotH)));
-        slot.addOnLayoutChangeListener((v, l, tp, r, bt, ol, ot, or, ob) -> place());
-        if (Device.touch(a)) fingers();
-
-        host.addView(layer, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        full.requestFocus();
+        if (video != null) {
+            try {
+                String page = Romm.read(a.getAssets().open("trailer.html")).replace("%VIDEO%", video);
+                w.loadDataWithBaseURL(BASE, page, "text/html", "utf-8", null);
+            } catch (Exception e) {
+                DebugLog.add(a, DebugLog.ERROR, "Trailer: no player page (" + e + ")");
+            }
+        }
+        return w;
     }
 
-    /**
-     * The card's width, the video's width and height in design px: 720 / 648 x 365; upright on a phone as wide as
-     * the page between its edges, the video 16:9 of what is inside it.
-     */
-    private int[] sizes() {
-        int cardW = Look.narrow(a) ? Math.round(Look.dw(a)) - 2 * Look.edge(a) : 720;
-        int slotW = cardW - 72, slotH = Look.narrow(a) ? Math.round(slotW * 9 / 16f) : 365;
-        return new int[]{cardW, slotW, slotH};
-    }
+    private void js(String code) { if (web != null && ready) web.evaluateJavascript(code, null); }
 
-    /** The phone turned under the pop-up: the card and the video's place take the new width; the video plays on. */
-    void resized() {
+    private void toggle() { js("cmd('toggle')"); }
+
+    private void seek(int s) { js("cmd('seek'," + s + ")"); }
+
+    /** Reads the player twice a second: playing or not, the time, an error, still not ready. */
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            if (layer == null || web == null) return;
+            web.evaluateJavascript("typeof st==='function'?st():null", TrailerPlayer.this::state);
+            layer.postDelayed(this, TICK_MS);
+        }
+    };
+
+    private void state(String json) {
         if (layer == null) return;
-        int[] size = sizes();
-        ViewGroup.LayoutParams cl = card.getLayoutParams();
-        cl.width = ui.px(size[0]);
-        card.setLayoutParams(cl);
-        ViewGroup.LayoutParams sl = slot.getLayoutParams();
-        sl.width = ui.px(size[1]);
-        sl.height = ui.px(size[2]);
-        slot.setLayoutParams(sl); // place() follows the slot's new layout
+        JSONObject o;
+        try { o = json == null || "null".equals(json) ? null : new JSONObject(json); } catch (Exception e) { o = null; }
+        if (o != null) {
+            ready = o.optInt("r") == 1;
+            int s = o.optInt("s", -1), err = o.optInt("e");
+            setPlaying(s == 1 || s == 3);
+            double t = o.optDouble("t", 0), d = o.optDouble("d", 0);
+            if (time != null) time.setText(d > 0 ? clock(t) + " / " + clock(d) : "");
+            if (progress != null) progress.setScaleX(d > 0 ? (float) Math.max(0, Math.min(1, t / d)) : 0f);
+            if (err != 0 && err != shownError) {
+                DebugLog.add(a, DebugLog.EVENT, "Trailer: YouTube said " + err + " for " + raw);
+                showNote(err);
+                return;
+            }
+            if (ready && noteForLoad) hideNote();
+        }
+        if (!ready && shownError == 0 && !noteForLoad && video != null && SystemClock.uptimeMillis() - opened > LOAD_MS) {
+            DebugLog.add(a, DebugLog.EVENT, "Trailer: the player wasn't ready after " + LOAD_MS / 1000 + " s");
+            noteForLoad = true;
+            showNoteText("The trailer didn't load. Check the connection, or open it in YouTube.");
+        }
+    }
+
+    private void setPlaying(boolean on) {
+        if (playIcon == null || (on == playing && playIcon.getDrawable() != null)) return;
+        playing = on;
+        playIcon.setImageDrawable(Icons.draw(on ? Icons.I.PAUSE : Icons.I.PLAY, LibraryUi.TEXT));
+        playButton.setContentDescription(on ? "Pause" : "Play");
+    }
+
+    // ---- the TV's card -----------------------------------------------------------------------------------
+
+    /** The card's width in design px: TV_CARD of the 1920 wide screen. */
+    static int cardWidth() { return Math.round(1920 * TV_CARD); }
+
+    /** The video's height in the card: 16:9 of its width. */
+    static int videoHeight(int width) { return Math.round(width * 9 / 16f); }
+
+    private void buildCard() {
+        int in = ui.inset();
+        int cardW = ui.px(cardWidth());
+        card = new LinearLayout(a);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(ui.round(LibraryUi.CARD, 28));
+        card.setElevation(ui.px(24));
+        card.setClipChildren(false);
+        card.setClipToPadding(false);
+
+        slot = new View(a);
+        card.addView(slot, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, videoHeight(cardW)));
+
+        FrameLayout track = new FrameLayout(a);
+        track.setBackgroundColor(Look.TRACK_18);
+        progress = new View(a);
+        progress.setBackgroundColor(Look.ACCENT);
+        progress.setPivotX(0);
+        progress.setScaleX(0f);
+        track.addView(progress, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        card.addView(track, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(4)));
+
+        LinearLayout band = new LinearLayout(a);
+        band.setOrientation(LinearLayout.VERTICAL);
+        band.setClipChildren(false);
+        band.setClipToPadding(false);
+        band.setPadding(ui.px(32), ui.px(20), ui.px(32), ui.px(24) - in);
+
+        LinearLayout head = new LinearLayout(a);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = ui.line("", 26, LibraryUi.TEXT, false);
+        title.setTypeface(Look.font(700));
+        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(name);
+        int st = sb.length();
+        sb.append("  ·  Trailer");
+        sb.setSpan(new android.text.style.ForegroundColorSpan(LibraryUi.MUTED), st, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sb.setSpan(new Look.FontSpan(Look.font(500), ui.px(21)), st, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        title.setText(sb);
+        head.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        time = ui.text("", 19, LibraryUi.MUTED, 500);
+        LinearLayout.LayoutParams tl = LibraryUi.wrap();
+        tl.leftMargin = ui.px(16);
+        time.setMinWidth(ui.px(120));
+        time.setGravity(Gravity.END);
+        head.addView(time, tl);
+        band.addView(head);
+
+        note = noteView();
+        LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        nl.topMargin = ui.px(14);
+        band.addView(note, nl);
+
+        LinearLayout row = new LinearLayout(a);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setClipChildren(false);
+        row.setClipToPadding(false);
+        playButton = round(Icons.I.PLAY, null, "Play", 64, this::toggle);
+        row.addView(playButton);
+        row.addView(spaced(round(Icons.I.BACK, "10", "Back 10 seconds", 64, () -> seek(-10)), 6, 0));
+        row.addView(spaced(round(Icons.I.AHEAD, "10", "Ahead 10 seconds", 64, () -> seek(10)), 6, 0));
+        row.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));
+        fullButton = ui.button(LibraryUi.SECONDARY, "Full screen", Icons.I.FULL, LibraryUi.S_64, this::toggleFull);
+        row.addView(fullButton);
+        outButton = ui.button(LibraryUi.SECONDARY, "Open in YouTube", Icons.I.OUT, LibraryUi.S_64, this::openApp);
+        row.addView(spaced(outButton, 6, 0));
+        row.addView(spaced(ui.button(LibraryUi.SECONDARY, "Close", Icons.I.CLOSE, LibraryUi.S_64, this::close), 6, 0));
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rl.topMargin = ui.px(16) - in;
+        rl.leftMargin = -in;
+        rl.rightMargin = -in;
+        band.addView(row, rl);
+        card.addView(band);
+
+        layer.addView(card, new FrameLayout.LayoutParams(cardW, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        frame.setElevation(ui.px(24)); // as high as the card and added after it: drawn over its top
+        layer.addView(frame, new FrameLayout.LayoutParams(cardW, videoHeight(cardW)));
+        slot.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> place());
+    }
+
+    /** A control with room before it (left, top in design px), keeping its own size. */
+    private View spaced(View v, float left, float top) {
+        LinearLayout.LayoutParams l = (LinearLayout.LayoutParams) v.getLayoutParams();
+        l.leftMargin = ui.px(left);
+        l.topMargin = ui.px(top);
+        l.gravity = Gravity.CENTER;
+        return v;
     }
 
     /**
-     * By finger in full screen: a tap on the video shows a bar of the player's buttons at the top for 3 s (the
-     * video's own controls still get the tap). The buttons do what the keys do.
+     * A round control: an icon (with a small number in it: the 10 of back / ahead 10 s), size design px across, the
+     * focus ring around it as on every control.
      */
-    private void fingers() {
-        LibraryUi.FlowRow bar = new LibraryUi.FlowRow(a, ui.px(12), ui.px(12));
-        bar.setPadding(ui.px(24), ui.px(24), ui.px(24), ui.px(24));
-        bar.addView(fingerButton("Play / pause", () -> js("if(v.paused)v.play();else v.pause();")));
-        bar.addView(fingerButton("Back 10 s", () -> js("v.currentTime=Math.max(0,v.currentTime-10);")));
-        bar.addView(fingerButton("Ahead 10 s", () -> js("v.currentTime=v.currentTime+10;")));
-        bar.addView(fingerButton("Leave full screen", this::toggleFull));
-        bar.setElevation(ui.px(26)); // over the video
-        bar.setVisibility(View.GONE);
-        fingerBar = bar;
-        layer.addView(bar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP));
-        final android.view.GestureDetector taps = new android.view.GestureDetector(a, new android.view.GestureDetector.SimpleOnGestureListener() {
-            @Override public boolean onSingleTapUp(android.view.MotionEvent e) {
-                if (fullScreen) showBar();
-                return false;
-            }
-        });
-        web.setOnTouchListener((v, e) -> { taps.onTouchEvent(e); return false; }); // the player gets every touch too
-    }
-
-    private View fingerButton(String label, final Runnable run) {
-        TextView b = ui.button(LibraryUi.SECONDARY, label, null, LibraryUi.S_76, () -> { run.run(); if (fullScreen) showBar(); });
-        b.setLayoutParams(new ViewGroup.MarginLayoutParams(b.getLayoutParams()));
+    private View round(Icons.Icon icon, String mark, String says, float size, Runnable click) {
+        FrameLayout b = new FrameLayout(a);
+        int in = ui.inset();
+        b.setBackground(Look.control(a, ui.round(Look.RAISED, LibraryUi.PILL), LibraryUi.PILL));
+        Look.noShadow(b);
+        ImageView iv = new ImageView(a);
+        iv.setImageDrawable(Icons.draw(icon, LibraryUi.TEXT));
+        float ic = size * (mark == null ? .44f : .62f);
+        b.addView(iv, new FrameLayout.LayoutParams(ui.px(ic), ui.px(ic), Gravity.CENTER));
+        if (mark != null) {
+            TextView m = ui.text(mark, Math.max(17, size * .22f), LibraryUi.TEXT, 700);
+            m.setIncludeFontPadding(false);
+            b.addView(m, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        } else if (icon == Icons.I.PLAY) {
+            playIcon = iv;
+        }
+        b.setContentDescription(says);
+        b.setLayoutParams(new LinearLayout.LayoutParams(ui.px(size) + 2 * in, ui.px(size) + 2 * in));
+        ui.clickable(b, () -> { click.run(); if (hand) showColumns(true); });
+        ui.lift(b);
         return b;
     }
 
-    private void showBar() {
-        if (fingerBar == null) return;
-        fingerBar.setVisibility(View.VISIBLE);
-        fingerBar.removeCallbacks(hideBar);
-        fingerBar.postDelayed(hideBar, 3000);
+    /** Something to know (the video won't play here): an amber stripe at its left, plain words; hidden until needed. */
+    private TextView noteView() {
+        TextView n = ui.text("", 19, LibraryUi.SOFT, 400);
+        LayerDrawable l = new LayerDrawable(new android.graphics.drawable.Drawable[]{ui.round(Look.AMBER, 14), ui.round(Look.RAISED, 14)});
+        l.setLayerInset(1, ui.px(6), 0, 0, 0);
+        n.setBackground(l);
+        n.setPadding(ui.px(24), ui.px(12), ui.px(20), ui.px(12));
+        Look.lineHeight(n, 1.35f);
+        n.setVisibility(View.GONE);
+        return n;
     }
 
-    private View row(Icons.Icon icon, String label, Runnable click) {
-        return ui.menuRow(icon, label, null, false, LibraryUi.ROW_PLAIN, click);
+    // ---- in the hand ---------------------------------------------------------------------------------------
+
+    /** A column's width in design px: a 96 round control and its ring, with a little room. */
+    private static final int COL = 140;
+
+    private void buildHand() {
+        layer.addView(frame, new FrameLayout.LayoutParams(1, 1));
+        leftCol = column();
+        leftCol.addView(round(Icons.I.CLOSE, null, "Close", 96, this::close));
+        leftCol.addView(new View(a), new LinearLayout.LayoutParams(1, 0, 1));
+        time = ui.text("", 19, LibraryUi.MUTED, 500);
+        time.setGravity(Gravity.CENTER);
+        leftCol.addView(time, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        leftCol.addView(new View(a), new LinearLayout.LayoutParams(1, 0, 1));
+        outButton = round(Icons.I.OUT, null, "Open in YouTube", 96, this::openApp);
+        leftCol.addView(outButton);
+
+        rightCol = column();
+        rightCol.addView(new View(a), new LinearLayout.LayoutParams(1, 0, 1));
+        rightCol.addView(round(Icons.I.BACK, "10", "Back 10 seconds", 96, () -> seek(-10)));
+        playButton = round(Icons.I.PLAY, null, "Play", 96, this::toggle);
+        rightCol.addView(spaced(playButton, 0, 16));
+        rightCol.addView(spaced(round(Icons.I.AHEAD, "10", "Ahead 10 seconds", 96, () -> seek(10)), 0, 16));
+        rightCol.addView(new View(a), new LinearLayout.LayoutParams(1, 0, 1));
+
+        layer.addView(leftCol, new FrameLayout.LayoutParams(ui.px(COL), ViewGroup.LayoutParams.MATCH_PARENT));
+        layer.addView(rightCol, new FrameLayout.LayoutParams(ui.px(COL), ViewGroup.LayoutParams.MATCH_PARENT));
+
+        note = noteView();
+        note.setGravity(Gravity.CENTER);
+        layer.addView(note, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // a tap anywhere shows the controls: on the black room (the layer) or on the video (the player gets the tap too)
+        layer.setOnClickListener(v -> showColumns(true));
+        final android.view.GestureDetector taps = new android.view.GestureDetector(a, new android.view.GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onSingleTapUp(android.view.MotionEvent e) {
+                showColumns(true);
+                return false;
+            }
+        });
+        web.setOnTouchListener((v, e) -> { taps.onTouchEvent(e); return false; });
     }
 
-    private static TextView labelOf(View row) {
-        ViewGroup g = (ViewGroup) row;
-        for (int i = 0; i < g.getChildCount(); i++) if (g.getChildAt(i) instanceof TextView) return (TextView) g.getChildAt(i);
-        return null;
+    private LinearLayout column() {
+        LinearLayout c = new LinearLayout(a);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setGravity(Gravity.CENTER_HORIZONTAL);
+        c.setClipChildren(false);
+        c.setClipToPadding(false);
+        c.setPadding(0, ui.px(24), 0, ui.px(24));
+        return c;
     }
 
-    private void addRow(View r, int in) {
-        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        l.leftMargin = -in;
-        l.rightMargin = -in;
-        l.topMargin = ui.px(2) - in;
-        card.addView(r, l);
+    /** In the hand: the controls show (for BAR_MS, or for good while a note says the video won't play) or go. */
+    private void showColumns(boolean on) {
+        if (leftCol == null || layer == null) return;
+        layer.removeCallbacks(hideBar);
+        int v = on ? View.VISIBLE : View.INVISIBLE;
+        leftCol.setVisibility(v);
+        rightCol.setVisibility(v);
+        if (on && note.getVisibility() != View.VISIBLE) layer.postDelayed(hideBar, BAR_MS);
     }
 
-    /** The video over its place in the card, or over the whole screen. */
+    // ---- placing -------------------------------------------------------------------------------------------
+
+    /**
+     * In the hand, and on a TV in full screen: where the 16:9 video goes in a w x h screen, with col px kept free
+     * for the controls at each side (0: none) and bottom px under it (a note), and the edges' cut-out insets cutL /
+     * cutR, which nothing is put in. Returns {x, y, width, height, left column x, right column x}: the video as large as
+     * that leaves, centred; each column centred in the room beside it, outside the cut-out.
+     */
+    static int[] fullBox(int w, int h, int col, int bottom, int cutL, int cutR) {
+        int side = col > 0 ? col + Math.max(cutL, cutR) : 0;
+        int roomW = Math.max(1, w - 2 * side), roomH = Math.max(1, h - bottom);
+        int vw = Math.min(roomW, Math.round(roomH * 16 / 9f));
+        int vh = Math.round(vw * 9 / 16f);
+        int x = (w - vw) / 2, y = (roomH - vh) / 2;
+        int leftX = cutL + Math.max(0, (x - cutL - col) / 2);
+        int rightX = x + vw + Math.max(0, (w - cutR - (x + vw) - col) / 2);
+        return new int[]{x, y, vw, vh, leftX, rightX};
+    }
+
+    /** The video over its place in the card, or (in the hand, or full screen) as fullBox says. */
     private void place() {
         if (layer == null || frame == null) return;
-        FrameLayout.LayoutParams lp;
-        if (fullScreen) {
-            lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        int w = layer.getWidth(), h = layer.getHeight();
+        if (hand || fullScreen) {
+            if (w <= 0 || h <= 0) return;
+            int col = hand ? ui.px(COL) : 0;
+            int noteH = 0;
+            if (hand && note.getVisibility() == View.VISIBLE) {
+                note.measure(View.MeasureSpec.makeMeasureSpec(Math.max(1, w - 2 * col), View.MeasureSpec.AT_MOST), View.MeasureSpec.UNSPECIFIED);
+                noteH = note.getMeasuredHeight() + ui.px(32);
+            }
+            int[] cut = hand ? cutouts() : new int[]{0, 0};
+            int[] box = fullBox(w, h, col, noteH, cut[0], cut[1]);
+            set(frame, box[0], box[1], box[2], box[3]);
+            if (hand) {
+                set(leftCol, box[4], 0, col, h);
+                set(rightCol, box[5], 0, col, h);
+                FrameLayout.LayoutParams nl = (FrameLayout.LayoutParams) note.getLayoutParams();
+                nl.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+                nl.topMargin = box[1] + box[3] + ui.px(16);
+                nl.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+                note.setMaxWidth(Math.max(1, w - 2 * col));
+                note.setLayoutParams(nl);
+            }
         } else {
             int[] p = new int[2], l = new int[2];
             slot.getLocationInWindow(p);
             layer.getLocationInWindow(l);
-            lp = new FrameLayout.LayoutParams(slot.getWidth(), slot.getHeight());
             float s = Device.scale(a); // the screen shown scaled (a Fold opened): window px into the layout's
-            lp.leftMargin = Math.round((p[0] - l[0]) / s);
-            lp.topMargin = Math.round((p[1] - l[1]) / s);
+            set(frame, Math.round((p[0] - l[0]) / s), Math.round((p[1] - l[1]) / s), slot.getWidth(), slot.getHeight());
         }
-        frame.setLayoutParams(lp);
+        frame.invalidateOutline();
     }
 
-    /** Full screen: the player fills the screen and the card hides; OK / Back / ◀ ▶ still work. */
-    private void toggleFull() {
-        fullScreen = !fullScreen;
-        frame.setBackground(fullScreen ? null : ui.round(Color.BLACK, 16));
-        card.setAlpha(fullScreen ? 0f : 1f);
-        layer.setBackgroundColor(fullScreen ? Color.BLACK : 0xCC0C0B0F);
-        if (fullLabel != null) fullLabel.setText(fullScreen ? "Leave full screen" : "Full screen");
-        if (fingerBar != null && !fullScreen) { fingerBar.removeCallbacks(hideBar); fingerBar.setVisibility(View.GONE); }
-        place();
-        full.requestFocus();
+    private static void set(View v, int x, int y, int w, int h) {
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) v.getLayoutParams();
+        if (lp.leftMargin == x && lp.topMargin == y && lp.width == w && lp.height == h && lp.gravity == Gravity.NO_GRAVITY) return;
+        lp.gravity = Gravity.NO_GRAVITY;
+        lp.leftMargin = x;
+        lp.topMargin = y;
+        lp.width = w;
+        lp.height = h;
+        v.setLayoutParams(lp);
     }
+
+    /** The display cut-out's depth at the left and right edges, in the layer's px (Android 9+; else none). */
+    private int[] cutouts() {
+        if (Build.VERSION.SDK_INT < 28 || layer.getRootWindowInsets() == null) return new int[]{0, 0};
+        android.view.DisplayCutout c = layer.getRootWindowInsets().getDisplayCutout();
+        if (c == null) return new int[]{0, 0};
+        float s = Device.scale(a);
+        return new int[]{Math.round(c.getSafeInsetLeft() / s), Math.round(c.getSafeInsetRight() / s)};
+    }
+
+    /** The phone turned, or a Fold opened: the video and the controls take the new size (the video plays on). */
+    void resized() { if (layer != null) layer.post(this::place); }
+
+    /** TV: full screen and back. The player fills the screen and the card hides; OK, ◀ ▶ and Back still work. */
+    private void toggleFull() {
+        if (hand) return;
+        fullScreen = !fullScreen;
+        card.setAlpha(fullScreen ? 0f : 1f); // not hidden: Full screen keeps the focus, so nothing on the page gets it
+        layer.setBackgroundColor(fullScreen ? Color.BLACK : Look.SCRIM);
+        place();
+        fullButton.requestFocus();
+    }
+
+    // ---- a note: the video won't play here ---------------------------------------------------------------
+
+    /**
+     * What a YouTube player error means for the player, in plain words. 101 and 150: the owner allows it only on
+     * YouTube; 100: gone or private; 2: not a video id; 5: the player can't play it on this device; 153: YouTube
+     * didn't accept where the player is.
+     */
+    static String errorWords(int code, String here) {
+        switch (code) {
+            case 101: case 150: return "This video's owner lets it play only on YouTube. Open it in YouTube to watch it.";
+            case 100: return "This video isn't on YouTube any more, or it's private.";
+            case 2: return "This trailer's link doesn't lead to a video.";
+            case 5: return "This video can't play on " + here + ". Open it in YouTube to watch it.";
+            case 153: return "YouTube didn't let it play here. Open it in YouTube to watch it.";
+            default: return "YouTube couldn't play this video here. Open it in YouTube to watch it.";
+        }
+    }
+
+    private void showNote(int code) {
+        shownError = code;
+        noteForLoad = false;
+        showNoteText(errorWords(code, Device.here(a)));
+    }
+
+    private void showNoteText(String s) {
+        if (note == null) return;
+        note.setText(s);
+        note.setVisibility(View.VISIBLE);
+        if (hand) { showColumns(true); place(); }
+        else if (!fullScreen) outButton.requestFocus();
+    }
+
+    private void hideNote() {
+        noteForLoad = false;
+        note.setVisibility(View.GONE);
+        if (hand) { showColumns(true); place(); }
+    }
+
+    // ---- leaving -------------------------------------------------------------------------------------------
 
     private void openApp() {
+        String id = video != null ? video : raw;
         try {
-            a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=" + video)));
+            a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=" + Uri.encode(id))));
             close();
         } catch (Exception e) {
             Toasts.show(a, "No YouTube app on " + Device.here(a), Toasts.WARN);
@@ -265,10 +560,14 @@ final class TrailerPlayer {
 
     void close() {
         if (layer == null) return;
+        FrameLayout gone = layer;
+        gone.removeCallbacks(tick);
+        gone.removeCallbacks(hideBar);
         try { web.loadUrl("about:blank"); web.destroy(); } catch (Exception ignored) { }
-        if (fingerBar != null) { fingerBar.removeCallbacks(hideBar); fingerBar = null; }
-        host.removeView(layer);
+        web = null;
+        host.removeView(gone);
         layer = null;
+        if (hand) Device.turn(a); // the screen's own way up again
         if (before != null && before.isAttachedToWindow() && before.isShown()) before.requestFocus();
         before = null;
         Runnable r = onClose;
@@ -276,32 +575,46 @@ final class TrailerPlayer {
         if (r != null) r.run();
     }
 
-    private void js(String code) { if (web != null) web.evaluateJavascript("(function(){var v=document.querySelector('video');if(!v)return;" + code + "})()", null); }
+    // ---- keys ----------------------------------------------------------------------------------------------
 
-    /** Keys while the pop-up is up. Returns true when used. */
+    /** Keys while the trailer is up. Returns true when used. */
     boolean onKey(KeyEvent e) {
         if (layer == null) return false;
         int k = e.getKeyCode();
-        boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
+        boolean down = e.getAction() == KeyEvent.ACTION_DOWN, first = down && e.getRepeatCount() == 0;
         if (k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_BUTTON_B) {
             if (!down) { if (fullScreen) toggleFull(); else close(); }
             return true;
         }
-        if (k == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || k == KeyEvent.KEYCODE_BUTTON_X
-                || ((k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_BUTTON_A) && fullScreen)) {
-            if (down && e.getRepeatCount() == 0) js("if(v.paused)v.play();else v.pause();");
+        if (k == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || k == KeyEvent.KEYCODE_BUTTON_X || k == KeyEvent.KEYCODE_MEDIA_PLAY
+                || k == KeyEvent.KEYCODE_MEDIA_PAUSE) {
+            if (first) {
+                if (k == KeyEvent.KEYCODE_MEDIA_PAUSE) js("cmd('pause')");
+                else if (k == KeyEvent.KEYCODE_MEDIA_PLAY && playing) { /* already playing */ }
+                else toggle();
+            }
             return true;
         }
-        if (k == KeyEvent.KEYCODE_DPAD_LEFT && fullScreen) { if (down) js("v.currentTime=Math.max(0,v.currentTime-10);"); return true; }
-        if (k == KeyEvent.KEYCODE_DPAD_RIGHT && fullScreen) { if (down) js("v.currentTime=v.currentTime+10;"); return true; }
-        if ((k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN) && fullScreen) return true; // the rows are hidden
-        if (k == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) { if (down) js("v.currentTime=v.currentTime+10;"); return true; }
-        if (k == KeyEvent.KEYCODE_MEDIA_REWIND) { if (down) js("v.currentTime=Math.max(0,v.currentTime-10);"); return true; }
-        // the rows: keep focus inside the card (nothing on the page behind it)
-        if ((k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_DPAD_LEFT
-                || k == KeyEvent.KEYCODE_DPAD_RIGHT) && down) {
+        if (k == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) { if (down) seek(10); return true; }
+        if (k == KeyEvent.KEYCODE_MEDIA_REWIND) { if (down) seek(-10); return true; }
+        if (hand) return false;
+        if (fullScreen) {
+            if (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_BUTTON_A) {
+                if (first) toggle();
+                return true;
+            }
+            if (k == KeyEvent.KEYCODE_DPAD_LEFT) { if (down) seek(-10); return true; }
+            if (k == KeyEvent.KEYCODE_DPAD_RIGHT) { if (down) seek(10); return true; }
+            if (k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN) return true;
+            return false;
+        }
+        // the card's controls: focus stays inside the card (nothing on the page behind it)
+        if (k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_DPAD_LEFT
+                || k == KeyEvent.KEYCODE_DPAD_RIGHT) {
+            if (!down) return true;
             View f = a.getCurrentFocus();
-            View next = f == null ? null : f.focusSearch(k == KeyEvent.KEYCODE_DPAD_UP ? View.FOCUS_UP : k == KeyEvent.KEYCODE_DPAD_DOWN
+            if (f == null || !isIn(f, card)) { playButton.requestFocus(); return true; }
+            View next = f.focusSearch(k == KeyEvent.KEYCODE_DPAD_UP ? View.FOCUS_UP : k == KeyEvent.KEYCODE_DPAD_DOWN
                     ? View.FOCUS_DOWN : k == KeyEvent.KEYCODE_DPAD_LEFT ? View.FOCUS_LEFT : View.FOCUS_RIGHT);
             if (next != null && isIn(next, card)) next.requestFocus();
             return true;
@@ -312,5 +625,26 @@ final class TrailerPlayer {
     private static boolean isIn(View v, View group) {
         for (android.view.ViewParent p = v.getParent(); p != null; p = p.getParent()) if (p == group) return true;
         return false;
+    }
+
+    // ---- plain helpers -------------------------------------------------------------------------------------
+
+    /** RomM's YouTube video id when it is one (letters, digits, - and _), else null: nothing else goes into the page. */
+    static String videoId(String s) {
+        if (s == null) return null;
+        String t = s.trim();
+        if (t.isEmpty() || t.length() > 32) return null;
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            if (!(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_')) return null;
+        }
+        return t;
+    }
+
+    /** A time in seconds as a player shows it: 0:07, 2:31, 1:02:05. */
+    static String clock(double seconds) {
+        long s = Double.isNaN(seconds) || seconds < 0 ? 0 : (long) Math.floor(seconds);
+        long h = s / 3600, m = s % 3600 / 60, r = s % 60;
+        return h > 0 ? String.format(java.util.Locale.US, "%d:%02d:%02d", h, m, r) : String.format(java.util.Locale.US, "%d:%02d", m, r);
     }
 }
