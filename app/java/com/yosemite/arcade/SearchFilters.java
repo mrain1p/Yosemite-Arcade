@@ -116,6 +116,18 @@ final class SearchFilters {
         return n;
     }
 
+    /**
+     * How many games the consoles that play here hold (streamed or on this device, as Consoles' Playable filter counts
+     * them); the whole library's while that isn't known yet.
+     */
+    static int playableTotal() {
+        LibraryActivity.Data d = LibraryActivity.lastData();
+        if (d == null || d.byCount.isEmpty() || !Library.streamsKnown()) return libraryTotal();
+        int n = 0;
+        for (LibraryActivity.Console c : d.byCount) if (c.streamed || Library.worksOnThisTv(c.slug)) n += c.count;
+        return n > 0 ? n : libraryTotal();
+    }
+
     // ---- the query --------------------------------------------------------------------------------------------
 
     /**

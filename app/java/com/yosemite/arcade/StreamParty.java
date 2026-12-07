@@ -171,7 +171,7 @@ final class StreamParty {
         if (hub != null) return; // phones play on a friend's game too (however we joined it), on our seat there
         phoneHost = new PhoneHub.Host() {
             @Override public String gameName() { return a.gameName; }
-            @Override public String consoleSlug() { return a.romJson == null ? "" : a.romJson.optString("platform_slug"); }
+            @Override public String consoleSlug() { return a.consoleSlug(); }
             @Override public String consoleName() { return a.platformName; }
             @Override public String invite(String permission) { return inviteLink(permission); }
             @Override public int claimSlot(String name) { return claimSlot(name, -1); }
@@ -296,7 +296,7 @@ final class StreamParty {
             else DebugLog.add(a, DebugLog.EVENT, "Phone page: no invite from the stream server, phones use the TV's own page");
             return;
         }
-        String slug = a.romJson == null ? "" : a.romJson.optString("platform_slug");
+        String slug = a.consoleSlug();
         phonePage = a.streamOrigin + path + "?v=" + Uri.encode(BuildInfo.VERSION) + "#i=" + Uri.encode(play)
                 + (watch != null ? "&w=" + Uri.encode(watch) : "") + "&g=" + Uri.encode(slug)
                 + "&n=" + Uri.encode(a.gameName == null ? "" : a.gameName) + "&c=" + Uri.encode(a.platformName == null ? "" : a.platformName)
@@ -694,7 +694,9 @@ final class StreamParty {
             final String myPublicId = ctxId.isEmpty() && a.inviteMode ? a.invitePublicId : ctxId;
             a.main.post(() -> {
                 if (a.ending || room != null) return;
-                roomMedia = new RoomMedia(a, a.root, StreamScreens.scale(a), a.store.roomMedia(), a::cameras);
+                // the tiles are the game's: under its loading screen (a lone name over the steps before), over the controller
+                int under = a.launch == null ? -1 : a.root.indexOfChild(a.launch);
+                roomMedia = new RoomMedia(a, a.root, under, StreamScreens.scale(a), a.store.roomMedia(), a::cameras);
                 final RoomMedia rm = roomMedia;
                 if (a.away()) rm.pause(true); // joined while the player is away: friends' voices wait for them (comeBack)
                 rm.asker(id -> { RoomLink rl = room; if (rl != null) rl.wantKey(id); }); // a tile waiting for its first picture
@@ -755,11 +757,9 @@ final class StreamParty {
                         // in by an invite link the stream server knows no name for us (it makes one up, "User-402"):
                         // say ours, as the phone page and a phone as a controller do; again on every reconnect
                         if (a.inviteMode) {
-                            String n = Hangout.me();
-                            if (n == null || n.isEmpty()) n = Presence.knownMe();
+                            String n = a.inviteName; // (read from RomM before we connected: a cold start knows none yet)
                             RoomLink r = room;
-                            if (r != null && n != null && !n.trim().isEmpty()) {
-                                n = n.trim();
+                            if (r != null && n != null && !n.isEmpty()) {
                                 try { r.action(new JSONObject().put("action", "set_username").put("username", n.length() > 25 ? n.substring(0, 25) : n)); }
                                 catch (Exception ignored) { }
                             }

@@ -196,6 +196,9 @@ RomM never lets an account join its own session. Testing a join needs a second a
   `?invite=` seats an invited guest (401 bad link, 409 game over, 429 full).
 - `POST <station>/api/session/invite {permission: participant | readonly}` → `{url}`.
 - `POST <station>/api/session/menu` toggles RetroArch's menu (the game is not paused; streams have no pause).
+- Room keep-alive: the stream server (uvicorn) pings every 20 s and answers pings. The app pings the room every 15 s
+  and, once a ping or pong came, takes 45 s of silence as a dead room and joins again (`RoomLink.ALIVE_MS`,
+  `SelkiesSocket.aliveMs`): a half-open room once stayed "connected" for minutes while the host saw the guest gone.
 - Room: `wss://<origin><station>/ws/room?token=<userToken>`. `state_update {viewers: [{publicId, username,
   permission, online, mediaId, has_mk}]}`. A viewer only gets the picture while a `controller` is online, so
   the native player must join the room. Actions: `set_username`, `send_chat_message`, `assign_slot`,
@@ -263,7 +266,9 @@ RomM never lets an account join its own session. Testing a join needs a second a
 - A device never counts itself among the others: the host is the `controller` line; a guest knows its own line by
   the session context's `userPublicId` (one in by an invite link: the seat the link gave, when the context has none),
   `RoomLink.isMe`: not in the list of others, nor told it joined. The relay never sends a sender's frames back to it.
-  A guest in by an invite link says its name (`set_username`, on every room open) as the phone page does; without
+  A guest in by an invite link says its name (`set_username`, on every room open) as the phone page does: the one it
+  is signed in with on its own server, read before it connects (`StreamActivity.guestName`; a cold start knows none
+  yet); without
   it the server makes one up ("User-402").
 
 ## What each emulator already maps

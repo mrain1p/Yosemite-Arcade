@@ -237,12 +237,17 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `StreamScreens` (loading, start screen, stats overlay; `StatsVerdict` words it, network and sound apart), `PlayMenu` (game menu: a Game tab and a Party tab in a stream; an open Party tab is drawn again when who is here changes, `StreamActivity.peopleChanged`, `StreamParty.shownAs`, the focus put back on the same row by its label, never by its place, `PlayMenu.focusSpot` / `placeAgain`).
 - `StreamParty` (phones, room, invites, adding players; on a phone a tap on a Friends-elsewhere code sends it with
   Android's share sheet, `Ui.share`, while the game waits its 5 minutes), `RoomLink` (the stream room: who is here,
-  chat, seating guests; never itself among the others, `isMe`; the stream server's own chat lines as a game exits,
+  chat, seating guests; never itself among the others, `isMe`; someone back within `BACK_MS` never left nor joined, and a
+  joiner's line waits a few seconds more for a real name over the server's made-up "User-402", `madeUp`; the stream server's own chat lines as a game exits,
   its "Broker", are never chat or a strip, only the event log, `fromServer`, and the phone page drops them too), `RoomMedia` (others' voices and cameras, a friend
   elsewhere before a phone by the TV; a tile's decoder is made on a thread of its own, never the main thread, and one that failed is made again, `TileDecode`; your own picture,
   "You", on a phone or a TV with a webcam, the smallest and last, shown only while someone else is in the game).
+  The tiles' layer lies over the controller and under the loading screen (they are the game's, never over its steps).
   Where the tiles go, how big and how see-through is `CameraPlace`'s (plain Java; `RoomMedia.stacked`, `side`, `box`
-  apply it and the screen moves its picture when the plan says, `RoomMedia.Host.cameras` places again). Free space
+  apply it and the screen moves its picture when the plan says, `RoomMedia.Host.cameras` places again). A tile never
+  lies over the on-screen controller: the face's page says where a finger works it and what it draws (`TouchFace.keep`,
+  from `touchpad.html` with `pad_touch.js`'s own rules), and `CameraPlace.clearOf` moves the tiles to the top-most clear
+  spot, smaller, or fewer ("You" gives way first), as the phone page's `placeCams` does. Free space
   first whatever the setting: upright the room under the picture, an open Fold the gap under a wide game, a TV or a
   phone sideways the bar beside a 4:3 picture (right side). Without it the setting Others' cameras decides (`Store`,
   per device; the game menu's Party tab, the controller screen's menu): Over the game (top-right corner, at Camera
@@ -299,7 +304,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `TogetherActivity`, `TogetherData`, `TogetherUi`, `JoinActivity` (join with a link; on a phone a Paste link button
   instead of the code to scan, and the field filled from a shared link).
 - `InviteLinks` (plain Java): a friend's invite link found in any text (a player link with any station path, or the
-  phone page's form given back as a player link; never a TV's controller code with tv=). `LinkActivity`: an invite
+  phone page's form given back as a player link; never a TV's controller code with tv=). The form also names its
+  console (its g=, kept in the player link made from it as `console=`, `InviteLinks.console`; the stream server reads
+  only `invite=`): the guest's controller face and picture shape (`StreamActivity.consoleSlug`); a stream server's own
+  player link names none, so Default. `LinkActivity`: an invite
   link shared to the app or tapped in another app goes to `JoinActivity` (Join stays one tap). Off in the manifest
   and switched on by `ArcadeApp` in the hand only, so a TV never offers it. Android 12+ never opens an unchecked web
   link in an app by itself: there Share and Paste are the ways in.
@@ -397,7 +405,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
   on a TV. It turns with the phone (`Device.Turning`) and counts design px from the long side (`Device.LongSide`), so
   its header is one size either way and its menu is a sheet upright. Upright: a header (the game, whose device, the
   player number), friends' cameras (`RoomMedia`), then the face (`TouchFace`) at the bottom; sideways the face fills the
-  screen (`solid`). `PadRoute` (plain Java) sends buttons and the left stick to the TV while the TV says its menu is
+  screen (`solid`), with the camera tiles above it in its free space, never on a control (`CameraPlace.clearOf`). `PadRoute` (plain Java) sends buttons and the left stick to the TV while the TV says its menu is
   open (only for a code with the TV's number), Home to the TV's menu (else this screen's menu). Back opens the menu;
   Leave is asked. Leaving the app keeps the seat 5 minutes (`PartyService.holdGame(..., PadActivity.class)`, the game
   keeper), then gives it back. Debug hook: `HomeActivity --es padlink '<code>'`.
@@ -426,7 +434,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
   where it is answered. Notices are kept about 4 s and go when they waited too long, except one that must be seen
   (someone asking to join, a notice said once: `keep`), which shows up to 12 s, comes back after a line that cut it and
   never grows old; long words show longer (`readMs`). A notice about something that changes (the seat a guest holds)
-  is said only as it stands now: a newer one of its kind replaces the one waiting or up (`NoteQueue.notice(..., kind)`). Each line of the conversation the chat lists counts on the bar's
+  is said only as it stands now: a newer one of its kind replaces the one waiting or up (`NoteQueue.notice(..., kind)`);
+  a guest's "You're watching" waits `SEAT_WAIT_MS` for the seat the host's app gives after every connect, and a seat
+  already said isn't said again after a reconnect (`StreamActivity.seatNotice`). Each line of the conversation the chat lists counts on the bar's
   Chat (`TouchFace.unread`, `TP.unread`; a bar that comes up as the game starts gets the count so far) until the chat
   opens on it (the bar's Chat, a tap on the strip) or the menu's Party tab shows it. The strip takes a tap only when it
   has something to open (a line: its conversation; someone asking to join: the Party tab); otherwise a finger goes

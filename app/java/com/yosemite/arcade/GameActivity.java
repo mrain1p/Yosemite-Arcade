@@ -999,9 +999,15 @@ public class GameActivity extends TvActivity {
             runs.add(() -> { Party.fromLibrary(this, asGame); partyDone(); });
         }
         if (st) {
-            labels.add("Pick a save or start fresh"); icons.add(Icons.I.LOAD); // one line in the 560 card
-            notes.add(pickableStates.isEmpty() ? null : pickableStates.size() + (pickableStates.size() == 1 ? " save state" : " save states"));
-            runs.add(() -> Library.playStream(this, store, romId, 0));
+            // only with something to pick (a save state, an in-game save): with none the start screen has no choice
+            // to offer and the game would start at once, as Play does
+            JSONArray saves = rom.optJSONArray("user_saves");
+            if (GameData.resumes(!pickableStates.isEmpty(), SaveArchives.anyChangedBare(saves),
+                    SaveArchives.anyArchive(saves) || SaveArchives.anyBare(saves), saveInfo)) {
+                labels.add("Pick a save or start fresh"); icons.add(Icons.I.LOAD); // one line in the 560 card
+                notes.add(pickableStates.isEmpty() ? null : pickableStates.size() + (pickableStates.size() == 1 ? " save state" : " save states"));
+                runs.add(() -> Library.playStream(this, store, romId, 0));
+            }
             // "Start fresh" (board) needs the stream screen to take a "no save" start: until StreamActivity has
             // one, the start screen above offers it (a row here would only open that same screen)
             final List<JSONObject> discs = GameData.discs(rom);

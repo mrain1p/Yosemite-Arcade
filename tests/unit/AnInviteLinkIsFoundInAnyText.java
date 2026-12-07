@@ -22,11 +22,21 @@ public class AnInviteLinkIsFoundInAnyText {
     }
 
     public static void testThePhonePageBecomesThePlainLink() {
-        T.eq("https://romm.example.com/streaming2/?invite=pl%20ay",
+        T.eq("https://romm.example.com/streaming2/?invite=pl%20ay&console=n64",
                 InviteLinks.find("Play with us https://romm.example.com/arcade-tv/phone.html?v=0.27.16#i=pl%20ay&w=wt&g=n64&s=/streaming2"),
-                "the phone page's invite and seat, as a player link");
+                "the phone page's invite, seat and console, as a player link");
         T.eq("https://romm.example.com/streaming/?invite=abc",
                 InviteLinks.find("https://romm.example.com/assets/romm/resources/arcade-tv/phone.html#i=abc"), "the other place it lives; no seat: the first");
+    }
+
+    public static void testThePhonePagesConsoleGoesWithIt() {
+        String form = "Play https://romm.example.com/arcade-tv/phone.html?v=1#i=abc&w=wt&g=psx&n=2Xtreme&c=PlayStation&s=%2Fstreaming2";
+        T.eq("psx", InviteLinks.console(form), "its console, for the controller face");
+        T.eq("psx", InviteLinks.console(InviteLinks.find(form)), "kept by the player link made from it (the field, a paste)");
+        T.eq("", InviteLinks.console("https://romm.example.com/streaming/?invite=abc"), "a plain player link names none");
+        T.eq("https://romm.example.com/streaming/?invite=abc", InviteLinks.find("https://romm.example.com/arcade-tv/phone.html#i=abc&g=../x"),
+                "nothing that isn't a slug goes along");
+        T.eq("", InviteLinks.console("no link"), "no link, no console");
     }
 
     public static void testATvsControllerCodeIsNotAJoin() {

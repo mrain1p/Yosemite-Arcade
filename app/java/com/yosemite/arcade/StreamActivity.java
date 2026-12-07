@@ -220,7 +220,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
         if (inviteLink != null) {
             inviteMode = true;
-            launch.setSteps("Opening the invite", "Taking a seat in your friend's game", "Connecting picture and sound", "Starting");
+            inviteConsole = InviteLinks.console(inviteLink);
+            // whose game is known only once the stream server answers (prepareInvite names it then)
+            launch.setSteps("Opening the invite", "Taking a seat in the game", "Connecting picture and sound", "Starting");
             work.post(this::prepareInvite);
         } else {
             work.post(this::prepare);
@@ -1712,17 +1714,36 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         final String host = str(o, "controllerName");
         inviteHost = host;
         invitePublicId = str(o, "userPublicId");
+        inviteName = guestName();
         final boolean watching = "readonly".equals(str(o, "userPermission"));
+        inviteWatching = watching;
         DebugLog.add(this, DebugLog.EVENT, "Join a friend's game: seated in " + gameName + " (" + host + "'s game"
-                + (watching ? ", watching" : "") + ")");
+                + (watching ? ", watching" : "") + "), named " + (inviteName.isEmpty() ? "by the stream server (we have no name)" : inviteName));
         main.post(() -> {
             launch.setGame(gameName.isEmpty() ? "Your friend's game" : gameName, host + "'s game",
                     watching ? "Watching" : "Playing as a guest", null);
+            if (!host.isEmpty()) launch.rename(1, "Taking a seat in " + host + "'s game");
             launch.setCover(null, ""); // a friend's server: no box art to ask for, the stand-in with the game's name
         });
         work.post(party::loadRoomContext);
         step(2, null);
         main.post(this::connect);
+    }
+
+    /**
+     * The name a guest in by an invite link says in the friend's room: the one we are signed in with on our own server
+     * (the hangout's, else RomM's, asked now when nothing asked it yet: the app started cold into the link), "" with
+     * none. Work thread.
+     */
+    private String guestName() {
+        String n = Hangout.me();
+        if (n == null || n.trim().isEmpty()) n = Presence.knownMe();
+        if (n == null || n.trim().isEmpty()) {
+            Store.Server s = store.active();
+            String b = s == null ? null : Library.base(s);
+            n = b == null ? "" : Presence.me(b);
+        }
+        return n == null ? "" : n.trim();
     }
 
     /** Someone else's game (RomM Join): RomM gives us the room; we connect as another player. */
@@ -1783,17 +1804,38 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 if (a != null) {
                     String which = a.length == 0 ? "watching (no player seat yet)" : "player " + (a[0] + 1);
                     DebugLog.add(this, DebugLog.EVENT, "Native stream: our seat: " + which);
-                    if (inviteMode) {
-                        String seat = a.length == 0 ? "You're watching. The host can give you a player seat." : "You're player " + (a[0] + 1);
-                        // a phone's strip queues it: only the newest seat is said (never "watching" once player 1 holds)
-                        if (notes != null) notes.notice(seat, 3000, "seat");
-                        else Overlays.notice(this, root, seat);
-                    }
+                    if (inviteMode) seatNotice(a.length == 0 ? 0 : a[0] + 1);
                 }
             });
         } catch (Exception e) {
             main.post(() -> unrestricted("its seat message couldn't be read"));
         }
+    }
+
+    static final String WATCHING_NOTE = "You're watching. The host can give you a player seat.";
+    /** How long a guest without a seat waits before it is told it watches: the host's app seats it within seconds. */
+    static final long SEAT_WAIT_MS = 12_000;
+    private String saidSeat;         // the seat an invite guest was last told
+    private final Runnable sayWatching = () -> { if (!ending) sayNotice(WATCHING_NOTE); };
+
+    /**
+     * An invite guest's seat in words (seat 0: none). Every connect and reconnect starts without one and the host's app
+     * seats the guest a few seconds later, so "watching" waits SEAT_WAIT_MS for that seat (at once for a watcher's
+     * link, where none comes), and a seat already said isn't said again. Main thread.
+     */
+    private void seatNotice(int seat) {
+        main.removeCallbacks(sayWatching);
+        if (seat > 0) sayNotice("You're player " + seat);
+        else if (inviteWatching) sayNotice(WATCHING_NOTE);
+        else main.postDelayed(sayWatching, SEAT_WAIT_MS);
+    }
+
+    private void sayNotice(String seat) {
+        if (seat.equals(saidSeat)) return;
+        saidSeat = seat;
+        // a phone's strip queues it: only the newest seat is said
+        if (notes != null) notes.notice(seat, 3000, "seat");
+        else Overlays.notice(this, root, seat);
     }
 
     /**
@@ -2704,7 +2746,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 root.requestFocus();
                 if (Device.touch(StreamActivity.this)) {
                     if (touchPad == null) {
-                        touchPad = new StreamTouchPad(StreamActivity.this, romJson == null ? "" : romJson.optString("platform_slug"));
+                        touchPad = new StreamTouchPad(StreamActivity.this, consoleSlug());
                         root.addView(touchPad.view(), 1, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                         // DS / 3DS: the lower screen's touch zone, right over the controller and under the menu
                         if (touchPad.zone() != null) root.addView(touchPad.zone(), 2, new FrameLayout.LayoutParams(0, 0));
@@ -3214,6 +3256,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         labels.add("Back");
         actions.add(this::leave);
         launch.setVisibility(View.VISIBLE);
+        statsShown(); // the stats pill goes with the game (its tick has stopped: it would stay as it last read)
         launch.showProblem(heading, message, labels.toArray(new String[0]), actions.toArray(new Runnable[0]));
     }
 
@@ -3611,6 +3654,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private boolean guestMenu;     // the open menu is a guest's (summary without the picture setting, as drawn)
     String inviteHost;             // a friend's game from an invite link: their name
     volatile String invitePublicId = ""; // ...and our own line in its room, from the seat the link gave us
+    volatile String inviteName = "";     // ...and the name we say there (guestName), "" when we have none
+    volatile boolean inviteWatching;     // ...a watcher's link: no player seat ever comes
+    private String inviteConsole = "";   // ...its console's slug when the link named it (the phone page's form), else ""
+
+    /** The game's console (RomM's slug; a friend's game from a link: the one it named, else ""): its face and shape. */
+    String consoleSlug() { return romJson != null ? romJson.optString("platform_slug") : inviteConsole; }
     private long startStateAt;     // the save state this game started from (Load state's value until you save)
     private int currentDisc = 1;   // the disc in the console (the one it started on, then the last one swapped to)
     private int pickedDisc;        // "Start on another disc": the disc file this start names (RomM file id), 0 none
@@ -4345,7 +4394,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         // (typing in the chat, the chat takes the room up to the picture's foot for now: the tiles wait in the corner)
         RoomMedia rm = party.roomMedia;
         int now = sheet || touchPad == null ? padH : touchPad.taken(w, h);
-        if (rm != null) at = (stack ? rm.stacked(w, h, topInset(), under, now, shape, playersHere()) : rm.side(w, h, at, playersHere())).picture;
+        // and never over the controller (its face lies over the whole screen sideways): CameraPlace.clearOf
+        float[][] keep = touchPad == null ? null : touchPad.keep();
+        if (rm != null) at = (stack ? rm.stacked(w, h, topInset(), under, now, shape, playersHere(), keep)
+                : rm.side(w, h, at, playersHere(), keep)).picture;
         float pl = at[0], pt = at[1], pw = at[2], ph = at[3];
         if (touchPad != null) touchPad.foot(stack ? Math.round(pt + ph) : 0); // (the chat while typing stops there)
         float fw = pw / (x1 - x0), fh = ph / (y1 - y0);                    // the whole stream picture, bars and all
@@ -4435,9 +4487,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         RoomMedia rm = party.roomMedia;
         int w = root.getWidth(), h = root.getHeight();
         if (rm == null || w <= 0 || h <= 0) return;
-        float[] g = StreamTouchPad.gameIn(StreamTouchPad.shape(romJson == null ? "" : romJson.optString("platform_slug"), false)[0], w / (float) h);
+        float[] g = StreamTouchPad.gameIn(StreamTouchPad.shape(consoleSlug(), false)[0], w / (float) h);
         float[] game = {g[0] * w, g[1] * h, (g[2] - g[0]) * w, (g[3] - g[1]) * h};
-        float[] p = rm.side(w, h, game, playersHere()).picture;
+        float[] p = rm.side(w, h, game, playersHere(), null).picture; // (no controller on a TV's screen)
         // the stream's whole picture that puts the game where the plan says: scaled with it, the game's offset kept
         float q = p[2] / game[2];
         int lw = Math.round(w * q), lh = Math.round(h * q), ll = Math.round(p[0] - game[0] * q), lt = Math.round(p[1] - game[1] * q);
@@ -4461,7 +4513,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     /** The game's own part of the stream's picture, as shown(): mainOnly, a DS or 3DS's upper screen alone. */
     private float[] gamePart(boolean mainOnly) {
-        float[] sh = StreamTouchPad.shape(romJson == null ? "" : romJson.optString("platform_slug"), mainOnly);
+        float[] sh = StreamTouchPad.shape(consoleSlug(), mainOnly);
         float f = videoW / (float) videoH, c = sh[0];
         float cw = c < f ? c / f : 1f, ch = c > f ? f / c : 1f;      // the game inside the stream's picture
         float x0 = (1 - cw) / 2, x1 = x0 + cw, y0 = (1 - ch) / 2 + sh[1] * ch, y1 = (1 - ch) / 2 + sh[2] * ch;
@@ -4648,7 +4700,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     private final Runnable statsTick = new Runnable() {
         @Override public void run() {
-            if (ending) return;
+            if (ending) { statsView.setAlpha(0f); return; } // the game is over: no numbers left standing as they last read
             long now = System.currentTimeMillis();
             long in = video.framesIn, shown = video.framesShown, released = video.framesReleased, bytes = video.bytesIn;
             long dSum = video.decodeUsSum, dCount = video.decodeCount;

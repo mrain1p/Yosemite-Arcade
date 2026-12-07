@@ -1401,7 +1401,7 @@ public class SearchActivity extends TvActivity {
     /** Nothing typed: how big the library is, and how to search. */
     private void showEmpty() {
         if (!query.toString().trim().isEmpty() || title == null) return;
-        int n = SearchFilters.libraryTotal();
+        int n = filters.playable ? SearchFilters.playableTotal() : SearchFilters.libraryTotal(); // (what it will search)
         setTitle(n > 0 ? "Type to search " + String.format(java.util.Locale.getDefault(), "%,d", n) + " games" : "Type to search your library", hintLine());
         boolean voice = voiceIntent() != null;
         // Fire TV has no speech screen for apps (its voice button goes to Alexa): don't promise voice there
