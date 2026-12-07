@@ -19,6 +19,24 @@ final class InviteLinks {
 
     /** The first invite link in the text, as a plain player link; null when there is none. */
     static String find(String text) {
+        String c = first(text);
+        return c == null ? null : one(c);
+    }
+
+    /**
+     * The console the phone page's form names beside its invite (g=, a RomM slug such as "psx"), so the game gets that
+     * console's controller face; "" for a plain player link (it names none) or a slug that isn't one.
+     */
+    static String console(String text) {
+        String c = first(text);
+        int hash = c == null ? -1 : c.indexOf('#');
+        if (hash < 0) return "";
+        String g = PadLink.hashParams(c.substring(hash + 1)).get("g");
+        return g != null && g.matches("[a-z0-9][a-z0-9_-]{0,39}") ? g : "";
+    }
+
+    /** The first candidate in the text that is an invite link (as written), or null. */
+    private static String first(String text) {
         if (text == null) return null;
         int from = 0;
         while (true) {
@@ -26,8 +44,8 @@ final class InviteLinks {
             if (at < 0) return null;
             int end = at;
             while (end < text.length() && !Character.isWhitespace(text.charAt(end)) && "<>\"".indexOf(text.charAt(end)) < 0) end++;
-            String link = one(trim(text.substring(at, end)));
-            if (link != null) return link;
+            String c = trim(text.substring(at, end));
+            if (one(c) != null) return c;
             from = at + 4;
         }
     }
