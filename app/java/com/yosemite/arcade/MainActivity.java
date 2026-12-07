@@ -1638,31 +1638,19 @@ public class MainActivity extends Activity implements PadBridge.Listener {
         return false;
     }
 
-    private TextView nobodyNote;
+    private LinearLayout nobodyNote;
 
     /**
-     * A TV in an in-browser game with nobody playing (no controller, no phone; the remote is no player) says so, top
-     * centre over the game, as a streamed game does (StreamActivity.nobodyNote): quiet, never focused, gone behind a
+     * A TV in an in-browser game with nobody playing (no controller, no phone; the remote is no player) shows the
+     * phone code in the bottom right, as a streamed game does (StreamActivity.nobodyNote): quiet, never focused, gone behind a
      * menu or the error card and as soon as anyone plays. Main thread.
      */
     private void nobodyNote() {
         boolean show = Device.tv(this) && root != null && isPlayerUrl(currentUrl) && !menuOpen() && banner == null
                 && !hasController(); // (a phone in an in-browser game is a pad here too: PadBridge.addPhone)
         if (!show) { if (nobodyNote != null) nobodyNote.setVisibility(View.GONE); return; }
-        if (nobodyNote == null) {
-            nobodyNote = new LibraryUi(this).text(StreamActivity.NOBODY_NOTE, 19, Look.MUTED, 400);
-            nobodyNote.setGravity(Gravity.CENTER_VERTICAL);
-            nobodyNote.setPadding(Look.px(this, 20), Look.px(this, 12), Look.px(this, 20), Look.px(this, 12));
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(Look.CARD_92);
-            bg.setCornerRadius(Look.px(this, 16));
-            nobodyNote.setBackground(bg);
-            nobodyNote.setFocusable(false);
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-            lp.setMargins(0, Look.px(this, 24), 0, 0);
-            root.addView(nobodyNote, lp);
-        }
+        // the menu's own phone code (Players & invites), seating phones in this game as that does
+        nobodyNote = Overlays.nobodyCard(this, root, root.getChildCount(), nobodyNote, phones().start());
         nobodyNote.setVisibility(View.VISIBLE);
         nobodyNote.bringToFront(); // over the full-screen game (customView)
     }
