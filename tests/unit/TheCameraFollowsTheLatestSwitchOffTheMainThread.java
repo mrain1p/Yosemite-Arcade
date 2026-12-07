@@ -119,4 +119,17 @@ public final class TheCameraFollowsTheLatestSwitchOffTheMainThread {
             T.eq(m.camOn ? 1 : 0, m.held, "round " + round + ": nothing left open");
         }
     }
+
+    /**
+     * 0.27.20 review: the camera off and on again before its thread reacted. The running start went on sending, but the
+     * switch-off had told the others "camera off" and hidden "You", and only a start's first picture says "on": the
+     * room kept "off" while pictures went out. The camera thread now says "on" again for it.
+     */
+    public static void testOffAndOnWhileItSendsSaysOnAgain() {
+        T.yes(CameraSteps.sayOnAgain(true, true, true, 3, 5), "off (wish 4) and on (wish 5) while its pictures came: on again");
+        T.no(CameraSteps.sayOnAgain(true, true, true, 5, 5), "said for this wish already: once");
+        T.no(CameraSteps.sayOnAgain(true, true, false, 3, 5), "no picture yet: its first picture says it");
+        T.no(CameraSteps.sayOnAgain(false, true, true, 3, 4), "off: it closes, nothing to say");
+        T.no(CameraSteps.sayOnAgain(true, false, false, 3, 5), "not running: it opens, its first picture says it");
+    }
 }

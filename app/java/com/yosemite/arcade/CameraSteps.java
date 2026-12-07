@@ -18,6 +18,16 @@ final class CameraSteps {
         return NOTHING;
     }
 
+    /**
+     * The camera was switched off and on again before its thread closed it: the start running goes on (next says
+     * NOTHING), but the switch-off told the others "camera off" and hid "You", and its first picture, which says "on",
+     * is long past. So the camera thread says "on" again for it: want and a running start whose pictures come (live),
+     * last said "on" for an older wish than the switch's now (saidFor: the wish its first picture or this said it for).
+     */
+    static boolean sayOnAgain(boolean want, boolean running, boolean live, int saidFor, int wish) {
+        return want && running && live && saidFor != wish;
+    }
+
     // ---- one camera at a time in the app: a new game's camera waits for the last game's to be closed ----
 
     /**
