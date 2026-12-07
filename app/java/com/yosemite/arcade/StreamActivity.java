@@ -329,7 +329,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             return;
         }
         chatDrawnAt = now;
-        int spot = m.focusSpot();
+        PlayMenu.Spot spot = m.focusSpot();
         fillMenu(m);
         m.ready(spot);
     }
@@ -4220,7 +4220,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (m == null || party == null || !m.isOpen() || m.top() != null || menuTab != 1 || ending) return;
         java.util.List<StreamParty.Person> here = party.whoIsHere();
         if (StreamParty.shownAs(here, partyOthers(here)).equals(partyShown)) return;
-        int spot = m.focusSpot();
+        PlayMenu.Spot spot = m.focusSpot();
         fillMenu(m);
         m.ready(spot);
     }
