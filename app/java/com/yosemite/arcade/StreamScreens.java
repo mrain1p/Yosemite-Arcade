@@ -378,6 +378,7 @@ final class StreamScreens {
             for (int i = 0; i < names.length; i++) times.add(new long[]{0, 0});
             current = -1;
             firstAt = 0;
+            askedAt = 0;
             lastNote = null;
             noteSaysWhy = false;
             longWait(null);
@@ -399,11 +400,15 @@ final class StreamScreens {
          * server), and the step's seconds start over when it goes on (step).
          */
         void asking() {
+            if (askedAt == 0) askedAt = System.currentTimeMillis();
             asking = true;
             longWait(null);
         }
 
         private boolean asking;
+        // when a question or a problem screen ("Your other game is running") came up: the time the player spends on
+        // it isn't the start's, so the pill's total skips it when a step goes on (0: none up)
+        private long askedAt;
 
         /**
          * Step i is under way (earlier ones are done); note: a line beside it (null: none for a new step, the same one
@@ -420,6 +425,8 @@ final class StreamScreens {
             if (i != current || note != null) noteSaysWhy = false;
             long now = System.currentTimeMillis();
             if (firstAt == 0) firstAt = now;
+            else if (askedAt > 0) firstAt = Math.min(now, firstAt + (now - askedAt)); // (not "Reserving · 12 s" right after the answer)
+            askedAt = 0;
             if (waitOver && i < times.size()) times.get(i)[0] = now; // what it waited for is over: the step starts now
             boolean again = i >= 0 && (i < current || i == current && (problem || asking));
             asking = false;
@@ -658,6 +665,7 @@ final class StreamScreens {
         /** Shows what went wrong and buttons (the first one is the main action and gets focus). */
         void showProblem(String heading, String message, String[] buttons, Runnable[] actions) {
             problem = true;
+            if (askedAt == 0) askedAt = System.currentTimeMillis();
             removeCallbacks(tick);
             loading.setVisibility(GONE);
             problemCard.removeAllViews();
