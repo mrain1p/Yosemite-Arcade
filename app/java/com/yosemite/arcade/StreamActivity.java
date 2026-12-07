@@ -2586,6 +2586,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                         root.addView(touchPad.view(), 1, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                         // DS / 3DS: the lower screen's touch zone, right over the controller and under the menu
                         if (touchPad.zone() != null) root.addView(touchPad.zone(), 2, new FrameLayout.LayoutParams(0, 0));
+                        if (notes != null) touchPad.unread(notes.unread()); // (lines that came while the game loaded)
                     }
                     touchPad.start();
                     placePicture();
@@ -2593,15 +2594,18 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 }
                 // a phone's first game of its own on mobile data: say once what it streams at (never blocks the game)
                 if (metered && !joined && !inviteMode && UiPrefs.once(StreamActivity.this, "mobileData"))
-                    card("MOBILE DATA", null,
+                    onceCard("MOBILE DATA",
                             small ? "Streaming at 720p on mobile data" : "Streaming at 1080p on mobile data",
                             small ? "About 3.6 GB an hour (1080p: about 7 GB)" : "About 7 GB an hour (720p: about 3.6 GB)",
-                            "Change it in Settings › Streaming & picture", 12_000);
+                            "Change it in Settings › Streaming & picture",
+                            (small ? "720p on mobile data: about 3.6 GB an hour" : "1080p on mobile data: about 7 GB an hour")
+                                    + ". Change it in Settings › Streaming & picture");
                 // a host's first closed game while someone else is on: say once that others can only ask
                 else if (!joined && !inviteMode && !openToOthers && !partyGame && !Hangout.names().isEmpty()
                         && UiPrefs.once(StreamActivity.this, "closedGame"))
-                    card("OTHERS CAN JOIN: CLOSED", null, "Others can only ask to join",
-                            "Closed is how every game starts", "To open it: game menu, Others can join", 12_000);
+                    onceCard("OTHERS CAN JOIN: CLOSED", "Others can only ask to join",
+                            "Closed is how every game starts", "To open it: game menu, Others can join",
+                            "Others can only ask to join. To open your game: game menu › Others can join");
                 DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: game running after "
                         + (System.currentTimeMillis() - startedAt) / 1000 + " s" + (audio.packetsIn > 0 ? "" : moving ? " (picture moving, no sound yet)" : " (no sound yet)"));
                 return;
@@ -3723,7 +3727,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         for (int s = 0; s < PadBridge.SLOTS && pads != null; s++) controller |= pads.present(s);
         int where = MediaStart.where(touchPad != null && touchPad.started(), touchPad != null && touchPad.shown(), controller);
         String t = MediaStart.notice(mineOn(false), mineOn(true), where);
-        if (t != null && MediaStart.first(Party.in() ? "party:" + Party.id : "game:" + startedAt)) Overlays.notice(this, root, t);
+        if (t == null || !MediaStart.first(Party.in() ? "party:" + Party.id : "game:" + startedAt)) return;
+        if (notes != null) notes.notice(t, 5000, false, null, true); // (once: kept until seen)
+        else Overlays.notice(this, root, t);
     }
 
     private void setMine(boolean cam, boolean on, PlayMenu.Row row) {
@@ -3760,10 +3766,22 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private void card(String eyebrow, String who, String title, String sub, String hint, long ms) {
         if (notes == null) { PlayingWatch.gameCard(this, eyebrow, who, title, sub, hint, ms); return; }
         boolean said = sub != null && !sub.isEmpty();
-        if (who != null && who.equals(title) && said) { notes.message(who, sub); return; } // a message, a party line
+        if (who != null && who.equals(title) && said) { // a message, a party line
+            notes.message(who, sub, "PARTY".equals(eyebrow) ? NoteQueue.PARTY : NoteQueue.GAME);
+            return;
+        }
         if ("ASK TO JOIN".equals(eyebrow)) { notes.notice(title + "  ·  tap to answer", ms, false, this::toPartyTab); return; }
         // the party's own news ("Sam joined the party") is its words; else the title and what it is about
         notes.notice(who == null && "PARTY".equals(eyebrow) && said ? sub : said ? title + "  ·  " + sub : title, ms, false, null);
+    }
+
+    /**
+     * A notice said only once (UiPrefs.once): a TV's corner card; a phone's strip, in its own words with what to do
+     * (the card's hint), kept until it was seen (NoteQueue: never grows old, comes back after a line). Main thread.
+     */
+    private void onceCard(String eyebrow, String title, String sub, String hint, String strip) {
+        if (notes == null) PlayingWatch.gameCard(this, eyebrow, null, title, sub, hint, 12_000);
+        else notes.notice(strip, NoteQueue.KEPT_MAX_MS, false, null, true);
     }
 
     /** A chat line from someone else (the game's room, a phone on this TV's Wi-Fi), as it comes in. Main thread. */
@@ -3777,6 +3795,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (ending || !playing) return;
         if (panel == null) openMenu(); // (it opens on Party for an ask, or a fresh message)
         else menuTab(1, false);
+    }
+
+    /** The bar's right edge moved (the page laid it out after a turn): the strip goes beside it, never over it. Main thread. */
+    void barMoved() {
+        if (notes != null) notes.place();
     }
 
     /** The bar's chat opened or closed (TouchFace): open, its lines are read and the strip steps aside. Main thread. */
@@ -3795,6 +3818,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             main.post(() -> { if (touchPad != null && !ending) touchPad.openChat(); });
         }
         @Override public void unread(int n) { if (touchPad != null) touchPad.unread(n); }
+        // the bar's chat (and the menu's Party tab) list the party's chat, or the game's own (chatLines)
+        @Override public int chatConv() { return partyTalk() ? NoteQueue.PARTY : NoteQueue.GAME; }
+        // a line the chat doesn't list (a private message in a party's game, a party line in a game with a guest)
+        @Override public void openElsewhere() { toPartyTab(); }
     };
 
     /**
@@ -3820,7 +3847,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
         if (panel != null) return null;
         int top = topInset() + gap, from = edge, to = w - edge;
-        if (touchPad != null && touchPad.barRight() > 0) from = Math.max(from, touchPad.barRight() + gap);
+        int bar = touchPad == null ? 0 : touchPad.barRight();
+        if (bar < 0) return null; // the bar is there, but not yet where (TouchFace.Sink.barMoved places it again)
+        if (bar > 0) from = Math.max(from, bar + gap);
         RoomMedia rm = party == null ? null : party.roomMedia;
         if (rm != null) to = Math.min(to, Math.round(rm.leftOfTiles(top, top + Ui.dp(this, 36))) - gap);
         int[] x = NoteQueue.across(w, from, to, want);

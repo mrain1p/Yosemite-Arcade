@@ -112,10 +112,15 @@ final class StreamTouchPad implements TouchFace.Sink {
     /** Unread lines: a count on the bar's Chat button. Main thread. */
     void unread(int n) { face.unread(n); }
 
-    /** Sideways with the face shown: where the bar ends on the right, px from the screen's left; 0 when it isn't there. */
+    /**
+     * Sideways with the face shown: where the bar ends on the right, px from the screen's left; 0 when it isn't there;
+     * -1 while it is there but the page hasn't said where yet (nothing may be placed beside it).
+     */
     int barRight() {
         View r = a.root;
-        return r != null && visible() && !stacked(r.getWidth(), r.getHeight()) ? face.barRight() : 0;
+        if (r == null || !visible() || stacked(r.getWidth(), r.getHeight())) return 0;
+        int right = face.barRight();
+        return right > 0 ? right : -1;
     }
 
     /** The DS / 3DS lower screen's touch zone on the picture: its top, px from the screen's top; -1 when it isn't there. */
@@ -599,6 +604,7 @@ final class StreamTouchPad implements TouchFace.Sink {
     }
     @Override public void say(String text) { a.chatSay(text); }
     @Override public void chatShown(boolean on) { a.chatShown(on); }
+    @Override public void barMoved() { a.barMoved(); }
     @Override public void ready() { refresh(); }
 
     // ---- the press delay --------------------------------------------------------------------------------

@@ -348,17 +348,24 @@ These are the invariants. A change that breaks one is wrong even when it works.
   page) to `PadActivity`; a friend's link, also the phone page's form without a TV's number, still joins with the
   picture.
 - Messages and notices on a phone's game screen and controller screen (`StreamActivity`, `PadActivity`, each a
-  `PhoneNotes.Owner`) never lie over the controller, its bar or the keyboard: one line at a time in a see-through
-  strip (`PhoneNotes`) in free room the screen names (`slot()`): upright just above the bar, under the picture (above
-  a DS's touch zone); sideways at the top, beside the bar and left of others' camera tiles (`RoomMedia.leftOfTiles`,
-  `NoteQueue.across`). Every way in leads there: `Overlays.notice` and any toast (`Toasts.place` hands it on while no
-  pop-up is up), the game's chat lines (`StreamActivity.lineIn`, from the room and from phones on the TV's Wi-Fi) and
-  its message and party cards (`StreamActivity.card`; the TV keeps its corner cards, `PlayingWatch.gameCard`).
-  `NoteQueue` (plain Java, unit-tested) decides: a line someone says goes before any notice and cuts one short; lines
-  never cut each other; notices are kept about 4 s at most and go when they waited too long; with the chat open
-  nothing shows and nothing counts. Each line counts on the bar's Chat (`TouchFace.unread`, `TP.unread`) until the
-  chat opens (the bar's Chat, a tap on the strip, or the menu's Party tab). The strip takes a tap only when it has
-  something to open (a line: the chat; someone asking to join: the Party tab); otherwise a finger goes through it.
+  `PhoneNotes.Owner`) never lie over the controller, its bar or the keyboard: one at a time in a see-through strip of a
+  line, two for long words (`PhoneNotes`), in free room the screen names (`slot()`): upright just above the bar, under
+  the picture (above a DS's touch zone); sideways at the top, beside the bar (placed again whenever the page says where
+  the bar ends, `TouchFace.Sink.barMoved`; nothing until it has) and left of others' camera tiles
+  (`RoomMedia.leftOfTiles`, `NoteQueue.across`). Every way in leads there: `Overlays.notice` and any toast
+  (`Toasts.place` hands it on while no pop-up is up), the game's chat lines (`StreamActivity.lineIn`, from the room and
+  from phones on the TV's Wi-Fi) and its message and party cards (`StreamActivity.card`; the TV keeps its corner cards,
+  `PlayingWatch.gameCard`). `NoteQueue` (plain Java, unit-tested) decides: a line someone says goes before any notice
+  and cuts one short; lines never cut each other; a line is in one conversation (the party's chat or the game's own,
+  `NoteQueue.PARTY` / `GAME`), and the open chat takes into its list only the one it lists (`Host.chatConv`, as
+  `StreamActivity.chatLines`): any other line waits for it to close, and its strip's tap opens the game menu's Party tab,
+  where it is answered. Notices are kept about 4 s and go when they waited too long, except one that must be seen
+  (someone asking to join, a notice said once: `keep`), which shows up to 12 s, comes back after a line that cut it and
+  never grows old; long words show longer (`readMs`). Each line of the conversation the chat lists counts on the bar's
+  Chat (`TouchFace.unread`, `TP.unread`; a bar that comes up as the game starts gets the count so far) until the chat
+  opens on it (the bar's Chat, a tap on the strip) or the menu's Party tab shows it. The strip takes a tap only when it
+  has something to open (a line: its conversation; someone asking to join: the Party tab); otherwise a finger goes
+  through it.
 - Home (button 16) on a touch face by a TV (the app's own, or a phone page that scanned that TV) opens that TV's
   game menu (`StreamActivity.homePressed`); a phone away from any TV opens its own page menu instead. It never
   goes to the seat as Guide (`StreamInput.externalInput` drops it) and does nothing in in-browser games. A real

@@ -51,6 +51,8 @@ final class TouchFace {
         default void touch() { }
         /** The bar's chat opened or closed (its Chat button, Back, Menu or Hide). */
         default void chatShown(boolean on) { }
+        /** The page laid the bar out again and its right edge moved (barRight): what sits beside it moves too. */
+        default void barMoved() { }
     }
 
     private final Activity a;
@@ -307,7 +309,10 @@ final class TouchFace {
         @JavascriptInterface public void chatShown(boolean on) { main.post(() -> { chatOpen = on; sink.chatShown(on); }); }
         /** The bar's right edge in the page's px (css px: dp). */
         @JavascriptInterface public void bar(float right) {
-            barRight = Math.round(right * a.getResources().getDisplayMetrics().density);
+            int px = Math.round(right * a.getResources().getDisplayMetrics().density);
+            if (px == barRight) return;
+            barRight = px;
+            main.post(sink::barMoved); // (the phone turned: the message strip is placed beside the new bar)
         }
         @JavascriptInterface public void ready() {
             main.post(() -> {

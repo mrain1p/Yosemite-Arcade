@@ -752,7 +752,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     private void mineStarted() {
         face.media(mineOn(false), mineOn(true));
         String t = MediaStart.notice(mineOn(false), mineOn(true), MediaStart.BAR);
-        if (t != null) notice(t);
+        if (t != null && notes != null) notes.notice(t, 5000, false, null, true); // (once a seat: kept until seen)
     }
 
     /** This phone scanned the TV's own code: it is by the TV. */
