@@ -232,7 +232,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
   `StreamInput`), and the picture's shape upright (`shape()`). Upright and, on a near-square window (an open Fold),
   either way up (`stacked()`) the picture sits at the top, right below the camera cut-out (`StreamActivity.topInset`),
   as wide as the screen (`StreamTouchPad.place`); the face sits at the bottom; friends' cameras (`RoomMedia.place`) take
-  the room between, black without any. The face's size comes from the window alone (`TouchFace.stackedScale`: never a
+  the room between, black without any. Where that room is too thin for a tile (an open Fold, where the full-width
+  picture and the controller fill the screen between them; a tablet while its menu fills the room) they go to the
+  top-right corner over the picture, as on a TV: no room is kept for them, so a camera coming or going never changes
+  the controller's or the picture's size. The face's size comes from the window alone (`TouchFace.stackedScale`: never a
   "tablet" setting): as on a phone of that width at most (`TouchFace.MAX`); on a window `TouchFace.PHONE_DP` wide or
   more (an open Fold, a tablet) smaller where that would leave the picture narrower than the screen, never below
   `TouchFace.MIN`, where the picture gives way instead; a phone keeps its size and the picture gives way where the
