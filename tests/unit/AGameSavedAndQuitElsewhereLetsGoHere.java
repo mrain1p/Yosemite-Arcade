@@ -29,4 +29,15 @@ public class AGameSavedAndQuitElsewhereLetsGoHere {
         T.no(Lockout.aboutMyGame(true, "2026-12-06T10:00:00", "2026-12-06T10:00:00", "michael", "michael"),
                 "a joined player's game is the host's: the host's game-over ends it");
     }
+
+    /**
+     * The phone's save and quit ended the TV's game; the TV's heartbeat found it over (404) a moment before the phone's
+     * word came, put up "Session ended", and then ignored the word because it was "ending". It now hears it.
+     */
+    public static void testAScreenThatFoundItOverFirstStillHearsTheWord() {
+        T.yes(Lockout.heedEnded(false, false), "playing on: let go");
+        T.yes(Lockout.heedEnded(false, true), "found over, waiting a moment for the word: here it is");
+        T.yes(Lockout.heedEnded(true, true), "\"Session ended\" up already: the word replaces it");
+        T.no(Lockout.heedEnded(true, false), "this screen is ending the game itself: nothing more to say");
+    }
 }
