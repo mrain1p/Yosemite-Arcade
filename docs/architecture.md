@@ -200,7 +200,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
   bare save with a state), and the game's own save files differ from every save it may have
   started with (`SaveArchives.card`; a bare save's `content_hash`). Never a guest's, never over a picture. One
   event-log line each: "Save picture: added to ..." / "not added (...)". The game page's archive tile shows it
-  (`SaveArchives.picture`) and reads again when one is added while it is open; bare saves have no tile there yet.
+  (`SaveArchives.picture`) and reads again when one is added while it is open; Tidy up keeps the copy holding it
+  (`SaveArchives.picturedCopy`: deleting a save drops its picture, and the copies later quits file of the same save
+  get none). Bare saves have no tile there yet.
 - `SelkiesSocket`: the websocket client. `FrameAck` (plain Java): the host's frame acks in the web client's four
   fields, sent from their own thread (`StreamActivity.ackTick`). `VideoPipe`: hardware H.264 decode and frame pacing. The network thread only
   decides on each frame and queues it; a feed thread waits for the decoder's input and a third takes its output.

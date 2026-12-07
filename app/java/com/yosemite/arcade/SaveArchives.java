@@ -209,10 +209,18 @@ final class SaveArchives {
     static JSONObject picture(Version v) {
         JSONObject shot = v.state == null ? null : v.state.optJSONObject("screenshot");
         if (shot != null) return shot;
-        for (JSONObject sv : v.all) { // (newest first)
-            shot = sv.optJSONObject("screenshot");
-            if (shot != null) return shot;
-        }
+        JSONObject copy = picturedCopy(v);
+        return copy == null ? null : copy.optJSONObject("screenshot");
+    }
+
+    /**
+     * The copy whose own picture the in-game save shows (picture()), or null: none has one, or its save state's
+     * picture is shown. A tidy-up keeps it: deleting a save drops its picture (docs/romm-api.md), and the copy every
+     * later quit files of the same save never gets one (nothing new was saved in it).
+     */
+    static JSONObject picturedCopy(Version v) {
+        if (v.state != null && v.state.optJSONObject("screenshot") != null) return null;
+        for (JSONObject sv : v.all) if (sv.optJSONObject("screenshot") != null) return sv; // (newest first)
         return null;
     }
 
@@ -226,9 +234,10 @@ final class SaveArchives {
 
     /**
      * The archives of one game, read newest first (up to maxRead). states: the game's save states (any).
-     * keepNewest: how many in-game saves a tidy-up keeps (each as one copy); copies that go with a save state, the
-     * archive RomM restores today and anything unreadable are always kept. An archive without a game save in it
-     * goes when no save state goes with it.
+     * keepNewest: how many in-game saves a tidy-up keeps (each as one copy: the one holding its picture, else the
+     * newest); copies that go with a save state, the archive RomM restores today and anything unreadable are always
+     * kept, and so is the copy holding the picture of any in-game save one of its copies stays for. An archive
+     * without a game save in it goes when no save state goes with it.
      */
     static Overview overview(String base, JSONArray saves, JSONArray states, int maxRead, int keepNewest) {
         Overview o = new Overview();
@@ -270,7 +279,12 @@ final class SaveArchives {
             if (v.state == null && stateOf.containsKey(id)) v.state = stateOf.get(id);
             if (stateOf.containsKey(id)) keep.add(id);
         }
-        for (int i = 0; i < o.versions.size(); i++) if (i < keepNewest) keep.add(o.versions.get(i).newest.optInt("id"));
+        for (int i = 0; i < o.versions.size(); i++) {
+            Version v = o.versions.get(i);
+            JSONObject pictured = picturedCopy(v);
+            if (i < keepNewest) keep.add((pictured != null ? pictured : v.newest).optInt("id"));
+            else if (pictured != null) for (JSONObject sv : v.all) if (keep.contains(sv.optInt("id"))) { keep.add(pictured.optInt("id")); break; }
+        }
         for (Version v : o.versions) for (JSONObject sv : v.all) if (!keep.contains(sv.optInt("id"))) o.spare.add(sv);
         return o;
     }
