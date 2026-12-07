@@ -76,8 +76,8 @@ final class RoomMedia {
     private android.graphics.Rect box;
 
     /**
-     * A phone held upright: the tiles in a row in the free room above the game's picture, as big as it allows
-     * (a box too small for them leaves them in the corner). Main thread.
+     * Stacked (upright, an open Fold): the tiles in a row in the room between the game's picture and the controller,
+     * as big as it allows (a box too small for them leaves them in the corner). Main thread.
      */
     void place(android.graphics.Rect r) {
         if (r == null ? box == null : r.equals(box)) return;

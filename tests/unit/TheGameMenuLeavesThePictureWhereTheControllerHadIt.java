@@ -1,11 +1,12 @@
 package com.yosemite.arcade;
 
 /**
- * Phone mode, held upright: the game menu opens as a sheet in the controller's place, exactly as tall as the bar and
- * the face (StreamTouchPad.menuSheet), so opening or closing it never moves or resizes the picture above
- * (StreamTouchPad.place). The owner saw the picture jump about 120 px up when the menu was taller than the controller.
- * On a tablet the face stops growing while the screen doesn't, so its room alone would leave a list of two rows: there
- * the sheet takes up to half the screen from the free room above the picture, which moves up but never shrinks.
+ * Phone mode, held upright: the picture sits at the top and the game menu opens as a sheet in the controller's place
+ * (StreamTouchPad.menuSheet). On a phone it is exactly as tall as the bar and the face, so opening or closing it never
+ * moves or resizes the picture (StreamTouchPad.place); the owner saw the picture jump about 120 px when the menu was
+ * taller than the controller. On a tablet the face stops growing while the screen doesn't, so its room alone would
+ * leave a list of two rows: there the sheet takes up to half the screen, but only out of the empty room between the
+ * picture and the controller, never over the picture.
  */
 public class TheGameMenuLeavesThePictureWhereTheControllerHadIt {
     private static final float WIDE = 16 / 9f, SQUARE = 4 / 3f;
@@ -18,73 +19,83 @@ public class TheGameMenuLeavesThePictureWhereTheControllerHadIt {
         return "{" + r[0] + ", " + r[1] + ", " + r[2] + ", " + r[3] + "}";
     }
 
-    public static void testTheMenuIsAsTallAsTheController() {
+    /** The picture's foot with the controller's room under it. */
+    private static float foot(int w, int h, int top, int room, float shape) {
+        float[] p = StreamTouchPad.place(w, h, top, room, shape);
+        return p[1] + p[3];
+    }
+
+    public static void testOnAPhoneTheMenuIsAsTallAsTheController() {
         // phones (w, h, density) and faces (design px tall): a short one, the Switch's, the tallest
         int[][] phones = {{1080, 2400}, {1080, 2520}, {720, 1600}, {1440, 3120}};
         float[] dens = {2.625f, 2.8f, 2f, 3.5f};
         int[] faces = {262, 390, 460};
-        for (int p = 0; p < phones.length; p++) for (int f : faces) {
+        for (int p = 0; p < phones.length; p++) for (int f : faces) for (float shape : new float[]{WIDE, SQUARE}) {
             int w = phones[p][0], h = phones[p][1];
-            int room = TouchFace.stackedHeight(dens[p], w, h, f, false);
-            T.eq(room, StreamTouchPad.menuSheet(room, w, h, WIDE, false), "a " + w + "x" + h + " phone, a face " + f + " tall");
+            int room = TouchFace.stackedHeight(dens[p], w, h, 0, f, shape);
+            T.eq(room, StreamTouchPad.menuSheet(room, h, foot(w, h, 0, room, shape), false), "a " + w + "x" + h + " phone, a face " + f + " tall");
         }
     }
 
     public static void testOpeningTheMenuMovesNothing() {
-        int w = 1080, h = 2520, room = TouchFace.stackedHeight(2.8f, w, h, 390, false);
+        int w = 1080, h = 2520;
         for (float shape : new float[]{WIDE, SQUARE, 10 / 9f, 256 / 192f}) {
-            float[] pad = StreamTouchPad.place(w, h, room, shape), menu = StreamTouchPad.place(w, h, StreamTouchPad.menuSheet(room, w, h, shape, false), shape);
-            same(pad, menu, "shape " + shape + ": the picture with the menu open is where it was with the controller");
-            T.yes(Math.abs(pad[1] + pad[3] - (h - room)) < .01f, "and it sits right on the bar");
+            int room = TouchFace.stackedHeight(2.8f, w, h, 80, 390, shape);
+            int menu = StreamTouchPad.menuSheet(room, h, foot(w, h, 80, room, shape), false);
+            T.eq(room, menu, "shape " + shape + ": the menu is the controller's room");
+            // placePicture keeps the controller's room under the picture while the menu is open
+            T.yes(foot(w, h, 80, room, shape) <= h - menu + .01f, "shape " + shape + ": the menu stays under the picture");
         }
     }
 
-    public static void testAWidePictureFillsTheWidth() {
-        float[] r = StreamTouchPad.place(1080, 2400, 1000, WIDE);
-        same(new float[]{0, 1400 - 1080 / WIDE, 1080, 1080 / WIDE}, r, "16:9 under plenty of room: full width, on the bar");
-    }
-
-    public static void testAPictureTooTallForItsRoomIsNarrowed() {
-        float[] r = StreamTouchPad.place(1080, 1200, 600, SQUARE);
-        same(new float[]{(1080 - 600 * SQUARE) / 2, 0, 600 * SQUARE, 600}, r, "4:3 in 600 px of room: as tall as the room, centred");
-    }
-
-    public static void testWithNothingUnderItThePictureIsInTheMiddle() {
-        float[] r = StreamTouchPad.place(1080, 2400, 0, WIDE);
-        same(new float[]{0, (2400 - 1080 / WIDE) / 2, 1080, 1080 / WIDE}, r, "controller hidden: the middle of the screen");
+    public static void testAPictureTooTallForItsRoomIsNarrowedAtTheTop() {
+        float[] r = StreamTouchPad.place(1080, 1200, 0, 600, SQUARE);
+        same(new float[]{(1080 - 600 * SQUARE) / 2, 0, 600 * SQUARE, 600}, r, "4:3 in 600 px of room: as tall as the room, centred across");
+        float[] t = StreamTouchPad.place(1080, 2400, 100, 1000, WIDE);
+        same(new float[]{0, 100, 1080, 1080 / WIDE}, t, "16:9 under plenty of room: full width, right below the cut-out");
     }
 
     public static void testBeforeThereIsAControllerTheMenuTakesABitOverHalf() {
-        T.eq(Math.round(2400 * .55f), StreamTouchPad.menuSheet(0, 1080, 2400, WIDE, false), "no controller measured yet");
-        T.eq(2400, StreamTouchPad.menuSheet(5000, 1080, 2400, WIDE, false), "never taller than the screen");
+        T.eq(Math.round(2400 * .55f), StreamTouchPad.menuSheet(0, 2400, 600, false), "no controller measured yet");
+        T.eq(2400, StreamTouchPad.menuSheet(5000, 2400, 600, false), "never taller than the screen");
     }
 
-    public static void testOnATabletTheMenuTakesHalfTheScreenFromTheRoomAboveThePicture() {
-        // a 10-11 inch tablet held upright (density 2), a short face (NES, 272 design px): the face's room is about a
-        // quarter of the height, with a 4:3 picture and empty room above it
-        int w = 1600, h = 2560, room = TouchFace.stackedHeight(2f, w, h, 272, true);
+    public static void testOnATabletTheMenuTakesHalfTheScreenFromTheEmptyRoom() {
+        // a 10-11 inch tablet held upright (density 2), a short face (NES, 272 design px), a 4:3 game: the face's room
+        // is about a quarter of the height, with empty room between the picture and the controller
+        int w = 1600, h = 2560, room = TouchFace.stackedHeight(2f, w, h, 0, 272, SQUARE);
         T.yes(room < h * .3f, "the controller's room alone is under a third of the screen: " + room);
-        int menu = StreamTouchPad.menuSheet(room, w, h, SQUARE, true);
+        float below = foot(w, h, 0, room, SQUARE);
+        int menu = StreamTouchPad.menuSheet(room, h, below, true);
         T.eq(h / 2, menu, "the menu takes half the screen");
-        float[] pad = StreamTouchPad.place(w, h, room, SQUARE), open = StreamTouchPad.place(w, h, menu, SQUARE);
-        T.yes(Math.abs(pad[2] - open[2]) < .01f && Math.abs(pad[3] - open[3]) < .01f, "the picture keeps its size: " + str(pad) + " against " + str(open));
-        T.yes(Math.abs(open[1] + open[3] - (h - menu)) < .01f && open[1] >= 0, "and sits right on the menu, on screen");
+        T.yes(h - menu >= below, "and stays under the picture");
     }
 
-    public static void testOnATabletThePictureNeverShrinksForTheMenu() {
-        // a picture that already fills the room above the controller: nothing free above it, the menu stays its height
-        int w = 1600, h = 2560, room = TouchFace.stackedHeight(2f, w, h, 272, true);
-        float tall = w / (float) (h - room - 10);
-        int menu = StreamTouchPad.menuSheet(room, w, h, tall, true);
-        T.yes(menu <= room + 10, "only the 10 px free above the picture are taken: " + menu + " against " + room);
-        T.yes(Math.abs(StreamTouchPad.place(w, h, room, tall)[3] - StreamTouchPad.place(w, h, menu, tall)[3]) < .01f, "the picture keeps its height");
-        // an open Fold held upright: the picture is as tall as its room already, so the menu is the controller's room
-        int fw = 1840, fh = 2208, froom = TouchFace.stackedHeight(2.625f, fw, fh, 272, true);
-        T.eq(froom, StreamTouchPad.menuSheet(froom, fw, fh, SQUARE, true), "an open Fold: exactly the controller's room");
+    public static void testOnATabletTheMenuNeverCoversThePicture() {
+        // the Fold upright, a 4:3 game: the full-width picture leaves exactly the controller's room, nothing more
+        int w = 1968, h = 2184;
+        for (int f : new int[]{272, 398, 460}) for (float shape : new float[]{WIDE, SQUARE, 10 / 9f}) for (int top : new int[]{0, 90}) {
+            int room = TouchFace.stackedHeight(2.625f, w, h, top, f, shape);
+            float below = foot(w, h, top, room, shape);
+            int menu = StreamTouchPad.menuSheet(room, h, below, true);
+            T.yes(menu >= room, "at least the controller's room");
+            T.yes(h - menu >= below - .01f, "face " + f + ", shape " + shape + ", cut-out " + top + ": the menu's top " + (h - menu) + " is under the picture's foot " + below);
+        }
+        // a 1600 x 2560 tablet with every face
+        for (int f : new int[]{240, 272, 326, 398, 460}) {
+            int room = TouchFace.stackedHeight(2f, 1600, 2560, 0, f, WIDE);
+            float below = foot(1600, 2560, 0, room, WIDE);
+            T.yes(2560 - StreamTouchPad.menuSheet(room, 2560, below, true) >= below - .01f, "tablet, face " + f + ": never over the picture");
+        }
     }
 
-    public static void testATallControllerOnATabletIsNotCutToHalf() {
-        // room over half the screen (a half-folded Fold's lower half, h - h/2): the menu is that room, never less
-        T.eq(1104, StreamTouchPad.menuSheet(1104, 1840, 2208, WIDE, true), "the half below the fold");
+    public static void testHalfFoldedTheMenuIsTheHalfBelowTheFold() {
+        // a Pixel Fold's inner screen upright, turned on its side and half folded: the controller has the half below
+        int w = 1840, h = 2208, room = h - h / 2;
+        float below = foot(w, h, 0, room, WIDE);
+        T.yes(below <= h / 2f + .01f, "the picture is above the fold: " + below);
+        T.eq(room, StreamTouchPad.menuSheet(room, h, below, true), "the menu is the half below the fold, never less");
+        float[] sq = StreamTouchPad.place(w, h, 0, room, SQUARE);
+        T.yes(Math.abs(sq[1]) < .01f && sq[1] + sq[3] <= h / 2f + .01f, "a 4:3 game: at the top of the upper half, above the fold");
     }
 }
