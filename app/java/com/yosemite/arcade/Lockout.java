@@ -118,6 +118,16 @@ final class Lockout {
         over.put(claimedAt, new Over(claimedAt, platform == null ? "" : platform, name == null ? "" : name, now));
     }
 
+    /** The newest end this run made on that console within ms before now, or null. */
+    static synchronized Over recent(String platform, long now, long ms) {
+        String p = platform == null ? "" : platform;
+        Over best = null;
+        for (Over o : over.values()) {
+            if (o.platform.equals(p) && now - o.at <= ms && (best == null || o.at > best.at)) best = o;
+        }
+        return best;
+    }
+
     /** This run ended that claim within ms before now. */
     static synchronized boolean endedRecently(String claimedAt, long now, long ms) {
         Over o = claimedAt == null ? null : over.get(claimedAt);

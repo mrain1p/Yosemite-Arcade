@@ -61,6 +61,9 @@ Facts learned by building the native player. `<origin>` is the server's https or
 4. End: `POST .../{platform}/save-and-exit?container=&claimed_at= {slot, wait: true}` (slot = the container's
    `autosave_slot`), or release without a state: `DELETE ...?save=false` (without `save=false` RomM still
    saves a state). Also `save-state`, `load-state`, `swap-disc {file_id}`, `join`.
+   RomM answers an end before its seat has quite let the game go. So a claim on a console where this app run
+   ended a game under 30 s ago (`Lockout.recent`) first asks the status route (2) for that game once a second, up
+   to 20 s, until it calls it over, then waits 2 s more ("Closing <game>" beside the first step).
 5. `GET /api/streaming/config`: per console: emulator, `supports_live_states`, `supports_save_picker`,
    `supports_disc_swap`, `max_slots`, `autosave_slot`, container labels. Read it before claiming.
 6. `GET /api/streaming/states/{rom_id}` = the states a stream can start from.
