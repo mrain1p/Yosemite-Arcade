@@ -18,6 +18,21 @@ check (see the `arcade-upstream` skill) before trusting any of this.
   `POST /api/auth/device/approve {user_code, approved_scopes}`.
 - The app's normal sign-in does both: web sign-in from the phone page, then approves its own pairing, so it
   holds a cookie **and** a token.
+- **CSRF** (measured on 5.5, over the https away address and at home alike): every POST/PUT/DELETE without an
+  `Authorization` header must carry a `romm_csrftoken` cookie and the same value as `x-csrftoken`, else 403 with
+  the 30-byte body `CSRF token verification failed`, before anything is done. The pair need not belong to the
+  session. **Any** `Authorization` header (even a junk Bearer or Basic) skips the check, and a body error (422)
+  comes before the sign-in check, so a 422 proves only that CSRF was passed. `device/init` and `device/token` are
+  exempt; `/api/login` is not. RomM hands a fresh `romm_csrftoken` (`Path=/; SameSite=lax`) to any request that
+  comes without one, `GET /api/heartbeat` included; Starlette reads the last cookie of a name. So the app keeps
+  that cookie from any answer of the server's own addresses (`RommApi.keepCsrf`), and a change refused at the
+  check is asked once more after a fresh one (`RommApi.freshCsrf`): RomM did nothing with the first.
+- A device signed in on the website only (the RomM view, its sign-in panel, a password sign-in whose device
+  approval failed) approves its own device sign-in once from the library (`Auth.ensureToken`), with the same web
+  session, so it is the same person's. It shows in RomM's devices as "Yosemite Arcade (<model>)". A token held
+  while someone else signed in on the website (RomM's own sign-in page in the RomM view) is that other person's:
+  RomM answers by the cookie first and by the token where the cookie is missing, so the same check drops it
+  (`/api/users/me` asked with the cookie alone and with the token alone) and approves the new person's.
 - **Live sockets read only the web cookie.** The main Socket.IO namespace and netplay ignore bearer tokens.
   A device with only a token gets no pushes and learns things from polling. (Upstream request filed.)
 - RomM's in-browser player redirects a token-only device to `/login?next=...`; that is a sign-in page, not

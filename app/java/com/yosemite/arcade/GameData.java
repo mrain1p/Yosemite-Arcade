@@ -151,6 +151,31 @@ final class GameData {
         return -1;
     }
 
+    /**
+     * By finger, the game page's sections under the in-game saves (Screenshots, About, other versions, More like this)
+     * wait for them while they are still being read and may show: the saves are read after the page is up and go
+     * above those, so a section drawn first would be pushed down under the finger. A TV draws them at once, as before.
+     */
+    static boolean belowSavesWait(boolean touch, boolean savesRead, boolean savesMayShow) {
+        return touch && !savesRead && savesMayShow;
+    }
+
+    /**
+     * Is what the game page shows for the in-game saves final, so nothing drawn under it moves when a read lands?
+     * Yes when their section already shows (a new read only changes its tiles) or the newest read is in. A refresh
+     * starts a new read while the last one's answer is still there: that answer, when it showed nothing, is not final
+     * (the first in-game save just made comes in with the new one).
+     */
+    static boolean savesSettled(boolean read, boolean reading, boolean showing) {
+        return showing || read && !reading;
+    }
+
+    /**
+     * The longest the sections under the in-game saves wait for them (a slow server): then they show anyway, under
+     * the saves' kept place (a refresh waits as long, then is drawn with that place kept).
+     */
+    static final long BELOW_SAVES_MS = 3000;
+
     /** One "More from" list: games RomM finds with this filter (one tile per game), and how many there are. */
     static final class Shelf {
         final List<Library.Game> games = new ArrayList<>();

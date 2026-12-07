@@ -60,6 +60,13 @@ the art, via `Covers.into` for row tiles and page covers, and a console's grid t
 "Same size" = equal tiles with the whole art on a blurred copy of itself (`Library.cover`). Mixed grids and
 small thumbnails always use `Library.cover`.
 
+Upright on a phone, tiles come in four families (`Device.COVER`, `WIDE_COVER`, `CARD`, `WIDE_CARD`) and every
+grid or line of them is counted by `Device.grid`: covers three to a line (a console's grid of wide boxes, N64 or
+SNES, two), consoles and collection banners two (banners 2:1, names on two lines), a card laid out sideways one.
+The tiles share the line, so a 360 dp phone and a 411 dp one show the same count; never use a TV tile's width as
+the narrowest a phone allows (that gave one huge console banner a line). Rows that scroll sideways keep their
+tiles. Bands (People are playing, Random pick) line their items up with the page's edge like every other row.
+
 ## How things behave
 
 - **Resume goes straight in.** The start screen appears only when there is a choice to make (a newer
@@ -67,6 +74,10 @@ small thumbnails always use `Library.cover`.
 - **Quitting returns to where the game was started.**
 - **OK opens, Y makes it a favorite (a heart on the cover), hold OK is "More"** on every cover; "Play now" is the
   first row of More. Random game is a button.
+- **By finger, a tap on a cover opens its page;** only a button that says so starts a game (Resume, Play, a save
+  tile, Join, a game in Play together's Host row, whose hint says "Tap one to start it"). Nothing moves under a
+  finger: late data waits for the hand to lift (`afterHandsOff`) and a start control gets `Hands.guard`, a card
+  that joins a game when tapped anywhere (a person playing, an invite) too.
 - **Tabs open on OK, Down or LB/RB, not on focus.** Up and Down move by rows and a row remembers its item.
   Back steps out one level and never into a sign-in page.
 - **A console in use** offers: Try again, Pick another game, Play on this TV instead (this phone / tablet in the

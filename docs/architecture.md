@@ -15,7 +15,12 @@ These are the invariants. A change that breaks one is wrong even when it works.
 1. **Streaming-only.** Nothing is downloaded to the TV; games, saves and states live on the server and go
    through RomM's own API and behaviour.
 2. **One HTTP client.** `RommApi` makes every RomM call. `Auth.apply` adds the sign-in (cookies, CSRF header,
-   bearer token) and only to that server's own home and away origins.
+   bearer token) and only to that server's own origins: home, away, and the one `Library` reached after one of
+   them redirected (same host, http -> https), compared in one spelling (`Auth.key`). Every signed-in device holds
+   its own token, the web sign-in's person's (`Auth.ensureToken`: approves one, drops another person's); a change of
+   who is signed in on the device goes through `Auth.whoChanges`. The cookie path mends its own CSRF pair
+   (`RommApi.keepCsrf` / `freshCsrf`).
+   A refusal is told apart by `RommApi.Reply`: `signedOut()` (401), `csrf()`, `forbidden()` (any other 403).
 3. **One address decision.** `Library.choose(server)` is the home-or-away ladder; `Library.streamIntent` is the
    one place a stream route is worked out. Don't work either out a second time.
 4. **Old Android is real.** `minSdk` is 24 (Android 7.0) and a Fire TV on Android 7.1 (API 25) is in use. Anything newer than
@@ -59,7 +64,11 @@ These are the invariants. A change that breaks one is wrong even when it works.
     fixed size on the glass in the hand (`Device.kFor`: density x `Device.HAND_DP`), the same held either way, and
     one of two forms (`Look.form`): NARROW upright on a phone (the window's own width, about 820 design px; side
     margin `Look.edge` 40, tap targets `Look.TAP_N`, text floors `Look.text`), WIDE otherwise (1920 design px,
-    shown scaled to the window). A TV is always WIDE.
+    shown scaled to the window). A TV is always WIDE. Upright, every grid and line of tiles is counted by one rule,
+    `Device.grid`, from a few tile families (`Device.COVER` three to a line on a phone, `WIDE_COVER` two for a console
+    whose boxes are wide, `CARD` two, `WIDE_CARD` one): the tiles share the line and never overlap, and a grid by
+    finger (`BrowseUi.AutoGrid.fill`) has its owner build its cells at the width it worked out. Never a TV tile's width
+    as the narrowest a phone allows.
     One primary (purple) action per screen; green means live people; red means something is lost; focus is
     a white ring.
 14. **Assets are flat.** aapt2 on Windows stores asset sub-folders with backslashes and Android can't open
@@ -72,7 +81,12 @@ These are the invariants. A change that breaks one is wrong even when it works.
     for a new window size (a Fold opening): `TvActivity` scales the built screen to the new width instead. On a
     near-square window (an open Fold, `Device.square`) every screen turns freely, one without an upright layout
     too (its wide layout is about the same size either way up there); `Device.turn` asks again when the window
-    changes and when a screen comes back to the front, so closing the Fold upright turns such a screen sideways. A
+    changes and when a screen comes back to the front, so closing the Fold upright turns such a screen sideways.
+    The manifest gives each screen its hand-held way up, the value `Device.orientationFor` asks for on a phone
+    (`fullUser` for a screen that turns, `sensorLandscape` for one that doesn't; none on a see-through screen), so a
+    phone opens it the way it ends, with no sideways frame first; `Device.turn` only corrects it (a near-square
+    window) and keeps a TV sideways (`SCREEN_ORIENTATION_LANDSCAPE`, from `Device.enter`). A new screen gets both
+    (`EachScreenOpensTheWayItEnds` checks the manifest). A
     screen that turns re-arranges what it has (`TvActivity.onResize`: other margins, columns, the top bar or the
     bottom tabs) and keeps its place (`Look.anchor` / `restore`); it never builds itself again from scratch and
     never asks the server again for a turn. The party screen is the one exception: it is drawn whole on every party
@@ -82,6 +96,19 @@ These are the invariants. A change that breaks one is wrong even when it works.
     server), its field kept. A screen with a field along the bottom upright sets `SOFT_INPUT_ADJUST_NOTHING` and
     rides it on the keyboard (`Device.keyboardHeight`). Words that say how to do something come from
     `Device.say(c, keys, finger)`.
+    **Nothing moves under a finger.** Late data that moves a page (a row, a count, Resume, a game's saves) goes
+    through `TvActivity.afterHandsOff`: by finger it is drawn once no finger is down and `Hands.QUIET_MS` after
+    the last lift, and a redraw keeps the place (`Look.anchor` / `restore`; at the very top it stays at the top),
+    never jumping to the first item. A section that comes in late above others makes what goes under it wait for it
+    rather than push it down (a game page's in-game saves: `GameData.belowSavesWait`, at most `BELOW_SAVES_MS`; a slower
+    read gets its place kept, `GameActivity.keepSavesPlace`, and a refresh is drawn once its new read is in,
+    `GameData.savesSettled`).
+    A control that starts a game or joins one by a plain tap (Resume, Play, a
+    save state or in-game save, Join, a game to host) gets `Hands.guard`: it ignores a touch that came down before it
+    had stood still in its place `Hands.GRACE_MS` (the corner card waits the same); a card that does it on a tap anywhere
+    (a person playing, an invite) gets it too, and a page drawn again that puts the same control for the same game,
+    save or person back in the same place doesn't start its wait again (`guard`'s third argument says what it starts;
+    when that changes, a newer save in the first tile or another person's card in a slot, the wait starts again). A TV runs it all at once, as before.
 
 ## Map by area
 
@@ -90,7 +117,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
   debug-mode start hooks.
 - `TvActivity`: base of every native screen. Controller A/B, Fire TV remote aliases, corner-card keys first
   (`PlayingWatch.key`), idle screen, sounds, display mode. In the hand: `turns()` (has an upright layout),
-  the form it is in, `onResize` when the window changes, and `fit` (a wide screen scaled to the window).
+  the form it is in, `onResize` when the window changes, `fit` (a wide screen scaled to the window), and
+  `afterHandsOff` (late data waits for the finger to lift).
+- `Hands`: by finger nothing moves under a hand: the quiet time after a lift (`quietIn`) and the start guard
+  (`guard`: a control that starts a game ignores a touch until it has stood still `GRACE_MS`).
 - `RestartActivity`: runs in its own process to kill and restart the app after a profile switch.
 - `Store`: all preferences (servers, settings, player seats). `UiPrefs`: look-and-feel settings.
 
@@ -249,7 +279,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
 ### Shared look and pieces
 - `Device` (TV or phone / tablet, the window's size, full screen on hand-held; the device's name in player text:
   `here` / `hereCap` / `kind`, never "this TV" written out).
-- `Look` (tokens; `form`, `edge`, `dw`, `columns`, `text` for the upright form; `anchor` / `restore` to keep a
+- `Look` (tokens; `form`, `edge`, `dw`, `grid`, `text` for the upright form; `anchor` / `restore` to keep a
   page's place over a turn), `Ui`, `Dlg` (pop-ups; a window of their own), `Toasts`, `Icons`, `UiSounds`, `Sounds`,
   `IdleScreen`, `SettingsKit`, `ToolsUi`, `ImageCache`.
 

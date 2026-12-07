@@ -1312,7 +1312,19 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             });
             return;
         }
-        if (r.code == 401 || r.code == 403) {
+        if (r.csrf()) { // refused at RomM's CSRF check: no token went, and the website sign-in's CSRF cookie here
+            // didn't do even after RommApi mended it and asked again once
+            main.post(() -> fail("RomM didn't accept the start", "The sign-in on " + Device.here(this)
+                    + " is incomplete. Sign in again (Settings › Server & sign-in), then try again.", false));
+            return;
+        }
+        if (r.forbidden()) { // signed in, but this account (or this sign-in's scopes) may not stream
+            final String said = shortBody(RommApi.str(r.json(), "detail", r.body)).replaceAll("[.\\s]+$", "");
+            main.post(() -> fail("RomM didn't let you start this game", (said.isEmpty() ? "" : "RomM said \"" + said + "\". ")
+                    + "Sign in again (Settings › Server & sign-in), or ask whoever runs your RomM.", false));
+            return;
+        }
+        if (r.signedOut()) {
             main.post(() -> fail("Signed out of RomM", "Sign in again (Settings › Server & sign-in), then try again.", false));
             return;
         }
@@ -1463,7 +1475,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         step(0, null);
         RommApi.Reply r = session.join(joinPlatform, joinContainer);
         // the party's game (or a host who just let us in) may still be getting ready to take players: a few tries
-        for (int i = 0; i < 4 && !r.ok() && r.code != 0 && (partyGame || i < 1) && !ending; i++) {
+        for (int i = 0; i < 4 && !r.ok() && r.code != 0 && !r.csrf() && (partyGame || i < 1) && !ending; i++) {
             try { Thread.sleep(3000); } catch (InterruptedException e) { break; }
             r = session.join(joinPlatform, joinContainer);
         }
@@ -1472,6 +1484,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         String t = StreamSession.token(host);
         if (t == null) {
             main.post(() -> fail("Couldn't join", rr.code == 0 ? "Yosemite Arcade couldn't reach your server."
+                    : rr.csrf() ? "The sign-in on " + Device.here(this) + " is incomplete. Sign in again (Settings › Server & sign-in), then try again."
                     : "That game is no longer open to other players (" + rr.code + ").", false));
             return;
         }
@@ -3343,7 +3356,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         int w = root.getWidth(), h = root.getHeight();
         if (w <= 0 || h <= 0) return;
         if (touchPad != null) touchPad.refresh();
-        orient();
+        Device.turn(this); // free to turn (turns()); asks only when something else changed it
         boolean tall = h > w;
         formPages(w, tall);
         // the phone turned with the game menu open: the menu is made again for the new way up (it places the picture)
@@ -3398,21 +3411,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         return askedSize();
     }
 
-    /** Phone or tablet: the game screen turns with the phone, from loading to the end (Device.enter asks for it). */
-    @Override public boolean turns() { return true; }
-
     /**
-     * Phone or tablet: the whole game screen turns with the phone (upright: picture on top, controller below),
-     * respecting the phone's own rotation lock. The game menu is made again for the new way up (reopenMenu); the
-     * loading steps, a problem and the start screen are laid out again (formPages). Nothing runs again for a turn.
+     * Phone or tablet: the whole game screen turns with the phone (upright: picture on top, controller below), from
+     * loading to the end, respecting the phone's own rotation lock (declared fullUser, so it opens the way the phone
+     * is held; Device.turn keeps it so). The game menu is made again for the new way up (reopenMenu); the loading
+     * steps, a problem and the start screen are laid out again (formPages). Nothing runs again for a turn.
      */
-    private void orient() {
-        if (!Device.touch(this)) return;
-        int want = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER;
-        if (getRequestedOrientation() != want) {
-            try { setRequestedOrientation(want); } catch (IllegalStateException ignored) { }
-        }
-    }
+    @Override public boolean turns() { return true; }
 
     /**
      * Phone or tablet, after a layout: the loading steps and a problem (Launch.arrange) and the start screen (made again

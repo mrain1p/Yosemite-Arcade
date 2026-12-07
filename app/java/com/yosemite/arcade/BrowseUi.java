@@ -301,15 +301,19 @@ final class BrowseUi {
         View ring;
         Library.Game game;
 
-        /** How wide this tile's art is: a row's follows its cover (Covers); a grid's is its column, fixed. */
-        final int cw;
+        /** How big this tile's art is: a row's follows its cover (Covers); a grid's is its column, fixed. */
+        final int cw, ch;
         final boolean grid;
 
-        Cover(boolean grid) { this(grid, px(CW)); }
+        Cover(boolean grid) { this(grid, px(CW), px(CH)); }
 
-        /** cw: the art's width in pixels (a console's own grid uses that console's box shape). */
-        Cover(boolean grid, int cw) {
+        /**
+         * cw x ch: the art's size in pixels (a console's own grid uses that console's box shape; upright a grid's
+         * cover fills its column, as tall as its shape makes it).
+         */
+        Cover(boolean grid, int cw, int ch) {
             this.cw = cw;
+            this.ch = ch;
             this.grid = grid;
             int in = ui.inset();
             col = new LinearLayout(a);
@@ -334,7 +338,7 @@ final class BrowseUi {
             art.addView(noArt, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             marks = new FrameLayout(a);
             art.addView(marks, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            box.addView(art, new FrameLayout.LayoutParams(cw, px(CH)));
+            box.addView(art, new FrameLayout.LayoutParams(cw, ch));
             if (grid) {
                 ring = new View(a);
                 ring.setBackground(ui.ringShape(14));
@@ -344,7 +348,7 @@ final class BrowseUi {
                 box.setBackground(Look.control(a, new GradientDrawable(), 14));
                 Look.noShadow(box);
             }
-            col.addView(box, new LinearLayout.LayoutParams(cw + 2 * in, px(CH) + 2 * in));
+            col.addView(box, new LinearLayout.LayoutParams(cw + 2 * in, ch + 2 * in));
             title = ui.line("", 20, LibraryUi.TEXT, false);
             title.setTypeface(Look.font(500));
             LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(cw, px(26));
@@ -383,8 +387,8 @@ final class BrowseUi {
             boolean hasArt = !g.cover.isEmpty();
             art.setBackground(hasArt ? ui.round(LibraryUi.CHIP, 14) : grad(nameHue(g.name), px(14)));
             noArt.setText(hasArt ? "" : g.name);
-            if (hasArt && grid) Library.cover(a, img, g.cover, cw, px(CH));
-            else if (hasArt) Covers.into(a, img, g.cover, g.platform, col, cw, px(CH), ui.inset());
+            if (hasArt && grid) Library.cover(a, img, g.cover, cw, ch);
+            else if (hasArt) Covers.into(a, img, g.cover, g.platform, col, cw, ch, ui.inset());
             else { img.setTag(null); img.setImageDrawable(null); }
             boolean veil = !Library.isStreamed(g.platform) && !Library.worksOnThisTv(g.platform) && Library.streamsKnown();
             img.setAlpha(veil ? .38f : 1f);
@@ -575,13 +579,19 @@ final class BrowseUi {
     // ---- title line with a count ----------------------------------------------------------------------
 
     /** "Multiplayer · 6,124 games" (count DIM 400) and an optional LAVENDER note ("· showing your favorites"). */
-    CharSequence titleLine(String title, String count, String note) {
+    CharSequence titleLine(String title, String count, String note) { return titleLine(title, count, note, false); }
+
+    /**
+     * stacked (upright on a phone, where the title is 40): the count on a line of its own under the title, a size
+     * below it, so neither is cut; the TV's and sideways title keep "Title · 1,964 games" on one line.
+     */
+    CharSequence titleLine(String title, String count, String note, boolean stacked) {
         SpannableStringBuilder sb = new SpannableStringBuilder(title == null ? "" : title);
         if (count != null && !count.isEmpty()) {
             int st = sb.length();
-            sb.append(" · ").append(count);
+            sb.append(stacked ? "\n" : " · ").append(count);
             sb.setSpan(new ForegroundColorSpan(LibraryUi.DIM), st, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            sb.setSpan(new Look.FontSpan(Look.font(400), px(56)), st, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            sb.setSpan(new Look.FontSpan(Look.font(400), px(stacked ? 28 : 56)), st, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         if (note != null && !note.isEmpty()) {
             int st = sb.length();
@@ -614,12 +624,22 @@ final class BrowseUi {
     }
 
     /**
-     * A grid that counts its columns from its own width (touch only: the TV keeps its fixed grid): as many tiles
-     * of the column width as fit (gapPx between them), at least two. A turn re-counts them by itself. The caller
-     * picks how spare room is shared (setStretchMode).
+     * A grid that counts its columns from its own width (touch only: the TV keeps its fixed grid). A turn re-counts
+     * them by itself.
+     * Sideways: as many tiles of the column width as fit (gapPx between them), at least two; the caller picks how
+     * spare room is shared (setStretchMode).
+     * Upright ({@link #fill}): tiles of a family (Device.COVER, CARD, ...) fill the line (Device.grid), and the grid
+     * tells its owner the tiles' new width, which builds its cells at that size.
      */
     static final class AutoGrid extends GridView {
+        /** The owner of a filling grid: its tiles are now w px wide (the art, without the ring's room). */
+        interface Sizing { void tile(int w); }
+
         private final int colW, gap;
+        private int[] family;
+        private int ring;
+        private Sizing sizing;
+        private int tileW = -1;
 
         AutoGrid(android.content.Context c, int colWidthPx, int gapPx) {
             super(c);
@@ -629,14 +649,40 @@ final class BrowseUi {
             setHorizontalSpacing(gapPx);
         }
 
-        /** Columns for a grid this many px wide inside its padding. */
-        int columnsFor(int innerW) { return Device.gridColumns(innerW, colW, gap); }
+        /**
+         * Upright: tiles of this family fill each line, each cell the tile plus ring px of room on each side
+         * (the family's gap is between the tiles themselves); s hears each new width. Null: sideways again, the
+         * column width and gap it was made with (the caller sets its stretch mode and its cells' size back).
+         */
+        void fill(int[] family, int ring, Sizing s) {
+            this.family = family;
+            this.ring = ring;
+            sizing = s;
+            tileW = -1;
+            if (family == null) {
+                setColumnWidth(colW);
+                setHorizontalSpacing(gap);
+            } else {
+                setStretchMode(STRETCH_COLUMN_WIDTH); // (only the last px or two of rounding)
+            }
+            requestLayout();
+        }
 
         @Override protected void onMeasure(int w, int h) {
             int inner = MeasureSpec.getSize(w) - getPaddingLeft() - getPaddingRight();
             if (MeasureSpec.getMode(w) != MeasureSpec.UNSPECIFIED && inner > 0) {
-                int n = columnsFor(inner);
-                if (n != getNumColumns()) setNumColumns(n);
+                if (family == null) {
+                    int n = Device.grid(inner, colW, gap, 2)[0];
+                    if (n != getNumColumns()) setNumColumns(n);
+                } else {
+                    int[] g = Device.grid(inner - 2 * ring, family, Look.k(getContext()));
+                    int space = Look.px(getContext(), family[1]) - 2 * ring;
+                    if (g[0] != getNumColumns()) setNumColumns(g[0]);
+                    setColumnWidth(g[1] + 2 * ring);
+                    setHorizontalSpacing(space);
+                    // the cells are built again at the new size before this measure asks for its first one
+                    if (g[1] != tileW) { tileW = g[1]; if (sizing != null) sizing.tile(tileW); }
+                }
             }
             super.onMeasure(w, h);
         }

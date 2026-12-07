@@ -87,8 +87,8 @@ final class Presence {
         return out;
     }
 
-    /** One notification to those users. The HTTP status (0: no answer). Blocking. */
-    static int send(String base, List<Integer> to, String title, String body, String link, JSONObject data) {
+    /** One notification to those users. RomM's answer (code 0: no answer). Blocking. */
+    static RommApi.Reply send(String base, List<Integer> to, String title, String body, String link, JSONObject data) {
         try {
             JSONObject o = new JSONObject();
             o.put("title", title);
@@ -98,9 +98,9 @@ final class Presence {
             o.put("kind", "custom");
             o.put("level", "info");
             o.put("recipients", new JSONArray(to));
-            return RommApi.call("POST", base + "/api/notifications", o.toString()).code;
+            return RommApi.call("POST", base + "/api/notifications", o.toString());
         } catch (Exception e) {
-            return 0;
+            return new RommApi.Reply(0, e.getMessage());
         }
     }
 
