@@ -651,6 +651,7 @@ final class StreamParty {
             a.roomUserToken = t.isEmpty() ? a.token : t;
             // join the stream server's room: invited phones only get the picture while the controller is in it
             final String rt = a.roomUserToken;
+            final String myPublicId = RommApi.str(o, "userPublicId"); // a guest's own line in the room
             a.main.post(() -> {
                 if (a.ending || room != null) return;
                 roomMedia = new RoomMedia(a, a.root, StreamScreens.scale(a), a.store.roomMedia());
@@ -700,6 +701,7 @@ final class StreamParty {
                         a.main.post(a::roomChangedWhileAway); // a host away alone: the picture keeps coming for them
                     }
                 });
+                if (a.joined) room.me(myPublicId); // (a host is the controller line)
                 room.seed(a.keptMarks); // gone back in: what the phones here said before the app closed
                 room.start();
                 a.main.postDelayed(menuBeat, 250);
