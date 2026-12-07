@@ -220,7 +220,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
         if (inviteLink != null) {
             inviteMode = true;
-            launch.setSteps("Opening the invite", "Taking a seat in your friend's game", "Connecting picture and sound", "Starting");
+            // whose game is known only once the stream server answers (prepareInvite names it then)
+            launch.setSteps("Opening the invite", "Taking a seat in the game", "Connecting picture and sound", "Starting");
             work.post(this::prepareInvite);
         } else {
             work.post(this::prepare);
@@ -1655,6 +1656,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         main.post(() -> {
             launch.setGame(gameName.isEmpty() ? "Your friend's game" : gameName, host + "'s game",
                     watching ? "Watching" : "Playing as a guest", null);
+            if (!host.isEmpty()) launch.rename(1, "Taking a seat in " + host + "'s game");
             launch.setCover(null, ""); // a friend's server: no box art to ask for, the stand-in with the game's name
         });
         work.post(party::loadRoomContext);
