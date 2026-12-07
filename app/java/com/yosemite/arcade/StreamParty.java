@@ -655,7 +655,7 @@ final class StreamParty {
                 if (a.ending || room != null) return;
                 roomMedia = new RoomMedia(a, a.root, StreamScreens.scale(a), a.store.roomMedia());
                 final RoomMedia rm = roomMedia;
-                a.placePicture(); // on a phone held upright its cameras go above the picture
+                a.placePicture(); // on a phone held upright its cameras go between the picture and the controller
                 room = new RoomLink(a.streamOrigin, a.station, a.directHost, rt, new RoomLink.Events() {
                     @Override public void onPeople(String text) {
                         Overlays.notice(a, a.root, text);

@@ -2642,11 +2642,16 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         placePicture();
     }
 
-    /** Upright: the game menu sheet's height in px: at least the controller's room and a bit over half the screen, at most three quarters. */
+    /**
+     * Upright: the game menu sheet's height in px (StreamTouchPad.menuSheet): the controller's room, shown or hidden; on
+     * a tablet up to half the screen, out of the empty room under the picture as it stands (placePicture: with the
+     * controller hidden, nothing under it). The picture at the top never moves.
+     */
     private int menuHeight() {
-        int w = root.getWidth(), h = root.getHeight();
-        int want = Math.max(touchPad == null ? 0 : touchPad.room(w, h), Math.round(h * .55f));
-        return Math.min(want, Math.round(h * .75f));
+        int w = root.getWidth(), h = root.getHeight(), room = touchPad == null ? 0 : touchPad.room(w, h);
+        boolean on = touchPad != null && touchPad.shown();
+        float[] at = StreamTouchPad.place(w, h, topInset(), on ? room : 0, shown(on)[4]);
+        return StreamTouchPad.menuSheet(room, h, at[1] + at[3], Device.tablet(this));
     }
 
     private int menuTab;       // the game menu's open tab: 0 Game, 1 Party
@@ -3412,6 +3417,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         // a Fold opened or closed with the game menu open: the menu was sized for the old window (its height), so it
         // is made again once the new layout is in (placePicture). Never on a TV (resized is false there)
         if (Device.resized(this) && panel != null && panel.isOpen()) menuResized = true;
+        // placed again once the new configuration is in, not only when the layout changed (the two come apart)
+        if (Device.touch(this)) main.post(this::placePicture);
     }
 
     /** The window changed size with the game menu open: placePicture makes it again (reopenMenu) for the new size. */
@@ -3422,9 +3429,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     }
 
     /**
-     * Phone or tablet (a TV keeps the whole screen, as always): the picture in the room the controller leaves, cut to
-     * the game's own shape (StreamTouchPad.shape: the black bars beside a 4:3 game are not shown upright), and the
-     * screen free to turn while the game runs. Runs after every layout of the screen; changes only what is different.
+     * Phone or tablet (a TV keeps the whole screen, as always): the picture cut to the game's own shape
+     * (StreamTouchPad.shape: the black bars beside a 4:3 game are not shown upright); stacked, at the top below the
+     * camera cut-out, as wide as the screen where the controller's room allows (StreamTouchPad.place), the cameras
+     * under it; sideways on a phone in the middle, the face over it. The screen is free to turn while the game runs.
+     * Runs after every layout of the screen and every new configuration; changes only what is different.
      */
     void placePicture() {
         if (!Device.touch(this) || root == null || surfaceView == null) return;
@@ -3439,22 +3448,23 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         // a Fold opened or closed with the menu open, the same way up: made again for the new window's size
         if (menuResized && panel != null && panel.isOpen() && !ending) { main.post(this::reopenMenu); return; }
         menuResized = false;
-        // the upright game menu sits where the controller was (the controller hides while the menu is open)
-        int padH = panel != null && panel.sheet() ? panel.sheetHeight() : touchPad == null ? 0 : touchPad.height(w, h), room = h - padH;
-        // a DS's lower screen is cut off only while the controller sits there (upright, or under the picture either
-        // way up on an open Fold); hidden, or with Touch on (the lower screen by finger), both screens show
-        float[] sh = StreamTouchPad.shape(romJson == null ? "" : romJson.optString("platform_slug"),
-                padH > 0 && !(touchPad != null && touchPad.touchOn()));
-        float f = videoW / (float) videoH, c = sh[0];
-        float cw = c < f ? c / f : 1f, ch = c > f ? f / c : 1f;      // the game inside the stream's picture
-        float x0 = (1 - cw) / 2, x1 = x0 + cw, y0 = (1 - ch) / 2 + sh[1] * ch, y1 = (1 - ch) / 2 + sh[2] * ch;
-        float shape = (x1 - x0) * f / (y1 - y0);                       // what is shown: its width over its height
-        float pw = w, ph = w / shape;
-        if (ph > room) { ph = room; pw = ph * shape; }
-        float pl = (w - pw) / 2, pt = padH > 0 ? room - ph : (room - ph) / 2; // over the controller: right on it
-        // with the controller under the picture, friends' cameras take the free room above it; else the corner, as on a TV
+        // stacked (upright, an open Fold): the picture at the top, the controller at the bottom, the cameras between
+        boolean stack = touchPad != null ? touchPad.stacked(w, h) : tall || Device.nearSquare(w, h);
+        // what lies at the bottom now: the upright game menu where the controller was (the controller hides while it
+        // is open), or the controller (0: hidden, or nothing stacked)
+        boolean sheet = panel != null && panel.sheet();
+        int padH = sheet ? panel.sheetHeight() : touchPad == null ? 0 : touchPad.height(w, h);
+        // the room the picture leaves below it: the controller's when shown, also while the menu is open over where it
+        // was; none when hidden, menu or not (StreamTouchPad.under). The picture never moves for the menu
+        int under = !stack ? 0 : touchPad == null ? padH : StreamTouchPad.under(panel != null, touchPad.shown(), touchPad.room(w, h), padH);
+        float[] s = shown(under > 0);
+        float x0 = s[0], y0 = s[1], x1 = s[2], y1 = s[3], shape = s[4], c = s[5];
+        float[] at = stack ? StreamTouchPad.place(w, h, topInset(), under, shape) : StreamTouchPad.middle(w, h, shape);
+        float pl = at[0], pt = at[1], pw = at[2], ph = at[3];
+        // stacked, friends' cameras take the room between the picture and what is under it (black without any); else,
+        // and where that room is too thin for a tile (an open Fold, a tablet's menu), the corner, as on a TV
         RoomMedia rm = party.roomMedia;
-        if (rm != null) rm.place(padH > 0 ? new android.graphics.Rect(0, 0, w, Math.round(pt)) : null);
+        if (rm != null) rm.place(stack ? new android.graphics.Rect(0, Math.round(pt + ph), w, Math.max(Math.round(pt + ph), h - padH)) : null);
         float fw = pw / (x1 - x0), fh = ph / (y1 - y0);                    // the whole stream picture, bars and all
         int lw = Math.round(fw), lh = Math.round(fh), ll = Math.round(pl - x0 * fw), lt = Math.round(pt - y0 * fh);
         // the DS / 3DS lower screen's touch zone follows Touch, the menu and Hide even when the picture stays put
@@ -3475,6 +3485,38 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         lp.leftMargin = ll;
         lp.topMargin = lt;
         surfaceView.setLayoutParams(lp);
+    }
+
+    /**
+     * What of the stream's picture is shown, with something under the picture (under: the controller or the menu) or
+     * not: {x0, y0, x1, y1} of the stream picture (0..1), its width over its height, the game's own shape. A DS's lower
+     * screen is cut off only while the controller sits there (upright, or under the picture either way up on an open
+     * Fold); hidden, or with Touch on (the lower screen by finger), both screens show.
+     */
+    private float[] shown(boolean under) {
+        float[] sh = StreamTouchPad.shape(romJson == null ? "" : romJson.optString("platform_slug"),
+                under && !(touchPad != null && touchPad.touchOn()));
+        float f = videoW / (float) videoH, c = sh[0];
+        float cw = c < f ? c / f : 1f, ch = c > f ? f / c : 1f;      // the game inside the stream's picture
+        float x0 = (1 - cw) / 2, x1 = x0 + cw, y0 = (1 - ch) / 2 + sh[1] * ch, y1 = (1 - ch) / 2 + sh[2] * ch;
+        return new float[]{x0, y0, x1, y1, (x1 - x0) * f / (y1 - y0), c};
+    }
+
+    /** The picture's shape (its width over its height) with the controller under it: what the controller is sized for. */
+    float padShape() { return shown(true)[4]; }
+
+    /**
+     * Phone or tablet: how far down the camera cut-out reaches at the top of the screen, in px (0 without one, before
+     * Android 9, or before the window is up). The window takes the whole display (Device.edges), so a picture at the
+     * top starts below it. The status bar is hidden while a game runs, so it takes nothing.
+     */
+    int topInset() {
+        if (Build.VERSION.SDK_INT >= 28 && root != null) {
+            android.view.WindowInsets in = root.getRootWindowInsets();
+            android.view.DisplayCutout cut = in == null ? null : in.getDisplayCutout();
+            if (cut != null) return Math.max(0, cut.getSafeInsetTop());
+        }
+        return 0;
     }
 
     /**
