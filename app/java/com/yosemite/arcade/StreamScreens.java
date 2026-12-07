@@ -651,9 +651,27 @@ final class StreamScreens {
             buttonW = new int[row.getChildCount()];
             for (int i = 0; i < buttonW.length; i++) buttonW[i] = row.getChildAt(i).getLayoutParams().width;
             if (Device.touch(a)) stackButtons(); // a phone or tablet: buttons that don't fit side by side go one under another (a TV keeps its row)
+            problemCard.setVisibility(VISIBLE);
+            problemHints.setVisibility(VISIBLE);
             problemView.setVisibility(VISIBLE);
             setVisibility(VISIBLE);
             if (first != null) first.requestFocus();
+        }
+
+        /**
+         * Only the game: its art, console and name, nothing to press. What a card sits on once a game others were in
+         * has ended (the end card, StreamActivity.showEndCard). Nothing runs or steps any more.
+         */
+        void backdrop() {
+            problem = true;
+            removeCallbacks(tick);
+            loading.setVisibility(GONE);
+            problemCard.removeAllViews();
+            problemRow = null;
+            problemCard.setVisibility(GONE);
+            problemHints.setVisibility(GONE);
+            problemView.setVisibility(VISIBLE);
+            setVisibility(VISIBLE);
         }
 
         boolean showingProblem() { return problem; }

@@ -76,10 +76,13 @@ final class StreamSession {
 
     /** Running games of this rom that others host with "play with others" on (RomM's Join). */
     JSONArray joinable() {
-        RommApi.Reply r = call("GET", "/api/streaming/sessions/joinable?rom_id=" + romId, null);
+        RommApi.Reply r = joinableReply();
         JSONArray a = r.ok() ? r.json().optJSONArray("sessions") : null;
         return a == null ? new JSONArray() : a;
     }
+
+    /** That list's whole answer ({sessions: [...]}): no answer tells apart from an empty list (a guest's HostCheck). */
+    RommApi.Reply joinableReply() { return call("GET", "/api/streaming/sessions/joinable?rom_id=" + romId, null); }
 
     /** A console slug as RomM writes them: letters, digits, dash, underscore. */
     static boolean slug(String s) { return s != null && s.matches("[A-Za-z0-9_-]{1,64}"); }

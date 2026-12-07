@@ -106,6 +106,14 @@ final class Messages {
         pickText(a, how + name, t -> send(a, base, to, t, null, null, null, null));
     }
 
+    /** One message to several people at once (the end of a game: "Message the group"); each gets it as their own. */
+    static void group(final Activity a, final String base, final List<String> names) {
+        if (a.isFinishing() || names == null || names.isEmpty()) return;
+        final List<Object[]> to = new ArrayList<>();
+        for (String n : names) to.add(new Object[]{n, null, true});
+        pickText(a, "Message " + PlayedWith.names(names), t -> send(a, base, to, t, null, null, null, null));
+    }
+
     /** Straight to one person, no dialog (a reaction from the game menu). */
     static void sendTo(Activity a, String base, String name, String text) {
         if (a.isFinishing() || name == null || name.isEmpty() || text == null || text.isEmpty()) return;

@@ -136,6 +136,11 @@ final class SelkiesSocket {
         return outbox.offer(new Binary(data));
     }
 
+    /** A binary message that must go even behind a backlog of voice and camera frames (a word, not live media). */
+    boolean sendBinaryAlways(byte[] data) {
+        return !closed && outbox.offer(new Binary(data));
+    }
+
     private static final class Binary { final byte[] data; Binary(byte[] d) { data = d; } }
 
     void close() {

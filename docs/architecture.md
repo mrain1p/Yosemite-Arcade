@@ -146,7 +146,19 @@ These are the invariants. A change that breaks one is wrong even when it works.
   over (`over`, `recent`, `transitional`) that a new claim on that console waits out instead of calling it in use.
   A device that goes back into a game, or saves and quits it from the busy screen, tells my other devices privately
   (`game-moved`, `game-ended`); only the screen holding that very claim, never a guest, heeds it (`aboutMyGame`).
-  On `game-ended` it lets go with no call to RomM and the party hears the game ended. An end counts (`End.over`:
+  On `game-ended` it lets go with no call to RomM and the party hears the game ended.
+- The end of a game others were in. The host tells the room before it quits (`RoomLink.sayEnding`, frame `0x54` with
+  its party, heeded only from the controller's media id), as well as the hangout's `game-over`. A guest leaves on
+  either, on the room's `session_ended`, or when RomM's list of open games and the seat, asked after a drop, say the
+  game is over and nothing says it runs (`HostCheck`, plain Java; `StreamActivity.askHostGame`; its "Connection lost"
+  waits for that answer, `HOST_ASK_MS`): "<host> ended the game", no retries, no Reconnect, nothing to save (a guest's
+  "Connection lost" offers Leave, never Save and quit). Then, and for the host after Save and quit or Quit without
+  saving, `PlayedWith` (plain Java) decides the card: who played (People only, `StreamParty.met`), Back first, "Stay
+  together" (`stayHow`: into my party, the host's party, or a new one; never leaving a party) or "Join the party" for
+  a guest outside the party whose game it was, "Message <name>" / "Message the group". In the party's own game its
+  members get none: everyone goes back to the party screen. A corner card on a TV, a sheet upright on a phone
+  (`Dlg.Builder.setCorner`), over the game's art (`StreamScreens.Launch.backdrop`); Back or 10 s with no key goes
+  back to where the game was started. An end counts (`End.over`:
   `game-ended` sent, `Lockout.over` kept) only when RomM answered it, or answered 404 and its status calls the game
   over too; a 404 the status doesn't call over leaves the game running (`End.held`).
 - `SelkiesSocket`: the websocket client. `FrameAck` (plain Java): the host's frame acks in the web client's four
