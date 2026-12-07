@@ -4823,13 +4823,15 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     /** What a TV's game screen and a guest's menu say while nobody plays here: the remote is no player. */
     static final String NOBODY_NOTE = "To play, connect a controller or scan the menu's code with a phone";
-    private TextView nobodyNote;
+    private LinearLayout nobodyNote;
+    private boolean nobodyProbing;
 
     /**
-     * A TV with nobody playing here (no controller, no phone, no extra seat; the remote is no player) says so plainly,
-     * top centre over the game (clear of the camera tiles and the controller badge, top right): quiet, never focused,
-     * gone behind a menu and as soon as anyone plays here. Not while a guest on the https page holds a seat (a watch
-     * party), and not when this TV has no seat to play on. Main thread.
+     * A TV with nobody playing here (no controller, no phone, no extra seat; the remote is no player) shows the phone
+     * code in the bottom right (Overlays.nobodyCard), so a phone scans it without the menu: quiet, never focused, gone
+     * behind a menu and as soon as anyone plays here. Not while a guest on the https page holds a seat (a watch
+     * party), and not when this TV has no seat to play on. The code is the menu's own (party.phoneLink); until its
+     * check has run once, the words alone. Main thread.
      */
     void nobodyNote() {
         StreamInput in = input;
@@ -4837,21 +4839,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 && launch.getVisibility() != View.VISIBLE && in != null && in.seated() && in.seats() > 0
                 && !in.anyPlayers() && party.guestHeld.isEmpty();
         if (!show) { if (nobodyNote != null) nobodyNote.setVisibility(View.GONE); return; }
-        if (nobodyNote == null) {
-            nobodyNote = new LibraryUi(this).text(NOBODY_NOTE, 19, Look.MUTED, 400);
-            nobodyNote.setGravity(Gravity.CENTER_VERTICAL);
-            nobodyNote.setPadding(Look.px(this, 20), Look.px(this, 12), Look.px(this, 20), Look.px(this, 12));
-            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-            bg.setColor(Look.CARD_92);
-            bg.setCornerRadius(Look.px(this, 16));
-            nobodyNote.setBackground(bg);
-            nobodyNote.setFocusable(false);
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-            lp.setMargins(0, Look.px(this, 24), 0, 0);
-            // under the loading screen and the menu: they cover it by themselves
-            root.addView(nobodyNote, Math.max(0, root.indexOfChild(launch)), lp);
+        if (!party.phoneProbed && !nobodyProbing) { // the menu's code needs the phone-page check: once, off the main thread
+            nobodyProbing = true;
+            Library.WORK.execute(() -> { party.findPhonePage(); main.post(() -> { nobodyProbing = false; nobodyNote(); }); });
         }
+        // under the loading screen and the menu: they cover it by themselves
+        nobodyNote = Overlays.nobodyCard(this, root, root.indexOfChild(launch), nobodyNote, party.phoneLink());
         nobodyNote.setVisibility(View.VISIBLE);
     }
 
