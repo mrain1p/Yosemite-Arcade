@@ -199,7 +199,10 @@ final class HomeTiles {
         return h;
     }
 
-    /** A sideways row that leaves scrolling to the screen (Look.scrollIntoView keeps 96 px at each side). */
+    /**
+     * A sideways row that leaves scrolling to the screen (Look.scrollIntoView keeps 96 px at each side) and keeps
+     * Left / Right inside itself (nothing happens at its ends). Every row of Home, Consoles and Collections.
+     */
     static final class Strip {
         HorizontalScrollView scroll;
         LinearLayout items;
@@ -211,6 +214,15 @@ final class HomeTiles {
         s.gap = gap;
         s.scroll = new HorizontalScrollView(a) {
             @Override protected int computeScrollDeltaToGetChildRectOnScreen(android.graphics.Rect r) { return 0; }
+
+            // Left / Right stay in the row: at its end they do nothing. Android's own search went on over the whole
+            // page, rows below the screen too, and took whatever lay further that way (a Fire TV went from the end
+            // of Home's consoles row to the last tile of a row two further down).
+            @Override public View focusSearch(View focused, int direction) {
+                if (direction != View.FOCUS_LEFT && direction != View.FOCUS_RIGHT) return super.focusSearch(focused, direction);
+                View next = android.view.FocusFinder.getInstance().findNextFocus(this, focused, direction);
+                return next != null ? next : focused;
+            }
         };
         s.scroll.setHorizontalScrollBarEnabled(false);
         s.scroll.setClipChildren(false);
