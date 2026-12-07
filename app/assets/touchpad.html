@@ -36,6 +36,9 @@ body.wide.solid #bar button.open { background: #4A3F5E; }
 body.crowd #bar { gap: 4px; } /* one button more (Touch): a little tighter, so a 360 dp phone still fits them all */
 body.crowd #bar button { padding: 0 9px; }
 #bar .name { color: #ADA5BB; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* the seat this controller plays: a chip in its seat colour, "Player 1", or "P1" when the bar is tight (fitName) */
+#bar .name.seat { color: #FFFFFF; font-weight: 700; border-radius: 999px; height: 24px; line-height: 24px; padding: 0 8px; box-sizing: border-box; text-overflow: clip; }
+#bar .name[hidden] { display: none; }
 body.wide:not(.solid) #bar .name, body.wide:not(.solid) #bar .grow { display: none; }
 #chat { position: absolute; left: 0; right: 0; bottom: 0; display: none; flex-direction: column; background: #17131F; border-top: 1px solid #2A2435; box-sizing: border-box; padding: 10px 12px; gap: 8px; touch-action: pan-y; }
 #chat.on { display: flex; }
@@ -100,12 +103,34 @@ body.wide:not(.solid) #bar .name, body.wide:not(.solid) #bar .grow { display: no
       st.style.transform = 'translate(' + ox + 'px,' + oy + 'px) scale(' + s2 + ')';
       touch.frame(s2, ox, oy, 0, 0);
     }
+    fitName();
   }
   window.addEventListener('resize', layout);
 
+  /**
+   * The bar's player, read whole: "Player 1" where it fits beside the buttons, else "P1" (opts.short), else "P1"
+   * with the buttons a little closer together (crowd, as with Touch), else left out: never cut short, never pushing
+   * Hide off. Only the name gives way: the buttons keep their words.
+   */
+  function fitName() {
+    var n = $('name'), o = opts || {}, full = o.name || '', body = document.body.classList;
+    body.toggle('crowd', !!o.touch);
+    n.textContent = full;
+    n.hidden = !full;
+    n.classList.toggle('seat', !!o.seat);
+    n.style.background = o.seat || '';
+    n.setAttribute('aria-label', full);
+    if (!full || !window.innerWidth) return; // (not laid out yet: the resize to come fits it)
+    var over = function () { return n.scrollWidth > n.clientWidth + 1; };
+    if (over() && o.short) n.textContent = o.short;
+    if (over() && o.short) body.add('crowd');
+    if (over()) n.hidden = true;
+  }
+
   window.TP = {
     /**
-     * A face (its html and touch map) and how to show it: {tall, max, name, mic, cam, solid, hide (false: no Hide),
+     * A face (its html and touch map) and how to show it: {tall, max, name, short (name when the bar is tight), seat
+     * (the player's seat colour: name is a chip), mic, cam, solid, hide (false: no Hide),
      * touch (the console's touch screen can be touched on the picture: the Touch button), touchOn (it is on)}.
      */
     load: function (html, map, o) {
@@ -113,7 +138,6 @@ body.wide:not(.solid) #bar .name, body.wide:not(.solid) #bar .grow { display: no
       document.body.className = (o.tall ? 'tall' : 'wide') + (o.solid ? ' solid' : '') + (o.touch ? ' crowd' : '');
       face = touch.load(html.replace(/Space Grotesk, Inter, /g, 'Roboto, '), map);
       face.w = face.w || 844; face.h = face.h || 390;
-      $('name').textContent = o.name || '';
       $('mic').hidden = !o.mic; $('cam').hidden = !o.cam; $('hide').hidden = o.hide === false;
       $('touch').hidden = !o.touch; $('touch').classList.toggle('on', !!o.touchOn);
       layout();

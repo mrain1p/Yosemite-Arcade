@@ -222,7 +222,8 @@ final class StreamTouchPad implements TouchFace.Sink {
     private void load(boolean tall) {
         if (!face.ready()) return;
         try {
-            JSONObject o = new JSONObject().put("tall", tall).put("max", TouchFace.MAX).put("name", label())
+            int s = slot;
+            JSONObject o = TouchFace.player(new JSONObject().put("tall", tall).put("max", TouchFace.MAX), s < 0 ? 0 : a.seatOf(s), "")
                     .put("mic", LocalMedia.hasMic(a)).put("cam", LocalMedia.hasCamera(a))
                     .put("touch", touchable()).put("touchOn", touchOn);
             if (face.load(fam, tall, o)) media();
@@ -234,11 +235,6 @@ final class StreamTouchPad implements TouchFace.Sink {
     /** Mic or camera went on or off (here or from the game menu): the bar shows it. Main thread. */
     void media() {
         face.media(a.mineOn(false), a.mineOn(true));
-    }
-
-    private String label() {
-        int s = slot;
-        return s < 0 ? "" : "Player " + a.seatOf(s);
     }
 
     /** A seat of our own: player 1 when no controller has it, else the first free one (as a phone gets). */

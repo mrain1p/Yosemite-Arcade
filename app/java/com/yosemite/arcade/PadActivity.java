@@ -313,7 +313,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         PadConn c = seat;
         boolean direct = c != null && c.media();
         try {
-            JSONObject o = new JSONObject().put("tall", tall).put("max", TouchFace.MAX).put("name", idx >= 0 ? "Player " + (idx + 1) : "No seat yet")
+            JSONObject o = TouchFace.player(new JSONObject().put("tall", tall).put("max", TouchFace.MAX), idx + 1, "No seat yet")
                     .put("mic", direct && LocalMedia.hasMic(this)).put("cam", direct && LocalMedia.hasCamera(this))
                     .put("solid", true).put("hide", false);
             if (face.load(fam, tall, o)) face.media(mineOn(false), mineOn(true));

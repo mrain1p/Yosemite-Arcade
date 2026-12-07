@@ -225,6 +225,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `TouchFace`: a console's face on a phone or tablet's own screen (`touchpad.html` in a WebView, its bridge, the face's
   sizes, the keyboard lift); where the presses go is its owner's (`TouchFace.Sink`). `touchpad.html`'s `solid` option
   draws the sideways face whole under a bar strip (a screen that is only the controller); `hide: false` drops Hide.
+  The bar's player is a chip in its seat colour (`TouchFace.player`): "Player 1", "P1" when the bar is tight, left out
+  when even that doesn't fit; the buttons never give way to it.
 - `StreamTouchPad`: on a phone or tablet, the game's controller on screen (a `TouchFace`; one more phone player for
   `StreamInput`), and the picture's shape upright (`shape()`); `StreamActivity.placePicture` puts the picture where the
   pad leaves room (`StreamTouchPad.place`; the upright menu sheet takes the pad's room, so the picture stays put). The face goes under the picture upright and, on a near-square window (an open Fold), either way up
