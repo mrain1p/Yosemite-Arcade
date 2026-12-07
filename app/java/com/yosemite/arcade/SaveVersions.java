@@ -93,7 +93,7 @@ final class SaveVersions {
      * Always kept: copies filed with a save state, the archive and the bare save RomM restores, anything unreadable,
      * and the copy holding the picture of an in-game save one of its copies stays for. An archive with no game save in
      * it goes when no save state goes with it. A bare save is never removed whole, only as a copy of the same content
-     * as one that stays (RomM keeps its own count of them).
+     * as one that stays in the same emulator's folder (RomM keeps its own count of them).
      */
     static Plan plan(List<Copy> copies, int restoredArchive, int keepNewest) {
         Plan p = new Plan();
@@ -131,7 +131,13 @@ final class SaveVersions {
         for (int i = 0; i < p.versions.size(); i++) {
             Version v = p.versions.get(i);
             Copy pictured = picturedCopy(v);
-            if (i < keepNewest || v.bare) keep.add((pictured != null ? pictured : v.newest()).id);
+            if (v.bare) {
+                // one copy in each emulator's folder: the in-browser player's own row (written in place, RomM's web
+                // player reads it back) is never a spare copy of the stamped one a seat filed with the same content
+                Set<String> folders = new HashSet<>();
+                if (pictured != null) { keep.add(pictured.id); folders.add(pictured.emulator); }
+                for (Copy c : v.copies) if (folders.add(c.emulator)) keep.add(c.id); // (newest first)
+            } else if (i < keepNewest) keep.add((pictured != null ? pictured : v.newest()).id);
             else if (pictured != null) for (Copy c : v.copies) if (keep.contains(c.id)) { keep.add(pictured.id); break; }
         }
         for (Version v : p.versions) for (Copy c : v.copies) if (!keep.contains(c.id)) p.spare.add(c);
