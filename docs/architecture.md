@@ -146,11 +146,15 @@ These are the invariants. A change that breaks one is wrong even when it works.
   over (`over`, `recent`, `transitional`) that a new claim on that console waits out instead of calling it in use.
   A device that goes back into a game, or saves and quits it from the busy screen, tells my other devices privately
   (`game-moved`, `game-ended`); only the screen holding that very claim, never a guest, heeds it (`aboutMyGame`).
-  On `game-ended` it lets go with no call to RomM and the party hears the game ended.
+  On `game-ended` it lets go with no call to RomM and the party hears the game ended (the host's card too, below).
+  That word comes only once RomM answered the save, so the screen often finds the game over first (a heartbeat's 404,
+  or the picture dropping and RomM's status asked, `StreamActivity.askGameOver`): it stops reconnecting and waits
+  `OWN_WORD_MS` for the word before "Session ended" (`ownGameOver`), and the word still replaces that screen. An end
+  that finds the game over already (`End.overBefore`) never warns the progress may be lost.
 - The end of a game others were in. The host tells the room before it quits (`RoomLink.sayEnding`, frame `0x54` with
   its party, heeded only from the controller's media id), as well as the hangout's `game-over`. A guest leaves on
   either, on the room's `session_ended`, or when RomM's list of open games and the seat, asked after a drop, say the
-  game is over and nothing says it runs (`HostCheck`, plain Java; `StreamActivity.askHostGame`; its "Connection lost"
+  game is over and nothing says it runs (`HostCheck`, plain Java; `StreamActivity.askGameOver`; its "Connection lost"
   waits for that answer, `HOST_ASK_MS`): "<host> ended the game", no retries, no Reconnect, nothing to save (a guest's
   "Connection lost" offers Leave, never Save and quit). Then, and for the host after Save and quit or Quit without
   saving, `PlayedWith` (plain Java) decides the card: who played (People only, `StreamParty.met`), Back first, "Stay

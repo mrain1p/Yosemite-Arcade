@@ -73,6 +73,13 @@ final class Lockout {
                 && from != null && me != null && !me.isEmpty() && from.equalsIgnoreCase(me);
     }
 
+    /**
+     * "game-ended" about this screen's own game (aboutMyGame) is heeded unless this screen is ending the game itself.
+     * A screen that found the game over first (a heartbeat's 404 or a drop, RomM's status calling it over: serverEnded),
+     * even with its "Session ended" up already (ending), still hears it and says what really happened.
+     */
+    static boolean heedEnded(boolean ending, boolean foundOver) { return !ending || foundOver; }
+
     // ---- ends under way ---------------------------------------------------------------------------
     // A save and quit can take up to half a minute, in the background after the game screen is gone. A screen
     // opened meanwhile must not take that game for one left running (and offer to go back into it): it waits.
