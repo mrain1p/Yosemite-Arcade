@@ -175,6 +175,9 @@ final class Store {
     /** The picture a game you start is streamed at: 1080 (16 Mbps) or 720 (8 Mbps, for slow connections). */
     int streamHeight() { return p.getInt("streamHeight", 1080) == 720 ? 720 : 1080; }
     void setStreamHeight(int h) { p.edit().putInt("streamHeight", h == 720 ? 720 : 1080).apply(); }
+    /** How much data the picture of a game you start gets: StreamPicture.LIGHTER, STANDARD or SHARPER. */
+    int streamQuality() { return Math.max(StreamPicture.LIGHTER, Math.min(StreamPicture.SHARPER, p.getInt("streamQuality", StreamPicture.STANDARD))); }
+    void setStreamQuality(int q) { p.edit().putInt("streamQuality", q).apply(); }
     /** Phones and tablets: the picture a game you start on mobile data (or any metered network) is streamed at. */
     int mobileHeight() { return p.getInt("mobileHeight", 720) == 1080 ? 1080 : 720; }
     void setMobileHeight(int h) { p.edit().putInt("mobileHeight", h == 1080 ? 1080 : 720).apply(); }

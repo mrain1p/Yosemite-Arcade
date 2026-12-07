@@ -911,6 +911,13 @@ public class SettingsActivity extends TvActivity {
         kit.add(col, kit.sideCard("Stream picture", "For games you start. 720p helps on weak Wi-Fi and slow connections; "
                 + "the picture is a little softer. In someone else's game their choice counts. Used from the next game.", stream), false);
 
+        LinearLayout quality = ui.seg(new String[]{"Lighter", "Standard", "Sharper"}, store.streamQuality(), i -> store.setStreamQuality(i));
+        keySeg("streamq", quality);
+        kit.add(col, kit.sideCard("Picture quality", "How much data the picture gets, for games you start. Sharper shows more detail "
+                + "in fast scenes and needs " + (Device.tv(this) ? "strong Wi-Fi or a network cable" : "strong Wi-Fi")
+                + "; Lighter helps when the picture stutters. In someone else's game their choice counts. "
+                + (Device.touch(this) ? "Not used on mobile data. " : "") + "Used from the next game.", quality), false);
+
         if (Device.touch(this)) { // a phone or tablet can be on mobile data; a TV never is
             LinearLayout mobile = ui.seg(new String[]{"720p, about 3.6 GB an hour", "1080p, about 7 GB an hour"},
                     store.mobileHeight() == 1080 ? 1 : 0, i -> store.setMobileHeight(i == 1 ? 1080 : 720));

@@ -47,6 +47,19 @@ check (see the `arcade-upstream` skill) before trusting any of this.
   - With `rom_ids` RomM ignores `order_by` and returns `total: null`.
   - Some of these queries can take minutes shortly after a game was played. Never make a screen wait on them.
 - A platform's `rom_count` counts files. Games = the grouped total (`group_by_meta_id=true&limit=1`).
+- **The list adds extras unless told not to** (all four default to on; RomM `backend/endpoints/roms/__init__.py`):
+  `with_char_index` (A to Z positions), `with_rom_id_index` (the id of every matching game), `with_total`,
+  `with_provider_metadata` (5.5.0+: each provider's raw data per game, `igdb_metadata`, `launchbox_metadata`, ...
+  and `merged_ra_metadata`; off, they are null and `metadatum` stays; an older RomM ignores the switch).
+  Measured 2026-12-07 on 5.5.0-beta.3, 35,363 games: a Home row of 40 is 710 KB as RomM gives it and 342 KB
+  without provider data and letters; a search of 38 is 1,247 KB against 169 KB. Everything else in the answer is
+  the same (compared field by field; `rom_user`'s dates are "now" for a game with no row of yours and differ on
+  every call). `RommApi.lean` sends every list without letters and provider data unless its caller names them
+  (`RommApi.withProviders`: `HomeFeed.page` with extras and `TogetherData.gamesOrNull` read LaunchBox's
+  `max_players` and IGDB's `total_rating` first; the two sources disagree in about one game in seven).
+  **Leave `with_rom_id_index` alone**: RomM keeps the id list of a query it has just answered and cuts later
+  pages from it; off, with nothing kept, a second page took 0.73 s against 0.51 s (Argosy saw two to four times
+  slower on 5.1). It is about 5 bytes per matching game in every answer.
 - `GET /api/roms/{id}` (files, siblings, metadata, `merged_screenshots`, `youtube_video_id`, manual path),
   `/api/roms/{id}/similar`, `/api/roms/random`, `/api/roms/filter-values` (5.5), `/api/recommendations`.
 - `PUT /api/roms/{id}/props`: body is the user data directly (now_playing, backlogged, hidden, rating,
@@ -75,6 +88,14 @@ check (see the `arcade-upstream` skill) before trusting any of this.
 - What RomM keeps (5.5, read from its code): every stream exit files a new save archive and none is ever
   removed (only an identical `content_hash` is skipped, which never happens for these). Save states are a
   history too, pruned to the newest `STREAMING_STATE_HISTORY_LIMIT` (default 50) per game and emulator.
+  Nothing spares a state from that pruning but a Cloud Sync slot or a channel snapshot holding it: a favourite
+  or a label does not (`handler/streaming/states.py`, `prune_state_history`).
+- Channels and snapshots (5.5: `/api/channels`, `/api/snapshots`; named save lines with a history, a current
+  and pinned snapshots, per-device "held") are for clients that keep saves on the device and sync them. A
+  stream does not use them: a streamed game's saves have `channel_id: null` and no `slot`, and the streaming
+  code files a new dated archive on every exit instead (read on the server, 5.5.0-beta.3, and in 5.5.1's
+  source, 2026-12-07; the test account has 163 saves and no channel). The legacy save API maps a `slot` onto
+  a channel by its name (`handler/snapshots/legacy.py`); the app sends no slot.
   So old archives only go when the player removes them (Tidy up on the game page).
 
 ## People
@@ -94,6 +115,11 @@ check (see the `arcade-upstream` skill) before trusting any of this.
   `join-room` reads the room, adds the player and writes it back: two joins in the same moment can leave one
   player off the stored list. That player still gets the room's broadcasts but no `webrtc-signal` (RomM relays
   only between listed players), so `Hangout` joins again when a `users-updated` list lacks its own key.
+  Rooms are one Redis hash (`netplay:rooms`) with no expiry. A room is deleted when its last player leaves.
+  Nothing a room carries can change after `open-room`: name, password, max players. Messages are relayed
+  live and never stored. So a room cannot hold mail for someone who is away; only a member that stays in
+  the room can. (Read from RomM `master`, 2026-12-06, `backend/handler/netplay_handler.py` and
+  `backend/endpoints/sockets/netplay.py`; not tested on this server's version.)
 - `GET /api/config`: `EJS_NETPLAY_ICE_SERVERS` (used for party calls).
 
 ## The website (v2 UI), for the WebView layer

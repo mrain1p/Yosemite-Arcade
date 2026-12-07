@@ -91,6 +91,13 @@ RomM never lets an account join its own session. Testing a join needs a second a
   shows in the seat log as `Ack of frame N held X ms, past the Y ms since its send: an earlier frame's, no round trip`
   and is thrown away. With the same id and its frame over 1 s old (a still picture), once a second. A malformed ack is
   logged `Malformed CLIENT_FRAME_ACK from ...`.
+- The bitrate belongs to the game's display, not to a client: one encoder per display, and every player in a
+  game watches the same one. The seat takes `video_bitrate` from the controller's (the host's) SETTINGS and
+  ignores a viewer's whole SETTINGS ("Ignoring SETTINGS payload from viewer" at debug level; stream server
+  source `ws/server.rs`, `apply_client_settings`, read 2026-12-07 on its main branch; the seats run 2.3.0). Its
+  allowed range is 100 to 1,000,000 kbps and the seats set no narrower one. The app asks 16000 at 1080p and 8000
+  at 720p, times Settings' Picture quality (`StreamPicture.kbps`: Lighter 5/8, Sharper 3/2; not on a metered
+  network, never for a guest). A live change exists as the `vb` message; the app does not send it.
 - The seat's congestion control steers each display's bitrate from the host's acks (seat log `Congestion
   control[primary]: video bitrate A -> B kbps (round trip ...)`; every connection opens at 4000 kbps and climbs to the
   SETTINGS rate) and tells the client `CC_RATE <kbps>`. The web client keeps that and opens its next stream there
