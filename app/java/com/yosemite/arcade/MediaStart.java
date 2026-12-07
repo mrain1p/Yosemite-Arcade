@@ -51,6 +51,17 @@ final class MediaStart {
         return on ? ON : OFF;
     }
 
+    /**
+     * In a game on a phone or tablet: where the notice sends you, by what will be on screen, not by what is there at
+     * the moment it is said (the room often opens before the game runs, so before the controller is up). The touch
+     * controller, with Mic and Camera in its bar, comes up by itself once the game runs unless a real controller is
+     * here; after that it is there while shown. started: the touch controller started; shown: it is shown now;
+     * controller: a real controller is here.
+     */
+    static int where(boolean started, boolean shown, boolean controller) {
+        return (started ? shown : !controller) ? BAR : MENU;
+    }
+
     /** The notice once they started on (where: BAR, MENU or TILE); null when neither is on. */
     static String notice(boolean mic, boolean cam, int where) {
         if (!mic && !cam) return null;
