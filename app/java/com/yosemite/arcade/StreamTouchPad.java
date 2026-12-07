@@ -50,8 +50,13 @@ final class StreamTouchPad implements TouchFace.Sink {
     private String name = "Phone";
     /** Upright, while the keyboard is up (the chat's field): the pad's foot sits this many px higher, on the keyboard. */
     private int lift;
-    /** The chat while typing, at least (dp): the bar, a line said, the reactions and the field (touchpad.html). */
-    private static final int CHAT_DP = 220;
+    /**
+     * The chat while typing, at least (dp): the bar, one line said and the field (touchpad.html leaves out the reactions
+     * and the "To ..." line when it is this short). Only on a screen too short for that does it reach over the picture.
+     */
+    private static final int CHAT_DP = 130;
+    /** Stacked: where the game's picture ends, px from the top of the screen (placePicture); 0 = not placed yet. */
+    private int foot;
     private final android.view.ViewTreeObserver.OnGlobalLayoutListener keys = this::keyboard;
     /** A press counts for the delay only when it comes this soon after its finger down (a slide onto a button doesn't). */
     private static final long MATCH_MS = 250;
@@ -218,10 +223,9 @@ final class StreamTouchPad implements TouchFace.Sink {
             boolean tall = stacked(w, h); // the upright face, under the picture
             ViewGroup.LayoutParams old = web.getLayoutParams();
             int ph = tall ? height(w, h) : ViewGroup.LayoutParams.MATCH_PARENT, up = tall ? lift : 0;
-            // typing in the chat: the keyboard covers the controller and the chat keeps what it leaves of the controller's
-            // place, its top where the controller's is. The picture stays as it is; only a keyboard taller than the
-            // controller has the chat rise over the picture's foot, as far as its field and a line need
-            if (up > 0) ph = Math.max(ph - up, Math.round(CHAT_DP * a.getResources().getDisplayMetrics().density));
+            // typing in the chat: the keyboard covers the controller and the chat takes the room between the picture's
+            // foot and the keyboard (typingHeight): the picture stays as it is and is never covered
+            if (up > 0) ph = typingHeight(ph, up, h, foot, Math.round(CHAT_DP * a.getResources().getDisplayMetrics().density));
             if (!(old instanceof FrameLayout.LayoutParams) || old.height != ph || ((FrameLayout.LayoutParams) old).bottomMargin != up) {
                 FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ph, Gravity.BOTTOM);
                 lp.bottomMargin = up;
@@ -426,6 +430,23 @@ final class StreamTouchPad implements TouchFace.Sink {
     }
 
     // ---- where the picture goes ---------------------------------------------------------------------------
+
+    /** Stacked: the picture's foot as just placed (px from the top), for the chat while typing. Main thread. */
+    void foot(int px) { foot = px; }
+
+    /**
+     * Upright while typing in the chat, on a screen h px tall: the controller's view height in px, its foot on the
+     * keyboard (lift px). The keyboard covers the controller, and the chat takes the room between the picture's foot
+     * (px from the top; 0: not known yet, then the controller's own place, room px) and the keyboard's top: all of
+     * it, with fewer lines said where it is short, never over the picture, which never moves for the keyboard. Only
+     * where even least px (the bar and the field) don't fit there does it reach over the picture's foot, as far as
+     * they need.
+     */
+    static int typingHeight(int room, int lift, int h, int foot, int least) {
+        int above = h - lift; // the keyboard's top
+        int free = foot > 0 ? above - foot : room - lift;
+        return Math.max(0, Math.min(above, Math.max(least, free)));
+    }
 
     /**
      * Upright on a screen h px tall: the game menu sheet's height in px. The picture sits at the top, its foot at

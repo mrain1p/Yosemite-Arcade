@@ -53,6 +53,9 @@ body.wide:not(.solid) #bar .name, body.wide:not(.solid) #bar .grow { display: no
 #say { display: flex; gap: 8px; margin: 0; }
 #say input { flex: 1; min-width: 0; font: 16px Roboto, system-ui, sans-serif; color: #F5F3F8; background: #0C0A10; border: 1px solid #2A2435; border-radius: 999px; padding: 0 14px; height: 38px; outline: none; }
 #send { background: linear-gradient(#B13BFF, #7A03CF); }
+/* upright while typing the chat has only the room between the picture and the keyboard: where that is short, the
+   field and the last lines said come first (the reactions and the "To ..." line step aside) */
+@media (max-height: 260px) { body.tall #reacts, body.tall #to { display: none !important; } }
 </style>
 </head>
 <body class="tall">
