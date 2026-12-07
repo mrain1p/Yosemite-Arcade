@@ -3064,11 +3064,42 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         setMine(cam, on, row);
     }
 
+    /**
+     * The game's room is in: your mic and camera start as you left them (Store: a phone on until you turned one off, a
+     * TV off until turned on; a party and its games share one state). A phone asks Android the first time, then says
+     * once that they are on. Main thread.
+     */
+    void startMine(LocalMedia mine) {
+        if (LocalMedia.micOn(this)) mine.setMic(true);
+        if (store.sendCam() && LocalMedia.allowed(this, android.Manifest.permission.CAMERA)) mine.setCam(true);
+        String[] ask = LocalMedia.startAsk(this, false);
+        if (ask.length > 0) { requestPermissions(ask, LocalMedia.START_ASK); return; } // (the notice once answered)
+        mineStarted();
+    }
+
+    /** Android answered startMine's question: what it allowed starts, a refusal stays off quietly (and is remembered). */
+    private void startAnswered(String[] permissions, int[] results) {
+        LocalMedia.startAsked(this, permissions, results);
+        LocalMedia mine = party.mine;
+        if (mine == null || ending) return;
+        if (!mine.micOn() && LocalMedia.micOn(this)) mine.setMic(true);
+        if (!mine.camOn() && store.sendCam() && LocalMedia.allowed(this, android.Manifest.permission.CAMERA)) mine.setCam(true);
+        mineStarted();
+    }
+
+    /** A phone: once a game (a party's games: once for the whole party) the notice that your mic or camera is on. */
+    private void mineStarted() {
+        if (touchPad != null) touchPad.media();
+        if (!Device.touch(this) || ending) return;
+        String t = MediaStart.notice(mineOn(false), mineOn(true), touchPad != null && touchPad.shown() ? MediaStart.BAR : MediaStart.MENU);
+        if (t != null && MediaStart.first(Party.in() ? "party:" + Party.id : "game:" + startedAt)) Overlays.notice(this, root, t);
+    }
+
     private void setMine(boolean cam, boolean on, PlayMenu.Row row) {
         LocalMedia mine = party.mine;
         if (mine == null) return;
         boolean ok = cam ? mine.setCam(on) : mine.setMic(on);
-        if (cam) store.setSendCam(on && ok); else store.setSendMic(on && ok);
+        store.chose(cam, on, ok);
         if (on && !ok) Overlays.notice(this, root, mine.problem);
         else if (on) Overlays.notice(this, root, cam ? "Your camera is on: the others see you" : "Your mic is on: the others hear you");
         if (row != null && row.sw != null) row.sw.show(mineOn(cam), true);
@@ -3166,6 +3197,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
         Pairing.onPermission(this, code, results);
+        if (code == LocalMedia.START_ASK) { startAnswered(permissions, results); return; }
         if (code != 41 && code != 42) return;
         boolean granted = results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
         PlayMenu.Row row = askingFor;

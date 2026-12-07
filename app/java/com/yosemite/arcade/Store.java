@@ -61,9 +61,11 @@ final class Store {
 
     private static final String PREFS = "arcade";
     private final SharedPreferences p;
+    private final Context app;
 
     Store(Context c) {
-        p = c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        app = c.getApplicationContext();
+        p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         PadBridge.fakePads = debug();
     }
 
@@ -282,11 +284,41 @@ final class Store {
     /** Friends' voices (1) and cameras (2) from the stream room, played on the TV (bits; default both). */
     int roomMedia() { return p.getInt("roomMedia", 3); }
     void setRoomMedia(int m) { p.edit().putInt("roomMedia", m).apply(); }
-    /** This device's own microphone / camera into games and parties (phones; a TV with a USB mic or webcam). */
-    boolean sendMic() { return p.getBoolean("sendMic", false); }
-    void setSendMic(boolean on) { p.edit().putBoolean("sendMic", on).apply(); }
-    boolean sendCam() { return p.getBoolean("sendCam", false); }
-    void setSendCam(boolean on) { p.edit().putBoolean("sendCam", on).apply(); }
+    /**
+     * This device's own microphone / camera into games and parties (phones; a TV with a USB mic or webcam). A TV: off
+     * until turned on. A phone or tablet: on until the person turns it off, what they last chose kept (MediaStart);
+     * a start that failed keeps it off for this run only.
+     */
+    boolean sendMic() { return sendMedia(false, false); }
+    boolean sendCam() { return sendMedia(true, false); }
+    /** The person switched it (from a switch that has no start of its own to fail: the party screen's). */
+    void setSendMic(boolean on) { chose(false, on, true); }
+    void setSendCam(boolean on) { chose(true, on, true); }
+
+    /** echoes: a phone's mic by the TV (it would carry the TV's sound to the others): off until chosen. */
+    boolean sendMedia(boolean cam, boolean echoes) {
+        if (!Device.touch(app)) return p.getBoolean(cam ? "sendCam" : "sendMic", false);
+        return MediaStart.on(mediaChoice(cam), true, echoes && !cam) && !(cam ? camFailed : micFailed);
+    }
+
+    /** What the person last chose on this phone or tablet (MediaStart.UNSET: never). */
+    int mediaChoice(boolean cam) { return p.getInt(cam ? "camChoice" : "micChoice", MediaStart.UNSET); }
+
+    /** The person switched it: on as asked, ok: it really started (MediaStart.remember). */
+    void chose(boolean cam, boolean on, boolean ok) {
+        boolean hand = Device.touch(app);
+        int r = MediaStart.remember(hand, on, ok);
+        if (!hand) { p.edit().putBoolean(cam ? "sendCam" : "sendMic", r == MediaStart.ON).apply(); return; }
+        if (cam) camFailed = on && !ok; else micFailed = on && !ok;
+        if (r != MediaStart.KEEP) p.edit().putInt(cam ? "camChoice" : "micChoice", r).apply();
+    }
+
+    /** It didn't start by itself (the party's call): off, as a TV remembers it; on a phone for this run only. */
+    void mediaFailed(boolean cam) { chose(cam, true, false); }
+
+    /** A phone's start that failed this run: off until the person switches it again (not remembered). */
+    private static volatile boolean micFailed, camFailed;
+
     boolean frameRateAuto() { return p.getBoolean("frameRateAuto", true); }
     void setFrameRateAuto(boolean on) { p.edit().putBoolean("frameRateAuto", on).apply(); }
 
