@@ -50,7 +50,8 @@ public class ScreensTurnWithoutChangingSize {
 
     public static void testATurnKeepsTheFirstMarkedViewStillInSight() {
         int[] tops = {0, 400, 900, 1500}, bottoms = {380, 880, 1480, 2000};
-        T.eq(0, Device.anchorOf(tops, bottoms, 0), "at the top");
+        T.eq(-1, Device.anchorOf(tops, bottoms, 0), "at the very top: the page stays at its top");
+        T.eq(0, Device.anchorOf(tops, bottoms, 1), "just under the top");
         T.eq(1, Device.anchorOf(tops, bottoms, 500), "half way into the second");
         T.eq(2, Device.anchorOf(tops, bottoms, 880), "the second just gone");
         T.eq(-1, Device.anchorOf(tops, bottoms, 2100), "past them all");
