@@ -1241,7 +1241,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     }
 
     /**
-     * Under the start's steps once one has run long (Launch.LONG_WAIT). Only what the app knows: it is still waiting
+     * Under the start's steps once one has run long (Launch.LONG_WAIT, LAST_WAIT). Only what the app knows: it is still waiting
      * for the server, and the consoles whose starts are known to be long (the seats' Switch, Wii U, PS2 and PS3
      * emulators) say so. Never a cause it can't see.
      */
