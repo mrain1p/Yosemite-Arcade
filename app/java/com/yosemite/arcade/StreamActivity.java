@@ -1371,7 +1371,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 if (ending) break;
             }
             RommApi.Reply sr = session.statusReply();
-            if (sr.code == 404) { notStarted("404"); return; } // no game of ours with this claim any more: it's over
+            if (sr.code == 404) { if (!claimOnceMore("404", stateId, saveId, cardImport)) notStarted("404"); return; } // no game of ours with this claim any more: it's over
             JSONObject s = sr.ok() ? sr.json() : null; // no answer or a server error: keep waiting
             if (s != null) {
                 String host = str(s, "host"); // JSON null while the room is still starting
@@ -1382,7 +1382,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                             "The server stopped the game before it started."), true));
                     return;
                 }
-                if ("ended".equals(str(s, "status"))) { notStarted("ended"); return; }
+                if ("ended".equals(str(s, "status"))) { if (!claimOnceMore("ended", stateId, saveId, cardImport)) notStarted("ended"); return; }
                 String phase = str(s, "extraction_phase").toLowerCase(java.util.Locale.ROOT);
                 step(1, phase.isEmpty() ? "Usually about 20 seconds"
                         : phase.contains("pkg") || phase.contains("install") ? "Installing the game files…" : "Unpacking the game…");
@@ -1424,6 +1424,32 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 + (System.currentTimeMillis() - t0) / 1000 + " s; claiming in 2 s");
         try { Thread.sleep(2000); } catch (InterruptedException e) { return; }
         step(0, "");
+    }
+
+    /** This screen already claimed once more after RomM gave up on a launch (Lockout.claimOnceMore). Work thread. */
+    private boolean claimedOnceMore;
+
+    /**
+     * RomM gave up on the launch (how: "ended" or "404") within a minute of this app ending a game on this console:
+     * the seat was likely still closing that one. RomM has let the console go already, so this holds nothing: after
+     * 5 s the game is claimed once more, the steps staying up. False: answer it as before (notStarted). Work thread.
+     */
+    private boolean claimOnceMore(String how, Integer stateId, Integer saveId, String cardImport) {
+        Lockout.Over last = Lockout.recent(session.platform, System.currentTimeMillis(), Lockout.ABORT_AFTER_END_MS);
+        if (ending || !Lockout.claimOnceMore(claimedOnceMore, last, false)) return false;
+        JSONObject rom = session.rom(); // RomM may have noticed the file is gone by now: then that is the answer
+        if (!Lockout.claimOnceMore(claimedOnceMore, last, rom != null && rom.optBoolean("missing_from_fs"))) return false;
+        claimedOnceMore = true;
+        DebugLog.add(this, DebugLog.EVENT, "Native stream: RomM gave up on starting " + gameName + " (session " + how + ") "
+                + (System.currentTimeMillis() - last.at) / 1000 + " s after " + (last.name.isEmpty() ? "the last game" : last.name)
+                + " ended on " + session.platform + ": claiming once more in 5 s");
+        clearNote(session.claimedAt); // RomM ended that claim: nothing of it is left to end
+        session.claimedAt = null;
+        session.container = null;
+        step(1, "Trying once more");
+        try { Thread.sleep(5000); } catch (InterruptedException e) { return true; }
+        if (!ending) claim(stateId, saveId, cardImport);
+        return true;
     }
 
     /** When the claim first found the console still letting a game go (0: it didn't). Work thread. */
