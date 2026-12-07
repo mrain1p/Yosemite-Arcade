@@ -43,6 +43,7 @@ final class SelkiesSocket {
     private final SecureRandom random = new SecureRandom();
     private volatile Socket socket;
     private volatile boolean closed;
+    private volatile boolean open; // the handshake is done: what is sent goes out
     private Thread reader, writer;
     volatile long bytesIn;
     /** The bytes of the binary messages this socket has handed over (frame acks carry it, as the web client's do). */
@@ -87,6 +88,7 @@ final class SelkiesSocket {
                 s.setSoTimeout(silenceTimeoutMs);
                 if (closed) return;
                 startWriter(out);
+                open = true;
                 listener.onOpen(protocol);
                 readLoop(new DataInputStream(in));
             } catch (java.net.SocketTimeoutException e) {
@@ -126,6 +128,9 @@ final class SelkiesSocket {
     private static final class Marked { final String text; final Sent then; Marked(String t, Sent s) { text = t; then = s; } }
 
     /** A binary message (voice / camera frames). Dropped when the connection is backed up: live media can't wait. */
+    /** Connected and not closed (before the handshake, and once closed, binary messages may be refused). */
+    boolean isOpen() { return open && !closed; }
+
     boolean sendBinary(byte[] data) {
         if (closed || outbox.size() > 40) return false;
         return outbox.offer(new Binary(data));

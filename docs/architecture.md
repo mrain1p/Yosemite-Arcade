@@ -157,7 +157,16 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `StreamScreens` (loading, start screen, stats overlay; `StatsVerdict` words it, network and sound apart), `PlayMenu` (game menu: a Game tab and a Party tab in a stream).
 - `StreamParty` (phones, room, invites, adding players; on a phone a tap on a Friends-elsewhere code sends it with
   Android's share sheet, `Ui.share`, while the game waits its 2 minutes), `RoomLink` (the stream room: who is here, chat,
-  seating guests), `RoomMedia` (others' voices and cameras; on a phone your own picture, "You", first), `LocalMedia` (our mic and camera; on a phone or
+  seating guests), `RoomMedia` (others' voices and cameras; on a phone your own picture, "You", first). A voice is left
+  unplayed only for a phone by this device's own TV, one that sent back this TV's own number (`RoomLink.scannedHere`,
+  host or guest alike; a controller-only phone by a TV: any TV's number, since its TV gone back into a game keeps older
+  numbers it can't know, `PadSeat.besideTv`); besides that only the
+  People setting (`RoomMedia.heard`) and stepping away silence a voice. Never a phone by another TV (a controller-only
+  phone by a TV leaves those to its TV), never a player on their own phone.
+  Each place a voice stops says why in the event log, once (`Voice:`, `Your mic:`; `MicWatch`, plain Java).
+  Each voice has its own AudioTrack fed by `VoiceFeed` (plain Java): Android starts an output only once the part of
+  its buffer in use is full, so that part is held at what is queued until sound comes out.
+  `LocalMedia` (our mic and camera; on a phone or
   tablet the camera goes through `CameraTurn`, which turns it upright on the graphics chip, with `CameraFrame`'s
   plain geometry; Debug mode only until a device check),
   `ExtraSeat` (a seat of its own for each extra local player), `StationApi`, `SetupTips`.
