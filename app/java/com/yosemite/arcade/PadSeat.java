@@ -242,6 +242,11 @@ final class PadSeat implements PadConn {
         return r != null && r.sendMedia(frame);
     }
 
+    @Override public boolean mediaUp() {
+        RoomLink r = room;
+        return r != null && r.up();
+    }
+
     int index() { return idx; }
 
     @Override public boolean media() { return true; }

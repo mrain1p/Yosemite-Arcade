@@ -708,6 +708,7 @@ final class StreamParty {
                 final RoomLink r2 = room;
                 mine = new LocalMedia(a, new LocalMedia.Sink() {
                     @Override public boolean frame(byte[] f) { return r2.sendMedia(f); }
+                    @Override public boolean up() { return r2.up(); }
                     @Override public void state(String kind, boolean on) {
                         try { r2.action(new JSONObject().put("action", kind + "_state").put("state", on ? 1 : 0)); } catch (Exception ignored) { }
                         if ("video".equals(kind) && Device.touch(a)) a.main.post(() -> selfView(on)); // a phone sees itself

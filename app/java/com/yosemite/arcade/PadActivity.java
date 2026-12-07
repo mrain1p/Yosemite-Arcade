@@ -646,6 +646,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         if (s == null || !s.media()) return;
         mine = new LocalMedia(this, new LocalMedia.Sink() {
             @Override public boolean frame(byte[] f) { return s.sendMedia(f); }
+            @Override public boolean up() { return s.mediaUp(); }
             @Override public void state(String kind, boolean on) {
                 try { s.action(new JSONObject().put("action", kind + "_state").put("state", on ? 1 : 0)); } catch (Exception ignored) { }
                 if ("video".equals(kind)) main.post(() -> selfView(on));
