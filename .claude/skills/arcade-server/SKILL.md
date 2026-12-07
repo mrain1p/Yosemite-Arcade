@@ -105,6 +105,23 @@ and AppRun edit are not needed and not redone.
   picks the setup itself ("ReconfigureControllers: ... deducing the best configuration" in its log) instead of
   opening its Controller Applet window, which a stream can't answer: the game waited on it for ever. Games with
   their own Joy-Con file (`custom/<tid>.ini`) are not affected.
+- Games that take no Pro Controller get their own Eden per-game file, `custom/<tid>.ini` in the same folder,
+  on **every** seat (backup of Eden's own Super Mario Party file on seats 1 and 3: `<tid>.ini.bak-20261207`;
+  `<tid>.ini.bak-20261207.none` marks "no file before"): Super Mario Party `010036B0034E4000` (single Right
+  Joy-Cons held sideways, four players), Pokémon Let's Go Pikachu `010003F003A34000` and Eevee `0100187003A36000`
+  (one Right Joy-Con upright). Without it Eden v0.2.1 unplugs every Pro Controller player at boot and its
+  "Controller Applet" window waits over the game with OK grey (log `CreateLibraryApplet: called with
+  applet_id=12`). Eden reads a player from a per-game file only when that player's `profile_name` there is not
+  empty, and then takes type, connected and every binding from that file (a binding left out becomes a keyboard
+  key), so each player needs a full set: `design/server/joycon_games.py <seat> --check|--dry|--go|--undo` builds it
+  from the seat's own global lines (buttons by position, sideways stick turned a quarter, Minus held = shake for
+  the motion sensors) and never writes `qt-config.ini`. Adding a game is one line in its `GAMES`, with the id from
+  the file's own title id. `--go` / `--undo` refuse while Eden runs. Eden rewrites these files on exit and keeps
+  the setup. To try a per-game file without writing it: `eden_hand_try.py ... @customfile=<tid>=<local file>`.
+  In play (RomM launch, 2026-12-07): Super Mario Party turns the sideways Joy-Con itself, so the pad's right button
+  confirms and the bottom one goes back, as on a Switch; L+R answers its "Press SL + SR". Let's Go first asks for
+  full controllers, then single Joy-Cons, then disconnects players 1-2 itself; A reconnects player 1 as a Right
+  Joy-Con and the game goes on.
 - Eden updates and DLC come from the library, not from an install: `Paths\external_content_dirs\size=1` and
   `Paths\external_content_dirs\1\path=/romm/library/roms/switch` in the same `qt-config.ini` on **every** seat
   (backup `qt-config.ini.bak-20261205-extdirs`). A Switch game is a folder: base file on top, updates in
