@@ -119,6 +119,17 @@ final class TouchFace {
         }
     }
 
+    /**
+     * The bar's player in the page's options o: seat (1-based) is a chip in its seat colour that says "Player N", and
+     * "PN" when the bar is too tight for the words (the page decides; with no room even for that it leaves it out, and
+     * Hide keeps its place). seat 0: no seat, the plain words none instead (nothing when empty). Returns o.
+     */
+    static JSONObject player(JSONObject o, int seat, String none) throws org.json.JSONException {
+        if (seat <= 0) return o.put("name", none == null ? "" : none);
+        return o.put("name", "Player " + seat).put("short", "P" + seat)
+                .put("seat", TogetherUi.hex(Look.SEATS[(seat - 1) % Look.SEATS.length]));
+    }
+
     /** Mic and camera on or off in the bar. Main thread. */
     void media(boolean mic, boolean cam) {
         if (pageReady) web.evaluateJavascript("TP.media(" + mic + "," + cam + ")", null);
@@ -150,25 +161,36 @@ final class TouchFace {
     }
 
     /**
-     * On a tablet-sized window (an open Fold): the bar and the face take at most this share of the height, so the
-     * picture keeps the rest. Never at the cost of buttons smaller than a phone's own (scale 1).
+     * Under the picture on an open Fold or a tablet a face is never drawn smaller than this (screen dp per design px):
+     * the smallest button (44 design px) stays 35 dp. Below it the picture gives way instead (narrower than the screen).
      */
-    static final float PAD_SHARE = 0.45f;
+    static final float MIN = 0.8f;
 
     /**
-     * The face's scale (screen dp per design px) under the picture of a window w x h px at density d: as drawn for a
-     * 390 dp wide phone, at most MAX; on a tablet-sized window at most what keeps the bar and the face within
-     * PAD_SHARE of the height, but never below 1 (a phone's own size). A phone's numbers are uprightHeight's.
+     * A window narrower than this (dp) is a phone's (upright, or a phone's half of a split screen): its face keeps a
+     * phone's size and the picture gives way where the screen is short (a 16:9 phone, split screen). Only from this
+     * width (an open Fold, a tablet) does the face shrink for a full-width picture.
      */
-    static float stackedScale(float d, int w, int h, int faceH, boolean tablet) {
-        float s = Math.min(w / d / 390f, MAX);
-        if (tablet && faceH > 0) s = Math.min(s, Math.max(1f, (h * PAD_SHARE / d - BAR_DP) / faceH));
-        return s;
+    static final int PHONE_DP = 600;
+
+    /**
+     * The face's scale (screen dp per design px) under the picture, on a window w x h px at density d whose top px
+     * are kept clear (the camera cut-out), the picture of shape (its width over its height) at the top: as on a phone
+     * of this width (drawn for 390 dp, at most MAX). A window PHONE_DP wide or more (an open Fold, a tablet) has it
+     * smaller where that leaves the picture less than the full width (the face fits the room under a full-width
+     * picture), never below MIN. Only the window's numbers count, the same every time for the same window and game:
+     * no "is it a tablet" setting, no share of the height. On a phone it is uprightHeight's size, as it always was.
+     */
+    static float stackedScale(float d, int w, int h, int top, int faceH, float shape) {
+        float hi = Math.min(w / d / 390f, MAX);
+        if (faceH <= 0 || shape <= 0 || w / d < PHONE_DP) return hi;
+        float fit = ((h - top - w / shape) / d - BAR_DP) / faceH; // what a full-width picture leaves
+        return Math.max(Math.min(MIN, hi), Math.min(hi, fit));
     }
 
-    /** The bar and the face under the picture (stackedScale), in px. */
-    static int stackedHeight(float d, int w, int h, int faceH, boolean tablet) {
-        return Math.round((BAR_DP + faceH * stackedScale(d, w, h, faceH, tablet)) * d);
+    /** The bar and the face under the picture (stackedScale), in px (rounded down: a full-width picture still fits). */
+    static int stackedHeight(float d, int w, int h, int top, int faceH, float shape) {
+        return (int) ((BAR_DP + faceH * stackedScale(d, w, h, top, faceH, shape)) * d);
     }
 
     /**

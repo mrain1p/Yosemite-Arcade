@@ -14,10 +14,11 @@ import org.json.JSONObject;
  *
  * To the game it is one more phone player: it takes a free seat in StreamInput, as a phone on the TV's Wi-Fi does,
  * so seats, extra seats, the party and "who is here" need nothing new. Held upright, and either way up on a near-square
- * window (an open Fold: stacked()), the face sits at the bottom with a small bar (Menu, Hide controller) and the
- * picture above it, cut to the game's own shape (shape()); on a tablet-sized window the face takes at most
- * TouchFace.PAD_SHARE of the height; half folded on its side like a laptop (Hinge), the picture above the fold and the
- * controller below it. Sideways on a phone, the sideways face lies see-through over the picture. A real
+ * window (an open Fold: stacked()), the picture sits at the top, cut to the game's own shape (shape()), and the face
+ * at the bottom with a small bar (Menu, Hide controller); friends' cameras take the room between. On an open Fold or a
+ * tablet the face shrinks to leave the picture the full width (TouchFace.stackedScale); half folded on its side like
+ * a laptop (Hinge), the picture above the fold and the controller below it. Sideways on a phone, the sideways face
+ * lies see-through over the picture. A real
  * controller pressed hides it and gives its seat back; a tap on the picture brings it back.
  *
  * DS and 3DS: the bar's Touch (off by default, kept per console family) shows both screens upright too and lays a
@@ -177,14 +178,18 @@ final class StreamTouchPad implements TouchFace.Sink {
 
     /** Stacked and shown: the room the bar and the face take at the bottom, in px (0 when nothing is under the picture). */
     int height(int w, int h) {
-        if (!visible() || !stacked(w, h)) return 0;
-        if (folded()) return h - h / 2; // the bottom half: the picture right above the fold (the face fits it)
-        return TouchFace.stackedHeight(a.getResources().getDisplayMetrics().density, w, h, faceH, Device.tablet(a));
+        return visible() && stacked(w, h) ? room(w, h) : 0;
     }
 
-    /** Upright: the room the bar and the face take at the bottom when shown, in px, shown or not (the upright game menu's height). */
+    /**
+     * Stacked: the room the bar and the face take at the bottom when shown, in px, shown or not (also the upright game
+     * menu's height): sized for the game's picture at the top, full width (TouchFace.stackedScale; the cut-out's
+     * depth and the picture's shape from the game screen). Half folded (Hinge): the half below the fold, the picture
+     * above it (the face fits the half and sits at its bottom).
+     */
     int room(int w, int h) {
-        return TouchFace.stackedHeight(a.getResources().getDisplayMetrics().density, Math.min(w, h), h, faceH, Device.tablet(a));
+        if (folded()) return h - h / 2;
+        return TouchFace.stackedHeight(a.getResources().getDisplayMetrics().density, w, h, a.topInset(), faceH, a.padShape());
     }
 
     /** The keyboard came or went: stacked, the pad's foot rides on top of it, its top stays (refresh); the picture stays. */
@@ -228,7 +233,8 @@ final class StreamTouchPad implements TouchFace.Sink {
     private void load(boolean tall) {
         if (!face.ready()) return;
         try {
-            JSONObject o = new JSONObject().put("tall", tall).put("max", TouchFace.MAX).put("name", label())
+            int s = slot;
+            JSONObject o = TouchFace.player(new JSONObject().put("tall", tall).put("max", TouchFace.MAX), s < 0 ? 0 : a.seatOf(s), "")
                     .put("mic", LocalMedia.hasMic(a)).put("cam", LocalMedia.hasCamera(a))
                     .put("touch", touchable()).put("touchOn", touchOn);
             if (face.load(fam, tall, o)) media();
@@ -240,11 +246,6 @@ final class StreamTouchPad implements TouchFace.Sink {
     /** Mic or camera went on or off (here or from the game menu): the bar shows it. Main thread. */
     void media() {
         face.media(a.mineOn(false), a.mineOn(true));
-    }
-
-    private String label() {
-        int s = slot;
-        return s < 0 ? "" : "Player " + a.seatOf(s);
     }
 
     /** A seat of our own: player 1 when no controller has it, else the first free one (as a phone gets). */
@@ -419,6 +420,59 @@ final class StreamTouchPad implements TouchFace.Sink {
         float gw = game[2] - game[0], gh = game[3] - game[1];
         float sx = game[0] + (scr[0] + u * (scr[2] - scr[0])) * gw, sy = game[1] + (scr[1] + v * (scr[3] - scr[1])) * gh;
         return new int[]{Math.max(0, Math.min(dw - 1, Math.round(sx * dw))), Math.max(0, Math.min(dh - 1, Math.round(sy * dh)))};
+    }
+
+    // ---- where the picture goes ---------------------------------------------------------------------------
+
+    /**
+     * Upright on a screen h px tall: the game menu sheet's height in px. The picture sits at the top, its foot at
+     * below px, and never moves for the menu. On a phone the sheet is exactly the controller's own room (room(): the
+     * bar and the face), in its place; what doesn't fit scrolls inside the sheet. On a tablet the face stops growing
+     * (TouchFace.MAX) while the screen doesn't, so its room can be a quarter of the height, a list of two rows: there the
+     * sheet takes up to half the screen, but only out of the empty room between the picture and the controller, never
+     * over the picture. Before there is a controller to measure (padRoom 0), a bit over half of the screen (the picture
+     * is then placed above it).
+     */
+    static int menuSheet(int padRoom, int h, float below, boolean tablet) {
+        if (padRoom <= 0) return Math.round(h * .55f);
+        int s = Math.min(padRoom, h);
+        if (!tablet) return s;
+        int free = (int) Math.floor(h - below); // from the picture's foot to the bottom of the screen
+        return Math.max(s, Math.min(h / 2, free));
+    }
+
+    /**
+     * Stacked (upright, an open Fold): the game's picture at the top of a w x h px screen, below its top px (the camera
+     * cut-out), with padH px at the bottom taken (the controller, or the game menu sheet in its place; 0 for none), the
+     * picture of shape (its width over its height): {left, top, width, height} in px. As wide as the screen unless that
+     * is too tall for the room between; then as tall as that room, in the middle across. What is left between the
+     * picture and the controller is the cameras' (or black).
+     */
+    static float[] place(int w, int h, int top, int padH, float shape) {
+        float room = Math.max(0, h - top - padH), pw = w, ph = w / shape;
+        if (ph > room) { ph = room; pw = ph * shape; }
+        return new float[]{(w - pw) / 2, top, pw, ph};
+    }
+
+    /**
+     * Stacked: the px the picture leaves under it (place's padH). menu: a game menu is open (over where the controller
+     * was); shown: the controller is shown (not hidden); room: its room (room()); now: what the controller takes now
+     * (height(): its room, or 0 hidden). With a menu open the picture keeps what it had without: the controller's room
+     * when shown, nothing when hidden (the menu then lies over the picture's foot where that reaches so far). So
+     * opening or closing the menu never moves the picture or changes its size.
+     */
+    static int under(boolean menu, boolean shown, int room, int now) {
+        return menu ? (shown ? room : 0) : now;
+    }
+
+    /**
+     * Nothing under the picture (sideways on a phone or tablet, the face see-through over it): the picture as large as
+     * the w x h px screen allows, in its middle: {left, top, width, height} in px.
+     */
+    static float[] middle(int w, int h, float shape) {
+        float pw = w, ph = w / shape;
+        if (ph > h) { ph = h; pw = ph * shape; }
+        return new float[]{(w - pw) / 2, (h - ph) / 2, pw, ph};
     }
 
     // ---- the picture's shape ------------------------------------------------------------------------------
