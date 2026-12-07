@@ -768,23 +768,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
         java.util.Collections.sort(states, (x, y) -> Long.compare(y.time, x.time));
         if (states.size() > 9) states = new java.util.ArrayList<>(states.subList(0, 9));
-        android.graphics.Bitmap standIn = null;
-        boolean standInRead = false;
-        for (int i = 0; i < states.size(); i++) {
-            StreamScreens.Choice c = states.get(i);
-            c.picture = HomeData.image(this, apiOrigin, c.picUrl, i == 0 ? 980 : 330, i == 0 ? 380 : 160);
-            if (c.picture != null) continue;
-            // none of its own: the game's own picture, darkened (GameData.standIn; the cover when it has none), read
-            // once for every such state and from memory when the game's page had it
-            if (!standInRead) {
-                standInRead = true;
-                String p = GameData.standIn(GameData.shots(romJson));
-                standIn = p == null ? null : Library.cachedAny(p);
-                if (standIn == null && p != null) standIn = HomeData.image(this, apiOrigin, p, 980, 380);
-            }
-            c.picture = standIn;
-            c.standIn = true;
-        }
         StreamScreens.Choice save = null;
         JSONObject saveJson = null;
         org.json.JSONArray saves = session.savesList();
@@ -844,6 +827,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             } else claim(null, null, null);
             return;
         }
+        statePictures(states); // only now: Resume going straight in waits on no picture
         final StreamScreens.Choice fresh = new StreamScreens.Choice();
         fresh.title = "Start fresh";
         fresh.line = "From the title screen. Your save states stay.";
@@ -872,6 +856,28 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             root.addView(picker, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             picker.focusFirst();
         });
+    }
+
+    /**
+     * The start screen's state pictures, read on the work thread before it shows: each state's own, and for those with
+     * none (or one that can't be loaded) the game's own picture, darkened (GameData.standIn; null: the cover stands in),
+     * read once for all of them.
+     */
+    private void statePictures(java.util.List<StreamScreens.Choice> states) {
+        android.graphics.Bitmap standIn = null;
+        boolean standInRead = false;
+        for (int i = 0; i < states.size(); i++) {
+            StreamScreens.Choice c = states.get(i);
+            c.picture = HomeData.image(this, apiOrigin, c.picUrl, i == 0 ? 980 : 330, i == 0 ? 380 : 160);
+            if (c.picture != null) continue;
+            if (!standInRead) {
+                standInRead = true;
+                String p = GameData.standIn(GameData.shots(romJson));
+                if (p != null) standIn = HomeData.image(this, apiOrigin, p, 980, 380);
+            }
+            c.picture = standIn;
+            c.standIn = true;
+        }
     }
 
     // ---- your own game still running on this console (the app closed during it, or another device started it) --
