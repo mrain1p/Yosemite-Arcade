@@ -217,10 +217,16 @@ final class StreamSession {
     RommApi.Reply beat() { return control("POST", "/api/streaming/sessions/" + platform + "/heartbeat?", "", null); }
 
     /**
-     * A heartbeat answered with nothing worth reading (no answer, a server error, a refusal): RomM may answer at the
-     * game's other address. A 404 is an answer (no game of yours by this claim), not silence: no other address for it.
+     * A heartbeat answered with nothing worth reading (no answer, a server error, a refusal): RomM didn't answer at
+     * this address (apiSilent). A 404 is an answer (no game of yours by this claim), not silence.
      */
     static boolean silent(int beatCode) { return (beatCode < 200 || beatCode >= 300) && beatCode != 404; }
+
+    /**
+     * A heartbeat that didn't go through, a 404 included: RomM may answer at the game's other address. A phone that
+     * changed Wi-Fi can find another server's 404 at the old one, so that is asked before a 404 is believed.
+     */
+    static boolean elsewhereMayAnswer(int beatCode) { return beatCode < 200 || beatCode >= 300; }
 
     /** A heartbeat's 404 ends the game here only when RomM's status for that claim calls it over too (Lockout.ENDED). */
     static boolean overAfterBeat(int beatCode, int ownState) { return beatCode == 404 && ownState == Lockout.ENDED; }

@@ -51,8 +51,9 @@ Facts learned by building the native player. `<origin>` is the server's https or
    after the claim: also while the room starts (step 2), when the app reads only the status, not the
    heartbeat's answer (it may not say `active` yet).
    A heartbeat answered 404 (no game of yours by that claim there) asks the status route (2): over ends the game
-   on this screen with no further call to RomM; still yours, or no answer, goes on. A 404 is an answer, so it never
-   moves the game's calls to the server's other address (`StreamSession.silent`).
+   on this screen with no further call to RomM; still yours, or no answer, goes on. Before a 404 is believed, the
+   server's other address is tried as for no answer (a phone that changed Wi-Fi can meet another server's 404 at the
+   old one; `StreamSession.elsewhereMayAnswer`), but a 404 never counts as RomM not answering (`silent`).
    **Stale = 180 s without a heartbeat.** RomM's reaper (every minute, skipped during its restart grace), or
    your next claim on that console, then saves the game and frees the seat; a teardown that fails before the
    stop puts the session back. So a game left behind by an app that died locks you out for about 3 to 4
