@@ -1606,7 +1606,17 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     }
 
     private void openConsole(Console c) {
-        startActivity(GamesActivity.console(this, c.id, c.slug, c.name, c.count, c.files, c.streamed));
+        startActivity(GamesActivity.console(this, c.id, c.slug, c.name, c.count, c.files, c.streamed, lastOn(c.slug)));
+    }
+
+    /** The game you played last on a console, as far as this screen knows (RomM's played list), or null. */
+    private Library.Game lastOn(String slug) {
+        if (data == null) return null;
+        HomeFeed.PlayedBy pb = data.side == null ? null : data.side.playedBy;
+        Library.Game g = pb != null && pb.ok ? pb.last.get(slug) : null;
+        if (g != null) return g;
+        for (Library.Game p : data.played) if (p.lastPlayed > 0 && slug.equals(p.platform)) return p;
+        return null;
     }
 
     // ---- Collections tab ------------------------------------------------------------------------
