@@ -119,6 +119,17 @@ final class TouchFace {
         }
     }
 
+    /**
+     * The bar's player in the page's options o: seat (1-based) is a chip in its seat colour that says "Player N", and
+     * "PN" when the bar is too tight for the words (the page decides; with no room even for that it leaves it out, and
+     * Hide keeps its place). seat 0: no seat, the plain words none instead (nothing when empty). Returns o.
+     */
+    static JSONObject player(JSONObject o, int seat, String none) throws org.json.JSONException {
+        if (seat <= 0) return o.put("name", none == null ? "" : none);
+        return o.put("name", "Player " + seat).put("short", "P" + seat)
+                .put("seat", TogetherUi.hex(Look.SEATS[(seat - 1) % Look.SEATS.length]));
+    }
+
     /** Mic and camera on or off in the bar. Main thread. */
     void media(boolean mic, boolean cam) {
         if (pageReady) web.evaluateJavascript("TP.media(" + mic + "," + cam + ")", null);
