@@ -197,7 +197,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
   by its pictures: the others are told it is on (`Sink.state`), "You" shows (`Sink.selfChanged`, `canPreview`) and it
   counts as having run only from the first encoded picture of a start, never at configure; no picture within 4 s of
   the capture, or none for 3 s, is a failure (`CameraSteps.picture`, checked with the encoder's drain, the turn's path
-  too). A camera that fails opens once more, and failing again goes off where
+  too). A camera that fails opens once more, once Android says that camera is free again (`awaitFree`: after a camera
+  service crash that takes seconds; at most `AVAILABLE_CAP_MS`, then tried all the same), and failing again goes off where
   you see it, `Sink.stopped`, a failed start only when it never ran since switched on. The switch itself shows what
   the player chose, so a camera that is about to start can always be switched off. On a phone or tablet the camera goes through `CameraTurn` (`CameraTurn.use`; on for
   everyone, `CHECKED`), which turns it upright on the graphics chip with `CameraFrame`'s plain geometry and draws "You"

@@ -71,10 +71,19 @@ final class CameraSteps {
     static final long REOPEN_GAP_MS = 30_000;
 
     /**
+     * Before opening again after a failure, Android is asked to say the camera is free again (its camera service can
+     * take ~8 s to come back after a crash); after this long it is tried once all the same.
+     */
+    static final long AVAILABLE_CAP_MS = 10_000;
+
+    /** Android says camera c is free: is that the one waited for (want; null: any camera, none was chosen yet)? */
+    static boolean freeAgain(String want, String c) { return c != null && (want == null || want.equals(c)); }
+
+    /**
      * A start failed (it is closed already): its capture session, the camera itself, the encoder, or no pictures
      * (picture). on / stopped: the switch now; wish / startWish: the switch's change count now and when the start began; lastReopen: when a failure
      * last opened it again (uptime ms, 0: never). FOLLOW: it was switched meanwhile (or is off): do as the switch says
-     * now. REOPEN: opened once more, the switch staying on, so a failed restart never leaves the others without your
+     * now. REOPEN: opened once more (once the camera is free again), the switch staying on, so a failed restart never leaves the others without your
      * picture. OFF: it failed again right after that: the switch goes off, the others are told, and so are you.
      */
     static int afterFailure(boolean on, boolean stopped, int wish, int startWish, long now, long lastReopen) {
