@@ -689,13 +689,14 @@ public class GamesActivity extends TvActivity {
      */
     private void setResume(final Library.Game g) {
         resumeGame = g;
+        startWordFor(g);
         if (resumeBtn != null) {
-            ((TextView) resumeBtn).setText("Resume");
+            ((TextView) resumeBtn).setText(HomeFeed.startWord(g.id));
             ui.buttonSuffix((TextView) resumeBtn, "· " + g.name);
             return;
         }
         int in = ui.inset();
-        TextView b = ui.button(LibraryUi.PRIMARY, "Resume", Icons.I.PLAY, LibraryUi.S_76,
+        TextView b = ui.button(LibraryUi.PRIMARY, HomeFeed.startWord(g.id), Icons.I.PLAY, LibraryUi.S_76,
                 () -> { if (resumeGame != null) Library.play(this, store, resumeGame); });
         Hands.guard(b, "Resume on a console's page", () -> resumeGame == null ? 0 : resumeGame.id); // by finger: it arrives late, in front of All games
         ui.buttonSuffix(b, "· " + g.name);
@@ -705,6 +706,24 @@ public class GamesActivity extends TvActivity {
         ((LinearLayout.LayoutParams) allBtn.getLayoutParams()).leftMargin = ui.px(14) - 2 * in;
         allBtn.requestLayout();
         arrangeButtons(); // (by finger: for the way the phone is held)
+    }
+
+    /** Resume or Play, as the game's page would say (HomeFeed.resumes): read once, then the button's word follows. */
+    private void startWordFor(final Library.Game g) {
+        if (HomeFeed.cachedResumes(g.id) != null) return;
+        final String known = baseOrNull();
+        final String was = HomeFeed.startWord(g.id);
+        HomeFeed.POOL.execute(() -> {
+            String b = known != null ? known : Library.base(store.active());
+            if (b == null || gone()) return;
+            HomeFeed.resumes(b, g.id);
+            if (was.equals(HomeFeed.startWord(g.id))) return;
+            runOnUiThread(() -> afterHandsOff(null, () -> {
+                if (gone() || resumeGame != g || resumeBtn == null) return;
+                ((TextView) resumeBtn).setText(HomeFeed.startWord(g.id));
+                ui.buttonSuffix((TextView) resumeBtn, "· " + g.name);
+            }));
+        });
     }
 
     /** tag: "score", "players", "added", "played" or null. allCount < 0: no All tile. */
