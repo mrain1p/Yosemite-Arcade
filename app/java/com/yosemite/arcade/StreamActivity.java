@@ -1650,9 +1650,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         final String host = str(o, "controllerName");
         inviteHost = host;
         invitePublicId = str(o, "userPublicId");
+        inviteName = guestName();
         final boolean watching = "readonly".equals(str(o, "userPermission"));
         DebugLog.add(this, DebugLog.EVENT, "Join a friend's game: seated in " + gameName + " (" + host + "'s game"
-                + (watching ? ", watching" : "") + ")");
+                + (watching ? ", watching" : "") + "), named " + (inviteName.isEmpty() ? "by the stream server (we have no name)" : inviteName));
         main.post(() -> {
             launch.setGame(gameName.isEmpty() ? "Your friend's game" : gameName, host + "'s game",
                     watching ? "Watching" : "Playing as a guest", null);
@@ -1662,6 +1663,22 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         work.post(party::loadRoomContext);
         step(2, null);
         main.post(this::connect);
+    }
+
+    /**
+     * The name a guest in by an invite link says in the friend's room: the one we are signed in with on our own server
+     * (the hangout's, else RomM's, asked now when nothing asked it yet: the app started cold into the link), "" with
+     * none. Work thread.
+     */
+    private String guestName() {
+        String n = Hangout.me();
+        if (n == null || n.trim().isEmpty()) n = Presence.knownMe();
+        if (n == null || n.trim().isEmpty()) {
+            Store.Server s = store.active();
+            String b = s == null ? null : Library.base(s);
+            n = b == null ? "" : Presence.me(b);
+        }
+        return n == null ? "" : n.trim();
     }
 
     /** Someone else's game (RomM Join): RomM gives us the room; we connect as another player. */
@@ -3546,6 +3563,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private boolean guestMenu;     // the open menu is a guest's (summary without the picture setting, as drawn)
     String inviteHost;             // a friend's game from an invite link: their name
     volatile String invitePublicId = ""; // ...and our own line in its room, from the seat the link gave us
+    volatile String inviteName = "";     // ...and the name we say there (guestName), "" when we have none
     private long startStateAt;     // the save state this game started from (Load state's value until you save)
     private int currentDisc = 1;   // the disc in the console (the one it started on, then the last one swapped to)
     private int pickedDisc;        // "Start on another disc": the disc file this start names (RomM file id), 0 none

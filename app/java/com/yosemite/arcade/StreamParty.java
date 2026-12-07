@@ -755,11 +755,9 @@ final class StreamParty {
                         // in by an invite link the stream server knows no name for us (it makes one up, "User-402"):
                         // say ours, as the phone page and a phone as a controller do; again on every reconnect
                         if (a.inviteMode) {
-                            String n = Hangout.me();
-                            if (n == null || n.isEmpty()) n = Presence.knownMe();
+                            String n = a.inviteName; // (read from RomM before we connected: a cold start knows none yet)
                             RoomLink r = room;
-                            if (r != null && n != null && !n.trim().isEmpty()) {
-                                n = n.trim();
+                            if (r != null && n != null && !n.isEmpty()) {
                                 try { r.action(new JSONObject().put("action", "set_username").put("username", n.length() > 25 ? n.substring(0, 25) : n)); }
                                 catch (Exception ignored) { }
                             }
