@@ -579,13 +579,19 @@ final class BrowseUi {
     // ---- title line with a count ----------------------------------------------------------------------
 
     /** "Multiplayer · 6,124 games" (count DIM 400) and an optional LAVENDER note ("· showing your favorites"). */
-    CharSequence titleLine(String title, String count, String note) {
+    CharSequence titleLine(String title, String count, String note) { return titleLine(title, count, note, false); }
+
+    /**
+     * stacked (upright on a phone, where the title is 40): the count on a line of its own under the title, a size
+     * below it, so neither is cut; the TV's and sideways title keep "Title · 1,964 games" on one line.
+     */
+    CharSequence titleLine(String title, String count, String note, boolean stacked) {
         SpannableStringBuilder sb = new SpannableStringBuilder(title == null ? "" : title);
         if (count != null && !count.isEmpty()) {
             int st = sb.length();
-            sb.append(" · ").append(count);
+            sb.append(stacked ? "\n" : " · ").append(count);
             sb.setSpan(new ForegroundColorSpan(LibraryUi.DIM), st, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            sb.setSpan(new Look.FontSpan(Look.font(400), px(56)), st, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            sb.setSpan(new Look.FontSpan(Look.font(400), px(stacked ? 28 : 56)), st, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         if (note != null && !note.isEmpty()) {
             int st = sb.length();

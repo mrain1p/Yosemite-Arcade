@@ -987,6 +987,11 @@ public class GamesActivity extends TvActivity {
     private void arrangeGrid(boolean narrow) {
         int in = ui.inset(), e = ui.px(ui.edge());
         titleV.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(narrow ? 40 : 56));
+        // upright the title wraps (a long console name) with the count on a line of its own; sideways one line, as on a TV
+        titleV.setSingleLine(!narrow);
+        if (narrow) titleV.setMaxLines(3);
+        titleV.setEllipsize(TextUtils.TruncateAt.END);
+        showTitle(titleCount);
         int at = gridHead.indexOfChild(controlsV);
         ViewGroup.LayoutParams cl = controlsV.getLayoutParams();
         gridHead.removeView(controlsV);
@@ -1063,11 +1068,16 @@ public class GamesActivity extends TvActivity {
     }
 
     private void showTitle(String countText) {
+        titleCount = countText;
         String note = filterIdx == UiPrefs.GFILTER_FAVORITES ? "  · showing your favorites"
                 : filterIdx == UiPrefs.GFILTER_MULTI ? "  · showing multiplayer games"
                 : filterIdx == UiPrefs.GFILTER_SOLO ? "  · showing 1-player games" : null;
-        titleV.setText(bu.titleLine(shownTitle(), countText, note));
+        // upright on a phone the count goes on its own line under the title ("Amstrad CPC · all games" / "1,964 games")
+        titleV.setText(bu.titleLine(shownTitle(), countText, note, Look.narrow(this)));
     }
+
+    /** The count the title shows now ("1,964 games"), so a turn can lay the title out again. */
+    private String titleCount;
 
     /** A favorites list with the Filter on All shows every game: its title says so. */
     private String shownTitle() {
