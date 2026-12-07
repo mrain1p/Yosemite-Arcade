@@ -188,6 +188,18 @@ public class TvActivity extends Activity implements Device.Turning {
         return f;
     }
 
+    /**
+     * In the hand: Android has finished bringing this screen's window in (a new screen, or one coming back to the
+     * front). Frames drawn while it was still coming in can stay on screen cut off: a screen behind another while the
+     * phone turned came back (Back) with its lower part black, its page laid out right, until something on it moved.
+     * One more frame now, of the page as it is. A TV draws as it always did.
+     */
+    @Override
+    public void onEnterAnimationComplete() {
+        super.onEnterAnimationComplete();
+        if (Device.touch(this)) getWindow().getDecorView().invalidate();
+    }
+
     @Override
     public void onWindowFocusChanged(boolean has) {
         super.onWindowFocusChanged(has);

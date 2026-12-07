@@ -59,6 +59,18 @@ final class GameCounts {
         return n;
     }
 
+    interface Got { void got(int games); }
+
+    /** ask() on the side (its own few threads), so a page's other loading never waits on it; `got` runs there. */
+    static void askAside(final Context c, final String serverId, final String base, final int platformId, final int files,
+                         final Got got) {
+        ASK.execute(() -> {
+            int n = -1;
+            try { n = ask(c, serverId, base, platformId, files); } catch (Throwable ignored) { }
+            if (n > 0) got.got(n);
+        });
+    }
+
     interface Changed { void got(Map<Integer, Integer> games); }
 
     /** New numbers are handed over in batches this far apart at most: each hand-over redraws the library. */
