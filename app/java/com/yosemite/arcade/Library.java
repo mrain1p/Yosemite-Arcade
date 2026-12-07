@@ -526,23 +526,64 @@ final class Library {
     }
 
     private static void picture(final Context c, final ImageView v, final String path, final int w, final int h, final boolean whole) {
+        picture(c, v, path, w, h, whole, null);
+    }
+
+    /**
+     * As picture, and `failed` runs on the main thread when it can't be shown (no address, the server didn't give it,
+     * not a picture), unless the view was given another picture since. Nothing runs when it was shown.
+     */
+    static void picture(Context c, ImageView v, String path, int w, int h, Runnable failed) {
+        picture(c, v, path, w, h, false, failed);
+    }
+
+    private static void picture(final Context c, final ImageView v, final String path, final int w, final int h, final boolean whole,
+                                final Runnable failed) {
         final String key = path + "@" + w + "x" + h + (whole ? "w" : "");
         v.setTag(key);
         Bitmap hit = path == null || path.isEmpty() ? null : MEM.get(key);
         if (hit != null) { v.setImageBitmap(hit); return; }
         v.setImageDrawable(null);
-        if (path == null || path.isEmpty()) return;
         final String b;
         b = base;
-        if (b == null) return;
+        if (path == null || path.isEmpty() || b == null) { if (failed != null) MAIN.post(failed); return; }
         final Context app = c.getApplicationContext();
         PICS.execute(() -> {
             if (!key.equals(v.getTag())) return; // scrolled away already
             Bitmap got = HomeData.image(app, b, path, w, h);
-            if (got == null) return;
+            if (got == null) {
+                if (failed != null) MAIN.post(() -> { if (key.equals(v.getTag())) failed.run(); });
+                return;
+            }
             final Bitmap bm = whole ? whole(got, w, h) : got;
             MEM.put(key, bm);
             MAIN.post(() -> { if (key.equals(v.getTag())) v.setImageBitmap(bm); });
+        });
+    }
+
+    /** Told a picture once it is read, on the main thread; null when it couldn't be. */
+    interface Got { void got(Bitmap b); }
+
+    /**
+     * A picture for w x h (whole: as cover), not for one view: for a bitmap several views share. From memory at once when
+     * it is there (at this size, or larger at any size when `anySize`), else read in the background.
+     */
+    static void load(Context c, final String path, final int w, final int h, final boolean whole, boolean anySize, final Got done) {
+        final String key = path + "@" + w + "x" + h + (whole ? "w" : "");
+        Bitmap hit = path == null || path.isEmpty() ? null : MEM.get(key);
+        if (hit == null && anySize && !whole) {
+            Bitmap any = cachedAny(path);
+            if (any != null && any.getWidth() >= w / 2) hit = any; // a bigger one, or one near enough, as it is
+        }
+        if (hit != null) { done.got(hit); return; }
+        final String b = base;
+        if (path == null || path.isEmpty() || b == null) { done.got(null); return; }
+        final Context app = c.getApplicationContext();
+        PICS.execute(() -> {
+            Bitmap got = HomeData.image(app, b, path, w, h);
+            final Bitmap bm = got == null ? null : whole ? whole(got, w, h) : got;
+            if (bm != null) MEM.put(key, bm);
+            MAIN.post(() -> done.got(bm));
         });
     }
 }
