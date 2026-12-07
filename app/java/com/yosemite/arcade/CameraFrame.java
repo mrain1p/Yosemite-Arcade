@@ -57,7 +57,8 @@ final class CameraFrame {
     }
 
     /**
-     * Your own picture of yourself straight from the camera (no turn: a TV's USB webcam, a phone outside Debug mode),
+     * Your own picture of yourself straight from the camera (no turn: a TV's USB webcam; a phone's plain camera shows
+     * none, as it sends you sideways, LocalMedia.canPreview),
      * as a TextureView shows it. The view draws the camera's picture as Android hands it over (turned upright for the
      * device held its natural way, a front camera already mirrored) stretched to the view's vw x vh. This undoes the
      * stretch, turns the picture for the way the device is held now (displayDeg: the display's rotation), cuts its

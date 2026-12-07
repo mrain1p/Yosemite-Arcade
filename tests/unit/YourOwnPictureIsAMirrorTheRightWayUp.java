@@ -1,8 +1,8 @@
 package com.yosemite.arcade;
 
 /**
- * CameraFrame.selfView: your own picture ("You") straight from the camera (a TV's USB webcam, a phone outside Debug
- * mode) fills its tile the right way up, uncut in one direction, its middle kept, mirrored as a mirror is. The view
+ * CameraFrame.selfView: your own picture ("You") straight from the camera (a TV's USB webcam; the phone cases keep
+ * the geometry right for any camera) fills its tile the right way up, uncut in one direction, its middle kept, mirrored as a mirror is. The view
  * draws Android's picture stretched to the tile; each check follows a point of that stretched picture to where the
  * transform puts it in the tile (x right, y down, as on screen).
  */
