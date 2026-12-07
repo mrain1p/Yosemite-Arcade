@@ -2,6 +2,20 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.18 (2026-12-06)
+
+**The TV remote is no longer a player.** It works the menus, and the first controller or phone to join is player 1. A game with nobody playing says so at the top: connect a controller or scan the menu's code with a phone. Until someone does, the remote's arrows and OK still move the game, so a TV with only its remote is never stuck. Once a controller or phone takes over, the remote leaves the game alone.
+
+**Smoother games when one device is slow.** A TV or phone that can't decode the picture fast enough now catches up quietly and asks the server for fewer frames, instead of making the server resend whole pictures to everyone in the game. A friend who joined from an invite link can no longer slow the game for the others.
+
+**Sharper from the first second.** Games start at their real picture size instead of being resized a moment after they begin, and the server now gets the full picture of how your connection is doing, so it picks the picture quality more accurately.
+
+**Phones away from home.** Starting a game, sending messages and other changes over your server's https address no longer fail with "Signed out of RomM". When something is refused, the message now says why.
+
+**Phone mode, smoother.** Every screen opens the way you hold the phone, with no sideways flash first. A tap can no longer start a game because a button moved under your finger while the page loaded. Upright, consoles sit two to a line and covers three, titles read whole, and Search's results stay clear of the tabs along the bottom.
+
+**Profiles** now say what each account keeps: its games, saves and favorites.
+
 ## 0.27.17 (2026-12-06)
 
 **Phone mode (preview).** Hold a phone or tablet upright and every screen now fits it: the library, game pages, search, Settings, Play together, the party screen and the game menu, which opens where the controller sits. In a game the picture sits on top and the controller below; turn the phone sideways and the controller lies see-through over the game. This is a preview: tell us what feels wrong on your phone.
