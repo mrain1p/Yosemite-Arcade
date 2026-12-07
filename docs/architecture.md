@@ -138,8 +138,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `SearchActivity`, `SearchFilters`.
 - `GameActivity`, `GameData` (the game page; `GameData.shots` decides its Screenshots: RomM's, the title screen,
   then your own gallery ones, never a save-state thumbnail; a save or state tile with no picture of its own, here and on
-  the start screen, shows the game's first of those that is not yours, else the cover whole, darkened with the kind's
-  icon in a corner, `GameData.standIn` / `LibraryUi.standIn`; also when its own can't be loaded; the game page reads it
+  the start screen, shows the game's first of those that is not yours, else the cover whole, darkened with its
+  section's icon and colour in a corner, `GameData.standIn` / `LibraryUi.standIn`; also when its own can't be loaded; the game page reads it
   once and shares it, `standInPicture`; its start button says Resume only with a save state or an
   in-game save to continue, `GameData.resumes`, never for "played before": every quit files an archive), `QuickActions` (hold OK on a cover), `ManualActivity`,
   `TrailerPlayer`, `SaveArchives` (which in-game save is really different).

@@ -972,8 +972,8 @@ final class StreamScreens {
         }
 
         /**
-         * A state's picture. One with none of its own shows the game's instead (Choice.standIn), darkened, the state's
-         * icon small in a corner; with no screenshot of the game either, its cover whole on its blurred art, made for
+         * A state's picture. One with none of its own shows the game's instead (Choice.standIn), darkened, the green
+         * floppy small in a corner; with no screenshot of the game either, its cover whole on its blurred art, made for
          * the box once its size is known (never cut, as Library.cover).
          */
         private View picture(Choice c) {
@@ -993,7 +993,7 @@ final class StreamScreens {
             }
             FrameLayout box = new FrameLayout(a);
             box.addView(img, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-            ui.standIn(box, img, 0, Icons.I.LOAD, Look.GREEN);
+            ui.standIn(box, img, 0, Icons.I.SAVE, Look.GREEN); // as "Other save states" above them
             return box;
         }
 
