@@ -236,8 +236,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
   "tablet" setting): as on a phone of that width at most (`TouchFace.MAX`); on a window `TouchFace.PHONE_DP` wide or
   more (an open Fold, a tablet) smaller where that would leave the picture narrower than the screen, never below
   `TouchFace.MIN`, where the picture gives way instead; a phone keeps its size and the picture gives way where the
-  screen is short (a 16:9 phone); `touchpad.html` fits the face to the height it is given. The picture never moves for the menu (it keeps the
-  controller's room under it) nor for Hide (it stays at the top; a DS shows both screens). Sideways on a phone the
+  screen is short (a 16:9 phone); `touchpad.html` fits the face to the height it is given. The picture never moves or changes size for the menu
+  (`StreamTouchPad.under`: it keeps the controller's room under it; with the controller hidden, none, and the menu
+  lies over the picture's foot where that reaches so far). Hide keeps it at the top, larger where the controller was
+  at `TouchFace.MIN` and the picture had given way (a DS shows both screens). Sideways on a phone the
   picture is in the middle (`StreamTouchPad.middle`) and the face lies see-through over it. Half folded on its side
   like a laptop (`Hinge`: Android 11+'s hinge-angle sensor and the rotation, listened to only while the game screen is
   in front), the controller takes the half below the fold, its face at the bottom, the picture at the top above it.

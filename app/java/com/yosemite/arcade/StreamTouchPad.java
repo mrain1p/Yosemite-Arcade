@@ -449,6 +449,17 @@ final class StreamTouchPad implements TouchFace.Sink {
     }
 
     /**
+     * Stacked: the px the picture leaves under it (place's padH). menu: a game menu is open (over where the controller
+     * was); shown: the controller is shown (not hidden); room: its room (room()); now: what the controller takes now
+     * (height(): its room, or 0 hidden). With a menu open the picture keeps what it had without: the controller's room
+     * when shown, nothing when hidden (the menu then lies over the picture's foot where that reaches so far). So
+     * opening or closing the menu never moves the picture or changes its size.
+     */
+    static int under(boolean menu, boolean shown, int room, int now) {
+        return menu ? (shown ? room : 0) : now;
+    }
+
+    /**
      * Nothing under the picture (sideways on a phone or tablet, the face see-through over it): the picture as large as
      * the w x h px screen allows, in its middle: {left, top, width, height} in px.
      */

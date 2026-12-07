@@ -2617,11 +2617,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     /**
      * Upright: the game menu sheet's height in px (StreamTouchPad.menuSheet): the controller's room, shown or hidden; on
-     * a tablet up to half the screen, out of the empty room under the picture. The picture at the top never moves.
+     * a tablet up to half the screen, out of the empty room under the picture as it stands (placePicture: with the
+     * controller hidden, nothing under it). The picture at the top never moves.
      */
     private int menuHeight() {
         int w = root.getWidth(), h = root.getHeight(), room = touchPad == null ? 0 : touchPad.room(w, h);
-        float[] at = StreamTouchPad.place(w, h, topInset(), room, padShape());
+        boolean on = touchPad != null && touchPad.shown();
+        float[] at = StreamTouchPad.place(w, h, topInset(), on ? room : 0, shown(on)[4]);
         return StreamTouchPad.menuSheet(room, h, at[1] + at[3], Device.tablet(this));
     }
 
@@ -3377,10 +3379,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         // is open), or the controller (0: hidden, or nothing stacked)
         boolean sheet = panel != null && panel.sheet();
         int padH = sheet ? panel.sheetHeight() : touchPad == null ? 0 : touchPad.height(w, h);
-        // the room the picture leaves below it: the controller's, also while the menu is open over where it was (so
-        // the picture never moves for the menu); all of it with the controller hidden
-        int room = touchPad == null ? padH : touchPad.room(w, h);
-        int under = !stack ? 0 : sheet ? room : panel != null ? (touchPad != null && touchPad.shown() ? room : 0) : padH;
+        // the room the picture leaves below it: the controller's when shown, also while the menu is open over where it
+        // was; none when hidden, menu or not (StreamTouchPad.under). The picture never moves for the menu
+        int under = !stack ? 0 : touchPad == null ? padH : StreamTouchPad.under(panel != null, touchPad.shown(), touchPad.room(w, h), padH);
         float[] s = shown(under > 0);
         float x0 = s[0], y0 = s[1], x1 = s[2], y1 = s[3], shape = s[4], c = s[5];
         float[] at = stack ? StreamTouchPad.place(w, h, topInset(), under, shape) : StreamTouchPad.middle(w, h, shape);
