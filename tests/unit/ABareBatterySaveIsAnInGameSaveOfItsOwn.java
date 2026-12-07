@@ -117,6 +117,21 @@ public final class ABareBatterySaveIsAnInGameSaveOfItsOwn {
         T.eq(Arrays.asList(1, 2), ids(p.spare), "the older copy of A and of B go; the newest of each stays");
     }
 
+    /**
+     * Review of save-shots: a stream started with nothing picked restores the in-browser player's Zelda.srm; quit without
+     * saving, and RomM compares only with the seat core's own folder, so it files a stamped copy of the same content.
+     * Tidy up must not take the browser player's row as a spare copy of it.
+     */
+    public static void testTheBrowserPlayersOwnRowIsNeverASpareCopy() {
+        SaveVersions.Copy web = bare(1, 1, "H");
+        web.emulator = "fceumm";
+        SaveVersions.Plan p = SaveVersions.plan(Arrays.asList(web, bare(2, 2, "H"), bare(3, 3, "H")), 0, 5);
+        T.eq(1, p.versions.size(), "one in-game save");
+        T.eq(Arrays.asList(2), ids(p.spare), "only the seat's older copy in its own folder");
+        SaveVersions.Plan q = SaveVersions.plan(Arrays.asList(web, pictured(bare(2, 2, "H")), bare(3, 3, "H"), bare(4, 4, "H")), 0, 5);
+        T.eq(Arrays.asList(3), ids(q.spare), "the pictured copy stands for the seat's folder; 4 is the one RomM restores");
+    }
+
     public static void testTheCopyHoldingThePictureStays() {
         SaveVersions.Plan p = SaveVersions.plan(Arrays.asList(pictured(bare(1, 1, "A")), bare(2, 2, "A"), bare(3, 3, "A"), bare(4, 4, "B")), 0, 5);
         // 4 (B) is the one RomM restores; of A the pictured copy 1 stays, not the newest
