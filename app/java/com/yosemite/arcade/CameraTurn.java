@@ -74,6 +74,11 @@ final class CameraTurn implements SurfaceTexture.OnFrameAvailableListener, Displ
     private SurfaceTexture st;
     private Surface in;
     private volatile int displayDeg;
+    /** When the display's way up was last read (camera thread). */
+    private long degReadAt;
+    /** How often a running camera reads the display's way up again: a display event can come while Android still
+     *  reports the hold before, and nothing else says so later, which left the picture one turn behind. */
+    private static final long DEG_EVERY_MS = 300;
     private volatile boolean released;
     private boolean failed, noted;
     private final float[] m = new float[16];
@@ -192,6 +197,8 @@ final class CameraTurn implements SurfaceTexture.OnFrameAvailableListener, Displ
     @Override public void onFrameAvailable(SurfaceTexture s) {
         if (released || failed) return;
         if (beforeFrame != null) beforeFrame.run();
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - degReadAt >= DEG_EVERY_MS) { degReadAt = now; displayDeg = rotation(); }
         try {
             if (!EGL14.eglMakeCurrent(dpy, out, out, ctx)) throw egl("eglMakeCurrent");
             st.updateTexImage();

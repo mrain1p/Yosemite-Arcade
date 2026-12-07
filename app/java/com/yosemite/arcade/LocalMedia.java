@@ -202,7 +202,7 @@ final class LocalMedia {
     private boolean pausedMic, pausedCam;
 
     /**
-     * The player stepped away from the game (a phone's 2-minute wait): mic and camera off for now, the others see
+     * The player stepped away from the game (a phone's 5-minute wait): mic and camera off for now, the others see
      * them off; the saved switches stay as they are (Android blocks both in the background anyway).
      */
     synchronized void pause() {

@@ -106,6 +106,13 @@ RomM never lets an account join its own session. Testing a join needs a second a
   shows in the seat log as `Ack of frame N held X ms, past the Y ms since its send: an earlier frame's, no round trip`
   and is thrown away. With the same id and its frame over 1 s old (a still picture), once a second. A malformed ack is
   logged `Malformed CLIENT_FRAME_ACK from ...`.
+- The bitrate belongs to the game's display, not to a client: one encoder per display, and every player in a
+  game watches the same one. The seat takes `video_bitrate` from the controller's (the host's) SETTINGS and
+  ignores a viewer's whole SETTINGS ("Ignoring SETTINGS payload from viewer" at debug level; stream server
+  source `ws/server.rs`, `apply_client_settings`, read 2026-12-07 on its main branch; the seats run 2.3.0). Its
+  allowed range is 100 to 1,000,000 kbps and the seats set no narrower one. The app asks 16000 at 1080p and 8000
+  at 720p, times Settings' Picture quality (`StreamPicture.kbps`: Lighter 5/8, Sharper 3/2; not on a metered
+  network, never for a guest). A live change exists as the `vb` message; the app does not send it.
 - The seat's congestion control steers each display's bitrate from the host's acks (seat log `Congestion
   control[primary]: video bitrate A -> B kbps (round trip ...)`; every connection opens at 4000 kbps and climbs to the
   SETTINGS rate) and tells the client `CC_RATE <kbps>`. The web client keeps that and opens its next stream there
@@ -203,6 +210,11 @@ RomM never lets an account join its own session. Testing a join needs a second a
 - `session_ended` on the room socket: the host quit (the phone page and the app's controller screen end there, and a
   guest's game screen: `StreamActivity.hostGameOver`). The seat sends it only once the game's exit has run (its save
   included), after which it closes every room socket; so the host also says so itself first (`0x54`, below).
+  Just before it, the seat writes into the room's chat itself: `chat_message` with `sender: "Broker"`, no
+  `senderPublicId` and a `messageId` starting `broker-`: to everyone "Session ended. Dumped N save file(s), B bytes;
+  <saves uploaded | nothing to upload | the save upload failed, ...>. State saved: True.", and to the controller only a
+  detail (the upload URL, an archive path on the seat, an error). Not for players: the app and the phone page drop
+  them (`RoomLink.fromServer`); a person's line always has the seat-stamped `senderPublicId`.
 - A guest whose stream drops asks whether the host's game still runs: RomM's `GET /api/streaming/sessions/joinable?rom_id`
   (a joined player's game is listed: `host_username`, `platform`, `container`, `rom_id`) and the seat's
   `GET <station>/api/session/context?token=` with its own token (2xx: our place is still there; 401 / 403 / 404 / 409:
@@ -242,13 +254,17 @@ RomM never lets an account join its own session. Testing a join needs a second a
   server, after it dropped one of that sender's frames), so this rides the relay; only the device with that media id
   answers (`RoomLink.keyAskFor`, then `LocalMedia.keyframe`, at most twice a second), and each asker asks one person
   at most once a second (`KeyAsks`). The phone page doesn't answer it: it sends a full picture every 2 s anyway.
-  `0x54` from the host as it ends the game (`RoomLink.sayEnding`, sent before its room socket closes and behind any
-  backlog of media): `[0][a JSON word]`, `{pid, party_host, party_game}` when the host is in a party, else `{}`. Heeded
+  `0x54` from the host as it ends the game (`RoomLink.sayEnding`, sent before its room socket closes, ahead of any
+  backlog of media, which the close drops; a socket's pong goes first too, so a slow upload of cameras never lets the
+  server's ping go unanswered): `[0][a JSON word]`, `{pid, party_host, party_game}` when the host is in a party, else `{}`. Heeded
   only when the id the server stamped is the controller's `mediaId` (`state_update`'s controller line): a guest's game
   screen leaves at once ("<host> ended the game"), the app's controller screen ends as on `session_ended`. The pid
   lets a guest outside that party join it from the end card ("Join the party"). Older apps and the phone page skip it.
 - A device never counts itself among the others: the host is the `controller` line; a guest knows its own line by
-  the session context's `userPublicId` (`RoomLink.isMe`). The relay never sends a sender's frames back to it.
+  the session context's `userPublicId` (one in by an invite link: the seat the link gave, when the context has none),
+  `RoomLink.isMe`: not in the list of others, nor told it joined. The relay never sends a sender's frames back to it.
+  A guest in by an invite link says its name (`set_username`, on every room open) as the phone page does; without
+  it the server makes one up ("User-402").
 
 ## What each emulator already maps
 

@@ -12,6 +12,23 @@ package com.yosemite.arcade;
 final class StreamPicture {
     private StreamPicture() { }
 
+    /** Settings > Streaming & picture > Picture quality. */
+    static final int LIGHTER = 0, STANDARD = 1, SHARPER = 2;
+
+    /**
+     * The video bitrate asked of the seat, in kbps: 16000 at 1080p and 8000 at 720p, five eighths of it for
+     * Lighter and half as much again for Sharper. The seat has one encoder per game and takes the rate from the
+     * player who started it; a guest's SETTINGS are ignored there (stream server source, "Ignoring SETTINGS
+     * payload from viewer"), so a guest sends what it always sent. On a metered network the standard rate stays:
+     * the data an hour that "On mobile data" names is that rate's. The seat's own congestion control still lowers
+     * the rate under this ceiling when the path carries less.
+     */
+    static int kbps(boolean small, int quality, boolean guest, boolean metered) {
+        int base = small ? 8000 : 16000;
+        if (guest || metered) return base;
+        return quality == LIGHTER ? base * 5 / 8 : quality == SHARPER ? base * 3 / 2 : base;
+    }
+
     /**
      * True for 720p. first: this game's earlier decision (null at its first connect); a TV and a guest ignore it.
      */
@@ -22,7 +39,7 @@ final class StreamPicture {
     }
 
     /**
-     * A phone's player stepped away from the game (the 2-minute wait): does the picture keep coming, acked, though
+     * A phone's player stepped away from the game (the 5-minute wait): does the picture keep coming, acked, though
      * nobody here looks at it? Only for a host whose game others may be watching: whether a controller's STOP_VIDEO
      * or missing frame acks would stop or slow the picture they share isn't known. A guest, or a host alone, stops it.
      */

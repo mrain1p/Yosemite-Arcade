@@ -21,6 +21,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
    who is signed in on the device goes through `Auth.whoChanges`. The cookie path mends its own CSRF pair
    (`RommApi.keepCsrf` / `freshCsrf`).
    A refusal is told apart by `RommApi.Reply`: `signedOut()` (401), `csrf()`, `forbidden()` (any other 403).
+   A list of games (`/api/roms?...`) goes out without the extras its screen doesn't read (`RommApi.lean`; a caller
+   that reads providers' raw data says so with `RommApi.withProviders`). Never build that rule a second time.
 3. **One address decision.** `Library.choose(server)` is the home-or-away ladder; `Library.streamIntent` is the
    one place a stream route is worked out. Don't work either out a second time.
 4. **Old Android is real.** `minSdk` is 24 (Android 7.0) and a Fire TV on Android 7.1 (API 25) is in use. Anything newer than
@@ -137,8 +139,12 @@ These are the invariants. A change that breaks one is wrong even when it works.
   own, and once with the library's round: `OneAsk`, plain Java).
 - `SearchActivity`, `SearchFilters`.
 - `GameActivity`, `GameData` (the game page; `GameData.shots` decides its Screenshots: RomM's, the title screen,
-  then your own gallery ones, never a save-state thumbnail; its start button says Resume only with a save state or an
-  in-game save to continue, `GameData.resumes`, never for "played before": every quit files an archive), `QuickActions` (hold OK on a cover), `ManualActivity`,
+  then your own gallery ones, never a save-state thumbnail; a save or state tile with no picture of its own, here and on
+  the start screen, shows the game's first of those that is not yours, else the cover whole, darkened with its
+  section's icon and colour in a corner, `GameData.standIn` / `LibraryUi.standIn`; also when its own can't be loaded; the game page reads it
+  once and shares it, `standInPicture`; its start button says Resume only with a save state or an
+  in-game save to continue, `GameData.resumes`, never for "played before": every quit files an archive; Home's banner
+  and a console's Resume say the same, `HomeFeed.resumes`, Resume until it is read), `QuickActions` (hold OK on a cover), `ManualActivity`,
   `TrailerPlayer`, `SaveArchives` (which in-game save is really different).
 - `TrailerPlayer` + `assets/trailer.html`: a game's trailer is YouTube's own player through its IFrame API (embed
   options keep YouTube's bars, end cards and annotations away), driven and read from the app (`cmd()` / `st()` by
@@ -174,7 +180,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
   (`restart`): a guest hears "<host> restarts the game to let someone in", no card. A guest leaves on
   either, on the room's `session_ended`, or when RomM's list of open games and the seat, asked after a drop, say the
   game is over and nothing says it runs (`HostCheck`, plain Java; `StreamActivity.askGameOver`; its "Connection lost"
-  waits for that answer, `HOST_ASK_MS`): "<host> ended the game", no retries, no Reconnect, nothing to save (a guest's
+  waits for that answer, `HOST_ASK_MS`): "<host> ended the game" only on the host's app's own word (the frame or
+  `game-over`; a word that says RomM had ended the host's game first, `server`, doesn't count), else "The game has ended"
+  (`PlayedWith.ended`, `hostEnded`), no retries, no Reconnect, nothing to save (a guest's
   "Connection lost" offers Leave, never Save and quit). Then, and for the host after Save and quit or Quit without
   saving, `PlayedWith` (plain Java) decides the card, only once the game's picture showed here: who played (People
   only, who held a player seat, never a phone that was ever by this TV: `StreamParty.met`, `RoomLink.seatedNow`,
@@ -220,8 +228,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `StreamInput`: controllers and phones to stream gamepad messages; packs local players onto free seats; a player keeps its seat while it plays (someone joining or leaving moves nobody). The TV remote is never a player (no seat, never listed); it moves the TV's own seat only until someone here drives player 1 (`remoteKey`, `p1Taken`, `dropFallback`).
 - `StreamScreens` (loading, start screen, stats overlay; `StatsVerdict` words it, network and sound apart), `PlayMenu` (game menu: a Game tab and a Party tab in a stream; an open Party tab is drawn again when who is here changes, `StreamActivity.peopleChanged`, `StreamParty.shownAs`, the focus put back on the same row by its label, never by its place, `PlayMenu.focusSpot` / `placeAgain`).
 - `StreamParty` (phones, room, invites, adding players; on a phone a tap on a Friends-elsewhere code sends it with
-  Android's share sheet, `Ui.share`, while the game waits its 2 minutes), `RoomLink` (the stream room: who is here,
-  chat, seating guests; never itself among the others, `isMe`), `RoomMedia` (others' voices and cameras, a friend
+  Android's share sheet, `Ui.share`, while the game waits its 5 minutes), `RoomLink` (the stream room: who is here,
+  chat, seating guests; never itself among the others, `isMe`; the stream server's own chat lines as a game exits,
+  its "Broker", are never chat or a strip, only the event log, `fromServer`, and the phone page drops them too), `RoomMedia` (others' voices and cameras, a friend
   elsewhere before a phone by the TV; a tile's decoder is made on a thread of its own, never the main thread, and one that failed is made again, `TileDecode`; your own picture,
   "You", on a phone or a TV with a webcam, the smallest and last, shown only while someone else is in the game).
   Where the tiles go, how big and how see-through is `CameraPlace`'s (plain Java; `RoomMedia.stacked`, `side`, `box`
@@ -230,7 +239,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
   phone sideways the bar beside a 4:3 picture (right side). Without it the setting Others' cameras decides (`Store`,
   per device; the game menu's Party tab, the controller screen's menu): Over the game (top-right corner, at Camera
   opacity over the game, half that while the person is quiet with Fade quiet cameras on; a voice brings it back at
-  once), In a strip (the picture shrinks just enough for a column at the right, or a strip under it upright), Auto
+  once; an open mic that sends only silence is quiet, `CameraPlace.talking`), In a strip (the picture shrinks just enough for a column at the right, or a strip under it upright), Auto
   (over the game while one plays on this device, a strip from two: its controllers and phones, `StreamInput.playersHere`,
   and phones by it on seats of their own in the room, a controller-only phone or the https page,
   `RoomLink.Events.seatedHere`; placed again whenever that changes, `StreamActivity.playersChanged`). Free space and strips
@@ -303,7 +312,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
   forward); so does a Join button (never a broadcast: Android 12+ won't start a screen from one). Join buttons go
   while a game runs. A Reply typed in a notification goes to `NotifyReceiver`, which sends it through the hangout
   itself (`Hangout.send`, not `Messages.send`, so the TV's send path stays as it is). `PartyService`'s ongoing
-  notification is separate. While a phone's game waits for its player (the 2-minute wait), "can I join?" is a
+  notification is separate. While a phone's game waits for its player (the 5-minute wait), "can I join?" is a
   notification on its own channel (Asks to join your game) with Allow (through `NotifyOpen`: the game comes forward and
   lets them in, `StreamActivity.onNewIntent`) and Not now (`NotifyReceiver`, answered by the game). Nothing on a TV.
 - `Outbox` + `OutboxQueue` (plain Java): on a phone, a message to someone who isn't on waits (a day at most, 20 a
@@ -317,11 +326,16 @@ These are the invariants. A change that breaks one is wrong even when it works.
   remote's D-pad and OK quietly move the TV's own seat until anyone plays. A phone or tablet's own touch controls are
   a player ("You · this phone"); they are not the remote.
 - `PadBridge`: controllers to a standard gamepad state, four sticky seats, per-controller options. Player 1 first: the first controller or phone takes player 1 while nobody has it and no switched-on controller remembered there can take it back (`keptForController`); after that seats are sticky.
+  Rumble for a controller's motor goes through `RumbleGate` (plain Java): at most one start every 80 ms per seat, a
+  start that changes nothing left out, a stop at once (a game may send rumble many times a frame).
 - `Seats`: who holds players 1-4 before a game (this TV's controllers and phones, and the party's seat order).
   Play together's "On this TV" card and the seat cards of Players & controllers read it; in a game the truth is
   `StreamParty.whoIsHere`.
 - `Covers`: how game covers are shaped (the Cover shape setting): a row tile or page cover as wide as its art,
   a console's grid in that console's box shape, or equal tiles with the art whole (`Library.cover`).
+  `CoverStandIn`: the one stand-in for a game's cover when it has none or it fails to load, put in by `Covers.into` / `same`
+  (and as a Drawable on the start screens, the quick menu and the in-browser game menu); never while a cover is still
+  being asked for (`TogetherData.lookedUp`); its words sit above the marks at the cover's foot.
 - `Pairing`: pairs a Bluetooth controller inside the app (Android 12+; a dialog, so a running stream keeps
   running). Older Android gets the TV's own Bluetooth settings.
   `PadNotice`, `ControllerTestActivity`, `SettingsPlayers`.
@@ -377,7 +391,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
   player number), friends' cameras (`RoomMedia`), then the face (`TouchFace`) at the bottom; sideways the face fills the
   screen (`solid`). `PadRoute` (plain Java) sends buttons and the left stick to the TV while the TV says its menu is
   open (only for a code with the TV's number), Home to the TV's menu (else this screen's menu). Back opens the menu;
-  Leave is asked. Leaving the app keeps the seat 2 minutes (`PartyService.holdGame(..., PadActivity.class)`, the game
+  Leave is asked. Leaving the app keeps the seat 5 minutes (`PartyService.holdGame(..., PadActivity.class)`, the game
   keeper), then gives it back. Debug hook: `HomeActivity --es padlink '<code>'`.
   The screen drives a `PadConn`: `PadSeat`, or `PadLan` for the TV's local code (the party card, Settings › Use a
   phone, a TV that is a guest in a friend's game): one of the TV's own phones through `PhoneHub`, as the phone page's
@@ -391,7 +405,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - Messages and notices on a phone's game screen and controller screen (`StreamActivity`, `PadActivity`, each a
   `PhoneNotes.Owner`) never lie over the controller, its bar or the keyboard: one at a time in a see-through strip of a
   line, two for long words (`PhoneNotes`), in free room the screen names (`slot()`): upright just above the bar, under
-  the picture (above a DS's touch zone); sideways at the top, beside the bar (placed again whenever the page says where
+  the picture (above a DS's touch zone; others' camera tiles leave its band while they still fit at `CameraPlace.MIN`,
+  `PhoneNotes.band`); sideways at the top, beside the bar (placed again whenever the page says where
   the bar ends, `TouchFace.Sink.barMoved`; nothing until it has) and left of others' camera tiles
   (`RoomMedia.leftOfTiles`, `NoteQueue.across`). Every way in leads there: `Overlays.notice` and any toast
   (`Toasts.place` hands it on while no pop-up is up), the game's chat lines (`StreamActivity.lineIn`, from the room and
@@ -402,7 +417,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
   `StreamActivity.chatLines`): any other line waits for it to close, and its strip's tap opens the game menu's Party tab,
   where it is answered. Notices are kept about 4 s and go when they waited too long, except one that must be seen
   (someone asking to join, a notice said once: `keep`), which shows up to 12 s, comes back after a line that cut it and
-  never grows old; long words show longer (`readMs`). Each line of the conversation the chat lists counts on the bar's
+  never grows old; long words show longer (`readMs`). A notice about something that changes (the seat a guest holds)
+  is said only as it stands now: a newer one of its kind replaces the one waiting or up (`NoteQueue.notice(..., kind)`). Each line of the conversation the chat lists counts on the bar's
   Chat (`TouchFace.unread`, `TP.unread`; a bar that comes up as the game starts gets the count so far) until the chat
   opens on it (the bar's Chat, a tap on the strip) or the menu's Party tab shows it. The strip takes a tap only when it
   has something to open (a line: its conversation; someone asking to join: the Party tab); otherwise a finger goes

@@ -380,8 +380,12 @@ RomM's API and its stream server: [docs/romm-api.md](docs/romm-api.md),
 
 ## License
 
-MIT. See [LICENSE](LICENSE). RomM is a separate project with its own license; Yosemite Arcade contains
-none of its code.
+GNU General Public License, version 3 (GPL 3.0). See [LICENSE](LICENSE). Copyright (C) 2026 Yosemite
+Arcade contributors. You may use, change and share the app; a changed copy you pass on must come with its
+source under the same license. Versions up to and including 0.27.20 were published under the MIT license
+and stay under it.
+
+RomM is a separate project with its own license; Yosemite Arcade contains none of its code.
 
 ## Support
 

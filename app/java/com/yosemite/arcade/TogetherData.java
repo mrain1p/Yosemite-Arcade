@@ -27,38 +27,64 @@ final class TogetherData {
 
     static final Map<Integer, Library.Game> GAMES = new ConcurrentHashMap<>();
     private static final Set<Integer> asking = java.util.Collections.newSetFromMap(new ConcurrentHashMap<Integer, Boolean>());
+    /** rom id -> when RomM last couldn't answer for it (deleted, timed out, server away); asked again after MISSED_MS. */
+    private static final Map<Integer, Long> MISSED = new ConcurrentHashMap<>();
+    private static final long MISSED_MS = 60_000;
 
-    /** Fetches the games not known yet; done runs on the main thread when any arrived. */
+    /**
+     * Fetches the games not known yet; done runs on the main thread when any arrived, or when RomM couldn't answer
+     * for one (so a cover can give up waiting and show its stand-in, lookedUp).
+     */
     static void art(final Activity a, final String base, List<Integer> ids, final Runnable done) {
         if (base == null) return;
         final List<Integer> want = new ArrayList<>();
-        for (Integer id : ids) if (id != null && id > 0 && !GAMES.containsKey(id) && asking.add(id)) want.add(id);
+        long now = System.currentTimeMillis();
+        for (Integer id : ids) {
+            if (id == null || id <= 0 || GAMES.containsKey(id)) continue;
+            Long missed = MISSED.get(id);
+            if (missed != null && now - missed < MISSED_MS) continue;
+            if (asking.add(id)) want.add(id);
+        }
         if (want.isEmpty()) return;
         Library.WORK.execute(() -> {
-            boolean got = false;
+            boolean news = false;
             for (int id : want) {
                 JSONObject o = Library.json(base + "/api/roms/" + id);
                 asking.remove(id);
-                if (o == null) continue;
+                if (o == null) { news |= MISSED.put(id, System.currentTimeMillis()) == null; continue; }
+                MISSED.remove(id);
                 GAMES.put(id, Library.Game.from(o));
                 players(o);
-                got = true;
+                news = true;
             }
-            if (got && done != null) a.runOnUiThread(() -> { if (!a.isFinishing()) done.run(); });
+            if (news && done != null) a.runOnUiThread(() -> { if (!a.isFinishing()) done.run(); });
         });
     }
 
-    /** A game's box art into iv (fetched first when it isn't known yet). */
-    static void cover(final Activity a, final ImageView iv, final String base, final int romId, final int w, final int h) {
+    /**
+     * Whether the game's details are in, or RomM couldn't give them: until then a spot showing its cover keeps its plain
+     * box, then shows the cover or the stand-in (never the stand-in first and the cover a moment later).
+     */
+    static boolean lookedUp(int romId) { return romId <= 0 || GAMES.containsKey(romId) || MISSED.containsKey(romId); }
+
+    /**
+     * A game's box art into iv (fetched first when it isn't known yet; its stand-in when it has none, or when RomM can't
+     * say: name and slug, the stand-in's words then, as the activity list or the invite gave them).
+     */
+    static void cover(final Activity a, final ImageView iv, final String base, final int romId, final int w, final int h,
+                      final String name, final String slug) {
         if (romId <= 0) return;
         Library.Game g = GAMES.get(romId);
-        if (g != null) { if (!g.cover.isEmpty()) Library.cover(a, iv, g.cover, w, h); return; }
+        if (g != null) { Covers.same(a, iv, g, w, h); return; }
+        final Runnable shown = () -> {
+            Library.Game got = GAMES.get(romId);
+            if (got != null) Covers.same(a, iv, got, w, h);
+            else if (MISSED.containsKey(romId) && name != null && !name.isEmpty()) iv.setImageDrawable(CoverStandIn.of(a, name, slug, ""));
+        };
+        if (MISSED.containsKey(romId)) shown.run(); // (asked again below once MISSED_MS is over)
         List<Integer> one = new ArrayList<>();
         one.add(romId);
-        art(a, base, one, () -> {
-            Library.Game got = GAMES.get(romId);
-            if (got != null && !got.cover.isEmpty() && iv.isAttachedToWindow()) Library.cover(a, iv, got.cover, w, h);
-        });
+        art(a, base, one, () -> { if (iv.isAttachedToWindow()) shown.run(); });
     }
 
     // ---- how many can play (the "4P" tags, "up to 4 players") ----------------------------------------------
@@ -97,7 +123,7 @@ final class TogetherData {
 
     /** The same, null when RomM didn't answer (a timeout isn't "none"). Blocking. */
     static List<Library.Game> gamesOrNull(String url) {
-        JSONArray a = Library.array(url);
+        JSONArray a = Library.array(RommApi.withProviders(url)); // players() reads LaunchBox's max_players first
         if (a == null) return null;
         List<Library.Game> out = new ArrayList<>();
         for (int i = 0; i < a.length(); i++) {

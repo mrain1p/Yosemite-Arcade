@@ -69,7 +69,7 @@ final class RoomMedia {
     private final Map<String, Voice> voices = new HashMap<>();     // guarded by itself
     private final Map<String, Tile> tiles = new java.util.LinkedHashMap<>(); // oldest first; guarded by itself
     private volatile boolean stopped;
-    /** The player stepped away from the game (a phone's 2-minute wait): nothing is played or shown meanwhile. */
+    /** The player stepped away from the game (a phone's 5-minute wait): nothing is played or shown meanwhile. */
     private volatile boolean paused;
     /** What the event log was told already (media id + why): each once a game, never once a frame. */
     private final java.util.Set<String> told = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
@@ -142,7 +142,7 @@ final class RoomMedia {
      */
     CameraPlace.Plan stacked(int w, int h, int top, int under, int now, float shape, int playersHere) {
         return apply(CameraPlace.stacked(w, h, top, under, now, shape, k, friends(), selfShown(),
-                CameraPlace.overGame(store.camLayout(), playersHere)));
+                CameraPlace.overGame(store.camLayout(), playersHere), PhoneNotes.band(ctx))); // (the message strip's room)
     }
 
     /** Side by side (a TV, a phone held sideways): as stacked, with the game's picture at game {left, top, width, height}. */
@@ -329,9 +329,9 @@ final class RoomMedia {
         }
         if (voice) {
             // they talk: their tile is back to its opacity at once, whether or not their voice is played here (a phone
-            // by this TV, People set to Cameras, six voices already)
+            // by this TV, People set to Cameras, six voices already); a mic that is on but silent doesn't count
             Tile t; synchronized (tiles) { t = tiles.get(id); }
-            if (t != null) {
+            if (t != null && (type == 2 ? CameraPlace.talking(2, b, 10, len - 10) : CameraPlace.talking(4, b, 9, len - 9))) {
                 t.spoke = SystemClock.uptimeMillis();
                 if (t.faded) { t.faded = false; main.post(this::fade); }
             }

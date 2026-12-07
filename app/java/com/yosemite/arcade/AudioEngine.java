@@ -336,6 +336,19 @@ final class AudioEngine {
      */
     static long behind(long written, long heard32) { return (int) (written - heard32); }
 
+    /**
+     * The longest output delay (after our queue) a timestamp may report and be believed: a Bluetooth speaker is a few
+     * hundred ms. More is a broken timestamp (an emulator's shared output reported minutes, growing), so the figure is
+     * unknown rather than absurd.
+     */
+    static final int OUTPUT_BELIEVED_MS = 1000;
+
+    /** How far the sound is behind: our queue (frames) plus the output's own delay (us); -1 when that isn't believable. */
+    static int heardMs(long queuedFrames, long outputUs) {
+        if (outputUs < 0 || outputUs > OUTPUT_BELIEVED_MS * 1000L) return -1;
+        return (int) ((Math.max(0, queuedFrames) * 1_000_000L / RATE + outputUs) / 1000);
+    }
+
     /** Runs on the audio thread when it ends and again from stop(): each piece is released once. */
     private synchronized void releaseAll() {
         MediaCodec d = decoder; decoder = null;
@@ -388,7 +401,7 @@ final class AudioEngine {
                     inTrack = behind(trackWritten, heard);
                 } else inTrack = behind(trackWritten, t.getPlaybackHeadPosition());
             } catch (Exception e) { return -1; }
-            return (int) ((level + Math.max(0, inTrack)) * 1000 / RATE);
+            return heardMs(level, Math.max(0, inTrack) * 1_000_000L / RATE);
         }
         synchronized (outLock) {
             if (out == 0) return -1;
@@ -402,8 +415,7 @@ final class AudioEngine {
             else if (newRuns > 0) calmSince = now;
             else if (now - calmSince > 180_000 && targetMs > MIN_TARGET_MS) { targetMs -= 5; calmSince = now; applyTarget(out); }
         }
-        long queueUs = st[0] * 1_000_000L / RATE;
-        return st[3] < 0 ? -1 : (int) ((queueUs + st[3]) / 1000);
+        return heardMs(st[0], st[3]);
     }
 
     long lastGaps25, lastGapMaxMs;

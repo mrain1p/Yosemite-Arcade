@@ -7,7 +7,8 @@ import java.util.Locale;
 
 /**
  * The card at the end of a game other People were in (plain Java): who you played with and what it offers.
- * A guest sees it when the host ended the game ("Sam ended the game"), the host after Save and quit or Quit without
+ * A guest sees it when the game it joined is over ("Sam ended the game", or "The game has ended" when only the
+ * server said so), the host after Save and quit or Quit without
  * saving. Back is always there, first and focused (the primary only when it is alone); "Stay together" (a party with
  * them) unless you are in a party with all of them already, or "Join the party" instead for someone in a party's game
  * who isn't in that party; "Message Sam" for one person, "Message the group" for more. Someone in the party whose game
@@ -75,25 +76,44 @@ final class PlayedWith {
 
     /**
      * The card, or null for none.
-     * guest: I joined someone else's game and they ended it (host: their name); else I hosted it and quit it.
+     * guest: I joined someone else's game and it is over (host: their name; hostSaid: their app said it ended it, see
+     * {@link #ended}); else I hosted it and quit it.
      * partyMember: I'm in the party whose game it was (everyone meets in the party screen again: no card).
      * people: the People who played (a guest's list has the host in it). myParty: the members of the party I'm in
      * (empty: none). hostPartyGame / hostPartyKnown: a guest heard from the host that the game was its party's, and
      * which party that is. gotIn: the game's picture showed here (a guest whose join was still loading played with
      * nobody: no card, just the toast).
      */
-    static Card decide(boolean guest, String host, boolean partyMember, List<String> people, List<String> myParty,
+    static Card decide(boolean guest, String host, boolean hostSaid, boolean partyMember, List<String> people, List<String> myParty,
                        boolean hostPartyGame, boolean hostPartyKnown, boolean gotIn) {
         if (partyMember || !gotIn) return null;
         if (people == null) people = new ArrayList<>();
         if (!guest && people.isEmpty()) return null; // played alone (or only with friends from elsewhere): nothing to offer
-        String title = guest ? (host == null || host.trim().isEmpty() ? "The game ended" : host + " ended the game")
-                : "Played with " + names(people);
+        String title = guest ? ended(host, hostSaid) : "Played with " + names(people);
         String line = guest && !people.isEmpty() ? "Played with " + names(people) : null;
         int party = NO_PARTY;
         if (!people.isEmpty() && !allIn(myParty, people)) party = guest && hostPartyGame && hostPartyKnown ? JOIN : STAY;
         String message = people.isEmpty() ? null : people.size() == 1 ? "Message " + people.get(0) : "Message the group";
         return new Card(title, line, people, party, message);
+    }
+
+    /**
+     * What a guest is told when the game it joined is over. "<host> ended the game" only when the host's app said so
+     * (its word in the room, FRAME_END, or in the hangout, "game-over"); when only the server says the game is over
+     * (the room's session_ended, RomM's list and the seat after a drop: the server or an admin ended it, the host's
+     * app went away without a word) it is "The game has ended": nobody is named for what they may not have done.
+     */
+    static String ended(String host, boolean hostSaid) {
+        if (!hostSaid) return "The game has ended";
+        return host == null || host.trim().isEmpty() ? "The host ended the game" : host + " ended the game";
+    }
+
+    /**
+     * Did the host end it? Only its app's word says so (fromHost), and not when that word itself says RomM had ended
+     * the host's game first (serverFirst: the host's app only passes on the server's end, "server" in its word).
+     */
+    static boolean hostEnded(boolean fromHost, boolean serverFirst) {
+        return fromHost && !serverFirst;
     }
 
     /**
