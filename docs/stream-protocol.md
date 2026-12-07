@@ -39,7 +39,9 @@ Facts learned by building the native player. `<origin>` is the server's https or
    **`host` is JSON null until ready; org.json's `optString` returns the text "null": use `isNull`.**
    Status `ended`, or a 404, means RomM aborted the launch: stop waiting. Its reason (the seat's "rom path does
    not exist") never reaches this route; the game's `missing_from_fs` (`GET /api/roms/{id}`) is checked before
-   the claim and again after such an end.
+   the claim and again after such an end. Within a minute of this app run ending a game on that console, such an
+   end is put down to the seat still closing that game: after 5 s the game is claimed once more, never twice
+   (`Lockout.claimOnceMore`).
    **It answers `active` (with `host`) only for the signed-in user's own game, matched on the user id, with no
    admin reach.** So it is how the app proves a running game is yours before offering it back or ending it
    (`StreamSession.ownSession`). It doesn't give the container and doesn't look at staleness.

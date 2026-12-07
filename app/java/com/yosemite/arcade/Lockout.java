@@ -138,6 +138,18 @@ final class Lockout {
         return best;
     }
 
+    /** How long after an end on that console a launch RomM aborts is put down to that end: tried once more. */
+    static final long ABORT_AFTER_END_MS = 60_000;
+
+    /**
+     * RomM gave up on a launch before the game ran (status "ended" or a 404) while lastEnd, this run's newest end on
+     * that console, was at most ABORT_AFTER_END_MS old (recent()): the seat was likely still closing that game, so
+     * the game is claimed once more (never twice: tried), unless its file is missing from the library.
+     */
+    static boolean claimOnceMore(boolean tried, Over lastEnd, boolean missing) {
+        return !tried && lastEnd != null && !missing;
+    }
+
     /** This run ended that claim within ms before now. */
     static synchronized boolean endedRecently(String claimedAt, long now, long ms) {
         Over o = claimedAt == null ? null : over.get(claimedAt);
