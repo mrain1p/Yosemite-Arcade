@@ -379,6 +379,7 @@ final class StreamScreens {
             current = -1;
             firstAt = 0;
             lastNote = null;
+            noteSaysWhy = false;
             longWait(null);
             render();
         }
@@ -412,6 +413,7 @@ final class StreamScreens {
          * seconds, and the later steps theirs, from now, not from the first time round.
          */
         void step(int i, String note) {
+            if (i != current || note != null) noteSaysWhy = false;
             long now = System.currentTimeMillis();
             if (firstAt == 0) firstAt = now;
             boolean again = i >= 0 && (i < current || i == current && (problem || asking));
@@ -441,6 +443,27 @@ final class StreamScreens {
             post(tick);
         }
 
+        /**
+         * Step i waits for a reason its note names ("Closing <game>", "Waiting for the console to free up"): the
+         * long-wait line ("Still waiting for <server>. Some games take longer to start.") stays away while it does, as
+         * it would only say the same thing less well. Until the step changes or gets another note.
+         */
+        void stepWaits(int i, String note) {
+            step(i, note);
+            noteSaysWhy = true;
+            if (longNote.getVisibility() == VISIBLE) longNote.setVisibility(GONE);
+        }
+
+        private boolean noteSaysWhy;
+
+        /**
+         * Does the long-wait line show now? It has words, the step under way doesn't say why it waits itself, and that
+         * step has run LONG_WAIT (the last step LAST_WAIT). ranMs: how long the step has run (-1: not started).
+         */
+        static boolean showLongWait(boolean hasText, boolean noteSaysWhy, boolean lastStep, long ranMs) {
+            return hasText && !noteSaysWhy && ranMs >= 0 && ranMs >= (lastStep ? LAST_WAIT : LONG_WAIT);
+        }
+
         /** Rename a step (e.g. "Unpacking the game" once the server says so). */
         void rename(int i, String label) {
             if (i < labels.length) { labels[i] = label; render(); }
@@ -463,8 +486,10 @@ final class StreamScreens {
                     String n = nowText();
                     if (!n.equals(nowNote.getText().toString())) nowNote.setText(n); // (once a second)
                 }
-                if (longWait != null && longNote.getVisibility() != VISIBLE && current < times.size() && times.get(current)[0] > 0
-                        && System.currentTimeMillis() - times.get(current)[0] >= (current == labels.length - 1 ? LAST_WAIT : LONG_WAIT)) {
+                long ran = current < times.size() && times.get(current)[0] > 0 ? System.currentTimeMillis() - times.get(current)[0] : -1;
+                if (longNote.getVisibility() == VISIBLE) {
+                    if (noteSaysWhy) longNote.setVisibility(GONE); // the step's own note says why it waits
+                } else if (showLongWait(longWait != null, noteSaysWhy, current == labels.length - 1, ran)) {
                     longNote.setVisibility(VISIBLE);
                 }
                 postDelayed(this, 100);
