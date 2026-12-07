@@ -764,6 +764,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     @Override
     public void onBackPressed() {
         if (scanner != null || ended || seat == null) { finish(); return; }
+        if (face.chatOpen()) { face.closeChat(); return; } // an open chat closes first
         menu(); // leaving the game is always asked
     }
 

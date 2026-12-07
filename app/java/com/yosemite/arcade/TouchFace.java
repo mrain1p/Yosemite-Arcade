@@ -135,6 +135,18 @@ final class TouchFace {
         if (pageReady) web.evaluateJavascript("TP.media(" + mic + "," + cam + ")", null);
     }
 
+    /** The bar's chat is open (the page says so as it opens and closes). Main thread. */
+    private boolean chatOpen;
+
+    /** The chat is open over the controller: Back closes it before anything else. Main thread. */
+    boolean chatOpen() { return chatOpen && pageReady; }
+
+    /** Closes the chat (Back while it is open). Main thread. */
+    void closeChat() {
+        chatOpen = false;
+        if (pageReady) web.evaluateJavascript("TP.chat(false)", null);
+    }
+
     /** Everything held is let go (the game gets the releases). Main thread. */
     void releaseAll() {
         if (pageReady) web.evaluateJavascript("TP.releaseAll()", null);
@@ -272,6 +284,7 @@ final class TouchFace {
             return r[0];
         }
         @JavascriptInterface public void say(String text) { main.post(() -> sink.say(text)); }
-        @JavascriptInterface public void ready() { main.post(() -> { pageReady = true; loaded = ""; sink.ready(); }); }
+        @JavascriptInterface public void chatShown(boolean on) { main.post(() -> chatOpen = on); }
+        @JavascriptInterface public void ready() { main.post(() -> { pageReady = true; chatOpen = false; loaded = ""; sink.ready(); }); }
     }
 }

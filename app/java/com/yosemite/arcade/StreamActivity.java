@@ -577,8 +577,21 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (Device.touch(this)) {
             // a phone or tablet: the picture goes where the controller leaves room, in the game's shape
             root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> main.post(this::placePicture));
-            // a tap on the picture: closes the upright game menu below it, else brings the controller back
-            surfaceView.setOnClickListener(v -> { if (panel != null) closeMenu(); else if (touchPad != null) touchPad.show(); });
+            // a tap on the picture, or anywhere on the game screen that nothing else takes (the black room under the
+            // picture, the cameras, the bars beside it): closes the upright game menu, else brings the controller back
+            surfaceView.setOnClickListener(v -> tapOnGame());
+            root.setOnTouchListener(new View.OnTouchListener() {
+                private float x, y;
+                private long at;
+                @Override public boolean onTouch(View v, MotionEvent e) {
+                    if (e.getActionMasked() == MotionEvent.ACTION_DOWN) { x = e.getX(); y = e.getY(); at = e.getEventTime(); return true; }
+                    if (e.getActionMasked() != MotionEvent.ACTION_UP) return true;
+                    int slop = android.view.ViewConfiguration.get(StreamActivity.this).getScaledTouchSlop();
+                    if (Math.abs(e.getX() - x) <= slop && Math.abs(e.getY() - y) <= slop
+                            && e.getEventTime() - at < android.view.ViewConfiguration.getLongPressTimeout()) tapOnGame();
+                    return true;
+                }
+            });
         }
 
         launch = new StreamScreens.Launch(this);
@@ -3404,6 +3417,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         main.postDelayed(connectTask, 300);
     }
 
+    /** Phone or tablet: a tap on the game screen that no control took. The upright game menu closes; else a hidden controller comes back. */
+    private void tapOnGame() {
+        if (panel != null) closeMenu();
+        else if (touchPad != null && playing && !ending) touchPad.show();
+    }
+
     /** Back in the menu: leave a sub-view, else close it. */
     void closePanel() {
         if (panel != null && !panel.back()) panel.close();
@@ -3417,6 +3436,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     public void onBackPressed() {
         if (panel != null) closePanel();
         else if (!playing) leave();
+        else if (touchPad != null && touchPad.chatOpen()) touchPad.closeChat(); // an open chat closes first
         else if (emuMenuOpen) emulatorMenu();
         else openMenu();
     }
@@ -3617,6 +3637,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (touchPad != null && e.getAction() == KeyEvent.ACTION_DOWN) touchPad.controllerUsed();
             pads.setSuspended(false);
             if (pads.onKey(e)) return true;
+        }
+        if (e.getKeyCode() == KeyEvent.KEYCODE_BACK && touchPad != null && touchPad.chatOpen()) {
+            // the controller's chat is open: Back closes it (it used to open the game menu over it, and the chat
+            // waited underneath, so the next tap on Chat closed it instead of opening it)
+            if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) touchPad.closeChat();
+            return true;
         }
         if (e.getKeyCode() == KeyEvent.KEYCODE_BACK || e.getKeyCode() == KeyEvent.KEYCODE_MENU) {
             if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) {

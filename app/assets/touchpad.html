@@ -147,6 +147,8 @@ body.wide:not(.solid) #bar .name, body.wide:not(.solid) #bar .grow { display: no
     },
     /** Mic and camera on or off. */
     media: function (mic, cam) { $('mic').classList.toggle('on', !!mic); $('cam').classList.toggle('on', !!cam); },
+    /** The chat open or closed from the app (Back closes it first). */
+    chat: function (on) { chatOpen(!!on); },
     releaseAll: function () { touch.releaseAll(); }
   };
   $('menu').onclick = function () { touch.releaseAll(); chatOpen(false); A.menu(); };
@@ -175,6 +177,7 @@ body.wide:not(.solid) #bar .name, body.wide:not(.solid) #bar .grow { display: no
   function chatOpen(on) {
     $('chat').classList.toggle('on', on);
     $('chatBtn').classList.toggle('open', on);
+    if (A.chatShown) A.chatShown(!!on); // the app's Back closes an open chat before anything else
     clearInterval(poll);
     if (on) { touch.releaseAll(); shown = ''; chatFill(); poll = setInterval(chatFill, 1000); }
     else $('text').blur();
