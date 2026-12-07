@@ -4,7 +4,8 @@ package com.yosemite.arcade;
  * Phone mode, stacked (upright, or an open Fold either way up): the game's picture sits at the top, below the camera
  * cut-out (StreamTouchPad.place), as wide as the screen; the controller sits at the bottom and is sized for the room a
  * full-width picture leaves (TouchFace.stackedScale): as on a phone of that width at most, smaller on an open Fold or
- * a tablet so the picture keeps the full width, never below TouchFace.MIN (then the picture gives way, narrower). The
+ * a tablet (TouchFace.PHONE_DP wide or more) so the picture keeps the full width, never below TouchFace.MIN (then the
+ * picture gives way, narrower); a phone keeps its size and the picture gives way on a short one. The
  * room between is the cameras'. Only the window counts: the owner saw one Fold give two controller sizes, one of them
  * leaving the picture narrower than the screen, and preferred the smaller one with the full-width picture.
  * Density 2.625 for the phone and the Fold (as on the emulator and a Galaxy Fold), 2 for a 10-11 inch tablet.
@@ -48,6 +49,26 @@ public class ThePictureSitsAtTheTopFullWidthAndTheControllerFitsUnderIt {
             T.yes(Math.abs(r[2] - 1080) < .01f, what + ": the picture takes the full width: " + r[2]);
             T.yes(r[5] > 0, what + ": room for cameras between it and the controller: " + r[5]);
         }
+    }
+
+    public static void testAShortPhoneKeepsItsControllerAndThePictureGivesWay() {
+        // 16:9 phones (the older Android 7 ones): the screen is short for its width, so a full-width picture would
+        // squeeze the controller (Amiga's face to 0.8 on a 720 x 1280 phone). A window under TouchFace.PHONE_DP keeps
+        // the phone's size; the picture narrows instead. (A phone's half of a split screen keeps it too.)
+        T.eq(Math.min(1080 / 2.625f / 390f, TouchFace.MAX), TouchFace.stackedScale(2.625f, 1080, 1170, 0, 272, SQUARE), "split screen: a phone's size");
+        int[][] wins = {{720, 1280}, {1080, 1920}};
+        float[] dens = {2f, 2.625f};
+        for (int i = 0; i < wins.length; i++) for (int f : FACES) for (float shape : new float[]{WIDE, SQUARE}) {
+            int w = wins[i][0], h = wins[i][1];
+            float d = dens[i], hi = Math.min(w / d / 390f, TouchFace.MAX);
+            String what = w + "x" + h + " at " + d + ", face " + f + ", shape " + shape;
+            T.eq(hi, TouchFace.stackedScale(d, w, h, 0, f, shape), what + ": the controller as drawn for its width");
+            float[] r = lay(d, w, h, 0, f, shape);
+            sane(r, w, h, 0, what);
+        }
+        // the 720 x 1280 phone, Amiga's face and a 4:3 game: the picture is narrower than the screen, right on the controller
+        float[] r = lay(2f, 720, 1280, 0, 460, SQUARE);
+        T.yes(r[2] < 720 && Math.abs(r[5]) < .01f, "the picture gives way: " + r[2]);
     }
 
     public static void testAnOpenFoldUprightGivesThePictureTheFullWidth() {

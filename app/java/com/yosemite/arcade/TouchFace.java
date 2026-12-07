@@ -161,22 +161,29 @@ final class TouchFace {
     }
 
     /**
-     * Under the picture a face is never drawn smaller than this (screen dp per design px): the smallest button (44
-     * design px) stays 35 dp. Below it the picture gives way instead (narrower than the screen).
+     * Under the picture on an open Fold or a tablet a face is never drawn smaller than this (screen dp per design px):
+     * the smallest button (44 design px) stays 35 dp. Below it the picture gives way instead (narrower than the screen).
      */
     static final float MIN = 0.8f;
 
     /**
+     * A window narrower than this (dp) is a phone's (upright, or a phone's half of a split screen): its face keeps a
+     * phone's size and the picture gives way where the screen is short (a 16:9 phone, split screen). Only from this
+     * width (an open Fold, a tablet) does the face shrink for a full-width picture.
+     */
+    static final int PHONE_DP = 600;
+
+    /**
      * The face's scale (screen dp per design px) under the picture, on a window w x h px at density d whose top px
      * are kept clear (the camera cut-out), the picture of shape (its width over its height) at the top: as on a phone
-     * of this width (drawn for 390 dp, at most MAX), but smaller where that leaves the picture less than the full
-     * width (an open Fold, a tablet: the face fits the room under a full-width picture), never below MIN. Only the
-     * window's numbers count, the same every time for the same window and game: no "is it a tablet" setting, no
-     * share of the height. On a phone the full-width picture leaves room to spare, so it is uprightHeight's size.
+     * of this width (drawn for 390 dp, at most MAX). A window PHONE_DP wide or more (an open Fold, a tablet) has it
+     * smaller where that leaves the picture less than the full width (the face fits the room under a full-width
+     * picture), never below MIN. Only the window's numbers count, the same every time for the same window and game:
+     * no "is it a tablet" setting, no share of the height. On a phone it is uprightHeight's size, as it always was.
      */
     static float stackedScale(float d, int w, int h, int top, int faceH, float shape) {
         float hi = Math.min(w / d / 390f, MAX);
-        if (faceH <= 0 || shape <= 0) return hi;
+        if (faceH <= 0 || shape <= 0 || w / d < PHONE_DP) return hi;
         float fit = ((h - top - w / shape) / d - BAR_DP) / faceH; // what a full-width picture leaves
         return Math.max(Math.min(MIN, hi), Math.min(hi, fit));
     }
