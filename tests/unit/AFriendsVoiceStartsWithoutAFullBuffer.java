@@ -72,6 +72,18 @@ public final class AFriendsVoiceStartsWithoutAFullBuffer {
         }
     }
 
+    /** The event log's "playing" means sound came out: a bit written to an output that hasn't moved is not that. */
+    public static void testWrittenIsNotPlaying() {
+        Android a = new Android(OPUS / 2);
+        VoiceFeed f = new VoiceFeed(a, OPUS, a.capacity);
+        byte[] bit = new byte[OPUS / 50 * 2];
+        T.eq(VoiceFeed.QUEUED, f.feed(bit, 0, bit.length, 1000), "the first bit is written");
+        T.no(f.playing, "but nothing has come out yet");
+        a.mix(OPUS / 50);
+        f.feed(bit, 0, bit.length, 1020);
+        T.yes(f.playing, "the play position moved: now it plays");
+    }
+
     public static void testAVoiceIsHeardAgainAfterAPause() {
         Android a = new Android(OPUS / 2);
         VoiceFeed f = new VoiceFeed(a, OPUS, a.capacity);

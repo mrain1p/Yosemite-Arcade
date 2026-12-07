@@ -241,7 +241,7 @@ final class RoomMedia {
             }
             String p = v.problem;
             if (p != null) { v.problem = null; tell(id, p, who.name + ": " + p); }
-            if (v.playing && !v.saidPlaying) { v.saidPlaying = true; tell(id, "playing", "playing " + who.name + (type == 2 ? " (Opus)" : " (PCM 16 kHz)")); }
+            if (v.playing && !v.saidPlaying) { v.saidPlaying = true; tell(id, "playing", "playing " + who.name + (type == 2 ? " (Opus)" : " (PCM 16 kHz)") + ": sound comes out"); }
             if (v.silent && !v.saidSilent) { v.saidSilent = true; tell(id, "silent", who.name + " sends only silence (5 s of zeros: Android gives their app no sound)"); }
             if (v.behind && !v.saidBehind) { v.saidBehind = true; tell(id, "behind", who.name + " over 300 ms behind: bits skipped to catch up"); }
             Tile t; synchronized (tiles) { t = tiles.get(id); }
@@ -269,7 +269,7 @@ final class RoomMedia {
         byte[] pcm = new byte[0];
         // for the event log (RoomMedia.tell): what went wrong last, what happened at least once, and what was said
         volatile String problem;
-        volatile boolean playing, silent, behind;
+        volatile boolean playing, silent, behind; // playing: sound came out of its output (VoiceFeed.playing)
         boolean saidPlaying, saidSilent, saidBehind; // the reader thread's only
         private long firstSound; // when the first bit was played (0: not yet)
         private boolean sound;   // anything but zeros so far
@@ -338,9 +338,11 @@ final class RoomMedia {
             }
             int did = feed.feed(b, off, n, SystemClock.uptimeMillis());
             if (feed.behind) behind = true;
+            if (feed.playing) playing = true; // sound came out, not just written
             if (did == VoiceFeed.QUEUED) listen(b, off, n);
             else if (did == VoiceFeed.STUCK) {
-                problem = "its sound output stopped; opened again";
+                problem = feed.playing ? "its sound output stopped; opened again"
+                        : "its sound output never started (nothing came out in over a second); opened again";
                 closeTrack();
             } else if (did == VoiceFeed.DEAD) { // the sound device changed, the audio server restarted
                 problem = "its sound output failed (" + feed.error + "); opened again";
@@ -355,11 +357,10 @@ final class RoomMedia {
         }
 
         /**
-         * Played: is it sound at all? Five seconds of nothing but zeros is what Android gives an app whose mic it
+         * Queued: is it sound at all? Five seconds of nothing but zeros is what Android gives an app whose mic it
          * silences (another app holds the mic, a call, the mic switched off): said once.
          */
         private void listen(byte[] b, int off, int n) {
-            playing = true;
             if (sound || silent) return;
             long now = SystemClock.uptimeMillis();
             if (firstSound == 0) firstSound = now;
