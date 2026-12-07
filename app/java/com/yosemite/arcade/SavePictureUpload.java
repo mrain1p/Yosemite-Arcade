@@ -69,7 +69,7 @@ final class SavePictureUpload {
         }
         JSONArray st = RommApi.array(base + "/api/states?rom_id=" + rom);
         if (st == null) { say(app, "not added (RomM's save states couldn't be read)"); return; }
-        boolean pictureState = SavePicture.pictureStateWith(filed, states(st), emulator);
+        boolean pictureState = SavePicture.pictureStateWith(filed, states(st));
         String why = SavePicture.whyNotSave(filed, rom, me, pictureState);
         if (why != null) { say(app, "not added (" + why + ")"); return; }
         // the game's own save files: in the new save, and in the saves the game may have started with
