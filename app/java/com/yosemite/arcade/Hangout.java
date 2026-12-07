@@ -783,7 +783,7 @@ final class Hangout {
             } catch (Exception ignored) { }
             return;
         }
-        if ("game-over".equals(type) || "game-moved".equals(type) || type.startsWith("party-") && !"party-invite".equals(type)) return; // only means something right away
+        if ("game-over".equals(type) || "game-moved".equals(type) || "game-ended".equals(type) || type.startsWith("party-") && !"party-invite".equals(type)) return; // only means something right away
         waiting.add(new Object[]{type, from, m, System.currentTimeMillis()});
         while (waiting.size() > 10) waiting.remove(0);
         Notify.waiting(app); // a phone with none of our screens up: an Android notification, a moment later

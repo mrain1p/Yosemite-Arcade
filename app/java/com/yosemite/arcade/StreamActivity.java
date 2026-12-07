@@ -1071,6 +1071,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 if (!e.held && who != null && !who.isEmpty()) store.clearStreamClaim(server, who, g.claimedAt);
                 if (!e.held) Lockout.over(g.claimedAt, s.platform, oldName, System.currentTimeMillis());
             } finally { Lockout.ended(g.claimedAt); }
+            if (!e.held) { // another device of mine still showing it lets go at once, with no call to RomM (rule 11: privately, to my own name)
+                try { Hangout.send("game-ended", new JSONObject().put("platform", s.platform).put("claimed_at", g.claimedAt), Hangout.me()); } catch (Exception ignored) { }
+            }
             final StreamSession.End done = e;
             final int code = e.reply.code;
             DebugLog.add(this, done.saved ? DebugLog.EVENT : DebugLog.ERROR, "Native stream: saved and quit your running game ("
@@ -1648,7 +1651,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private final Hangout.Listener hang = (type, from, m) -> {
         // a phone's player stepped away: it waits for them (an ask to join becomes a notification with Allow / Not now)
         // (a game gone on to another of my devices lets go here too, or the end of the wait would end it there)
-        if (awayAt != 0 && !"game-over".equals(type) && !"ask".equals(type) && !"game-moved".equals(type)) return false;
+        if (awayAt != 0 && !"game-over".equals(type) && !"ask".equals(type) && !"game-moved".equals(type) && !"game-ended".equals(type)) return false;
         String who = from.isEmpty() ? "Someone" : from;
         switch (type) {
             case "ask":
@@ -1710,8 +1713,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 if (partyGame && Party.in() && !endedAway) startActivity(Party.screen(this));
                 return true;
             case "game-moved": // I went back into this game on another of my devices: let go of it, without ending it
-                if (joined || inviteMode || ending || session.claimedAt == null || !session.claimedAt.equals(m.optString("claimed_at"))
-                        || !from.equalsIgnoreCase(Hangout.me())) return false;
+                if (ending || !Lockout.aboutMyGame(joined || inviteMode, session.claimedAt, m.optString("claimed_at"), from, Hangout.me())) return false;
                 DebugLog.add(this, DebugLog.EVENT, "Native stream: the game moved to another of your devices"
                         + (awayAt != 0 ? " (while it waited here)" : ""));
                 stopWaiting(); // (away: no save and quit at the end of the wait, the game keeper lets go)
@@ -1725,6 +1727,20 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 dismissLost();
                 detach("Moved to another device");
                 Toasts.show(getApplicationContext(), "Your game moved to another device", Toasts.INFO, 4000);
+                finish();
+                return true;
+            case "game-ended": // I saved and quit this game from another of my devices: it is over, nothing is left to end here
+                if (ending || !Lockout.aboutMyGame(joined || inviteMode, session.claimedAt, m.optString("claimed_at"), from, Hangout.me())) return false;
+                DebugLog.add(this, DebugLog.EVENT, "Native stream: your game was saved and quit on another of your devices"
+                        + (awayAt != 0 ? " (while it waited here)" : ""));
+                serverEnded = true; // no heartbeat, save or release goes to RomM for it any more (endSession)
+                clearNote(session.claimedAt);
+                closeMenu();
+                dismissLost();
+                if (awayAt != 0) PartyService.gameEnded(this, "Your game was saved and quit on another device");
+                // the game really ended: the party hears it (onDestroy's Party.ended), unlike game-moved
+                endSession(false, "Saved and quit on another device");
+                Toasts.show(getApplicationContext(), "Your game was saved and quit on another device", Toasts.INFO, 5000);
                 finish();
                 return true;
             default:

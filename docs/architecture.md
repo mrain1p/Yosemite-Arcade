@@ -141,6 +141,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `Lockout`: your own game still running on a console (the app closed during it, or another device started
   it): the busy screen's choices, the saves and quits under way that a new screen waits for, and the ends just
   over (`over`, `recent`, `transitional`) that a new claim on that console waits out instead of calling it in use.
+  A device that goes back into a game, or saves and quits it from the busy screen, tells my other devices privately
+  (`game-moved`, `game-ended`); only the screen holding that very claim, never a guest, heeds it (`aboutMyGame`).
+  On `game-ended` it lets go with no call to RomM and the party hears the game ended.
 - `SelkiesSocket`: the websocket client. `FrameAck` (plain Java): the host's frame acks in the web client's four
   fields, sent from their own thread (`StreamActivity.ackTick`). `VideoPipe`: hardware H.264 decode and frame pacing. The network thread only
   decides on each frame and queues it; a feed thread waits for the decoder's input and a third takes its output.
