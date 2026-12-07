@@ -12,7 +12,11 @@ Facts learned by building the native player. `<origin>` is the server's https or
      RomM runs **one game per person per console** (not per seat): a claim while your own game still beats
      there gets 409 with `message` "You already have a session on this platform" and that game's `rom_name`
      and `claimed_at` (both null when two of your claims race). Someone else's: "Session in use" or "All N
-     containers ... are in use". `message` is only logged; whose game it is comes from the status route (2).
+     containers ... are in use". Whose game it is comes from the status route (2); `message` is logged, and read
+     for one thing only: a 409 that only says the console is still letting a game go (`Lockout.transitional`:
+     `draining`, or the claim it names is one this app run just ended, or "You already have" with a claim the status
+     route calls over) is claimed again every 3 s for up to 45 s ("Waiting for the console to free up"); someone
+     else's game, or your own still running, is answered at once as before.
    - A claim that finds your own game stale (below) saves and ends it first, up to 30 s inside the claim: the
      app gives the claim POST 45 s, or it gives up while RomM goes on to claim a seat the app doesn't know of.
    - 428 = memory-card decision needed; retry with `card_import: adopt | discard`
@@ -35,7 +39,9 @@ Facts learned by building the native player. `<origin>` is the server's https or
    **`host` is JSON null until ready; org.json's `optString` returns the text "null": use `isNull`.**
    Status `ended`, or a 404, means RomM aborted the launch: stop waiting. Its reason (the seat's "rom path does
    not exist") never reaches this route; the game's `missing_from_fs` (`GET /api/roms/{id}`) is checked before
-   the claim and again after such an end.
+   the claim and again after such an end. Within a minute of this app run ending a game on that console, such an
+   end is put down to the seat still closing that game: after 5 s the game is claimed once more, never twice
+   (`Lockout.claimOnceMore`).
    **It answers `active` (with `host`) only for the signed-in user's own game, matched on the user id, with no
    admin reach.** So it is how the app proves a running game is yours before offering it back or ending it
    (`StreamSession.ownSession`). It doesn't give the container and doesn't look at staleness.
@@ -44,6 +50,10 @@ Facts learned by building the native player. `<origin>` is the server's https or
 3. `POST .../{platform}/heartbeat?container=&claimed_at=` every 15 s or the claim goes stale, starting right
    after the claim: also while the room starts (step 2), when the app reads only the status, not the
    heartbeat's answer (it may not say `active` yet).
+   A heartbeat answered 404 (no game of yours by that claim there) asks the status route (2): over ends the game
+   on this screen with no further call to RomM; still yours, or no answer, goes on. Before a 404 is believed, the
+   server's other address is tried as for no answer (a phone that changed Wi-Fi can meet another server's 404 at the
+   old one; `StreamSession.elsewhereMayAnswer`), but a 404 never counts as RomM not answering (`silent`).
    **Stale = 180 s without a heartbeat.** RomM's reaper (every minute, skipped during its restart grace), or
    your next claim on that console, then saves the game and frees the seat; a teardown that fails before the
    stop puts the session back. So a game left behind by an app that died locks you out for about 3 to 4
@@ -53,10 +63,15 @@ Facts learned by building the native player. `<origin>` is the server's https or
    takes your own game in the console's first pool. **Never send it empty**: `container=` with no value is a
    404 (heartbeats then fail silently and RomM ends the game). Without a container always send the exact
    `claimed_at`: RomM's owner check can hand an admin someone else's game, and `claimed_at` tells them apart
-   (`StreamSession.query`).
+   (`StreamSession.query`). A container known only from `/api/activity` (a game another device started) can be
+   the wrong one: a control call that named a container and got 404 is asked once more without it, and when that
+   goes through the game's calls leave the container out from then on (`StreamSession.control`).
 4. End: `POST .../{platform}/save-and-exit?container=&claimed_at= {slot, wait: true}` (slot = the container's
    `autosave_slot`), or release without a state: `DELETE ...?save=false` (without `save=false` RomM still
    saves a state). Also `save-state`, `load-state`, `swap-disc {file_id}`, `join`.
+   RomM answers an end before its seat has quite let the game go. So a claim on a console where this app run
+   ended a game under 30 s ago (`Lockout.recent`) first asks the status route (2) for that game once a second, up
+   to 20 s, until it calls it over, then waits 2 s more ("Closing <game>" beside the first step).
 5. `GET /api/streaming/config`: per console: emulator, `supports_live_states`, `supports_save_picker`,
    `supports_disc_swap`, `max_slots`, `autosave_slot`, container labels. Read it before claiming.
 6. `GET /api/streaming/states/{rom_id}` = the states a stream can start from.

@@ -21,7 +21,8 @@ final class StreamSession {
     /** Result of an HTTP call. */
     volatile String api;     // RomM origin for API calls (home or away; moves when the other one answers, StreamActivity)
     final int romId;
-    String platform, container, label, romName;
+    String platform, label, romName;
+    volatile String container; // null: not known (RomM finds your game by its claim); dropped when it found nothing (control)
     volatile String claimedAt; // set on the work thread, read when the screen ends
     int autosaveSlot = 0;    // the emulator's autosave slot (RomM's own save-and-exit uses it)
     boolean liveStates;      // save/load state while playing
@@ -208,9 +209,27 @@ final class StreamSession {
 
     /** Keeps the claim alive. Returns the status RomM reports (null when the call failed). */
     JSONObject heartbeat() {
-        RommApi.Reply r = call("POST", "/api/streaming/sessions/" + platform + "/heartbeat?" + q(), null);
+        RommApi.Reply r = beat();
         return r.ok() ? r.json() : null;
     }
+
+    /** A heartbeat's whole answer: a 404 says RomM finds no game of yours by this claim there (StreamActivity asks the status). */
+    RommApi.Reply beat() { return control("POST", "/api/streaming/sessions/" + platform + "/heartbeat?", "", null); }
+
+    /**
+     * A heartbeat answered with nothing worth reading (no answer, a server error, a refusal): RomM didn't answer at
+     * this address (apiSilent). A 404 is an answer (no game of yours by this claim), not silence.
+     */
+    static boolean silent(int beatCode) { return (beatCode < 200 || beatCode >= 300) && beatCode != 404; }
+
+    /**
+     * A heartbeat that didn't go through, a 404 included: RomM may answer at the game's other address. A phone that
+     * changed Wi-Fi can find another server's 404 at the old one, so that is asked before a 404 is believed.
+     */
+    static boolean elsewhereMayAnswer(int beatCode) { return beatCode < 200 || beatCode >= 300; }
+
+    /** A heartbeat's 404 ends the game here only when RomM's status for that claim calls it over too (Lockout.ENDED). */
+    static boolean overAfterBeat(int beatCode, int ownState) { return beatCode == 404 && ownState == Lockout.ENDED; }
 
     RommApi.Reply swapDisc(int fileId) { return post("/swap-disc", "{\"file_id\":" + fileId + "}"); }
 
@@ -224,14 +243,25 @@ final class StreamSession {
 
     /** Frees the container without saving. */
     RommApi.Reply release() {
-        return call("DELETE", "/api/streaming/sessions/" + platform + "?" + q() + "&save=false", null);
+        return control("DELETE", "/api/streaming/sessions/" + platform + "?", "&save=false", null);
     }
 
     /** How ending a game went. */
     static final class End {
         RommApi.Reply reply;  // the last answer to the save (or to the release, when nothing was to be saved)
         boolean saved;        // RomM stored the game's state
-        boolean held;         // the console may still be claimed: no answer to the release either
+        boolean held;         // the console may still be claimed: no answer to the release either, or a 404 its status doesn't call over
+        boolean over;         // RomM ended the claim: it answered the end, or a 404 its status calls over too
+    }
+
+    /** RomM ended the claim: the end's last call (save, or release after it) went through, or got 404 and the status calls it over. */
+    static boolean endedBy(int lastCode, int ownState) {
+        return lastCode >= 200 && lastCode < 300 || lastCode == 404 && ownState == Lockout.ENDED;
+    }
+
+    /** The game may still run after the end: no answer, or a 404 whose status still calls it yours or says nothing. */
+    static boolean heldAfter(int lastCode, int ownState) {
+        return again(lastCode) || lastCode == 404 && ownState != Lockout.ENDED;
     }
 
     /** No answer, or the server (or the proxy in front of it) is in trouble: not a "no". Worth asking again. */
@@ -253,28 +283,57 @@ final class StreamSession {
      * a save that got no answer or a server error is asked for again and never followed by a release, which would
      * throw away a save still being written (architecture rule 8). Only a real refusal (4xx), or RomM saying it
      * saved but didn't free the console, is followed by a release. Without save: a release, asked again until it
-     * is answered.
+     * is answered. A last answer of 404 (no game of yours by this claim) is over only when RomM's status calls it
+     * over too; else the game may still run (held), and nothing says it ended.
      */
     End end(boolean save) {
         End e = new End();
         e.reply = insist(save);
-        if (!save) { e.held = again(e.reply.code); return e; }
-        if (again(e.reply.code)) { e.held = true; return e; }
-        boolean free = true;
-        if (e.reply.ok()) {
-            JSONObject o = e.reply.json();
-            e.saved = o.optBoolean("saved", true);
-            free = o.optBoolean("released", true);
-        } else free = false; // RomM refused the save: at least free the console
-        if (!free) e.held = again(insist(false).code);
+        RommApi.Reply last = e.reply;
+        if (save && !again(last.code)) {
+            boolean free = true;
+            if (last.ok()) {
+                JSONObject o = last.json();
+                e.saved = o.optBoolean("saved", true);
+                free = o.optBoolean("released", true);
+            } else free = false; // RomM refused the save: at least free the console
+            if (!free) last = insist(false);
+        }
+        int own = last.code == 404 ? ownSession(platform, claimedAt).state : Lockout.NO_ANSWER;
+        e.held = heldAfter(last.code, own);
+        e.over = endedBy(last.code, own);
         return e;
     }
 
     private RommApi.Reply post(String what, String body) {
-        return call("POST", "/api/streaming/sessions/" + platform + what + "?" + q(), body);
+        return control("POST", "/api/streaming/sessions/" + platform + what + "?", "", body);
     }
 
-    private String q() { return query(container, claimedAt); }
+    /**
+     * A call about this game: path, then which game (query), then more. A container known only from RomM's activity
+     * (a game another device started) can be the wrong one, and RomM answers 404 to it. So a 404 that named a
+     * container is asked once more without it: RomM then finds your own game on that console by its claim. When that
+     * finds it, the container is left out from then on (heartbeats, save and quit, release).
+     */
+    private RommApi.Reply control(String method, String path, String more, String body) {
+        String c = container;
+        RommApi.Reply r = call(method, path + query(c, claimedAt) + more, body);
+        if (!askWithoutContainer(r.code, c)) return r;
+        RommApi.Reply again = call(method, path + query(null, claimedAt) + more, body);
+        if (again.ok() && c.equals(container)) {
+            container = null;
+            containerDropped = c;
+        }
+        return again;
+    }
+
+    /** The container RomM found no game in, and that this game's calls leave out since (null: none). */
+    volatile String containerDropped;
+
+    /** A control call's 404 that named a container: asked once more without it (control). */
+    static boolean askWithoutContainer(int code, String container) {
+        return code == 404 && container != null && !container.isEmpty();
+    }
 
     /**
      * Which game a control call means. RomM answers 404 to an empty "container=", so a game whose container

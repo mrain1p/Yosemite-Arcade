@@ -2,6 +2,7 @@ package com.yosemite.arcade;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
@@ -62,6 +63,16 @@ final class Lockout {
         return ready ? MINE : STARTING;
     }
 
+    /**
+     * A word from another of my devices about the game on this screen ("game-moved": I went back into it there;
+     * "game-ended": I saved and quit it there) is heeded only by the screen that holds that very claim as its own
+     * game (guest: joined or in by a friend's invite, never), and only from my own name.
+     */
+    static boolean aboutMyGame(boolean guest, String myClaim, String theirClaim, String from, String me) {
+        return !guest && myClaim != null && !myClaim.isEmpty() && myClaim.equals(theirClaim)
+                && from != null && me != null && !me.isEmpty() && from.equalsIgnoreCase(me);
+    }
+
     // ---- ends under way ---------------------------------------------------------------------------
     // A save and quit can take up to half a minute, in the background after the game screen is gone. A screen
     // opened meanwhile must not take that game for one left running (and offer to go back into it): it waits.
@@ -89,5 +100,74 @@ final class Lockout {
             try { Lockout.class.wait(left); } catch (InterruptedException e) { return true; }
         }
         return false;
+    }
+
+    // ---- ends just over ---------------------------------------------------------------------------
+    // RomM answers a save and quit (or a release) before its stream seat has quite let the game go. A claim on that
+    // console a moment later can still find it there: a 409 that says the seat is draining, or one that still counts
+    // the game just ended as yours. The ends this run made, so a new claim can tell that from a console in use.
+
+    /** An end RomM answered: which claim, on which console, the game's name, when (the caller's clock, ms). */
+    static final class Over {
+        final String claimedAt, platform, name;
+        final long at;
+        Over(String claimedAt, String platform, String name, long at) {
+            this.claimedAt = claimedAt; this.platform = platform; this.name = name; this.at = at;
+        }
+    }
+
+    /** How long an end is kept: the longest anything looks back. */
+    static final long KEPT_MS = 60_000;
+
+    private static final Map<String, Over> over = new HashMap<>(); // claimed_at -> its end
+
+    /** RomM answered the end of that claim (saved and quit, or released): the console is letting it go. */
+    static synchronized void over(String claimedAt, String platform, String name, long now) {
+        if (claimedAt == null || claimedAt.isEmpty()) return;
+        for (Iterator<Over> i = over.values().iterator(); i.hasNext(); ) if (now - i.next().at > KEPT_MS) i.remove();
+        over.put(claimedAt, new Over(claimedAt, platform == null ? "" : platform, name == null ? "" : name, now));
+    }
+
+    /** The newest end this run made on that console within ms before now, or null. */
+    static synchronized Over recent(String platform, long now, long ms) {
+        String p = platform == null ? "" : platform;
+        Over best = null;
+        for (Over o : over.values()) {
+            if (o.platform.equals(p) && now - o.at <= ms && (best == null || o.at > best.at)) best = o;
+        }
+        return best;
+    }
+
+    /** How long after an end on that console a launch RomM aborts is put down to that end: tried once more. */
+    static final long ABORT_AFTER_END_MS = 60_000;
+
+    /**
+     * RomM gave up on a launch before the game ran (status "ended" or a 404) while lastEnd, this run's newest end on
+     * that console, was at most ABORT_AFTER_END_MS old (recent()): the seat was likely still closing that game, so
+     * the game is claimed once more (never twice: tried), unless its file is missing from the library.
+     */
+    static boolean claimOnceMore(boolean tried, Over lastEnd, boolean missing) {
+        return !tried && lastEnd != null && !missing;
+    }
+
+    /** This run ended that claim within ms before now. */
+    static synchronized boolean endedRecently(String claimedAt, long now, long ms) {
+        Over o = claimedAt == null ? null : over.get(claimedAt);
+        return o != null && now - o.at <= ms;
+    }
+
+    /**
+     * A 409 at the claim that only says the console is still letting a game go, so the claim waits and is made
+     * again instead of calling the console in use. draining: RomM says the seat is still shutting its last game
+     * down. heldAt: the claim the 409 names (empty: none). own: what RomM's status says of that claim as your game
+     * (NO_ANSWER when not asked). ours: the 409 says it is a game of yours ("You already have a session"); someone
+     * else's claim is never yours to the status route, so its ENDED says nothing. justEnded: this run ended that
+     * very claim a moment ago (RomM answered the end), whatever the status still says.
+     */
+    static boolean transitional(boolean draining, String heldAt, int own, boolean ours, boolean justEnded) {
+        if (draining) return true;
+        if (heldAt == null || heldAt.isEmpty()) return false;
+        if (justEnded) return true;
+        return ours && own == ENDED;
     }
 }
