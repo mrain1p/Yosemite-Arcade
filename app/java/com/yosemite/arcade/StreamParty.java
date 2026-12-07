@@ -744,7 +744,7 @@ final class StreamParty {
         if (want == (selfPic != null)) return;
         if (!want) {
             selfPic = null;
-            rm.self(null); // its surface goes: the drawing into it stops (LocalMedia.selfPicture)
+            rm.self(null); // its view goes (the camera's own capture stays as it is: LocalMedia.selfPicture)
             return;
         }
         selfPic = m.selfPicture(a, x -> selfPic == x);
