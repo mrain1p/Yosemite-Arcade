@@ -686,7 +686,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (!emulator.isEmpty()) launch.rename(1, "Starting " + emulator);
         });
         coverArt = HomeData.image(this, apiOrigin, str(rom, "path_cover_large"), 400, 600);
-        main.post(() -> launch.setCover(coverArt));
+        final String slug = str(rom, "platform_slug");
+        main.post(() -> launch.setCover(coverArt, slug));
 
         String joinPlatform = getIntent().getStringExtra(EXTRA_JOIN_PLATFORM);
         if (joinPlatform != null && !StreamSession.slug(joinPlatform)) {
@@ -844,7 +845,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         final String line = (platformName.isEmpty() ? "" : platformName + " · ") + (emulator.isEmpty() ? "" : emulator + " · ") + "streamed from " + serverName;
         main.post(() -> {
             if (isFinishing() || ending) return;
-            picker = new StreamScreens.ResumePicker(this, gameName, line, coverArt, cont, inGame, fresh, others, total, why, warning, c -> {
+            picker = new StreamScreens.ResumePicker(this, gameName, line, coverArt, romJson == null ? "" : str(romJson, "platform_slug"), cont, inGame, fresh, others, total, why, warning, c -> {
                 root.removeView(picker);
                 picker = null;
                 launch.setSub(c.stateId != null ? "Continuing from your save state of " + lower(c.when)
@@ -1644,8 +1645,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         final boolean watching = "readonly".equals(str(o, "userPermission"));
         DebugLog.add(this, DebugLog.EVENT, "Join a friend's game: seated in " + gameName + " (" + host + "'s game"
                 + (watching ? ", watching" : "") + ")");
-        main.post(() -> launch.setGame(gameName.isEmpty() ? "Your friend's game" : gameName, host + "'s game",
-                watching ? "Watching" : "Playing as a guest", null));
+        main.post(() -> {
+            launch.setGame(gameName.isEmpty() ? "Your friend's game" : gameName, host + "'s game",
+                    watching ? "Watching" : "Playing as a guest", null);
+            launch.setCover(null, ""); // a friend's server: no box art to ask for, the stand-in with the game's name
+        });
         work.post(party::loadRoomContext);
         step(2, null);
         main.post(this::connect);
