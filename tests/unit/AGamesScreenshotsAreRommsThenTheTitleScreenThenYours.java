@@ -45,6 +45,14 @@ public final class AGamesScreenshotsAreRommsThenTheTitleScreenThenYours {
         T.eq(l(), paths(GameData.shots(l(null, "", "null"), "null", l("", null))), "empty and \"null\" are not pictures");
     }
 
+    /** A save or state tile with no picture of its own shows the game's: RomM's first, else the title screen, never yours. */
+    public static void testASaveWithoutAPictureShowsTheGamesFirstOne() {
+        T.eq("/a.jpg", GameData.standIn(GameData.shots(l("/a.jpg", "/b.jpg"), "t.png", l("/api/screenshots/5/content"))), "RomM's first screenshot");
+        T.eq("/assets/romm/resources/t.png", GameData.standIn(GameData.shots(l(), "t.png", l("/api/screenshots/5/content"))), "else the title screen");
+        T.eq(null, GameData.standIn(GameData.shots(l(), null, l("/api/screenshots/5/content"))), "never one of yours: the cover stands in");
+        T.eq(null, GameData.standIn(GameData.shots(l(), null, l())), "nothing at all");
+    }
+
     public static void testAPictureShowsOnce() {
         List<GameData.Shot> s = GameData.shots(l("/a.jpg", "/a.jpg?ts=2", "/assets/romm/resources/t.png"), "t.png",
                 l("/api/screenshots/5/content?timestamp=1", "/api/screenshots/5/content?timestamp=2"));

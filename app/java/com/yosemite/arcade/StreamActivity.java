@@ -691,7 +691,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (!emulator.isEmpty()) launch.rename(1, "Starting " + emulator);
         });
         coverArt = HomeData.image(this, apiOrigin, str(rom, "path_cover_large"), 400, 600);
-        main.post(() -> launch.setCover(coverArt));
+        final String slug = str(rom, "platform_slug");
+        main.post(() -> launch.setCover(coverArt, slug));
 
         String joinPlatform = getIntent().getStringExtra(EXTRA_JOIN_PLATFORM);
         if (joinPlatform != null && !StreamSession.slug(joinPlatform)) {
@@ -773,10 +774,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
         java.util.Collections.sort(states, (x, y) -> Long.compare(y.time, x.time));
         if (states.size() > 9) states = new java.util.ArrayList<>(states.subList(0, 9));
-        for (int i = 0; i < states.size(); i++) {
-            StreamScreens.Choice c = states.get(i);
-            c.picture = HomeData.image(this, apiOrigin, c.picUrl, i == 0 ? 980 : 330, i == 0 ? 380 : 160);
-        }
         StreamScreens.Choice save = null;
         JSONObject saveJson = null;
         org.json.JSONArray saves = session.savesList();
@@ -836,6 +833,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             } else claim(null, null, null);
             return;
         }
+        statePictures(states); // only now: Resume going straight in waits on no picture
         final StreamScreens.Choice fresh = new StreamScreens.Choice();
         fresh.title = "Start fresh";
         fresh.line = "From the title screen. Your save states stay.";
@@ -852,7 +850,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         final String line = (platformName.isEmpty() ? "" : platformName + " · ") + (emulator.isEmpty() ? "" : emulator + " · ") + "streamed from " + serverName;
         main.post(() -> {
             if (isFinishing() || ending) return;
-            picker = new StreamScreens.ResumePicker(this, gameName, line, coverArt, cont, inGame, fresh, others, total, why, warning, c -> {
+            picker = new StreamScreens.ResumePicker(this, gameName, line, coverArt, romJson == null ? "" : str(romJson, "platform_slug"), cont, inGame, fresh, others, total, why, warning, c -> {
                 root.removeView(picker);
                 picker = null;
                 launch.setSub(c.stateId != null ? "Continuing from your save state of " + lower(c.when)
@@ -864,6 +862,28 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             root.addView(picker, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             picker.focusFirst();
         });
+    }
+
+    /**
+     * The start screen's state pictures, read on the work thread before it shows: each state's own, and for those with
+     * none (or one that can't be loaded) the game's own picture, darkened (GameData.standIn; null: the cover stands in),
+     * read once for all of them.
+     */
+    private void statePictures(java.util.List<StreamScreens.Choice> states) {
+        android.graphics.Bitmap standIn = null;
+        boolean standInRead = false;
+        for (int i = 0; i < states.size(); i++) {
+            StreamScreens.Choice c = states.get(i);
+            c.picture = HomeData.image(this, apiOrigin, c.picUrl, i == 0 ? 980 : 330, i == 0 ? 380 : 160);
+            if (c.picture != null) continue;
+            if (!standInRead) {
+                standInRead = true;
+                String p = GameData.standIn(GameData.shots(romJson));
+                if (p != null) standIn = HomeData.image(this, apiOrigin, p, 980, 380);
+            }
+            c.picture = standIn;
+            c.standIn = true;
+        }
     }
 
     // ---- your own game still running on this console (the app closed during it, or another device started it) --
@@ -1632,8 +1652,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         final boolean watching = "readonly".equals(str(o, "userPermission"));
         DebugLog.add(this, DebugLog.EVENT, "Join a friend's game: seated in " + gameName + " (" + host + "'s game"
                 + (watching ? ", watching" : "") + ")");
-        main.post(() -> launch.setGame(gameName.isEmpty() ? "Your friend's game" : gameName, host + "'s game",
-                watching ? "Watching" : "Playing as a guest", null));
+        main.post(() -> {
+            launch.setGame(gameName.isEmpty() ? "Your friend's game" : gameName, host + "'s game",
+                    watching ? "Watching" : "Playing as a guest", null);
+            launch.setCover(null, ""); // a friend's server: no box art to ask for, the stand-in with the game's name
+        });
         work.post(party::loadRoomContext);
         step(2, null);
         main.post(this::connect);

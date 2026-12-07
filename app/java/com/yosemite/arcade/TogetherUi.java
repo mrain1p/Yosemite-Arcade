@@ -83,12 +83,6 @@ final class TogetherUi {
         iv.setClipToOutline(true);
         iv.setOutlineProvider(ui.outline(14));
         box.addView(iv, new FrameLayout.LayoutParams(ui.px(w), ui.px(h)));
-        if (g.cover.isEmpty()) {
-            TextView t = ui.text(g.name, 22, Look.MUTED, 700);
-            t.setGravity(Gravity.CENTER);
-            t.setPadding(ui.px(14), 0, ui.px(14), 0);
-            box.addView(t, new FrameLayout.LayoutParams(ui.px(w), ui.px(h), Gravity.CENTER));
-        }
         FrameLayout marks = new FrameLayout(ui.a);
         box.addView(marks, new FrameLayout.LayoutParams(ui.px(w), ui.px(h)));
         ui.badges(marks, g);
@@ -112,7 +106,7 @@ final class TogetherUi {
         box.setTag(quickPlay); // Y on a controller (the screens read it)
         ui.lift(box);
         col.addView(box, new LinearLayout.LayoutParams(ui.px(w), ui.px(h)));
-        if (!g.cover.isEmpty()) Covers.into(ui.a, iv, g.cover, g.platform, col, ui.px(w), ui.px(h), 0);
+        Covers.into(ui.a, iv, g, col, ui.px(w), ui.px(h), 0);
         TextView n = one(ui, g.name, 20, Look.TEXT, 500);
         LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(ui.px(w), ViewGroup.LayoutParams.WRAP_CONTENT);
         nl.topMargin = ui.px(10);

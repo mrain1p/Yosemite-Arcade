@@ -407,7 +407,7 @@ public class PartyActivity extends TvActivity {
         body.setClipToPadding(false);
         body.setPadding(ui.px(22), ui.px(22), ui.px(22), ui.px(22));
         LinearLayout top = new LinearLayout(this);
-        top.addView(nextArt(cover, 150, 210), new LinearLayout.LayoutParams(ui.px(150), ui.px(210)));
+        top.addView(nextArt(g, cover, 150, 210), new LinearLayout.LayoutParams(ui.px(150), ui.px(210)));
         LinearLayout tx = new LinearLayout(this);
         tx.setOrientation(LinearLayout.VERTICAL);
         TextView ebv = ui.eyebrow(nextEyebrow(g, running));
@@ -1124,7 +1124,7 @@ public class PartyActivity extends TvActivity {
         }
         TogetherUi.put(ui, page, card, RIGHT_X, TOP_Y, RIGHT_W, 300, false);
 
-        TogetherUi.put(ui, page, nextArt(cover, 180, 252), RIGHT_X + 24, TOP_Y + 24, 180, 252, false);
+        TogetherUi.put(ui, page, nextArt(g, cover, 180, 252), RIGHT_X + 24, TOP_Y + 24, 180, 252, false);
 
         LinearLayout tx = new LinearLayout(this);
         tx.setOrientation(LinearLayout.VERTICAL);
@@ -1169,8 +1169,11 @@ public class PartyActivity extends TvActivity {
         return cover;
     }
 
-    /** The Up next card's box art, w x h design px (a pad icon when there is no cover). */
-    private View nextArt(String cover, float w, float h) {
+    /**
+     * The Up next card's box art, w x h design px: the game's cover (its stand-in when it has none), a pad icon when no
+     * game is up next or while the game's cover is still being asked of RomM (nextCover).
+     */
+    private View nextArt(JSONObject g, String cover, float w, float h) {
         FrameLayout art = new FrameLayout(this);
         art.setBackground(ui.round(Look.RAISED, 14));
         art.setClipToOutline(true);
@@ -1179,8 +1182,11 @@ public class PartyActivity extends TvActivity {
         ImageView iv = new ImageView(this);
         iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
         art.addView(iv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        if (!cover.isEmpty()) Library.cover(this, iv, cover, ui.px(w), ui.px(h));
-        else {
+        if (g != null && (!cover.isEmpty() || TogetherData.lookedUp(g.optInt("rom_id")))) {
+            Library.Game shown = Party.gameOf(g);
+            shown.cover = cover;
+            Covers.same(this, iv, shown, ui.px(w), ui.px(h));
+        } else {
             ImageView pad = new ImageView(this);
             pad.setImageDrawable(Icons.draw(Icons.I.PAD, Look.DIM, ui.px(56)));
             pad.setPadding(ui.px((w - 56) / 2), ui.px((h - 56) / 2), ui.px((w - 56) / 2), ui.px((h - 56) / 2)); // a 56 icon in the middle

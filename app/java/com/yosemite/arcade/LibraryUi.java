@@ -212,6 +212,7 @@ final class LibraryUi {
             c.setGravity(Gravity.CENTER);
             c.setPadding(px(9), 0, px(9), 0);
             c.setBackground(round(Look.CONSOLE_TAG, 8));
+            c.setTag(CoverStandIn.CONSOLE_TAG); // the stand-in under it leaves its own console line out
             FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(28), Gravity.TOP | Gravity.END);
             cl.setMargins(px(10), px(10), px(10), px(10));
             over.addView(c, cl);
@@ -252,14 +253,7 @@ final class LibraryUi {
         iv.setClipToOutline(true);
         iv.setOutlineProvider(outline(14));
         box.addView(iv, new FrameLayout.LayoutParams(px(COVER_W), px(COVER_H)));
-        if (g.cover.isEmpty()) {
-            TextView t = text(g.name, 22, MUTED, true);
-            t.setGravity(Gravity.CENTER);
-            t.setPadding(px(14), 0, px(14), 0);
-            box.addView(t, new FrameLayout.LayoutParams(px(COVER_W), px(COVER_H), Gravity.CENTER));
-        } else {
-            Library.cover(a, iv, g.cover, px(COVER_W), px(COVER_H));
-        }
+        Covers.same(a, iv, g, px(COVER_W), px(COVER_H));
         FrameLayout marks = new FrameLayout(a);
         box.addView(marks, new FrameLayout.LayoutParams(px(COVER_W), px(COVER_H)));
         badges(marks, g);
@@ -886,6 +880,29 @@ final class LibraryUi {
             c.addView(s, sl);
         }
         return c;
+    }
+
+    /** How dark a save tile's stand-in picture is made: about 45 % black over it. */
+    static final int STAND_IN_DIM = 0x73000000;
+
+    /**
+     * A save or state tile whose picture is the game's own (GameData.standIn), not one of that moment: the picture
+     * darkened, and its section's icon small in the bottom right corner in the section's colour (green: a save state;
+     * blue: an in-game save), so the two stay apart. inset: the room between the box's edge and the picture (the
+     * ring's room on the game page; 0 when the box is only the picture).
+     */
+    void standIn(FrameLayout box, ImageView pic, int inset, Icons.Icon kind, int color) {
+        pic.setColorFilter(STAND_IN_DIM, PorterDuff.Mode.SRC_ATOP);
+        ImageView badge = new ImageView(a);
+        badge.setImageDrawable(Icons.draw(kind, color, px(22)));
+        badge.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        badge.setPadding(px(7), px(7), px(7), px(7)); // 22 in 36: icons have no size of their own
+        GradientDrawable g = round(Look.BADGE_BG, 8); // as the "Newest" tag
+        g.setStroke(Math.max(1, px(1)), Look.WHITE_14);
+        badge.setBackground(g);
+        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(px(36), px(36), Gravity.BOTTOM | Gravity.END);
+        l.setMargins(0, 0, inset + px(10), inset + px(10));
+        box.addView(badge, l);
     }
 
     ImageView iconView(Icons.Icon icon, int color, float size) {

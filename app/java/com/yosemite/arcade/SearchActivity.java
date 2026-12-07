@@ -1518,10 +1518,6 @@ public class SearchActivity extends TvActivity {
                 art.setClipToOutline(true);
                 art.setOutlineProvider(ui.outline(14));
                 box.addView(art, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-                TextView noArt = ui.text("", 20, LibraryUi.MUTED, 700);
-                noArt.setGravity(Gravity.CENTER);
-                noArt.setPadding(ui.px(14), 0, ui.px(14), 0);
-                box.addView(noArt, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                 FrameLayout marks = new FrameLayout(SearchActivity.this);
                 box.addView(marks, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                 View ring = new View(SearchActivity.this);
@@ -1542,18 +1538,18 @@ public class SearchActivity extends TvActivity {
                 sl.topMargin = ui.px(4);
                 col.addView(sub, sl);
                 col.setLayoutParams(new AbsListView.LayoutParams(cw, ViewGroup.LayoutParams.WRAP_CONTENT));
-                col.setTag(new Object[]{box, art, noArt, ring, name, sub, marks});
+                col.setTag(new Object[]{box, art, ring, name, sub, marks});
                 convert = col;
             }
             Object[] c = (Object[]) convert.getTag();
             Library.Game g = results.get(pos);
-            TextView name = (TextView) c[4], sub = (TextView) c[5];
+            TextView name = (TextView) c[3], sub = (TextView) c[4];
             name.setText(g.name);
             // titles off: the space stays (rows keep their height, as on the board)
             name.setVisibility(titles ? View.VISIBLE : View.INVISIBLE);
             sub.setVisibility(titles ? View.VISIBLE : View.INVISIBLE);
-            ui.badges((FrameLayout) c[6], withoutMarks(g));
-            Favorites.mark((FrameLayout) c[6], Favorites.is(g));
+            ui.badges((FrameLayout) c[5], withoutMarks(g));
+            Favorites.mark((FrameLayout) c[5], Favorites.is(g));
             boolean streamed = Library.isStreamed(g.platform);
             boolean tv = Library.worksOnThisTv(g.platform);
             // "🇺🇸 EN · Streamed": region and language (short), then how it plays; the console name (when the
@@ -1566,8 +1562,7 @@ public class SearchActivity extends TvActivity {
             else if (Library.streamsKnown()) line.add("Can't play here");
             if (!ui.showConsole && !g.platformName.isEmpty()) line.add(g.platformName);
             sub.setText(TextUtils.join(" · ", line));
-            ((TextView) c[2]).setText(g.cover.isEmpty() ? g.name : "");
-            Library.cover(SearchActivity.this, (ImageView) c[1], g.cover, cw, ch);
+            Covers.same(SearchActivity.this, (ImageView) c[1], g, cw, ch);
             mark(convert, grid.hasFocus() && grid.getSelectedItemPosition() == pos);
             return convert;
         }
@@ -1575,7 +1570,7 @@ public class SearchActivity extends TvActivity {
         void mark(View v, boolean on) {
             if (v == null || !(v.getTag() instanceof Object[])) return;
             Object[] c = (Object[]) v.getTag();
-            ((View) c[3]).setVisibility(on ? View.VISIBLE : View.INVISIBLE);
+            ((View) c[2]).setVisibility(on ? View.VISIBLE : View.INVISIBLE);
             float s = on ? Look.FOCUS_SCALE : 1f;
             ((View) c[0]).animate().scaleX(s).scaleY(s).setDuration(Look.FOCUS_MS).setInterpolator(Look.EASE).start();
         }
@@ -1597,7 +1592,7 @@ public class SearchActivity extends TvActivity {
 
     /** A result cell's frame for the game's heart, or null. */
     private static View hearts(View cell) {
-        return cell != null && cell.getTag() instanceof Object[] ? (View) ((Object[]) cell.getTag())[6] : null;
+        return cell != null && cell.getTag() instanceof Object[] ? (View) ((Object[]) cell.getTag())[5] : null;
     }
 
     @Override
