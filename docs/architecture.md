@@ -233,9 +233,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
   either way up (`stacked()`) the picture sits at the top, right below the camera cut-out (`StreamActivity.topInset`),
   as wide as the screen (`StreamTouchPad.place`); the face sits at the bottom; friends' cameras (`RoomMedia.place`) take
   the room between, black without any. The face's size comes from the window alone (`TouchFace.stackedScale`: never a
-  "tablet" setting): as on a phone of that width at most (`TouchFace.MAX`), smaller where that would leave the picture
-  narrower than the screen (an open Fold, a tablet), never below `TouchFace.MIN`, where the picture gives way instead;
-  `touchpad.html` fits the face to the height it is given. The picture never moves for the menu (it keeps the
+  "tablet" setting): as on a phone of that width at most (`TouchFace.MAX`); on a window `TouchFace.PHONE_DP` wide or
+  more (an open Fold, a tablet) smaller where that would leave the picture narrower than the screen, never below
+  `TouchFace.MIN`, where the picture gives way instead; a phone keeps its size and the picture gives way where the
+  screen is short (a 16:9 phone); `touchpad.html` fits the face to the height it is given. The picture never moves for the menu (it keeps the
   controller's room under it) nor for Hide (it stays at the top; a DS shows both screens). Sideways on a phone the
   picture is in the middle (`StreamTouchPad.middle`) and the face lies see-through over it. Half folded on its side
   like a laptop (`Hinge`: Android 11+'s hinge-angle sensor and the rotation, listened to only while the game screen is
