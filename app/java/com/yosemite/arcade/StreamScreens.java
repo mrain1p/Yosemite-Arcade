@@ -131,7 +131,7 @@ final class StreamScreens {
         private final LibraryUi ui;
         private final float k;
         private final ImageView backdrop, cover, pCover;
-        private final TextView coverTitle, pCoverTitle, chip1, chip2, title, sub, statusText, pEyebrow, pTitle;
+        private final TextView chip1, chip2, title, sub, statusText, pEyebrow, pTitle;
         private final View loading, problemView, statusPill, loadHints, problemHints;
         private final LinearLayout stepList, problemCard;
         private final Drawable barFill;
@@ -206,8 +206,6 @@ final class StreamScreens {
             cover = new ImageView(a);
             cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
             coverBox.addView(cover, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-            coverTitle = coverTitle(24);
-            coverBox.addView(coverTitle, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
             load.addView(coverBox, at(px(300), px(420), 96, 196));
 
             col = new LinearLayout(a);
@@ -285,8 +283,6 @@ final class StreamScreens {
             pCover = new ImageView(a);
             pCover.setScaleType(ImageView.ScaleType.CENTER_CROP);
             pBox.addView(pCover, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-            pCoverTitle = coverTitle(22);
-            pBox.addView(pCoverTitle, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
             prob.addView(pBox, at(px(260), px(364), 96, 120));
             pCol = new LinearLayout(a);
             this.pCol = pCol;
@@ -334,20 +330,12 @@ final class StreamScreens {
             return t;
         }
 
-        /** The game's name on the art, for when there is no box art (real covers carry their own title). */
-        private TextView coverTitle(float size) {
-            TextView t = ui.text("", size, Look.WHITE, 700);
-            t.setPadding(px(18), px(18), px(18), px(18));
-            t.setShadowLayer(px(8), 0, px(2), 0x99000000);
-            t.setMaxLines(3);
-            return t;
-        }
+        private String gameName = "";
 
         void setGame(String name, String chipA, String chipB, String subline) {
+            gameName = name == null ? "" : name;
             title.setText(name);
             pTitle.setText(name);
-            coverTitle.setText(name);
-            pCoverTitle.setText(name);
             chip1.setText(chipA == null ? "" : chipA);
             chip1.setVisibility(chipA == null || chipA.isEmpty() ? GONE : VISIBLE);
             chip2.setText(chipB == null ? "" : chipB);
@@ -363,13 +351,19 @@ final class StreamScreens {
 
         void setSub(String s) { sub.setText(s == null ? "" : s); sub.setVisibility(s == null || s.isEmpty() ? GONE : VISIBLE); }
 
-        void setCover(Bitmap b) {
-            if (b == null) return;
+        /**
+         * The game's box art, once it was asked for (after setGame): null when it has none or it couldn't be loaded,
+         * and the stand-in shows (CoverStandIn, slug: the game's console, or ""). Until then the box stays plain.
+         */
+        void setCover(Bitmap b, String slug) {
+            if (b == null) {
+                cover.setImageDrawable(CoverStandIn.of(a, gameName, slug, console));
+                pCover.setImageDrawable(CoverStandIn.of(a, gameName, slug, console));
+                return;
+            }
             cover.setImageBitmap(Library.whole(b, px(300), px(420)));
             pCover.setImageBitmap(Library.whole(b, px(260), px(364)));
             backdrop.setImageBitmap(b);
-            coverTitle.setVisibility(GONE);
-            pCoverTitle.setVisibility(GONE);
         }
 
         void setSteps(String... names) {
@@ -793,6 +787,8 @@ final class StreamScreens {
     static final class Choice {
         String title, line, when, picUrl;
         Bitmap picture;
+        /** A state with no picture of its own: picture is the game's (null: its cover stands in), shown darkened. */
+        boolean standIn;
         Integer stateId, saveId;
         long time; // ms, for "newer" checks
     }
@@ -809,7 +805,7 @@ final class StreamScreens {
         private final float k;
         private View first;
         // what it was made from, to make it again for the other way up (again)
-        private final String game, line, why, warning;
+        private final String game, line, why, warning, slug;
         private final Bitmap coverArt;
         private final Choice cont, inGameSave, fresh;
         private final List<Choice> others;
@@ -818,19 +814,21 @@ final class StreamScreens {
         /** Laid out for a phone held upright: one column, each choice across the page (board Picker is sideways). */
         private final boolean up;
 
-        ResumePicker(Activity a, String game, String line, Bitmap coverArt, Choice cont, Choice inGameSave, Choice fresh,
+        /** coverArt: the game's box art, null when it has none (its stand-in shows, with slug: its console, or ""). */
+        ResumePicker(Activity a, String game, String line, Bitmap coverArt, String slug, Choice cont, Choice inGameSave, Choice fresh,
                      List<Choice> others, int totalStates, String why, String warning, Picked picked) {
-            this(a, game, line, coverArt, cont, inGameSave, fresh, others, totalStates, why, warning, picked,
+            this(a, game, line, coverArt, slug, cont, inGameSave, fresh, others, totalStates, why, warning, picked,
                     Device.touch(a) && Device.windowHeight(a) > Device.windowWidth(a));
         }
 
-        private ResumePicker(Activity a, String game, String line, Bitmap coverArt, Choice cont, Choice inGameSave, Choice fresh,
+        private ResumePicker(Activity a, String game, String line, Bitmap coverArt, String slug, Choice cont, Choice inGameSave, Choice fresh,
                      List<Choice> others, int totalStates, String why, String warning, Picked picked, boolean up) {
             super(a);
             this.a = a;
             this.game = game;
             this.line = line;
             this.coverArt = coverArt;
+            this.slug = slug == null ? "" : slug;
             this.cont = cont;
             this.inGameSave = inGameSave;
             this.fresh = fresh;
@@ -869,6 +867,7 @@ final class StreamScreens {
             c.setOutlineProvider(ui.outline(12));
             c.setClipToOutline(true);
             if (coverArt != null) c.setImageBitmap(Library.whole(coverArt, px(110), px(154)));
+            else c.setImageDrawable(CoverStandIn.of(a, game, slug, ""));
             head.addView(c, new LinearLayout.LayoutParams(px(110), px(154)));
             LinearLayout names = new LinearLayout(a);
             names.setOrientation(LinearLayout.VERTICAL);
@@ -925,7 +924,7 @@ final class StreamScreens {
             if (up) cl.rightMargin = -in;
             page.addView(cards, cl);
             if (cont != null) {
-                View big = continueCard(cont, coverArt, picked);
+                View big = continueCard(cont, picked);
                 cards.addView(big, up ? new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
                         : new LinearLayout.LayoutParams(px(900) + 2 * in, LayoutParams.MATCH_PARENT));
                 first = big;
@@ -991,7 +990,7 @@ final class StreamScreens {
 
         /** The same choices laid out for the other way up (the phone turned while it shows): nothing is picked or asked again. */
         ResumePicker again(boolean upright) {
-            return new ResumePicker(a, game, line, coverArt, cont, inGameSave, fresh, others, totalStates, why, warning, picked, upright);
+            return new ResumePicker(a, game, line, coverArt, slug, cont, inGameSave, fresh, others, totalStates, why, warning, picked, upright);
         }
 
         private void add(LinearLayout cards, View card) {
@@ -1017,7 +1016,33 @@ final class StreamScreens {
             return v;
         }
 
-        private View continueCard(Choice c, Bitmap fallbackArt, Picked picked) {
+        /**
+         * A state's picture. One with none of its own shows the game's instead (Choice.standIn), darkened, the green
+         * floppy small in a corner; with no screenshot of the game either, its cover whole on its blurred art, made for
+         * the box once its size is known (never cut, as Library.cover).
+         */
+        private View picture(Choice c) {
+            ImageView img = new ImageView(a);
+            img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            img.setBackground(round(Look.RAISED, px(14)));
+            img.setOutlineProvider(ui.outline(14));
+            img.setClipToOutline(true);
+            if (c.picture != null) img.setImageBitmap(c.picture);
+            if (!c.standIn) return img;
+            if (c.picture == null && coverArt != null) {
+                img.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+                    final int w = r - l, h = b - t;
+                    if (w <= 0 || h <= 0 || w == or - ol && h == ob - ot) return;
+                    v.post(() -> img.setImageBitmap(Library.whole(coverArt, w, h)));
+                });
+            }
+            FrameLayout box = new FrameLayout(a);
+            box.addView(img, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            ui.standIn(box, img, 0, Icons.I.SAVE, Look.GREEN); // as "Other save states" above them
+            return box;
+        }
+
+        private View continueCard(Choice c, Picked picked) {
             int in = Look.inset(a);
             GradientDrawable face = round(PICK_CARD, px(28));
             face.setStroke(Math.max(1, px(1)), KEY);
@@ -1025,14 +1050,7 @@ final class StreamScreens {
             if (up) f.setOrientation(LinearLayout.VERTICAL); // upright: the picture on top, the words under it
             else f.setGravity(Gravity.CENTER_VERTICAL);
             f.setPadding(px(28) + in, px(28) + in, px(28) + in, px(28) + in);
-            ImageView img = new ImageView(a);
-            img.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            img.setBackground(round(Look.RAISED, px(14)));
-            img.setOutlineProvider(ui.outline(14));
-            img.setClipToOutline(true);
-            Bitmap pic = c.picture != null ? c.picture : fallbackArt;
-            if (pic != null) img.setImageBitmap(pic);
-            f.addView(img, up ? new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, px(360)) : new LinearLayout.LayoutParams(px(520), px(344)));
+            f.addView(picture(c), up ? new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, px(360)) : new LinearLayout.LayoutParams(px(520), px(344)));
             LinearLayout words = new LinearLayout(a);
             words.setOrientation(LinearLayout.VERTICAL);
             TextView eb = ui.text("Continue", 18, EYEBROW, 700);
@@ -1114,13 +1132,7 @@ final class StreamScreens {
             LinearLayout f = focusable(new LinearLayout(a), new GradientDrawable(), 14, c, picked);
             f.setOrientation(LinearLayout.VERTICAL);
             f.setPadding(in, in, in, in);
-            ImageView img = new ImageView(a);
-            img.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            img.setBackground(round(Look.RAISED, px(14)));
-            img.setOutlineProvider(ui.outline(14));
-            img.setClipToOutline(true);
-            if (c.picture != null) img.setImageBitmap(c.picture);
-            f.addView(img, new LinearLayout.LayoutParams(px(226), px(124)));
+            f.addView(picture(c), new LinearLayout.LayoutParams(px(226), px(124)));
             TextView w = ui.text(c.when == null ? "" : c.when, 18, TEXT, 700);
             w.setSingleLine(true);
             w.setEllipsize(TextUtils.TruncateAt.END);

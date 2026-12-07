@@ -476,27 +476,18 @@ public class GameActivity extends TvActivity {
         row.setClipChildren(false);
         row.setClipToPadding(false);
 
-        // the box art (its name on it when RomM has no picture)
+        // the box art (the stand-in with its name when RomM has no picture or it can't be loaded)
         FrameLayout poster = new FrameLayout(this);
         poster.setBackground(ui.round(LibraryUi.CHIP, 18));
         poster.setClipToOutline(true);
         poster.setOutlineProvider(ui.outline(18));
         poster.setElevation(ui.px(14));
-        String cover = rom.isNull("path_cover_large") ? "" : rom.optString("path_cover_large", "");
-        ImageView posterArt = null;
-        if (cover.isEmpty()) {
-            TextView t = ui.text(gameName(), 28, LibraryUi.TEXT, 700);
-            t.setPadding(ui.px(20), 0, ui.px(20), ui.px(22));
-            poster.addView(t, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
-        } else {
-            ImageView iv = new ImageView(this);
-            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            poster.addView(iv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            posterArt = iv;
-        }
+        ImageView posterArt = new ImageView(this);
+        posterArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        poster.addView(posterArt, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         int pw = ui.px(narrow ? 300 : 320), ph = ui.px(narrow ? 420 : 448);
         row.addView(poster, new LinearLayout.LayoutParams(pw, ph));
-        if (posterArt != null) Covers.into(this, posterArt, cover, slug(), poster, pw, ph, 0);
+        Covers.into(this, posterArt, Library.Game.from(rom), poster, pw, ph, 0);
 
         LinearLayout info = new LinearLayout(this);
         info.setOrientation(LinearLayout.VERTICAL);
@@ -1089,8 +1080,8 @@ public class GameActivity extends TvActivity {
         for (int i = 0; i < Math.min(12, pickableStates.size()); i++) {
             JSONObject st = pickableStates.get(i);
             final int id = st.optInt("id");
-            JSONObject shot = st.optJSONObject("screenshot");
-            FrameLayout box = picture(326, 184, shot == null ? "" : shot.optString("download_path"));
+            FrameLayout box = picture(SAVE_W, SAVE_H, null);
+            ownOrStandIn(box, ownPicture(st), Icons.I.SAVE, Look.GREEN); // the section's icon and colour
             if (i == 0) tag(box, "Newest");
             ui.clickable(box, () -> Library.playStream(this, store, romId, id));
             Hands.guard(box, "a save state", () -> id); // (a newer one may take this tile's place)
@@ -1127,9 +1118,10 @@ public class GameActivity extends TvActivity {
         for (int i = 0; i < Math.min(12, o.versions.size()); i++) {
             SaveArchives.Version v = o.versions.get(i);
             final int id = v.newest.optInt("id");
-            JSONObject shot = v.state == null ? null : v.state.optJSONObject("screenshot");
-            FrameLayout box = picture(326, 184, shot == null ? "" : shot.optString("download_path"));
-            if (shot == null) centreIcon(box, Icons.I.SAVE);
+            String shot = ownPicture(v.state); // the state filed with it, else the save's own (in-browser play)
+            if (shot.isEmpty()) shot = ownPicture(v.newest);
+            FrameLayout box = picture(SAVE_W, SAVE_H, null);
+            ownOrStandIn(box, shot, Icons.I.SAVE, Look.BLUE);
             if (i == 0) tag(box, "Newest");
             ui.clickable(box, () -> Library.playStreamSave(this, store, romId, id));
             Hands.guard(box, "an in-game save", () -> id); // (these arrive late, above Screenshots and More like this)
@@ -1170,6 +1162,79 @@ public class GameActivity extends TvActivity {
         centreIcon(box, Icons.I.SAVE);
         add(items, tile(box, "Looking for them…", "Asking RomM", 326, false), 24);
         savesHolder.addView(sec);
+    }
+
+    /** A save's or state's own picture (RomM's screenshot of that moment), "" when it has none. */
+    private static String ownPicture(JSONObject saveOrState) {
+        JSONObject s = saveOrState == null ? null : saveOrState.optJSONObject("screenshot");
+        return s == null || s.optBoolean("missing_from_fs") ? "" : RommApi.str(s, "download_path");
+    }
+
+    /** A save or state tile's picture box (the ring's room around it). */
+    private static final float SAVE_W = 326, SAVE_H = 184;
+
+    /**
+     * A save or state tile's picture: its own (RomM's screenshot of that moment), and when it has none or that can't be
+     * loaded, the game's own picture in its place (standIn), the section's icon small in its corner.
+     */
+    private void ownOrStandIn(final FrameLayout box, String own, final Icons.Icon kind, final int color) {
+        final ImageView iv = (ImageView) box.getChildAt(0);
+        if (own.isEmpty()) standIn(box, iv, kind, color);
+        else Library.picture(this, iv, own, ui.px(SAVE_W), ui.px(SAVE_H), () -> standIn(box, iv, kind, color));
+    }
+
+    /**
+     * A save or state tile with no picture of its own (most in-game saves a stream filed): the game's own picture in
+     * its place, darkened, with the section's icon small in a corner (LibraryUi.standIn). The picture is read once for the
+     * page and shared by every such tile (standInPicture); with none, that icon big in the middle.
+     */
+    private void standIn(final FrameLayout box, final ImageView iv, final Icons.Icon kind, final int color) {
+        iv.setTag(null); // no picture of its own comes in later
+        standInPicture(bm -> {
+            if (bm == null) { centreIcon(box, kind); return; }
+            iv.setImageBitmap(bm);
+            ui.standIn(box, iv, in, kind, color);
+        });
+    }
+
+    /** The stand-in picture as read, what it was read from, and the tiles waiting for it while it is read. */
+    private android.graphics.Bitmap standInBm;
+    private String standInFrom;
+    private List<Library.Got> standInWaiting;
+
+    /**
+     * The game's picture for save tiles that have none (GameData.standIn: RomM's first screenshot, else the title
+     * screen; when that has none or can't be loaded, the cover whole on its blurred art), at a tile's size. Read once
+     * per page, from memory when the page has it at any size (the banner's screenshot), and given to every tile asking.
+     */
+    private void standInPicture(Library.Got done) {
+        final String shot = GameData.standIn(GameData.shots(rom));
+        final String cover = rom == null || rom.isNull("path_cover_large") ? "" : rom.optString("path_cover_large", "");
+        String from = shot + "|" + cover;
+        if (from.equals(standInFrom)) {
+            if (standInWaiting != null) standInWaiting.add(done);
+            else done.got(standInBm);
+            return;
+        }
+        standInFrom = from;
+        standInBm = null;
+        final List<Library.Got> waiting = new ArrayList<>();
+        waiting.add(done);
+        standInWaiting = waiting;
+        final int w = ui.px(SAVE_W), h = ui.px(SAVE_H);
+        final Library.Got finish = bm -> {
+            if (!from.equals(standInFrom)) return; // the page moved on to another game
+            standInBm = bm;
+            standInWaiting = null;
+            if (bm == null) standInFrom = null; // tried again when tiles are drawn next (a refresh, the saves coming in)
+            for (Library.Got g : waiting) g.got(bm);
+        };
+        final Library.Got orCover = bm -> {
+            if (bm != null || cover.isEmpty()) finish.got(bm);
+            else Library.load(this, cover, w, h, true, false, finish);
+        };
+        if (shot != null) Library.load(this, shot, w, h, false, true, orCover);
+        else orCover.got(null);
     }
 
     private void centreIcon(FrameLayout box, Icons.Icon icon) {
@@ -2190,14 +2255,6 @@ public class GameActivity extends TvActivity {
         FrameLayout.LayoutParams il = new FrameLayout.LayoutParams(ui.px(194), ui.px(272));
         il.setMargins(in, in, in, in);
         box.addView(iv, il);
-        if (g.cover.isEmpty()) {
-            TextView t = ui.text(g.name, 20, LibraryUi.TEXT, 700);
-            t.setPadding(ui.px(14), 0, ui.px(14), ui.px(16));
-            FrameLayout.LayoutParams tl = new FrameLayout.LayoutParams(ui.px(194), ui.px(272));
-            tl.setMargins(in, in, in, in);
-            t.setGravity(Gravity.BOTTOM);
-            box.addView(t, tl);
-        }
         FrameLayout marks = new FrameLayout(this);
         FrameLayout.LayoutParams ml = new FrameLayout.LayoutParams(ui.px(194), ui.px(272));
         ml.setMargins(in, in, in, in);
@@ -2216,7 +2273,7 @@ public class GameActivity extends TvActivity {
         name(box, row + ":game" + g.id); // the row in the key: the same game can sit in two rows
         box.setLayoutParams(new LinearLayout.LayoutParams(ui.px(194) + 2 * in, ui.px(272) + 2 * in));
         View whole = tile(box, first, second, 194, true);
-        if (!g.cover.isEmpty()) Covers.into(this, iv, g.cover, g.platform, whole, ui.px(194), ui.px(272), in);
+        Covers.into(this, iv, g, whole, ui.px(194), ui.px(272), in);
         return whole;
     }
 

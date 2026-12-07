@@ -137,7 +137,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
   own, and once with the library's round: `OneAsk`, plain Java).
 - `SearchActivity`, `SearchFilters`.
 - `GameActivity`, `GameData` (the game page; `GameData.shots` decides its Screenshots: RomM's, the title screen,
-  then your own gallery ones, never a save-state thumbnail; its start button says Resume only with a save state or an
+  then your own gallery ones, never a save-state thumbnail; a save or state tile with no picture of its own, here and on
+  the start screen, shows the game's first of those that is not yours, else the cover whole, darkened with its
+  section's icon and colour in a corner, `GameData.standIn` / `LibraryUi.standIn`; also when its own can't be loaded; the game page reads it
+  once and shares it, `standInPicture`; its start button says Resume only with a save state or an
   in-game save to continue, `GameData.resumes`, never for "played before": every quit files an archive; Home's banner
   and a console's Resume say the same, `HomeFeed.resumes`, Resume until it is read), `QuickActions` (hold OK on a cover), `ManualActivity`,
   `TrailerPlayer`, `SaveArchives` (which in-game save is really different).
@@ -307,6 +310,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
   `StreamParty.whoIsHere`.
 - `Covers`: how game covers are shaped (the Cover shape setting): a row tile or page cover as wide as its art,
   a console's grid in that console's box shape, or equal tiles with the art whole (`Library.cover`).
+  `CoverStandIn`: the one stand-in for a game's cover when it has none or it fails to load, put in by `Covers.into` / `same`
+  (and as a Drawable on the start screens, the quick menu and the in-browser game menu); never while a cover is still
+  being asked for (`TogetherData.lookedUp`); its words sit above the marks at the cover's foot.
 - `Pairing`: pairs a Bluetooth controller inside the app (Android 12+; a dialog, so a running stream keeps
   running). Older Android gets the TV's own Bluetooth settings.
   `PadNotice`, `ControllerTestActivity`, `SettingsPlayers`.

@@ -1081,7 +1081,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
 
     private PlayMenu gameMenu;       // the game menu (sidebar + panels), or null
     private int menuRom;             // the game the header below belongs to
-    private String menuName, menuPlatform;
+    private String menuName, menuPlatform, menuSlug;
     private android.graphics.Bitmap menuCover;
     private long menuGameAt, menuSavedAt; // when this game started, when the menu last saved a state (0 = not yet)
 
@@ -1112,12 +1112,13 @@ public class MainActivity extends Activity implements PadBridge.Listener {
                 JSONObject o = origin == null ? null : RommApi.json(origin + "/api/roms/" + rom);
                 if (o == null) return;
                 String name = RommApi.str(o, "name");
+                final String slug = RommApi.str(o, "platform_slug");
                 String platform = RommApi.str(o, "platform_custom_name");
                 if (platform.isEmpty()) platform = RommApi.str(o, "platform_display_name");
                 android.graphics.Bitmap art = HomeData.image(this, origin, RommApi.str(o, "path_cover_large"), 400, 600);
                 final String n = name, pl = platform;
                 main.post(() -> {
-                    menuRom = rom; menuName = n; menuPlatform = pl; menuCover = art;
+                    menuRom = rom; menuName = n; menuPlatform = pl; menuSlug = slug; menuCover = art;
                     if (gameMenu == m) menuHeader(m, player, rom);
                 });
             }, "arcade-menu-game").start();
@@ -1217,7 +1218,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
                 // as drawn: "1 h 12 min tonight · saved 8:40 PM" (games on this TV also say they're paused)
                 played == null ? (player ? "Paused while this menu is open" : "The game keeps running")
                         : played + (player ? " · paused" : ""));
-        if (known) m.setCover(menuCover);
+        if (known) m.setCover(menuCover, menuName, menuSlug, menuPlatform);
     }
 
     /** " tonight" / " today": "1 h 12 min tonight". */

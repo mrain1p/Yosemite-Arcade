@@ -476,6 +476,12 @@ final class PlayMenu extends FrameLayout {
 
     void setCover(Bitmap b) { if (b != null) cover.setImageBitmap(Library.whole(b, px(96), px(134))); }
 
+    /** The game's box art once it was asked for: null when it has none or couldn't be loaded (its stand-in). */
+    void setCover(Bitmap b, String name, String slug, String platformName) {
+        if (b != null) setCover(b);
+        else cover.setImageDrawable(CoverStandIn.of(getContext(), name, slug, platformName));
+    }
+
     /** Up to four overlapping faces (44 px, 3 px dark ring) and "You · Sam · Alex". */
     PlayMenu people(List<String> names, List<Integer> colors, String line) {
         faces.removeAllViews();

@@ -895,13 +895,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         heroPoster.removeAllViews();
         heroPoster.setBackground(tiles.diagonal(HomeTiles.hue(g.platform), 16));
         heroPoster.setOutlineProvider(ui.outline(16));
-        heroPoster.addView(heroNarrow ? tiles.art(g.cover, HERO_N_W, HERO_N_H, 16) : tiles.art(g.cover, 220, 308, 16), match());
-        if (g.cover.isEmpty()) {
-            TextView n = ui.text(g.name, 24, Look.TEXT, 700);
-            n.setGravity(Gravity.BOTTOM | Gravity.START);
-            n.setPadding(ui.px(16), ui.px(16), ui.px(16), ui.px(16));
-            heroPoster.addView(n, match());
-        }
+        heroPoster.addView(heroNarrow ? tiles.art(g, HERO_N_W, HERO_N_H, 16) : tiles.art(g, 220, 308, 16), match());
         heroInfo.removeAllViews();
         // eyebrow: CONTINUE PLAYING · PLAYED TONIGHT
         SpannableStringBuilder eb = new SpannableStringBuilder((heroIndex == 0 ? "Continue playing" : "Jump back in").toUpperCase(java.util.Locale.ROOT));
@@ -1146,7 +1140,8 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             else b = ui.button(LibraryUi.SECONDARY, "Game page", null, LibraryUi.S_50, () -> Library.openPage(this, p.romId));
             b.setOnLongClickListener(v -> { personMenu(p); return true; });
             HomeFeed.Detail d = HomeFeed.cachedDetail(p.romId);
-            View card = tiles.friend(p, d == null ? "" : d.game.cover, b);
+            // the cover once the game's read is in; "" when RomM couldn't give it (its stand-in); null while it's asked
+            View card = tiles.friend(p, d != null ? d.game.cover : HomeFeed.detailMissed(p.romId) || p.romId <= 0 ? "" : null, b);
             tiles.add(st, card);
             keys.put(b, "friend:" + p.host + "|" + p.romId);
             if (first == null) first = b;
