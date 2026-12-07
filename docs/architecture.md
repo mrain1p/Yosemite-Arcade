@@ -158,9 +158,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
   Android's share sheet, `Ui.share`, while the game waits its 2 minutes), `RoomLink` (the stream room: who is here, chat,
   seating guests), `RoomMedia` (others' voices and cameras; on a phone your own picture, "You", first). A voice is left
   unplayed only for a phone by this device's own TV, one that sent back this TV's own number (`RoomLink.scannedHere`,
-  host or guest alike; a controller-only phone: the TV whose code it scanned, `PadSeat.besideTv`); besides that only the
-  People setting (`RoomMedia.heard`) and stepping away silence a voice. Never a phone by another TV, never a player on
-  their own phone.
+  host or guest alike; a controller-only phone by a TV: any TV's number, since its TV gone back into a game keeps older
+  numbers it can't know, `PadSeat.besideTv`); besides that only the
+  People setting (`RoomMedia.heard`) and stepping away silence a voice. Never a phone by another TV (a controller-only
+  phone by a TV leaves those to its TV), never a player on their own phone.
   Each place a voice stops says why in the event log, once (`Voice:`, `Your mic:`; `MicWatch`, plain Java).
   Each voice has its own AudioTrack fed by `VoiceFeed` (plain Java): Android starts an output only once the part of
   its buffer in use is full, so that part is held at what is queued until sound comes out.
