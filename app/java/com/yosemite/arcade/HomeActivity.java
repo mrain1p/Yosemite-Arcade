@@ -210,6 +210,10 @@ public class HomeActivity extends TvActivity {
             store.setToken(store.active().id, token);
             Auth.load(this);
         }
+        // test hook (debug mode only): --es codec h265enc|av1enc asks the seat for that encoder in games started in
+        // this run of the app ('' is H.264 again), to measure a format on this device
+        String codec = getIntent().getStringExtra("codec");
+        if (codec != null && store.debug()) StreamActivity.debugEncoder = codec.isEmpty() ? null : codec;
         String playing = getIntent().getStringExtra("playing");
         if (playing != null && store.debug()) LibraryActivity.debugPlaying = playing;
         int rom = getIntent().getIntExtra("rom", 0);

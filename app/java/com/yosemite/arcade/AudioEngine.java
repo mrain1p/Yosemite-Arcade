@@ -21,6 +21,13 @@ import java.util.concurrent.TimeUnit;
  * The queue target adapts: it starts at 40 ms; each run-dry moment (Wi-Fi delivering packets in a
  * clump) raises it 10 ms, up to 80 ms; three calm minutes lower it 5 ms. Above target the output leaves
  * out a sample now and then (arcadeaudio.c), so the delay settles at the target instead of above it.
+ *
+ * AAudio has two outputs. The fast one ("exclusive", straight to the sound hardware) adds about 10 ms on the Google
+ * TV Streamer; the other ("shared") goes through the TV's mixer and adds about 190 ms there. A device has one fast
+ * output, and it can be taken when a game starts: by another app's sound, or kept by the system's sound service after
+ * an app's sound ended (seen on the Streamer, 2026-12-07: taken until the TV restarted). AAudio then hands out the
+ * slow one without a word. So while a game plays on the slow output the fast one is asked for again now and then
+ * (tryFast), and the game moves to it when it is free: one short gap, then sound that is in step with the picture.
  */
 final class AudioEngine {
     private static final int RATE = 48000, CH = 2;
@@ -33,6 +40,13 @@ final class AudioEngine {
     private long out;              // NativeAudio handle, 0 when using AudioTrack. Guarded by outLock:
     private final Object outLock = new Object(); // closing it while another thread uses it is a native crash
     private volatile boolean reopen;             // the output device went away: the audio thread opens a new one
+    private volatile boolean fast;               // the open output is AAudio's fast (exclusive) one
+    private long nextFastTry;                    // when the fast output is asked for again (0: not looking). Under outLock
+    private int fastTries;                       // under outLock
+    private volatile boolean fastTrying;
+    private long underrunsBefore;                // of the AAudio outputs this game closed. Under outLock
+    /** The fast output is asked for again 5 s after a game opened on the slow one, then at twice the wait, up to 5 minutes. */
+    static long fastRetryMs(int tries) { return Math.min(300_000L, 5_000L << Math.min(Math.max(tries, 0), 6)); }
     private AudioTrack track;
     private volatile int gainQ8 = 256;
     private volatile int targetMs = START_TARGET_MS;
@@ -281,13 +295,15 @@ final class AudioEngine {
         int target = RATE * targetMs / 1000, high = highFor(targetMs);
         if (NativeAudio.AVAILABLE) {
             synchronized (outLock) {
-                out = NativeAudio.open(RATE, CH, target, high);
+                out = NativeAudio.open(RATE, CH, target, high, false);
                 if (out != 0) {
                     NativeAudio.setGain(out, gainQ8);
                     NativeAudio.stats(out, st);
                     lastUnderruns = 0;
-                    output = "AAudio " + (st[4] == 1 ? "exclusive" : "shared") + (st[5] == 1 ? ", low latency" : "")
-                            + ", burst " + st[6];
+                    fast = st[4] == 1;
+                    fastTries = 0;
+                    nextFastTry = fast ? 0 : System.currentTimeMillis() + fastRetryMs(0);
+                    output = describe();
                     return;
                 }
             }
@@ -329,6 +345,52 @@ final class AudioEngine {
 
     private static int highFor(int targetMs) { return RATE * (targetMs + 50) / 1000; }
 
+    /** The AAudio output in words, from its stats. Under outLock. */
+    private String describe() {
+        return "AAudio " + (st[4] == 1 ? "exclusive" : "shared") + (st[5] == 1 ? ", low latency" : "") + ", burst " + st[6];
+    }
+
+    /**
+     * Its own short thread (opening an output takes tens of ms, and the sound thread must keep feeding the one that
+     * plays): asks for the fast output; when it is free the game moves to it. What the slow output still held is not
+     * played (it was that far behind the picture), and the new one starts once its queue is at the target.
+     */
+    private void tryFast() {
+        try {
+            long h = NativeAudio.open(RATE, CH, RATE * targetMs / 1000, highFor(targetMs), true);
+            if (h == 0) return;
+            synchronized (outLock) {
+                if (!running || out == 0 || fast) { NativeAudio.close(h); return; } // the game ended or its output changed meanwhile
+                long old = out;
+                NativeAudio.stats(old, st);
+                underrunsBefore += st[1];
+                out = h;
+                NativeAudio.setGain(h, gainQ8);
+                NativeAudio.stats(h, st);
+                lastUnderruns = 0;
+                calmSince = System.currentTimeMillis();
+                fast = true;
+                nextFastTry = 0;
+                fastSwitches++;
+                output = describe() + " (slow output first)";
+                targetNote = "the fast sound output is free: moved to it";
+                NativeAudio.close(old);
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            fastTrying = false;
+        }
+    }
+
+    /** The open output is AAudio's fast one. */
+    boolean fast() { return fast; }
+    /** AAudio gave the slow output though this device has (or had) a fast one to give. */
+    boolean slow() { return out != 0 && !fast; }
+    /** Times this game moved from the slow output to the fast one. */
+    volatile int fastSwitches;
+    /** What the output itself adds, in ms (-1 unknown): AAudio's own figure, or the system's for an AudioTrack. */
+    int deviceMs() { return out != 0 ? (st[3] < 0 ? -1 : (int) (st[3] / 1000)) : outputMs; }
+
     /**
      * Frames written but not heard yet. AudioTrack's play position (timestamp or head position) keeps only its low
      * 32 bits, so it wraps after about 24.8 h at 48 kHz while our written count doesn't: the signed 32-bit
@@ -362,6 +424,9 @@ final class AudioEngine {
 
     /** Queue + output delay in ms, -1 when unknown. Also adapts the queue target. */
     int tick() {
+        long packets = packetsIn;
+        flowing = packets != packetsAtTick;
+        packetsAtTick = packets;
         gaps25Total += gaps25; gapMaxTotal = Math.max(gapMaxTotal, gapMaxMs);
         lastGaps25 = gaps25; lastGapMaxMs = gapMaxMs; gaps25 = 0; gapMaxMs = 0;
         AudioTrack t = track;
@@ -401,16 +466,26 @@ final class AudioEngine {
             if (newRuns > 0 && targetMs < MAX_TARGET_MS) { targetMs += 10; calmSince = now; applyTarget(out); }
             else if (newRuns > 0) calmSince = now;
             else if (now - calmSince > 180_000 && targetMs > MIN_TARGET_MS) { targetMs -= 5; calmSince = now; applyTarget(out); }
+            if (!fast && nextFastTry != 0 && now >= nextFastTry && !fastTrying) { // on the slow output: is the fast one free now?
+                fastTrying = true;
+                nextFastTry = now + fastRetryMs(++fastTries);
+                Thread look = new Thread(this::tryFast, "arcade-audio-fast");
+                look.setDaemon(true);
+                look.start();
+            }
         }
         long queueUs = st[0] * 1_000_000L / RATE;
         return st[3] < 0 ? -1 : (int) ((queueUs + st[3]) / 1000);
     }
 
     long lastGaps25, lastGapMaxMs;
+    /** Sound arrived since the tick before (a silent game sends none: its queue stands empty). */
+    volatile boolean flowing;
+    private long packetsAtTick;
 
     private void applyTarget(long h) { NativeAudio.setLevels(h, RATE * targetMs / 1000, highFor(targetMs)); }
 
-    long underruns() { return out != 0 ? st[1] : trackUnderruns; }
+    long underruns() { return out != 0 ? underrunsBefore + st[1] : trackUnderruns; }
     int queueMs() { return out != 0 ? (int) (st[0] * 1000 / RATE) : track != null ? ringLevel * 1000 / RATE : -1; }
     /** AudioTrack path: frames left out to keep the delay at the target (bursts, sender clock). */
     long trackDropped() { return trackDropped; }

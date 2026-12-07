@@ -119,8 +119,14 @@ static AAudioStream *openStream(Out *o, aaudio_sharing_mode_t share) {
     return s;
 }
 
+/*
+ * fastOnly: only the exclusive (MMAP) output will do. Asked for exclusive, AAudio itself falls back to a shared
+ * stream when the fast output is taken and still says OK, so the stream's own sharing mode is what tells. Used to
+ * look for the fast output again while a game plays on the slow one: a stream that isn't it is closed unstarted,
+ * and nothing is heard of the attempt.
+ */
 JNIEXPORT jlong JNICALL
-Java_com_yosemite_arcade_NativeAudio_open(JNIEnv *env, jclass cls, jint rate, jint channels, jint targetFrames, jint highFrames) {
+Java_com_yosemite_arcade_NativeAudio_open(JNIEnv *env, jclass cls, jint rate, jint channels, jint targetFrames, jint highFrames, jboolean fastOnly) {
     Out *o = calloc(1, sizeof(Out));
     if (!o) return 0;
     o->rate = rate; o->channels = channels;
@@ -130,7 +136,11 @@ Java_com_yosemite_arcade_NativeAudio_open(JNIEnv *env, jclass cls, jint rate, ji
     atomic_init(&o->high, highFrames);
     atomic_init(&o->gainQ8, 256);
     o->stream = openStream(o, AAUDIO_SHARING_MODE_EXCLUSIVE);
-    if (!o->stream) o->stream = openStream(o, AAUDIO_SHARING_MODE_SHARED);
+    if (fastOnly && o->stream && AAudioStream_getSharingMode(o->stream) != AAUDIO_SHARING_MODE_EXCLUSIVE) {
+        AAudioStream_close(o->stream);
+        o->stream = NULL;
+    }
+    if (!o->stream && !fastOnly) o->stream = openStream(o, AAUDIO_SHARING_MODE_SHARED);
     if (!o->stream || !o->ring) { free(o->ring); free(o); return 0; }
     /* smallest buffer that holds: two bursts */
     int burst = AAudioStream_getFramesPerBurst(o->stream);

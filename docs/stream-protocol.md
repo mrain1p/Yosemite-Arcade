@@ -100,9 +100,19 @@ RomM never lets an account join its own session. Testing a join needs a second a
   network, never for a guest). A live change exists as the `vb` message; the app does not send it.
 - The seat's congestion control steers each display's bitrate from the host's acks (seat log `Congestion
   control[primary]: video bitrate A -> B kbps (round trip ...)`; every connection opens at 4000 kbps and climbs to the
-  SETTINGS rate) and tells the client `CC_RATE <kbps>`. The web client keeps that and opens its next stream there
-  (`ccStartKbps` in SETTINGS); the app only writes the last and lowest in its `Native stream ended` line (`server
-  bitrate last N kbps (lowest M)`, or `no bitrate from the server`): a start rate waits for real numbers.
+  SETTINGS rate) and tells the client `CC_RATE <kbps>`: not every step, only a rate the display has held for 10 s
+  (the seat's own help text; on a still screen that can be a few hundred kbps). The web client keeps the last one for
+  a day and opens its next stream there (`ccStartKbps` in SETTINGS); the app does the same from the host's
+  connection (`StartRate`: the highest one of the game, kept per kind of network and route, never under the seat's
+  4000, never over what is asked; seen 2026-12-07: the seat log's `starting at` line and the end line's `opened at
+  16000`). The end line says `server bitrate last N kbps (lowest M, opened at K)`, or `no bitrate from the server`.
+  **What the seat steers by** (its help text, `--congestion-control`): over the websocket, the queue a display's
+  frame round trip shows past the path's own and its jitter; a cut sets the rate to about 0.85 of what was
+  delivered. On a Wi-Fi TV the seat log shows many cuts a minute while the round trip stands at its floor
+  (`video bitrate 6152 -> 1106 kbps (round trip 11 ms over a 9 ms floor, 1301 kbps delivered ...)`, 95 lines in four
+  minutes of an NES game, 2026-12-07) and the picture stayed sharp: a simple picture needs little. Not yet looked
+  at with a game that needs its bitrate. `rate_control_mode` is the client's choice (`cbr`, as the app asks, or
+  `crf`: constant quality under a peak the same steering sets); `crf` has never been tried from the app.
   `CONNECTION ok|poor` is the web client's mark over the picture; it is in the server's strings but not yet seen on
   our socket. The app logs each turn ("the server finds the connection poor") and counts them in that line.
 - A slow decoder (`DecodeGate`, `DecodePace`; the seat's own web client does the same, same numbers): a frame is
@@ -174,6 +184,34 @@ RomM never lets an account join its own session. Testing a join needs a second a
   index. It is never in a seat list.
 - Guests (joined by invite or RomM join) send no `CLIENT_FRAME_ACK`, `LOST_FRAME`, `DECODE_PACE`, picture size
   (`initialClientWidth` / `Height` in SETTINGS, `r,`) or absolute `m,`.
+
+## The seat's web client's settings, and what the app does with each
+
+The seat's own page (Webstation's side panel) is a remote desktop's panel. The app is a game player: it sets what
+a game needs itself and shows a player only choices they can judge. Read from the seat's `selkies --help` and its
+page, 2026-12-07 (seat image v0.16.1). The app logs "Stream server settings changed" when the seat's list changes;
+go through this table again then.
+
+| The panel | What it does on the seat | The app |
+|---|---|---|
+| Encoder | the picture's format: H.264, H.265, VP8, VP9, AV1 (NVENC here), JPEG | asks `h264enc`; plays whatever arrives (`VideoPipe`). Measured on the Streamer, same game: H.265 2262 kbps against H.264's 3897 at the same smoothness; AV1 7493 and less even. Not a player's choice |
+| Webcam encoder | how a browser's camera is coded into the seat's virtual webcam | not used: cameras go person to person in the party call, never into the seat |
+| FullColor 4:4:4, 10-bit Color | finer colour; 10-bit H.264 falls to a software encoder | always sent off: TV hardware decoders take 4:2:0 8-bit only |
+| Frames per second | the capture's rate (the seats allow 30-60) | 60; a slow decoder asks for fewer by itself (`DecodePace`). The menu's Frame rate is about showing a 30 fps game evenly, not this |
+| Encoder Rate Control Mode | `cbr`: held at the bitrate; `crf`: constant quality under a steered peak | `cbr`. `crf` never tried |
+| Video Bitrate | the most the picture gets | Settings' Stream picture (1080p / 720p) and Picture quality (Lighter / Standard / Sharper): `StreamPicture.kbps` |
+| Turbo (`video_streaming_mode`) | code every frame as a video encoder does, also the unchanged ones | not sent: the seat's default |
+| Paint-Overs CRF, Paint-Over Burst Frames | how sharp and how fast a still screen is cleaned up | not sent: the seat's defaults |
+| CPU Encoding | software encoder instead of the graphics card | never |
+| Screen settings (anti-aliasing, cursors, raw pointer, HiDPI, aligned resolution, UI scaling, presets, manual size, scale locally) | a desktop in a browser window | the host names the picture's size (`initialClientWidth` / `Height`); the rest has no meaning for a game on a TV |
+| Audio Bitrate | Opus bitrate | 128000 |
+| Microphone, Speaker | the browser's devices | Android's own routing; the microphone belongs to the party call |
+| Stats | numbers about the stream | the menu's Stats on screen (Off / Simple / Detailed) and the end line |
+| Clipboard, Files, Apps | desktop extras | not offered: nothing is copied to or from a seat |
+| Sharing (viewer, controller 2-4 links) | fixed links into the seat | Players & invites: invite links per person, phones by code, Open / Closed |
+| Touch Gamepad | one generic pad drawn over the browser's picture | a face per console (`TouchFace`, the phone page), and a finger on the DS / 3DS lower screen as the seat's mouse (`m,`). The Switch's touch screen is not passed on |
+| Rumble | on or off | on: to controllers and to phones |
+| Shortcuts | keyboard shortcuts of the desktop | none |
 
 ## The session and room API (per station)
 

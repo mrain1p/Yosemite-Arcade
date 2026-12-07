@@ -51,6 +51,9 @@ Judge every change against these, in this order:
 - **The streaming API and stream server** (`StreamSession`, `SelkiesSocket`, `RoomLink`, `StationApi`):
   `docs/stream-protocol.md`. The app logs "Stream server settings changed: new [...] gone [...]" when the
   server's settings list differs from the last stream.
+  When it does, or the seat image changed: read the seat's `selkies --help` again and go through the table
+  "The seat's web client's settings, and what the app does with each" in that file, row by row (a new
+  setting, a changed default, a row the app now handles differently).
 - **The website's internals** that `assets/tv.js` and `assets/padshim.js` reach into: the Vue router, the
   `useGamepad` hook name, the EmulatorJS loader and its `EJS_*` globals, the stream toolbar's classes, the
   play-session keepalive. A front-end refactor breaks these silently.

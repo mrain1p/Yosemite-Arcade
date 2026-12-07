@@ -12,7 +12,12 @@ description: Work out why something went wrong in Yosemite Arcade — a game won
    That copy exists only while Debug mode is on (Settings > Updates & about). File missing: switch Debug mode
    on; the whole history kept inside the app (600 lines) is written there at once.
    Each stream ends with one line, `Native stream ended (...)`: frames to the screen, lost frames, sound
-   delay, dropouts, gaps, keyframe reasons. Party, phone, library and sign-in events are there too.
+   delay, dropouts, gaps, keyframe reasons, the sound output's name (`AAudio shared` on a Google TV Streamer means
+   its fast output was taken: about 190 ms instead of 12, until the TV restarts; `adb shell dumpsys media.aaudio`
+   shows an exclusive endpoint nobody holds), the sound queue while sound played, the picture's average kbps, and
+   smooth pacing's cost (`frames waited N ms for their refresh, two waiting N%, N refreshes found none`). A game
+   that sits silent (a demo, a title screen) has no sound packets: its sound figures are the output alone.
+   Party, phone, library and sign-in events are there too.
 2. **The stream seat's log** on the server (`arcade-server`): launches, the emulator's exit code, refused input.
 3. **RomM's log**: claims, save pulls, aborted launches.
 
