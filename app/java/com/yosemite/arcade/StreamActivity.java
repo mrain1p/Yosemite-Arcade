@@ -4753,6 +4753,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     private void hideSystemUi() { Ui.immersive(this); }
 
+    /** The system bars came back with a dialog, Android's camera or mic question or the keyboard: away again. */
+    @Override
+    public void onWindowFocusChanged(boolean has) {
+        super.onWindowFocusChanged(has);
+        if (has) hideSystemUi();
+    }
+
     /** A JSON string, "" when missing or null (org.json turns null into "null"). */
     static String str(JSONObject o, String key) { return RommApi.str(o, key); }
 
