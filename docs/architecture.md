@@ -88,7 +88,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
     (`fullUser` for a screen that turns, `sensorLandscape` for one that doesn't; none on a see-through screen), so a
     phone opens it the way it ends, with no sideways frame first; `Device.turn` only corrects it (a near-square
     window) and keeps a TV sideways (`SCREEN_ORIENTATION_LANDSCAPE`, from `Device.enter`). A new screen gets both
-    (`EachScreenOpensTheWayItEnds` checks the manifest). A
+    (`EachScreenOpensTheWayItEnds` checks the manifest). A screen may hold itself sideways for a moment
+    (`TvActivity.heldSideways`: a game page's trailer in the hand); `Device.turn` gives it its own way back after. A
     screen that turns re-arranges what it has (`TvActivity.onResize`: other margins, columns, the top bar or the
     bottom tabs) and keeps its place (`Look.anchor` / `restore`); it never builds itself again from scratch and
     never asks the server again for a turn. The party screen is the one exception: it is drawn whole on every party
@@ -138,6 +139,13 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `GameActivity`, `GameData` (the game page; `GameData.shots` decides its Screenshots: RomM's, the title screen,
   then your own gallery ones, never a save-state thumbnail), `QuickActions` (hold OK on a cover), `ManualActivity`,
   `TrailerPlayer`, `SaveArchives` (which in-game save is really different).
+- `TrailerPlayer` + `assets/trailer.html`: a game's trailer is YouTube's own player through its IFrame API (embed
+  options keep YouTube's bars, end cards and annotations away), driven and read from the app (`cmd()` / `st()` by
+  `evaluateJavascript`, no bridge object every frame would see). **Nothing is ever drawn over the player**: our controls
+  sit beside it (`fullBox`). TV: a card `TV_CARD` of the screen wide, the video 16:9 across it, our controls under it.
+  In the hand: full screen, the page held sideways while it plays (`TvActivity.heldSideways`, `Device.turn`), the
+  controls in the black room beside the video on a tap. A video YouTube refuses says so in plain words
+  (`errorWords`); Open in YouTube stays.
 
 ### Streaming (the native player)
 - `StreamActivity`: the session's life: prepare, start screen, claim, connect, play, menu, quit.

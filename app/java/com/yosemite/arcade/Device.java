@@ -395,8 +395,15 @@ final class Device {
      * The manifest declares the hand-held value of each screen (fullUser for one that turns, sensorLandscape for one
      * that doesn't), so on a phone a screen opens the way it ends and this changes nothing at onCreate.
      */
-    static int orientationFor(boolean tv, boolean turns, boolean square) {
+    static int orientationFor(boolean tv, boolean turns, boolean square) { return orientationFor(tv, turns, square, false); }
+
+    /**
+     * The same, with held: the screen holds itself sideways for a while (a trailer playing full screen in the hand,
+     * TvActivity.heldSideways), on any window, a near-square one too; it turns back to its own way when that ends.
+     */
+    static int orientationFor(boolean tv, boolean turns, boolean square, boolean held) {
         if (tv) return ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
+        if (held) return ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;
         return turns || square ? ActivityInfo.SCREEN_ORIENTATION_FULL_USER : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;
     }
 
@@ -404,11 +411,13 @@ final class Device {
      * Asks Android for the way this screen may be held now (orientationFor), only when that is not what it asked
      * already. Called when a screen is made, when its window changes (a Fold opened or closed: a screen that stays
      * sideways turns sideways again once the Fold is closed upright) and when it comes back to the front (a Fold
-     * closed while it was behind another). On a TV it keeps every screen sideways, as the manifest once did.
+     * closed while it was behind another), and when a screen starts or stops holding itself sideways
+     * (TvActivity.heldSideways). On a TV it keeps every screen sideways, as the manifest once did.
      */
     static void turn(Activity a) {
         boolean tv = tv(a);
-        int want = orientationFor(tv, !tv && a instanceof Turning && ((Turning) a).turns(), square(a));
+        int want = orientationFor(tv, !tv && a instanceof Turning && ((Turning) a).turns(), square(a),
+                !tv && a instanceof TvActivity && ((TvActivity) a).heldSideways());
         if (a.getRequestedOrientation() == want) return;
         try {
             a.setRequestedOrientation(want);

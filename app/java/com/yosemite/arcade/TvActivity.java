@@ -45,6 +45,13 @@ public class TvActivity extends Activity implements Device.Turning {
     @Override
     public boolean turns() { return false; }
 
+    /**
+     * In the hand: true while the screen holds itself sideways for a moment (a game page's trailer playing full
+     * screen). Device.turn asks for sideways then and for the screen's own way again once it is false; the screen calls
+     * Device.turn when it changes. Never on a TV.
+     */
+    boolean heldSideways() { return false; }
+
     /** One design px in real px, fixed when the screen was made (Device.kFor): a turn never changes it. */
     private float builtK;
 

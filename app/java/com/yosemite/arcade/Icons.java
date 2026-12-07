@@ -106,10 +106,19 @@ final class Icons {
         static final Icon LEAVE = ic("M15 4h4v16h-4M10 8l-4 4 4 4M6 12h11", null, 2);
         static final Icon LINK = ic("M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1", null, 2);
         static final Icon ARROW = ic("M5 12h14M13 6l6 6-6 6", null, 2);
+        // the trailer's own controls (TrailerPlayer); BACK / AHEAD leave their middle free for the "10" drawn in it
+        static final Icon PAUSE = ic(null, "M6 4h4v16H6zM14 4h4v16h-4z", 0);
+        static final Icon BACK = ic("M3 12a9 9 0 1 0 3-6.7M3 4v5h5", null, 2);
+        static final Icon AHEAD = ic("M21 12a9 9 0 1 1-3-6.7M21 4v5h-5", null, 2);
+        static final Icon FULL = ic("M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5", null, 2);
+        static final Icon UNFULL = ic("M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5", null, 2);
+        static final Icon CLOSE = ic("M6 6l12 12M18 6L6 18", null, 2.2f);
+        static final Icon OUT = ic("M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5", null, 2);
 
         static final Icon[] ALL = {PLAY, HEART, GEAR, PEOPLE, SEARCH, PAD, SERVER, STREAM, LOCK, SLIDERS, GAUGE, PICTURE, WEB, INFO,
                 SAVE, LOAD, MENU, DISC, MUTE, PHONE, PLUS, CHEV, MIC, HOME, BOOKMARKS, SPARKLE, STAR, PLAYCIRCLE, BOOK, DICE, CAKE,
-                CLOCK, SORT, FILTER, TV, GRID, HISTORY, WIFI, UPDATE, SHUFFLE, USER, CHAT, CAMERA, LEAVE, LINK, ARROW};
+                CLOCK, SORT, FILTER, TV, GRID, HISTORY, WIFI, UPDATE, SHUFFLE, USER, CHAT, CAMERA, LEAVE, LINK, ARROW,
+                PAUSE, BACK, AHEAD, FULL, UNFULL, CLOSE, OUT};
     }
 
     /** The icon of the device the app runs on: a TV, or a phone for a phone or tablet (goes with Device.here). */
