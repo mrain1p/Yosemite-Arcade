@@ -1782,7 +1782,7 @@ public class GameActivity extends TvActivity {
 
     private void openTrailer() {
         String video = rom.isNull("youtube_video_id") ? "" : rom.optString("youtube_video_id", "");
-        if (video.isEmpty()) return;
+        if (video.isEmpty() || (trailer != null && trailer.showing())) return; // one at a time: a second would play on unseen
         final TrailerPlayer tp = new TrailerPlayer(this, root, video, gameName());
         tp.setOnClose(() -> {
             if (trailer != tp) return; // dropped by the page itself (it's being rebuilt)
