@@ -6,7 +6,7 @@
 # without a word. Run this after either, and before blaming the app for a black screen or a wrong pad.
 # What each fix is and how to redo it is in the owner's private notes (seat-changes); skill: arcade-server.
 #
-#   SSH_HOST=<ssh alias> SEATS="<container1> <container2>" tests/server/seat-check.sh
+#   SSH_HOST=<ssh alias> SEATS="<container1> <container2> ..." tests/server/seat-check.sh
 #
 #   VERBOSE=1        also print what was read for each check (file path, the keys and values found)
 #   DOCKER="..."     the docker command on the host when it is not plain "docker"
@@ -28,7 +28,7 @@
 set -u
 
 usage() {
-  echo 'usage: SSH_HOST=<ssh alias> SEATS="<container1> <container2>" tests/server/seat-check.sh' >&2
+  echo 'usage: SSH_HOST=<ssh alias> SEATS="<container1> <container2> ..." tests/server/seat-check.sh' >&2
   echo '       (reads only; VERBOSE=1 shows what was read)' >&2
 }
 if [ -z "${SSH_HOST:-}" ] || [ -z "${SEATS:-}" ]; then usage; exit 2; fi
@@ -354,7 +354,9 @@ check_retroarch_cfg() {
 # A game that asks for a name shows the firmware's own keyboard, drawn inside the game: Eden's own keyboard is a
 # second window that never gets the focus on a seat, so its highlight stays on "1" while the D-pad moves an unseen
 # cursor. The dark theme keeps Eden's other dialogs readable on the seats' dark desktop (white letters on pale keys
-# with the light one). Eden rewrites the file on exit and keeps both values.
+# with the light one). A game that asks for controller setup (Diablo III) gets the seat's pads as they are: Eden's
+# own Controller Applet is a desktop window a stream can't answer, and the game waited on it for ever.
+# Eden rewrites the file on exit and keeps both values.
 check_eden_cfg() {
   local seat="$1" f=/config/.config/eden/qt-config.ini
   if ! rd "$tmp/eden.ini" "$DOCKER exec $seat cat $f" || [ ! -s "$tmp/eden.ini" ]; then
@@ -362,6 +364,7 @@ check_eden_cfg() {
   fi
   local key want what
   for kv in "swkbd_applet_mode|1|the Switch's own keyboard for names (not Eden's window)" \
+            "disableControllerApplet|true|controller setup answered by itself (no Controller Applet window)" \
             "theme|colorful_dark|Eden's dark theme (readable dialogs)"; do
     key=${kv%%|*}; want=${kv#*|}; what=${want#*|}; want=${want%%|*}
     if tr -d '\r' <"$tmp/eden.ini" | grep -qxF "$key=$want"; then say OK "$seat" "Switch: $what"

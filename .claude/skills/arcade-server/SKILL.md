@@ -78,7 +78,10 @@ and AppRun edit are not needed and not redone.
 - Eden `qt-config.ini` (each with its `\default=false`; edit only while Eden is not running, it rewrites the
   file on exit; backup `qt-config.ini.bak-20261205`): `gui_force_x11=true` and `gui_hide_backend_warning=true`
   (without them a "Wayland detected" question blocks every launch and the stream stays on Eden's empty
-  window), `check_for_updates=false`, `resolution_setup=6` (2x; the log names it `Res2X`),
+  window), `check_for_updates=false`, `resolution_setup=3` (1x, log `Res1X`; since 2026-12-06,
+  backup `qt-config.ini.bak-20261206-res1x`: Eden v0.2.1 hangs some Unity games, A Short Hike and Overboard!, on
+  "Launching..." at any other size, and the stream is 1080p anyway; a game can go back to 2x with a per-game
+  `custom/<tid>.ini` `[Renderer]` `resolution_setup\use_global=false`, `\default=false`, `=6`),
   `max_anisotropy=5` (16x), `use_asynchronous_shaders=true`. Players 1-4 come bound to the seat's four
   virtual pads; buttons are by position (right-hand button = Switch A). `use_vsync=1` (Mailbox; backup
   `qt-config.ini.bak-20261206-vsync`): with the default FIFO, Eden waits on the seat's virtual screen and a game's
@@ -97,6 +100,11 @@ and AppRun edit are not needed and not redone.
   is a second window and the seat's desktop never gives it the focus. With the light theme (`colorful`) on the
   seats' dark desktop every Eden dialog has white letters on pale keys. On the keyboard: A types, B deletes, Plus
   is OK, X cancels. The log line that proves it: `LibraryApplet.swkbd_applet_mode: LLE`.
+- A game that asks for controller setup (Diablo III at boot), same file on **every** seat (backup
+  `qt-config.ini.bak-20261207-applet`): `[UI] disableControllerApplet=true` with its `\default=false`. Eden then
+  picks the setup itself ("ReconfigureControllers: ... deducing the best configuration" in its log) instead of
+  opening its Controller Applet window, which a stream can't answer: the game waited on it for ever. Games with
+  their own Joy-Con file (`custom/<tid>.ini`) are not affected.
 - Eden updates and DLC come from the library, not from an install: `Paths\external_content_dirs\size=1` and
   `Paths\external_content_dirs\1\path=/romm/library/roms/switch` in the same `qt-config.ini` on **every** seat
   (backup `qt-config.ini.bak-20261205-extdirs`). A Switch game is a folder: base file on top, updates in
@@ -136,7 +144,8 @@ and AppRun edit are not needed and not redone.
   full path (`load_directory`, `nand_directory`, ...): override those keys, not XDG_DATA_HOME; a trial folder that
   does not exist sends Eden back to the real one (the tool now creates it). A game that reads its RomFS as raw
   storage logs offsets, not file names, under `Service.FS:Trace`. "LayeredFS patches applied" in the log = a mod
-  is active. A game video that runs its full length but stays black: count `NVDEC Submit` per second against
+  is active. Eden never reads a game's `atmosphere/contents/<tid>/` folder (a real Switch's SD layout); try one
+  with `@tid=<tid> @mod=<that folder>`. The log filter is the `log_filter="*:Info Service.PCTL:Trace ..."` key. A game video that runs its full length but stays black: count `NVDEC Submit` per second against
   `IocCtrlEventWait syncpt_id=1` in a `Service.NVDRV:Debug` log; slow graphics fences point at presentation (vsync).
 - BIOS files go in RetroArch's `system` folder on **every** seat, keeping sub-folders. The list of what is
   missing: `design/bios/BIOS-list.md`.
