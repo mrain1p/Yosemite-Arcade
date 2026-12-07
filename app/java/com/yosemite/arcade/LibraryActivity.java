@@ -1606,7 +1606,8 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     }
 
     private void openConsole(Console c) {
-        startActivity(GamesActivity.console(this, c.id, c.slug, c.name, c.count, c.files, c.streamed, lastOn(c.slug)));
+        startActivity(GamesActivity.console(this, c.id, c.slug, c.name, c.count, c.files, c.streamed, lastOn(c.slug),
+                tab == 1 ? TABS[1] : TABS[0])); // Back comes back to the tab it was opened from
     }
 
     /** The game you played last on a console, as far as this screen knows (RomM's played list), or null. */
