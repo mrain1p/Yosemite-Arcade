@@ -3189,6 +3189,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         labels.add("Back");
         actions.add(this::leave);
         launch.setVisibility(View.VISIBLE);
+        statsShown(); // the stats pill goes with the game (its tick has stopped: it would stay as it last read)
         launch.showProblem(heading, message, labels.toArray(new String[0]), actions.toArray(new Runnable[0]));
     }
 
@@ -4625,7 +4626,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     private final Runnable statsTick = new Runnable() {
         @Override public void run() {
-            if (ending) return;
+            if (ending) { statsView.setAlpha(0f); return; } // the game is over: no numbers left standing as they last read
             long now = System.currentTimeMillis();
             long in = video.framesIn, shown = video.framesShown, released = video.framesReleased, bytes = video.bytesIn;
             long dSum = video.decodeUsSum, dCount = video.decodeCount;
