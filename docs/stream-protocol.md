@@ -201,7 +201,7 @@ RomM never lets an account join its own session. Testing a join needs a second a
   talk-only people, and unseats someone whose phone has been offline 20 s.
 - Media frames on the room socket: `[8-byte id][type]...`: 1 VP8 (+ key byte), 2 Opus 48 kHz mono, 3 config,
   4 PCM16 16 kHz. `audio_state` / `video_state`, `keyframe_request`.
-- Three frame types of our own ride the same relay (the server passes any type on; RomM's web player ignores
+- Four frame types of our own ride the same relay (the server passes any type on; RomM's web player ignores
   them). `0x50` from a TV (host or guest: every TV in the game sends it), id all zero:
   `[flags][open][TV number hi][lo]`, open 1 while that TV's game menu is open, repeated every 0.7 s while it is, once per number the TV answers to (kept numbers too);
   a phone heeds only the one carrying the number from the QR it scanned. `0x51` from a phone on the https page:
@@ -213,6 +213,15 @@ RomM never lets an account join its own session. Testing a join needs a second a
   number it carries (`RoomLink.isLocal`, kept numbers included) opens or closes its game menu (frames reach the whole room), and only for a phone
   that scanned it (`scannedHere`; the host also counts three wrong numbers). Home never goes to the seat as Guide from our pages or the app's touch
   controller; a phone away from any TV opens its own page menu instead.
+  `0x53` from the app (a TV or a phone) whose tile of a friend's camera waits for its first full picture (the tile was
+  just made, or its frames can't be used yet; not when the room says that camera came on, as its first picture is a
+  full one and no tile is there yet to take it, while the ask would use up that second):
+  `[0][that camera's mediaId, 8 bytes]`. The room has no ask of its own (its `keyframe_request` comes only from the
+  server, after it dropped one of that sender's frames), so this rides the relay; only the device with that media id
+  answers (`RoomLink.keyAskFor`, then `LocalMedia.keyframe`, at most twice a second), and each asker asks one person
+  at most once a second (`KeyAsks`). The phone page doesn't answer it: it sends a full picture every 2 s anyway.
+- A device never counts itself among the others: the host is the `controller` line; a guest knows its own line by
+  the session context's `userPublicId` (`RoomLink.isMe`). The relay never sends a sender's frames back to it.
 
 ## What each emulator already maps
 

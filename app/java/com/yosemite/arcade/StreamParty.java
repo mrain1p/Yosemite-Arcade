@@ -94,7 +94,10 @@ final class StreamParty {
     //     the game menu opens or closes on that TV only (frames go to the whole room; the number says whose)
     // Only a phone that scanned this TV's own code may work the menu (RoomLink.scannedHere: its number is this TV's,
     // host or guest; the host also keeps its three-strikes proof).
-    static final int FRAME_MENU = 0x50, FRAME_PAD = 0x51, FRAME_HOME = 0x52;
+    // One more for cameras, between the app's own devices (RoomLink.wantKey; the room has no ask of its own):
+    //   FRAME_KEY, from anyone whose tile of a friend's camera waits for its first full picture:
+    //     [id 8][0x53][0][that camera's media id, 8 bytes]; only that device answers, at most once a second per asker
+    static final int FRAME_MENU = 0x50, FRAME_PAD = 0x51, FRAME_HOME = 0x52, FRAME_KEY = 0x53;
     private boolean menuSaid;
     private long menuSaidAt;
 
@@ -651,10 +654,12 @@ final class StreamParty {
             a.roomUserToken = t.isEmpty() ? a.token : t;
             // join the stream server's room: invited phones only get the picture while the controller is in it
             final String rt = a.roomUserToken;
+            final String myPublicId = RommApi.str(o, "userPublicId"); // a guest's own line in the room
             a.main.post(() -> {
                 if (a.ending || room != null) return;
                 roomMedia = new RoomMedia(a, a.root, StreamScreens.scale(a), a.store.roomMedia());
                 final RoomMedia rm = roomMedia;
+                rm.asker(id -> { RoomLink rl = room; if (rl != null) rl.wantKey(id); }); // a tile waiting for its first picture
                 a.placePicture(); // on a phone held upright its cameras go between the picture and the controller
                 room = new RoomLink(a.streamOrigin, a.station, a.directHost, rt, new RoomLink.Events() {
                     @Override public void onPeople(String text) {
@@ -701,6 +706,7 @@ final class StreamParty {
                         a.main.post(a::roomChangedWhileAway); // a host away alone: the picture keeps coming for them
                     }
                 });
+                if (a.joined) room.me(myPublicId); // (a host is the controller line)
                 room.seed(a.keptMarks); // gone back in: what the phones here said before the app closed
                 room.start();
                 a.main.postDelayed(menuBeat, 250);
@@ -711,7 +717,18 @@ final class StreamParty {
                     @Override public boolean up() { return r2.up(); }
                     @Override public void state(String kind, boolean on) {
                         try { r2.action(new JSONObject().put("action", kind + "_state").put("state", on ? 1 : 0)); } catch (Exception ignored) { }
-                        if ("video".equals(kind) && Device.touch(a)) a.main.post(() -> selfView(on)); // a phone sees itself
+                        if ("video".equals(kind)) a.main.post(() -> selfView(on)); // you see yourself, a phone or a TV with a webcam
+                    }
+                    @Override public void selfChanged() {
+                        a.main.post(() -> { LocalMedia m = mine; selfView(m != null && m.camOn()); });
+                    }
+                    @Override public void stopped(String why) {
+                        a.store.mediaFailed(true); // a start that failed: off until switched on (a phone: for this run only)
+                        a.main.post(() -> {
+                            if (a.ending) return;
+                            Overlays.notice(a, a.root, why);
+                            a.mineChanged(); // the switches say Off
+                        });
                     }
                 });
                 a.startMine(mine); // (it says in the event log why the mic starts off)
@@ -721,44 +738,26 @@ final class StreamParty {
         } catch (Exception ignored) { }
     }
 
-    /** A phone or tablet: your own picture of yourself among the camera tiles while your camera is on (null: none). */
+    /** Your own picture of yourself among the camera tiles while your camera is on (null: none). */
     private android.view.TextureView selfPic;
 
     /**
-     * A phone or tablet: while your camera is on (and turned upright, CameraTurn) your own picture shows first among
-     * the camera tiles, mirrored, labelled "You"; never sent anywhere. Main thread.
+     * While your camera is on (a phone, a TV with a USB webcam) your own picture shows first among the camera tiles,
+     * mirrored, labelled "You"; never sent anywhere (LocalMedia.selfPicture draws it). Main thread.
      */
     private void selfView(boolean on) {
         LocalMedia m = mine;
         RoomMedia rm = roomMedia;
         if (rm == null) return;
-        boolean want = on && m != null && m.camOn() && m.turned() && !a.ending;
+        boolean want = on && m != null && m.camOn() && m.canPreview() && !a.ending;
         if (want == (selfPic != null)) return;
         if (!want) {
             selfPic = null;
-            rm.self(null); // its surface goes: the drawing into it stops (below)
+            rm.self(null); // its view goes (the camera's own capture stays as it is: LocalMedia.selfPicture)
             return;
         }
-        final android.view.TextureView v = new android.view.TextureView(a);
-        v.setSurfaceTextureListener(new android.view.TextureView.SurfaceTextureListener() {
-            @Override public void onSurfaceTextureAvailable(android.graphics.SurfaceTexture st, int w, int h) {
-                LocalMedia lm = mine;
-                if (lm != null && selfPic == v) lm.preview(st, w, h, null);
-            }
-            @Override public void onSurfaceTextureSizeChanged(android.graphics.SurfaceTexture st, int w, int h) {
-                LocalMedia lm = mine;
-                if (lm != null && selfPic == v) lm.preview(st, w, h, null);
-            }
-            @Override public boolean onSurfaceTextureDestroyed(android.graphics.SurfaceTexture st) {
-                LocalMedia lm = mine;
-                if (lm == null) return true;
-                lm.preview(null, 0, 0, st::release); // let go only once nothing draws into it any more
-                return false;
-            }
-            @Override public void onSurfaceTextureUpdated(android.graphics.SurfaceTexture st) { }
-        });
-        selfPic = v;
-        rm.self(v);
+        selfPic = m.selfPicture(a, x -> selfPic == x);
+        rm.self(selfPic);
     }
 
     private Boolean padKeys;
