@@ -33,12 +33,15 @@ import java.nio.ByteBuffer;
  *  - smooth ("balanced", default): decoded frames wait in a queue of at most two; on every screen
  *    refresh (Choreographer) exactly one is handed to the screen. Wi-Fi delivers frames in small clumps;
  *    handing them over as they come made two land in one refresh (one lost) and the next refresh repeat
- *    (measured: 45-53 of 60 frames really shown). Costs at most about one refresh of delay.
+ *    (measured: 45-53 of 60 frames really shown). Costs about one refresh of delay; QueueWait counts it for the
+ *    end line and says why the second frame is not let go early.
  *  - lowest latency: the newest decoded frame goes to the screen at once, older ones are dropped.
  * framesShown counts what Android reports as really rendered (OnFrameRenderedListener).
  *
- * Header (big-endian): u8 0x04, u8 flags (low nibble 1 = keyframe, high nibble codec 1 = H.264),
- * u16 frame id, u16 stripe y, u16 width, u16 height, u16 reference frame id.
+ * Header (big-endian): u8 0x04, u8 flags (low nibble 1 = keyframe, high nibble the codec: 1 H.264, 2 VP8, 3 VP9,
+ * 4 AV1, 5 H.265, the seat's own numbers), u16 frame id, u16 stripe y, u16 width, u16 height, u16 reference frame id.
+ * The pipe decodes whatever codec the frames say, opening the device's decoder for it at a keyframe. The app asks the
+ * seat for H.264 (every device decodes it in hardware); the others arrive only from a debug start command so far.
  */
 final class VideoPipe {
 
@@ -64,6 +67,19 @@ final class VideoPipe {
     private volatile Surface surface;
     private volatile MediaCodec codec;
     private volatile String codecName = "";
+    private int openCodec; // the header's codec number the open decoder is for (0: none). Guarded by this
+
+    /** Android's name for the header's codec number; null for one this pipe does not decode. */
+    static String mimeOf(int codecId) {
+        switch (codecId) {
+            case 1: return "video/avc";
+            case 2: return "video/x-vnd.on2.vp8";
+            case 3: return "video/x-vnd.on2.vp9";
+            case 4: return "video/av01";
+            case 5: return "video/hevc";
+            default: return null;
+        }
+    }
     // Android's own software decoder: it seems to freeze on a gap in the frames (H.264 frame_num) rather than take a
     // frame built past a lost one (a phone emulator's picture stood still, 2026-12-06; not yet proven), so a frame it
     // lets go is repaired by a keyframe instead of LOST_FRAME.
@@ -115,6 +131,9 @@ final class VideoPipe {
     private final long[] queuedAt = new long[64]; // by pts slot: when each frame went into the decoder
     private final boolean paced;
     private final ArrayDeque<Integer> ready = new ArrayDeque<>(); // decoded, waiting for a refresh (paced)
+    private final ArrayDeque<Long> readyAt = new ArrayDeque<>();  // when each got in line (System.nanoTime), in step with ready
+    /** What that queue costs, for the end line. Smooth pacing only. */
+    private final QueueWait queueWait = new QueueWait();
     private final Handler vsync;
     /**
      * One refresh thread for the app's life, shared by each game's pipe in turn: the Choreographer Android makes for
@@ -211,13 +230,26 @@ final class VideoPipe {
             vsyncsSinceRelease++;
             Integer idx = null;
             boolean hold = autoRate && copiesTiny30 && vsyncsSinceRelease < 2; // each game frame stays 2 refreshes
-            if (!hold) synchronized (ready) { idx = ready.pollFirst(); }
+            if (!hold) synchronized (ready) {
+                int depth = ready.size();
+                queueWait.refresh(depth, depth == 0 ? 0 : waitedMs(readyAt.peekFirst(), frameTimeNanos), frameTimeNanos / 1_000_000);
+                idx = ready.pollFirst();
+                readyAt.pollFirst();
+            }
             if (idx != null && c != null) {
                 try { c.releaseOutputBuffer(idx, frameTimeNanos); framesReleased++; vsyncsSinceRelease = 0; firstOut(); } catch (Exception ignored) { }
             }
             Choreographer.getInstance().postFrameCallback(this);
         }
     };
+
+    /** How long a frame that got in line at {@code at} has waited at the refresh of {@code frameTimeNanos} (same clock). */
+    private static int waitedMs(Long at, long frameTimeNanos) {
+        return at == null ? 0 : (int) Math.max(0, Math.min(1000, (frameTimeNanos - at) / 1_000_000));
+    }
+
+    /** Smooth pacing's queue in words, for the stream's end line ("" in lowest delay: it has no queue). */
+    String queueSummary() { return paced ? queueWait.summary() : ""; }
 
     String decoderName() { return codecName; }
 
@@ -277,7 +309,7 @@ final class VideoPipe {
     /** A copy of one frame on its way to the decoder. */
     private static final class Frame {
         byte[] data = new byte[0];
-        int len, w, h, gen;
+        int len, w, h, gen, codec;
         boolean key, flush, repeat;
     }
 
@@ -295,7 +327,7 @@ final class VideoPipe {
         int id = ((d[2] & 0xFF) << 8) | (d[3] & 0xFF);
         int w = ((d[6] & 0xFF) << 8) | (d[7] & 0xFF), h = ((d[8] & 0xFF) << 8) | (d[9] & 0xFF);
         int ref = ((d[10] & 0xFF) << 8) | (d[11] & 0xFF);
-        if (codecId != 1) { listener.needKeyframe("not H.264"); return; }
+        if (mimeOf(codecId) == null) { listener.needKeyframe("unknown codec " + codecId); return; }
         if (surface == null || !running) return; // a frame still on its way after stop() must not reopen the decoder
         if (key) keyframes++;
         long now = SystemClock.uptimeMillis();
@@ -320,7 +352,7 @@ final class VideoPipe {
                     int n = len - 12;
                     if (f.data.length < n) f.data = new byte[Math.max(n, 64 * 1024)];
                     System.arraycopy(d, 12, f.data, 0, n);
-                    f.len = n; f.w = w; f.h = h; f.key = key; f.repeat = repeat;
+                    f.len = n; f.w = w; f.h = h; f.key = key; f.repeat = repeat; f.codec = codecId;
                     f.flush = decision == DecodeGate.FLUSH;
                     f.gen = superseded;
                     feed.addLast(f);
@@ -393,16 +425,16 @@ final class VideoPipe {
             if (f.key) {
                 // the output side died (decoder error): start the decoder over with this keyframe
                 boolean outDead = codec != null && outThread != null && !outThread.isAlive();
-                if (codec == null || outDead || f.w != width || f.h != height) {
+                if (codec == null || outDead || f.w != width || f.h != height || f.codec != openCodec) {
                     if (width != 0 && (f.w != width || f.h != height)) newSize();
                     releaseCodec();
-                    if (!openCodec(f.w, f.h)) { noDecoder(); return; }
+                    if (!openCodec(f.w, f.h, f.codec)) { noDecoder(); return; }
                 } else if (f.flush) {
                     flushCodec();
                 }
             }
             c = codec;
-            if (c == null) return; // waiting for a keyframe (asked for)
+            if (c == null || f.codec != openCodec) return; // waiting for a keyframe (asked for)
         }
         // Wait for a free input buffer, without the pipe's lock (a new screen or stop() may release the decoder
         // meanwhile). A frame is never called lost here: the gate lets frames go only when the backlog stands.
@@ -442,7 +474,7 @@ final class VideoPipe {
      */
     private void flushCodec() {
         MediaCodec c = codec;
-        synchronized (ready) { ready.clear(); } // its decoded frames are gone with the flush
+        synchronized (ready) { ready.clear(); readyAt.clear(); } // its decoded frames are gone with the flush
         flushing = true;
         boolean ok;
         try {
@@ -457,7 +489,7 @@ final class VideoPipe {
         }
         if (!ok) {
             releaseCodec();
-            if (!openCodec(width, height)) noDecoder();
+            if (!openCodec(width, height, openCodec)) noDecoder();
         }
     }
 
@@ -499,22 +531,24 @@ final class VideoPipe {
 
     // ---- decoder ------------------------------------------------------------------------------
 
-    private boolean openCodec(int w, int h) {
+    private boolean openCodec(int w, int h, int codecId) {
         opening = true;
         try {
-            return tryOpen(w, h);
+            return tryOpen(w, h, codecId);
         } finally {
             opening = false;
         }
     }
 
-    private boolean tryOpen(int w, int h) {
-        String name = pickDecoder();
+    private boolean tryOpen(int w, int h, int codecId) {
+        String mime = mimeOf(codecId);
+        if (mime == null) return false;
+        String name = pickDecoder(mime);
         for (int attempt = 0; attempt < 3; attempt++) {
             MediaCodec c = null;
             try {
-                c = name != null ? MediaCodec.createByCodecName(name) : MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
-                MediaFormat f = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, h);
+                c = name != null ? MediaCodec.createByCodecName(name) : MediaCodec.createDecoderByType(mime);
+                MediaFormat f = MediaFormat.createVideoFormat(mime, w, h);
                 if (attempt < 2) {
                     if (Build.VERSION.SDK_INT >= 30) f.setInteger(MediaFormat.KEY_LOW_LATENCY, 1);
                     f.setInteger(MediaFormat.KEY_PRIORITY, 0); // real time
@@ -531,6 +565,7 @@ final class VideoPipe {
                 lastOut = fed; // nothing of the old decoder's is waiting any more
                 hold.reset(); // and how many frames this one holds is learnt again
                 codec = c;
+                openCodec = codecId;
                 codecName = c.getName();
                 String n = codecName.toLowerCase(java.util.Locale.ROOT);
                 software = n.startsWith("c2.android.") || n.startsWith("omx.google.");
@@ -545,13 +580,16 @@ final class VideoPipe {
     }
 
     /** The TV's low-latency H.264 decoder if it has one; null = Android's default. */
-    static String pickDecoder() {
+    static String pickDecoder() { return pickDecoder(MediaFormat.MIMETYPE_VIDEO_AVC); }
+
+    /** The device's best decoder for a format: hardware first, a low-latency one before any other; null = Android's default. */
+    static String pickDecoder(String mime) {
         String best = null;
         int bestScore = -1;
         for (MediaCodecInfo i : new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos()) {
             if (i.isEncoder()) continue;
             boolean avc = false;
-            for (String t : i.getSupportedTypes()) if (t.equalsIgnoreCase(MediaFormat.MIMETYPE_VIDEO_AVC)) avc = true;
+            for (String t : i.getSupportedTypes()) if (t.equalsIgnoreCase(mime)) avc = true;
             if (!avc) continue;
             String n = i.getName().toLowerCase(java.util.Locale.ROOT);
             if (n.contains("secure")) continue;
@@ -559,7 +597,7 @@ final class VideoPipe {
             boolean software = Build.VERSION.SDK_INT >= 29 ? i.isSoftwareOnly() : n.startsWith("omx.google") || n.startsWith("c2.android");
             if (!software) score += 10;
             try {
-                if (Build.VERSION.SDK_INT >= 30 && i.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC)
+                if (Build.VERSION.SDK_INT >= 30 && i.getCapabilitiesForType(mime)
                         .isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency)) score += 5;
             } catch (Exception ignored) { }
             if (n.endsWith(".lowlatency") || n.contains("low-latency") || n.contains("lowlatency")) score += 5;
@@ -592,7 +630,8 @@ final class VideoPipe {
                     if (paced) {
                         synchronized (ready) {
                             ready.addLast(idx);
-                            while (ready.size() > 2) { c.releaseOutputBuffer(ready.pollFirst(), false); framesDropped++; }
+                            readyAt.addLast(now);
+                            while (ready.size() > 2) { readyAt.pollFirst(); c.releaseOutputBuffer(ready.pollFirst(), false); framesDropped++; }
                         }
                         continue;
                     }
@@ -634,7 +673,7 @@ final class VideoPipe {
     private void releaseCodec() {
         MediaCodec c = codec;
         codec = null;
-        synchronized (ready) { ready.clear(); } // buffers of the old decoder
+        synchronized (ready) { ready.clear(); readyAt.clear(); } // buffers of the old decoder
         if (c == null) return;
         try { c.stop(); } catch (Exception ignored) { }
         try { c.release(); } catch (Exception ignored) { }
