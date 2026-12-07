@@ -2928,9 +2928,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      */
     private void partyTab(final PlayMenu m, final boolean host, String whose, String owner) {
         java.util.List<StreamParty.Person> here = party.whoIsHere();
-        java.util.List<String> others = new java.util.ArrayList<>();
-        if (Party.in()) others.addAll(Party.others());
-        else for (StreamParty.Person p : here) if (!p.you && !p.local && !others.contains(p.name)) others.add(p.name);
+        java.util.List<String> others = partyOthers(here);
+        partyShown = StreamParty.shownAs(here, others);
         if (Party.in()) {
             int n = Party.members.size();
             m.header("", n <= 1 ? "Your party" : "Party of " + n, (Party.hosting ? "You host" : Party.host + " hosts") + " · " + (Party.open ? "open" : "invited people only"), null);
@@ -3767,6 +3766,33 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     void playersChanged() {
         nobodyNote();
         cameras();
+        peopleChanged();
+    }
+
+    /** Who the Party tab showed when it was last drawn (StreamParty.shownAs; null: not drawn since the menu opened). */
+    private String partyShown;
+
+    /** The Party tab header's others: the party's people in a party, else the people in this game who aren't here. */
+    private java.util.List<String> partyOthers(java.util.List<StreamParty.Person> here) {
+        java.util.List<String> others = new java.util.ArrayList<>();
+        if (Party.in()) others.addAll(Party.others());
+        else for (StreamParty.Person p : here) if (!p.you && !p.local && !others.contains(p.name)) others.add(p.name);
+        return others;
+    }
+
+    /**
+     * Who is here may have changed (the room's people, a seat, a controller or phone): the game menu's Party tab, open
+     * now with nothing over it, is drawn again when what it shows changed (it said "Just you" with a phone in the game
+     * until it was opened again), the focus kept where it was. Main thread.
+     */
+    void peopleChanged() {
+        PlayMenu m = panel;
+        if (m == null || party == null || !m.isOpen() || m.top() != null || menuTab != 1 || ending) return;
+        java.util.List<StreamParty.Person> here = party.whoIsHere();
+        if (StreamParty.shownAs(here, partyOthers(here)).equals(partyShown)) return;
+        int spot = m.focusSpot();
+        fillMenu(m);
+        m.ready(spot);
     }
 
     /**
