@@ -973,9 +973,9 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             ppl.topMargin = ui.px(13);
             heroInfo.addView(prog, ppl);
         }
-        // the buttons: Resume when it plays here, otherwise its page
+        // the buttons: Resume (Play with nothing to continue, as its page says) when it plays here, otherwise its page
         boolean canPlay = playable(g.platform);
-        heroPlay.setText(canPlay ? "Resume" : "Game page");
+        heroPlay.setText(canPlay ? HomeFeed.startWord(g.id) : "Game page");
         heroPlay.setCompoundDrawables(canPlay ? Icons.draw(Icons.I.PLAY, Look.WHITE, ui.px(26)) : null, null, null, null);
         heroPage.setVisibility(canPlay && !heroNarrow ? View.VISIBLE : View.GONE); // (upright the poster opens the page)
         if (!canPlay && heroPage.hasFocus()) heroPlay.requestFocus();
@@ -994,7 +994,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
 
     private void heroDetail(final Library.Game g) {
         if (data == null) return;
-        if (HomeFeed.cachedDetail(g.id) != null && HomeFeed.cachedPlayMs(g.id) >= 0) return;
+        if (HomeFeed.cachedDetail(g.id) != null && HomeFeed.cachedPlayMs(g.id) >= 0 && HomeFeed.cachedResumes(g.id) != null) return;
         // a game whose page can't be read now (server restarting, game deleted) is asked for again after a minute,
         // not on every redraw
         Long missed = heroMissed.get(g.id);
@@ -1003,14 +1003,17 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         if (heroFetch != null) body.removeCallbacks(heroFetch);
         heroFetch = () -> HomeFeed.POOL.execute(() -> {
             boolean had = HomeFeed.cachedDetail(g.id) != null;
+            String word = HomeFeed.startWord(g.id);
             HomeFeed.detail(base, g.id);
+            HomeFeed.resumes(base, g.id);
+            final boolean wordChanged = !word.equals(HomeFeed.startWord(g.id));
             if (HomeFeed.cachedPlayMs(g.id) < 0) HomeFeed.playMs(base, g.id);
             final boolean got = HomeFeed.cachedDetail(g.id) != null && HomeFeed.cachedPlayMs(g.id) >= 0;
             runOnUiThread(() -> {
                 if (got) heroMissed.remove(g.id); else heroMissed.put(g.id, android.os.SystemClock.uptimeMillis());
                 Library.Game now = heroGame();
                 if (isFinishing() || now == null || now.id != g.id || heroInfo == null) return;
-                if (!had || HomeFeed.cachedPlayMs(g.id) > 0) fillHero();
+                if (!had || wordChanged || HomeFeed.cachedPlayMs(g.id) > 0) fillHero();
             });
         });
         body.postDelayed(heroFetch, 250);
