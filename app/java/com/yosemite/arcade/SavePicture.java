@@ -52,14 +52,15 @@ final class SavePicture {
     private static final String RENAMED = "\\/:|*?\"<>";
 
     /**
-     * The archive this game's end filed: a stream archive of this game, this person's, of the game's emulator, filed at
-     * or after the claim (RomM's own clock on both); the newest such. null: none (yet).
+     * The save this game's end filed: a save of this game, this person's, of the game's emulator, filed at or after the
+     * claim and before the next claim of the same game (until; 0 none known: that one's end files its own), RomM's own
+     * clock on all three; the newest such. null: none (yet).
      */
-    static Save filed(List<Save> saves, int rom, int me, long claimed, String emulator) {
+    static Save filed(List<Save> saves, int rom, int me, long claimed, long until, String emulator) {
         if (claimed <= 0) return null;
         Save best = null;
         for (Save s : saves) {
-            if (!mine(s, rom, me, emulator) || s.created < claimed) continue;
+            if (!mine(s, rom, me, emulator) || s.created < claimed || until > claimed && s.created >= until) continue;
             if (best == null || s.created > best.created || s.created == best.created && s.id > best.id) best = s;
         }
         return best;

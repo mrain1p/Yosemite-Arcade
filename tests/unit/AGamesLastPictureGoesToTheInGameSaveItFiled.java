@@ -43,17 +43,17 @@ public class AGamesLastPictureGoesToTheInGameSaveItFiled {
 
     public static void testTheArchiveFiledAfterTheClaimIsTheOne() {
         SavePicture.Save old = save(1, ROM, ME, CLAIM - 3_600_000, "a"), mine = save(2, ROM, ME, CLAIM + 600_000, "b");
-        T.eq(2, SavePicture.filed(Arrays.asList(old, mine), ROM, ME, CLAIM, "retroarch").id, "the quit's archive, not the one before");
+        T.eq(2, SavePicture.filed(Arrays.asList(old, mine), ROM, ME, CLAIM, 0, "retroarch").id, "the quit's archive, not the one before");
     }
 
     public static void testNothingFiledYetIsNone() {
         SavePicture.Save old = save(1, ROM, ME, CLAIM - 60_000, "a");
-        T.eq(null, SavePicture.filed(Collections.singletonList(old), ROM, ME, CLAIM, "retroarch"), "only an archive from before the game");
+        T.eq(null, SavePicture.filed(Collections.singletonList(old), ROM, ME, CLAIM, 0, "retroarch"), "only an archive from before the game");
     }
 
     public static void testAnotherPersonsSaveIsNeverTheOne() {
         SavePicture.Save theirs = save(3, ROM, OTHER, CLAIM + 60_000, "b");
-        T.eq(null, SavePicture.filed(Collections.singletonList(theirs), ROM, ME, CLAIM, "retroarch"), "someone else's save");
+        T.eq(null, SavePicture.filed(Collections.singletonList(theirs), ROM, ME, CLAIM, 0, "retroarch"), "someone else's save");
         T.yes(SavePicture.whyNotSave(theirs, ROM, ME, false) != null, "and never decided for, either");
     }
 
@@ -61,24 +61,45 @@ public class AGamesLastPictureGoesToTheInGameSaveItFiled {
         SavePicture.Save other = save(4, ROM + 1, ME, CLAIM + 60_000, "b");
         SavePicture.Save srm = save(5, ROM, ME, CLAIM + 60_000, "b");
         srm.archive = false;
-        T.eq(null, SavePicture.filed(Arrays.asList(other, srm), ROM, ME, CLAIM, "retroarch"), "another game's, an in-browser .srm");
+        T.eq(null, SavePicture.filed(Arrays.asList(other, srm), ROM, ME, CLAIM, 0, "retroarch"), "another game's, an in-browser .srm");
     }
 
     public static void testAnotherEmulatorsArchiveIsNotThisGames() {
         SavePicture.Save dolphin = save(6, ROM, ME, CLAIM + 60_000, "b");
         dolphin.emulator = "dolphin";
-        T.eq(null, SavePicture.filed(Collections.singletonList(dolphin), ROM, ME, CLAIM, "retroarch"), "another emulator");
-        T.eq(6, SavePicture.filed(Collections.singletonList(dolphin), ROM, ME, CLAIM, "").id, "emulator not known: any");
+        T.eq(null, SavePicture.filed(Collections.singletonList(dolphin), ROM, ME, CLAIM, 0, "retroarch"), "another emulator");
+        T.eq(6, SavePicture.filed(Collections.singletonList(dolphin), ROM, ME, CLAIM, 0, "").id, "emulator not known: any");
     }
 
     public static void testTheNewestOfTwoFiledAfterTheClaim() {
         SavePicture.Save a = save(7, ROM, ME, CLAIM + 60_000, "b"), b = save(8, ROM, ME, CLAIM + 61_000, "c");
-        T.eq(8, SavePicture.filed(Arrays.asList(b, a), ROM, ME, CLAIM, "retroarch").id, "the newest");
+        T.eq(8, SavePicture.filed(Arrays.asList(b, a), ROM, ME, CLAIM, 0, "retroarch").id, "the newest");
+    }
+
+    /**
+     * The player quits, starts the game again at once and quits that within a minute: the first end's job, still
+     * looking, never takes the second game's save for its own (review of save-shots, 2026-12-07).
+     */
+    public static void testASaveFiledAfterTheNextClaimIsThatGamesNotThisOnes() {
+        long again = CLAIM + 700_000;
+        SavePicture.Save mine = save(15, ROM, ME, CLAIM + 650_000, "b"), next = save(16, ROM, ME, again + 40_000, "c");
+        T.eq(15, SavePicture.filed(Arrays.asList(mine, next), ROM, ME, CLAIM, again, "retroarch").id, "this game's, not the next one's");
+        T.eq(null, SavePicture.filed(Collections.singletonList(next), ROM, ME, CLAIM, again, "retroarch"), "only the next game's: none");
+        T.eq(16, SavePicture.filed(Collections.singletonList(next), ROM, ME, again, 0, "retroarch").id, "it is the next game's own");
+    }
+
+    public static void testTheNextClaimOfTheSameGameIsRemembered() {
+        int rom = 90_501;
+        SavePictureUpload.claimed(rom, CLAIM);
+        SavePictureUpload.claimed(rom, CLAIM + 300_000);
+        SavePictureUpload.claimed(rom + 1, CLAIM + 120_000);
+        T.eq(CLAIM + 300_000, SavePictureUpload.nextClaim(rom, CLAIM), "the same game's next claim, not another game's");
+        T.eq(0L, SavePictureUpload.nextClaim(rom, CLAIM + 300_000), "none after the last");
     }
 
     public static void testAnUnknownClaimFindsNothing() {
         SavePicture.Save s = save(9, ROM, ME, CLAIM + 60_000, "b");
-        T.eq(null, SavePicture.filed(Collections.singletonList(s), ROM, ME, 0, "retroarch"), "no claim time: nothing is taken for the game's");
+        T.eq(null, SavePicture.filed(Collections.singletonList(s), ROM, ME, 0, 0, "retroarch"), "no claim time: nothing is taken for the game's");
     }
 
     public static void testTheGameStartedWithThePickedTheRestoredOrTheLatest() {
@@ -179,9 +200,9 @@ public class AGamesLastPictureGoesToTheInGameSaveItFiled {
 
     public static void testARetroArchGamesBareSaveIsTheOne() {
         SavePicture.Save old = bare(40, ME, CLAIM - 3_600_000, "h1"), mine = bare(41, ME, CLAIM + 30_000, "h2");
-        T.eq(41, SavePicture.filed(Arrays.asList(old, mine), ROM, ME, CLAIM, "retroarch").id, "filed under the core's name, still the game's");
-        T.eq(null, SavePicture.filed(Arrays.asList(old, mine), ROM, ME, CLAIM, "dolphin"), "only RetroArch files bare saves");
-        T.eq(null, SavePicture.filed(Collections.singletonList(bare(42, OTHER, CLAIM + 30_000, "h2")), ROM, ME, CLAIM, "retroarch"),
+        T.eq(41, SavePicture.filed(Arrays.asList(old, mine), ROM, ME, CLAIM, 0, "retroarch").id, "filed under the core's name, still the game's");
+        T.eq(null, SavePicture.filed(Arrays.asList(old, mine), ROM, ME, CLAIM, 0, "dolphin"), "only RetroArch files bare saves");
+        T.eq(null, SavePicture.filed(Collections.singletonList(bare(42, OTHER, CLAIM + 30_000, "h2")), ROM, ME, CLAIM, 0, "retroarch"),
                 "never someone else's");
     }
 
