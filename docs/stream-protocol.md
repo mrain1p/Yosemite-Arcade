@@ -203,6 +203,11 @@ RomM never lets an account join its own session. Testing a join needs a second a
 - `session_ended` on the room socket: the host quit (the phone page and the app's controller screen end there, and a
   guest's game screen: `StreamActivity.hostGameOver`). The seat sends it only once the game's exit has run (its save
   included), after which it closes every room socket; so the host also says so itself first (`0x54`, below).
+  Just before it, the seat writes into the room's chat itself: `chat_message` with `sender: "Broker"`, no
+  `senderPublicId` and a `messageId` starting `broker-`: to everyone "Session ended. Dumped N save file(s), B bytes;
+  <saves uploaded | nothing to upload | the save upload failed, ...>. State saved: True.", and to the controller only a
+  detail (the upload URL, an archive path on the seat, an error). Not for players: the app and the phone page drop
+  them (`RoomLink.fromServer`); a person's line always has the seat-stamped `senderPublicId`.
 - A guest whose stream drops asks whether the host's game still runs: RomM's `GET /api/streaming/sessions/joinable?rom_id`
   (a joined player's game is listed: `host_username`, `platform`, `container`, `rom_id`) and the seat's
   `GET <station>/api/session/context?token=` with its own token (2xx: our place is still there; 401 / 403 / 404 / 409:

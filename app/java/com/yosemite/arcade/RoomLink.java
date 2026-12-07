@@ -346,10 +346,38 @@ final class RoomLink implements SelkiesSocket.Listener {
         else if ("chat_message".equals(type)) {
             String from = RommApi.str(m, "username", RommApi.str(m, "sender", "Someone"));
             String msg = RommApi.str(m, "message", RommApi.str(m, "text"));
+            if (fromServer(RommApi.str(m, "sender"), RommApi.str(m, "senderPublicId"), RommApi.str(m, "messageId"))) {
+                events.log("Room: the stream server's own line, not shown: " + serverLineForLog(msg));
+                return;
+            }
             // the room sends our own messages back (phone chat goes out under the TV's name): already shown
             synchronized (sent) { if (sent.remove(msg)) return; }
             if (!msg.isEmpty()) main.post(() -> events.onChat(from, msg));
         }
+    }
+
+    /**
+     * A chat line the stream server writes itself, not a person: as a game exits, its "Broker" tells the room
+     * "Session ended. Dumped 3 save file(s), 81920 bytes; saves uploaded. State saved: True." and the host's seat where
+     * the archive went. Nothing in it is for a player (the game's end is told by the host's word and session_ended,
+     * the save by RomM's answer to the host), so it never becomes a chat line or a strip; the event log keeps it.
+     * A person's line always carries the seat-stamped senderPublicId; the server's has none and a "broker-" message id.
+     */
+    static boolean fromServer(String sender, String senderPublicId, String messageId) {
+        if (messageId != null && messageId.startsWith("broker-")) return true;
+        return (senderPublicId == null || senderPublicId.isEmpty()) && "Broker".equalsIgnoreCase(sender);
+    }
+
+    /**
+     * The server's line as the event log keeps it: its words up to the first address (the host's copy names the
+     * upload URL or a path on the seat, which the log never needs).
+     */
+    static String serverLineForLog(String msg) {
+        if (msg == null) return "";
+        int cut = msg.length();
+        for (String s : new String[]{"http://", "https://", " /"}) { int i = msg.indexOf(s); if (i >= 0) cut = Math.min(cut, i); }
+        String t = msg.substring(0, cut).trim();
+        return cut < msg.length() ? t + " ..." : t;
     }
 
     /**
