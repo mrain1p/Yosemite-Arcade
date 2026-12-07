@@ -415,6 +415,29 @@ final class StreamTouchPad implements TouchFace.Sink {
         return new int[]{Math.max(0, Math.min(dw - 1, Math.round(sx * dw))), Math.max(0, Math.min(dh - 1, Math.round(sy * dh)))};
     }
 
+    // ---- where the picture goes ---------------------------------------------------------------------------
+
+    /**
+     * Upright: the game menu sheet's height in px. Exactly the controller's own room (room(): the bar and the face),
+     * so opening or closing the menu never moves or resizes the picture above it; what doesn't fit scrolls inside
+     * the sheet. Before there is a controller to measure (padRoom 0), a bit over half of the screen h px tall.
+     */
+    static int menuSheet(int padRoom, int h) {
+        return padRoom > 0 ? Math.min(padRoom, h) : Math.round(h * .55f);
+    }
+
+    /**
+     * The game's picture on a w x h px screen with padH px at the bottom taken (the controller, or the game menu
+     * sheet in its place; 0 for none), the picture of shape (its width over its height): {left, top, width, height}
+     * in px. As wide as the screen unless that is too tall for the room; right on what is under it, or in the middle
+     * of the screen when nothing is.
+     */
+    static float[] place(int w, int h, int padH, float shape) {
+        float room = h - padH, pw = w, ph = w / shape;
+        if (ph > room) { ph = room; pw = ph * shape; }
+        return new float[]{(w - pw) / 2, padH > 0 ? room - ph : (room - ph) / 2, pw, ph};
+    }
+
     // ---- the picture's shape ------------------------------------------------------------------------------
 
     /**
