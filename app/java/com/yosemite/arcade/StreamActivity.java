@@ -1787,7 +1787,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             case "game-over": // the host of the game we joined ended it: leave now instead of trying to reconnect
                 if (!joined || inviteMode || ending || m.optInt("rom_id") != romId
                         || !from.equalsIgnoreCase(getIntent().getStringExtra(EXTRA_JOIN_HOST))) return false;
-                hostGameOver("its word in the hangout", null);
+                hostGameOver("its word in the hangout", m.optJSONObject("word")); // (its party, as the room's frame says it)
                 return true;
             case "game-moved": // I went back into this game on another of my devices: let go of it, without ending it
                 if (ending || !Lockout.aboutMyGame(joined || inviteMode, session.claimedAt, m.optString("claimed_at"), from, Hangout.me())) return false;
@@ -1917,7 +1917,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         // everyone seated through the stream room (phones on the server's page, links) loses that seat with this
         // session: they hear why, and the new code is on screen once the game is back (EXTRA_RESEAT)
         boolean dropsRoom = open && party.roomHasOthers();
-        if (dropsRoom && party.room != null) party.room.chat("The game restarts to let someone in: scan its code again in a few seconds.");
+        if (dropsRoom && party.room != null) {
+            party.room.chat("The game restarts to let someone in: scan its code again in a few seconds.");
+            // a guest TV in the room hears it is a restart, not the end (no "<host> ended the game" card)
+            try { party.room.sayEnding(endingWord().put("restart", true)); } catch (Exception ignored) { }
+        }
         teardown();
         Toasts.show(this, open ? "Saving, then opening your game to others…" : "Saving, then closing your game to others…", Toasts.INFO, 3500);
         final StreamSession s = session;
@@ -2641,7 +2645,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         final StreamSession s = session;
         if (s.claimedAt == null) return; // never claimed
         if (tell && !joined && !inviteMode) { // the people who joined leave at once (else they retry a while)
-            try { Hangout.sendEach("game-over", new JSONObject().put("rom_id", romId)); } catch (Exception ignored) { }
+            // with the room's word (its party), so a guest who missed the room's frame still knows it
+            try { Hangout.sendEach("game-over", new JSONObject().put("rom_id", romId).put("word", endingWord())); } catch (Exception ignored) { }
         }
         if (over) return; // (the heartbeat cleared the note)
         final String at = s.claimedAt;
@@ -2740,7 +2745,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private PlayedWith.Card hostCard() {
         if (joined || party == null) return null;
         java.util.List<String> people = PlayedWith.people(party.met(), Hangout.me(), StreamActivity::isPerson);
-        return PlayedWith.decide(false, null, partyGame && Party.in(), people, myParty(), false, false);
+        return PlayedWith.decide(false, null, partyGame && Party.in(), people, myParty(), false, false, gameRunsAt != 0);
     }
 
     /** The host's party as it said with its word ({pid, its host}), or, without one, its open party if listed; else null. */
@@ -2805,7 +2810,15 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (!inviteMode) { names.add(host); names.addAll(party.met()); }
         java.util.List<String> people = PlayedWith.people(names, Hangout.me(), StreamActivity::isPerson);
         PlayedWith.Card card = PlayedWith.decide(true, host, member, people, myParty(),
-                w != null && w.optBoolean("party_game"), hostParty() != null);
+                w != null && w.optBoolean("party_game"), hostParty() != null, gameRunsAt != 0);
+        if (w != null && w.optBoolean("restart")) { // not over: the host restarts it to let someone in (restartJoinable)
+            endSession(false, "The host restarts the game");
+            String who = host.isEmpty() ? "The host" : host;
+            if (!endedAway) Toasts.person(this, who + " restarts the game to let someone in. Ask "
+                    + (host.isEmpty() ? "them" : host) + " for the new link to join again.", who, Look.face(who));
+            finish();
+            return;
+        }
         endSession(false, "The host ended the game");
         if (card == null || endedAway) {
             String who = host.isEmpty() ? "The host" : host;
@@ -2983,8 +2996,24 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             said = "Joining " + theirs[1] + "'s party";
         } else {
             if (how == PlayedWith.NEW_PARTY) {
-                if (!Hangout.on()) { // nobody to have a party with until this device is in the hangout
-                    Toasts.show(getApplicationContext(), "Still connecting to the other Yosemite Arcade devices on your server. Try again in a moment.", Toasts.WARN, 3500);
+                // one of them pressed it first: their party invite waits here, and is the party to join (never two)
+                java.util.List<Object[]> waits = Hangout.waitingNow();
+                java.util.List<String> types = new java.util.ArrayList<>(), froms = new java.util.ArrayList<>();
+                for (Object[] w : waits) { types.add((String) w[0]); froms.add((String) w[1]); }
+                int i = PlayedWith.inviteToTake(types, froms, c.people, joined ? hostName() : null);
+                JSONObject inv = i < 0 ? null : (JSONObject) waits.get(i)[2];
+                if (inv != null && !inv.optString("pid").isEmpty()) {
+                    String by = (String) waits.get(i)[1];
+                    Hangout.takeFrom("party-invite", by);
+                    Party.join(this, inv.optString("pid"), inv.optString("host", by));
+                    Toasts.show(getApplicationContext(), "Joining " + by + "'s party", Toasts.INFO, 3000);
+                    startActivity(Party.screen(this));
+                    finish();
+                    return;
+                }
+                if (!Hangout.on()) { // nobody to have a party with until this device is in the hangout (the card is gone)
+                    Toasts.show(getApplicationContext(), "Still connecting to the other Yosemite Arcade devices on your server. "
+                            + "Start a party from Play together in a moment.", Toasts.WARN, 4000);
                     finish();
                     return;
                 }

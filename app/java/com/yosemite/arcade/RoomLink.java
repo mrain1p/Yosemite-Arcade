@@ -271,14 +271,21 @@ final class RoomLink implements SelkiesSocket.Listener {
     }
 
     /**
-     * The people in the game besides this device and the phones by its own TV (they play here): the names the room
-     * lists as online now. Each state update; the game keeps everyone it saw (who you played with).
+     * Who holds a player seat in the game now, besides this device: publicId -> name (not someone watching, nor a phone
+     * that only talks). Each state update; the game keeps everyone it saw, and leaves out the phones by its own TV
+     * (hereNow) when it names who you played with (StreamParty.met, PlayedWith.seated).
      */
-    synchronized java.util.List<String> playedWith() {
-        java.util.List<String> out = new java.util.ArrayList<>();
-        for (Map.Entry<String, String> e : online.entrySet()) if (!here.contains(e.getKey())) out.add(e.getValue());
+    synchronized Map<String, String> seatedNow() {
+        Map<String, String> out = new HashMap<>();
+        for (Map.Entry<String, String> e : online.entrySet()) {
+            String role = roles.get(e.getKey());
+            if (role != null && role.startsWith("player")) out.put(e.getKey(), e.getValue());
+        }
         return out;
     }
+
+    /** The phones by this device's own TV now (publicIds): they play here. */
+    synchronized java.util.Set<String> hereNow() { return new java.util.HashSet<>(here); }
 
     void chat(String text) {
         if (socket == null || text == null || text.trim().isEmpty()) return;
