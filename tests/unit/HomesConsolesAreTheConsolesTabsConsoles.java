@@ -84,5 +84,7 @@ public final class HomesConsolesAreTheConsolesTabsConsoles {
         String row = src.substring(at, src.indexOf("\n    }\n", at));
         T.yes(row.contains("shownConsoles(UiPrefs.CSORT_PLAYED)"), "the row takes the tab's consoles, most played first");
         T.no(row.contains("data.consoles"), "the row counts or lists every console");
+        T.yes(row.contains("cshowNames("), "the row's line names the Filter it follows");
+        T.no(row.contains("if (list.isEmpty()) return null"), "a Filter that leaves none hides the row without a word");
     }
 }

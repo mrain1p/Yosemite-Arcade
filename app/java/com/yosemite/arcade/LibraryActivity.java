@@ -1081,16 +1081,24 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         return first;
     }
 
+    /** The server has no console at all (not one the Filter hides): Home has no consoles row. */
+    private boolean noConsoles() { return data.consoles.isEmpty(); }
+
     /**
      * Your consoles: the first 6 of the consoles the Consoles tab shows (its Filter), most played first as its "Most
      * played", then All N, N the tab's own count (shownConsoles). Until the played numbers arrive, and for ties, the
-     * console you played most recently comes first.
+     * console you played most recently comes first. Its line names the Filter (the row follows it), and when the
+     * Filter leaves none the row stays, saying so, with All to the tab where the Filter is changed.
      */
     private View consolesRow(LinearLayout col) {
+        if (noConsoles()) return null;
         List<Console> list = shownConsoles(UiPrefs.CSORT_PLAYED);
-        if (list.isEmpty()) return null;
+        int filter = UiPrefs.consoleFilter(this);
+        String name = UiPrefs.cshowNames(this)[filter];
+        String line = list.isEmpty() ? "none with the Consoles tab's Filter: " + name
+                : filter == UiPrefs.CSHOW_ALL ? "All · playable first, then most played" : name + " · most played first";
         LinearLayout s = section(col, 20);
-        title(s, tiles.head(Icons.I.PAD, Look.LAVENDER, "Your consoles", "most played first"));
+        title(s, tiles.head(Icons.I.PAD, Look.LAVENDER, "Your consoles", line));
         HomeTiles.Strip st = strip(s);
         View first = null;
         for (int i = 0; i < Math.min(6, list.size()); i++) {
@@ -1100,10 +1108,11 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             View f = key(t, "con:" + c.slug);
             if (first == null) first = f;
         }
-        View all = tiles.allWide(num(list.size()), 204, Look.narrow(this) ? HomeTiles.CONSOLE_N[1] : 104, () -> { showTab(1); enterTab(); });
+        View all = tiles.allWide(list.isEmpty() ? "" : num(list.size()), 204, Look.narrow(this) ? HomeTiles.CONSOLE_N[1] : 104,
+                () -> { showTab(1); enterTab(); });
         tiles.add(st, all);
-        key(all, "con:all");
-        return first;
+        View f = key(all, "con:all");
+        return first != null ? first : f;
     }
 
     /** People are playing: a person card per game on the server, Join (open) / Ask to join (private). */
