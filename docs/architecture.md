@@ -215,6 +215,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
   its "Broker", are never chat or a strip, only the event log, `fromServer`, and the phone page drops them too), `RoomMedia` (others' voices and cameras, a friend
   elsewhere before a phone by the TV; a tile's decoder is made on a thread of its own, never the main thread, and one that failed is made again, `TileDecode`; your own picture,
   "You", on a phone or a TV with a webcam, the smallest and last, shown only while someone else is in the game).
+  The tiles' layer lies over the controller and under the loading screen (they are the game's, never over its steps).
   Where the tiles go, how big and how see-through is `CameraPlace`'s (plain Java; `RoomMedia.stacked`, `side`, `box`
   apply it and the screen moves its picture when the plan says, `RoomMedia.Host.cameras` places again). A tile never
   lies over the on-screen controller: the face's page says where a finger works it and what it draws (`TouchFace.keep`,

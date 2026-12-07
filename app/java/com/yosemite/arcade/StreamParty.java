@@ -694,7 +694,9 @@ final class StreamParty {
             final String myPublicId = ctxId.isEmpty() && a.inviteMode ? a.invitePublicId : ctxId;
             a.main.post(() -> {
                 if (a.ending || room != null) return;
-                roomMedia = new RoomMedia(a, a.root, StreamScreens.scale(a), a.store.roomMedia(), a::cameras);
+                // the tiles are the game's: under its loading screen (a lone name over the steps before), over the controller
+                int under = a.launch == null ? -1 : a.root.indexOfChild(a.launch);
+                roomMedia = new RoomMedia(a, a.root, under, StreamScreens.scale(a), a.store.roomMedia(), a::cameras);
                 final RoomMedia rm = roomMedia;
                 if (a.away()) rm.pause(true); // joined while the player is away: friends' voices wait for them (comeBack)
                 rm.asker(id -> { RoomLink rl = room; if (rl != null) rl.wantKey(id); }); // a tile waiting for its first picture
