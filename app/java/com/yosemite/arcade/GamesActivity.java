@@ -46,14 +46,20 @@ public class GamesActivity extends TvActivity {
 
     private static final String X_TITLE = "title", X_SUB = "sub", X_FILTER = "filter", X_SORT = "sort", X_SLUG = "slug",
             X_PLATFORM = "platform", X_COUNT = "count", X_STREAMED = "streamed", X_ROWS = "rows", X_GFILTER = "gfilter",
-            X_REMEMBER = "remember", X_FILES = "files";
+            X_REMEMBER = "remember", X_FILES = "files", X_RESUME = "resume", X_RESUME_NAME = "resumeName";
     private static final int PAGE = 64, COLS = 8;
     private static final String SORT_RATING = "average_rating";
 
-    /** A console's page (its rows). files: RomM's number of files for it (its count of games is asked for that). */
-    static Intent console(Context c, int platformId, String slug, String name, int count, int files, boolean streamed) {
+    /**
+     * A console's page (its rows). files: RomM's number of files for it (its count of games is asked for that).
+     * last: the game you played last on it as far as the opener knows (null: none known), so Resume is there, and
+     * focused, from the first picture.
+     */
+    static Intent console(Context c, int platformId, String slug, String name, int count, int files, boolean streamed,
+                          Library.Game last) {
         return new Intent(c, GamesActivity.class).putExtra(X_TITLE, name).putExtra(X_SLUG, slug)
                 .putExtra(X_PLATFORM, platformId).putExtra(X_COUNT, count).putExtra(X_FILES, files).putExtra(X_STREAMED, streamed)
+                .putExtra(X_RESUME, last == null ? 0 : last.id).putExtra(X_RESUME_NAME, last == null ? null : last.name)
                 .putExtra(X_FILTER, "platform_ids=" + platformId).putExtra(X_SORT, "name").putExtra(X_ROWS, true);
     }
 
@@ -73,7 +79,7 @@ public class GamesActivity extends TvActivity {
     private BrowseUi bu;
     private String title, slug, filter, sort, sub;
     private int platformId, count, files;
-    private boolean streamed, rowsView, userMoved;
+    private boolean streamed, rowsView;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -178,8 +184,20 @@ public class GamesActivity extends TvActivity {
         slotRecent = slot(column);
         slotNever = slot(column);
         ui.mountHints(root, sv, "OK", "Open", "Hold OK", "More", "Y", "Favorite", "Back", "Consoles");
+        // Resume when the opener knew your last game here; the page's own answer only changes its game later. The
+        // first focus is decided here, once: Resume, else All games. Nothing late takes it (a Resume that came in
+        // half a second later used to pull the focus off All games on a Fire TV).
+        int last = getIntent().getIntExtra(X_RESUME, 0);
+        String lastName = getIntent().getStringExtra(X_RESUME_NAME);
+        if (last > 0 && lastName != null) {
+            Library.Game g = new Library.Game();
+            g.id = last;
+            g.name = lastName;
+            g.platform = slug;
+            setResume(g);
+        }
         if (Look.narrow(this)) arrangeConsole(true);
-        allBtn.requestFocus();
+        (resumeBtn != null ? resumeBtn : allBtn).requestFocus();
         loadConsole();
     }
 
@@ -662,7 +680,10 @@ public class GamesActivity extends TvActivity {
         return parts.isEmpty() ? "Console" : TextUtils.join(" · ", parts);
     }
 
-    /** Resume (purple, first in the hero) with the game you played last; later calls change its game. */
+    /**
+     * Resume (purple, first in the hero) with the game you played last; later calls change its game. It never takes
+     * the focus itself (buildConsole decides the first focus once).
+     */
     private void setResume(final Library.Game g) {
         resumeGame = g;
         if (resumeBtn != null) {
@@ -681,7 +702,6 @@ public class GamesActivity extends TvActivity {
         ((LinearLayout.LayoutParams) allBtn.getLayoutParams()).leftMargin = ui.px(14) - 2 * in;
         allBtn.requestLayout();
         arrangeButtons(); // (by finger: for the way the phone is held)
-        if (!userMoved) b.requestFocus(); // the board starts on Resume
     }
 
     /** tag: "score", "players", "added", "played" or null. allCount < 0: no All tile. */
@@ -1340,7 +1360,6 @@ public class GamesActivity extends TvActivity {
     @Override
     protected boolean keys(KeyEvent e) {
         int k = e.getKeyCode();
-        if (e.getAction() == KeyEvent.ACTION_DOWN) userMoved = true;
         if (rowsView && (k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN)) {
             if (e.getAction() == KeyEvent.ACTION_DOWN && moveVertically(k == KeyEvent.KEYCODE_DPAD_DOWN)) return true;
         }
