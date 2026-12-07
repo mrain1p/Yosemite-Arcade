@@ -709,10 +709,10 @@ final class StreamParty {
                     @Override public boolean frame(byte[] f) { return r2.sendMedia(f); }
                     @Override public void state(String kind, boolean on) {
                         try { r2.action(new JSONObject().put("action", kind + "_state").put("state", on ? 1 : 0)); } catch (Exception ignored) { }
-                        if ("video".equals(kind) && Device.touch(a)) a.main.post(() -> selfView(on)); // a phone sees itself
+                        if ("video".equals(kind)) a.main.post(() -> selfView(on)); // you see yourself, a phone or a TV with a webcam
                     }
                     @Override public void selfChanged() {
-                        if (Device.touch(a)) a.main.post(() -> { LocalMedia m = mine; selfView(m != null && m.camOn()); });
+                        a.main.post(() -> { LocalMedia m = mine; selfView(m != null && m.camOn()); });
                     }
                 });
                 if (LocalMedia.micOn(a)) mine.setMic(true);
@@ -723,12 +723,12 @@ final class StreamParty {
         } catch (Exception ignored) { }
     }
 
-    /** A phone or tablet: your own picture of yourself among the camera tiles while your camera is on (null: none). */
+    /** Your own picture of yourself among the camera tiles while your camera is on (null: none). */
     private android.view.TextureView selfPic;
 
     /**
-     * A phone or tablet: while your camera is on your own picture shows first among the camera tiles, mirrored,
-     * labelled "You"; never sent anywhere (LocalMedia.selfPicture draws it). Main thread.
+     * While your camera is on (a phone, a TV with a USB webcam) your own picture shows first among the camera tiles,
+     * mirrored, labelled "You"; never sent anywhere (LocalMedia.selfPicture draws it). Main thread.
      */
     private void selfView(boolean on) {
         LocalMedia m = mine;
