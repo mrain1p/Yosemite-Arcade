@@ -120,8 +120,8 @@ final class RoomMedia {
     private FrameLayout selfBox;
 
     /**
-     * A phone or tablet with its camera on: your own picture as the first tile, labelled "You", in the same box as a
-     * friend's; null takes it away. Main thread. (A TV never calls this.)
+     * Your camera is on (a phone, or a TV with a USB webcam): your own picture as the first tile, labelled "You", in
+     * the same box as a friend's (on a TV, the top of the corner column); null takes it away. Main thread.
      */
     void self(View picture) {
         if (selfBox != null) {
