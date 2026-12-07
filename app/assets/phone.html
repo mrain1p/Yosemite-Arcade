@@ -976,11 +976,18 @@
     if (type === 1 || type === 3) {
       var tl = tiles[id] || (D.byMedia[id] ? tile(id, D.byMedia[id]) : null);
       if (!tl || typeof VideoDecoder === 'undefined') return;
-      if (!tl.dec) {
+      if (!tl.cv) {
         tl.cv = document.createElement('canvas'); tl.cv.width = 240; tl.cv.height = 180; tl.g = tl.cv.getContext('2d');
         tl.box.insertBefore(tl.cv, tl.nm);
-        tl.dec = new VideoDecoder({ output: function (fr) { tl.g.drawImage(fr, 0, 0, tl.cv.width, tl.cv.height); fr.close(); seen(tl); }, error: function () { tl.key = false; } });
-        tl.dec.configure({ codec: 'vp8' });
+      }
+      // A decoder that errored (a bad chunk, or the browser taking it back while the phone was put away) is closed
+      // for good: make a new one, which waits for the friend's next key frame, instead of dropping every frame after.
+      if (!tl.dec || tl.dec.state === 'closed') {
+        tl.key = false;
+        try {
+          tl.dec = new VideoDecoder({ output: function (fr) { tl.g.drawImage(fr, 0, 0, tl.cv.width, tl.cv.height); fr.close(); seen(tl); }, error: function () { tl.key = false; } });
+          tl.dec.configure({ codec: 'vp8' });
+        } catch (e) { tl.dec = null; return; }
       }
       if (type === 3) return;
       var key = new Uint8Array(buf, 9, 1)[0] === 1;
