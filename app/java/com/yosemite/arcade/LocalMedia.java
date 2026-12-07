@@ -70,6 +70,7 @@ final class LocalMedia {
     private int bufW, bufH, sensorDeg; // guarded by this
     private boolean external;          // guarded by this
     private volatile boolean selfRefused; // the plain camera wouldn't draw your own picture as well (this start)
+    private final boolean plainSelf;      // the plain camera may draw your own picture: a TV (canPreview)
     // The plain camera's capture session and your own picture in it (camera thread; closeCamera clears them).
     private Session session;
     private android.graphics.SurfaceTexture outSt;
@@ -80,6 +81,7 @@ final class LocalMedia {
     LocalMedia(Context c, Sink sink) {
         this.app = c.getApplicationContext();
         this.sink = sink;
+        this.plainSelf = Device.tv(c);
     }
 
     static boolean hasMic(Context c) { return c.getPackageManager().hasSystemFeature(PackageManager.FEATURE_MICROPHONE); }
@@ -266,9 +268,11 @@ final class LocalMedia {
 
     /**
      * Your own picture of yourself can be shown: drawn by the turn (a phone in Debug mode), or else by the plain camera
-     * as a second picture beside the encoder's (a TV's USB webcam, a phone), unless that camera refused it.
+     * as a second picture beside the encoder's, unless that camera refused it. The plain camera only on a TV (a USB
+     * webcam, upright as it comes): a phone's plain camera sends you sideways (the encoder ignores Android's turn, which
+     * is why CameraTurn exists), so a "You" the right way up would say all is well while the others see you turned.
      */
-    boolean canPreview() { return turn != null || camOn && !selfRefused; }
+    boolean canPreview() { return turn != null || camOn && plainSelf && !selfRefused; }
 
     /**
      * Your own picture of yourself, mirrored, drawn into st (w x h px); null stops it. Kept for the camera coming on
@@ -477,7 +481,7 @@ final class LocalMedia {
     private void configure(CameraDevice c, MediaCodec enc, Runnable done) {
         if (c == null || camera != c || venc != enc || enc == null) { if (done != null) done.run(); return; } // not open (yet): the opening picks it up
         android.graphics.SurfaceTexture want;
-        synchronized (this) { want = turn == null && !selfRefused ? previewSt : null; }
+        synchronized (this) { want = turn == null && plainSelf && !selfRefused ? previewSt : null; }
         if (session != null && want == outSt) { if (done != null) done.run(); return; } // as it is
         final Session old = session;
         final Surface oldOut = out;
