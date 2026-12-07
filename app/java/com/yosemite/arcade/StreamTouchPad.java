@@ -99,6 +99,12 @@ final class StreamTouchPad implements TouchFace.Sink {
 
     boolean shown() { return shown; }
 
+    /** The bar's chat is open over the controller, on screen: Back closes it before anything else. Main thread. */
+    boolean chatOpen() { return visible() && face.chatOpen(); }
+
+    /** Closes the bar's chat (Back while it is open). Main thread. */
+    void closeChat() { face.closeChat(); }
+
     /** The game ran and the controller came up once (or a real controller stood in for it): shown() is the truth since. */
     boolean started() { return started; }
 
