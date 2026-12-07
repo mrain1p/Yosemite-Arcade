@@ -82,10 +82,12 @@ final class CameraTurn implements SurfaceTexture.OnFrameAvailableListener, Displ
     /**
      * Makes the turn on the camera thread h (waits for it, a few ms): drawing into encoderInput, for a camera buffer
      * of bw x bh. beforeFrame runs before each picture is drawn (the encoder's finished pictures taken out first, so
-     * drawing never waits on a full encoder). Throws when the graphics chip can't.
+     * drawing never waits on a full encoder). Throws when the graphics chip can't. Called on h's thread itself (as
+     * LocalMedia does), it is made there and then.
      */
     static CameraTurn start(Handler h, Context c, Surface encoderInput, int bw, int bh, int sensorDeg, boolean front,
                             Runnable beforeFrame, Failed onFail) throws Exception {
+        if (h.getLooper() == android.os.Looper.myLooper()) return new CameraTurn(h, c, encoderInput, bw, bh, sensorDeg, front, beforeFrame, onFail);
         final FutureTask<CameraTurn> f = new FutureTask<>(() -> new CameraTurn(h, c, encoderInput, bw, bh, sensorDeg, front, beforeFrame, onFail));
         h.post(f);
         try {
