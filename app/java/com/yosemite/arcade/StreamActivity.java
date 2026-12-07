@@ -1077,7 +1077,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             final StreamSession.End done = e;
             final int code = e.reply.code;
             DebugLog.add(this, done.saved ? DebugLog.EVENT : DebugLog.ERROR, "Native stream: saved and quit your running game ("
-                    + (done.held ? "no answer: still running" : done.saved ? "saved" : "not saved, " + code) + ")");
+                    + (done.held ? "no answer: still running" : done.saved ? "saved" : "not saved, " + code) + "; container "
+                    + (g.container == null || g.container.isEmpty() ? "not known" : g.container) + ", claimed at " + g.claimedAt + ")");
             main.post(() -> {
                 if (isFinishing() || ending) return; // Back meanwhile: it stays quit
                 if (done.held) {
@@ -1344,6 +1345,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
         if (ending) { session.release(); return; } // Back while the claim was on its way: free the console
         DebugLog.add(this, DebugLog.EVENT, "Native stream: claimed " + session.platform + " (" + session.label + ") for " + gameName
+                + " in container " + session.container + " at " + session.claimedAt
                 + (session.startDisc > 0 ? " on disc " + discNumber(session.startDisc) : "")
                 + (freeingSince > 0 ? ", after " + (System.currentTimeMillis() - freeingSince) / 1000 + " s waiting for the console to free up" : ""));
         // the game is on that disc from now on; any start that names no disc puts it back on its first
