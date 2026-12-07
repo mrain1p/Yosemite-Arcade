@@ -37,8 +37,6 @@ final class RoomLink implements SelkiesSocket.Listener {
         default void mediaFrame(byte[] data, int len) { }
         /** Someone (new) wants a full camera picture from us (any thread). */
         default void keyframeWanted() { }
-        /** Someone (by media id) switched their camera on (any thread). */
-        default void cameraOn(String mediaId) { }
         /** The room connection is (again) open: say our mic / camera state (any thread). */
         default void roomOpen() { }
         /** Everyone in the room as the server lists them (state_update's viewers; socket reader thread). */
@@ -274,12 +272,6 @@ final class RoomLink implements SelkiesSocket.Listener {
             if (v != null) events.viewers(v);
         }
         else if ("keyframe_request".equals(type)) events.keyframeWanted();
-        else if ("control".equals(type)) { // {payload: {action: "video_state", state: 1, sender_public_id}}: a camera came on
-            JSONObject p = m.optJSONObject("payload");
-            if (p == null || !"video_state".equals(p.optString("action")) || p.optInt("state") != 1) return;
-            String mid = mediaIdOf(p.optString("sender_public_id"));
-            if (!mid.isEmpty() && !mid.equals(myMedia)) events.cameraOn(mid);
-        }
         else if ("resolution_update".equals(type) && m.optInt("width") >= 1 && m.optInt("width") <= 3 && m.optInt("height") >= 1) {
             String id = m.optString("public_id");
             if (id.isEmpty()) return;
@@ -402,16 +394,6 @@ final class RoomLink implements SelkiesSocket.Listener {
         if (myMedia == null || myMedia.length() != 8 || len < 8) return false;
         for (int i = 0; i < 8; i++) if (data[i] != (byte) myMedia.charAt(i)) return false;
         return true;
-    }
-
-    /** This person's media id now (the room's last list), "" when not online. */
-    private synchronized String mediaIdOf(String publicId) {
-        JSONArray l = lastViewers;
-        for (int i = 0; l != null && !publicId.isEmpty() && i < l.length(); i++) {
-            JSONObject v = l.optJSONObject(i);
-            if (v != null && publicId.equals(v.optString("publicId")) && v.optBoolean("online") && !v.isNull("mediaId")) return v.optString("mediaId");
-        }
-        return "";
     }
 
     private void mediaPeople(JSONArray viewers) {

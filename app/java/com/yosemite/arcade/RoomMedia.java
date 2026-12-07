@@ -70,11 +70,6 @@ final class RoomMedia {
         if (a != null && !stopped && !paused) a.accept(id);
     }
 
-    /** Someone's camera came on (the room says so): their first full picture, now rather than in up to 2 s. Any thread. */
-    void cameraOn(String id) {
-        if ((mode & CAMERAS) != 0 && people.containsKey(id)) ask(id);
-    }
-
     RoomMedia(Context ctx, FrameLayout root, float k, int mode) {
         this.ctx = ctx;
         this.k = k;

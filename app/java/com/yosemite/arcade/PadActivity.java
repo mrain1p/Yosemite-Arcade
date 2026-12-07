@@ -478,11 +478,6 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         if (m != null) m.keyframe();
     }
 
-    @Override public void cameraOn(String mediaId) {
-        RoomMedia rm = roomMedia;
-        if (rm != null) rm.cameraOn(mediaId);
-    }
-
     @Override public void roomOpen() {
         main.post(() -> {
             if (seat == null || ended) return;

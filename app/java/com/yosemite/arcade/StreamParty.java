@@ -690,7 +690,6 @@ final class StreamParty {
                         rm.onFrame(data, len);
                     }
                     @Override public void keyframeWanted() { LocalMedia m = mine; if (m != null) m.keyframe(); }
-                    @Override public void cameraOn(String mediaId) { rm.cameraOn(mediaId); }
                     @Override public void marksChanged() { a.noteChanged(); }
                     @Override public void roomOpen() { LocalMedia m = mine; if (m != null) m.announce(); }
                     @Override public void guestSlots(java.util.Set<Integer> slots) {
