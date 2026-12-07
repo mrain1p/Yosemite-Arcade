@@ -2,6 +2,16 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.19 (2026-12-06)
+
+**Turning your phone, fixed.** A screen you go back to after turning the phone is drawn whole again instead of half black, and a page at its top stays at its top when you turn.
+
+**Counts that agree.** Home, the Consoles tab and a console's own page now show the same number of games. A console's page shows its rows at once instead of waiting for the count.
+
+**Home's consoles say what they show.** The row names the Filter it follows and its order, and when the Filter leaves no console it says so and keeps the All tile.
+
+**Settings on a phone.** Upright, the list no longer marks a section you didn't pick, and Back from a section goes to the list. Sideways, Back leaves Settings at once. Long hints on a console's page end in "..." instead of being cut off.
+
 ## 0.27.18 (2026-12-06)
 
 **The TV remote is no longer a player.** It works the menus, and the first controller or phone to join is player 1. A game with nobody playing says so at the top: connect a controller or scan the menu's code with a phone. Until someone does, the remote's arrows and OK still move the game, so a TV with only its remote is never stuck. Once a controller or phone takes over, the remote leaves the game alone.
