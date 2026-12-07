@@ -46,14 +46,14 @@ public class GamesActivity extends TvActivity {
 
     private static final String X_TITLE = "title", X_SUB = "sub", X_FILTER = "filter", X_SORT = "sort", X_SLUG = "slug",
             X_PLATFORM = "platform", X_COUNT = "count", X_STREAMED = "streamed", X_ROWS = "rows", X_GFILTER = "gfilter",
-            X_REMEMBER = "remember";
+            X_REMEMBER = "remember", X_FILES = "files";
     private static final int PAGE = 64, COLS = 8;
     private static final String SORT_RATING = "average_rating";
 
-    /** A console's page (its rows). */
-    static Intent console(Context c, int platformId, String slug, String name, int count, boolean streamed) {
+    /** A console's page (its rows). files: RomM's number of files for it (its count of games is asked for that). */
+    static Intent console(Context c, int platformId, String slug, String name, int count, int files, boolean streamed) {
         return new Intent(c, GamesActivity.class).putExtra(X_TITLE, name).putExtra(X_SLUG, slug)
-                .putExtra(X_PLATFORM, platformId).putExtra(X_COUNT, count).putExtra(X_STREAMED, streamed)
+                .putExtra(X_PLATFORM, platformId).putExtra(X_COUNT, count).putExtra(X_FILES, files).putExtra(X_STREAMED, streamed)
                 .putExtra(X_FILTER, "platform_ids=" + platformId).putExtra(X_SORT, "name").putExtra(X_ROWS, true);
     }
 
@@ -72,7 +72,7 @@ public class GamesActivity extends TvActivity {
     private LibraryUi ui;
     private BrowseUi bu;
     private String title, slug, filter, sort, sub;
-    private int platformId, count;
+    private int platformId, count, files;
     private boolean streamed, rowsView, userMoved;
 
     @Override
@@ -92,6 +92,7 @@ public class GamesActivity extends TvActivity {
         if (sort == null) sort = "name";
         platformId = i.getIntExtra(X_PLATFORM, 0);
         count = i.getIntExtra(X_COUNT, 0);
+        files = i.getIntExtra(X_FILES, -1);
         streamed = i.getBooleanExtra(X_STREAMED, false);
         rowsView = i.getBooleanExtra(X_ROWS, false) && slug != null;
         if (rowsView) buildConsole(); else buildGrid(i.getIntExtra(X_GFILTER, -1));
@@ -480,11 +481,33 @@ public class GamesActivity extends TvActivity {
         }
     }
 
+    private int askedFiles = -1; // (Library.WORK only)
+
+    /**
+     * Games, not files: RomM's platform counts each version and disk (616 files are 592 games). The kept number came
+     * with the console's card; asked again here, because RomM can group files into games anew (a game matched later)
+     * without the number of files changing, and this page's All games grid counts live: both say the same, and the
+     * card follows once kept (LibraryActivity.keptCounts on its return). The kept number shows at once; RomM's answer
+     * comes on the side (ahead of the library's round of every console, and once with it: GameCounts.askAside), so
+     * the rows below never wait for it. Worker thread.
+     */
+    private void askCount(String b, int n) {
+        if (n <= 0 || n == askedFiles) return;
+        askedFiles = n;
+        String sid = store.active().id;
+        final int kept = GameCounts.known(this, sid, platformId, n);
+        if (kept > 0) page(() -> { if (kept != count) { setCount(kept); fillStrip(); descV.setText(describe()); } });
+        GameCounts.askAside(getApplicationContext(), sid, b, platformId, n, games -> {
+            if (!gone()) page(() -> { if (games != count) { setCount(games); fillStrip(); descV.setText(describe()); } });
+        });
+    }
+
     private void loadConsole() {
         final String known = baseOrNull();
         Library.WORK.execute(() -> {
             String b = known != null ? known : Library.base(store.active());
             if (b == null) { page(() -> descV.setText("Can't reach your server right now")); return; }
+            askCount(b, files); // first: the library may still be asking RomM for every console's number
             Library.streamed(b); // so "Streamed" / "On this TV" are known
             final String q = platformQuery(), r = b + "/api/roms?" + q;
             final int nPlayed = loadPlayed(b);
@@ -503,20 +526,7 @@ public class GamesActivity extends TvActivity {
                 descV.setText(describe());
             });
             if (gone()) return;
-            // games, not files: RomM's platform counts each version and disk (616 files are 592 games). The kept number
-            // came with the console's card; asked again here, because RomM can group files into games anew (a game
-            // matched later) without the number of files changing, and this page's All games grid counts live: both
-            // say the same, and the card follows once kept (LibraryActivity.keptCounts on its return). The kept number
-            // shows at once; RomM's answer comes on the side, so the rows below never wait for it
-            final int files = plat == null ? -1 : plat.optInt("rom_count", -1);
-            if (files > 0) {
-                String sid = store.active().id;
-                final int kept = GameCounts.known(this, sid, platformId, files);
-                if (kept > 0) page(() -> { if (kept != count) { setCount(kept); fillStrip(); descV.setText(describe()); } });
-                GameCounts.askAside(getApplicationContext(), sid, b, platformId, files, games -> {
-                    if (!gone()) page(() -> { if (games != count) { setCount(games); fillStrip(); descV.setText(describe()); } });
-                });
-            }
+            if (plat != null) askCount(b, plat.optInt("rom_count", -1)); // (asks again only when the number of files changed)
             if (gone()) return;
 
             // RomM's filter values (genres, player counts) once for the rows that need them

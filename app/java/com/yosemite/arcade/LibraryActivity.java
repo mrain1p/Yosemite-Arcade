@@ -1575,7 +1575,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     }
 
     private void openConsole(Console c) {
-        startActivity(GamesActivity.console(this, c.id, c.slug, c.name, c.count, c.streamed));
+        startActivity(GamesActivity.console(this, c.id, c.slug, c.name, c.count, c.files, c.streamed));
     }
 
     // ---- Collections tab ------------------------------------------------------------------------
