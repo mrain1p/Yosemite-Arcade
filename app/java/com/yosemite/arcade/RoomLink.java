@@ -37,6 +37,8 @@ final class RoomLink implements SelkiesSocket.Listener {
         default void mediaFrame(byte[] data, int len) { }
         /** Someone (new) wants a full camera picture from us (any thread). */
         default void keyframeWanted() { }
+        /** Someone (by media id) switched their camera on (any thread). */
+        default void cameraOn(String mediaId) { }
         /** The room connection is (again) open: say our mic / camera state (any thread). */
         default void roomOpen() { }
         /** Everyone in the room as the server lists them (state_update's viewers; socket reader thread). */
@@ -51,6 +53,33 @@ final class RoomLink implements SelkiesSocket.Listener {
     boolean sendMedia(byte[] frame) {
         SelkiesSocket s = socket;
         return s != null && s.sendBinary(frame);
+    }
+
+    private final KeyAsks asks = new KeyAsks();
+
+    /**
+     * Ask this person's camera for a full picture now (a tile waiting for its first one): FRAME_KEY to the room,
+     * at most once a second per person (KeyAsks). The app's cameras answer; the phone page sends one every 2 s anyway.
+     * Any thread.
+     */
+    void wantKey(String mediaId) {
+        if (mediaId == null || mediaId.length() != 8 || !asks.ask(mediaId, android.os.SystemClock.uptimeMillis())) return;
+        sendMedia(keyAsk(mediaId));
+    }
+
+    /** [8 bytes id the server stamps][FRAME_KEY][0][the media id of the camera asked, 8 bytes]. */
+    static byte[] keyAsk(String mediaId) {
+        byte[] f = new byte[18];
+        f[8] = (byte) StreamParty.FRAME_KEY;
+        for (int i = 0; i < 8; i++) f[10 + i] = (byte) mediaId.charAt(i);
+        return f;
+    }
+
+    /** Is this frame someone asking our camera (myMedia) for a full picture? */
+    static boolean keyAskFor(byte[] data, int len, String myMedia) {
+        if (len < 18 || (data[8] & 0xFF) != StreamParty.FRAME_KEY || myMedia == null || myMedia.length() != 8) return false;
+        for (int i = 0; i < 8; i++) if (data[10 + i] != (byte) myMedia.charAt(i)) return false;
+        return true;
     }
 
     /** A room action ({"action": "audio_state", ...}). */
@@ -219,6 +248,10 @@ final class RoomLink implements SelkiesSocket.Listener {
 
     @Override public void onBinary(byte[] data, int len) { // others' mic / webcam
         if (fromMe(data, len, myMedia)) return;
+        if (len >= 9 && (data[8] & 0xFF) == StreamParty.FRAME_KEY) { // an ask for a full picture: ours, or not for us
+            if (keyAskFor(data, len, myMedia)) events.keyframeWanted();
+            return;
+        }
         events.mediaFrame(data, len);
     }
 
@@ -241,6 +274,12 @@ final class RoomLink implements SelkiesSocket.Listener {
             if (v != null) events.viewers(v);
         }
         else if ("keyframe_request".equals(type)) events.keyframeWanted();
+        else if ("control".equals(type)) { // {payload: {action: "video_state", state: 1, sender_public_id}}: a camera came on
+            JSONObject p = m.optJSONObject("payload");
+            if (p == null || !"video_state".equals(p.optString("action")) || p.optInt("state") != 1) return;
+            String mid = mediaIdOf(p.optString("sender_public_id"));
+            if (!mid.isEmpty() && !mid.equals(myMedia)) events.cameraOn(mid);
+        }
         else if ("resolution_update".equals(type) && m.optInt("width") >= 1 && m.optInt("width") <= 3 && m.optInt("height") >= 1) {
             String id = m.optString("public_id");
             if (id.isEmpty()) return;
@@ -363,6 +402,16 @@ final class RoomLink implements SelkiesSocket.Listener {
         if (myMedia == null || myMedia.length() != 8 || len < 8) return false;
         for (int i = 0; i < 8; i++) if (data[i] != (byte) myMedia.charAt(i)) return false;
         return true;
+    }
+
+    /** This person's media id now (the room's last list), "" when not online. */
+    private synchronized String mediaIdOf(String publicId) {
+        JSONArray l = lastViewers;
+        for (int i = 0; l != null && !publicId.isEmpty() && i < l.length(); i++) {
+            JSONObject v = l.optJSONObject(i);
+            if (v != null && publicId.equals(v.optString("publicId")) && v.optBoolean("online") && !v.isNull("mediaId")) return v.optString("mediaId");
+        }
+        return "";
     }
 
     private void mediaPeople(JSONArray viewers) {
