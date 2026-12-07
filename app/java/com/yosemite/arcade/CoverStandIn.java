@@ -40,6 +40,10 @@ final class CoverStandIn extends Drawable {
     private StaticLayout nameLines;
     private CharSequence consoleLine;
     private float pad, gap, bottomPad;
+    private boolean tagNow, laidTag; // the tile's own console tag shows (then the stand-in leaves its console line out)
+
+    /** The marker on a cover's console tag ("PS1" in its top corner): a stand-in under it doesn't repeat the console. */
+    static final Object CONSOLE_TAG = new Object();
 
     /** name: the game's; console: its console's short name ("PS1"), or "" when not known. */
     CoverStandIn(Context c, String name, String console) {
@@ -89,6 +93,7 @@ final class CoverStandIn extends Drawable {
         laidW = w;
         laidH = h;
         laidFoot = foot;
+        laidTag = tagNow;
         // the size of an upright cover (5:7) that fits the box, in design px: 1 on the usual 194 x 272 cover
         float s = Math.min(w, h * 194f / 272f) / k / 194f;
         float nameSize = Look.text(c, Math.max(17, Math.min(40, 22 * s)));
@@ -103,7 +108,7 @@ final class CoverStandIn extends Drawable {
         consolePaint.setShadowLayer(shadow, 0, 2 * k, 0xB3000000);
         int textW = Math.max(1, Math.round(w - 2 * pad));
         float room = h - pad - bottomPad;
-        float consoleH = console.isEmpty() ? 0 : consolePaint.getFontSpacing() + gap;
+        float consoleH = console.isEmpty() || tagNow ? 0 : consolePaint.getFontSpacing() + gap;
         float lineH = namePaint.getFontSpacing();
         int lines = (int) Math.floor((room - consoleH) / lineH);
         if (lines < 1 && consoleH > 0) { consoleH = 0; lines = (int) Math.floor(room / lineH); } // a tiny tile: the name only
@@ -123,6 +128,7 @@ final class CoverStandIn extends Drawable {
      * in the upper half (the corner tags, a focus ring the size of the box) leaves the words where they are.
      */
     private int foot(Rect b) {
+        tagNow = false;
         Drawable.Callback cb = getCallback();
         if (!(cb instanceof View) || !(((View) cb).getParent() instanceof ViewGroup)) return 0;
         View art = (View) cb;
@@ -136,9 +142,13 @@ final class CoverStandIn extends Drawable {
             if (v == art || v.getVisibility() != View.VISIBLE) continue;
             if (v instanceof ViewGroup) {
                 ViewGroup layer = (ViewGroup) v;
-                for (int j = 0; j < layer.getChildCount(); j++)
-                    reach = Math.max(reach, reach(layer.getChildAt(j), v.getLeft(), v.getTop(), left, right, mid, bottom));
+                for (int j = 0; j < layer.getChildCount(); j++) {
+                    View m = layer.getChildAt(j);
+                    if (m.getTag() == CONSOLE_TAG && m.getVisibility() == View.VISIBLE) tagNow = true;
+                    reach = Math.max(reach, reach(m, v.getLeft(), v.getTop(), left, right, mid, bottom));
+                }
             } else {
+                if (v.getTag() == CONSOLE_TAG) tagNow = true;
                 reach = Math.max(reach, reach(v, 0, 0, left, right, mid, bottom));
             }
         }
@@ -158,7 +168,7 @@ final class CoverStandIn extends Drawable {
         back.setBounds(b);
         back.draw(canvas);
         int foot = foot(b);
-        if (b.width() != laidW || b.height() != laidH || foot != laidFoot) lay(b.width(), b.height(), foot);
+        if (b.width() != laidW || b.height() != laidH || foot != laidFoot || tagNow != laidTag) lay(b.width(), b.height(), foot);
         float bottom = b.bottom - bottomPad;
         if (nameLines != null) {
             float top = bottom - nameLines.getHeight();

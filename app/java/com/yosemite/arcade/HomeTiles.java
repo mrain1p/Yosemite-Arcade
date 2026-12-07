@@ -287,6 +287,13 @@ final class HomeTiles {
         return t;
     }
 
+    /** A cover's console tag: the stand-in under it leaves its own console line out. */
+    TextView consoleTag(Library.Game g) {
+        TextView t = tag(BrowseUi.shortName(g.platform, g.platformName), Look.TEXT);
+        t.setTag(CoverStandIn.CONSOLE_TAG);
+        return t;
+    }
+
     FrameLayout.LayoutParams at(int gravity, float m) {
         FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(WRAP, px(28), gravity);
         l.setMargins(px(m), px(m), px(m), px(m));
@@ -346,7 +353,7 @@ final class HomeTiles {
         boolean unplayable = Library.streamsKnown() && !Library.isStreamed(g.platform) && !Library.worksOnThisTv(g.platform);
         veil(iv, unplayable);
         if (leftTag != null && !leftTag.isEmpty()) box.addView(tag(leftTag, Look.TEXT), at(Gravity.TOP | Gravity.START, 10));
-        if (UiPrefs.coverConsole(a) && !g.platform.isEmpty()) box.addView(tag(BrowseUi.shortName(g.platform, g.platformName), Look.TEXT), at(Gravity.TOP | Gravity.END, 10));
+        if (UiPrefs.coverConsole(a) && !g.platform.isEmpty()) box.addView(consoleTag(g), at(Gravity.TOP | Gravity.END, 10));
         else if (g.versions > 1 && (leftTag == null || leftTag.isEmpty())) {
             box.addView(tag(g.versions + (g.disks ? " disks" : " versions"), Look.TEXT), at(Gravity.TOP | Gravity.START, 10));
         }
@@ -689,7 +696,7 @@ final class HomeTiles {
         ImageView cov = art(r.game, 112, 158, 10);
         cov.setElevation(px(6));
         card.addView(cov, cl);
-        if (UiPrefs.coverConsole(a) && !r.game.platform.isEmpty()) card.addView(tag(BrowseUi.shortName(r.game.platform, r.game.platformName), Look.TEXT), at(Gravity.TOP | Gravity.END, 12));
+        if (UiPrefs.coverConsole(a) && !r.game.platform.isEmpty()) card.addView(consoleTag(r.game), at(Gravity.TOP | Gravity.END, 12));
         LinearLayout text = new LinearLayout(a);
         text.setOrientation(LinearLayout.VERTICAL);
         TextView n = ui.text(r.game.name, 24, Look.TEXT, 700);
