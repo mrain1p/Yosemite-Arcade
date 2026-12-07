@@ -55,6 +55,14 @@ final class SaveVersions {
     }
 
     /**
+     * When a copy's in-game save was written, what the page dates and orders it by. An archive: its quit (created_at;
+     * the app writes one back onto itself only to make it the one RomM restores, StreamActivity.makeRestored). A bare
+     * save: updated_at, as RomM orders them for its restore (default_save, _newest): the in-browser player writes into
+     * its own row, so that row's created_at is its first save; a seat's stamped ones never change.
+     */
+    static long written(Copy c) { return c.bare ? Math.max(c.updated, c.created) : c.created; }
+
+    /**
      * The copy whose own picture the in-game save shows, or null: none has one, or its save state's picture is shown.
      * A tidy-up keeps it: deleting a save drops its picture, and the copies later quits file of the same save get none.
      */
@@ -90,7 +98,7 @@ final class SaveVersions {
     static Plan plan(List<Copy> copies, int restoredArchive, int keepNewest) {
         Plan p = new Plan();
         List<Copy> list = new ArrayList<>(copies);
-        Collections.sort(list, (x, y) -> x.created != y.created ? Long.compare(y.created, x.created) : Integer.compare(y.id, x.id));
+        Collections.sort(list, (x, y) -> written(x) != written(y) ? Long.compare(written(y), written(x)) : Integer.compare(y.id, x.id));
         Set<Integer> keep = new HashSet<>();
         if (restoredArchive > 0) keep.add(restoredArchive);
         Copy bareNow = restoredBare(list);

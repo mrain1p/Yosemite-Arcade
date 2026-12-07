@@ -269,7 +269,7 @@ final class SaveArchives {
     /** One in-game save: the archives that hold the same game save files, or the bare saves with the same content. */
     static final class Version {
         JSONObject newest;          // its most recent copy (the one to start from)
-        long time;                  // that copy's quit time
+        long time;                  // when that copy was written (SaveVersions.written)
         int copies;
         boolean bare;               // bare saves (.srm), not archives
         JSONObject state;           // a save state filed at the same quit as one of its archive copies, or null
@@ -334,7 +334,7 @@ final class SaveArchives {
         for (SaveVersions.Version pv : p.versions) {
             Version v = new Version();
             v.newest = byId.get(pv.newest().id);
-            v.time = pv.newest().created;
+            v.time = SaveVersions.written(pv.newest());
             v.copies = pv.copies.size();
             v.bare = pv.bare;
             v.state = pv.state == null ? null : stateOf.get(pv.state.id);

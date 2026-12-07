@@ -76,6 +76,24 @@ public final class ABareBatterySaveIsAnInGameSaveOfItsOwn {
         T.no(p.versions.get(1).bare, "13 is an archive");
     }
 
+    /**
+     * Review of save-shots: RomM restores the .srm written last (updated_at), and the in-browser player writes into its
+     * own row, so that row's created_at is its first save. Zelda.srm made in the browser Oct 1 and saved again Dec 6,
+     * a stream's stamped save from Dec 1: the browser's is the newest, dated Dec 6 (the start screen offers it first).
+     */
+    public static void testTheBrowserPlayersRowIsDatedByItsLastWrite() {
+        SaveVersions.Copy web = bare(1, 1, "W");
+        web.emulator = "fceumm";
+        web.updated = 100 * MIN;
+        SaveVersions.Plan p = SaveVersions.plan(Arrays.asList(web, bare(2, 50, "S")), 0, 5);
+        T.eq(Arrays.asList(1, 2), newest(p), "the browser's save first");
+        T.eq(100 * MIN, SaveVersions.written(p.versions.get(0).newest()), "dated by its last write");
+        T.eq(SaveVersions.restoredBare(Arrays.asList(web, bare(2, 50, "S"))).id, p.versions.get(0).newest().id, "the one RomM restores");
+        SaveVersions.Copy rewritten = archive(3, 2, "saves/G.srm:1;");
+        rewritten.updated = 200 * MIN; // made the one RomM restores (StreamActivity.makeRestored): still its quit
+        T.eq(2 * MIN, SaveVersions.written(rewritten), "an archive is dated by its quit");
+    }
+
     public static void testABareSaveWithoutAHashIsASaveOfItsOwn() {
         SaveVersions.Plan p = SaveVersions.plan(Arrays.asList(bare(1, 1, ""), bare(2, 2, ""), bare(3, 3, null)), 0, 5);
         T.eq(3, p.versions.size(), "nothing says they are the same");

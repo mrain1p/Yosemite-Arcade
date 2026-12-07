@@ -146,7 +146,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
   in-game save to continue, `GameData.resumes`, never for "played before": every quit files an archive; Home's banner
   and a console's Resume say the same, `HomeFeed.resumes`, Resume until it is read), `QuickActions` (hold OK on a cover), `ManualActivity`,
   `TrailerPlayer`, `SaveArchives` (which in-game save is really different: archives by their game files, a RetroArch
-  game's bare `.srm` saves by RomM's `content_hash`, one newest-first list; `SaveVersions`, plain Java, groups them and
+  game's bare `.srm` saves by RomM's `content_hash`, one newest-first list, an archive by its quit and a bare save by
+  its last write as RomM restores them, `SaveVersions.written`; `SaveVersions`, plain Java, groups them and
   decides Tidy up, which takes a bare save only as a copy of one that stays; the start screen's in-game save card is the
   list's first. The first bare save each core filed of a game may be its empty one, filed at a first quit with nothing
   saved: read once, `SaveVersions.blank`, and then neither shown nor counted for Resume; two different ones of a core
