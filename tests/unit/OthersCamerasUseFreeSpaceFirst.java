@@ -28,6 +28,23 @@ public final class OthersCamerasUseFreeSpaceFirst {
         T.eq(1f, CameraPlace.alpha(p.where, 25, true, true), "free space is solid");
     }
 
+    public static void testTheMessageStripKeepsItsBandAboveTheBar() {
+        float k = 1f;
+        int under = 1413, strip = 110, bottom = 2400 - under; // a 16:9 game: about 300 px of room under the picture
+        CameraPlace.Plan p = CameraPlace.stacked(1080, 2400, 80, under, under, 16f / 9, k, 1, false, true, strip);
+        T.eq(CameraPlace.FREE, p.where, "the room under the picture");
+        T.yes(p.y[0] + p.s[0] * CameraPlace.TILE_H * k <= bottom - strip, "the tile ends above the strip's band");
+        T.yes(p.s[0] >= CameraPlace.MIN, "at a size it may have");
+        CameraPlace.Plan none = CameraPlace.stacked(1080, 2400, 80, under, under, 16f / 9, k, 1, false, true);
+        T.yes(none.s[0] > p.s[0], "without a band it is larger");
+        // too little room for the band and a tile at MIN: the tile takes the whole room, as before
+        int tight = 2400 - (int) (none.picture[1] + none.picture[3]) - 140;
+        CameraPlace.Plan t = CameraPlace.stacked(1080, 2400, 80, tight, tight, 16f / 9, k, 1, false, true, strip);
+        CameraPlace.Plan t0 = CameraPlace.stacked(1080, 2400, 80, tight, tight, 16f / 9, k, 1, false, true);
+        T.eq(t0.where, t.where, "the same place");
+        if (t.where == CameraPlace.FREE) T.eq(t0.s[0], t.s[0], "and the same size");
+    }
+
     public static void testATvUsesTheBarBesideA43Game() {
         float k = 1f;
         float[] game = {240, 0, 1440, 1080};
