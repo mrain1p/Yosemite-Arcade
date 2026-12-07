@@ -402,7 +402,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
   where it is answered. Notices are kept about 4 s and go when they waited too long, except one that must be seen
   (someone asking to join, a notice said once: `keep`), which shows up to 12 s, comes back after a line that cut it and
   never grows old; long words show longer (`readMs`). A notice about something that changes (the seat a guest holds)
-  is said only as it stands now: a newer one of its kind replaces the one waiting or up (`NoteQueue.notice(..., kind)`). Each line of the conversation the chat lists counts on the bar's
+  is said only as it stands now: a newer one of its kind replaces the one waiting or up (`NoteQueue.notice(..., kind)`);
+  a guest's "You're watching" waits `SEAT_WAIT_MS` for the seat the host's app gives after every connect, and a seat
+  already said isn't said again after a reconnect (`StreamActivity.seatNotice`). Each line of the conversation the chat lists counts on the bar's
   Chat (`TouchFace.unread`, `TP.unread`; a bar that comes up as the game starts gets the count so far) until the chat
   opens on it (the bar's Chat, a tap on the strip) or the menu's Party tab shows it. The strip takes a tap only when it
   has something to open (a line: its conversation; someone asking to join: the Party tab); otherwise a finger goes
