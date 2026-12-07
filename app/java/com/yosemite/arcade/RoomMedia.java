@@ -263,8 +263,8 @@ final class RoomMedia {
     private static final class Voice {
         MediaCodec dec;
         AudioTrack track;
+        VoiceFeed feed; // what goes into track (a new one with each track)
         int rate;
-        long written;
         final MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
         byte[] pcm = new byte[0];
         // for the event log (RoomMedia.tell): what went wrong last, what happened at least once, and what was said
@@ -272,8 +272,6 @@ final class RoomMedia {
         volatile boolean playing, silent, behind;
         boolean saidPlaying, saidSilent, saidBehind; // the reader thread's only
         private long firstSound; // when the first bit was played (0: not yet)
-        private long stuckSince; // since when every bit was skipped as too far behind (0: it plays)
-        static final long STUCK_MS = 1000;
         private boolean sound;   // anything but zeros so far
 
         synchronized void opus(byte[] b, int off, int n) {
@@ -317,43 +315,35 @@ final class RoomMedia {
 
         synchronized void pcm(byte[] b, int off, int n, int r) { play(b, off, n & ~1, r); }
 
-        /** 16-bit mono PCM: a small cushion when the queue ran dry, and never more than 300 ms behind. */
+        /** 16-bit mono PCM to this person's own sound output (VoiceFeed decides what is queued, skipped, started). */
         private void play(byte[] b, int off, int n, int r) {
             if (track == null || rate != r) {
                 if (track != null) track.release();
                 rate = r;
                 int min = AudioTrack.getMinBufferSize(r, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
-                track = new AudioTrack.Builder()
+                final AudioTrack t = new AudioTrack.Builder()
                         .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                         .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                                 .setSampleRate(r).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
                         .setBufferSizeInBytes(Math.max(min, r)) // 500 ms of room
                         .setTransferMode(AudioTrack.MODE_STREAM).build();
-                written = 0;
-                track.play();
+                track = t;
+                feed = new VoiceFeed(new VoiceFeed.Out() {
+                    @Override public int write(byte[] d, int o, int bytes) { return t.write(d, o, bytes, AudioTrack.WRITE_NON_BLOCKING); }
+                    @Override public long head() { return t.getPlaybackHeadPosition(); }
+                    @Override public int size(int frames) { return t.setBufferSizeInFrames(frames); }
+                }, r, t.getBufferCapacityInFrames());
+                t.play();
             }
-            long queued = written - (track.getPlaybackHeadPosition() & 0xFFFFFFFFL);
-            if (queued > r * 3L / 10) { // too far behind: skip this bit
-                behind = true;
-                long now = SystemClock.uptimeMillis();
-                if (stuckSince == 0) stuckSince = now;
-                else if (now - stuckSince > STUCK_MS) { // skipping drains it in 300 ms: this output stopped playing
-                    problem = "its sound output stopped; opened again";
-                    closeTrack();
-                }
-                return;
-            }
-            stuckSince = 0;
-            if (queued < r / 50) { // ran dry (or the first words): 60 ms of quiet first, so it doesn't stutter
-                byte[] quiet = new byte[r * 6 / 100 * 2];
-                int q = track.write(quiet, 0, quiet.length, AudioTrack.WRITE_NON_BLOCKING);
-                if (q > 0) written += q / 2;
-            }
-            int w = track.write(b, off, n, AudioTrack.WRITE_NON_BLOCKING);
-            if (w > 0) { written += w / 2; listen(b, off, w); }
-            else if (w < 0) { // a dead output (the sound device changed, the audio server restarted): a new one next time
-                problem = "its sound output failed (" + w + "); opened again";
+            int did = feed.feed(b, off, n, SystemClock.uptimeMillis());
+            if (feed.behind) behind = true;
+            if (did == VoiceFeed.QUEUED) listen(b, off, n);
+            else if (did == VoiceFeed.STUCK) {
+                problem = "its sound output stopped; opened again";
+                closeTrack();
+            } else if (did == VoiceFeed.DEAD) { // the sound device changed, the audio server restarted
+                problem = "its sound output failed (" + feed.error + "); opened again";
                 closeTrack();
             }
         }
@@ -362,7 +352,6 @@ final class RoomMedia {
         private void closeTrack() {
             try { if (track != null) track.release(); } catch (Exception ignored) { }
             track = null;
-            stuckSince = 0;
         }
 
         /**
