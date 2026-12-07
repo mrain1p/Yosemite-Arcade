@@ -692,7 +692,7 @@ final class StreamScreens {
             for (int i = 0; i < buttonW.length; i++) buttonW[i] = row.getChildAt(i).getLayoutParams().width;
             if (Device.touch(a)) stackButtons(); // a phone or tablet: buttons that don't fit side by side go one under another (a TV keeps its row)
             problemCard.setVisibility(VISIBLE);
-            problemHints.setVisibility(VISIBLE);
+            problemHints.setVisibility(Device.touch(a) ? GONE : VISIBLE); // (a legend of keys says nothing to a finger)
             problemView.setVisibility(VISIBLE);
             setVisibility(VISIBLE);
             if (first != null) first.requestFocus();
