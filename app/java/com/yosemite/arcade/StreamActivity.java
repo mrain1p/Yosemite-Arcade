@@ -2615,11 +2615,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         placePicture();
     }
 
-    /** Upright: the game menu sheet's height in px: at least the controller's room and a bit over half the screen, at most three quarters. */
+    /**
+     * Upright: the game menu sheet's height in px: exactly the controller's room (StreamTouchPad.menuSheet), shown or
+     * hidden, so the picture stays where the controller leaves it while the menu opens and closes.
+     */
     private int menuHeight() {
         int w = root.getWidth(), h = root.getHeight();
-        int want = Math.max(touchPad == null ? 0 : touchPad.room(w, h), Math.round(h * .55f));
-        return Math.min(want, Math.round(h * .75f));
+        return StreamTouchPad.menuSheet(touchPad == null ? 0 : touchPad.room(w, h), h);
     }
 
     private int menuTab;       // the game menu's open tab: 0 Game, 1 Party
@@ -3364,8 +3366,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         // a Fold opened or closed with the menu open, the same way up: made again for the new window's size
         if (menuResized && panel != null && panel.isOpen() && !ending) { main.post(this::reopenMenu); return; }
         menuResized = false;
-        // the upright game menu sits where the controller was (the controller hides while the menu is open)
-        int padH = panel != null && panel.sheet() ? panel.sheetHeight() : touchPad == null ? 0 : touchPad.height(w, h), room = h - padH;
+        // the upright game menu sits where the controller was, just as tall (the controller hides while it is open)
+        int padH = panel != null && panel.sheet() ? panel.sheetHeight() : touchPad == null ? 0 : touchPad.height(w, h);
         // a DS's lower screen is cut off only while the controller sits there (upright, or under the picture either
         // way up on an open Fold); hidden, or with Touch on (the lower screen by finger), both screens show
         float[] sh = StreamTouchPad.shape(romJson == null ? "" : romJson.optString("platform_slug"),
@@ -3374,9 +3376,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         float cw = c < f ? c / f : 1f, ch = c > f ? f / c : 1f;      // the game inside the stream's picture
         float x0 = (1 - cw) / 2, x1 = x0 + cw, y0 = (1 - ch) / 2 + sh[1] * ch, y1 = (1 - ch) / 2 + sh[2] * ch;
         float shape = (x1 - x0) * f / (y1 - y0);                       // what is shown: its width over its height
-        float pw = w, ph = w / shape;
-        if (ph > room) { ph = room; pw = ph * shape; }
-        float pl = (w - pw) / 2, pt = padH > 0 ? room - ph : (room - ph) / 2; // over the controller: right on it
+        // over the controller (or the menu in its place, the same height): right on it
+        float[] at = StreamTouchPad.place(w, h, padH, shape);
+        float pl = at[0], pt = at[1], pw = at[2], ph = at[3];
         // with the controller under the picture, friends' cameras take the free room above it; else the corner, as on a TV
         RoomMedia rm = party.roomMedia;
         if (rm != null) rm.place(padH > 0 ? new android.graphics.Rect(0, 0, w, Math.round(pt)) : null);
