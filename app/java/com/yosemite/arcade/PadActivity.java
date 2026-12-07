@@ -688,8 +688,8 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
                 main.post(() -> { if (!ended) face.media(mineOn(false), mineOn(true)); });
             }
             @Override public void selfChanged() { main.post(() -> selfView(mineOn(true))); }
-            @Override public void stopped(String why) {
-                store.mediaFailed(true); // a start that failed: off until switched on (a phone: for this run only)
+            @Override public void stopped(String why, boolean ran) {
+                if (!ran) store.mediaFailed(true); // a start that failed: off until switched on, for this run (not one that ran and stopped)
                 main.post(() -> {
                     if (ended) return;
                     notice(why);

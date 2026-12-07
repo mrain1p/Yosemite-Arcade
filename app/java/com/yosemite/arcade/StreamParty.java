@@ -725,8 +725,10 @@ final class StreamParty {
                     @Override public void selfChanged() {
                         a.main.post(() -> { LocalMedia m = mine; selfView(m != null && m.camOn()); });
                     }
-                    @Override public void stopped(String why) {
-                        a.store.mediaFailed(true); // a start that failed: off until switched on (a phone: for this run only)
+                    @Override public void stopped(String why, boolean ran) {
+                        // a start that failed: off until switched on (a phone: for this run only); a camera that ran and
+                        // stopped later is no failed start (MediaStart: a TV remembers on when it started)
+                        if (!ran) a.store.mediaFailed(true);
                         a.main.post(() -> {
                             if (a.ending) return;
                             Overlays.notice(a, a.root, why);
