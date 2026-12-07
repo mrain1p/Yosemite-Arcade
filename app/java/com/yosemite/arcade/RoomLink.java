@@ -250,7 +250,7 @@ final class RoomLink implements SelkiesSocket.Listener {
 
     /**
      * The host ends the game: FRAME_END to the room before it quits ([id 8][0x54][0][word as UTF-8 JSON]), so the
-     * guests' apps leave at once instead of taking the drop for a lost connection. Goes behind any backlog of media.
+     * guests' apps leave at once instead of taking the drop for a lost connection. Goes ahead of any backlog of media.
      */
     void sayEnding(JSONObject word) {
         SelkiesSocket s = socket;

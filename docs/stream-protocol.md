@@ -247,8 +247,9 @@ RomM never lets an account join its own session. Testing a join needs a second a
   server, after it dropped one of that sender's frames), so this rides the relay; only the device with that media id
   answers (`RoomLink.keyAskFor`, then `LocalMedia.keyframe`, at most twice a second), and each asker asks one person
   at most once a second (`KeyAsks`). The phone page doesn't answer it: it sends a full picture every 2 s anyway.
-  `0x54` from the host as it ends the game (`RoomLink.sayEnding`, sent before its room socket closes and behind any
-  backlog of media): `[0][a JSON word]`, `{pid, party_host, party_game}` when the host is in a party, else `{}`. Heeded
+  `0x54` from the host as it ends the game (`RoomLink.sayEnding`, sent before its room socket closes, ahead of any
+  backlog of media, which the close drops; a socket's pong goes first too, so a slow upload of cameras never lets the
+  server's ping go unanswered): `[0][a JSON word]`, `{pid, party_host, party_game}` when the host is in a party, else `{}`. Heeded
   only when the id the server stamped is the controller's `mediaId` (`state_update`'s controller line): a guest's game
   screen leaves at once ("<host> ended the game"), the app's controller screen ends as on `session_ended`. The pid
   lets a guest outside that party join it from the end card ("Join the party"). Older apps and the phone page skip it.
