@@ -104,7 +104,7 @@ final class PlayingWatch {
         String who = from.isEmpty() ? "Someone" : from;
         // waits until the dialog is closed (we asked to join and they said yes: that one goes straight in)
         boolean auto = "invite".equals(type) && m.optBoolean("auto") && askedFor(from, m.optInt("rom_id"));
-        if (!auto && Dlg.topFor(a) != null) return false;
+        if (!auto && covered(a)) return false;
         switch (type) {
             case "msg": {
                 TogetherData.Entry e = new TogetherData.Entry();
@@ -260,8 +260,8 @@ final class PlayingWatch {
                     lastKeys = keys.toString();
                     if (listener != null) listener.playing(now);
                 }
-                // a dialog is open: the news waits (nothing marked as shown or read) and is asked for again when it closes
-                if (Dlg.topFor(a) != null) { newsWaited = true; return; }
+                // a dialog or a trailer is up: the news waits (nothing marked as shown or read) and is asked for again when it closes
+                if (covered(a)) { newsWaited = true; return; }
                 Set<String> here = new HashSet<>();
                 LibraryActivity.Playing fresh = null;
                 for (LibraryActivity.Playing p : now) {
@@ -453,7 +453,7 @@ final class PlayingWatch {
     /** Shows the oldest card that waited for this screen (when no card and no dialog is up). True: one went up. */
     private static boolean showWaiting() {
         Activity f = front;
-        if (f == null || cardUp() || Dlg.topFor(f) != null) return false;
+        if (f == null || cardUp() || covered(f)) return false;
         for (int i = 0; i < waiting.size(); i++) {
             Waiting w = waiting.get(i);
             if (w.a.isFinishing() || w.a.isDestroyed()) { waiting.remove(i--); continue; }
@@ -465,15 +465,30 @@ final class PlayingWatch {
         return false;
     }
 
-    /** A dialog closed: the card that waited for it, else the messages and news behind it. */
+    /** A dialog (or a trailer) closed: the card that waited for it, else the messages and news behind it. */
     static void dialogClosed() {
         MAIN.post(() -> {
-            if (front == null || Dlg.topFor(front) != null) return; // (it opened another dialog: everything waits for that one)
+            if (front == null || covered(front)) return; // (it opened another dialog: everything waits for that one)
             if (showWaiting()) return; // (the rest follows when this card goes)
             MAIN.removeCallbacks(drain);
             MAIN.postDelayed(drain, 300);
             if (newsWaited) { newsWaited = false; MAIN.removeCallbacks(again); MAIN.postDelayed(again, 400); }
         });
+    }
+
+    /** A dialog or a game's trailer is up on this screen: no card goes over it; new ones wait until it closes. */
+    private static boolean covered(Activity a) { return Dlg.topFor(a) != null || TrailerPlayer.isUp(a); }
+
+    /**
+     * A trailer came up on this screen (up) or went: the cards already on it hide while it plays (nothing of ours is
+     * drawn over YouTube's player; each keeps its own time), then show again with the ones that waited.
+     */
+    static void trailer(Activity a, boolean up) {
+        View root = a.getWindow().getDecorView();
+        int v = up ? View.INVISIBLE : View.VISIBLE;
+        if (cardView != null && cardView.getParent() == root) cardView.setVisibility(v);
+        for (View o : older) if (o.getParent() == root) o.setVisibility(v);
+        if (!up) dialogClosed();
     }
 
     private static int accent(String eyebrow) {
@@ -532,7 +547,7 @@ final class PlayingWatch {
     private static void show(final Activity a, final String eyebrow, final String who, final android.graphics.drawable.Drawable art,
                              final int artRom, final String artBase, final String title, final String sub, final String hint, final String more, final long ms,
                              final Runnable action, final boolean line, final String game) {
-        if (Dlg.topFor(a) != null) { // not over a dialog: it shows when the dialog closes
+        if (covered(a)) { // not over a dialog or a trailer: it shows when that closes
             if (line) for (int i = waiting.size() - 1; i >= 0; i--) if (waiting.get(i).line && waiting.get(i).a == a) waiting.remove(i);
             if (waiting.size() >= 6) waiting.remove(0);
             waiting.add(new Waiting(a, () -> show(a, eyebrow, who, art, artRom, artBase, title, sub, hint, more, ms, action, line, game), line));
@@ -806,7 +821,7 @@ final class PlayingWatch {
             if (e.getAction() == android.view.KeyEvent.ACTION_UP) heldAt = 0;
             return true;
         }
-        if (front != a || !cardUp() || cardAction == null) { heldAt = 0; return false; }
+        if (front != a || !cardUp() || cardAction == null || TrailerPlayer.isUp(a)) { heldAt = 0; return false; } // (hidden under a trailer: OK is the trailer's)
         if (e.getAction() == android.view.KeyEvent.ACTION_DOWN) {
             if (e.getRepeatCount() == 0) { heldAt = e.getEventTime(); MAIN.removeCallbacks(holdFired); MAIN.postDelayed(holdFired, 600); }
             // the system's own "this is a long press" (remotes that repeat the key say it this way)

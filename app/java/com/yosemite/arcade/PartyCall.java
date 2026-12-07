@@ -339,11 +339,18 @@ final class PartyCall {
         place(a);
     }
 
-    /** Floating: shown while a camera tile is up. On the party screen it also reports who talks: kept running. */
+    /**
+     * Floating: shown while a camera tile is up, never over a game's trailer (nothing of ours is drawn over YouTube's
+     * player; the call itself goes on). On the party screen it also reports who talks: kept running.
+     */
     private static void visible() {
         WebView w = web;
-        if (w != null) w.setVisibility(w.getParent() != null && (tiles > 0 || (cardMode() && active)) ? View.VISIBLE : View.GONE);
+        boolean under = !cardMode() && TrailerPlayer.isUp(on);
+        if (w != null) w.setVisibility(w.getParent() != null && !under && (tiles > 0 || (cardMode() && active)) ? View.VISIBLE : View.GONE);
     }
+
+    /** A trailer came up or went on the screen the call follows (TrailerPlayer): the floating strip hides or comes back. */
+    static void trailer() { visible(); }
 
     private static void config() {
         if (!pageReady) return;
