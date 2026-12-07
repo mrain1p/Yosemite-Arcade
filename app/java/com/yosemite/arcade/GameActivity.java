@@ -232,7 +232,7 @@ public class GameActivity extends TvActivity {
                 // (by finger once no hand is on the page: the saves come in above Screenshots and More like this)
                 afterHandsOff(null, () -> {
                     if (isFinishing() || want != romId || rom == null) return;
-                    keepFocus(() -> { fillSaves(); showBelow(); startWordAgain(); });
+                    keepFocus(() -> { fillSaves(); showBelow(); playWordsAgain(); });
                 });
             });
         });
@@ -790,27 +790,10 @@ public class GameActivity extends TvActivity {
                     () -> Toasts.show(this, missingLine(), Toasts.WARN, 5000));
         }
         if (st) {
-            JSONObject newest = pickableStates.isEmpty() ? null : pickableStates.get(0);
-            // the start screen only when it offers a real choice: an in-game save newer than the state that it can
-            // boot from (consoles without a save picker, like GameCube, load their memory card by themselves)
-            boolean picker = data != null && data.savePicker;
-            long saveAt = picker ? newestSave() : 0;
-            if (newest != null && saveAt <= GameData.when(newest) + 120_000L) {
-                final int id = newest.optInt("id");
-                label = "Resume";
-                sub = "from " + friendly(GameData.when(newest), false);
-                go = () -> Library.playStream(this, store, romId, id);
-            } else if (newest != null) {
-                // an in-game save is newer than the newest state: the start screen says so and lets you pick
-                label = "Resume";
-                sub = "pick where to start";
-                go = () -> Library.playStream(this, store, romId, 0);
-            } else {
-                // no save state: Resume only with an in-game save to continue (playing before is not enough)
-                label = startWord();
-                sub = "streams from " + Store.Server.inSentence(store.active());
-                go = () -> Library.playStream(this, store, romId, 0);
-            }
+            String[] w = streamWords();
+            label = w[0];
+            sub = w[1];
+            go = () -> Library.playStream(this, store, romId, resumeState()); // (as the words say when pressed)
         } else if (tv) {
             label = "Play on " + Device.here(this);
             sub = Device.tv(this) ? "runs on this TV" : "in RomM's browser player";
@@ -840,28 +823,66 @@ public class GameActivity extends TvActivity {
     }
 
     /**
-     * The in-game saves were read: a play button drawn before that (no save state, archives not yet read) says Play;
-     * one holding a real game save makes it Resume. Only its words change, in its place.
+     * A streamed game's play button words {label, the part after the dot}: "Resume · from <the newest state>" goes
+     * straight into it; "Resume · pick where to start" when the start screen offers an in-game save newer than it
+     * (consoles without a save picker, like GameCube, load their memory card by themselves); with no save state,
+     * Resume only with an in-game save to continue (playing before is not enough).
      */
-    private void startWordAgain() {
-        View v = byKey.get("play");
-        if (!(v instanceof TextView) || rom == null || !streamed() || !pickableStates.isEmpty() || rom.optBoolean("missing_from_fs")) return;
-        TextView play = (TextView) v;
-        String word = startWord();
-        if (play.getText().toString().startsWith(word + "  ")) return;
-        play.setText(word);
-        ui.buttonSuffix(play, "· streams from " + Store.Server.inSentence(store.active()));
+    private String[] streamWords() {
+        JSONObject newest = pickableStates.isEmpty() ? null : pickableStates.get(0);
+        if (newest == null) return new String[]{startWord(), "streams from " + Store.Server.inSentence(store.active())};
+        return resumeState() != 0 ? new String[]{"Resume", "from " + friendly(GameData.when(newest), false)}
+                : new String[]{"Resume", "pick where to start"};
     }
 
-    /** The newest in-game save's time (0: none). */
-    private long newestSave() {
-        long t = 0;
+    /** The save state Resume goes straight into, 0: the start screen (no state, or an in-game save newer than it). */
+    private int resumeState() {
+        JSONObject newest = pickableStates.isEmpty() ? null : pickableStates.get(0);
+        if (newest == null) return 0;
+        long saveAt = data != null && data.savePicker ? offeredSave(newest) : 0;
+        return saveAt <= GameData.when(newest) + 120_000L ? newest.optInt("id") : 0;
+    }
+
+    /**
+     * When the in-game save the start screen offers beside this save state was written (0: none). Read: the saves
+     * row's first in-game save, or a newer archive that couldn't be read (as the start screen's SaveArchives.newest),
+     * none when it is the save filed with this state (the start screen's sameSave). Not read yet: the newest of
+     * RomM's saves, any (the words are told again once read, playWordsAgain).
+     */
+    private long offeredSave(JSONObject state) {
         JSONArray saves = rom.optJSONArray("user_saves");
-        for (int i = 0; saves != null && i < saves.length(); i++) {
-            JSONObject s = saves.optJSONObject(i);
-            if (s != null) t = Math.max(t, GameData.when(s));
+        SaveArchives.Overview o = saveInfo;
+        long t = 0;
+        if (o == null) {
+            for (int i = 0; saves != null && i < saves.length(); i++) {
+                JSONObject s = saves.optJSONObject(i);
+                if (s != null) t = Math.max(t, GameData.when(s));
+            }
+            return t;
         }
-        return t;
+        if (!o.versions.isEmpty()) {
+            SaveArchives.Version v = o.versions.get(0);
+            JSONObject paired = saves == null ? null : SaveArchives.pairedWith(state, saves);
+            boolean withState = false;
+            for (JSONObject c : v.all) withState |= paired != null && c != null && c.optInt("id") == paired.optInt("id");
+            if (!withState) t = v.time;
+        }
+        return Math.max(t, o.unreadAt);
+    }
+
+    /**
+     * The in-game saves were read: a play button drawn before that may say Play where a real game save makes it
+     * Resume, or "pick where to start" where only old copies are newer than the save state. Only its words change,
+     * in its place (what it starts is decided when pressed, resumeState).
+     */
+    private void playWordsAgain() {
+        View v = byKey.get("play");
+        if (!(v instanceof TextView) || rom == null || !streamed() || rom.optBoolean("missing_from_fs")) return;
+        TextView play = (TextView) v;
+        String[] w = streamWords();
+        if (play.getText().toString().equals(w[0] + "  · " + w[1])) return;
+        play.setText(w[0]);
+        ui.buttonSuffix(play, "· " + w[1]);
     }
 
     /** The line under the buttons: who can join, the Others can join switch, Join / Ask someone playing it now. */

@@ -35,6 +35,15 @@ public class TheStartScreenNeverOffersAnOlderSaveForOneItCouldntRead {
         T.eq(2, SaveVersions.firstSave(all, 12, CARDS).id, "read and holding no game save: the save before it");
     }
 
+    /** The game page's Resume says "pick where to start" for it too: the plan dates the newest unreadable archive. */
+    public static void testThePageKnowsWhenTheNewestUnreadableArchiveWasFiled() {
+        SaveVersions.Plan p = SaveVersions.plan(Arrays.asList(archive(2, 1, "saves/Game.eep:1a;"), archive(3, 3, null),
+                archive(4, 2, null), archive(5, 4, "")), 0, 5);
+        T.eq(2, p.unread, "two unreadable");
+        T.eq(3 * 60_000L, p.unreadAt, "the newer of them");
+        T.eq(0L, SaveVersions.plan(Arrays.asList(archive(2, 1, "saves/Game.eep:1a;")), 0, 5).unreadAt, "none");
+    }
+
     public static void testOnlyAnEmptyCardHoldsNoSave() {
         T.yes(SaveVersions.mayHoldSave(null), "unreadable");
         T.yes(SaveVersions.mayHoldSave("saves/Game.eep:1a;"), "a game save");
