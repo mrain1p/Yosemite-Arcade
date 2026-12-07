@@ -51,6 +51,13 @@ final class SelkiesSocket {
     volatile long binaryIn;
     /** Give up when nothing at all arrives for this long (0 = wait forever). A live stream is never silent. */
     volatile int silenceTimeoutMs;
+    /**
+     * A connection whose server keeps it alive with pings (the stream server's room: every 20 s) and answers ours: once
+     * a ping or pong came, this much silence (ms) means it is dead and it closes, where a half-open one (Wi-Fi gone, no
+     * reset) would otherwise wait forever. 0: never. Set before connect.
+     */
+    volatile int aliveMs;
+    private boolean alive; // (the reading thread's)
     /** More request header lines for the handshake, each ending in \r\n (a sign-in cookie, say). */
     volatile String extraHeaders;
 
@@ -108,6 +115,11 @@ final class SelkiesSocket {
 
     void sendText(String text) {
         if (!closed) outbox.offer(text);
+    }
+
+    /** A websocket ping (the server answers with a pong), first in line: with aliveMs, a dead connection shows. */
+    void ping() {
+        if (open && !closed) outbox.offerFirst(new byte[] { (byte) 0x89, 0 });
     }
 
     /** A new silence limit, also on a connection already open (silenceTimeoutMs alone is read at the handshake). */
@@ -233,6 +245,11 @@ final class SelkiesSocket {
                 byte[] p = new byte[(int) len];
                 in.readFully(p);
                 if (op == 8) throw new IOException("server closed the stream");
+                if ((op == 9 || op == 10) && !alive && aliveMs > 0) { // it keeps the line alive: silence now means dead
+                    alive = true;
+                    Socket s = socket;
+                    if (s != null) s.setSoTimeout(aliveMs);
+                }
                 if (op == 9) { // ping -> pong
                     byte[] f = new byte[p.length + 2];
                     f[0] = (byte) 0x8A; f[1] = (byte) p.length;

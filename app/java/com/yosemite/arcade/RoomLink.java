@@ -238,6 +238,7 @@ final class RoomLink implements SelkiesSocket.Listener {
         String tcpHost = tls && directHost != null && !triedDirect ? directHost : host;
         if (tcpHost.equals(directHost)) triedDirect = true;
         socket = new SelkiesSocket(this);
+        socket.aliveMs = ALIVE_MS;
         socket.connect(tcpHost, port, tls ? host : null, host + (u.getPort() > 0 ? ":" + u.getPort() : ""),
                 station + "/ws/room?token=" + Uri.encode(token), new String[0], origin);
     }
@@ -300,7 +301,25 @@ final class RoomLink implements SelkiesSocket.Listener {
 
     // ---- socket ------------------------------------------------------------------------------------
 
-    @Override public void onOpen(String protocol) { retries = 0; events.roomOpen(); }
+    /**
+     * The room is kept alive by pings both ways (the server's every 20 s, ours every PING_MS): nothing for ALIVE_MS is a
+     * dead room, joined again (a half-open one stayed "connected" for minutes while the host saw us gone).
+     */
+    static final int ALIVE_MS = 45_000, PING_MS = 15_000;
+    private final Runnable pinger = new Runnable() {
+        @Override public void run() {
+            if (stopped) return;
+            SelkiesSocket s = socket;
+            if (s != null) s.ping();
+            main.postDelayed(this, PING_MS);
+        }
+    };
+
+    @Override public void onOpen(String protocol) {
+        retries = 0;
+        main.post(() -> { main.removeCallbacks(pinger); if (!stopped) main.postDelayed(pinger, PING_MS); });
+        events.roomOpen();
+    }
 
     @Override public void onBinary(byte[] data, int len) { // others' mic / webcam
         if (fromMe(data, len, myMedia)) return;
