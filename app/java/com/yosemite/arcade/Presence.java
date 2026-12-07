@@ -38,8 +38,10 @@ final class Presence {
 
     static void forgetMe() { meBase = null; meName = null; meId = 0; meAdmin = false; }
 
-    /** The signed-in user's name on this server ("" when unknown). Blocking the first time. */
+    /** The signed-in user's name on this server ("" when unknown, or with no server: a guest in by an invite
+     *  link has none). Blocking the first time. */
     static String me(String base) {
+        if (base == null || base.isEmpty()) return "";
         if (base.equals(meBase) && meName != null) return meName;
         JSONObject o = Library.json(base + "/api/users/me");
         String n = o == null ? "" : RommApi.str(o, "username");
