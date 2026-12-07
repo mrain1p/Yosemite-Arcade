@@ -1941,7 +1941,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         socket.silenceTimeoutMs = 15_000; // a stream sends picture or sound all the time: 15 s of nothing = reconnect
         StreamInput before = input;
         input = new StreamInput(socket);
-        input.onSeats = () -> { main.post(Phones::seatsChanged); main.post(this::nobodyNote); }; // phones show the player number the game gives them
+        input.onSeats = () -> { main.post(Phones::seatsChanged); main.post(this::playersChanged); }; // phones show the player number the game gives them
         // the host's TV: players beyond our one seat get seats of their own (kept across a reconnect)
         if (!joined) input.setSeatMaker(seatMaker, before == null ? null : before.extraSeats());
         input.setGuestP1(party.guestHeld.contains(1));
@@ -3592,10 +3592,23 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         surfaceView.setLayoutParams(lp);
     }
 
-    /** Who plays on this device now (its controllers, phones, the finger controller), at least 1: Auto's choice for the cameras. */
+    /**
+     * Who plays on this device now, at least 1: its controllers, its phones and the finger controller (StreamInput), and
+     * phones by it on seats of their own in the room (a controller-only phone, the https phone page:
+     * StreamParty.seatedHere). Auto's choice for the cameras.
+     */
     private int playersHere() {
         StreamInput in = input;
-        return in == null ? 1 : Math.max(1, in.playersHere());
+        return Math.max(1, (in == null ? 0 : in.playersHere()) + (party == null ? 0 : party.seatedHere));
+    }
+
+    /**
+     * Who plays here changed (a controller or phone came or went, a seat moved, a phone by this TV took a seat in the
+     * room): the "nobody plays" note, and the cameras (Auto: a strip from two players here). Main thread.
+     */
+    void playersChanged() {
+        nobodyNote();
+        cameras();
     }
 
     /**
@@ -3802,8 +3815,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     @Override
     public void onPlayerJoined(int slot, String name, boolean rejoined) {
         main.post(() -> {
-            nobodyNote();
-            cameras(); // (two players here: Auto puts the cameras in a strip)
+            playersChanged();
             Overlays.notice(this, root, "Player " + seatOf(slot) + (rejoined ? " is back" : " joined") + "  ·  " + name);
             // waiting in "Add player" for a controller: it's in, back to the game
             PlayMenu m = panel;
@@ -3814,7 +3826,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     @Override
     public void onPlayerLeft(int slot, String name) {
-        main.post(() -> { nobodyNote(); cameras(); Overlays.notice(this, root, "Player " + seatOf(slot) + " disconnected  ·  their spot is kept"); });
+        main.post(() -> { playersChanged(); Overlays.notice(this, root, "Player " + seatOf(slot) + " disconnected  ·  their spot is kept"); });
     }
 
     /** The player number the game gives local slot `slot` (players are packed onto our seats in order), 1-based. */

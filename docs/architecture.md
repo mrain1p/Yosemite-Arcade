@@ -169,7 +169,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
   per device; the game menu's Party tab, the controller screen's menu): Over the game (top-right corner, at Camera
   opacity over the game, half that while the person is quiet with Fade quiet cameras on; a voice brings it back at
   once), In a strip (the picture shrinks just enough for a column at the right, or a strip under it upright), Auto
-  (over the game while one plays on this device, `StreamInput.playersHere`, a strip from two). Free space and strips
+  (over the game while one plays on this device, a strip from two: its controllers and phones, `StreamInput.playersHere`,
+  and phones by it on seats of their own in the room, a controller-only phone or the https page,
+  `RoomLink.Events.seatedHere`; placed again whenever that changes, `StreamActivity.playersChanged`). Free space and strips
   are solid. All tiles together never take more than two full-size tiles. What kind of place is decided without the
   game menu, so opening it never moves the picture. A voice is left
   unplayed only for a phone by this device's own TV, one that sent back this TV's own number (`RoomLink.scannedHere`,
