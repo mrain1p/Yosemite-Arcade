@@ -1235,9 +1235,24 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         });
     }
 
+    /**
+     * Under the start's steps once one has run long (Launch.LONG_WAIT). Only what the app knows: it is still waiting
+     * for the server, and the consoles whose starts are known to be long (the seats' Switch, Wii U, PS2 and PS3
+     * emulators) say so. Never a cause it can't see.
+     */
+    private String longWaitText() {
+        String slug = session == null || session.platform == null ? "" : session.platform;
+        boolean slow = slug.equals("switch") || slug.equals("wiiu") || slug.equals("ps2") || slug.equals("ps3");
+        String games = platformName.isEmpty() ? "Games on this console" : platformName + " games";
+        return "Still waiting for " + serverName + ". "
+                + (slow ? games + " can take a minute or more to start." : "Some games take longer to start.");
+    }
+
     private void claim(final Integer stateId, Integer pickedSave, String cardImport) {
         if (ending) return; // Back in the first seconds: the console is never asked for
         step(0, null);
+        final String longWait = longWaitText();
+        main.post(() -> { if (launch != null) launch.longWait(longWait); });
         openToOthers = getIntent().getBooleanExtra(EXTRA_OPEN, false)
                 || (store.playWithOthers() && !getIntent().getBooleanExtra(EXTRA_CLOSED, false));
         // only where RomM lets a game boot from a chosen save: elsewhere (GameCube) it refuses save_id with a 400
@@ -2351,6 +2366,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 if (gameRunsAt == 0) gameRunsAt = System.currentTimeMillis();
                 party.startPhoneHub();
                 gameRuns();
+                launch.longWait(null); // (a reconnect later is no start: nothing about starts under its steps)
                 launch.setVisibility(View.GONE);
                 nobodyNote();
                 root.requestFocus();
