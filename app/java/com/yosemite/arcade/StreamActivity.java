@@ -1211,6 +1211,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private void cardRefused(final Runnable go) {
         main.post(() -> {
             if (isFinishing() || ending) return;
+            if (launch != null) launch.asking();
             Ui.dialog(this, "Sign in again to use this save")
                     .setMessage("RomM didn't let your sign-in here set the memory card that goes with this save. The game "
                             + "would start with a newer card and may freeze when it saves.")
@@ -1252,8 +1253,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private void claim(final Integer stateId, Integer pickedSave, String cardImport) {
         if (ending) return; // Back in the first seconds: the console is never asked for
         step(0, null);
-        final String longWait = longWaitText();
-        main.post(() -> { if (launch != null) launch.longWait(longWait); });
         openToOthers = getIntent().getBooleanExtra(EXTRA_OPEN, false)
                 || (store.playWithOthers() && !getIntent().getBooleanExtra(EXTRA_CLOSED, false));
         // only where RomM lets a game boot from a chosen save: elsewhere (GameCube) it refuses save_id with a 400
@@ -1269,6 +1268,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (ending) return; // (Back while the memory card was being made ready)
         // a multi-disc game: the disc picked for this start, or the disc this save state was made on
         session.startDisc = stateId == null ? pickedDisc : discOfState(stateId);
+        // from here the app waits on the server (not before: a question above waits on the player)
+        final String longWait = longWaitText();
+        main.post(() -> { if (launch != null) launch.longWait(longWait); });
         RommApi.Reply first = session.claim(stateId, saveId, cardImport, openToOthers);
         if (first.code == 400 && session.startDisc > 0 && first.body != null && first.body.contains("disc")) {
             // "File is not a disc of this ROM": the game's files changed since the disc was picked or remembered
@@ -1314,6 +1316,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (r.code == 428) { // RomM found a memory card on the console: keep it or start with a fresh one
             main.post(() -> {
                 if (isFinishing() || ending) return;
+                launch.asking();
                 Ui.dialog(this, "A memory card is already in this console")
                         .setMessage("It belongs to an earlier session of another game. Import it into your library, "
                                 + "or erase it and start with yours.")
