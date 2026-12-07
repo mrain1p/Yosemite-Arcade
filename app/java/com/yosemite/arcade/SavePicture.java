@@ -13,8 +13,9 @@ import java.util.List;
  * screenshot with a save when the screenshot is the same game's and person's and is named like the save without its
  * extension (Save.screenshot: rom_id, user_id, file_name_no_ext). So the save this game filed gets the picture under
  * that name, and only when the game really saved something new in it (the game's own save files, or the bare save's
- * content_hash, differ from every save it may have started with), it has no picture yet and no save state with a
- * picture was made with it (Save and quit's state has its own).
+ * content_hash, differ from every save it may have started with), it has no picture yet and, for an archive, no save
+ * state with a picture was made with it (Save and quit's state has its own, and the game page shows the archive with
+ * it). A bare save is never shown with a state, so it gets the picture all the same.
  */
 final class SavePicture {
 
@@ -84,12 +85,13 @@ final class SavePicture {
     }
 
     /**
-     * A save state with its picture was made at the same quit as this save (Save and quit). emulator: the game's
-     * (a state is filed under it, also when the bare save is under the core's name).
+     * A save state with its picture was made at the same quit as this archive (Save and quit), so the game page shows
+     * the archive with that picture (SaveArchives.picture). Never for a bare save: nothing pairs one with a state (the
+     * game page lists archives, RomM matches a save's picture by name only).
      */
-    static boolean pictureStateWith(Save filed, List<State> states, String emulator) {
-        if (filed == null || filed.created <= 0) return false;
-        String emu = filed.bare ? (emulator == null ? "" : emulator) : filed.emulator;
+    static boolean pictureStateWith(Save filed, List<State> states) {
+        if (filed == null || filed.bare || filed.created <= 0) return false;
+        String emu = filed.emulator;
         for (State st : states) {
             if (st == null || !st.picture || st.created <= 0) continue;
             if (!emu.isEmpty() && !st.emulator.isEmpty() && !emu.equalsIgnoreCase(st.emulator)) continue;

@@ -144,15 +144,15 @@ public class AGamesLastPictureGoesToTheInGameSaveItFiled {
     public static void testSaveAndQuitsStateKeepsThePicture() {
         SavePicture.Save filed = save(30, ROM, ME, CLAIM + 600_000, "card:2");
         List<SavePicture.State> states = Arrays.asList(state(CLAIM + 598_000, true));
-        T.yes(SavePicture.pictureStateWith(filed, states, "retroarch"), "a state with its picture made at the same quit");
+        T.yes(SavePicture.pictureStateWith(filed, states), "a state with its picture made at the same quit");
         T.yes(SavePicture.whyNot(filed, ROM, ME, true, new ArrayList<>()) != null, "so the archive is left alone");
     }
 
     public static void testAStateWithoutAPictureOrFromAnotherQuitDoesntCount() {
         SavePicture.Save filed = save(31, ROM, ME, CLAIM + 600_000, "card:2");
-        T.no(SavePicture.pictureStateWith(filed, Arrays.asList(state(CLAIM + 598_000, false)), "retroarch"), "the state has no picture");
-        T.no(SavePicture.pictureStateWith(filed, Arrays.asList(state(CLAIM - 3_600_000, true)), "retroarch"), "a state of another quit");
-        T.no(SavePicture.pictureStateWith(filed, Arrays.asList(state(CLAIM + 600_000 + 10_000, true)), "retroarch"), "made well after this archive");
+        T.no(SavePicture.pictureStateWith(filed, Arrays.asList(state(CLAIM + 598_000, false))), "the state has no picture");
+        T.no(SavePicture.pictureStateWith(filed, Arrays.asList(state(CLAIM - 3_600_000, true))), "a state of another quit");
+        T.no(SavePicture.pictureStateWith(filed, Arrays.asList(state(CLAIM + 600_000 + 10_000, true))), "made well after this archive");
     }
 
     public static void testANameRomMWouldChangeGetsNone() {
@@ -198,10 +198,16 @@ public class AGamesLastPictureGoesToTheInGameSaveItFiled {
         T.yes(SavePicture.whyNot(noHash, ROM, ME, false, new ArrayList<>()) != null, "RomM gave no content hash: not known");
     }
 
-    public static void testSaveAndQuitsStateOfABareSaveIsFoundUnderTheEmulator() {
-        SavePicture.Save filed = bare(48, ME, CLAIM + 30_000, "h2");
-        T.yes(SavePicture.pictureStateWith(filed, Arrays.asList(state(CLAIM + 29_000, true)), "retroarch"),
-                "the state is filed under retroarch, the save under the core");
+    /**
+     * Save and quit of a RetroArch game files the changed .srm bare plus a state with its picture. Nothing shows the
+     * .srm with that state (the game page pairs archives only, RomM matches a save's picture by name), so the .srm
+     * gets the picture too (review of save-shots, 2026-12-07: it was left without one).
+     */
+    public static void testABareSaveGetsThePictureEvenWithSaveAndQuitsState() {
+        SavePicture.Save start = bare(49, ME, CLAIM - 60_000, "h1"), filed = bare(48, ME, CLAIM + 30_000, "h2");
+        boolean paired = SavePicture.pictureStateWith(filed, Arrays.asList(state(CLAIM + 29_000, true)));
+        T.no(paired, "a bare save is never paired with a state");
+        T.eq(null, SavePicture.whyNot(filed, ROM, ME, paired, Collections.singletonList(start)), "so it gets the picture");
     }
 
     public static void testNoSaveFromThisGameGetsNone() {

@@ -194,8 +194,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
   save gets one from long before the end). Once this end ended the game on RomM,
   `SavePictureUpload` (a thread that outlives the screen) looks at RomM's saves for about a minute and puts the
   picture on the save the game filed (`PUT /api/saves/{id}`, `screenshotFile` named after the save) only as
-  `SavePicture` (plain Java) decides: mine, this game's, filed after the claim, no picture yet, no save state with
-  a picture from the same quit (Save and quit's), and the game's own save files differ from every save it may have
+  `SavePicture` (plain Java) decides: mine, this game's, filed after the claim, no picture yet, for an archive no save
+  state with a picture from the same quit (Save and quit's: the game page shows the archive with it; nothing pairs a
+  bare save with a state), and the game's own save files differ from every save it may have
   started with (`SaveArchives.card`; a bare save's `content_hash`). Never a guest's, never over a picture. One
   event-log line each: "Save picture: added to ..." / "not added (...)". The game page's archive tile shows it
   (`SaveArchives.picture`) and reads again when one is added while it is open; bare saves have no tile there yet.
