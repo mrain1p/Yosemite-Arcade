@@ -1,0 +1,144 @@
+package com.yosemite.arcade;
+
+import android.content.Context;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * After a streamed game you hosted ended: once RomM has the in-game save the stream server filed as the game ended,
+ * that save gets the game's last picture (FrameGrab) as its screenshot, where SavePicture says it should. RomM's
+ * saves are looked at a few times over about a minute, on a thread of its own that outlives the game screen. One
+ * line in the event log says what happened: "Save picture: added to <save>" or "Save picture: not added (<why>)".
+ *
+ * Upload: PUT /api/saves/{id} with only the form field screenshotFile, named <the save's file_name_no_ext>.jpg
+ * (RomM's store_screenshot; the save itself is untouched). Needs the assets.write scope.
+ */
+final class SavePictureUpload {
+
+    private SavePictureUpload() { }
+
+    /** Waits before each look at RomM's saves, after RomM answered the game's end (about a minute in all). */
+    static final long[] WAIT_MS = {4_000, 8_000, 15_000, 30_000};
+
+    /** Told when a save of a game got its picture (the game page shows it): any thread. */
+    interface Listener { void added(int romId); }
+
+    static volatile Listener listener;
+
+    /**
+     * Starts the job. base: RomM where the game's end was answered; claimedAt: RomM's claim time of the game;
+     * emulator: the game's emulator ("" any); startSave: the in-game save the game was started with (0 none);
+     * who: the RomM account id that played (0 not known); jpeg: the picture.
+     */
+    static void after(Context c, String base, int rom, String claimedAt, String emulator, int startSave, int who, byte[] jpeg) {
+        final Context app = c.getApplicationContext();
+        new Thread(() -> {
+            try {
+                run(app, base, rom, claimedAt, emulator, startSave, who, jpeg);
+            } catch (RuntimeException e) {
+                say(app, "not added (" + e.getClass().getSimpleName() + ")");
+            }
+        }, "arcade-save-picture").start();
+    }
+
+    private static void run(Context app, String base, int rom, String claimedAt, String emulator, int startSave, int who, byte[] jpeg) {
+        long claimed = StreamScreens.isoTime(claimedAt);
+        if (base == null || rom <= 0 || claimed <= 0) { say(app, "not added (the game's claim isn't known)"); return; }
+        JSONObject meJson = RommApi.json(base + "/api/users/me");
+        int me = meJson == null ? 0 : meJson.optInt("id");
+        if (me <= 0) { say(app, "not added (RomM didn't say who is signed in)"); return; }
+        if (who > 0 && who != me) { say(app, "not added (someone else is signed in now)"); return; }
+
+        List<SavePicture.Save> saves = null;
+        SavePicture.Save filed = null;
+        for (long wait : WAIT_MS) {
+            try { Thread.sleep(wait); } catch (InterruptedException e) { return; }
+            JSONArray a = RommApi.array(base + "/api/saves?rom_id=" + rom);
+            if (a == null) continue;
+            saves = saves(a);
+            filed = SavePicture.filed(saves, rom, me, claimed, emulator);
+            if (filed != null) break;
+        }
+        if (filed == null) {
+            say(app, "not added (" + (saves == null ? "RomM didn't answer" : "no save from this game appeared within a minute") + ")");
+            return;
+        }
+        JSONArray st = RommApi.array(base + "/api/states?rom_id=" + rom);
+        if (st == null) { say(app, "not added (RomM's save states couldn't be read)"); return; }
+        boolean pictureState = SavePicture.pictureStateWith(filed, states(st));
+        String why = SavePicture.whyNotSave(filed, rom, me, pictureState);
+        if (why != null) { say(app, "not added (" + why + ")"); return; }
+        // the game's own save files: in the new archive, and in the saves the game may have started with
+        List<SavePicture.Save> before = SavePicture.before(saves, rom, me, startSave, claimed, emulator);
+        filed.card = SaveArchives.card(base, filed.id);
+        for (SavePicture.Save b : before) b.card = SaveArchives.card(base, b.id);
+        why = SavePicture.whyNot(filed, rom, me, pictureState, before);
+        if (why != null) { say(app, "not added to " + filed.name + " (" + why + ")"); return; }
+        // the save as RomM has it now: a picture added meanwhile (another device, RomM itself) is never replaced
+        JSONObject now = RommApi.json(base + "/api/saves/" + filed.id);
+        SavePicture.Save fresh = now == null ? null : save(now);
+        why = fresh == null ? "RomM didn't answer" : SavePicture.whyNotSave(fresh, rom, me, false);
+        if (why != null) { say(app, "not added to " + filed.name + " (" + why + ")"); return; }
+        RommApi.Reply r = RommApi.putBytes(base + "/api/saves/" + filed.id, "screenshotFile",
+                SavePicture.pictureName(fresh), "image/jpeg", jpeg, 30_000);
+        if (r.ok() && r.json().optJSONObject("screenshot") != null) {
+            say(app, "added to " + fresh.name + " (" + jpeg.length / 1024 + " KB)");
+            Listener l = listener;
+            if (l != null) l.added(rom);
+        } else if (r.ok()) {
+            say(app, "not added to " + fresh.name + " (RomM took the picture but doesn't show it with the save)");
+        } else {
+            say(app, "not added to " + fresh.name + " (" + (r.signedOut() ? "signed out of RomM"
+                    : r.forbidden() ? "RomM refused: this sign-in may not change saves (" + r.code + ")"
+                    : r.code == 0 ? "RomM didn't answer" : "RomM answered " + r.code) + ")");
+        }
+    }
+
+    private static void say(Context app, String what) {
+        DebugLog.add(app, DebugLog.EVENT, "Save picture: " + what);
+    }
+
+    // ---- RomM's answers ----------------------------------------------------------------------------
+
+    static SavePicture.Save save(JSONObject o) {
+        SavePicture.Save s = new SavePicture.Save();
+        s.id = o.optInt("id");
+        s.rom = o.optInt("rom_id");
+        s.user = o.optInt("user_id");
+        s.name = RommApi.str(o, "file_name");
+        s.stem = RommApi.str(o, "file_name_no_ext");
+        s.emulator = RommApi.str(o, "emulator");
+        s.created = SaveArchives.created(o);
+        s.updated = SaveArchives.updated(o);
+        s.archive = SaveArchives.isArchive(o);
+        s.picture = o.optJSONObject("screenshot") != null;
+        return s;
+    }
+
+    private static List<SavePicture.Save> saves(JSONArray a) {
+        List<SavePicture.Save> out = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            if (o != null) out.add(save(o));
+        }
+        return out;
+    }
+
+    private static List<SavePicture.State> states(JSONArray a) {
+        List<SavePicture.State> out = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            if (o == null) continue;
+            SavePicture.State st = new SavePicture.State();
+            st.created = SaveArchives.created(o);
+            st.emulator = RommApi.str(o, "emulator");
+            st.picture = o.optJSONObject("screenshot") != null;
+            out.add(st);
+        }
+        return out;
+    }
+}

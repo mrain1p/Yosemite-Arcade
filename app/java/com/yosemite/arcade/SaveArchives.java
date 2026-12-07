@@ -202,6 +202,20 @@ final class SaveArchives {
         final List<JSONObject> all = new ArrayList<>();
     }
 
+    /**
+     * The picture an in-game save shows ({download_path, ...}), or null: its save state's, else the newest of its
+     * copies that has one of its own (the game's last picture, added after the game: SavePictureUpload).
+     */
+    static JSONObject picture(Version v) {
+        JSONObject shot = v.state == null ? null : v.state.optJSONObject("screenshot");
+        if (shot != null) return shot;
+        for (JSONObject sv : v.all) { // (newest first)
+            shot = sv.optJSONObject("screenshot");
+            if (shot != null) return shot;
+        }
+        return null;
+    }
+
     /** What the game page shows and what a tidy-up would remove. */
     static final class Overview {
         final List<Version> versions = new ArrayList<>(); // newest first

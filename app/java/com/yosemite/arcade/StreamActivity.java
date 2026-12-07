@@ -542,7 +542,60 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         workThread.quitSafely();
         acks.removeCallbacksAndMessages(null);
         ackThread.quitSafely();
+        if (frames != null) frames.close();
         super.onDestroy();
+    }
+
+    // ---- the picture for the in-game save the game files as it ends (FrameGrab, SavePictureUpload) ----------------
+
+    /** The game's last picture, kept for its in-game save; null for a guest (the save is the host's) or before the game. */
+    private FrameGrab frames;
+
+    /** Keeps the game's picture while it shows: now, and every FrameGrab.EVERY_MS while no menu is open. */
+    private final Runnable grabTick = new Runnable() {
+        @Override public void run() {
+            if (ending) return;
+            if (panel == null) takePicture();
+            main.postDelayed(this, FrameGrab.EVERY_MS);
+        }
+    };
+
+    /** Main thread: the game's own part of what the player sees now, copied off it on FrameGrab's thread. */
+    private void takePicture() {
+        if (frames == null || ending || stopped || !playing || !gotPicture || surfaceView == null) return;
+        frames.take(surfaceView, videoW, videoH, shown(false));
+    }
+
+    /** The game's picture keeping starts, for the host only (the saves the game files are the host's). */
+    private void startPictures() {
+        if (frames != null || joined || inviteMode) return;
+        frames = new FrameGrab(this);
+        main.postDelayed(grabTick, 3000); // (a moment in: past the emulator's first fade)
+    }
+
+    /**
+     * Ending (main thread, before the picture goes): what goes to the save the game files as it ends. Called with the
+     * end's answer on the end's own thread: the upload starts only when this end ended the game on RomM.
+     */
+    private SaveShot saveShot() {
+        if (frames == null || joined || inviteMode || gameRunsAt == 0) return null;
+        SaveShot p = new SaveShot();
+        p.jpeg = frames.latest();
+        p.unreadable = frames.unreadable();
+        p.who = Presence.myId();
+        return p;
+    }
+
+    private static final class SaveShot { byte[] jpeg; String unreadable; int who; }
+
+    private void afterEnd(SaveShot p, StreamSession s, StreamSession.End e) {
+        if (p == null || !e.over || e.overBefore) return; // (an end found over already: whoever ended it had its own)
+        if (p.jpeg == null) {
+            DebugLog.add(this, DebugLog.EVENT, "Save picture: not added (no picture of the game was kept"
+                    + (p.unreadable != null ? ": " + p.unreadable : "") + ")");
+            return;
+        }
+        SavePictureUpload.after(this, s.api, romId, s.claimedAt, s.emulator, s.startSave, p.who, p.jpeg);
     }
 
     private void teardown() {
@@ -2592,6 +2645,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (audio.packetsIn > 0 || moving || now - firstFrameAt > 15_000) {
                 playing = true;
                 if (gameRunsAt == 0) gameRunsAt = System.currentTimeMillis();
+                startPictures();
                 party.startPhoneHub();
                 gameRuns();
                 launch.longWait(null); // (a reconnect later is no start: nothing about starts under its steps)
@@ -2655,6 +2709,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         // the host tells the room before it goes (the guests' apps leave at once instead of taking it for a lost
         // connection; the server's own session_ended comes only once the game is saved), and which party is its own
         if (!joined && party.room != null) party.room.sayEnding(endingWord());
+        final SaveShot shot = saveShot(); // (the game's last picture, for the in-game save this end files)
         teardown();
         final StreamSession s = session;
         if (s.claimedAt == null) return; // never claimed
@@ -2687,6 +2742,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                     + " (404, and its status calls it over: saved and quit on another device, or ended by RomM)");
             else if (!r.ok()) DebugLog.add(this, DebugLog.ERROR, "Native stream: " + (save ? "save and quit" : "release")
                     + " failed (" + r.code + " " + shortBody(r.body) + ")");
+            afterEnd(shot, s, e);
         }, "arcade-stream-end").start();
     }
 
@@ -3161,6 +3217,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     private void showMenu() {
         if (panel != null || ending) return;
+        takePicture(); // what the player saw before the menu: the picture for a Save and quit or Quit without saving
         StreamInput held = input;
         if (held != null) held.releaseRemote(); // the menu takes the remote's key-ups from here
         final PlayMenu m = newMenu();

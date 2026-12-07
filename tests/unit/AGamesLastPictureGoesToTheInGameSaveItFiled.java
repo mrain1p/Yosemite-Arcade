@@ -1,0 +1,169 @@
+package com.yosemite.arcade;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * SavePicture: after a streamed game, the game's last picture goes to the in-game save that game filed, and only when
+ * the game really saved something new in it, nobody's picture is there yet, and no save state with a picture was made
+ * with it. Measured on the server 2026-12-07: in-game saves the stream seats pull after a game never had a picture
+ * (Eden 0/34, RetroArch GBA 0/87, Dolphin 0/68), so their tiles on the game page were a grey floppy.
+ */
+public class AGamesLastPictureGoesToTheInGameSaveItFiled {
+
+    static final int ROM = 501, ME = 7, OTHER = 9;
+    static final long CLAIM = 1_000_000_000L;   // RomM's claim time of the game (ms)
+
+    static SavePicture.Save save(int id, int rom, int user, long created, String card) {
+        SavePicture.Save s = new SavePicture.Save();
+        s.id = id;
+        s.rom = rom;
+        s.user = user;
+        s.created = created;
+        s.updated = created;
+        s.emulator = "retroarch";
+        s.name = "Game [retroarch " + id + "].saves.zip";
+        s.stem = "Game [retroarch " + id + "]";
+        s.archive = true;
+        s.card = card;
+        return s;
+    }
+
+    static SavePicture.State state(long created, boolean picture) {
+        SavePicture.State st = new SavePicture.State();
+        st.created = created;
+        st.emulator = "retroarch";
+        st.picture = picture;
+        return st;
+    }
+
+    // ---- which save ------------------------------------------------------------------------------
+
+    public static void testTheArchiveFiledAfterTheClaimIsTheOne() {
+        SavePicture.Save old = save(1, ROM, ME, CLAIM - 3_600_000, "a"), mine = save(2, ROM, ME, CLAIM + 600_000, "b");
+        T.eq(2, SavePicture.filed(Arrays.asList(old, mine), ROM, ME, CLAIM, "retroarch").id, "the quit's archive, not the one before");
+    }
+
+    public static void testNothingFiledYetIsNone() {
+        SavePicture.Save old = save(1, ROM, ME, CLAIM - 60_000, "a");
+        T.eq(null, SavePicture.filed(Collections.singletonList(old), ROM, ME, CLAIM, "retroarch"), "only an archive from before the game");
+    }
+
+    public static void testAnotherPersonsSaveIsNeverTheOne() {
+        SavePicture.Save theirs = save(3, ROM, OTHER, CLAIM + 60_000, "b");
+        T.eq(null, SavePicture.filed(Collections.singletonList(theirs), ROM, ME, CLAIM, "retroarch"), "someone else's save");
+        T.yes(SavePicture.whyNotSave(theirs, ROM, ME, false) != null, "and never decided for, either");
+    }
+
+    public static void testAnotherGamesOrAnInBrowserSaveIsNeverTheOne() {
+        SavePicture.Save other = save(4, ROM + 1, ME, CLAIM + 60_000, "b");
+        SavePicture.Save srm = save(5, ROM, ME, CLAIM + 60_000, "b");
+        srm.archive = false;
+        T.eq(null, SavePicture.filed(Arrays.asList(other, srm), ROM, ME, CLAIM, "retroarch"), "another game's, an in-browser .srm");
+    }
+
+    public static void testAnotherEmulatorsArchiveIsNotThisGames() {
+        SavePicture.Save dolphin = save(6, ROM, ME, CLAIM + 60_000, "b");
+        dolphin.emulator = "dolphin";
+        T.eq(null, SavePicture.filed(Collections.singletonList(dolphin), ROM, ME, CLAIM, "retroarch"), "another emulator");
+        T.eq(6, SavePicture.filed(Collections.singletonList(dolphin), ROM, ME, CLAIM, "").id, "emulator not known: any");
+    }
+
+    public static void testTheNewestOfTwoFiledAfterTheClaim() {
+        SavePicture.Save a = save(7, ROM, ME, CLAIM + 60_000, "b"), b = save(8, ROM, ME, CLAIM + 61_000, "c");
+        T.eq(8, SavePicture.filed(Arrays.asList(b, a), ROM, ME, CLAIM, "retroarch").id, "the newest");
+    }
+
+    public static void testAnUnknownClaimFindsNothing() {
+        SavePicture.Save s = save(9, ROM, ME, CLAIM + 60_000, "b");
+        T.eq(null, SavePicture.filed(Collections.singletonList(s), ROM, ME, 0, "retroarch"), "no claim time: nothing is taken for the game's");
+    }
+
+    public static void testTheGameStartedWithThePickedTheRestoredOrTheLatest() {
+        SavePicture.Save picked = save(10, ROM, ME, CLAIM - 9_000_000, "p");
+        SavePicture.Save rewritten = save(11, ROM, ME, CLAIM - 8_000_000, "r");
+        rewritten.updated = CLAIM - 10_000;                   // written last: what RomM restores
+        SavePicture.Save last = save(12, ROM, ME, CLAIM - 3_000_000, "l");
+        SavePicture.Save filed = save(13, ROM, ME, CLAIM + 60_000, "n");
+        List<SavePicture.Save> all = Arrays.asList(picked, rewritten, last, filed);
+        List<Integer> ids = new ArrayList<>();
+        for (SavePicture.Save s : SavePicture.before(all, ROM, ME, 10, CLAIM, "retroarch")) ids.add(s.id);
+        T.eq(Arrays.asList(10, 11, 12), ids, "picked, restored, latest: the new one never among them");
+        ids.clear();
+        for (SavePicture.Save s : SavePicture.before(all, ROM, ME, 0, CLAIM, "retroarch")) ids.add(s.id);
+        T.eq(Arrays.asList(11, 12), ids, "nothing picked");
+    }
+
+    public static void testTheSameSaveIsListedOnce() {
+        SavePicture.Save only = save(14, ROM, ME, CLAIM - 60_000, "a");
+        T.eq(1, SavePicture.before(Collections.singletonList(only), ROM, ME, 14, CLAIM, "retroarch").size(), "picked, restored and latest at once");
+    }
+
+    // ---- whether it gets the picture ------------------------------------------------------------------
+
+    public static void testANewInGameSaveGetsThePicture() {
+        SavePicture.Save start = save(20, ROM, ME, CLAIM - 60_000, "card:1");
+        SavePicture.Save filed = save(21, ROM, ME, CLAIM + 600_000, "card:2");
+        T.eq(null, SavePicture.whyNot(filed, ROM, ME, false, Collections.singletonList(start)), "the game's own save files changed");
+        T.eq("Game [retroarch 21].jpg", SavePicture.pictureName(filed), "named like the save, so RomM shows them together");
+    }
+
+    public static void testTheFirstSaveEverGetsThePicture() {
+        SavePicture.Save filed = save(22, ROM, ME, CLAIM + 600_000, "card:1");
+        T.eq(null, SavePicture.whyNot(filed, ROM, ME, false, new ArrayList<>()), "nothing before it");
+    }
+
+    public static void testQuitWithoutSavingInTheGameGetsNone() {
+        SavePicture.Save start = save(23, ROM, ME, CLAIM - 60_000, "card:1");
+        SavePicture.Save filed = save(24, ROM, ME, CLAIM + 600_000, "card:1");
+        T.yes(SavePicture.whyNot(filed, ROM, ME, false, Collections.singletonList(start)) != null,
+                "the archive every quit files, with the same game save as the start");
+    }
+
+    public static void testAnArchiveWithoutTheGamesOwnSaveGetsNone() {
+        SavePicture.Save filed = save(25, ROM, ME, CLAIM + 600_000, "");
+        T.yes(SavePicture.whyNot(filed, ROM, ME, false, new ArrayList<>()) != null, "a state copy and settings only");
+    }
+
+    public static void testAnythingUnreadableGetsNone() {
+        SavePicture.Save filed = save(26, ROM, ME, CLAIM + 600_000, null);
+        T.yes(SavePicture.whyNot(filed, ROM, ME, false, new ArrayList<>()) != null, "its own files unread");
+        SavePicture.Save start = save(27, ROM, ME, CLAIM - 60_000, null);
+        SavePicture.Save filed2 = save(28, ROM, ME, CLAIM + 600_000, "card:2");
+        T.yes(SavePicture.whyNot(filed2, ROM, ME, false, Collections.singletonList(start)) != null, "the start unread: not known it saved");
+    }
+
+    public static void testAnExistingPictureIsNeverReplaced() {
+        SavePicture.Save filed = save(29, ROM, ME, CLAIM + 600_000, "card:2");
+        filed.picture = true;
+        T.yes(SavePicture.whyNot(filed, ROM, ME, false, new ArrayList<>()) != null, "it has one");
+    }
+
+    public static void testSaveAndQuitsStateKeepsThePicture() {
+        SavePicture.Save filed = save(30, ROM, ME, CLAIM + 600_000, "card:2");
+        List<SavePicture.State> states = Arrays.asList(state(CLAIM + 598_000, true));
+        T.yes(SavePicture.pictureStateWith(filed, states), "a state with its picture made at the same quit");
+        T.yes(SavePicture.whyNot(filed, ROM, ME, true, new ArrayList<>()) != null, "so the archive is left alone");
+    }
+
+    public static void testAStateWithoutAPictureOrFromAnotherQuitDoesntCount() {
+        SavePicture.Save filed = save(31, ROM, ME, CLAIM + 600_000, "card:2");
+        T.no(SavePicture.pictureStateWith(filed, Arrays.asList(state(CLAIM + 598_000, false))), "the state has no picture");
+        T.no(SavePicture.pictureStateWith(filed, Arrays.asList(state(CLAIM - 3_600_000, true))), "a state of another quit");
+        T.no(SavePicture.pictureStateWith(filed, Arrays.asList(state(CLAIM + 600_000 + 10_000, true))), "made well after this archive");
+    }
+
+    public static void testANameRomMWouldChangeGetsNone() {
+        SavePicture.Save filed = save(32, ROM, ME, CLAIM + 600_000, "card:2");
+        filed.stem = "Zelda: A Link [retroarch 32]";
+        T.yes(SavePicture.whyNot(filed, ROM, ME, false, new ArrayList<>()) != null, "RomM turns ':' into '-' in the picture's name");
+        filed.stem = "";
+        T.yes(SavePicture.whyNot(filed, ROM, ME, false, new ArrayList<>()) != null, "no name to match");
+    }
+
+    public static void testNoSaveFromThisGameGetsNone() {
+        T.yes(SavePicture.whyNot(null, ROM, ME, false, new ArrayList<>()) != null, "nothing filed");
+    }
+}
