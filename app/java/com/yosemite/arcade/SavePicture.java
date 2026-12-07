@@ -1,0 +1,130 @@
+package com.yosemite.arcade;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Which in-game save gets the game's last picture after a streamed game, and whether it gets one (plain Java,
+ * unit-tested; SavePictureUpload asks RomM and uploads, FrameGrab keeps the picture).
+ *
+ * The stream server files a save archive at every quit (Quit without saving too), and RomM gives none of them a
+ * picture: only save states get one. RomM shows a screenshot with a save when the screenshot is the same game's and
+ * person's and is named like the save without its extension (Save.screenshot: rom_id, user_id, file_name_no_ext). So
+ * the archive this game filed gets the picture under that name, and only when the game really saved something new in
+ * it (the game's own save files differ from every save it may have started with, SaveArchives.card), it has no
+ * picture yet and no save state with a picture was made with it (Save and quit's state has its own).
+ */
+final class SavePicture {
+
+    private SavePicture() { }
+
+    /** One of RomM's saves, as far as this needs it (SavePictureUpload reads it from RomM's answer). */
+    static final class Save {
+        int id, rom, user;
+        String name = "", stem = "", emulator = "";
+        long created, updated;   // server times, ms
+        boolean archive;         // a stream save archive (.saves.zip, on disk), not an in-browser game's save
+        boolean picture;         // RomM lists a screenshot with it
+        String card;             // the game's own save files in it (SaveArchives.card): "" none, null not read or unreadable
+    }
+
+    /** One of RomM's save states: when it was made, by which emulator, and whether it has its picture. */
+    static final class State {
+        long created;
+        String emulator = "";
+        boolean picture;
+    }
+
+    /** A save state belongs to the archive filed this long before or after it (as SaveArchives.pairedWith). */
+    static final long PAIR_BEFORE_MS = 5_000, PAIR_AFTER_MS = 60_000;
+
+    /** Characters RomM takes out of an uploaded file's name (utils.filesystem.sanitize_filename). */
+    private static final String RENAMED = "\\/:|*?\"<>";
+
+    /**
+     * The archive this game's end filed: a stream archive of this game, this person's, of the game's emulator, filed at
+     * or after the claim (RomM's own clock on both); the newest such. null: none (yet).
+     */
+    static Save filed(List<Save> saves, int rom, int me, long claimed, String emulator) {
+        if (claimed <= 0) return null;
+        Save best = null;
+        for (Save s : saves) {
+            if (!mine(s, rom, me, emulator) || s.created < claimed) continue;
+            if (best == null || s.created > best.created || s.created == best.created && s.id > best.id) best = s;
+        }
+        return best;
+    }
+
+    /**
+     * The saves the game may have started with, of the archives filed before the claim: the one picked for it (any
+     * time), the one RomM restores when nothing is picked (written last, then the higher id: SaveArchives.restored)
+     * and the one filed last. The same save once.
+     */
+    static List<Save> before(List<Save> saves, int rom, int me, int picked, long claimed, String emulator) {
+        Save chosen = null, restored = null, latest = null;
+        for (Save s : saves) {
+            if (!mine(s, rom, me, emulator)) continue;
+            if (picked > 0 && s.id == picked) chosen = s;
+            if (claimed <= 0 || s.created >= claimed) continue;
+            if (restored == null || s.updated > restored.updated || s.updated == restored.updated && s.id > restored.id) restored = s;
+            if (latest == null || s.created > latest.created || s.created == latest.created && s.id > latest.id) latest = s;
+        }
+        List<Save> out = new ArrayList<>();
+        for (Save s : new Save[]{chosen, restored, latest}) if (s != null && !out.contains(s)) out.add(s);
+        return out;
+    }
+
+    /** A save state with its picture was made at the same quit as this archive (Save and quit). */
+    static boolean pictureStateWith(Save filed, List<State> states) {
+        if (filed == null || filed.created <= 0) return false;
+        for (State st : states) {
+            if (st == null || !st.picture || st.created <= 0) continue;
+            if (!filed.emulator.isEmpty() && !st.emulator.isEmpty() && !filed.emulator.equals(st.emulator)) continue;
+            long gap = filed.created - st.created;
+            if (gap >= -PAIR_BEFORE_MS && gap <= PAIR_AFTER_MS) return true;
+        }
+        return false;
+    }
+
+    /**
+     * What is known before the save's files are read: why the archive this game filed gets no picture, in plain words
+     * for the event log; null when it may (whyNot decides).
+     */
+    static String whyNotSave(Save filed, int rom, int me, boolean pictureState) {
+        if (filed == null) return "no save came from this game";
+        if (filed.user != me) return "it is someone else's save";
+        if (filed.rom != rom) return "it is another game's save";
+        if (!filed.archive) return "it is not a save the stream server filed";
+        if (filed.picture) return "it has a picture already";
+        if (pictureState) return "the save state made with it has its picture";
+        if (filed.stem.isEmpty()) return "RomM gave it no name a picture can match";
+        for (int i = 0; i < filed.stem.length(); i++)
+            if (RENAMED.indexOf(filed.stem.charAt(i)) >= 0) return "RomM would rename its picture, so the two wouldn't match";
+        return null;
+    }
+
+    /**
+     * Why the archive this game filed gets no picture; null: it gets this game's picture. before: the saves the game
+     * may have started with (before()), their cards read. A card equal to one of theirs: the game saved nothing new.
+     */
+    static String whyNot(Save filed, int rom, int me, boolean pictureState, List<Save> before) {
+        String why = whyNotSave(filed, rom, me, pictureState);
+        if (why != null) return why;
+        if (filed.card == null) return "its files couldn't be read";
+        if (filed.card.isEmpty()) return "the game's own save isn't in it";
+        for (Save b : before) {
+            if (b.card == null) return "the save the game started with couldn't be read, so it isn't known whether the game saved";
+            if (b.card.equals(filed.card)) return "nothing was saved in the game";
+        }
+        return null;
+    }
+
+    /** The picture's file name: the save's own name without its extension, so RomM shows the two together. */
+    static String pictureName(Save s) { return s.stem + ".jpg"; }
+
+    /** A stream archive of this game, this person's, of that emulator ("" or unknown on either side: any). */
+    private static boolean mine(Save s, int rom, int me, String emulator) {
+        return s != null && s.archive && s.rom == rom && s.user == me
+                && (emulator == null || emulator.isEmpty() || s.emulator.isEmpty() || emulator.equals(s.emulator));
+    }
+}

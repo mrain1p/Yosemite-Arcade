@@ -24,6 +24,7 @@ final class StreamSession {
     String platform, label, romName;
     volatile String container; // null: not known (RomM finds your game by its claim); dropped when it found nothing (control)
     volatile String claimedAt; // set on the work thread, read when the screen ends
+    volatile int startSave;    // the in-game save the claim named (save_id), 0 none: SavePictureUpload
     int autosaveSlot = 0;    // the emulator's autosave slot (RomM's own save-and-exit uses it)
     boolean liveStates;      // save/load state while playing
     boolean savePicker;      // the game can boot from a chosen in-game save (claim with save_id)
@@ -128,6 +129,7 @@ final class StreamSession {
                 platform = RommApi.str(o, "platform");
                 container = RommApi.str(o, "container");
                 claimedAt = RommApi.str(o, "claimed_at");
+                startSave = saveId == null ? 0 : saveId;
                 label = RommApi.str(o, "label");
                 romName = RommApi.str(o, "rom_name");
                 loadCapabilities();

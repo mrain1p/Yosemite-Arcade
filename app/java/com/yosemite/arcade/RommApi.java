@@ -157,24 +157,34 @@ final class RommApi {
 
     /** PUT of one file as multipart/form-data field `field`, streamed from disk (big save archives). */
     static Reply putFile(String url, String field, String fileName, java.io.File file, int readMs) {
-        Reply r = putFileOnce(url, field, fileName, file, readMs); // the file is opened again for a second try
-        return freshCsrf("PUT", url, r) ? putFileOnce(url, field, fileName, file, readMs) : r;
+        // the file is opened again for a second try
+        Reply r = putOnce(url, field, fileName, "application/octet-stream", file.length(), () -> new java.io.FileInputStream(file), readMs);
+        return freshCsrf("PUT", url, r)
+                ? putOnce(url, field, fileName, "application/octet-stream", file.length(), () -> new java.io.FileInputStream(file), readMs) : r;
     }
 
-    private static Reply putFileOnce(String url, String field, String fileName, java.io.File file, int readMs) {
+    /** PUT of a few bytes as multipart/form-data field `field` of that type (a save's picture: "image/jpeg"). */
+    static Reply putBytes(String url, String field, String fileName, String type, byte[] bytes, int readMs) {
+        Reply r = putOnce(url, field, fileName, type, bytes.length, () -> new java.io.ByteArrayInputStream(bytes), readMs);
+        return freshCsrf("PUT", url, r) ? putOnce(url, field, fileName, type, bytes.length, () -> new java.io.ByteArrayInputStream(bytes), readMs) : r;
+    }
+
+    private interface Body { InputStream open() throws java.io.IOException; }
+
+    private static Reply putOnce(String url, String field, String fileName, String type, long length, Body body, int readMs) {
         HttpURLConnection c = null;
         try {
             String b = "arcadetv" + Long.toHexString(System.nanoTime());
             byte[] head = ("--" + b + "\r\nContent-Disposition: form-data; name=\"" + field + "\"; filename=\""
-                    + fileName.replace("\"", "") + "\"\r\nContent-Type: application/octet-stream\r\n\r\n").getBytes(StandardCharsets.UTF_8);
+                    + fileName.replace("\"", "") + "\"\r\nContent-Type: " + type + "\r\n\r\n").getBytes(StandardCharsets.UTF_8);
             byte[] tail = ("\r\n--" + b + "--\r\n").getBytes(StandardCharsets.UTF_8);
             c = open(url, 5000, readMs);
             c.setRequestMethod("PUT");
             c.setRequestProperty("Accept", "application/json");
             c.setDoOutput(true);
             c.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + b);
-            c.setFixedLengthStreamingMode((long) head.length + file.length() + tail.length);
-            try (OutputStream o = c.getOutputStream(); InputStream in = new java.io.FileInputStream(file)) {
+            c.setFixedLengthStreamingMode((long) head.length + length + tail.length);
+            try (OutputStream o = c.getOutputStream(); InputStream in = body.open()) {
                 o.write(head);
                 byte[] buf = new byte[64 * 1024];
                 for (int n; (n = in.read(buf)) > 0; ) o.write(buf, 0, n);

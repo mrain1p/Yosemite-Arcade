@@ -91,6 +91,20 @@ check (see the `arcade-upstream` skill) before trusting any of this.
   removed (only an identical `content_hash` is skipped, which never happens for these). Save states are a
   history too, pruned to the newest `STREAMING_STATE_HISTORY_LIMIT` (default 50) per game and emulator.
   So old archives only go when the player removes them (Tidy up on the game page).
+- A save's picture (read from RomM 5.5.0-beta.3's code and `/openapi.json`, 2026-12-07). A save or state shows the
+  screenshot of the same rom and user whose `file_name` or `file_name_no_ext` equals its own `file_name` or
+  `file_name_no_ext` (`db_screenshot_handler.get_screenshot`; the exact stem first, then the newest). `file_name_no_ext`
+  drops `.(([a-z]+\.)*\w+)$`, so `.saves.zip` goes whole. RomM's stream pull gives a state its picture
+  (`<state stem>.png`) but never an archive: measured that day, archives 0 of 34 (Eden), 0 of 87 (RetroArch GBA), 0 of
+  68 (Dolphin), states 128 of 147.
+  `PUT /api/saves/{id}` (multipart, `saveFile` and `screenshotFile` both optional) with `screenshotFile` alone stores the
+  picture under the user's screenshots folder (`store_screenshot`): the save and its `updated_at` are untouched, the
+  game's `last_played` is set, a screenshot of the same file name is overwritten, `is_public` follows the save, and it
+  is no gallery picture. No image-type check on this route. The upload's name is cleaned (`\ / : |` become `-`,
+  `* ? " < >` go), so a save whose stem has one of those can't get a matching picture. Needs `assets.write` (device
+  tokens approved before the app asked for it don't have it: 403). `POST /api/screenshots?rom_id=` with `screenshotFile`
+  is the gallery upload (`is_gallery: true`), never a save's picture. Deleting a save drops its picture unless that is a
+  gallery one (`release_thumbnail`). The app uses this for the game's last picture (`SavePictureUpload`).
 
 ## People
 

@@ -122,6 +122,7 @@ public class GameActivity extends TvActivity {
     protected void onResume() {
         super.onResume();
         ui.showConsole = UiPrefs.coverConsole(this);
+        SavePictureUpload.listener = pictureAdded;
         if (loadedOnce) load(false); // back from playing: new states, last played
     }
 
@@ -1125,7 +1126,7 @@ public class GameActivity extends TvActivity {
         for (int i = 0; i < Math.min(12, o.versions.size()); i++) {
             SaveArchives.Version v = o.versions.get(i);
             final int id = v.newest.optInt("id");
-            JSONObject shot = v.state == null ? null : v.state.optJSONObject("screenshot");
+            JSONObject shot = SaveArchives.picture(v);
             FrameLayout box = picture(326, 184, shot == null ? "" : shot.optString("download_path"));
             if (shot == null) centreIcon(box, Icons.I.SAVE);
             if (i == 0) tag(box, "Newest");
@@ -2382,8 +2383,14 @@ public class GameActivity extends TvActivity {
     @Override
     protected void onPause() {
         if (trailer != null) trailer.close(); // no trailer sound behind a game or the TV's home (a waiting reload follows)
+        if (SavePictureUpload.listener == pictureAdded) SavePictureUpload.listener = null;
         super.onPause();
     }
+
+    /** An in-game save of this game got the game's last picture (a minute or so after the game): the page reads it again. */
+    private final SavePictureUpload.Listener pictureAdded = id -> runOnUiThread(() -> {
+        if (id == romId && loadedOnce && !isFinishing()) load(false);
+    });
 
     /** Keeps what has focus in view: the banner scrolls the page to the top, a section shows whole when it fits. */
     private void follow(View n) {
