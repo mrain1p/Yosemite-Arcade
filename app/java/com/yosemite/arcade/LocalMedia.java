@@ -397,6 +397,53 @@ final class LocalMedia {
     private long gateSince; // camera thread: when the open due now began to wait for another one's camera (0: none waits)
     private final Runnable gateCheck = this::syncCam;
 
+    // ---- after a failure: opened again once the camera is free ----
+
+    private String camId;  // camera thread: the camera the last start chose (null: none chosen yet)
+    private CameraManager.AvailabilityCallback freeWait; // camera thread: the wait for it to be free again (null: none)
+    private Runnable freeCap;                            // its end after AVAILABLE_CAP_MS
+
+    /**
+     * Camera thread: the next open waits until Android says the camera id is free again (null: any camera), at most
+     * CameraSteps.AVAILABLE_CAP_MS, then it is tried once all the same. After a failure of our own the camera is
+     * free at once (Android says so as soon as this asks); after the camera service crashed it comes back only
+     * seconds later, and an open right away (12 ms after, as before) only wasted the one more try.
+     */
+    private void awaitFree(final String id) {
+        endFreeWait();
+        final long since = SystemClock.uptimeMillis();
+        final CameraManager.AvailabilityCallback cb = new CameraManager.AvailabilityCallback() {
+            @Override public void onCameraAvailable(String c) {
+                if (CameraSteps.freeAgain(id, c)) freed(this, "free again after " + (SystemClock.uptimeMillis() - since) + " ms");
+            }
+        };
+        freeWait = cb;
+        freeCap = () -> freed(cb, "not free again after " + CameraSteps.AVAILABLE_CAP_MS / 1000 + " s: trying once more");
+        camH.postDelayed(freeCap, CameraSteps.AVAILABLE_CAP_MS);
+        try {
+            ((CameraManager) app.getSystemService(Context.CAMERA_SERVICE)).registerAvailabilityCallback(cb, camH);
+        } catch (Exception e) { // (the camera service is gone right now: the cap tries once more)
+            DebugLog.add(app, DebugLog.EVENT, "Your camera: can't ask whether it is free (" + e.getClass().getSimpleName() + ")");
+        }
+    }
+
+    /** Camera thread: the wait cb ended (free, or the cap): the camera as the switch now says. */
+    private void freed(CameraManager.AvailabilityCallback cb, String line) {
+        if (freeWait != cb) return; // over already
+        endFreeWait();
+        DebugLog.add(app, DebugLog.EVENT, "Your camera: " + line);
+        syncCam();
+    }
+
+    /** Camera thread: no wait for the camera to be free any more. */
+    private void endFreeWait() {
+        CameraManager.AvailabilityCallback cb = freeWait;
+        freeWait = null;
+        if (freeCap != null) camH.removeCallbacks(freeCap);
+        freeCap = null;
+        if (cb != null) try { ((CameraManager) app.getSystemService(Context.CAMERA_SERVICE)).unregisterAvailabilityCallback(cb); } catch (Exception ignored) { }
+    }
+
     /** Camera thread: the camera as the switch now says (opened or closed); the thread ends once stopped and closed. */
     private void syncCam() {
         boolean want, quit;
@@ -407,7 +454,9 @@ final class LocalMedia {
         }
         int step = CameraSteps.next(want, running, opening);
         if (step != CameraSteps.OPEN) gateSince = 0;
-        if (step == CameraSteps.OPEN) {
+        if (step == CameraSteps.OPEN && freeWait != null) {
+            // after a failure: opened once Android says the camera is free again (awaitFree calls this again)
+        } else if (step == CameraSteps.OPEN) {
             long now = SystemClock.uptimeMillis();
             if (gateSince == 0) gateSince = now;
             int gate = CameraSteps.gate(othersHold(this), now - gateSince);
@@ -427,6 +476,7 @@ final class LocalMedia {
         synchronized (this) {
             quit = stopped && !running && !opening && camThread != null;
             if (quit) {
+                endFreeWait();
                 hold(false); // (nothing open or opening: released already; never left holding others back)
                 camThread.quitSafely(); // (what is already posted runs first: the turn's graphics, the drain's end)
                 camThread = null;
@@ -667,6 +717,7 @@ final class LocalMedia {
         }
         if (id == null) id = external != null ? external : any;
         if (id == null) throw new IllegalStateException("no camera");
+        camId = id; // (a failure waits for this one to be free again: awaitFree)
         CameraCharacteristics ch = cm.getCameraCharacteristics(id);
         StreamConfigurationMap map = ch.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
         Size[] sizes;
@@ -912,7 +963,7 @@ final class LocalMedia {
         if (next == CameraSteps.FOLLOW) { camH.post(this::syncCam); return; } // switched meanwhile: as the switch says now
         if (next == CameraSteps.REOPEN) {
             DebugLog.add(app, DebugLog.EVENT, "Your camera: " + why + ": opening again");
-            camH.post(this::syncCam); // (still on: it opens again)
+            awaitFree(camId); // (still on: it opens again once the camera is free)
             return;
         }
         problem = "Your camera " + why;
