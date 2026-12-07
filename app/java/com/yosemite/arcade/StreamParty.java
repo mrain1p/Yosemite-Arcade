@@ -309,6 +309,18 @@ final class StreamParty {
         int seat;      // 1-based player number, 0 = none (watching / talking)
     }
 
+    /**
+     * What the game menu's Party tab shows of who is here (its header's others and its seat lines), as one string: a
+     * Party tab open while the room changes is drawn again only when this changes, not on every room update.
+     */
+    static String shownAs(java.util.List<Person> here, java.util.List<String> others) {
+        StringBuilder b = new StringBuilder();
+        for (Person p : here) b.append(p.name).append('|').append(p.seat).append('|').append(p.value).append('|').append(p.you).append('\n');
+        b.append("others:");
+        for (String o : others) b.append(o).append('\n');
+        return b.toString();
+    }
+
     /** A row for something on this device itself, named as the player calls it ("This TV", "This phone"). */
     private Person local(int seat, String what) {
         Person p = person(Device.hereCap(a), seat, what);
@@ -687,6 +699,8 @@ final class StreamParty {
                         return in == null ? new java.util.HashSet<>() : in.heldSlots();
                     }
                     @Override public void mediaPeople(java.util.Map<String, RoomMedia.Person> people) { rm.setPeople(people); }
+                    // who is in the room (each state update): an open Party tab shows it now, not once it is reopened
+                    @Override public void viewers(org.json.JSONArray viewers) { a.main.post(a::peopleChanged); }
                     @Override public void seatedHere(java.util.Set<Integer> slots) {
                         // phones by this TV on seats of their own play on this screen too (Auto's cameras); our own
                         // extra seats are counted already, with the controllers they carry
