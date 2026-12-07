@@ -9,8 +9,8 @@
 #   ANDROID_NDK  NDK dir (optional; default: newest under $ANDROID_HOME/ndk). Builds the native sound library
 #                app/jni/arcadeaudio.c (AAudio low-latency output for streams); without an NDK it's skipped
 #                and the app uses Java's AudioTrack instead (more sound delay).
-#   ARCADETV_KEYSTORE / ARCADETV_KEYSTORE_PASS  signing key (a local test key is created if missing, except
-#                for --bundle, which only ever signs with the existing key)
+#   ARCADETV_KEYSTORE / ARCADETV_KEYSTORE_PASS  signing key: only ever the app's own. Without it the build
+#                refuses to start; it never makes a key of its own.
 #
 #   ./build.sh --store   builds YosemiteArcade-store.apk, the copy for an app store: the same code, with the
 #                        permission to install a download left out of its manifest. Without it the app never
@@ -38,13 +38,18 @@ JAR="${ANDROID_JAR:-/opt/android/android-34/android.jar}"
 LIBS="${LIBS_DIR:-/opt/libs}"
 KS="${ARCADETV_KEYSTORE:-$root/arcadetv-test.keystore}"
 : "${ARCADETV_KEYSTORE_PASS:?set ARCADETV_KEYSTORE_PASS}"
+# Only ever the app's own key: a build signed with any other can't install over the copy on a TV or phone
+# (every installed copy would have to be uninstalled). So no key here means no build, never a fresh key.
+if [ ! -f "$KS" ]; then
+  echo "No signing key at $KS. Builds are only signed with the app's own key: copy arcadetv-test.keystore in" >&2
+  echo "unchanged from the main checkout (or point ARCADETV_KEYSTORE at it). Never make a new key." >&2
+  exit 1
+fi
 
 libjars=("$LIBS/webkit-1.18.0/classes.jar" "$LIBS/core-1.1.0/classes.jar" "$LIBS/zxing-core-3.5.3.jar")
 cp_compile="$JAR:$LIBS/annotation-1.8.1.jar:$LIBS/jspecify-1.0.0.jar:$(IFS=:; echo "${libjars[*]}")"
 
 if [ "$bundle" = 1 ]; then
-  # Never a fresh key here: what goes to a store is signed with the key the app already has.
-  if [ ! -f "$KS" ]; then echo "No keystore at $KS. An app bundle is only ever signed with the existing key." >&2; exit 1; fi
   bundletool="$(ls "$LIBS"/bundletool-all-*.jar 2>/dev/null | sort -V | tail -1 || true)"
   if [ -z "$bundletool" ]; then
     bundletool="$LIBS/bundletool-all-1.18.3.jar"
@@ -123,10 +128,6 @@ echo "[5/6] package + zipalign"
 if [ -d "$build/native/lib" ]; then (cd "$build/native" && zip -qr "$build/unsigned.apk" lib); fi
 "$BT/zipalign" -f -p 4 "$build/unsigned.apk" "$build/aligned.apk"
 echo "[6/6] sign"
-if [ ! -f "$KS" ]; then
-  keytool -genkeypair -keystore "$KS" -storepass:env ARCADETV_KEYSTORE_PASS -keypass:env ARCADETV_KEYSTORE_PASS \
-    -alias arcadetv -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Yosemite Arcade" >/dev/null 2>&1
-fi
 "$BT/apksigner" sign --ks "$KS" --ks-pass env:ARCADETV_KEYSTORE_PASS --ks-key-alias arcadetv \
   --out "$out" "$build/aligned.apk"
 "$BT/apksigner" verify "$out" && echo "OK -> $out"

@@ -9,7 +9,8 @@
 #   - Internet on first run: the androidx / zxing libraries are downloaded into .\libs (cached).
 #
 # Signing: .\arcadetv-test.keystore with the password from ARCADETV_KEYSTORE_PASS, else .\.keystore-pass.
-# Builds must be signed with this same key to install over the copy already on the TV.
+# Builds must be signed with this same key to install over the copy already on the TV. Without that key the
+# build refuses to start; it never makes a key of its own.
 #
 #   .\build.ps1 -Store   builds YosemiteArcade-store.apk, the copy for an app store: the same code, with the
 #                        permission to install a download left out of its manifest. Without it the app never
@@ -28,6 +29,13 @@ $root  = Split-Path -Parent $MyInvocation.MyCommand.Path
 $app   = Join-Path $root 'app'
 $build = Join-Path $root $(if ($Store) { 'build-store' } else { 'build' })
 $libs  = Join-Path $root 'libs'
+# Only ever the app's own key: a build signed with any other can't install over the copy on a TV or phone
+# (every installed copy would have to be uninstalled). So no key here means no build, never a fresh key.
+$ksPath = Join-Path $root 'arcadetv-test.keystore'
+if (-not (Test-Path $ksPath)) {
+    throw "No signing key at $ksPath. Builds are only signed with the app's own key: copy arcadetv-test.keystore " +
+          'and .keystore-pass in unchanged from the main checkout. Never make a new key.'
+}
 
 # ---- tools ---------------------------------------------------------------------
 $jdk = $env:JAVA_HOME
@@ -61,7 +69,7 @@ $androidJar = "$sdk\platforms\android-34\android.jar"
 
 $env:JAVA_HOME = $jdk
 $env:PATH = "$jdk\bin;$env:PATH"
-$javac = "$jdk\bin\javac.exe"; $jar = "$jdk\bin\jar.exe"; $keytool = "$jdk\bin\keytool.exe"
+$javac = "$jdk\bin\javac.exe"; $jar = "$jdk\bin\jar.exe"
 $java = "$jdk\bin\java.exe"; $jarsigner = "$jdk\bin\jarsigner.exe"
 $aapt2 = "$bt\aapt2.exe"; $zipalign = "$bt\zipalign.exe"; $apksigner = "$bt\apksigner.bat"; $d8 = "$bt\d8.bat"
 
@@ -104,7 +112,6 @@ if ($Bundle) {
 }
 
 # ---- signing password ----------------------------------------------------------------
-$ksPath = Join-Path $root 'arcadetv-test.keystore'
 $ksPass = $env:ARCADETV_KEYSTORE_PASS
 $passFile = Join-Path $root '.keystore-pass'
 if (-not $ksPass -and (Test-Path $passFile)) { $ksPass = (Get-Content $passFile -Raw).Trim() }
@@ -203,8 +210,6 @@ if ($Bundle) {
     if ($LASTEXITCODE) { throw 'bundletool validate failed' }
 
     Write-Host '[6/6] sign (jarsigner)'
-    # Never a fresh key here: what goes to a store is signed with the key the app already has.
-    if (-not (Test-Path $ksPath)) { throw "No keystore at $ksPath. An app bundle is only ever signed with the existing key." }
     & $jarsigner -keystore $ksPath -storepass:env ARCADETV_KEYSTORE_PASS -keypass:env ARCADETV_KEYSTORE_PASS `
         -digestalg SHA-256 -sigalg SHA256withRSA $out arcadetv | Out-Null
     if ($LASTEXITCODE) { throw 'jarsigner failed' }
@@ -229,10 +234,6 @@ if ($nativeLibs) {
 if ($LASTEXITCODE) { throw 'zipalign failed' }
 
 Write-Host '[6/6] sign'
-if (-not (Test-Path $ksPath)) {
-    & $keytool -genkeypair -keystore $ksPath -storepass:env ARCADETV_KEYSTORE_PASS -keypass:env ARCADETV_KEYSTORE_PASS `
-        -alias arcadetv -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Yosemite Arcade' | Out-Null
-}
 $out = Join-Path $root $(if ($Store) { 'YosemiteArcade-store.apk' } else { 'YosemiteArcade.apk' })
 & $apksigner sign --ks $ksPath --ks-pass env:ARCADETV_KEYSTORE_PASS --ks-key-alias arcadetv --out $out "$build\aligned.apk"
 if ($LASTEXITCODE) { throw 'apksigner failed' }
