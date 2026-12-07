@@ -651,9 +651,10 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
                 if ("video".equals(kind)) main.post(() -> selfView(on));
             }
         });
-        mineStart();
+        // nothing starts while Android asks: no mic live behind a question that covers the bar showing it off
         String[] ask = LocalMedia.startAsk(this, byTheTv());
-        if (ask.length > 0) { requestPermissions(ask, LocalMedia.START_ASK); return; } // (the notice once answered)
+        if (ask.length > 0) { requestPermissions(ask, LocalMedia.START_ASK); return; } // (both start once answered)
+        mineStart();
         mineStarted();
     }
 
