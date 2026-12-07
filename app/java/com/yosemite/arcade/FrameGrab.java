@@ -16,7 +16,8 @@ import android.view.SurfaceView;
  * Taken when the game menu opens (what the player saw before choosing Save and quit or Quit without saving) and now
  * and then while the game shows (an end without the menu). Never on the main thread: the copy, the cut and the JPEG
  * happen on this class's own thread, and the video itself is never touched (the copy reads the frame the display
- * already has). A device whose decoder output can't be read says why once and is not asked again in this game.
+ * already has). A device whose decoder output can't be read says why once and is not asked again in this game; the
+ * picture kept before that is dropped with it (Kept), so a save never gets a picture from long before the game ended.
  */
 final class FrameGrab {
 
@@ -28,10 +29,8 @@ final class FrameGrab {
     private final Context app;
     private final HandlerThread thread = new HandlerThread("arcade-frame");
     private final Handler handler;
-    private volatile byte[] jpeg;
-    private volatile boolean busy, off;
-    private volatile String offWhy;
-    private int failsInARow, noDataInARow;
+    private final Kept kept = new Kept();
+    private volatile boolean busy;
     private Bitmap whole;
 
     FrameGrab(Context c) {
@@ -40,18 +39,18 @@ final class FrameGrab {
         handler = new Handler(thread.getLooper());
     }
 
-    /** The last picture kept (JPEG), or null. */
-    byte[] latest() { return jpeg; }
+    /** The last picture kept (JPEG), or null (none yet, or the copies stopped since: unreadable() says why). */
+    byte[] latest() { return kept.latest(); }
 
     /** The decoder's output can't be read on this device: why (once known), else null. */
-    String unreadable() { return off ? offWhy : null; }
+    String unreadable() { return kept.unreadable(); }
 
     /**
      * Main thread: take the picture now. videoW / videoH: the stream's picture size; part: the game's own part of it
      * {x0, y0, x1, y1} (0..1). Nothing while a copy is under way or the picture can't be read here.
      */
     void take(final SurfaceView view, int videoW, int videoH, float[] part) {
-        if (off || busy || view == null || videoW <= 0 || videoH <= 0 || part == null) return;
+        if (kept.isOff() || busy || view == null || videoW <= 0 || videoH <= 0 || part == null) return;
         float pw = part[2] - part[0], ph = part[3] - part[1];
         if (pw <= 0.05f || ph <= 0.05f || pw > 1.001f || ph > 1.001f) return;
         // the whole stream picture at a size that makes the game's own part WIDTH px wide, then that part cut out
@@ -80,42 +79,77 @@ final class FrameGrab {
             busy = false; // the surface went away between the check and the copy
         } catch (Throwable e) {
             busy = false;
-            failed("it threw " + e.getClass().getSimpleName());
+            said(kept.threw("it threw " + e.getClass().getSimpleName()));
         }
     }
 
     private void done(int result, Bitmap b, int x, int y, int outW, int outH) {
         try {
             if (result != PixelCopy.SUCCESS) {
-                if (result == PixelCopy.ERROR_SOURCE_NO_DATA && ++noDataInARow < 3) return; // (no frame on it just now)
-                failed(error(result));
+                said(result == PixelCopy.ERROR_SOURCE_NO_DATA ? kept.noFrame(error(result)) : kept.failed(error(result)));
                 return;
             }
-            failsInARow = 0;
-            noDataInARow = 0;
+            kept.copied();
             Bitmap cut = Bitmap.createBitmap(b, x, y, outW, outH);
             try {
                 if (blank(cut)) return; // a black screen (a load, a fade) never replaces the picture kept
                 java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(64 * 1024);
-                if (cut.compress(Bitmap.CompressFormat.JPEG, 85, out)) jpeg = out.toByteArray();
+                if (cut.compress(Bitmap.CompressFormat.JPEG, 85, out)) kept.picture(out.toByteArray());
             } finally {
                 if (cut != b) cut.recycle();
             }
         } catch (Throwable e) {
-            failed("it threw " + e.getClass().getSimpleName());
+            said(kept.threw("it threw " + e.getClass().getSimpleName()));
         } finally {
             busy = false;
         }
     }
 
-    /** Two failed copies in a row (three with no frame on it): not asked again in this game, said once. */
-    private void failed(String why) {
-        if (++failsInARow < 2 && !why.startsWith("it threw")) return;
-        if (off) return;
-        offWhy = why;
-        off = true;
+    /** The copies just stopped (Kept said so): said once in the event log. */
+    private void said(boolean stoppedNow) {
+        if (!stoppedNow) return;
         DebugLog.add(app, DebugLog.EVENT, "Save picture: the game's picture can't be read on " + android.os.Build.MODEL
-                + " (" + why + "); in-game saves get no picture from this game");
+                + " (" + kept.unreadable() + "); in-game saves get no picture from this game");
+    }
+
+    /**
+     * The picture kept and when the copies stop (plain Java, unit-tested; any thread). They stop after FAILS failed
+     * copies in a row, NO_FRAME in a row with no frame on the surface (a moment between frames, a decoder being made
+     * again), or one that threw. Stopping drops the picture kept: it may be from long before the game's end, and an
+     * old picture on a new save is worse than none.
+     */
+    static final class Kept {
+        static final int FAILS = 2, NO_FRAME = 3;
+        private byte[] jpeg;
+        private boolean off;
+        private String offWhy;
+        private int failsInARow, noFrameInARow;
+
+        synchronized byte[] latest() { return jpeg; }
+        synchronized boolean isOff() { return off; }
+        synchronized String unreadable() { return off ? offWhy : null; }
+
+        /** A copy came back (the picture itself may still be blank and not kept). */
+        synchronized void copied() { failsInARow = 0; noFrameInARow = 0; }
+
+        synchronized void picture(byte[] j) { if (!off && j != null) jpeg = j; }
+
+        /** No frame on the surface just now. True: the copies stopped now. */
+        synchronized boolean noFrame(String why) { return ++noFrameInARow >= NO_FRAME && stop(why); }
+
+        /** A copy failed. True: the copies stopped now. */
+        synchronized boolean failed(String why) { return ++failsInARow >= FAILS && stop(why); }
+
+        /** A copy threw (out of memory, a device's own fault). True: the copies stopped now. */
+        synchronized boolean threw(String why) { return stop(why); }
+
+        private boolean stop(String why) {
+            if (off) return false;
+            off = true;
+            offWhy = why;
+            jpeg = null;
+            return true;
+        }
     }
 
     private static String error(int code) {
