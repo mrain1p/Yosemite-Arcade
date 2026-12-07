@@ -213,7 +213,8 @@ RomM never lets an account join its own session. Testing a join needs a second a
   that scanned it (`scannedHere`; the host also counts three wrong numbers). Home never goes to the seat as Guide from our pages or the app's touch
   controller; a phone away from any TV opens its own page menu instead.
   `0x53` from the app (a TV or a phone) whose tile of a friend's camera waits for its first full picture (the tile was
-  just made, or its frames can't be used yet, or the room says that camera came on: `control` `video_state` 1):
+  just made, or its frames can't be used yet; not when the room says that camera came on, as its first picture is a
+  full one and no tile is there yet to take it, while the ask would use up that second):
   `[0][that camera's mediaId, 8 bytes]`. The room has no ask of its own (its `keyframe_request` comes only from the
   server, after it dropped one of that sender's frames), so this rides the relay; only the device with that media id
   answers (`RoomLink.keyAskFor`, then `LocalMedia.keyframe`, at most twice a second), and each asker asks one person
