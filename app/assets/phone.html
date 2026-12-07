@@ -97,6 +97,8 @@
   .tile .ini { width: 56px; height: 56px; border-radius: 28px; background: var(--accent); color: #fff; font-size: 24px; font-weight: 800; position: absolute; display: flex; align-items: center; justify-content: center; }
   .tile .nm { position: absolute; left: 8px; bottom: 8px; right: 8px; font-size: 13px; font-weight: 700; text-shadow: 0 1px 3px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tile.speaking { box-shadow: 0 0 0 3px var(--green); }
+  /* a picture shows while it comes in (pic); a camera that stopped shows the person's initial again */
+  .tile.pic .ini, .tile:not(.pic) canvas { display: none; }
   #talkChat { flex: 1; min-height: 120px; display: flex; flex-direction: column; padding: 8px 18px 0; overflow: hidden; }
   #talkMsgs, #msgs { flex: 1; min-height: 0; overflow-y: auto; font-size: 15px; display: flex; flex-direction: column; gap: 6px; line-height: 1.35; }
   #talkMsgs b, #msgs b { color: var(--lav); }
@@ -905,7 +907,7 @@
       media.camTrack = track; media.cam = true; media.wantKey = true;
       var tl = tile('me', D.name + ' (you)');
       var v = document.createElement('video'); v.muted = true; v.playsInline = true; v.autoplay = true; v.srcObject = st; v.style.transform = 'scaleX(-1)';
-      tl.box.insertBefore(v, tl.nm); tl.ini.style.display = 'none'; v.play().catch(function () { });
+      tl.box.insertBefore(v, tl.nm); tl.box.classList.add('pic'); v.play().catch(function () { });
       var W = 240, H = 180, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
       var g = cv.getContext('2d');
       media.venc = new VideoEncoder({ output: function (chunk) { frame(1, chunk.type === 'key' ? 1 : 0, chunk); }, error: function () { } });
@@ -967,7 +969,7 @@
       if (!tl.dec) {
         tl.cv = document.createElement('canvas'); tl.cv.width = 240; tl.cv.height = 180; tl.g = tl.cv.getContext('2d');
         tl.box.insertBefore(tl.cv, tl.nm);
-        tl.dec = new VideoDecoder({ output: function (fr) { tl.g.drawImage(fr, 0, 0, tl.cv.width, tl.cv.height); fr.close(); tl.ini.style.display = 'none'; }, error: function () { tl.key = false; } });
+        tl.dec = new VideoDecoder({ output: function (fr) { tl.g.drawImage(fr, 0, 0, tl.cv.width, tl.cv.height); fr.close(); seen(tl); }, error: function () { tl.key = false; } });
         tl.dec.configure({ codec: 'vp8' });
       }
       if (type === 3) return;
@@ -1022,6 +1024,19 @@
     try { t.dec && t.dec.close(); } catch (e) { }
     t.box.remove(); delete tiles[id];
   }
+  // A friend's picture shows while it comes in. Their camera turned off, or their phone put away, sends nothing
+  // more: 3 s later the tile shows their initial again, as the app's own tiles do (RoomMedia).
+  function seen(tl) {
+    tl.last = Date.now();
+    if (!tl.box.classList.contains('pic')) tl.box.classList.add('pic');
+  }
+  setInterval(function () {
+    var now = Date.now();
+    Object.keys(tiles).forEach(function (id) {
+      var t = tiles[id];
+      if (id !== 'me' && t.box.classList.contains('pic') && now - (t.last || 0) > 3000) { t.box.classList.remove('pic'); t.key = false; }
+    });
+  }, 1000);
 
   function micUi() {
     // on = green (board PhonePad "Mic on"); off = the bar's plain dark button
