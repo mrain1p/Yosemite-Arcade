@@ -445,23 +445,46 @@ final class HomeTiles {
         // the board's two lines: name, then "N games · how it plays" in one quiet colour
         LinearLayout lines = new LinearLayout(a);
         lines.setOrientation(LinearLayout.VERTICAL);
-        lines.addView(line(c.name, 20, Look.TEXT, 700), lp(MATCH, WRAP));
-        // wraps onto a second line as on the board ("2,266 games ·" / "Streamed") instead of being cut
-        TextView n = ui.text(join(" · ", LibraryUi.games(c.count), how(c.slug)), 17, Look.MUTED, 400);
-        n.setMaxLines(2);
-        n.setEllipsize(TextUtils.TruncateAt.END);
-        n.setLineSpacing(0, 0.95f);
-        LinearLayout.LayoutParams nl = lp(MATCH, WRAP);
-        nl.topMargin = px(2);
-        lines.addView(n, nl);
+        boolean narrow = Look.narrow(a);
+        if (narrow) {
+            // upright the text is bigger (Look.text): the name on up to two lines, the count whole on its own, then how
+            // it plays, on a wider card (CONSOLE_N)
+            TextView name = ui.text(c.name, 20, Look.TEXT, 700);
+            name.setMaxLines(2);
+            name.setEllipsize(TextUtils.TruncateAt.END);
+            name.setLineSpacing(0, 0.95f);
+            lines.addView(name, lp(MATCH, WRAP));
+            LinearLayout.LayoutParams cl = lp(MATCH, WRAP);
+            cl.topMargin = px(2);
+            lines.addView(line(LibraryUi.games(c.count), 17, Look.MUTED, 400), cl);
+            String how = how(c.slug);
+            if (!how.isEmpty()) lines.addView(line(how, 17, Look.MUTED, 400), lp(MATCH, WRAP));
+        } else {
+            lines.addView(line(c.name, 20, Look.TEXT, 700), lp(MATCH, WRAP));
+            // wraps onto a second line as on the board ("2,266 games ·" / "Streamed") instead of being cut
+            TextView n = ui.text(join(" · ", LibraryUi.games(c.count), how(c.slug)), 17, Look.MUTED, 400);
+            n.setMaxLines(2);
+            n.setEllipsize(TextUtils.TruncateAt.END);
+            n.setLineSpacing(0, 0.95f);
+            LinearLayout.LayoutParams nl = lp(MATCH, WRAP);
+            nl.topMargin = px(2);
+            lines.addView(n, nl);
+        }
         LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(0, WRAP, 1);
         ll.leftMargin = px(16);
         t.addView(lines, ll);
         if (!c.streamed && !Library.worksOnThisTv(c.slug) && Library.streamsKnown()) t.setAlpha(Look.DIM_TILE);
         tile(t, 18, open, null, null);
-        t.setLayoutParams(lpPx(230, 104));
+        t.setLayoutParams(narrow ? lpPx(CONSOLE_N[0], CONSOLE_N[1]) : lpPx(230, 104));
         return t;
     }
+
+    /**
+     * Home's console card upright on a phone, {width, height} in design px: room beside the art for a name on two
+     * lines and "1,964 games" whole at the upright text sizes; two cards and the edge of a third show, so the row
+     * reads as one that scrolls. (A TV's is 230 x 104.)
+     */
+    static final int[] CONSOLE_N = {330, 140};
 
     /** The Consoles tab's tile (320 wide): art on its hue, name, games + how pill, what you played there. */
     View consoleTile(LibraryActivity.Console c, int played, Library.Game last, Runnable open, Runnable y) {
@@ -484,18 +507,29 @@ final class HomeTiles {
         LinearLayout mid = new LinearLayout(a);
         mid.setGravity(Gravity.CENTER_VERTICAL);
         mid.addView(ui.text(LibraryUi.games(c.count), 17, Look.MUTED, 400));
-        mid.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));
+        // upright two cards share a line: the pill gets the room the count leaves and is cut short, the count stays whole
+        boolean narrow = Look.narrow(a);
+        FrameLayout rest = narrow ? new FrameLayout(a) : null;
+        if (narrow) {
+            LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(0, WRAP, 1);
+            rl.leftMargin = px(8);
+            mid.addView(rest, rl);
+        } else {
+            mid.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));
+        }
         String how = how(c.slug);
         if (!how.isEmpty()) {
             TextView pill = ui.text(how, 15, Look.SOFT, 500);
             pill.setSingleLine(true);
+            if (narrow) pill.setEllipsize(android.text.TextUtils.TruncateAt.END);
             pill.setGravity(Gravity.CENTER_VERTICAL);
             Icons.Icon icon = Library.isStreamed(c.slug) ? Icons.I.STREAM : Library.worksOnThisTv(c.slug) ? Icons.I.TV : Icons.I.LOCK;
             pill.setCompoundDrawables(Icons.draw(icon, howColor(c.slug), px(16)), null, null, null);
             pill.setCompoundDrawablePadding(px(6));
             pill.setPadding(px(10), 0, px(12), 0);
             pill.setBackground(ui.round(Look.RAISED, LibraryUi.PILL));
-            mid.addView(pill, lp(WRAP, px(28)));
+            if (narrow) rest.addView(pill, new FrameLayout.LayoutParams(WRAP, px(28), Gravity.END | Gravity.CENTER_VERTICAL));
+            else mid.addView(pill, lp(WRAP, px(28)));
         }
         LinearLayout.LayoutParams ml = lp(MATCH, WRAP);
         ml.topMargin = px(8);

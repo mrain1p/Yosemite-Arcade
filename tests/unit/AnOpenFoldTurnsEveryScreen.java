@@ -27,9 +27,9 @@ public class AnOpenFoldTurnsEveryScreen {
     }
 
     public static void testANearSquareWindowLetsEveryScreenTurn() {
-        T.eq(ActivityInfo.SCREEN_ORIENTATION_FULL_USER, Device.orientationFor(false, true), "no upright layout, open Fold: free");
-        T.eq(ActivityInfo.SCREEN_ORIENTATION_FULL_USER, Device.orientationFor(true, false), "an upright layout: free anywhere");
-        T.eq(ActivityInfo.SCREEN_ORIENTATION_FULL_USER, Device.orientationFor(true, true), "both");
-        T.eq(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, Device.orientationFor(false, false), "no upright layout on a phone: sideways");
+        T.eq(ActivityInfo.SCREEN_ORIENTATION_FULL_USER, Device.orientationFor(false, false, true), "no upright layout, open Fold: free");
+        T.eq(ActivityInfo.SCREEN_ORIENTATION_FULL_USER, Device.orientationFor(false, true, false), "an upright layout: free anywhere");
+        T.eq(ActivityInfo.SCREEN_ORIENTATION_FULL_USER, Device.orientationFor(false, true, true), "both");
+        T.eq(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, Device.orientationFor(false, false, false), "no upright layout on a phone: sideways");
     }
 }

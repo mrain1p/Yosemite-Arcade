@@ -105,6 +105,7 @@ final class Library {
         baseHome = home;
         base = Romm.origin(pick);
         baseAt = now;
+        Auth.reached(s, base); // an address RomM moved on (http -> https): its sign-in token goes there too
         return base;
     }
 
@@ -356,10 +357,13 @@ final class Library {
         if (!store.nativeStreams()) { openRoute(a, "/rom/" + romId + "/stream"); return; }
         Intent i = streamIntent(a, s, romId, b);
         DebugLog.add(a, DebugLog.EVENT, "Library: stream game " + romId + (stateId > 0 ? " from state " + stateId : "")
-                + (i.getStringExtra(StreamActivity.EXTRA_DIRECT) != null ? " (home route)" : ""));
+                + (i.getStringExtra(StreamActivity.EXTRA_DIRECT) != null ? " (home route)" : "") + from(a));
         if (stateId > 0) i.putExtra(StreamActivity.EXTRA_STATE, stateId);
         a.startActivity(i);
     }
+
+    /** For the event log: the screen a start came from (Home, a console's page, a game's page...). */
+    private static String from(Activity a) { return " from " + a.getClass().getSimpleName(); }
 
     /** A stream that starts with one of the game's in-game saves (picked on the game page). */
     static void playStreamSave(Activity a, Store store, int romId, int saveId) {
@@ -367,7 +371,7 @@ final class Library {
         String b = base;
         if (s == null || b == null || !store.nativeStreams()) { playStream(a, store, romId, 0); return; }
         Intent i = streamIntent(a, s, romId, b);
-        DebugLog.add(a, DebugLog.EVENT, "Library: stream game " + romId + " with in-game save " + saveId);
+        DebugLog.add(a, DebugLog.EVENT, "Library: stream game " + romId + " with in-game save " + saveId + from(a));
         i.putExtra(StreamActivity.EXTRA_SAVE, saveId);
         a.startActivity(i);
     }
@@ -378,7 +382,7 @@ final class Library {
         String b = base;
         if (s == null || b == null || !store.nativeStreams()) { playStream(a, store, romId, 0); return; }
         Intent i = streamIntent(a, s, romId, b);
-        DebugLog.add(a, DebugLog.EVENT, "Library: stream game " + romId + " on disc file " + fileId);
+        DebugLog.add(a, DebugLog.EVENT, "Library: stream game " + romId + " on disc file " + fileId + from(a));
         i.putExtra(StreamActivity.EXTRA_DISC, fileId);
         a.startActivity(i);
     }

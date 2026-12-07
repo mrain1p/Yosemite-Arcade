@@ -200,7 +200,7 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     @Override
     protected void onResume() {
         super.onResume();
-        Device.turn(this); // the Fold opened or closed while another screen was in front (nothing on a TV)
+        Device.turn(this); // the Fold opened or closed while another screen was in front (a TV stays sideways)
         Toasts.reattach(this); // a toast from the screen before stays up here
         inFront = true;
         nativeRom = -1; // back from a stream: pressing Stream again right away is a new press, not a repeat

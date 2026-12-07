@@ -242,7 +242,7 @@ final class Profiles {
         // the token as Store keeps it, written at once: a switch ends this process soon
         SharedPreferences.Editor e = p(app).edit();
         if (f == null || f.token == null) e.remove("token_" + s.id); else e.putString("token_" + s.id, f.token);
-        e.commit();
+        Auth.whoChanges(e::commit); // (a token Auth.ensureToken approved for the one before is never kept after this)
         Auth.load(app);
         final android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
         cm.removeAllCookies(ok -> {

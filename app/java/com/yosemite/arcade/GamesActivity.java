@@ -484,7 +484,7 @@ public class GamesActivity extends TvActivity {
         final String known = baseOrNull();
         Library.WORK.execute(() -> {
             String b = known != null ? known : Library.base(store.active());
-            if (b == null) { ui(() -> descV.setText("Can't reach your server right now")); return; }
+            if (b == null) { page(() -> descV.setText("Can't reach your server right now")); return; }
             Library.streamed(b); // so "Streamed" / "On this TV" are known
             final String q = platformQuery(), r = b + "/api/roms?" + q;
             final int nPlayed = loadPlayed(b);
@@ -492,7 +492,7 @@ public class GamesActivity extends TvActivity {
             if (gone()) return;
             final JSONObject plat = BrowseData.platform(b, platformId);
             final JSONObject cont = Library.isStreamed(slug) ? BrowseData.container(b, slug) : null;
-            ui(() -> {
+            page(() -> {
                 container = cont;
                 if (plat != null) {
                     int c = plat.optInt("rom_count", -1);
@@ -510,7 +510,7 @@ public class GamesActivity extends TvActivity {
                 int g = GameCounts.known(this, sid, platformId, files);
                 if (g <= 0) g = GameCounts.ask(this, sid, b, platformId, files);
                 final int games = g;
-                if (games > 0) ui(() -> { if (games != count) { setCount(games); fillStrip(); descV.setText(describe()); } });
+                if (games > 0) page(() -> { if (games != count) { setCount(games); fillStrip(); descV.setText(describe()); } });
             }
             if (gone()) return;
 
@@ -518,23 +518,23 @@ public class GamesActivity extends TvActivity {
             final JSONObject fv = BrowseData.filterValues(b, q);
             final int genreTotal = BrowseData.values(fv, "genres").size();
             final List<String[]> genres = genreTotal > 0 ? BrowseData.genres(b, q, fv, 12, this::gone) : new ArrayList<>();
-            ui(() -> genreRow(genres, genreTotal));
+            page(() -> genreRow(genres, genreTotal));
             if (gone()) return;
 
             BrowseData.Page top = BrowseData.page(r + "&order_by=" + SORT_RATING + "&order_dir=desc&limit=7");
             final boolean rated = top.ok;
-            ui(() -> coverRow(slotTop, Icons.I.STAR, Look.AMBER, "Top rated", "best score first", top.hits, "score", top.total,
+            page(() -> coverRow(slotTop, Icons.I.STAR, Look.AMBER, "Top rated", "best score first", top.hits, "score", top.total,
                     () -> openGrid("top rated", "", SORT_RATING, -1)));
             if (gone()) return;
 
             String mq = BrowseData.playersQuery(fv, true);
             BrowseData.Page multi = ranked(r + mq, rated, 7);
-            ui(() -> coverRow(slotMulti, Icons.I.PEOPLE, Look.GREEN, "Multiplayer", "on the couch, or with people on your server",
+            page(() -> coverRow(slotMulti, Icons.I.PEOPLE, Look.GREEN, "Multiplayer", "on the couch, or with people on your server",
                     multi.hits, "players", multi.total, () -> openGrid("multiplayer", "", "name", UiPrefs.GFILTER_MULTI)));
             if (gone()) return;
 
             BrowseData.Page fav = BrowseData.page(r + "&favorite=true&order_by=name&order_dir=asc&limit=7");
-            ui(() -> {
+            page(() -> {
                 if (fav.ok && fav.hits.isEmpty()) { emptyFavorites(); return; }
                 coverRow(slotFav, Icons.I.HEART, Look.PINK, "Favorites", LibraryUi.games(fav.total), fav.hits, null,
                         fav.total > fav.hits.size() ? fav.total : -1, () -> openGrid("favorites", "&favorite=true", "name", -1));
@@ -542,20 +542,20 @@ public class GamesActivity extends TvActivity {
             if (gone()) return;
 
             BrowseData.Page added = BrowseData.page(r + "&order_by=created_at&order_dir=desc&limit=7");
-            ui(() -> coverRow(slotRecent, Icons.I.SPARKLE, Look.BLUE, "Recently added", null, added.hits, "added", added.total,
+            page(() -> coverRow(slotRecent, Icons.I.SPARKLE, Look.BLUE, "Recently added", null, added.hits, "added", added.total,
                     () -> openGrid("recently added", "", "created_at", -1)));
             if (gone()) return;
 
             BrowseData.Page never = ranked(r + "&last_played=false", rated, 7);
             for (Iterator<BrowseData.Hit> it = never.hits.iterator(); it.hasNext(); ) if (it.next().g.lastPlayed != 0) it.remove();
-            ui(() -> coverRow(slotNever, Icons.I.DICE, Look.AMBER, "Never played",
+            page(() -> coverRow(slotNever, Icons.I.DICE, Look.AMBER, "Never played",
                     never.total > 0 ? String.format(Locale.US, "%,d game%s you haven't started", never.total, never.total == 1 ? "" : "s") : null,
                     never.hits, null, never.total, () -> openGrid("never played", "&last_played=false", "name", -1)));
             if (gone()) return;
 
             if (nPlayed != 0) {
                 double hrs = BrowseData.hours(b, BrowseData.playedIds(b, q));
-                ui(() -> { hoursPlayed = hrs; fillStrip(); });
+                page(() -> { hoursPlayed = hrs; fillStrip(); });
             }
         });
     }
@@ -573,7 +573,7 @@ public class GamesActivity extends TvActivity {
         StringBuilder key = new StringBuilder().append(nPlayed);
         for (BrowseData.Hit h : played) key.append(',').append(h.g.id).append(':').append(h.g.lastPlayed);
         final String k = key.toString();
-        ui(() -> {
+        page(() -> {
             if (k.equals(playedKey)) return;
             playedKey = k;
             playedCount = nPlayed >= 0 ? nPlayed : played.size();
@@ -622,6 +622,21 @@ public class GamesActivity extends TvActivity {
         runOnUiThread(() -> { if (!isFinishing()) r.run(); });
     }
 
+    /**
+     * A console page's late data that moves the page (Resume, the count, the facts, a row filling in): by finger
+     * drawn only once no hand is on the page (afterHandsOff), each in turn, so a tap meant for "All games" can't
+     * land on a Resume that came in front of it, and the row nearest the top stays where it is once you have scrolled
+     * down. A TV draws it now.
+     */
+    private void page(Runnable r) {
+        runOnUiThread(() -> afterHandsOff(null, () -> {
+            if (isFinishing()) return;
+            Look.Anchor at = Device.touch(this) && sv != null && sv.getScrollY() > 0 ? Look.anchor(sv) : null;
+            r.run();
+            Look.restore(sv, at);
+        }));
+    }
+
     /** "NINTENDO · HOME CONSOLE" from RomM's console data. */
     private static String eyebrow(JSONObject plat) {
         List<String> parts = new ArrayList<>();
@@ -643,6 +658,7 @@ public class GamesActivity extends TvActivity {
         int in = ui.inset();
         TextView b = ui.button(LibraryUi.PRIMARY, "Resume", Icons.I.PLAY, LibraryUi.S_76,
                 () -> { if (resumeGame != null) Library.play(this, store, resumeGame); });
+        Hands.guard(b, "Resume on a console's page", () -> resumeGame == null ? 0 : resumeGame.id); // by finger: it arrives late, in front of All games
         ui.buttonSuffix(b, "· " + g.name);
         b.setMaxWidth(ui.px(620));
         resumeBtn = b;
@@ -769,7 +785,9 @@ public class GamesActivity extends TvActivity {
     private LinearLayout sortSeg, filterSeg;
     private boolean ranked; // a hand-picked list in RomM's own order (Recommended for you): no Sort
     private GridView gridView;
-    private int coverW; // the grid's art width in pixels
+    private int coverW, coverH; // the grid's art size in pixels
+    private int wideCoverW;     // its width sideways (and on a TV): the board's 194, or as wide as the console's box at 272 high
+    private float gridShape;    // its covers' shape (width / height): the console's own box, or the board's 194 x 272
     private String shapeSlug; // the one console this grid shows (its covers share a shape), or null
     private static final String X_SHAPE = "shape";
     private GameAdapter adapter;
@@ -827,7 +845,10 @@ public class GamesActivity extends TvActivity {
         content.addView(head, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(300), Gravity.TOP));
 
         // a console's own grid, with "Box's own shape": columns as wide as that console's box art
-        coverW = shapeSlug != null && Covers.natural(this) ? Covers.width(ui.px(BrowseUi.CH), Covers.console(shapeSlug)) : ui.px(BrowseUi.CW);
+        boolean own = shapeSlug != null && Covers.natural(this);
+        gridShape = own ? Covers.clamp(Covers.console(shapeSlug)) : BrowseUi.CW / BrowseUi.CH;
+        coverW = wideCoverW = own ? Covers.width(ui.px(BrowseUi.CH), gridShape) : ui.px(BrowseUi.CW);
+        coverH = ui.px(BrowseUi.CH);
         // by finger the grid counts its columns from its width (a turn re-counts them); the TV's is fixed
         gridView = Device.touch(this) ? new BrowseUi.AutoGrid(this, coverW + 2 * in, 0) : new GridView(this);
         gridView.setId(View.generateViewId());
@@ -966,6 +987,11 @@ public class GamesActivity extends TvActivity {
     private void arrangeGrid(boolean narrow) {
         int in = ui.inset(), e = ui.px(ui.edge());
         titleV.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(narrow ? 40 : 56));
+        // upright the title wraps (a long console name) with the count on a line of its own; sideways one line, as on a TV
+        titleV.setSingleLine(!narrow);
+        if (narrow) titleV.setMaxLines(3);
+        titleV.setEllipsize(TextUtils.TruncateAt.END);
+        showTitle(titleCount);
         int at = gridHead.indexOfChild(controlsV);
         ViewGroup.LayoutParams cl = controlsV.getLayoutParams();
         gridHead.removeView(controlsV);
@@ -980,6 +1006,17 @@ public class GamesActivity extends TvActivity {
         gl.leftMargin = e - in;
         gl.rightMargin = narrow ? ui.px(36 + 52 + 12) : 0; // upright: room for the letter slider at the right
         gridView.setLayoutParams(gl);
+        if (gridView instanceof BrowseUi.AutoGrid) {
+            BrowseUi.AutoGrid ag = (BrowseUi.AutoGrid) gridView;
+            if (narrow) ag.fill(Device.coverFamily(gridShape), in, this::gridTile); // (wide boxes: two to a line)
+            else {
+                ag.fill(null, 0, null);
+                gridView.setStretchMode(GridView.STRETCH_SPACING);
+                coverW = wideCoverW;
+                coverH = ui.px(BrowseUi.CH);
+                adapter.notifyDataSetChanged();
+            }
+        }
         if (!narrow) {
             for (LinearLayout seg : new LinearLayout[]{sortSeg, filterSeg}) {
                 for (int i = 0; i < seg.getChildCount(); i++) seg.getChildAt(i).setNextFocusDownId(gridView.getId());
@@ -997,6 +1034,17 @@ public class GamesActivity extends TvActivity {
         if (sl.topMargin != headH - in) { sl.topMargin = headH - in; slider.setLayoutParams(sl); }
         FrameLayout.LayoutParams el = (FrameLayout.LayoutParams) empty.getLayoutParams();
         if (el.topMargin != headH + ui.px(30)) { el.topMargin = headH + ui.px(30); el.leftMargin = ui.px(ui.edge()); empty.setLayoutParams(el); }
+    }
+
+    /**
+     * Upright the covers fill the grid's lines (BrowseUi.AutoGrid): three to a line, two for a console whose boxes
+     * are wide; each as tall as its shape makes it, so nothing is cut or overlaps. The cells are built again at the
+     * new size from what was loaded (nothing is asked of the server).
+     */
+    private void gridTile(int w) {
+        coverW = w;
+        coverH = Math.round(w / gridShape);
+        adapter.notifyDataSetChanged();
     }
 
     /** Up from the grid's first row goes to the chosen sort (the header lies over the grid). */
@@ -1020,11 +1068,16 @@ public class GamesActivity extends TvActivity {
     }
 
     private void showTitle(String countText) {
+        titleCount = countText;
         String note = filterIdx == UiPrefs.GFILTER_FAVORITES ? "  · showing your favorites"
                 : filterIdx == UiPrefs.GFILTER_MULTI ? "  · showing multiplayer games"
                 : filterIdx == UiPrefs.GFILTER_SOLO ? "  · showing 1-player games" : null;
-        titleV.setText(bu.titleLine(shownTitle(), countText, note));
+        // upright on a phone the count goes on its own line under the title ("Amstrad CPC · all games" / "1,964 games")
+        titleV.setText(bu.titleLine(shownTitle(), countText, note, Look.narrow(this)));
     }
+
+    /** The count the title shows now ("1,964 games"), so a turn can lay the title out again. */
+    private String titleCount;
 
     /** A favorites list with the Filter on All shows every game: its title says so. */
     private String shownTitle() {
@@ -1201,9 +1254,12 @@ public class GamesActivity extends TvActivity {
 
         @Override public View getView(int pos, View convert, ViewGroup parent) {
             BrowseUi.Cover c;
+            // a cell of another size (the phone turned) is not used again
+            if (convert != null && (((BrowseUi.Cover) convert.getTag()).cw != coverW || ((BrowseUi.Cover) convert.getTag()).ch != coverH)) convert = null;
             if (convert == null) {
-                c = bu.new Cover(true, coverW);
-                c.col.setLayoutParams(new AbsListView.LayoutParams(coverW + 2 * ui.inset(), ui.px(BrowseUi.CELL_H)));
+                c = bu.new Cover(true, coverW, coverH);
+                c.col.setLayoutParams(new AbsListView.LayoutParams(coverW + 2 * ui.inset(),
+                        Look.narrow(GamesActivity.this) ? coverH + ui.px(BrowseUi.CELL_H - BrowseUi.CH) : ui.px(BrowseUi.CELL_H)));
                 c.col.setTag(c);
                 convert = c.col;
             }
