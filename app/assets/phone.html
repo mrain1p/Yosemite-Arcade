@@ -177,7 +177,7 @@
   #padCams .tile:not(.pic), #padCams .tile.out { display: none; }
   #padCams .tile .nm { left: 6px; right: 6px; bottom: 4px; font-size: 12px; }
   #padCams .tile.speaking { box-shadow: 0 0 0 2px var(--green); }
-  #toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--raised); box-shadow: 0 10px 30px rgba(0,0,0,.5); padding: 6px 18px 6px 6px; border-radius: 24px; font-size: 14px; font-weight: 500; display: none; align-items: center; gap: 10px; z-index: 9; max-width: 90vw; }
+  #toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--raised); box-shadow: 0 10px 30px rgba(0,0,0,.5); padding: 6px 18px 6px 6px; border-radius: 24px; font-size: 14px; font-weight: 500; display: none; align-items: center; gap: 10px; z-index: 9; max-width: 90vw; pointer-events: none; }
   #toast .dot { width: 30px; height: 30px; border-radius: 15px; background: rgba(192,140,255,.16); color: var(--lav); display: flex; align-items: center; justify-content: center; flex: none; }
 </style>
 </head>
@@ -317,7 +317,19 @@
   Array.prototype.forEach.call(document.querySelectorAll('[data-i]'), function (e) {
     var p = e.getAttribute('data-i').split(':'); e.insertAdjacentHTML('afterbegin', icon(p[0], +p[1] || 20));
   });
-  function toast(t) { var e = $('toast'); $('toastText').textContent = t; e.style.display = 'flex'; clearTimeout(toast.t); toast.t = setTimeout(function () { e.style.display = 'none'; }, 3500); }
+  function toast(t) { var e = $('toast'); $('toastText').textContent = t; e.style.display = 'flex'; placeToast(); clearTimeout(toast.t); toast.t = setTimeout(function () { e.style.display = 'none'; }, 3500); }
+  // a toast never takes a touch (pointer-events: none); over the controller sideways it goes where the notes go, clear
+  // of every control (placeNote), never over the buttons at the face's foot; anywhere else at the screen's foot
+  function placeToast() {
+    var e = $('toast');
+    if (e.style.display !== 'flex') return;
+    if (!$('pad').classList.contains('on') || !pad || window.innerHeight > window.innerWidth) {
+      e.style.top = ''; e.style.left = ''; e.style.bottom = ''; e.style.maxWidth = ''; e.style.whiteSpace = ''; e.style.fontSize = '';
+      return;
+    }
+    e.style.bottom = 'auto';
+    placeNote(e);
+  }
 
   // seat colours P1-P4 (the TV's), and a stable picture colour per game when there's no box art
   var SEAT = ['#9205F2', '#2F7BF6', '#1FA97A', '#FFB86B'];
@@ -1416,7 +1428,7 @@
     box.classList.add('on');
   }
   // the notes first, where they always go; the cameras then keep off the one showing
-  function placeOver() { placeNote($('waiting')); placeNote($('tvMenuNote')); placeCams(); }
+  function placeOver() { placeNote($('waiting')); placeNote($('tvMenuNote')); placeCams(); placeToast(); }
 
   // ---- gear menu: console look or the default pad, vibration, voices ----
   function menuText() {
