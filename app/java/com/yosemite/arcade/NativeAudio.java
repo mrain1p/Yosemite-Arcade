@@ -18,8 +18,11 @@ final class NativeAudio {
 
     private NativeAudio() { }
 
-    /** Opens and starts the output; 0 when AAudio can't give us a stream. */
-    static native long open(int rate, int channels, int targetFrames, int highFrames);
+    /**
+     * Opens and starts the output; 0 when AAudio can't give us a stream. fastOnly: 0 as well unless it is the fast
+     * (exclusive) output; nothing is started or heard then.
+     */
+    static native long open(int rate, int channels, int targetFrames, int highFrames, boolean fastOnly);
 
     /** Queues interleaved 16-bit samples; returns the frames accepted. */
     static native int write(long h, short[] pcm, int frames);

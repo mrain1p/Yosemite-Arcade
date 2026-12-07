@@ -42,4 +42,22 @@ public class TheConnectionTestReadsTheStreamsEndLine {
         T.eq("4", m.group(5), "lost frames");
         T.eq("3", m.group(7), "underruns");
     }
+
+    /** The log cut every line at 400 characters: the end line lost its sound figures there and nothing was read. */
+    public static void testTheLongestEndLineIsKeptWhole() {
+        String line = "Native stream ended (Quit without saving, not saved) after 12391 s: 723322/723387 frames to the screen "
+                + "(722491 reported shown), 1163 dropped, game 30 fps (361200 copies left out), 120 lost (112 let go behind), "
+                + "1340 on older frames, 21 keyframes, 13 caught up at a keyframe, 2273 waited for the decoder (it holds 4), "
+                + "paced 1108 s (lowest 12 fps), server bitrate last 16000 kbps (lowest 5658, opened at 16000), connection poor 12x, decode avg "
+                + "11 ms; sound 192 ms avg, 1202 ms worst, 131 underruns (1586 ms left out to keep the delay), 149 sound gaps "
+                + ">25 ms (max 1255 ms), 14 quiet gates, sound queue 41 ms avg over 11200 s of sound (target 60 ms); keyframe reasons {surface ready=3, "
+                + "frames lost for 1 s=6, decoder behind=9, no keyframe yet=2}; AAudio exclusive, low latency, burst 192; decoder "
+                + "c2.mtk.avc.decoder.lowlatency; frames waited 14 ms for their refresh, two waiting 43%, 1210 refreshes found "
+                + "none; touch 12 ms avg; away 1300 s (not in the counts)";
+        String stored = "13:30:04  EVENT  " + line;
+        T.yes(stored.length() < DebugLog.LINE_MAX, "a line with every note in it fits: " + stored.length());
+        Matcher m = read(line);
+        T.eq("192", m.group(6), "sound delay");
+        T.eq("1255", m.group(9), "longest gap");
+    }
 }
