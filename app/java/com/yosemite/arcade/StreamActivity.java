@@ -176,6 +176,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         streamOrigin = getIntent().getStringExtra(EXTRA_STREAM);
         directHost = getIntent().getStringExtra(EXTRA_DIRECT);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        // the chat's keyboard never moves or shrinks the window, so never the picture: the controller's chat rides on it
+        if (Device.touch(this)) getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
         if (Build.VERSION.SDK_INT >= 30) getWindow().setPreferMinimalPostProcessing(true); // TV game mode (ALLM)
         buildUi();
         Library.trimMemory(); // the library's covers aren't needed during a game: this TV is short on memory
@@ -2760,7 +2762,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             boolean mine = from == null || "You".equals(from) || me != null && from.equalsIgnoreCase(me);
             m.bubble(from, said(from, lines.get(i)[1]), mine);
         }
-        if (lines.isEmpty()) m.note(partyTalk() || room ? "Nothing said yet." : "Messages from people on your server show here.");
+        if (lines.isEmpty()) m.note(partyTalk() || roomChat() ? "Nothing said yet." : "Messages from people on your server show here.");
         if (lastFrom != null && canWrite) {
             final String who = lastFrom;
             PlayMenu.Row reply = m.row(Icons.I.CHAT, "Reply to " + who, null, false, LibraryUi.ROW_PLAIN,
@@ -2768,7 +2770,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (start == null && unreadFrom) start = reply;
         }
         unreadFrom = false;
-        final boolean group = partyTalk() || room; // the party, or everyone in this game
+        final boolean group = partyTalk() || roomChat(); // the party, or everyone in this game (on a phone alone too)
         final String groupName = partyTalk() ? "the party" : "everyone in this game";
         if (group || canWrite) {
             m.row(Icons.I.CHAT, "Message", group ? (canWrite ? groupName + " or one person" : groupName) : "someone on your server", true,
@@ -3098,8 +3100,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      *  wrote last; null = nobody yet. */
     String chatTo() {
         if (partyTalk()) return "the party";
-        if (roomTalk()) return "everyone in this game";
+        if (roomChat()) return "everyone in this game";
         return lastFrom != null && Messages.canWrite(apiOrigin) ? lastFrom : null;
+    }
+
+    /** The game's room takes the chat (GameChat): someone else shares this game, or a phone has nobody else to write to. */
+    private boolean roomChat() {
+        return GameChat.to(partyTalk(), party != null && party.room != null, party != null && party.roomHasOthers(),
+                Device.touch(this), lastFrom != null && Messages.canWrite(apiOrigin)) == GameChat.ROOM;
     }
 
     /**
@@ -3132,7 +3140,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         text = text == null ? "" : text.trim();
         if (text.isEmpty()) return;
         if (partyTalk()) { Party.say(text); if (bridgesParty()) toRoom(text); }
-        else if (roomTalk()) { party.sayToRoom(text); talk.add(new String[]{"You", text}); }
+        else if (roomChat()) { party.sayToRoom(text); talk.add(new String[]{"You", text}); }
         else if (chatTo() != null) { Messages.sendTo(this, apiOrigin, lastFrom, text); talk.add(new String[]{"You", text}); }
     }
 
