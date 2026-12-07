@@ -2,6 +2,16 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.22 (2026-12-07)
+
+**Sharp from the first second.** A game you start opens at the picture quality your last game reached on the same network, instead of starting soft and sharpening over its first seconds.
+
+**Sound that finds the quick way back.** Some TVs have a quick sound path and a slow one. A game that had to start on the slow one now moves to the quick one by itself as soon as it is free. If the TV's quick path is stuck, the app tells you and says that restarting the TV frees it, instead of leaving the sound a fifth of a second late without a word.
+
+**Smooth or Lowest delay, said plainly.** The game menu's Picture setting now says what each choice does and what it costs.
+
+**Connection test shows your last game.** "Last stream" stayed empty after a game; it now names that game and shows its figures.
+
 ## 0.27.21 (2026-12-07)
 
 **Others' cameras, out of the way.** Camera tiles use empty room first (under the picture on an upright phone, the dark bar beside a 4:3 game on a TV), and they never cover a button of a phone's controller or the chat you are typing in. Where there is no room, new settings in the game menu's Party tab decide: Others' cameras (Auto, Over the game, In a strip; Auto moves them aside as soon as two people play on one TV), Camera opacity over the game, and Fade quiet cameras, which dims whoever isn't talking. Someone playing from elsewhere always gets a tile, ahead of phones beside the TV. On the phone page too, others' cameras and your own now show while you play, where no finger reaches.

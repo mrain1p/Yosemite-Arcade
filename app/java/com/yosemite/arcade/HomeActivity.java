@@ -214,6 +214,13 @@ public class HomeActivity extends TvActivity {
         // this run of the app ('' is H.264 again), to measure a format on this device
         String codec = getIntent().getStringExtra("codec");
         if (codec != null && store.debug()) StreamActivity.debugEncoder = codec.isEmpty() ? null : codec;
+        // test hook (debug mode only): --es sound slowfirst opens games on the slow sound output, as when the fast one
+        // is taken, so the move to the fast one can be watched; --es sound slow keeps them there (what the player is told)
+        String sound = getIntent().getStringExtra("sound");
+        if (sound != null && store.debug() && NativeAudio.AVAILABLE) {
+            NativeAudio.debugSlowFirst(sound.startsWith("slow"));
+            AudioEngine.debugStaySlow = sound.equals("slow");
+        }
         String playing = getIntent().getStringExtra("playing");
         if (playing != null && store.debug()) LibraryActivity.debugPlaying = playing;
         int rom = getIntent().getIntExtra("rom", 0);

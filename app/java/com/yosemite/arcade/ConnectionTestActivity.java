@@ -173,8 +173,9 @@ public class ConnectionTestActivity extends TvActivity {
         /** Package-private for the tests: the end line grows notes in brackets ("6 lost (6 let go behind)", "31 underruns (...)"). */
         static final Pattern ENDED = Pattern.compile("Native stream ended \\((.*?)\\) after (\\d+) s: (\\d+)/(\\d+) frames to the screen"
                 + ".*? (\\d+) lost[ ,].*?; sound (?:\\?|(\\d+) ms avg, \\d+ ms worst), (\\d+) underruns[^,]*, (\\d+) sound gaps >25 ms \\(max (\\d+) ms\\)");
-        private static final Pattern CLAIMED = Pattern.compile("Native stream: claimed .*? for (.+)$");
-        private static final Pattern JOINED = Pattern.compile("Native stream: joined (.+)$");
+        /** The game's name only: the line goes on with the seat's address and the time ("... in container http://...). */
+        static final Pattern CLAIMED = Pattern.compile("Native stream: claimed .*? for (.+?)(?: in container .*)?$");
+        static final Pattern JOINED = Pattern.compile("Native stream: joined \\(?(.+?)\\)?$");
         private static final Pattern SEATED = Pattern.compile("Join a friend's game: seated in (.+?) \\(");
         /** The first picture of a session: the time before it (picker, claim, loading) isn't play time. */
         private static final Pattern PICTURE = Pattern.compile("Native stream: picture \\d+x\\d+ after (\\d+) s");
