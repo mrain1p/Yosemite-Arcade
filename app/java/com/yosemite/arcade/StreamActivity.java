@@ -1892,10 +1892,29 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private final Runnable heartbeat = new Runnable() {
         @Override public void run() {
             if (ending) return;
-            JSONObject got = session.heartbeat();
-            if (got == null && !ending && apiElsewhere()) got = session.heartbeat(); // the missed heartbeat, at once
-            final JSONObject s = got;
-            apiSilent = s == null;
+            RommApi.Reply beat = session.beat();
+            if (StreamSession.silent(beat.code) && !ending && apiElsewhere()) beat = session.beat(); // the missed heartbeat, at once
+            apiSilent = StreamSession.silent(beat.code);
+            if (beat.code == 404 && !ending) {
+                // RomM finds no game of ours by this claim: its status says whether it is over (saved and quit on another
+                // device, or ended by RomM). Still ours (a game gone back into whose container RomM's activity named
+                // wrong) or no answer: go on.
+                int own = session.ownSession(session.platform, session.claimedAt).state;
+                if (ending) return;
+                if (StreamSession.overAfterBeat(beat.code, own)) {
+                    DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: a heartbeat got 404 and RomM's status says the game is over");
+                    serverEnded = true;
+                    clearNote(session.claimedAt);
+                    main.post(() -> fail("Session ended", "Your streaming session ended on the server.", false));
+                    return;
+                }
+                if (!beat404Logged) {
+                    beat404Logged = true;
+                    DebugLog.add(StreamActivity.this, DebugLog.NETWORK, "Native stream: a heartbeat got 404, but RomM's status "
+                            + (own == Lockout.NO_ANSWER ? "didn't answer" : "says the game is still yours") + ": going on");
+                }
+            }
+            final JSONObject s = beat.ok() ? beat.json() : null;
             if (s != null && !"active".equals(s.optString("status", "active"))) {
                 serverEnded = true;
                 clearNote(session.claimedAt);
@@ -1908,6 +1927,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     /** The last heartbeat got no answer from RomM at either of its addresses. */
     private volatile boolean apiSilent;
+    private boolean beat404Logged; // (work thread)
 
     /**
      * RomM didn't answer at this game's address: a phone that left home Wi-Fi for mobile data (or came back) reaches

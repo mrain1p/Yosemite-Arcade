@@ -208,9 +208,21 @@ final class StreamSession {
 
     /** Keeps the claim alive. Returns the status RomM reports (null when the call failed). */
     JSONObject heartbeat() {
-        RommApi.Reply r = call("POST", "/api/streaming/sessions/" + platform + "/heartbeat?" + q(), null);
+        RommApi.Reply r = beat();
         return r.ok() ? r.json() : null;
     }
+
+    /** A heartbeat's whole answer: a 404 says RomM finds no game of yours by this claim there (StreamActivity asks the status). */
+    RommApi.Reply beat() { return call("POST", "/api/streaming/sessions/" + platform + "/heartbeat?" + q(), null); }
+
+    /**
+     * A heartbeat answered with nothing worth reading (no answer, a server error, a refusal): RomM may answer at the
+     * game's other address. A 404 is an answer (no game of yours by this claim), not silence: no other address for it.
+     */
+    static boolean silent(int beatCode) { return (beatCode < 200 || beatCode >= 300) && beatCode != 404; }
+
+    /** A heartbeat's 404 ends the game here only when RomM's status for that claim calls it over too (Lockout.ENDED). */
+    static boolean overAfterBeat(int beatCode, int ownState) { return beatCode == 404 && ownState == Lockout.ENDED; }
 
     RommApi.Reply swapDisc(int fileId) { return post("/swap-disc", "{\"file_id\":" + fileId + "}"); }
 
