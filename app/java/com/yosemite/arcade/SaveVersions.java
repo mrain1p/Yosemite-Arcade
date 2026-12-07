@@ -148,7 +148,13 @@ final class SaveVersions {
         return p;
     }
 
-    /** What firstSave can't tell without a read: an archive holds a game save (its card), a core's first bare save isn't empty. */
+    /**
+     * An archive with this card may hold a game save: it has one, or it couldn't be read (null). Only "" (a state's
+     * copy alone) holds none. As plan, which keeps an unreadable one and counts it (Plan.unread).
+     */
+    static boolean mayHoldSave(String card) { return card == null || !card.isEmpty(); }
+
+    /** What firstSave can't tell without a read: an archive may hold a game save (mayHoldSave), a core's first bare save isn't empty. */
     interface Reads { boolean holdsSave(Copy c); }
 
     /**
