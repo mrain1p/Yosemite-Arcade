@@ -174,7 +174,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
   (`restart`): a guest hears "<host> restarts the game to let someone in", no card. A guest leaves on
   either, on the room's `session_ended`, or when RomM's list of open games and the seat, asked after a drop, say the
   game is over and nothing says it runs (`HostCheck`, plain Java; `StreamActivity.askGameOver`; its "Connection lost"
-  waits for that answer, `HOST_ASK_MS`): "<host> ended the game", no retries, no Reconnect, nothing to save (a guest's
+  waits for that answer, `HOST_ASK_MS`): "<host> ended the game" only on the host's app's own word (the frame or
+  `game-over`; a word that says RomM had ended the host's game first, `server`, doesn't count), else "The game has ended"
+  (`PlayedWith.ended`, `hostEnded`), no retries, no Reconnect, nothing to save (a guest's
   "Connection lost" offers Leave, never Save and quit). Then, and for the host after Save and quit or Quit without
   saving, `PlayedWith` (plain Java) decides the card, only once the game's picture showed here: who played (People
   only, who held a player seat, never a phone that was ever by this TV: `StreamParty.met`, `RoomLink.seatedNow`,

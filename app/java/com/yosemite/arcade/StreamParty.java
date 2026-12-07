@@ -727,8 +727,8 @@ final class StreamParty {
                         a.main.post(a::peopleChanged);
                     }
                     // a guest: the host ends the game (its word as it quits), or the server ended it
-                    @Override public void hostEnds(JSONObject word) { if (a.joined) a.hostGameOver("its word in the room", word); }
-                    @Override public void sessionEnded() { if (a.joined) a.hostGameOver("the room says the game ended", null); }
+                    @Override public void hostEnds(JSONObject word) { if (a.joined) a.hostGameOver("its word in the room", word, true); }
+                    @Override public void sessionEnded() { if (a.joined) a.hostGameOver("the room says the game ended", null, false); }
                     @Override public void seatedHere(java.util.Set<Integer> slots) {
                         // phones by this TV on seats of their own play on this screen too (Auto's cameras); our own
                         // extra seats are counted already, with the controllers they carry
