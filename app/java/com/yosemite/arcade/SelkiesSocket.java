@@ -14,7 +14,7 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
-import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.LinkedBlockingDeque;
 
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLSocket;
@@ -39,7 +39,8 @@ final class SelkiesSocket {
     }
 
     private final Listener listener;
-    private final LinkedBlockingQueue<Object> outbox = new LinkedBlockingQueue<>();
+    // (a deque: a pong goes first, ahead of a backlog of voice and camera frames)
+    private final LinkedBlockingDeque<Object> outbox = new LinkedBlockingDeque<>();
     private final SecureRandom random = new SecureRandom();
     private volatile Socket socket;
     private volatile boolean closed;
@@ -225,7 +226,9 @@ final class SelkiesSocket {
                     byte[] f = new byte[p.length + 2];
                     f[0] = (byte) 0x8A; f[1] = (byte) p.length;
                     System.arraycopy(p, 0, f, 2, p.length);
-                    outbox.offer(f);
+                    // first in line: behind a slow upload of cameras the server's ping went unanswered long enough
+                    // for it to close the room (a guest's room dropped and came back about every 38 s)
+                    outbox.offerFirst(f);
                 }
                 continue;
             }

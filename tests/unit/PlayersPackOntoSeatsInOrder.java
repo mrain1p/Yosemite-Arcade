@@ -7,7 +7,7 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashSet;
 import java.util.List;
-import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.BlockingQueue;
 
 /**
  * StreamInput: under the stream server's seat list, this TV's players fill its free seats in order, whatever player
@@ -29,7 +29,7 @@ public final class PlayersPackOntoSeatsInOrder {
             Field f = SelkiesSocket.class.getDeclaredField("outbox");
             f.setAccessible(true);
             List<String> out = new ArrayList<>();
-            for (Object o; (o = ((LinkedBlockingQueue<?>) f.get(socket)).poll()) != null; ) if (o instanceof String) out.add((String) o);
+            for (Object o; (o = ((BlockingQueue<?>) f.get(socket)).poll()) != null; ) if (o instanceof String) out.add((String) o);
             return out;
         }
     }

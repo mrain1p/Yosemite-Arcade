@@ -8,7 +8,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
-import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.BlockingQueue;
 
 /**
  * StreamInput: the TV remote is never a player. It holds no seat, is never counted or named, and only while nobody
@@ -26,7 +26,7 @@ public final class TheRemoteIsNeverAPlayer {
             Field f = SelkiesSocket.class.getDeclaredField("outbox");
             f.setAccessible(true);
             List<String> out = new ArrayList<>();
-            for (Object o; (o = ((LinkedBlockingQueue<?>) f.get(socket)).poll()) != null; ) if (o instanceof String) out.add((String) o);
+            for (Object o; (o = ((BlockingQueue<?>) f.get(socket)).poll()) != null; ) if (o instanceof String) out.add((String) o);
             return out;
         }
     }

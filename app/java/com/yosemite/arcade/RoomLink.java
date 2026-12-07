@@ -322,6 +322,7 @@ final class RoomLink implements SelkiesSocket.Listener {
         if (stopped) return;
         // the stream server restarts or Wi-Fi blinks: come back (the stream itself reconnects separately)
         long wait = Math.min(15_000, 1500L << Math.min(retries++, 4));
+        events.log("Stream room: the connection dropped (" + why + "), joining again in " + wait / 1000.0 + " s");
         main.postDelayed(this::start, wait);
     }
 
