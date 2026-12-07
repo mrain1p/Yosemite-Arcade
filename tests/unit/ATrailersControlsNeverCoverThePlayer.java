@@ -72,9 +72,10 @@ public class ATrailersControlsNeverCoverThePlayer {
     public static void testYouTubesRefusalsAreSaidPlainly() {
         String owner = TrailerPlayer.errorWords(150, "this TV");
         T.eq(owner, TrailerPlayer.errorWords(101, "this TV"), "101 and 150 are the same refusal");
-        T.yes(owner.contains("only on YouTube") && owner.contains("Open it in YouTube"), "says why and what to do: " + owner);
+        T.yes(owner.contains("outside YouTube"), "says why: " + owner);
         T.yes(TrailerPlayer.errorWords(5, "this phone").contains("this phone"), "names the device");
-        T.no(TrailerPlayer.errorWords(100, "this TV").contains("Open it in YouTube"), "a video that is gone isn't on YouTube either");
+        for (int c : new int[]{2, 5, 100, 101, 150, 153, 999})
+            T.no(TrailerPlayer.errorWords(c, "this TV").toLowerCase().matches(".*\\b(open|watch it)\\b.*"), "never sends them out to YouTube: " + c);
         for (int c : new int[]{2, 5, 100, 101, 150, 153, 999})
             T.no(TrailerPlayer.errorWords(c, "this TV").matches(".*\\b(error|embed|iframe|API)\\b.*"), "no jargon for " + c);
     }
