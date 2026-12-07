@@ -134,6 +134,7 @@ public class GameActivity extends TvActivity {
             playing = null;
             playedMs = -1;
             saveInfo = null;       // the game before's in-game saves and states must not show (or start) on this one
+            refreshDraw = null;    // (nor its refresh be drawn)
             pickableStates.clear();
             myCollections.clear();
             pendingRender = false;
@@ -177,12 +178,20 @@ public class GameActivity extends TvActivity {
                 loadedOnce = true;
                 if (!first && trailer != null && trailer.showing()) pendingRender = true; // not under a playing trailer
                 else if (first) render(true);
-                // a refresh (back from playing): by finger drawn once no hand is on the page (Hands)
-                else afterHandsOff("page", () -> {
-                    if (isFinishing() || want != romId || rom == null) return;
-                    if (trailer != null && trailer.showing()) pendingRender = true;
-                    else render(false);
-                });
+                else {
+                    // a refresh (back from playing, a tidy-up): by finger drawn once no hand is on the page (Hands),
+                    // and once the in-game saves are read again (at most BELOW_SAVES_MS), so it is drawn once, with
+                    // them: a section of saves that came in after it would push what is under it down
+                    final Runnable draw = () -> afterHandsOff("page", () -> {
+                        if (isFinishing() || want != romId || rom == null) return;
+                        if (trailer != null && trailer.showing()) pendingRender = true;
+                        else render(false);
+                    });
+                    if (Device.touch(this) && savesMayShow()) {
+                        refreshDraw = draw;
+                        root.postDelayed(() -> { if (refreshDraw == draw) { refreshDraw = null; draw.run(); } }, GameData.BELOW_SAVES_MS);
+                    } else draw.run();
+                }
                 later();
             });
         });
@@ -199,11 +208,22 @@ public class GameActivity extends TvActivity {
         final boolean st = streamed(), readSaves = savesMayShow();
         final JSONArray us = rom.optJSONArray("user_saves"), ust = rom.optJSONArray("user_states");
         // the in-game saves on their own, first: by finger what comes under them on the page waits for them (lower)
+        final int ask = ++savesAsked;
+        savesReading = true;
         Library.WORK.execute(() -> {
-            final SaveArchives.Overview so = readSaves ? SaveArchives.overview(b, us, ust, READ_SAVES, KEEP_SAVES) : null;
+            SaveArchives.Overview read = null;
+            try {
+                if (readSaves) read = SaveArchives.overview(b, us, ust, READ_SAVES, KEEP_SAVES);
+            } catch (RuntimeException e) { // (never a kept place that waits for good)
+                DebugLog.add(this, DebugLog.EVENT, "Game page: in-game saves not read: " + e);
+            }
+            final SaveArchives.Overview so = read;
             runOnUiThread(() -> {
-                if (isFinishing() || want != romId || rom == null) return;
+                if (isFinishing() || want != romId || rom == null || ask != savesAsked) return; // (a newer read is coming)
                 saveInfo = so;
+                savesReading = false;
+                Runnable r = refreshDraw;
+                if (r != null) { refreshDraw = null; r.run(); return; } // the refresh waited for them: drawn whole now
                 // (by finger once no hand is on the page: the saves come in above Screenshots and More like this)
                 afterHandsOff(null, () -> {
                     if (isFinishing() || want != romId || rom == null) return;
@@ -335,8 +355,8 @@ public class GameActivity extends TvActivity {
         if (first) {
             // the page opens on its banner; the sections below are built once the first frame is up
             final ScrollView mine = scroll;
-            page.post(() -> { if (scroll == mine && !isFinishing()) lower(); });
-        } else lower();
+            page.post(() -> { if (scroll == mine && !isFinishing()) lower(true); });
+        } else lower(false);
 
         if (first || hadKey == null) {
             if (firstFocus != null) firstFocus.requestFocus();
@@ -349,7 +369,8 @@ public class GameActivity extends TvActivity {
         else scroll.post(() -> scroll.scrollTo(0, scrollY));
     }
 
-    private void lower() {
+    /** opening: the page's first drawing (else a refresh or a turn drawing it again). */
+    private void lower(boolean opening) {
         states();
         savesHolder = new LinearLayout(this);
         savesHolder.setOrientation(LinearLayout.VERTICAL);
@@ -359,12 +380,37 @@ public class GameActivity extends TvActivity {
         fillSaves();
         // by finger, while the in-game saves are still being read the sections under them wait (GameData.belowSavesWait):
         // Screenshots drawn first would be pushed down by the saves, and a tap meant for it land on a save
-        belowHeld = GameData.belowSavesWait(Device.touch(this), saveInfo != null, savesMayShow());
+        belowHeld = GameData.belowSavesWait(Device.touch(this), savesSettled(), savesMayShow());
         if (!belowHeld) { below(); return; }
+        if (!opening) { // drawn again (a turn, a refresh that waited too long): the saves' place is kept instead
+            belowHeld = false;
+            keepSavesPlace();
+            below();
+            return;
+        }
         versionsItems = null; // (fillVersions waits for versions())
         final LinearLayout mine = page;
-        page.postDelayed(() -> { if (page == mine && !isFinishing()) keepFocus(this::showBelow); }, GameData.BELOW_SAVES_MS);
+        // a slow read: the saves' place is kept (keepSavesPlace) and the rest shows under it, never pushed down later;
+        // read but held for a finger: the saves go in first (all of it at the page's end, so nothing moves)
+        page.postDelayed(() -> {
+            if (page != mine || isFinishing() || !belowHeld) return;
+            keepFocus(() -> {
+                if (savesReading) keepSavesPlace(); else fillSaves();
+                showBelow();
+            });
+        }, GameData.BELOW_SAVES_MS);
     }
+
+    /** Is what the page shows for the in-game saves final (GameData.savesSettled)? */
+    private boolean savesSettled() {
+        return GameData.savesSettled(saveInfo != null, savesReading, savesHolder != null && savesHolder.getChildCount() > 0);
+    }
+
+    /** A read of the in-game saves is under way (later()); savesAsked numbers them, only the newest counts. */
+    private boolean savesReading;
+    private int savesAsked;
+    /** A refresh's drawing, waiting for the in-game saves read with it (load). */
+    private Runnable refreshDraw;
 
     /** True while the sections under the in-game saves wait for them (by finger, lower). */
     private boolean belowHeld;
@@ -1049,11 +1095,7 @@ public class GameActivity extends TvActivity {
         savesHolder.removeAllViews();
         SaveArchives.Overview o = saveInfo;
         if (o == null || o.versions.isEmpty() && o.spare.isEmpty() || !streamed()) return;
-        boolean picker = data != null && data.savePicker;
-        LinearLayout sec = section(Icons.I.SAVE, Look.BLUE, "Your in-game saves", picker
-                ? Device.say(this, "OK starts the game with one", "Tap one to start the game with it")
-                : Device.say(this, "OK starts at the title screen with that save: load it in the game",
-                        "Tap one to start at the title screen with that save: load it in the game"), true);
+        LinearLayout sec = section(Icons.I.SAVE, Look.BLUE, "Your in-game saves", savesHint(), true);
         LinearLayout items = strip(sec);
         for (int i = 0; i < Math.min(12, o.versions.size()); i++) {
             SaveArchives.Version v = o.versions.get(i);
@@ -1078,6 +1120,28 @@ public class GameActivity extends TvActivity {
             int n = o.spare.size();
             add(items, tile(box, "Tidy up · " + n + (n == 1 ? " old copy" : " old copies"), "Keeps your newest " + o.keepNewest, 326, false), 24);
         }
+        savesHolder.addView(sec);
+    }
+
+    private String savesHint() {
+        return data != null && data.savePicker
+                ? Device.say(this, "OK starts the game with one", "Tap one to start the game with it")
+                : Device.say(this, "OK starts at the title screen with that save: load it in the game",
+                        "Tap one to start at the title screen with that save: load it in the game");
+    }
+
+    /**
+     * By finger, while the in-game saves are still being read and nothing shows for them: their section's place,
+     * as high as it will be (the same head, hint and one tile, which does nothing), so what is drawn under it is not
+     * pushed down when they come in. fillSaves takes it away (the saves, or nothing when there are none after all).
+     */
+    private void keepSavesPlace() {
+        if (savesHolder == null || savesHolder.getChildCount() > 0 || !Device.touch(this)) return;
+        LinearLayout sec = section(Icons.I.SAVE, Look.BLUE, "Your in-game saves", savesHint(), true);
+        LinearLayout items = strip(sec);
+        FrameLayout box = picture(326, 184, null);
+        centreIcon(box, Icons.I.SAVE);
+        add(items, tile(box, "Looking for them…", "Asking RomM", 326, false), 24);
         savesHolder.addView(sec);
     }
 
