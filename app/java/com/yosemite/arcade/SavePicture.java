@@ -30,6 +30,7 @@ final class SavePicture {
         boolean bare;            // a bare .srm (on disk): the one battery save a RetroArch game's end filed (or an in-browser one)
         boolean picture;         // RomM lists a screenshot with it
         String card;             // the game's own save files in it (SaveArchives.card, bareCard): "" none, null not read or unreadable
+        String crc;              // a bare save's CRC-32 (hex, as in an archive's card), to compare it with an archive; null not read
     }
 
     /** RetroArch: its bare saves are filed under the core's name, not the emulator's. */
@@ -130,9 +131,36 @@ final class SavePicture {
         if (filed.card.isEmpty()) return "the game's own save isn't in it";
         for (Save b : before) {
             if (b.card == null) return "the save the game started with couldn't be read, so it isn't known whether the game saved";
-            if (b.card.equals(filed.card)) return "nothing was saved in the game";
+            Boolean same = same(filed, b);
+            if (same == null) return "the save the game started with can't be compared with it, so it isn't known whether the game saved";
+            if (same) return "nothing was saved in the game";
         }
         return null;
+    }
+
+    /**
+     * Whether two saves, their cards read, hold the same game save: TRUE, FALSE, or null not known. Two archives or two
+     * bare saves compare their cards. An archive (a RetroArch game's, filed before RomM filed bare saves) and a bare
+     * save compare the archive's one battery save (.srm) with the bare save's CRC-32; an archive with no game save in
+     * it is another save than any bare one, and one with other game files is not comparable.
+     */
+    static Boolean same(Save a, Save b) {
+        if (a.card == null || b.card == null) return null;
+        if (a.bare == b.bare) return a.card.equals(b.card);
+        Save archive = a.bare ? b : a, bare = a.bare ? a : b;
+        if (archive.card.isEmpty()) return false;
+        String srm = soleSrm(archive.card);
+        if (srm == null || bare.crc == null) return null;
+        return srm.equalsIgnoreCase(bare.crc);
+    }
+
+    /** An archive's card that is one battery save ("saves/Game.srm:1a2b3c;"): its CRC-32 (hex); else null. */
+    static String soleSrm(String card) {
+        String[] files = card.split(";");
+        if (files.length != 1) return null;
+        int colon = files[0].lastIndexOf(':');
+        if (colon <= 0 || !files[0].substring(0, colon).toLowerCase(java.util.Locale.ROOT).endsWith(".srm")) return null;
+        return files[0].substring(colon + 1);
     }
 
     /** The picture's file name: the save's own name without its extension, so RomM shows the two together. */
