@@ -82,6 +82,16 @@ public class SettingsActivity extends TvActivity {
     private boolean listShown;
     /** Opened on a section (the Update chip, Players & controllers): upright, Back leaves instead of showing the list. */
     private boolean openedOnSection;
+    /**
+     * A section was picked on this visit (or Settings opened on one). Upright the list marks only a picked section:
+     * the one shown sideways by default (Server & sign-in) is not a choice the player made.
+     */
+    private boolean picked;
+    /**
+     * The section showing was opened from the upright list. Turned sideways meanwhile, Back still steps back to the
+     * list (the two-pane view stays, the list shows when the phone is upright again) before a second Back leaves.
+     */
+    private boolean fromList;
 
     /** The section shown when the intent names none (PlayersActivity opens on Players & controllers). */
     protected String defaultSection() { return "server"; }
@@ -109,6 +119,7 @@ public class SettingsActivity extends TvActivity {
         players = new SettingsPlayers(this);
         openedOnSection = s >= 0 || getClass() != SettingsActivity.class;
         listShown = !openedOnSection;
+        picked = openedOnSection;
         buildFrame();
         // came here from the library's "Update" chip: show the new version and what's in it right away
         if (section == ABOUT && !store.updateFound().isEmpty() && Updates.compare(store.updateFound(), BuildInfo.VERSION) > 0) checkUpdates();
@@ -175,6 +186,13 @@ public class SettingsActivity extends TvActivity {
         if (section == PLAYERS && players.cancelWait()) return;
         // upright: Back from a section goes to the list of sections (unless Settings was opened on that section)
         if (Look.narrow(this) && !listShown && !openedOnSection) { showList(); return; }
+        // sideways on a phone, a section opened from the upright list: back to the list first (as upright), not out
+        if (Device.touch(this) && fromList && !listShown) {
+            fromList = false;
+            listShown = true;
+            railItems[section].requestFocus();
+            return;
+        }
         // opened as the start screen (nothing under it): Back goes to the library, the app's home
         if (isTaskRoot()) startActivity(new Intent(this, LibraryActivity.class));
         super.onBackPressed();
@@ -272,11 +290,14 @@ public class SettingsActivity extends TvActivity {
         LinearLayout.LayoutParams sl = (LinearLayout.LayoutParams) scroll.getLayoutParams();
         sl.leftMargin = n ? 0 : kit.px(64);
         scroll.setLayoutParams(sl);
+        styleRail(); // upright the list marks a section only once one was picked
     }
 
     /** Upright: a section was picked in the list; it opens across the page. */
     private void openFromList(int idx) {
         listShown = false;
+        fromList = true;
+        picked = true;
         arrange();
         scroll.scrollTo(0, 0);
         if (idx != section) { show(idx, true); return; }
@@ -288,6 +309,7 @@ public class SettingsActivity extends TvActivity {
     private void showList() {
         if (section == PLAYERS) { players.leave(); players.stop(); }
         listShown = true;
+        fromList = false;
         arrange();
         railItems[section].requestFocus();
     }
@@ -295,7 +317,7 @@ public class SettingsActivity extends TvActivity {
     private void styleRail() {
         for (int i = 0; i < railItems.length; i++) {
             LinearLayout item = railItems[i];
-            boolean on = i == section;
+            boolean on = i == section && (picked || !Look.narrow(this)); // (a TV is never narrow: as before)
             Drawable face = on ? ui.round(Look.CARD, 16) : new GradientDrawable();
             item.setBackground(Look.control(this, face, 16));
             // a background swapped on a shown view fades in from nothing and that fade never runs (the view doesn't
@@ -325,6 +347,7 @@ public class SettingsActivity extends TvActivity {
     /** Shows another section; focusIt: focus its first item (else focus stays where it is, e.g. on the rail). */
     private void show(int s, boolean focusIt) {
         if (!Look.narrow(this)) listShown = false; // a section picked sideways stays open when the phone turns upright
+        picked = true;
         if (s == section) { if (focusIt) focusStart(); return; }
         if (section == PLAYERS) players.leave();
         section = s;
