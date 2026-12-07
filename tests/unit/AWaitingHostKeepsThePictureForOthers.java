@@ -1,7 +1,7 @@
 package com.yosemite.arcade;
 
 /**
- * StreamPicture.keepWhileAway: a phone's player steps away and the game waits 2 minutes. A host whose game others
+ * StreamPicture.keepWhileAway: a phone's player steps away and the game waits 5 minutes. A host whose game others
  * may be watching keeps the picture coming and acked (a controller's STOP_VIDEO or stopped acks might stop or slow
  * the picture they share); a guest, or a host alone, stops its picture to save data.
  */

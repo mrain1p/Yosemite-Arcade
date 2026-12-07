@@ -56,7 +56,7 @@ final class RoomMedia {
     private final Map<String, Voice> voices = new HashMap<>();     // guarded by itself
     private final Map<String, Tile> tiles = new HashMap<>();       // guarded by itself
     private volatile boolean stopped;
-    /** The player stepped away from the game (a phone's 2-minute wait): nothing is played or shown meanwhile. */
+    /** The player stepped away from the game (a phone's 5-minute wait): nothing is played or shown meanwhile. */
     private volatile boolean paused;
 
     RoomMedia(Context ctx, FrameLayout root, float k, int mode) {

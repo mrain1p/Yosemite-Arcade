@@ -47,7 +47,34 @@ final class RommApi {
 
     static Reply call(String method, String url, String json) { return call(method, url, json, 10_000); }
 
+    /**
+     * A list of games asked for without the extras its screen doesn't read. RomM's list call adds them unless told
+     * not to: the A to Z positions (`with_char_index`) and every provider's raw data per game
+     * (`with_provider_metadata`, RomM 5.5+; most of the answer's size, and an older RomM ignores the switch). A
+     * caller that reads one names it in its address (`withProviders`, or `with_char_index=` itself) and is left as
+     * it is. Only the list (`/api/roms?...`), never one game or another call. `with_rom_id_index` stays as RomM has
+     * it: turning it off made deeper pages slower on the server (design/backlog.md, 2026-12-07).
+     */
+    static String lean(String url) {
+        int q = url == null ? -1 : url.indexOf('?');
+        if (q < 9 || !url.regionMatches(q - 9, "/api/roms", 0, 9)) return url;
+        StringBuilder b = new StringBuilder(url);
+        for (String name : new String[]{"with_char_index", "with_provider_metadata"}) {
+            if (url.indexOf(name + "=", q) >= 0) continue;
+            char last = b.charAt(b.length() - 1);
+            if (last != '?' && last != '&') b.append('&');
+            b.append(name).append("=false");
+        }
+        return b.toString();
+    }
+
+    /** The same list with each provider's raw data (LaunchBox's player count, IGDB's rating), for a screen that reads it. */
+    static String withProviders(String url) {
+        return url + (url.indexOf('?') < 0 ? "?" : url.endsWith("?") || url.endsWith("&") ? "" : "&") + "with_provider_metadata=true";
+    }
+
     static Reply call(String method, String url, String json, int readTimeoutMs) {
+        if ("GET".equals(method)) url = lean(url);
         Reply r = callOnce(method, url, json, readTimeoutMs);
         return freshCsrf(method, url, r) ? callOnce(method, url, json, readTimeoutMs) : r;
     }

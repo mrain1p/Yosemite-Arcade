@@ -21,6 +21,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
    who is signed in on the device goes through `Auth.whoChanges`. The cookie path mends its own CSRF pair
    (`RommApi.keepCsrf` / `freshCsrf`).
    A refusal is told apart by `RommApi.Reply`: `signedOut()` (401), `csrf()`, `forbidden()` (any other 403).
+   A list of games (`/api/roms?...`) goes out without the extras its screen doesn't read (`RommApi.lean`; a caller
+   that reads providers' raw data says so with `RommApi.withProviders`). Never build that rule a second time.
 3. **One address decision.** `Library.choose(server)` is the home-or-away ladder; `Library.streamIntent` is the
    one place a stream route is worked out. Don't work either out a second time.
 4. **Old Android is real.** `minSdk` is 24 (Android 7.0) and a Fire TV on Android 7.1 (API 25) is in use. Anything newer than
@@ -155,7 +157,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `StreamInput`: controllers and phones to stream gamepad messages; packs local players onto free seats; a player keeps its seat while it plays (someone joining or leaving moves nobody). The TV remote is never a player (no seat, never listed); it moves the TV's own seat only until someone here drives player 1 (`remoteKey`, `p1Taken`, `dropFallback`).
 - `StreamScreens` (loading, start screen, stats overlay; `StatsVerdict` words it, network and sound apart), `PlayMenu` (game menu: a Game tab and a Party tab in a stream).
 - `StreamParty` (phones, room, invites, adding players; on a phone a tap on a Friends-elsewhere code sends it with
-  Android's share sheet, `Ui.share`, while the game waits its 2 minutes), `RoomLink` (the stream room: who is here, chat,
+  Android's share sheet, `Ui.share`, while the game waits its 5 minutes), `RoomLink` (the stream room: who is here, chat,
   seating guests), `RoomMedia` (others' voices and cameras; on a phone your own picture, "You", first), `LocalMedia` (our mic and camera; on a phone or
   tablet the camera goes through `CameraTurn`, which turns it upright on the graphics chip, with `CameraFrame`'s
   plain geometry; Debug mode only until a device check),
@@ -193,7 +195,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
   forward); so does a Join button (never a broadcast: Android 12+ won't start a screen from one). Join buttons go
   while a game runs. A Reply typed in a notification goes to `NotifyReceiver`, which sends it through the hangout
   itself (`Hangout.send`, not `Messages.send`, so the TV's send path stays as it is). `PartyService`'s ongoing
-  notification is separate. While a phone's game waits for its player (the 2-minute wait), "can I join?" is a
+  notification is separate. While a phone's game waits for its player (the 5-minute wait), "can I join?" is a
   notification on its own channel (Asks to join your game) with Allow (through `NotifyOpen`: the game comes forward and
   lets them in, `StreamActivity.onNewIntent`) and Not now (`NotifyReceiver`, answered by the game). Nothing on a TV.
 - `Outbox` + `OutboxQueue` (plain Java): on a phone, a message to someone who isn't on waits (a day at most, 20 a
@@ -207,6 +209,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
   remote's D-pad and OK quietly move the TV's own seat until anyone plays. A phone or tablet's own touch controls are
   a player ("You · this phone"); they are not the remote.
 - `PadBridge`: controllers to a standard gamepad state, four sticky seats, per-controller options. Player 1 first: the first controller or phone takes player 1 while nobody has it and no switched-on controller remembered there can take it back (`keptForController`); after that seats are sticky.
+  Rumble for a controller's motor goes through `RumbleGate` (plain Java): at most one start every 80 ms per seat, a
+  start that changes nothing left out, a stop at once (a game may send rumble many times a frame).
 - `Seats`: who holds players 1-4 before a game (this TV's controllers and phones, and the party's seat order).
   Play together's "On this TV" card and the seat cards of Players & controllers read it; in a game the truth is
   `StreamParty.whoIsHere`.
@@ -247,7 +251,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
   player number), friends' cameras (`RoomMedia`), then the face (`TouchFace`) at the bottom; sideways the face fills the
   screen (`solid`). `PadRoute` (plain Java) sends buttons and the left stick to the TV while the TV says its menu is
   open (only for a code with the TV's number), Home to the TV's menu (else this screen's menu). Back opens the menu;
-  Leave is asked. Leaving the app keeps the seat 2 minutes (`PartyService.holdGame(..., PadActivity.class)`, the game
+  Leave is asked. Leaving the app keeps the seat 5 minutes (`PartyService.holdGame(..., PadActivity.class)`, the game
   keeper), then gives it back. Debug hook: `HomeActivity --es padlink '<code>'`.
   The screen drives a `PadConn`: `PadSeat`, or `PadLan` for the TV's local code (the party card, Settings › Use a
   phone, a TV that is a guest in a friend's game): one of the TV's own phones through `PhoneHub`, as the phone page's

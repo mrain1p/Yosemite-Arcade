@@ -43,7 +43,7 @@ import java.util.List;
  * the TV's own menu open or closed when the code came from the TV's screen; else it opens this screen's menu. Back
  * opens the menu too: leaving the game is always asked.
  *
- * Leaving the app: everything held is let go at once; the seat is kept for 2 minutes (the game keeper,
+ * Leaving the app: everything held is let go at once; the seat is kept for 5 minutes (the game keeper,
  * PartyService, keeps the app running meanwhile), then given back. The host frees a dropped phone's player number
  * after 20 s, so coming back after Android cut the connection may give another number.
  */
@@ -52,10 +52,10 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
 
     /** The code or link (PadLink.parse reads it). None: the scanner first. */
     static final String EXTRA_LINK = "link";
-    /** Debug mode only: the wait after leaving the app, in seconds, instead of 2 minutes (a test needn't wait). */
+    /** Debug mode only: the wait after leaving the app, in seconds, instead of 5 minutes (a test needn't wait). */
     static final String EXTRA_AWAY_S = "awayS";
     /** How long the seat waits for the player after they leave the app. */
-    static final long AWAY_MS = 120_000;
+    static final long AWAY_MS = PartyService.AWAY_MS;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private Store store;
@@ -810,7 +810,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         String g = game.isEmpty() ? "the game" : game;
         boolean wasHeld = held && PartyService.holds(this); // (another game holds the keeper now: no word over it)
         leave("away " + awayMs / 1000 + " s");
-        if (wasHeld) PartyService.gameEnded(this, "Gave back your player seat in " + g + " after 2 minutes away");
+        if (wasHeld) PartyService.gameEnded(this, "Gave back your player seat in " + g + " after " + PartyService.AWAY_SAYS + " away");
     };
 
     /** Swiped away from Recents while the seat waited: given back now. */

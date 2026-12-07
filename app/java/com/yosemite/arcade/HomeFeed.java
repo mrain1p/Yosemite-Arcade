@@ -145,7 +145,7 @@ final class HomeFeed {
     /** A games query (a list or RomM's paged answer) with each game's extra facts; [BIOS] files left out. */
     static Page page(String url, Map<Integer, Extra> extras) {
         Page p = new Page();
-        String body = RommApi.text(url);
+        String body = RommApi.text(extras == null ? url : RommApi.withProviders(url)); // extra() reads IGDB's and LaunchBox's own
         if (body == null) return p;
         p.ok = true;
         JSONArray a = null;

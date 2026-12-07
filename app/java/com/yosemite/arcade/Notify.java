@@ -83,7 +83,7 @@ final class Notify {
 
     /**
      * Our game screen while it runs, else the controller screen while it holds a seat in a TV's game (its own
-     * 2-minute wait included): what a notification brings back instead of opening something over it. Null: none.
+     * 5-minute wait included): what a notification brings back instead of opening something over it. Null: none.
      */
     static Activity game() {
         Activity g = game == null ? null : game.get();
@@ -254,7 +254,7 @@ final class Notify {
     // ---- "can I join?" while the game waits for its player ---------------------------------------------------
 
     /**
-     * Someone asks to join our game while the phone's player stepped away from it (the game's 2-minute wait):
+     * Someone asks to join our game while the phone's player stepped away from it (the game's 5-minute wait):
      * Allow (the game comes forward and lets them in, as the menu's "Let them in": a closed game saves and opens to
      * others) or Not now (they hear "can't let you in right now"). Its own channel, made the first time one is needed.
      */

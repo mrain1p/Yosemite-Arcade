@@ -97,7 +97,7 @@ final class TogetherData {
 
     /** The same, null when RomM didn't answer (a timeout isn't "none"). Blocking. */
     static List<Library.Game> gamesOrNull(String url) {
-        JSONArray a = Library.array(url);
+        JSONArray a = Library.array(RommApi.withProviders(url)); // players() reads LaunchBox's max_players first
         if (a == null) return null;
         List<Library.Game> out = new ArrayList<>();
         for (int i = 0; i < a.length(); i++) {

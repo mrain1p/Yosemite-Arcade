@@ -145,7 +145,7 @@ final class StreamTouchPad implements TouchFace.Sink {
         if (hinge != null && started) hinge.resume();
     }
 
-    /** The game screen went behind (a 2-minute wait, split screen, the notification shade): the hinge isn't listened to. */
+    /** The game screen went behind (a 5-minute wait, split screen, the notification shade): the hinge isn't listened to. */
     void pause() {
         if (hinge != null) hinge.pause();
     }
