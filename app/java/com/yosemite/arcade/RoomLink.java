@@ -547,6 +547,7 @@ final class RoomLink implements SelkiesSocket.Listener {
                 hostMedia = v.isNull("mediaId") ? "" : v.optString("mediaId");
                 continue;
             }
+            if (isMe(false, me, perm, id)) continue; // a guest's own line: never among the others, nor told it joined
             now.put(id, RommApi.str(v, "username", "Someone"));
             Integer w = wants.get(id);
             what.put(id, "readonly".equals(perm) ? "watching" : w != null && w == 1 ? "talking"
