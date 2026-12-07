@@ -68,6 +68,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     /** Everything the three tabs show, kept so coming back is instant. */
     static final class Data {
         String serverId, base;
+        String profile;                                       // the TV's person when this was fetched (Profiles.activeId)
         boolean home, needsSignIn;
         final List<Console> consoles = new ArrayList<>(); // most played first
         final List<Library.Game> played = new ArrayList<>(), favorites = new ArrayList<>(), added = new ArrayList<>();
@@ -82,6 +83,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         final Map<Integer, HomeFeed.Extra> extras = new ConcurrentHashMap<>(); // year, genre, completion, ... per game
         int playedTotal = -1, addedTotal = -1, favTotal = -1;
         Side side;                                            // asked for after the rest (null until it arrives)
+        Map<String, Integer> playedKept;                      // games played per console as last known (null: never)
         final Map<String, HomeFeed.Kind> kinds = new HashMap<>(); // "More ways to browse" (asked when Collections opens)
         boolean kindsAsked;
     }
@@ -1463,7 +1465,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         int per = narrow ? ui.perLine(Device.CARD) : 5, gap = narrow ? Device.CARD[1] : 32;
         for (int i = 0; i < list.size(); i++) {
             if (i % per == 0) {
-                line = new LinearLayout(this);
+                line = tiles.line(); // Left / Right stay on the line: Right on a short last line's last console went up a line
                 line.setClipChildren(false);
                 line.setClipToPadding(false);
                 line.setPadding(ui.px(ui.edge()), 0, ui.px(ui.edge()), 0);
@@ -1507,7 +1509,48 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         java.util.Set<String> here = new java.util.HashSet<>();
         for (Console c : data.consoles) if (Library.worksOnThisTv(c.slug)) here.add(c.slug);
         HomeFeed.PlayedBy pb = data.side == null ? null : data.side.playedBy;
-        return shown(data.consoles, UiPrefs.consoleFilter(this), sort, pb != null && pb.ok ? pb.count : null, here);
+        // until RomM's numbers come (Home's side rows, after the first picture) the last ones known stand in, so
+        // the first picture is already in the order it settles to (it showed the library's order for 2-3 s first)
+        return shown(data.consoles, UiPrefs.consoleFilter(this), sort, pb != null && pb.ok ? pb.count : data.playedKept, here);
+    }
+
+    /** Games played per console, kept per server and person for the next start's first picture (shownConsoles). */
+    private android.content.SharedPreferences playedPrefs() { return getSharedPreferences("played_per_console", MODE_PRIVATE); }
+
+    /** Where a person's numbers are kept on a server; null (nothing kept) when either isn't known. */
+    static String playedKey(String serverId, String person) { return serverId == null || person == null ? null : serverId + "|" + person; }
+
+    /**
+     * Where RomM's numbers for the library fetched as askedAs (Data.profile) are kept, now that onNow is the TV's
+     * person: nowhere when that changed meanwhile (a switch in Profiles, a sync that found another sign-in). The
+     * round takes up to 90 s, and its answer, stored under who was on when it landed, gave the next person's first
+     * start the last one's order.
+     */
+    static String playedKeyNow(String serverId, String askedAs, String onNow) {
+        return askedAs != null && askedAs.equals(onNow) ? playedKey(serverId, askedAs) : null;
+    }
+
+    /** "nes=3,psx=6": console slug -> games played on it. */
+    static String playedLine(Map<String, Integer> played) {
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<String, Integer> e : new java.util.TreeMap<>(played).entrySet()) {
+            if (e.getKey().isEmpty() || e.getKey().contains(",") || e.getKey().contains("=") || e.getValue() == null) continue;
+            sb.append(sb.length() == 0 ? "" : ",").append(e.getKey()).append('=').append(e.getValue());
+        }
+        return sb.toString();
+    }
+
+    /** playedLine read back; null when there is none. A part that doesn't read is left out. */
+    static Map<String, Integer> playedFrom(String line) {
+        if (line == null) return null;
+        Map<String, Integer> m = new HashMap<>();
+        for (String part : line.split(",")) {
+            int eq = part.indexOf('=');
+            if (eq <= 0) continue;
+            try { m.put(part.substring(0, eq), Integer.parseInt(part.substring(eq + 1))); }
+            catch (NumberFormatException ignored) { }
+        }
+        return m;
     }
 
     /**
@@ -1575,7 +1618,18 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     }
 
     private void openConsole(Console c) {
-        startActivity(GamesActivity.console(this, c.id, c.slug, c.name, c.count, c.streamed));
+        startActivity(GamesActivity.console(this, c.id, c.slug, c.name, c.count, c.files, c.streamed, lastOn(c.slug),
+                tab == 1 ? TABS[1] : TABS[0])); // Back comes back to the tab it was opened from
+    }
+
+    /** The game you played last on a console, as far as this screen knows (RomM's played list), or null. */
+    private Library.Game lastOn(String slug) {
+        if (data == null) return null;
+        HomeFeed.PlayedBy pb = data.side == null ? null : data.side.playedBy;
+        Library.Game g = pb != null && pb.ok ? pb.last.get(slug) : null;
+        if (g != null) return g;
+        for (Library.Game p : data.played) if (p.lastPlayed > 0 && slug.equals(p.platform)) return p;
+        return null;
     }
 
     // ---- Collections tab ------------------------------------------------------------------------
@@ -1609,7 +1663,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         LinearLayout m = section(col, 20);
         title(m, tiles.head(Icons.I.GRID, Look.LAVENDER, "More ways to browse", null));
         boolean narrow = Look.narrow(this); // upright: two to a line
-        LinearLayout cards = new LinearLayout(this);
+        LinearLayout cards = tiles.line();
         cards.setClipChildren(false);
         cards.setClipToPadding(false);
         cards.setPadding(ui.px(ui.edge()), ui.px(14), ui.px(ui.edge()), ui.px(14));
@@ -1625,7 +1679,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
                     () -> startActivity(CollectionsActivity.of(this, k[0], k[1])));
             if (narrow && i > 0 && i % 2 == 0) {
                 cardLines.addView(cards, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-                cards = new LinearLayout(this);
+                cards = tiles.line();
                 cards.setClipChildren(false);
                 cards.setClipToPadding(false);
                 cards.setPadding(ui.px(ui.edge()), ui.px(10), ui.px(ui.edge()), ui.px(14));
@@ -1893,6 +1947,10 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             runOnUiThread(() -> {
                 sideAsking = false;
                 if (isFinishing()) return;
+                String keep = playedKeyNow(d.serverId, d.profile, Profiles.activeId(this, d.serverId));
+                if (s.playedBy != null && s.playedBy.ok && keep != null) { // for the next start's first picture
+                    playedPrefs().edit().putString(keep, playedLine(s.playedBy.count)).apply();
+                }
                 // a query that didn't answer this time keeps what the last one showed
                 Side old = d.side;
                 if (old != null) {
@@ -1970,6 +2028,9 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         Collections.sort(all, (a, b) -> b.count - a.count);
         d.byCount.addAll(all);
         d.consoles.addAll(all);
+        d.profile = Profiles.activeId(this, sid); // after Profiles.sync: who RomM says this library is
+        String kept = playedKey(sid, d.profile);
+        d.playedKept = kept == null ? null : playedFrom(playedPrefs().getString(kept, null)); // Home's consoles in their order from the start
 
         // collections: yours (Favorites first: Home's Favorites row is off by default, so this is its way in) + smart,
         // then RomM's automatic ones by type

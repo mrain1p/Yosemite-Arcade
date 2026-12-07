@@ -63,6 +63,63 @@ public final class HomesConsolesAreTheConsolesTabsConsoles {
                 "the console played most recently first");
     }
 
+    /**
+     * 0.27.19 on a phone: a cold start drew Home's row in the library's order (Amstrad CPC, Game Boy, PlayStation) for
+     * 2-3 s until RomM's played numbers came with Home's side rows. The numbers kept from the last time stand in.
+     */
+    public static void testTheFirstPictureUsesTheNumbersKeptFromLastTime() {
+        String line = LibraryActivity.playedLine(PLAYED);
+        T.eq("acpc=246,atari-st=6,nes=3,psx=6", line, "kept as one line, in a fixed order");
+        Map<String, Integer> kept = LibraryActivity.playedFrom(line);
+        T.eq(slugs(LibraryActivity.shown(ALL, UiPrefs.CSHOW_PLAYABLE, UiPrefs.CSORT_PLAYED, PLAYED, HERE)),
+                slugs(LibraryActivity.shown(ALL, UiPrefs.CSHOW_PLAYABLE, UiPrefs.CSORT_PLAYED, kept, HERE)),
+                "the first picture's order is the one RomM's answer settles to");
+    }
+
+    /**
+     * The numbers are kept under the person the library was fetched as, and only while that person is still on:
+     * Home's round takes up to 90 s, and a switch to someone else meanwhile stored the first person's order under the
+     * second, whose next start then opened in it.
+     */
+    public static void testTheNumbersAreKeptUnderThePersonTheyCameFor() {
+        T.eq("s1|anna", LibraryActivity.playedKey("s1", "anna"), "a server and a person");
+        T.eq(null, LibraryActivity.playedKey("s1", null), "nobody known: nothing kept");
+        T.eq(null, LibraryActivity.playedKey(null, "anna"), "no server: nothing kept");
+        T.eq("s1|anna", LibraryActivity.playedKeyNow("s1", "anna", "anna"), "the same person still on: kept for them");
+        T.eq(null, LibraryActivity.playedKeyNow("s1", "anna", "ben"), "switched to someone else meanwhile: not kept for anyone");
+        T.eq(null, LibraryActivity.playedKeyNow("s1", "anna", null), "being added (nobody on): not kept");
+        T.eq(null, LibraryActivity.playedKeyNow("s1", null, "ben"), "fetched as nobody known: not kept under who came after");
+    }
+
+    public static void testTheRoundsAnswerIsKeptUnderItsOwnPerson() throws Exception {
+        java.io.File f = new java.io.File(T.repo(), "app/java/com/yosemite/arcade/LibraryActivity.java");
+        String src = new String(java.nio.file.Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8).replace("\r", "");
+        int at = src.indexOf("private void side(final Data d)");
+        String side = src.substring(at, src.indexOf("\n    }\n", at));
+        T.yes(side.contains("playedKeyNow(d.serverId, d.profile, Profiles.activeId(this, d.serverId))"), "the round keeps by who it was asked for");
+        at = src.indexOf("private Data fetch(Store.Server s)");
+        String fetch = src.substring(at, src.indexOf("\n    }\n", at));
+        T.yes(fetch.indexOf("Profiles.sync(this, s, base)") < fetch.indexOf("d.profile = Profiles.activeId(this, sid)"), "the person is read after the sync");
+        T.yes(fetch.contains("playedKey(sid, d.profile)"), "and the kept numbers read for that person");
+    }
+
+    public static void testKeptNumbersThatDontReadAreLeftOut() {
+        T.eq(null, LibraryActivity.playedFrom(null), "nothing kept yet: the library's order");
+        Map<String, Integer> m = LibraryActivity.playedFrom("nes=3,bad,=4,psx=x,gb=1");
+        T.eq(2, m.size(), "only the parts that read");
+        T.eq(3, m.get("nes"), "nes");
+        T.eq(1, m.get("gb"), "gb");
+        T.eq("", LibraryActivity.playedLine(new HashMap<String, Integer>()), "none played: an empty line");
+    }
+
+    public static void testShownFallsBackToTheKeptNumbers() throws Exception {
+        java.io.File f = new java.io.File(T.repo(), "app/java/com/yosemite/arcade/LibraryActivity.java");
+        String src = new String(java.nio.file.Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8).replace("\r", "");
+        int at = src.indexOf("private List<Console> shownConsoles(");
+        String body = src.substring(at, src.indexOf("\n    }\n", at));
+        T.yes(body.contains("data.playedKept"), "until RomM's numbers arrive the kept ones order the consoles");
+    }
+
     public static void testTheOtherSorts() {
         T.eq("acpc,atari-st,gb,nes,psx", slugs(LibraryActivity.shown(ALL, UiPrefs.CSHOW_PLAYABLE, UiPrefs.CSORT_AZ, PLAYED, HERE)), "A-Z");
         T.eq("acpc,nes,psx,gb,atari-st", slugs(LibraryActivity.shown(ALL, UiPrefs.CSHOW_PLAYABLE, UiPrefs.CSORT_GAMES, PLAYED, HERE)), "most games");

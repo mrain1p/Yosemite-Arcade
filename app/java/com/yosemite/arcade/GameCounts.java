@@ -21,7 +21,11 @@ final class GameCounts {
     private GameCounts() { }
 
     private static final long FRESH_MS = 24L * 60 * 60 * 1000;
-    private static final ExecutorService ASK = Executors.newFixedThreadPool(2);
+    /** An answer this new is the answer: a page opened just after the library's round (or the other way) asks nothing. */
+    private static final long AGAIN_MS = 30_000;
+    private static final ExecutorService ASK = Executors.newFixedThreadPool(2);   // the library's round
+    private static final ExecutorService FIRST = Executors.newCachedThreadPool(); // a console's page: never behind the round
+    private static final OneAsk<String> ONCE = new OneAsk<>();                     // one question per console at a time
     private static final Object LOCK = new Object();
     private static final java.util.Set<String> asking = new java.util.HashSet<>();
 
@@ -61,14 +65,25 @@ final class GameCounts {
 
     interface Got { void got(int games); }
 
-    /** ask() on the side (its own few threads), so a page's other loading never waits on it; `got` runs there. */
+    /**
+     * ask(), unless the same console is on its way already (then `got` has that answer when it lands) or was answered
+     * within AGAIN_MS (then that one). `got` gets -1 when RomM didn't answer.
+     */
+    private static void askOnce(final Context c, final String serverId, final String base, final int platformId, final int files,
+                                final Got got) {
+        long[] v = read(c, serverId, platformId);
+        if (v != null && v[0] == files && v[1] > 0 && System.currentTimeMillis() - v[2] < AGAIN_MS) { got.got((int) v[1]); return; }
+        ONCE.ask(key(serverId, platformId), () -> ask(c, serverId, base, platformId, files), got::got);
+    }
+
+    /**
+     * A console's page's own number, on the side (its own threads, not behind the library's round of every console),
+     * so the page's other loading never waits on it; `got` runs there. Asked while the round is asking the same
+     * console: the round's answer, once.
+     */
     static void askAside(final Context c, final String serverId, final String base, final int platformId, final int files,
                          final Got got) {
-        ASK.execute(() -> {
-            int n = -1;
-            try { n = ask(c, serverId, base, platformId, files); } catch (Throwable ignored) { }
-            if (n > 0) got.got(n);
-        });
+        FIRST.execute(() -> askOnce(c, serverId, base, platformId, files, n -> { if (n > 0) got.got(n); }));
     }
 
     interface Changed { void got(Map<Integer, Integer> games); }
@@ -110,9 +125,8 @@ final class GameCounts {
         };
         final java.util.concurrent.atomic.AtomicInteger left = new java.util.concurrent.atomic.AtomicInteger(todo.size());
         for (final Map.Entry<Integer, Integer> e : todo.entrySet()) {
-            ASK.execute(() -> {
-                int n = -1;
-                try { n = ask(c, serverId, base, e.getKey(), e.getValue()); } catch (Throwable ignored) { }
+            // a console's page that asked first (askAside) answers this one too: RomM is asked once
+            ASK.execute(() -> askOnce(c, serverId, base, e.getKey(), e.getValue(), n -> {
                 boolean last = left.decrementAndGet() == 0;
                 if (last) synchronized (LOCK) { asking.remove(serverId); }
                 synchronized (pending) {
@@ -120,7 +134,7 @@ final class GameCounts {
                     if (last) { if (!pending.isEmpty()) main.post(handOver); } // the rest at once
                     else if (n > 0 && !queued[0]) { queued[0] = true; main.postDelayed(handOver, BATCH_MS); }
                 }
-            });
+            }));
         }
     }
 }

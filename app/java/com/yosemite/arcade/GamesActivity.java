@@ -46,14 +46,22 @@ public class GamesActivity extends TvActivity {
 
     private static final String X_TITLE = "title", X_SUB = "sub", X_FILTER = "filter", X_SORT = "sort", X_SLUG = "slug",
             X_PLATFORM = "platform", X_COUNT = "count", X_STREAMED = "streamed", X_ROWS = "rows", X_GFILTER = "gfilter",
-            X_REMEMBER = "remember";
+            X_REMEMBER = "remember", X_FILES = "files", X_RESUME = "resume", X_RESUME_NAME = "resumeName",
+            X_BACK = "back";
     private static final int PAGE = 64, COLS = 8;
     private static final String SORT_RATING = "average_rating";
 
-    /** A console's page (its rows). */
-    static Intent console(Context c, int platformId, String slug, String name, int count, boolean streamed) {
+    /**
+     * A console's page (its rows). files: RomM's number of files for it (its count of games is asked for that).
+     * last: the game you played last on it as far as the opener knows (null: none known), so Resume is there, and
+     * focused, from the first picture. back: where Back goes, for the hint ("Home", "Consoles").
+     */
+    static Intent console(Context c, int platformId, String slug, String name, int count, int files, boolean streamed,
+                          Library.Game last, String back) {
         return new Intent(c, GamesActivity.class).putExtra(X_TITLE, name).putExtra(X_SLUG, slug)
-                .putExtra(X_PLATFORM, platformId).putExtra(X_COUNT, count).putExtra(X_STREAMED, streamed)
+                .putExtra(X_PLATFORM, platformId).putExtra(X_COUNT, count).putExtra(X_FILES, files).putExtra(X_STREAMED, streamed)
+                .putExtra(X_RESUME, last == null ? 0 : last.id).putExtra(X_RESUME_NAME, last == null ? null : last.name)
+                .putExtra(X_BACK, back)
                 .putExtra(X_FILTER, "platform_ids=" + platformId).putExtra(X_SORT, "name").putExtra(X_ROWS, true);
     }
 
@@ -72,8 +80,8 @@ public class GamesActivity extends TvActivity {
     private LibraryUi ui;
     private BrowseUi bu;
     private String title, slug, filter, sort, sub;
-    private int platformId, count;
-    private boolean streamed, rowsView, userMoved;
+    private int platformId, count, files;
+    private boolean streamed, rowsView;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -92,6 +100,7 @@ public class GamesActivity extends TvActivity {
         if (sort == null) sort = "name";
         platformId = i.getIntExtra(X_PLATFORM, 0);
         count = i.getIntExtra(X_COUNT, 0);
+        files = i.getIntExtra(X_FILES, -1);
         streamed = i.getBooleanExtra(X_STREAMED, false);
         rowsView = i.getBooleanExtra(X_ROWS, false) && slug != null;
         if (rowsView) buildConsole(); else buildGrid(i.getIntExtra(X_GFILTER, -1));
@@ -176,9 +185,22 @@ public class GamesActivity extends TvActivity {
         slotFav = slot(column);
         slotRecent = slot(column);
         slotNever = slot(column);
-        ui.mountHints(root, sv, "OK", "Open", "Hold OK", "More", "Y", "Favorite", "Back", "Consoles");
+        String back = getIntent().getStringExtra(X_BACK); // the screen it was opened from: Home or the Consoles tab
+        ui.mountHints(root, sv, "OK", "Open", "Hold OK", "More", "Y", "Favorite", "Back", back != null ? back : "Library");
+        // Resume when the opener knew your last game here; the page's own answer only changes its game later. The
+        // first focus is decided here, once: Resume, else All games. Nothing late takes it (a Resume that came in
+        // half a second later used to pull the focus off All games on a Fire TV).
+        int last = getIntent().getIntExtra(X_RESUME, 0);
+        String lastName = getIntent().getStringExtra(X_RESUME_NAME);
+        if (last > 0 && lastName != null) {
+            Library.Game g = new Library.Game();
+            g.id = last;
+            g.name = lastName;
+            g.platform = slug;
+            setResume(g);
+        }
         if (Look.narrow(this)) arrangeConsole(true);
-        allBtn.requestFocus();
+        (resumeBtn != null ? resumeBtn : allBtn).requestFocus();
         loadConsole();
     }
 
@@ -480,11 +502,33 @@ public class GamesActivity extends TvActivity {
         }
     }
 
+    private int askedFiles = -1; // (Library.WORK only)
+
+    /**
+     * Games, not files: RomM's platform counts each version and disk (616 files are 592 games). The kept number came
+     * with the console's card; asked again here, because RomM can group files into games anew (a game matched later)
+     * without the number of files changing, and this page's All games grid counts live: both say the same, and the
+     * card follows once kept (LibraryActivity.keptCounts on its return). The kept number shows at once; RomM's answer
+     * comes on the side (ahead of the library's round of every console, and once with it: GameCounts.askAside), so
+     * the rows below never wait for it. Worker thread.
+     */
+    private void askCount(String b, int n) {
+        if (n <= 0 || n == askedFiles) return;
+        askedFiles = n;
+        String sid = store.active().id;
+        final int kept = GameCounts.known(this, sid, platformId, n);
+        if (kept > 0) page(() -> { if (kept != count) { setCount(kept); fillStrip(); descV.setText(describe()); } });
+        GameCounts.askAside(getApplicationContext(), sid, b, platformId, n, games -> {
+            if (!gone()) page(() -> { if (games != count) { setCount(games); fillStrip(); descV.setText(describe()); } });
+        });
+    }
+
     private void loadConsole() {
         final String known = baseOrNull();
         Library.WORK.execute(() -> {
             String b = known != null ? known : Library.base(store.active());
             if (b == null) { page(() -> descV.setText("Can't reach your server right now")); return; }
+            askCount(b, files); // first: the library may still be asking RomM for every console's number
             Library.streamed(b); // so "Streamed" / "On this TV" are known
             final String q = platformQuery(), r = b + "/api/roms?" + q;
             final int nPlayed = loadPlayed(b);
@@ -503,20 +547,7 @@ public class GamesActivity extends TvActivity {
                 descV.setText(describe());
             });
             if (gone()) return;
-            // games, not files: RomM's platform counts each version and disk (616 files are 592 games). The kept number
-            // came with the console's card; asked again here, because RomM can group files into games anew (a game
-            // matched later) without the number of files changing, and this page's All games grid counts live: both
-            // say the same, and the card follows once kept (LibraryActivity.keptCounts on its return). The kept number
-            // shows at once; RomM's answer comes on the side, so the rows below never wait for it
-            final int files = plat == null ? -1 : plat.optInt("rom_count", -1);
-            if (files > 0) {
-                String sid = store.active().id;
-                final int kept = GameCounts.known(this, sid, platformId, files);
-                if (kept > 0) page(() -> { if (kept != count) { setCount(kept); fillStrip(); descV.setText(describe()); } });
-                GameCounts.askAside(getApplicationContext(), sid, b, platformId, files, games -> {
-                    if (!gone()) page(() -> { if (games != count) { setCount(games); fillStrip(); descV.setText(describe()); } });
-                });
-            }
+            if (plat != null) askCount(b, plat.optInt("rom_count", -1)); // (asks again only when the number of files changed)
             if (gone()) return;
 
             // RomM's filter values (genres, player counts) once for the rows that need them
@@ -652,7 +683,10 @@ public class GamesActivity extends TvActivity {
         return parts.isEmpty() ? "Console" : TextUtils.join(" · ", parts);
     }
 
-    /** Resume (purple, first in the hero) with the game you played last; later calls change its game. */
+    /**
+     * Resume (purple, first in the hero) with the game you played last; later calls change its game. It never takes
+     * the focus itself (buildConsole decides the first focus once).
+     */
     private void setResume(final Library.Game g) {
         resumeGame = g;
         if (resumeBtn != null) {
@@ -671,7 +705,6 @@ public class GamesActivity extends TvActivity {
         ((LinearLayout.LayoutParams) allBtn.getLayoutParams()).leftMargin = ui.px(14) - 2 * in;
         allBtn.requestLayout();
         arrangeButtons(); // (by finger: for the way the phone is held)
-        if (!userMoved) b.requestFocus(); // the board starts on Resume
     }
 
     /** tag: "score", "players", "added", "played" or null. allCount < 0: no All tile. */
@@ -1330,7 +1363,6 @@ public class GamesActivity extends TvActivity {
     @Override
     protected boolean keys(KeyEvent e) {
         int k = e.getKeyCode();
-        if (e.getAction() == KeyEvent.ACTION_DOWN) userMoved = true;
         if (rowsView && (k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN)) {
             if (e.getAction() == KeyEvent.ACTION_DOWN && moveVertically(k == KeyEvent.KEYCODE_DPAD_DOWN)) return true;
         }
