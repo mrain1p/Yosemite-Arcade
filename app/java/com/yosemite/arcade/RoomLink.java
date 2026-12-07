@@ -33,6 +33,11 @@ final class RoomLink implements SelkiesSocket.Listener {
         default void guestSlots(java.util.Set<Integer> slots) { }
         /** Who's in the room by media id (their voice / camera frames carry it). Any thread. */
         default void mediaPeople(Map<String, RoomMedia.Person> people) { }
+        /**
+         * The 1-based player slots held by people in the room who sit by this device (scannedHere: phones as
+         * controllers with a seat of their own, a TV's own extra seats): they play on this screen. Any thread.
+         */
+        default void seatedHere(java.util.Set<Integer> slots) { }
         /** Someone's voice or camera frame (socket reader thread; the buffer is reused afterwards). */
         default void mediaFrame(byte[] data, int len) { }
         /** Someone (new) wants a full camera picture from us (any thread). */
@@ -409,6 +414,7 @@ final class RoomLink implements SelkiesSocket.Listener {
 
     private void mediaPeople(JSONArray viewers) {
         Map<String, RoomMedia.Person> out = new HashMap<>();
+        java.util.Set<Integer> seatedHere = new java.util.HashSet<>();
         String mine = "";
         for (int i = 0; i < viewers.length(); i++) {
             JSONObject v = viewers.optJSONObject(i);
@@ -417,11 +423,13 @@ final class RoomLink implements SelkiesSocket.Listener {
             String pid = v.optString("publicId");
             // never ourselves among the others; a guest TV hears the host too
             if (isMe(events.isHost(), me, v.optString("permission"), pid)) { mine = mid; continue; }
+            if (here.contains(pid) && !v.isNull("slot") && v.optInt("slot") > 0) seatedHere.add(v.optInt("slot"));
             if (mid.isEmpty()) continue;
             out.put(mid, new RoomMedia.Person(RommApi.str(v, "username", "Someone"), here.contains(pid)));
         }
         myMedia = mine;
         events.mediaPeople(out);
+        events.seatedHere(seatedHere);
     }
 
     private void send(JSONObject v, String id, int slot) {

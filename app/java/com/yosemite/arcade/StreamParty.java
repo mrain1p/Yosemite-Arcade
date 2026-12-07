@@ -177,7 +177,7 @@ final class StreamParty {
                         }
                         if (got[0] >= 0) {
                             a.input.externalConnect(got[0], name);
-                            a.nobodyNote(); // (on slot 0 with no seat list the mapping doesn't change: no onSeats)
+                            a.playersChanged(); // (on slot 0 with no seat list the mapping doesn't change: no onSeats)
                             Overlays.notice(a, a.root, name + " joined with a phone as player " + a.seatOf(got[0]));
                             DebugLog.add(a, DebugLog.EVENT, "Phone player " + a.seatOf(got[0]) + ": " + name
                                     + (a.seatOf(got[0]) != got[0] + 1 ? " (seat " + (got[0] + 1) + " on this TV)" : ""));
@@ -200,7 +200,7 @@ final class StreamParty {
                 a.main.post(() -> {
                     int seat = a.seatOf(slot);
                     if (a.input != null) a.input.externalGone(slot);
-                    a.nobodyNote();
+                    a.playersChanged();
                     DebugLog.add(a, DebugLog.EVENT, "Phone player " + seat + " left: " + name);
                     if (!a.ending) Overlays.notice(a, a.root, name + " left (player " + seat + ")");
                 });
@@ -622,6 +622,8 @@ final class StreamParty {
     JSONObject roomMarks() { RoomLink r = room; return r == null ? null : r.marks(); }
     RoomMedia roomMedia; // friends' voices + cameras on the TV
     volatile LocalMedia mine; // our own microphone / camera to them
+    /** Phones by this TV playing on seats of their own in the room (RoomLink.Events.seatedHere): players here too. */
+    volatile int seatedHere;
 
     private int roomAsk, roomTries;
     private static final long[] ROOM_AGAIN_MS = {2000, 4000, 8000, 15_000};
@@ -685,6 +687,16 @@ final class StreamParty {
                         return in == null ? new java.util.HashSet<>() : in.heldSlots();
                     }
                     @Override public void mediaPeople(java.util.Map<String, RoomMedia.Person> people) { rm.setPeople(people); }
+                    @Override public void seatedHere(java.util.Set<Integer> slots) {
+                        // phones by this TV on seats of their own play on this screen too (Auto's cameras); our own
+                        // extra seats are counted already, with the controllers they carry
+                        StreamInput in = a.input;
+                        java.util.Set<Integer> s = new java.util.HashSet<>(slots);
+                        if (in != null) s.removeAll(in.extraSlots());
+                        if (s.size() == seatedHere) return;
+                        seatedHere = s.size();
+                        a.main.post(a::playersChanged);
+                    }
                     @Override public void mediaFrame(byte[] data, int len) {
                         if (len >= 12 && (data[8] & 0xFF) == FRAME_PAD) { roomPad(rm, data); return; }
                         if (len >= 12 && (data[8] & 0xFF) == FRAME_HOME) { roomHome(rm, data); return; }
