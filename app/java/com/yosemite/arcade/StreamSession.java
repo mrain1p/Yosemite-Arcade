@@ -255,12 +255,25 @@ final class StreamSession {
         boolean saved;        // RomM stored the game's state
         boolean held;         // the console may still be claimed: no answer to the release either, or a 404 its status doesn't call over
         boolean over;         // RomM ended the claim: it answered the end, or a 404 its status calls over too
+        boolean overBefore;   // that 404: it was over before this end reached it (saved and quit elsewhere, or ended by RomM)
     }
 
     /** RomM ended the claim: the end's last call (save, or release after it) went through, or got 404 and the status calls it over. */
     static boolean endedBy(int lastCode, int ownState) {
         return lastCode >= 200 && lastCode < 300 || lastCode == 404 && ownState == Lockout.ENDED;
     }
+
+    /**
+     * An end that asked for a save tells the player their progress may not be stored, unless the game was over before
+     * this end reached it (End.overBefore: another of my devices saved and quit it, or RomM ended it; any save was made
+     * then). A 404 the status doesn't call over is not saved (held).
+     */
+    static boolean saveMayBeLost(boolean save, boolean saved, boolean overBefore) {
+        return save && !saved && !overBefore;
+    }
+
+    /** The end's last call found no game of yours (404) and RomM's status calls it over: it was over already. */
+    static boolean overBefore(int lastCode, int ownState) { return lastCode == 404 && ownState == Lockout.ENDED; }
 
     /** The game may still run after the end: no answer, or a 404 whose status still calls it yours or says nothing. */
     static boolean heldAfter(int lastCode, int ownState) {
@@ -305,6 +318,7 @@ final class StreamSession {
         int own = last.code == 404 ? ownSession(platform, claimedAt).state : Lockout.NO_ANSWER;
         e.held = heldAfter(last.code, own);
         e.over = endedBy(last.code, own);
+        e.overBefore = overBefore(last.code, own);
         return e;
     }
 
