@@ -95,18 +95,22 @@ final class LocalMedia {
      */
     static synchronized String[] startAsk(Context c, boolean echoes) {
         java.util.List<String> l = new java.util.ArrayList<>();
-        if (Device.touch(c) && !askedThisRun) { // (once a run at most: a question Android dropped isn't asked over and over)
+        if (Device.touch(c)) {
             Store s = new Store(c);
             String mic = android.Manifest.permission.RECORD_AUDIO, cam = android.Manifest.permission.CAMERA;
             // (by the TV the mic starts off, whatever was chosen elsewhere: nothing to ask)
-            if (!echoes && hasMic(c) && MediaStart.ask(s.mediaChoice(false), true, false, allowed(c, mic))) l.add(mic);
-            if (hasCamera(c) && MediaStart.ask(s.mediaChoice(true), true, false, allowed(c, cam))) l.add(cam);
-            askedThisRun = !l.isEmpty();
+            if (!echoes && hasMic(c) && !askedThisRun.contains(mic) && MediaStart.ask(s.mediaChoice(false), true, false, allowed(c, mic))) l.add(mic);
+            if (hasCamera(c) && !askedThisRun.contains(cam) && MediaStart.ask(s.mediaChoice(true), true, false, allowed(c, cam))) l.add(cam);
+            askedThisRun.addAll(l);
         }
         return l.toArray(new String[0]);
     }
 
-    private static boolean askedThisRun;
+    /**
+     * What startAsk asked for this run, each once at most: a question Android dropped isn't asked over and over, and
+     * one asked alone (the camera by the TV) leaves the other to be asked when it is wanted.
+     */
+    private static final java.util.Set<String> askedThisRun = new java.util.HashSet<>();
 
     /** Android answered startAsk's question: a refusal is the person's choice of off, so it is not asked again. */
     static void startAsked(Context c, String[] permissions, int[] results) {
