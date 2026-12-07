@@ -143,7 +143,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `Lockout`: your own game still running on a console (the app closed during it, or another device started
   it): the busy screen's choices, and the saves and quits under way that a new screen waits for.
 - `SelkiesSocket`: the websocket client. `FrameAck` (plain Java): the host's frame acks in the web client's four
-  fields, sent from their own thread (`StreamActivity.ackTick`). `VideoPipe`: hardware H.264 decode and frame pacing. The network thread only
+  fields, sent from their own thread (`StreamActivity.ackTick`). `VideoPipe`: hardware decode and frame pacing (H.264 is
+  what the app asks the seat for; the pipe opens the decoder for whatever codec a keyframe's header names, `mimeOf`). `QueueWait`
+  (plain Java) counts what smooth pacing's queue costs for the end line. `StartRate` (plain Java): the bitrate a game opens at. The network thread only
   decides on each frame and queues it; a feed thread waits for the decoder's input and a third takes its output.
   A decoder that falls behind never makes the player call frames lost at once: `DecodeGate` (plain Java) lets a frame go
   only after 6 frames of backlog have stood 250 ms (not counting what the decoder holds even while it keeps up,
@@ -153,7 +155,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
   game ending), since it caps everyone's picture. A pace is decided and sent in one step (`VideoPipe.paceSay`): the
   1 s tick, a rest and a new size run on different threads. A `LOST_FRAME` or a keyframe acts on the encoder every viewer shares,
   so they are kept for real losses.
-  `AudioEngine` + `NativeAudio` + `app/jni/arcadeaudio.c`: Opus to a low-latency output with an adaptive queue.
+  `AudioEngine` + `NativeAudio` + `app/jni/arcadeaudio.c`: Opus to a low-latency output with an adaptive queue. A game
+  that got AAudio's slow (shared) output because the device's one fast output was taken asks for the fast one again
+  while it plays (`tryFast`, 5 s then doubling to 5 min) and moves to it; where the device gave the fast one before
+  (`Store.fastSoundSeen`) the stats and a tip after the game say that restarting the device frees it.
 - `StreamInput`: controllers and phones to stream gamepad messages; packs local players onto free seats; a player keeps its seat while it plays (someone joining or leaving moves nobody). The TV remote is never a player (no seat, never listed); it moves the TV's own seat only until someone here drives player 1 (`remoteKey`, `p1Taken`, `dropFallback`).
 - `StreamScreens` (loading, start screen, stats overlay; `StatsVerdict` words it, network and sound apart), `PlayMenu` (game menu: a Game tab and a Party tab in a stream).
 - `StreamParty` (phones, room, invites, adding players; on a phone a tap on a Friends-elsewhere code sends it with

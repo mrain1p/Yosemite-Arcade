@@ -21,6 +21,12 @@ final class DebugLog {
 
     static final String ERROR = "error", NETWORK = "network", CRASH = "crash", PAGE = "page", EVENT = "event";
     private static final int MAX = 600;
+    /**
+     * The longest line kept. A stream's end line ("Native stream ended ...") is the longest the app writes, about
+     * 700 characters with every note in it, and the Connection test reads its sound figures near the end: cut at
+     * 400 it lost them, and "Last stream" found nothing to show.
+     */
+    static final int LINE_MAX = 1200;
     private static List<String> lines;
     private static File file;
     /** A copy in the app's shared folder (Android/data/&lt;package&gt;/files): readable over adb on release builds. */
@@ -43,7 +49,7 @@ final class DebugLog {
         load(c);
         String time = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
         String line = time + "  " + kind.toUpperCase(Locale.US) + "  " + message.replace('\n', ' ');
-        if (line.length() > 400) line = line.substring(0, 400) + "…";
+        if (line.length() > LINE_MAX) line = line.substring(0, LINE_MAX) + "…";
         // the same error repeating in a burst: keep one
         String last = lines.isEmpty() ? "" : lines.get(lines.size() - 1);
         if (last.length() > 10 && last.substring(10).equals(line.substring(10))) return;

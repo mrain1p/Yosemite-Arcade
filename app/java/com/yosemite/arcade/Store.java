@@ -223,6 +223,20 @@ final class Store {
     String streamServerSettings() { return p.getString("streamServerSettings", ""); }
     void setStreamServerSettings(String names) { p.edit().putString("streamServerSettings", names).apply(); }
 
+    /**
+     * This device has given a game its fast sound output (AAudio exclusive) before. A game that then gets only the slow
+     * one is told so: the fast one is taken, and restarting the device frees it (AudioEngine).
+     */
+    boolean fastSoundSeen() { return p.getBoolean("fastSoundSeen", false); }
+    void setFastSoundSeen() { p.edit().putBoolean("fastSoundSeen", true).apply(); }
+
+    /** The bitrate the last game reached on one kind of network (StartRate.kind), and when: the next opens there. */
+    int startRateKbps(String kind) { return p.getInt("startRate." + kind, 0); }
+    long startRateAt(String kind) { return p.getLong("startRateAt." + kind, 0); }
+    void setStartRate(String kind, int kbps, long at) {
+        p.edit().putInt("startRate." + kind, kbps).putLong("startRateAt." + kind, at).apply();
+    }
+
     /** Streams: "Play with others" (RomM's multiplayer: others can join from RomM). Remembered from the last game. */
     boolean playWithOthers() { return p.getBoolean("playWithOthers", false); }
     void setPlayWithOthers(boolean on) { p.edit().putBoolean("playWithOthers", on).apply(); }
