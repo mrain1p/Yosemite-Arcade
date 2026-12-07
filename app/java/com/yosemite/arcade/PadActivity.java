@@ -194,6 +194,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         } else {
             roomMedia = new RoomMedia(this, mediaLayer, Look.k(this), RoomMedia.CAMERAS
                     | (UiPrefs.padVoices(this, l.byTheTv()) ? RoomMedia.VOICES : 0));
+            roomMedia.asker(id -> { PadConn c = seat; if (c != null) c.wantKey(id); }); // a tile waiting for its first picture
             seat = new PadSeat(this, l, name, this);
             String host = android.net.Uri.parse(l.origin).getHost();
             DebugLog.add(this, DebugLog.EVENT, "Controller only: joining a game on " + l.station + (l.byTheTv() ? " (the code from the screen)" : " (a player link)"));
@@ -651,6 +652,15 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
                 try { s.action(new JSONObject().put("action", kind + "_state").put("state", on ? 1 : 0)); } catch (Exception ignored) { }
                 if ("video".equals(kind)) main.post(() -> selfView(on));
             }
+            @Override public void selfChanged() { main.post(() -> selfView(mineOn(true))); }
+            @Override public void stopped(String why) {
+                store.mediaFailed(true); // a start that failed: off until switched on (a phone: for this run only)
+                main.post(() -> {
+                    if (ended) return;
+                    notice(why);
+                    face.media(mineOn(false), mineOn(true)); // the camera button says Off
+                });
+            }
         });
         // nothing starts while Android asks: no mic live behind a question that covers the bar showing it off
         String[] ask = LocalMedia.startAsk(this, byTheTv());
@@ -713,38 +723,20 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         DebugLog.add(this, DebugLog.EVENT, (cam ? "Your camera " : "Your mic ") + (on && ok ? "on" : "off"));
     }
 
-    /** While your camera is on (and turned upright), your own picture first among the camera tiles ("You"). */
+    /** While your camera is on, your own picture first among the camera tiles ("You"; LocalMedia.selfPicture). */
     private void selfView(boolean on) {
         LocalMedia m = mine;
         RoomMedia rm = roomMedia;
         if (rm == null) return;
-        boolean want = on && m != null && m.camOn() && m.turned() && !ended;
+        boolean want = on && m != null && m.camOn() && m.canPreview() && !ended;
         if (want == (selfPic != null)) return;
         if (!want) {
             selfPic = null;
             rm.self(null);
             return;
         }
-        final android.view.TextureView v = new android.view.TextureView(this);
-        v.setSurfaceTextureListener(new android.view.TextureView.SurfaceTextureListener() {
-            @Override public void onSurfaceTextureAvailable(android.graphics.SurfaceTexture st, int w, int h) {
-                LocalMedia lm = mine;
-                if (lm != null && selfPic == v) lm.preview(st, w, h, null);
-            }
-            @Override public void onSurfaceTextureSizeChanged(android.graphics.SurfaceTexture st, int w, int h) {
-                LocalMedia lm = mine;
-                if (lm != null && selfPic == v) lm.preview(st, w, h, null);
-            }
-            @Override public boolean onSurfaceTextureDestroyed(android.graphics.SurfaceTexture st) {
-                LocalMedia lm = mine;
-                if (lm == null) return true;
-                lm.preview(null, 0, 0, st::release);
-                return false;
-            }
-            @Override public void onSurfaceTextureUpdated(android.graphics.SurfaceTexture st) { }
-        });
-        selfPic = v;
-        rm.self(v);
+        selfPic = m.selfPicture(this, x -> selfPic == x);
+        rm.self(selfPic);
     }
 
     @Override

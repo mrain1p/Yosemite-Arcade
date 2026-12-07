@@ -46,6 +46,9 @@ interface PadConn {
     /** The room that carries sendMedia is connected now (not joining, nor coming back after a drop). */
     default boolean mediaUp() { return true; }
 
+    /** Ask a friend's camera (by media id) for a full picture now; nothing without media(). */
+    default void wantKey(String mediaId) { }
+
     /** The player leaves: the seat is given back. */
     void stop();
 

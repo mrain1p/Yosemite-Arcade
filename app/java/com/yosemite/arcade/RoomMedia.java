@@ -43,7 +43,8 @@ final class RoomMedia {
 
     /** One person in the room, as the room's state tells us. */
     static final class Person {
-        // here: by this TV (RoomLink.scannedHere): its voice isn't played and it works this TV's menu
+        // here: by this TV (RoomLink.scannedHere): its voice isn't played, it works this TV's menu, and it is in the
+        // room with us, so its camera gives way to a friend elsewhere (giveWay)
         final String name; final boolean here;
         Person(String name, boolean here) { this.name = name; this.here = here; }
     }
@@ -66,7 +67,7 @@ final class RoomMedia {
     private volatile int mode;
     private volatile Map<String, Person> people = new HashMap<>(); // media id -> person
     private final Map<String, Voice> voices = new HashMap<>();     // guarded by itself
-    private final Map<String, Tile> tiles = new HashMap<>();       // guarded by itself
+    private final Map<String, Tile> tiles = new java.util.LinkedHashMap<>(); // oldest first; guarded by itself
     private volatile boolean stopped;
     /** The player stepped away from the game (a phone's 2-minute wait): nothing is played or shown meanwhile. */
     private volatile boolean paused;
@@ -79,6 +80,17 @@ final class RoomMedia {
     }
 
     private String nameOf(String id, Person who) { return who != null ? who.name : "someone (" + id.trim() + ")"; }
+
+    /** Asks a friend's camera (by media id) for a full picture (RoomLink.wantKey, which keeps it to once a second). */
+    private volatile java.util.function.Consumer<String> asker;
+
+    /** Who asks a friend's camera for a full picture: a tile waiting for its first picture shows sooner. */
+    void asker(java.util.function.Consumer<String> a) { asker = a; }
+
+    private void ask(String id) {
+        java.util.function.Consumer<String> a = asker;
+        if (a != null && !stopped && !paused) a.accept(id);
+    }
 
     RoomMedia(Context ctx, FrameLayout root, float k, int mode) {
         this.ctx = ctx;
@@ -101,15 +113,29 @@ final class RoomMedia {
      * as big as it allows (a box too small for them leaves them in the corner). Main thread.
      */
     void place(android.graphics.Rect r) {
-        if (r == null ? box == null : r.equals(box)) return;
+        if ((r == null ? box == null : r.equals(box)) && Device.height(ctx) == arrangedH) return; // (turned: the corner fits again)
         box = r == null ? null : new android.graphics.Rect(r);
         arrange();
     }
 
+    /** The screen's height the tiles were last arranged for (px). */
+    private int arrangedH;
+
+    /**
+     * How much the corner column is shrunk so its n tiles (k: px per design px) end above the bottom of a screen
+     * height px high: 1 when they fit, as they always do on a TV (five tiles, "You" and four friends, on 1080); less
+     * on a phone held sideways, whose screen is under 900 design px high.
+     */
+    static float cornerScale(int n, float k, float height) {
+        float column = n * 192 * k + (n - 1) * 14 * k, room = height - 28 * k;
+        return n <= 0 || column <= room ? 1f : Math.max(0.1f, room / column);
+    }
+
     /** Main thread: the tiles where place() said, at the size that fits there. */
     private void arrange() {
+        arrangedH = Device.height(ctx);
         int n;
-        synchronized (tiles) { n = Math.max(1, tiles.size() + (selfBox != null ? 1 : 0)); }
+        synchronized (tiles) { n = Math.max(1, tiles.size() + (selfBox != null && selfBox.getParent() != null ? 1 : 0)); }
         float gap = 14 * k, tw = 256 * k, th = 192 * k;
         float s = box == null ? 1f : Math.min(Math.min((box.height() - 2 * gap) / th, (box.width() - (n + 1) * gap) / (n * tw)), 3f);
         boolean row = box != null && th * s >= 90; // smaller than that, the corner is better
@@ -126,11 +152,11 @@ final class RoomMedia {
             lp.leftMargin = Math.round(box.left + (box.width() - (n * tw + (n - 1) * gap) * s) / 2);
             lp.topMargin = Math.round(box.top + (box.height() - th * s) / 2);
         } else {
-            s = 1f;
+            s = cornerScale(n, k, arrangedH); // shrunk toward the corner when the column would run off the bottom
             lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
             lp.setMargins(0, Math.round(28 * k), Math.round(32 * k), 0);
         }
-        column.setPivotX(0);
+        column.setPivotX(row ? 0 : tw); // the corner column keeps its right edge
         column.setPivotY(0);
         column.setScaleX(s);
         column.setScaleY(s);
@@ -141,8 +167,8 @@ final class RoomMedia {
     private FrameLayout selfBox;
 
     /**
-     * A phone or tablet with its camera on: your own picture as the first tile, labelled "You", in the same box as a
-     * friend's; null takes it away. Main thread. (A TV never calls this.)
+     * Your camera is on (a phone, or a TV with a USB webcam): your own picture as the first tile, labelled "You", in
+     * the same box as a friend's (on a TV, the top of the corner column); null takes it away. Main thread.
      */
     void self(View picture) {
         if (selfBox != null) {
@@ -153,17 +179,33 @@ final class RoomMedia {
             TextView name = new TextView(ctx);
             name.setText("You");
             selfBox = tileBox(picture, name, new GradientDrawable());
+        }
+        showSelf();
+        arrange();
+    }
+
+    /**
+     * Main thread: "You" shows while cameras are shown (the People on the TV setting), like the friends' tiles, and
+     * comes back with them. Only the view comes and goes: what the camera captures and sends stays as it is
+     * (LocalMedia.SelfTexture), so the others see no gap.
+     */
+    private void showSelf() {
+        if (selfBox == null) return;
+        boolean want = !stopped && (mode & CAMERAS) != 0, shown = selfBox.getParent() != null;
+        if (want == shown) return;
+        if (want) {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.bottomMargin = Math.round(14 * k);
             column.addView(selfBox, 0, lp);
-        }
-        if (box != null) arrange();
+        } else column.removeView(selfBox);
+        arrange();
     }
 
     void setMode(int m) {
         mode = m;
         if ((m & VOICES) == 0) synchronized (voices) { for (Voice v : voices.values()) v.release(); voices.clear(); }
         if ((m & CAMERAS) == 0) main.post(() -> { synchronized (tiles) { for (String id : tiles.keySet().toArray(new String[0])) dropTile(id); } });
+        main.post(this::showSelf);
     }
 
     /** This person's phone scanned this TV's own code, not another TV's (RoomLink.scannedHere). Any thread. */
@@ -377,14 +419,19 @@ final class RoomMedia {
 
     // ---- cameras -----------------------------------------------------------------------------------
 
-    /** One camera tile: a TextureView the VP8 decoder draws into, the name under it, a ring while they talk. */
+    /**
+     * One camera tile: a TextureView the VP8 decoder draws into, the name under it, a ring while they talk. Its
+     * decoder is never given up on (TileDecode): one that failed to start or broke is made again with a later frame,
+     * which then waits for that friend's next full picture (asked for).
+     */
     private final class Tile implements TextureView.SurfaceTextureListener {
         final String id;
         final FrameLayout box;
         final TextView name;
         final GradientDrawable ring = new GradientDrawable();
         MediaCodec dec;          // guarded by this
-        boolean key, ready;
+        Surface out;             // the picture's surface while the view has one (guarded by this)
+        final TileDecode state = new TileDecode(); // guarded by this
         long lastFrame = SystemClock.uptimeMillis();
         volatile long spoke;
         final MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
@@ -399,29 +446,51 @@ final class RoomMedia {
         }
 
         @Override public synchronized void onSurfaceTextureAvailable(SurfaceTexture st, int w, int h) {
-            try {
-                MediaFormat f = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_VP8, 320, 240);
-                // Android's own software VP8 decoder: tiny pictures, and the TV's hardware one is busy with the game
-                try { dec = MediaCodec.createByCodecName("c2.android.vp8.decoder"); }
-                catch (Exception e) { dec = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_VP8); }
-                dec.configure(f, new Surface(st), null, 0);
-                dec.start();
-                ready = true;
-            } catch (Exception e) {
-                dec = null;
-                android.util.Log.w("ArcadeTV", "camera tile decoder: " + e);
-            }
+            out = new Surface(st);
+            state.surface(true);
+            if (state.mayMake(SystemClock.uptimeMillis())) make();
         }
         @Override public void onSurfaceTextureSizeChanged(SurfaceTexture st, int w, int h) { }
         @Override public synchronized boolean onSurfaceTextureDestroyed(SurfaceTexture st) { close(); return true; }
         @Override public void onSurfaceTextureUpdated(SurfaceTexture st) { }
 
+        /** The decoder, made (again) into the picture's surface; then its first full picture is asked for. */
+        private void make() {
+            MediaCodec d = null;
+            try {
+                MediaFormat f = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_VP8, 320, 240);
+                // Android's own software VP8 decoder: tiny pictures, and the TV's hardware one is busy with the game
+                try { d = MediaCodec.createByCodecName("c2.android.vp8.decoder"); }
+                catch (Exception e) { d = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_VP8); }
+                d.configure(f, out, null, 0);
+                d.start();
+                dec = d;
+                state.made(true);
+            } catch (Exception e) {
+                if (d != null) try { d.release(); } catch (Exception ignored) { }
+                dec = null;
+                state.made(false); // made again with a later frame
+                android.util.Log.w("ArcadeTV", "camera tile decoder: " + e);
+                return;
+            }
+            ask(id); // its first full picture now
+        }
+
+        /** Main thread: a later frame found no decoder: made again, if the picture is still there. */
+        synchronized void remake() {
+            if (out != null && !state.hasDecoder()) make();
+        }
+
         synchronized void frame(byte[] b, int len) {
-            lastFrame = SystemClock.uptimeMillis();
-            if (!ready || dec == null) return;
+            long now = SystemClock.uptimeMillis();
+            lastFrame = now;
             boolean isKey = b[9] == 1;
-            if (!key && !isKey) return; // wait for a keyframe (the phone sends one every few seconds)
-            key = true;
+            switch (state.frame(isKey, now)) {
+                case TileDecode.MAKE: main.post(this::remake); return; // (made off the room's reader)
+                case TileDecode.WAIT_KEY: ask(id); return; // wait for a keyframe (asked for; the phone page sends one every 2 s)
+                case TileDecode.FEED: break;
+                default: return;
+            }
             try {
                 int i = dec.dequeueInputBuffer(5_000);
                 if (i >= 0) {
@@ -435,15 +504,26 @@ final class RoomMedia {
                     if (o >= 0) dec.releaseOutputBuffer(o, true);
                 }
             } catch (Exception e) {
-                key = false;
+                // broken (or found released): let go; a later frame makes it again and waits for a full picture
+                letGo();
+                state.broke();
                 android.util.Log.w("ArcadeTV", "camera tile: " + e);
             }
         }
 
-        synchronized void close() {
-            ready = false;
-            try { if (dec != null) { dec.stop(); dec.release(); } } catch (Exception ignored) { }
+        private void letGo() {
+            MediaCodec d = dec;
             dec = null;
+            if (d == null) return;
+            try { d.stop(); } catch (Exception ignored) { } // (a broken one may refuse to stop: released all the same)
+            try { d.release(); } catch (Exception ignored) { }
+        }
+
+        synchronized void close() {
+            state.surface(false);
+            letGo();
+            if (out != null) out.release();
+            out = null;
         }
     }
 
@@ -471,19 +551,42 @@ final class RoomMedia {
         return b;
     }
 
+    /** At most this many friends' cameras at once ("You" comes on top). */
+    static final int MAX_TILES = 4;
+
+    /**
+     * The cameras are full: which tile gives way to a newcomer, or null for none. Someone who isn't by this TV (a friend
+     * elsewhere, whom these tiles are the only way to see) takes the place of the phone by this TV shown longest; a phone
+     * by this TV pushes nobody out (its people are in the room anyway). By this TV means it scanned this TV's own code
+     * (Person.here): on a guest TV, or a phone, a phone by the host's TV is someone seen only here. shown: the
+     * tiles' media ids, oldest first, each with its person (null: gone from the room).
+     */
+    static String giveWay(Map<String, Person> shown, Person newcomer, int max) {
+        if (shown.size() < max || newcomer.here) return null;
+        for (Map.Entry<String, Person> e : shown.entrySet()) if (e.getValue() != null && e.getValue().here) return e.getKey();
+        return null;
+    }
+
     private void tileFor(String id) {
         if (stopped || (mode & CAMERAS) == 0) return;
         Person who = people.get(id);
         if (who == null) return;
         synchronized (tiles) {
-            if (tiles.containsKey(id) || tiles.size() >= 4) return;
+            if (tiles.containsKey(id)) return;
+            if (tiles.size() >= MAX_TILES) {
+                Map<String, Person> shown = new java.util.LinkedHashMap<>();
+                for (String s : tiles.keySet()) shown.put(s, people.get(s));
+                String out = giveWay(shown, who, MAX_TILES);
+                if (out == null) return;
+                dropTile(out);
+            }
             Tile t = new Tile(id, who.name);
             tiles.put(id, t);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.bottomMargin = Math.round(14 * k);
             column.addView(t.box, lp);
         }
-        if (box != null) arrange(); // one more in the row: sizes again
+        arrange(); // one more: sizes again
     }
 
     /** Main thread, tiles locked. */
@@ -492,7 +595,7 @@ final class RoomMedia {
         if (t == null) return;
         column.removeView(t.box); // its TextureView's surface goes away -> decoder closed
         t.close();
-        if (box != null) main.post(this::arrange);
+        main.post(this::arrange);
     }
 
     /** Once a second: cameras that stopped (turned off, phone locked) go away; a ring shows who's talking. */

@@ -158,19 +158,29 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `StreamInput`: controllers and phones to stream gamepad messages; packs local players onto free seats; a player keeps its seat while it plays (someone joining or leaving moves nobody). The TV remote is never a player (no seat, never listed); it moves the TV's own seat only until someone here drives player 1 (`remoteKey`, `p1Taken`, `dropFallback`).
 - `StreamScreens` (loading, start screen, stats overlay; `StatsVerdict` words it, network and sound apart), `PlayMenu` (game menu: a Game tab and a Party tab in a stream).
 - `StreamParty` (phones, room, invites, adding players; on a phone a tap on a Friends-elsewhere code sends it with
-  Android's share sheet, `Ui.share`, while the game waits its 2 minutes), `RoomLink` (the stream room: who is here, chat,
-  seating guests), `RoomMedia` (others' voices and cameras; on a phone your own picture, "You", first). A voice is left
+  Android's share sheet, `Ui.share`, while the game waits its 2 minutes), `RoomLink` (the stream room: who is here,
+  chat, seating guests; never itself among the others, `isMe`), `RoomMedia` (others' voices and cameras, a friend
+  elsewhere before a phone by the TV; a tile's decoder that failed is made again, `TileDecode`; your own picture,
+  "You", first on a phone or a TV with a webcam). A voice is left
   unplayed only for a phone by this device's own TV, one that sent back this TV's own number (`RoomLink.scannedHere`,
   host or guest alike; a controller-only phone by a TV: any TV's number, since its TV gone back into a game keeps older
   numbers it can't know, `PadSeat.besideTv`); besides that only the
   People setting (`RoomMedia.heard`) and stepping away silence a voice. Never a phone by another TV (a controller-only
-  phone by a TV leaves those to its TV), never a player on their own phone.
+  phone by a TV leaves those to its TV), never a player on their own phone. The same "by this TV"
+  (`RoomMedia.Person.here`) decides which camera tile gives way to a friend elsewhere (`RoomMedia.giveWay`).
   Each place a voice stops says why in the event log, once (`Voice:`, `Your mic:`; `MicWatch`, plain Java).
   Each voice has its own AudioTrack fed by `VoiceFeed` (plain Java): Android starts an output only once the part of
   its buffer in use is full, so that part is held at what is queued until sound comes out.
-  `LocalMedia` (our mic and camera; on a phone or
-  tablet the camera goes through `CameraTurn`, which turns it upright on the graphics chip, with `CameraFrame`'s
-  plain geometry; Debug mode only until a device check). Whether your mic and camera start on is `MediaStart`'s (plain
+  `LocalMedia` (our mic and camera; the switch returns at once and the
+  camera's own thread opens, configures and closes the camera and starts and stops its encoder, never the main thread,
+  following the latest switch, `CameraSteps`; a camera that fails opens once more, and failing again goes off where
+  you see it, `Sink.stopped`; on a phone or tablet the camera goes through `CameraTurn` (`CameraTurn.use`; on for
+  everyone, `CHECKED`), which turns it upright on the graphics chip with `CameraFrame`'s plain geometry and draws "You"
+  too; on a TV (a USB webcam), the camera draws "You" beside the encoder's picture, turned and mirrored by
+  `CameraFrame.selfView`, into a texture of its own that is part of the capture for the camera's whole life
+  (`SelfTexture`): "You" coming or going only moves that texture in or out of a view, never makes the capture again;
+  never sent, `selfPicture`. A phone's plain camera, were the turn switched off, shows no "You": it sends you
+  sideways, `canPreview`). Whether your mic and camera start on is `MediaStart`'s (plain
   Java) with the choice in `Store`: a TV off until turned on; a phone or tablet on until the person turns one off (one
   state for games, the controller screen and the party's call; Android asked once as a game or party starts, a refusal
   kept as off; a failed start is not a choice), a phone's mic by the TV off until turned on there (a choice of its own); one notice a game or party.
