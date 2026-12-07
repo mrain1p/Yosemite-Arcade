@@ -144,15 +144,15 @@ public class AGamesLastPictureGoesToTheInGameSaveItFiled {
     public static void testSaveAndQuitsStateKeepsThePicture() {
         SavePicture.Save filed = save(30, ROM, ME, CLAIM + 600_000, "card:2");
         List<SavePicture.State> states = Arrays.asList(state(CLAIM + 598_000, true));
-        T.yes(SavePicture.pictureStateWith(filed, states), "a state with its picture made at the same quit");
+        T.yes(SavePicture.pictureStateWith(filed, states, "retroarch"), "a state with its picture made at the same quit");
         T.yes(SavePicture.whyNot(filed, ROM, ME, true, new ArrayList<>()) != null, "so the archive is left alone");
     }
 
     public static void testAStateWithoutAPictureOrFromAnotherQuitDoesntCount() {
         SavePicture.Save filed = save(31, ROM, ME, CLAIM + 600_000, "card:2");
-        T.no(SavePicture.pictureStateWith(filed, Arrays.asList(state(CLAIM + 598_000, false))), "the state has no picture");
-        T.no(SavePicture.pictureStateWith(filed, Arrays.asList(state(CLAIM - 3_600_000, true))), "a state of another quit");
-        T.no(SavePicture.pictureStateWith(filed, Arrays.asList(state(CLAIM + 600_000 + 10_000, true))), "made well after this archive");
+        T.no(SavePicture.pictureStateWith(filed, Arrays.asList(state(CLAIM + 598_000, false)), "retroarch"), "the state has no picture");
+        T.no(SavePicture.pictureStateWith(filed, Arrays.asList(state(CLAIM - 3_600_000, true)), "retroarch"), "a state of another quit");
+        T.no(SavePicture.pictureStateWith(filed, Arrays.asList(state(CLAIM + 600_000 + 10_000, true)), "retroarch"), "made well after this archive");
     }
 
     public static void testANameRomMWouldChangeGetsNone() {
@@ -161,6 +161,47 @@ public class AGamesLastPictureGoesToTheInGameSaveItFiled {
         T.yes(SavePicture.whyNot(filed, ROM, ME, false, new ArrayList<>()) != null, "RomM turns ':' into '-' in the picture's name");
         filed.stem = "";
         T.yes(SavePicture.whyNot(filed, ROM, ME, false, new ArrayList<>()) != null, "no name to match");
+    }
+
+    // ---- a RetroArch game's bare battery save (RomM files it as "<game> [stamp].srm" under the core) ------------
+
+    static SavePicture.Save bare(int id, int user, long created, String hash) {
+        SavePicture.Save s = save(id, ROM, user, created, null);
+        s.archive = false;
+        s.bare = true;
+        s.emulator = "mesen";
+        s.name = "Legend of Zelda, The (USA) [2026-12-07_09-18-28-" + id + "].srm";
+        s.stem = "Legend of Zelda, The (USA) [2026-12-07_09-18-28-" + id + "]";
+        s.hash = hash;
+        s.card = SavePicture.bareCard(s);
+        return s;
+    }
+
+    public static void testARetroArchGamesBareSaveIsTheOne() {
+        SavePicture.Save old = bare(40, ME, CLAIM - 3_600_000, "h1"), mine = bare(41, ME, CLAIM + 30_000, "h2");
+        T.eq(41, SavePicture.filed(Arrays.asList(old, mine), ROM, ME, CLAIM, "retroarch").id, "filed under the core's name, still the game's");
+        T.eq(null, SavePicture.filed(Arrays.asList(old, mine), ROM, ME, CLAIM, "dolphin"), "only RetroArch files bare saves");
+        T.eq(null, SavePicture.filed(Collections.singletonList(bare(42, OTHER, CLAIM + 30_000, "h2")), ROM, ME, CLAIM, "retroarch"),
+                "never someone else's");
+    }
+
+    public static void testANewBareSaveGetsThePictureNamedLikeIt() {
+        SavePicture.Save start = bare(43, ME, CLAIM - 60_000, "h1"), filed = bare(44, ME, CLAIM + 30_000, "h2");
+        T.eq(null, SavePicture.whyNot(filed, ROM, ME, false, Collections.singletonList(start)), "its content differs from the start's");
+        T.eq("Legend of Zelda, The (USA) [2026-12-07_09-18-28-44].jpg", SavePicture.pictureName(filed), "RomM's file_name_no_ext + .jpg");
+    }
+
+    public static void testABareSaveLikeTheStartGetsNone() {
+        SavePicture.Save start = bare(45, ME, CLAIM - 60_000, "h1"), filed = bare(46, ME, CLAIM + 30_000, "h1");
+        T.yes(SavePicture.whyNot(filed, ROM, ME, false, Collections.singletonList(start)) != null, "the same battery save as the start");
+        SavePicture.Save noHash = bare(47, ME, CLAIM + 30_000, "");
+        T.yes(SavePicture.whyNot(noHash, ROM, ME, false, new ArrayList<>()) != null, "RomM gave no content hash: not known");
+    }
+
+    public static void testSaveAndQuitsStateOfABareSaveIsFoundUnderTheEmulator() {
+        SavePicture.Save filed = bare(48, ME, CLAIM + 30_000, "h2");
+        T.yes(SavePicture.pictureStateWith(filed, Arrays.asList(state(CLAIM + 29_000, true)), "retroarch"),
+                "the state is filed under retroarch, the save under the core");
     }
 
     public static void testNoSaveFromThisGameGetsNone() {

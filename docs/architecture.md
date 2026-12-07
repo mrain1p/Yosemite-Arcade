@@ -186,17 +186,18 @@ These are the invariants. A change that breaks one is wrong even when it works.
   back to where the game was started. An end counts (`End.over`:
   `game-ended` sent, `Lockout.over` kept) only when RomM answered it, or answered 404 and its status calls the game
   over too; a 404 the status doesn't call over leaves the game running (`End.held`).
-- The game's last picture for its in-game save. The stream server files a save archive at every quit and RomM gives it
-  no picture. The host keeps the game's picture while it shows (`FrameGrab`: a PixelCopy of the game's SurfaceView, the
+- The game's last picture for its in-game save. A game's end files a save archive at every quit, or for a RetroArch
+  game with one battery save that save bare (`.srm` under the core's name, only when it changed), and RomM gives
+  neither a picture. The host keeps the game's picture while it shows (`FrameGrab`: a PixelCopy of the game's SurfaceView, the
   game's own part, 640 px wide JPEG, on its own thread, never the video's; when the game menu opens and every 30 s;
   a device whose decoder output can't be read says why once). Once this end ended the game on RomM,
   `SavePictureUpload` (a thread that outlives the screen) looks at RomM's saves for about a minute and puts the
-  picture on the archive the game filed (`PUT /api/saves/{id}`, `screenshotFile` named after the save) only as
+  picture on the save the game filed (`PUT /api/saves/{id}`, `screenshotFile` named after the save) only as
   `SavePicture` (plain Java) decides: mine, this game's, filed after the claim, no picture yet, no save state with
   a picture from the same quit (Save and quit's), and the game's own save files differ from every save it may have
-  started with (`SaveArchives.card`). Never a guest's, never over a picture. One event-log line each:
-  "Save picture: added to ..." / "not added (...)". The game page's tile shows it (`SaveArchives.picture`) and reads
-  again when one is added while it is open.
+  started with (`SaveArchives.card`; a bare save's `content_hash`). Never a guest's, never over a picture. One
+  event-log line each: "Save picture: added to ..." / "not added (...)". The game page's archive tile shows it
+  (`SaveArchives.picture`) and reads again when one is added while it is open; bare saves have no tile there yet.
 - `SelkiesSocket`: the websocket client. `FrameAck` (plain Java): the host's frame acks in the web client's four
   fields, sent from their own thread (`StreamActivity.ackTick`). `VideoPipe`: hardware H.264 decode and frame pacing. The network thread only
   decides on each frame and queues it; a feed thread waits for the decoder's input and a third takes its output.

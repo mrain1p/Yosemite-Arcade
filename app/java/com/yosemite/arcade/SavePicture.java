@@ -7,12 +7,14 @@ import java.util.List;
  * Which in-game save gets the game's last picture after a streamed game, and whether it gets one (plain Java,
  * unit-tested; SavePictureUpload asks RomM and uploads, FrameGrab keeps the picture).
  *
- * The stream server files a save archive at every quit (Quit without saving too), and RomM gives none of them a
- * picture: only save states get one. RomM shows a screenshot with a save when the screenshot is the same game's and
- * person's and is named like the save without its extension (Save.screenshot: rom_id, user_id, file_name_no_ext). So
- * the archive this game filed gets the picture under that name, and only when the game really saved something new in
- * it (the game's own save files differ from every save it may have started with, SaveArchives.card), it has no
- * picture yet and no save state with a picture was made with it (Save and quit's state has its own).
+ * What a game's end files: a save archive at every quit (Quit without saving too), or, for a RetroArch game with one
+ * battery save, that save bare: "<game> [2026-12-07_09-18-28-149].srm" under the core's name (emulator "mesen"), only
+ * when it differs from the last one RomM serves. RomM gives neither a picture: only save states get one. RomM shows a
+ * screenshot with a save when the screenshot is the same game's and person's and is named like the save without its
+ * extension (Save.screenshot: rom_id, user_id, file_name_no_ext). So the save this game filed gets the picture under
+ * that name, and only when the game really saved something new in it (the game's own save files, or the bare save's
+ * content_hash, differ from every save it may have started with), it has no picture yet and no save state with a
+ * picture was made with it (Save and quit's state has its own).
  */
 final class SavePicture {
 
@@ -21,12 +23,19 @@ final class SavePicture {
     /** One of RomM's saves, as far as this needs it (SavePictureUpload reads it from RomM's answer). */
     static final class Save {
         int id, rom, user;
-        String name = "", stem = "", emulator = "";
+        String name = "", stem = "", emulator = "", hash = "";
         long created, updated;   // server times, ms
         boolean archive;         // a stream save archive (.saves.zip, on disk), not an in-browser game's save
+        boolean bare;            // a bare .srm (on disk): the one battery save a RetroArch game's end filed (or an in-browser one)
         boolean picture;         // RomM lists a screenshot with it
-        String card;             // the game's own save files in it (SaveArchives.card): "" none, null not read or unreadable
+        String card;             // the game's own save files in it (SaveArchives.card, bareCard): "" none, null not read or unreadable
     }
+
+    /** RetroArch: its bare saves are filed under the core's name, not the emulator's. */
+    static final String RETROARCH = "retroarch";
+
+    /** A bare save's card: its content (RomM's content_hash); null when RomM gave none. */
+    static String bareCard(Save s) { return s == null || s.hash == null || s.hash.isEmpty() ? null : "srm:" + s.hash; }
 
     /** One of RomM's save states: when it was made, by which emulator, and whether it has its picture. */
     static final class State {
@@ -74,12 +83,16 @@ final class SavePicture {
         return out;
     }
 
-    /** A save state with its picture was made at the same quit as this archive (Save and quit). */
-    static boolean pictureStateWith(Save filed, List<State> states) {
+    /**
+     * A save state with its picture was made at the same quit as this save (Save and quit). emulator: the game's
+     * (a state is filed under it, also when the bare save is under the core's name).
+     */
+    static boolean pictureStateWith(Save filed, List<State> states, String emulator) {
         if (filed == null || filed.created <= 0) return false;
+        String emu = filed.bare ? (emulator == null ? "" : emulator) : filed.emulator;
         for (State st : states) {
             if (st == null || !st.picture || st.created <= 0) continue;
-            if (!filed.emulator.isEmpty() && !st.emulator.isEmpty() && !filed.emulator.equals(st.emulator)) continue;
+            if (!emu.isEmpty() && !st.emulator.isEmpty() && !emu.equalsIgnoreCase(st.emulator)) continue;
             long gap = filed.created - st.created;
             if (gap >= -PAIR_BEFORE_MS && gap <= PAIR_AFTER_MS) return true;
         }
@@ -94,7 +107,7 @@ final class SavePicture {
         if (filed == null) return "no save came from this game";
         if (filed.user != me) return "it is someone else's save";
         if (filed.rom != rom) return "it is another game's save";
-        if (!filed.archive) return "it is not a save the stream server filed";
+        if (!filed.archive && !filed.bare) return "it is not a save the stream server filed";
         if (filed.picture) return "it has a picture already";
         if (pictureState) return "the save state made with it has its picture";
         if (filed.stem.isEmpty()) return "RomM gave it no name a picture can match";
@@ -122,9 +135,14 @@ final class SavePicture {
     /** The picture's file name: the save's own name without its extension, so RomM shows the two together. */
     static String pictureName(Save s) { return s.stem + ".jpg"; }
 
-    /** A stream archive of this game, this person's, of that emulator ("" or unknown on either side: any). */
+    /**
+     * A save a game's end files, of this game, this person's: an archive of that emulator, or a bare save of a
+     * RetroArch game (any core). "" or unknown emulator on either side: any.
+     */
     private static boolean mine(Save s, int rom, int me, String emulator) {
-        return s != null && s.archive && s.rom == rom && s.user == me
-                && (emulator == null || emulator.isEmpty() || s.emulator.isEmpty() || emulator.equals(s.emulator));
+        if (s == null || s.rom != rom || s.user != me) return false;
+        boolean any = emulator == null || emulator.isEmpty();
+        if (s.bare) return any || RETROARCH.equalsIgnoreCase(emulator);
+        return s.archive && (any || s.emulator.isEmpty() || emulator.equals(s.emulator));
     }
 }
