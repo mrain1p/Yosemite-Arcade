@@ -3066,22 +3066,26 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     /**
      * The game's room is in: your mic and camera start as you left them (Store: a phone on until you turned one off, a
-     * TV off until turned on; a party and its games share one state). A phone asks Android the first time, then says
-     * once that they are on. Main thread.
+     * TV off until turned on; a party and its games share one state). A phone asks Android the first time, and
+     * nothing starts until it is answered: no mic live while the question covers the bar that would show it. Then
+     * it says once that they are on. Main thread.
      */
     void startMine(LocalMedia mine) {
-        if (LocalMedia.micOn(this)) mine.setMic(true);
-        if (store.sendCam() && LocalMedia.allowed(this, android.Manifest.permission.CAMERA)) mine.setCam(true);
         String[] ask = LocalMedia.startAsk(this, false);
-        if (ask.length > 0) { requestPermissions(ask, LocalMedia.START_ASK); return; } // (the notice once answered)
-        mineStarted();
+        if (ask.length > 0) { requestPermissions(ask, LocalMedia.START_ASK); return; } // (both start once answered)
+        mineStart(mine);
     }
 
     /** Android answered startMine's question: what it allowed starts, a refusal stays off quietly (and is remembered). */
     private void startAnswered(String[] permissions, int[] results) {
         LocalMedia.startAsked(this, permissions, results);
-        LocalMedia mine = party.mine;
+        LocalMedia mine = party == null ? null : party.mine;
         if (mine == null || ending) return;
+        mineStart(mine);
+    }
+
+    /** Your mic and camera as you left them (what is already on stays), then the bar and the notice say so. */
+    private void mineStart(LocalMedia mine) {
         if (!mine.micOn() && LocalMedia.micOn(this)) mine.setMic(true);
         if (!mine.camOn() && store.sendCam() && LocalMedia.allowed(this, android.Manifest.permission.CAMERA)) mine.setCam(true);
         mineStarted();
