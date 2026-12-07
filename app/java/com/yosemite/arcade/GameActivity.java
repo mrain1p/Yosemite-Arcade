@@ -522,7 +522,7 @@ public class GameActivity extends TvActivity {
         // Play / Resume, Trailer, Manual, favorite, ··· (upright: Play across the width, the others wrapping under it)
         ViewGroup buttons;
         TextView play = playButton();
-        Hands.guard(play, "Play on a game's page"); // by finger: no start from a tap aimed at what was there before
+        Hands.guard(play, "Play on a game's page", () -> romId); // by finger: no start from a tap aimed at what was there before
         name(play, "play");
         holdForMore(play);
         if (narrow) {
@@ -864,7 +864,7 @@ public class GameActivity extends TvActivity {
             final LibraryActivity.Playing p = playing;
             // the board's green chip (not the big JOIN button): 46 high, people icon 18
             TextView j = ui.chipI(null, "Join " + p.host, LibraryUi.C_46, () -> PlayingWatch.join(this, p, base));
-            Hands.guard(j, "Join on a game's page");
+            Hands.guard(j, "Join on a game's page", p::key);
             j.setCompoundDrawables(Icons.draw(Icons.I.PEOPLE, Look.GREEN, ui.px(18)), null, null, null);
             j.setCompoundDrawablePadding(ui.px(8));
             ui.chipGreen(j);
@@ -1022,7 +1022,7 @@ public class GameActivity extends TvActivity {
             FrameLayout box = picture(326, 184, shot == null ? "" : shot.optString("download_path"));
             if (i == 0) tag(box, "Newest");
             ui.clickable(box, () -> Library.playStream(this, store, romId, id));
-            Hands.guard(box, "a save state");
+            Hands.guard(box, "a save state", () -> id); // (a newer one may take this tile's place)
             holdForMore(box);
             name(box, "state" + id);
             LinearLayout col = tile(box, friendly(GameData.when(st), true), slotName(st), 326, false);
@@ -1063,7 +1063,7 @@ public class GameActivity extends TvActivity {
             if (shot == null) centreIcon(box, Icons.I.SAVE);
             if (i == 0) tag(box, "Newest");
             ui.clickable(box, () -> Library.playStreamSave(this, store, romId, id));
-            Hands.guard(box, "an in-game save"); // (these arrive late, above Screenshots and More like this)
+            Hands.guard(box, "an in-game save", () -> id); // (these arrive late, above Screenshots and More like this)
             holdForMore(box);
             name(box, "save" + id);
             String second = v.state != null ? "Goes with a save state" : v.copies > 1 ? "In-game save · " + v.copies + " copies" : "In-game save";

@@ -814,7 +814,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         buttons.setGravity(Gravity.CENTER_VERTICAL);
         buttons.setClipChildren(false);
         heroPlay = ui.button(LibraryUi.PRIMARY, "Resume", Icons.I.PLAY, LibraryUi.S_76, this::heroPlay);
-        Hands.guard(heroPlay, "Resume on Home"); // by finger: no start from a tap aimed at what was there before
+        Hands.guard(heroPlay, "Resume on Home", () -> { Library.Game g = heroGame(); return g == null ? 0 : g.id; }); // by finger: no start from a tap aimed at what was there before
         buttons.addView(heroPlay);
         if (narrow) { // Resume across the width, ··· beside it
             LinearLayout.LayoutParams pl = (LinearLayout.LayoutParams) heroPlay.getLayoutParams();
@@ -1125,7 +1125,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             TextView b;
             if (p.joinable) {
                 b = ui.button(LibraryUi.JOIN, "Join", Icons.I.PLAY, LibraryUi.S_50, () -> PlayingWatch.join(this, p, data.base));
-                Hands.guard(b, "Join on Home");
+                Hands.guard(b, "Join on Home", p::key);
             } else if (PlayingWatch.canAsk(p)) b = ui.button(LibraryUi.ASK, "Ask to join", Icons.I.PEOPLE, LibraryUi.S_50, () -> PlayingWatch.ask(this, p));
             else b = ui.button(LibraryUi.SECONDARY, "Game page", null, LibraryUi.S_50, () -> Library.openPage(this, p.romId));
             b.setOnLongClickListener(v -> { personMenu(p); return true; });

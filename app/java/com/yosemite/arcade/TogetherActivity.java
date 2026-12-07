@@ -891,7 +891,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         r.addView(t, tl);
         boolean join = "Join".equals(act);
         r.addView(visualButton(join ? LibraryUi.JOIN : LibraryUi.SECONDARY, act, join ? Icons.I.PLAY : null));
-        if (join && "invite".equals(e.kind)) Hands.guard(c.outer, "an invite's Join"); // a tap anywhere on it joins the game
+        if (join && "invite".equals(e.kind)) Hands.guard(c.outer, "an invite's Join", () -> e.from + '|' + e.romId + '|' + e.host + '|' + e.container + '|' + e.pid + '|' + e.at); // a tap anywhere on it joins the game
         c.inner.addView(r, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         if (fresh) {
             View stripe = new View(this);
@@ -951,7 +951,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             else Library.openPage(this, p.romId);
         };
         TogetherUi.Card c = TogetherUi.card(ui, 560, 250, 22, TogetherUi.cardFace(ui, 22), go);
-        if (p.joinable) Hands.guard(c.outer, "Join on Play together"); // a tap anywhere on it joins the game
+        if (p.joinable) Hands.guard(c.outer, "Join on Play together", p::key); // a tap anywhere on it joins the game
         int w = ui.px(560), h = ui.px(250);
         if (g != null && !g.cover.isEmpty()) {
             ImageView bg = TogetherUi.backdrop(ui, .22f);
@@ -1270,7 +1270,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             View c = TogetherUi.cover(ui, g, 194, 272, TogetherUi.sub(this, g), () -> host(g), max >= 2 ? max + "P" : null,
                     () -> Library.play(this, store, g));
             View box = ((ViewGroup) c).getChildAt(0);
-            Hands.guard(box, "a game to host"); // a tap here starts it: never one aimed at what was there before
+            Hands.guard(box, "a game to host", () -> g.id); // a tap here starts it: never one aimed at what was there before
             ids.put(box, "g" + g.id);
             LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) c.getLayoutParams();
             if (i > 0) lp.leftMargin = ui.px(24);

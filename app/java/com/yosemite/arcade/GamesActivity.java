@@ -658,7 +658,7 @@ public class GamesActivity extends TvActivity {
         int in = ui.inset();
         TextView b = ui.button(LibraryUi.PRIMARY, "Resume", Icons.I.PLAY, LibraryUi.S_76,
                 () -> { if (resumeGame != null) Library.play(this, store, resumeGame); });
-        Hands.guard(b, "Resume on a console's page"); // by finger: it arrives late, in front of All games
+        Hands.guard(b, "Resume on a console's page", () -> resumeGame == null ? 0 : resumeGame.id); // by finger: it arrives late, in front of All games
         ui.buttonSuffix(b, "· " + g.name);
         b.setMaxWidth(ui.px(620));
         resumeBtn = b;
