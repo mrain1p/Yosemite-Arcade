@@ -1171,7 +1171,7 @@ public class PartyActivity extends TvActivity {
 
     /**
      * The Up next card's box art, w x h design px: the game's cover (its stand-in when it has none), a pad icon when no
-     * game is up next.
+     * game is up next or while the game's cover is still being asked of RomM (nextCover).
      */
     private View nextArt(JSONObject g, String cover, float w, float h) {
         FrameLayout art = new FrameLayout(this);
@@ -1182,7 +1182,7 @@ public class PartyActivity extends TvActivity {
         ImageView iv = new ImageView(this);
         iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
         art.addView(iv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        if (g != null) {
+        if (g != null && (!cover.isEmpty() || TogetherData.lookedUp(g.optInt("rom_id")))) {
             Library.Game shown = Party.gameOf(g);
             shown.cover = cover;
             Covers.same(this, iv, shown, ui.px(w), ui.px(h));

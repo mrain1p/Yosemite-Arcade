@@ -591,7 +591,10 @@ final class HomeTiles {
 
     // ---- people -------------------------------------------------------------------------------------------------
 
-    /** A friend's card (560x250): their game's box art, who, what, open or private and for how long, Join / Ask. */
+    /**
+     * A friend's card (560x250): their game's box art, who, what, open or private and for how long, Join / Ask.
+     * coverPath: the game's cover ("" none: its stand-in), or null while the game is still being read (a plain box).
+     */
     View friend(LibraryActivity.Playing p, String coverPath, View button) {
         LinearLayout t = new LinearLayout(a);
         t.setClipChildren(false);
@@ -605,11 +608,14 @@ final class HomeTiles {
         t.setPadding(px(16), px(16), px(22), px(16));
         FrameLayout artBox = new FrameLayout(a);
         artBox.setBackground(diagonal(hue(p.platform), 12));
-        Library.Game g = new Library.Game();
-        g.name = p.game;
-        g.platform = p.platform;
-        g.cover = coverPath == null ? "" : coverPath;
-        artBox.addView(art(g, 154, 218, 12), new FrameLayout.LayoutParams(MATCH, MATCH));
+        if (coverPath == null) artBox.addView(art((String) null, 154, 218, 12), new FrameLayout.LayoutParams(MATCH, MATCH));
+        else {
+            Library.Game g = new Library.Game();
+            g.name = p.game;
+            g.platform = p.platform;
+            g.cover = coverPath;
+            artBox.addView(art(g, 154, 218, 12), new FrameLayout.LayoutParams(MATCH, MATCH));
+        }
         t.addView(artBox, lpPx(154, 218));
         LinearLayout right = new LinearLayout(a);
         right.setOrientation(LinearLayout.VERTICAL);

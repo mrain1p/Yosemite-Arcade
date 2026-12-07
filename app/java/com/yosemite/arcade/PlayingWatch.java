@@ -81,8 +81,8 @@ final class PlayingWatch {
             if (front != a || !Party.missedGame || Party.inGame || g == null) return;
             Party.missedGame = false;
             PartyService.say(a, "");
-            artCard(a, "PARTY", g.optString("host"), g.optInt("rom_id"), base, g.optString("host") + " started",
-                    gameLine(g.optInt("rom_id"), g.optString("rom_name", "the game"), g.optString("platform")),
+            artCard(a, "PARTY", g.optString("host"), g.optInt("rom_id"), g.optString("rom_name"), g.optString("platform"), base,
+                    g.optString("host") + " started", gameLine(g.optInt("rom_id"), g.optString("rom_name", "the game"), g.optString("platform")),
                     "Hold OK to join  ·  or hold Select on a controller", null, 30_000, () -> Party.follow(a));
         }, 800);
     }
@@ -141,7 +141,7 @@ final class PlayingWatch {
                 e.container = p.container;
                 e.host = p.host;
                 TogetherData.record(a, e);
-                artCard(a, "INVITE", who, p.romId, base, who + " invites you", gameLine(p.romId, p.game.isEmpty() ? "a game" : p.game, p.platform),
+                artCard(a, "INVITE", who, p.romId, p.game, p.platform, base, who + " invites you", gameLine(p.romId, p.game.isEmpty() ? "a game" : p.game, p.platform),
                         "Hold OK to join  ·  or hold Select on a controller", null, 25_000, () -> join(a, p, base));
                 return true;
             }
@@ -320,7 +320,7 @@ final class PlayingWatch {
                 e.host = p.host;
                 e.at = System.currentTimeMillis() - Math.max(0, age);
                 TogetherData.record(a, e);
-                artCard(a, "INVITE", from, p.romId, base, from + " invites you", gameLine(p.romId, p.game.isEmpty() ? "a game" : p.game, p.platform),
+                artCard(a, "INVITE", from, p.romId, p.game, p.platform, base, from + " invites you", gameLine(p.romId, p.game.isEmpty() ? "a game" : p.game, p.platform),
                         "Hold OK to join  ·  or hold Select on a controller", others(now, p), 25_000, () -> join(a, p, base));
             } else {
                 String title = RommApi.str(n, "title"), body = RommApi.str(n, "body");
@@ -347,7 +347,7 @@ final class PlayingWatch {
             Party.missedGame = false;
             PartyService.say(a, "");
             DebugLog.add(a, DebugLog.EVENT, "Card PARTY " + p.host + " " + p.romId + " 30000ms");
-            artCard(a, "PARTY", who, p.romId, base, who + " started", gameLine(p.romId, p.game.isEmpty() ? "the game" : p.game, p.platform),
+            artCard(a, "PARTY", who, p.romId, p.game, p.platform, base, who + " started", gameLine(p.romId, p.game.isEmpty() ? "the game" : p.game, p.platform),
                     "Hold OK to join  ·  or hold Select on a controller", others(now, p), 30_000, () -> Party.follow(a), gameKey(p));
             return;
         }
@@ -371,7 +371,7 @@ final class PlayingWatch {
             action = () -> Library.openPage(a, p.romId);
         }
         DebugLog.add(a, DebugLog.EVENT, "Card PLAYING NOW " + p.host + " " + p.romId + (p.joinable ? " joinable" : "") + " " + ms + "ms");
-        artCard(a, "PLAYING NOW", who, p.romId, base, what, line, hint, null, ms, action, gameKey(p));
+        artCard(a, "PLAYING NOW", who, p.romId, p.game, p.platform, base, what, line, hint, null, ms, action, gameKey(p));
     }
 
     /** Which game a PLAYING NOW card is about: the host's game, once on screen. */
@@ -517,17 +517,20 @@ final class PlayingWatch {
         card(a, eyebrow, who, title, sub, hint, null, ms, null);
     }
 
-    /** A card with the game's box art (fetched when it isn't known yet) and the person's small avatar on its corner. */
-    private static void artCard(Activity a, String eyebrow, String who, int romId, String base, String title, String sub,
-                                String hint, String more, long ms, Runnable action) {
-        artCard(a, eyebrow, who, romId, base, title, sub, hint, more, ms, action, null);
+    /**
+     * A card with the game's box art (fetched when it isn't known yet) and the person's small avatar on its corner.
+     * name, slug: the game as the news gave it, the stand-in's words when RomM can't say more.
+     */
+    private static void artCard(Activity a, String eyebrow, String who, int romId, String name, String slug, String base,
+                                String title, String sub, String hint, String more, long ms, Runnable action) {
+        artCard(a, eyebrow, who, romId, name, slug, base, title, sub, hint, more, ms, action, null);
     }
 
     /** game: the card is about this game ({@link #gameKey}); an earlier card about it goes instead of staying above. */
-    private static void artCard(Activity a, String eyebrow, String who, int romId, String base, String title, String sub,
-                                String hint, String more, long ms, Runnable action, String game) {
+    private static void artCard(Activity a, String eyebrow, String who, int romId, String name, String slug, String base,
+                                String title, String sub, String hint, String more, long ms, Runnable action, String game) {
         boolean art = romId > 0 && base != null;
-        show(a, eyebrow, who, null, art ? romId : 0, art ? base : null, title, sub, hint, more, ms, action, false, game);
+        show(a, eyebrow, who, null, art ? romId : 0, art ? base : null, new String[]{name, slug}, title, sub, hint, more, ms, action, false, game);
     }
 
     /** The board's look for a game (PLAYING NOW, INVITE): its box art with the person's small avatar on the corner. */
@@ -540,17 +543,20 @@ final class PlayingWatch {
     private static void show(final Activity a, final String eyebrow, final String who, final android.graphics.drawable.Drawable art,
                              final int artRom, final String artBase, final String title, final String sub, final String hint, final String more, final long ms,
                              final Runnable action, final boolean line) {
-        show(a, eyebrow, who, art, artRom, artBase, title, sub, hint, more, ms, action, line, null);
+        show(a, eyebrow, who, art, artRom, artBase, null, title, sub, hint, more, ms, action, line, null);
     }
 
-    /** game: which game the card is about (null: none); a card about the same game already up is taken down first. */
+    /**
+     * game: which game the card is about (null: none); a card about the same game already up is taken down first.
+     * artGame: {name, slug} of the game artRom is, for its stand-in when RomM can't say (null: none).
+     */
     private static void show(final Activity a, final String eyebrow, final String who, final android.graphics.drawable.Drawable art,
-                             final int artRom, final String artBase, final String title, final String sub, final String hint, final String more, final long ms,
+                             final int artRom, final String artBase, final String[] artGame, final String title, final String sub, final String hint, final String more, final long ms,
                              final Runnable action, final boolean line, final String game) {
         if (covered(a)) { // not over a dialog or a trailer: it shows when that closes
             if (line) for (int i = waiting.size() - 1; i >= 0; i--) if (waiting.get(i).line && waiting.get(i).a == a) waiting.remove(i);
             if (waiting.size() >= 6) waiting.remove(0);
-            waiting.add(new Waiting(a, () -> show(a, eyebrow, who, art, artRom, artBase, title, sub, hint, more, ms, action, line, game), line));
+            waiting.add(new Waiting(a, () -> show(a, eyebrow, who, art, artRom, artBase, artGame, title, sub, hint, more, ms, action, line, game), line));
             return;
         }
         if (!(a.getWindow().getDecorView() instanceof FrameLayout)) return;
@@ -598,7 +604,8 @@ final class PlayingWatch {
             f.setClipChildren(false);
             android.widget.ImageView iv = new android.widget.ImageView(a);
             if (art != null) iv.setImageDrawable(art);
-            else TogetherData.cover(a, iv, artBase, artRom, Math.round(POSTER_W * k), Math.round(POSTER_H * k));
+            else TogetherData.cover(a, iv, artBase, artRom, Math.round(POSTER_W * k), Math.round(POSTER_H * k),
+                    artGame == null ? null : artGame[0], artGame == null ? null : artGame[1]);
             iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
             iv.setBackgroundColor(Look.RAISED); // the card's own round corners cut it
             f.addView(iv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));

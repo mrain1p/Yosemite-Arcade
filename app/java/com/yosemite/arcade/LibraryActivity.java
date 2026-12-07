@@ -1137,7 +1137,8 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             else b = ui.button(LibraryUi.SECONDARY, "Game page", null, LibraryUi.S_50, () -> Library.openPage(this, p.romId));
             b.setOnLongClickListener(v -> { personMenu(p); return true; });
             HomeFeed.Detail d = HomeFeed.cachedDetail(p.romId);
-            View card = tiles.friend(p, d == null ? "" : d.game.cover, b);
+            // the cover once the game's read is in; "" when RomM couldn't give it (its stand-in); null while it's asked
+            View card = tiles.friend(p, d != null ? d.game.cover : HomeFeed.detailMissed(p.romId) || p.romId <= 0 ? "" : null, b);
             tiles.add(st, card);
             keys.put(b, "friend:" + p.host + "|" + p.romId);
             if (first == null) first = b;
