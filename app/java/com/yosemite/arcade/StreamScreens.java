@@ -745,6 +745,8 @@ final class StreamScreens {
     static final class Choice {
         String title, line, when, picUrl;
         Bitmap picture;
+        /** A state with no picture of its own: picture is the game's (null: its cover stands in), shown darkened. */
+        boolean standIn;
         Integer stateId, saveId;
         long time; // ms, for "newer" checks
     }
@@ -877,7 +879,7 @@ final class StreamScreens {
             if (up) cl.rightMargin = -in;
             page.addView(cards, cl);
             if (cont != null) {
-                View big = continueCard(cont, coverArt, picked);
+                View big = continueCard(cont, picked);
                 cards.addView(big, up ? new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
                         : new LinearLayout.LayoutParams(px(900) + 2 * in, LayoutParams.MATCH_PARENT));
                 first = big;
@@ -969,7 +971,33 @@ final class StreamScreens {
             return v;
         }
 
-        private View continueCard(Choice c, Bitmap fallbackArt, Picked picked) {
+        /**
+         * A state's picture. One with none of its own shows the game's instead (Choice.standIn), darkened, the state's
+         * icon small in a corner; with no screenshot of the game either, its cover whole on its blurred art, made for
+         * the box once its size is known (never cut, as Library.cover).
+         */
+        private View picture(Choice c) {
+            ImageView img = new ImageView(a);
+            img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            img.setBackground(round(Look.RAISED, px(14)));
+            img.setOutlineProvider(ui.outline(14));
+            img.setClipToOutline(true);
+            if (c.picture != null) img.setImageBitmap(c.picture);
+            if (!c.standIn) return img;
+            if (c.picture == null && coverArt != null) {
+                img.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+                    final int w = r - l, h = b - t;
+                    if (w <= 0 || h <= 0 || w == or - ol && h == ob - ot) return;
+                    v.post(() -> img.setImageBitmap(Library.whole(coverArt, w, h)));
+                });
+            }
+            FrameLayout box = new FrameLayout(a);
+            box.addView(img, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            ui.standIn(box, img, 0, Icons.I.LOAD, Look.GREEN);
+            return box;
+        }
+
+        private View continueCard(Choice c, Picked picked) {
             int in = Look.inset(a);
             GradientDrawable face = round(PICK_CARD, px(28));
             face.setStroke(Math.max(1, px(1)), KEY);
@@ -977,14 +1005,7 @@ final class StreamScreens {
             if (up) f.setOrientation(LinearLayout.VERTICAL); // upright: the picture on top, the words under it
             else f.setGravity(Gravity.CENTER_VERTICAL);
             f.setPadding(px(28) + in, px(28) + in, px(28) + in, px(28) + in);
-            ImageView img = new ImageView(a);
-            img.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            img.setBackground(round(Look.RAISED, px(14)));
-            img.setOutlineProvider(ui.outline(14));
-            img.setClipToOutline(true);
-            Bitmap pic = c.picture != null ? c.picture : fallbackArt;
-            if (pic != null) img.setImageBitmap(pic);
-            f.addView(img, up ? new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, px(360)) : new LinearLayout.LayoutParams(px(520), px(344)));
+            f.addView(picture(c), up ? new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, px(360)) : new LinearLayout.LayoutParams(px(520), px(344)));
             LinearLayout words = new LinearLayout(a);
             words.setOrientation(LinearLayout.VERTICAL);
             TextView eb = ui.text("Continue", 18, EYEBROW, 700);
@@ -1066,13 +1087,7 @@ final class StreamScreens {
             LinearLayout f = focusable(new LinearLayout(a), new GradientDrawable(), 14, c, picked);
             f.setOrientation(LinearLayout.VERTICAL);
             f.setPadding(in, in, in, in);
-            ImageView img = new ImageView(a);
-            img.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            img.setBackground(round(Look.RAISED, px(14)));
-            img.setOutlineProvider(ui.outline(14));
-            img.setClipToOutline(true);
-            if (c.picture != null) img.setImageBitmap(c.picture);
-            f.addView(img, new LinearLayout.LayoutParams(px(226), px(124)));
+            f.addView(picture(c), new LinearLayout.LayoutParams(px(226), px(124)));
             TextView w = ui.text(c.when == null ? "" : c.when, 18, TEXT, 700);
             w.setSingleLine(true);
             w.setEllipsize(TextUtils.TruncateAt.END);

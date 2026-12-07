@@ -167,6 +167,15 @@ final class GameData {
         return out;
     }
 
+    /**
+     * The picture a save or state tile with none of its own shows instead (darkened, LibraryUi.standIn): the game's
+     * first screenshot of RomM's, else its title screen; never one of the player's own. Null: none, the cover stands in.
+     */
+    static String standIn(List<Shot> shots) {
+        for (Shot s : shots) if (!"Yours".equals(s.tag)) return s.path;
+        return null;
+    }
+
     private static void addShot(List<Shot> out, Set<String> seen, String p, String tag) {
         if (p == null || p.isEmpty() || "null".equals(p)) return;
         int q = p.indexOf('?');

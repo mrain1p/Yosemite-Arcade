@@ -768,9 +768,22 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
         java.util.Collections.sort(states, (x, y) -> Long.compare(y.time, x.time));
         if (states.size() > 9) states = new java.util.ArrayList<>(states.subList(0, 9));
+        android.graphics.Bitmap standIn = null;
+        boolean standInRead = false;
         for (int i = 0; i < states.size(); i++) {
             StreamScreens.Choice c = states.get(i);
             c.picture = HomeData.image(this, apiOrigin, c.picUrl, i == 0 ? 980 : 330, i == 0 ? 380 : 160);
+            if (c.picture != null) continue;
+            // none of its own: the game's own picture, darkened (GameData.standIn; the cover when it has none), read
+            // once for every such state and from memory when the game's page had it
+            if (!standInRead) {
+                standInRead = true;
+                String p = GameData.standIn(GameData.shots(romJson));
+                standIn = p == null ? null : Library.cachedAny(p);
+                if (standIn == null && p != null) standIn = HomeData.image(this, apiOrigin, p, 980, 380);
+            }
+            c.picture = standIn;
+            c.standIn = true;
         }
         StreamScreens.Choice save = null;
         JSONObject saveJson = null;
