@@ -718,6 +718,9 @@ final class StreamParty {
                     @Override public void state(String kind, boolean on) {
                         try { r2.action(new JSONObject().put("action", kind + "_state").put("state", on ? 1 : 0)); } catch (Exception ignored) { }
                         if ("video".equals(kind)) a.main.post(() -> selfView(on)); // you see yourself, a phone or a TV with a webcam
+                        // every way a mic or camera goes on or off (a switch, a camera that stopped, coming back from away):
+                        // the menu's switches and the controller's bar show what really runs now
+                        a.main.post(a::mineChanged);
                     }
                     @Override public void selfChanged() {
                         a.main.post(() -> { LocalMedia m = mine; selfView(m != null && m.camOn()); });

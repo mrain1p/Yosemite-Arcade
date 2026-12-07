@@ -651,6 +651,8 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
             @Override public void state(String kind, boolean on) {
                 try { s.action(new JSONObject().put("action", kind + "_state").put("state", on ? 1 : 0)); } catch (Exception ignored) { }
                 if ("video".equals(kind)) main.post(() -> selfView(on));
+                // every way a mic or camera goes on or off (a switch, a camera that stopped): the bar shows what runs
+                main.post(() -> { if (!ended) face.media(mineOn(false), mineOn(true)); });
             }
             @Override public void selfChanged() { main.post(() -> selfView(mineOn(true))); }
             @Override public void stopped(String why) {
