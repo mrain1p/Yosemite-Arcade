@@ -3415,6 +3415,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 if (to == null) chatSay(r);
                 else { Messages.sendTo(this, apiOrigin, to, r); talk.add(new String[]{"You", r}); }
                 Overlays.notice(this, root, "Sent " + r + " to " + (to == null ? groupTo : to));
+                redrawChat(); // the chat list above shows it now, the focus kept on the reaction
             });
             m.note("One press sends it to " + (to == null ? groupTo : to) + ".");
         }
