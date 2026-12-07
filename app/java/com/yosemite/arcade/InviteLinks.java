@@ -8,7 +8,7 @@ import java.util.Map;
  * <ul>
  * <li>a player link, http(s)://host[:port]/&lt;station&gt;/?invite=X, any station path (a server in a sub-folder);</li>
  * <li>the phone page "Friends elsewhere" shares when the server has it, https://host/arcade-tv/phone.html?v=..#i=X&amp;s=/station,
- *     given back as the plain player link origin + station + "/?invite=" + X.</li>
+ *     given back as the plain player link origin + station + "/?invite=" + X, with "&amp;console=" + its g= when it names one.</li>
  * </ul>
  * A link with tv= is a controller code for one TV (the browser and PadLink handle those), never a join; anything else
  * is null. Plain Java (no Android): the unit tests read it on the PC.
@@ -32,6 +32,21 @@ final class InviteLinks {
         }
     }
 
+    /**
+     * The console an invite link names (a RomM slug such as "psx"), so the game gets that console's controller face:
+     * the phone page's form says it (g=), and the player link made from it keeps it as console=. "" when the link names
+     * none (a stream server's own player link) or it isn't a slug.
+     */
+    static String console(String link) {
+        String found = find(link);
+        if (found == null) return "";
+        int q = found.indexOf('?');
+        String g = q < 0 ? null : param(found.substring(q + 1), "console");
+        return slug(g) ? g : "";
+    }
+
+    private static boolean slug(String g) { return g != null && g.matches("[a-z0-9][a-z0-9_-]{0,39}"); }
+
     /** One candidate (no spaces in it). */
     static String one(String s) {
         int hash = s.indexOf('#');
@@ -51,9 +66,10 @@ final class InviteLinks {
             if (!path.endsWith(p)) continue;
             String invite = hp.get("i");
             if (invite == null || invite.isEmpty()) return null;
-            String st = hp.get("s");
+            String st = hp.get("s"), g = hp.get("g");
             String station = station(st) ? st : "/streaming";
-            return origin + station + "/?invite=" + encode(invite);
+            // (its console goes along: the stream server reads only invite=, the app the console's face)
+            return origin + station + "/?invite=" + encode(invite) + (slug(g) ? "&console=" + g : "");
         }
         String invite = param(query, "invite");
         if (invite == null || invite.isEmpty()) return null;

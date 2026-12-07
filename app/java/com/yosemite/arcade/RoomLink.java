@@ -130,6 +130,15 @@ final class RoomLink implements SelkiesSocket.Listener {
     private final Map<String, Integer> wants = new HashMap<>();
     private final Map<String, Long> firstSeen = new HashMap<>();
     private final Map<String, Long> offlineSince = new HashMap<>(); // seated guests whose phone dropped
+    /** Who went from the room and when (uptime ms): "left" is said only after BACK_MS without them. */
+    private final Map<String, Long> leftAt = new HashMap<>();
+    /** A reconnect within this is no leaving and no joining (the room's own reconnect takes 1.5-3 s; a slow phone more). */
+    static final long BACK_MS = 10_000;
+    /** How many more seconds a joiner's line waits for its real name while it still has the server's made-up one. */
+    private static final int NAME_WAITS = 4;
+
+    /** The stream server's name for someone who said none ("User-402"). */
+    static boolean madeUp(String name) { return name != null && name.matches("User-[0-9]+"); }
     private static final long OFFLINE_GRACE_MS = 20_000;
     // Phones that sent back the number from this TV's own code (scannedHere): they sit by this TV, so it doesn't play
     // their voices (their mics would send its sound back as an echo), and only they work its game menu
@@ -238,6 +247,7 @@ final class RoomLink implements SelkiesSocket.Listener {
         String tcpHost = tls && directHost != null && !triedDirect ? directHost : host;
         if (tcpHost.equals(directHost)) triedDirect = true;
         socket = new SelkiesSocket(this);
+        socket.aliveMs = ALIVE_MS;
         socket.connect(tcpHost, port, tls ? host : null, host + (u.getPort() > 0 ? ":" + u.getPort() : ""),
                 station + "/ws/room?token=" + Uri.encode(token), new String[0], origin);
     }
@@ -300,7 +310,25 @@ final class RoomLink implements SelkiesSocket.Listener {
 
     // ---- socket ------------------------------------------------------------------------------------
 
-    @Override public void onOpen(String protocol) { retries = 0; events.roomOpen(); }
+    /**
+     * The room is kept alive by pings both ways (the server's every 20 s, ours every PING_MS): nothing for ALIVE_MS is a
+     * dead room, joined again (a half-open one stayed "connected" for minutes while the host saw us gone).
+     */
+    static final int ALIVE_MS = 45_000, PING_MS = 15_000;
+    private final Runnable pinger = new Runnable() {
+        @Override public void run() {
+            if (stopped) return;
+            SelkiesSocket s = socket;
+            if (s != null) s.ping();
+            main.postDelayed(this, PING_MS);
+        }
+    };
+
+    @Override public void onOpen(String protocol) {
+        retries = 0;
+        main.post(() -> { main.removeCallbacks(pinger); if (!stopped) main.postDelayed(pinger, PING_MS); });
+        events.roomOpen();
+    }
 
     @Override public void onBinary(byte[] data, int len) { // others' mic / webcam
         if (fromMe(data, len, myMedia)) return;
@@ -554,24 +582,41 @@ final class RoomLink implements SelkiesSocket.Listener {
             what.put(id, "readonly".equals(perm) ? "watching" : w != null && w == 1 ? "talking"
                     : !v.isNull("slot") ? "player " + v.optInt("slot") : "joined");
         }
+        long at = android.os.SystemClock.uptimeMillis();
         for (Map.Entry<String, String> e : now.entrySet()) {
             if (!online.containsKey(e.getKey())) {
                 events.keyframeWanted(); // someone new: they need a full camera picture to start from
-                // a moment later: Yosemite Arcade's phone page sends its name (and talk / play) right after joining
                 final String id = e.getKey();
-                main.postDelayed(() -> {
-                    String name, role;
-                    synchronized (RoomLink.this) { name = online.get(id); role = roles.get(id); }
-                    if (name == null) return;
-                    events.onPeople(name + ("watching".equals(role) ? " is watching" : "talking".equals(role) ? " joined to talk"
-                            : role != null && role.startsWith("player") ? " joined as " + role : " joined"));
+                Long left = leftAt.remove(id);
+                if (left != null && at - left < BACK_MS) continue; // a connection that blinked: they never really left
+                // a moment later: Yosemite Arcade's phone page sends its name (and talk / play) right after joining
+                main.postDelayed(new Runnable() {
+                    int waits;
+                    @Override public void run() {
+                        String name, role;
+                        synchronized (RoomLink.this) { name = online.get(id); role = roles.get(id); }
+                        if (name == null) return;
+                        // still the stream server's made-up name ("User-402"): the real one is on its way, a little longer
+                        if (madeUp(name) && waits++ < NAME_WAITS) { main.postDelayed(this, 1000); return; }
+                        events.onPeople(name + ("watching".equals(role) ? " is watching" : "talking".equals(role) ? " joined to talk"
+                                : role != null && role.startsWith("player") ? " joined as " + role : " joined"));
+                    }
                 }, 1800);
             }
         }
         for (Map.Entry<String, String> e : online.entrySet()) {
             if (!now.containsKey(e.getKey())) {
-                String line = e.getValue() + " left";
-                main.post(() -> events.onPeople(line));
+                // said only when they stay gone: a guest whose Wi-Fi blinks is back within seconds, never "left" and "joined"
+                final String id = e.getKey(), line = e.getValue() + " left";
+                final Long stamp = at;
+                leftAt.put(id, stamp);
+                main.postDelayed(() -> {
+                    synchronized (RoomLink.this) {
+                        if (online.containsKey(id) || !stamp.equals(leftAt.get(id))) return;
+                        leftAt.remove(id);
+                    }
+                    events.onPeople(line);
+                }, BACK_MS);
                 // gone: what they asked for goes too (a returning guest starts fresh and is seated again)
                 wants.remove(e.getKey()); firstSeen.remove(e.getKey()); here.remove(e.getKey());
                 if (marks.remove(e.getKey()) != null) gone = true;

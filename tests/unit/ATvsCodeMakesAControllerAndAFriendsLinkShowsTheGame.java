@@ -24,7 +24,7 @@ public final class ATvsCodeMakesAControllerAndAFriendsLinkShowsTheGame {
 
     public static void testAFriendsLinkShowsTheGame() {
         T.yes(PadLink.controllerCode(PAGE) == null, "the phone page's form without a TV's number is a friend's link");
-        T.eq("https://romm.example.com/streaming2/?invite=abc123", InviteLinks.find(PAGE), "joined with the picture");
+        T.eq("https://romm.example.com/streaming2/?invite=abc123&console=nes", InviteLinks.find(PAGE), "joined with the picture");
         T.yes(PadLink.controllerCode("Join me: https://romm.example.com/streaming/?invite=abc123") == null, "a plain player link");
     }
 

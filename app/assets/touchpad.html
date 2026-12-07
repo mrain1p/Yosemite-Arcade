@@ -102,18 +102,55 @@ body.wide:not(.solid) #bar .name, body.wide:not(.solid) #bar .grow { display: no
       st.style.setProperty('--tr', tr + 'px'); st.style.setProperty('--tc', (tr / 2) + 'px');
       st.style.transform = 'translate(0px,' + oy + 'px) scale(' + s + ')';
       touch.frame(s, 0, oy, tr, tr / 2);
+      laid = { s: s, ox: 0, oy: oy, w: face.w + tr, h: face.h };
     } else {
       // solid: the bar's strip on top, the face under it (nothing behind it to see through to)
       var top = opts.solid ? 44 : 0, s2 = Math.min(W / 844, (H - top) / 390), ox = (W - 844 * s2) / 2, oy = top + (H - top - 390 * s2);
       st.style.width = '844px'; st.style.height = '390px';
       st.style.transform = 'translate(' + ox + 'px,' + oy + 'px) scale(' + s2 + ')';
       touch.frame(s2, ox, oy, 0, 0);
+      laid = { s: s2, ox: ox, oy: oy, w: 844, h: 390 };
     }
     fitName();
     // where the bar ends: sideways the app's message strip goes at the top beside it, never over it
     if (A.bar) A.bar($('bar').getBoundingClientRect().right);
+    clearTimeout(keepLater);
+    keepLater = setTimeout(sayKeep, 30); // (once the face's drawings and the bar have their places)
   }
   window.addEventListener('resize', layout);
+
+  // ---- where a finger works the face, for the app: others' camera tiles never lie there (CameraPlace.clearOf) ----
+  var laid = null, keepLater = 0;
+  /**
+   * Every control's touch area, found with pad_touch.js's own rules (touch.at every 4 design px, one step more
+   * around), the drawings and labels that show (not the face's backdrop), and the bar: [[l, t, r, b], ...] in page px,
+   * said to the app whenever the face is laid out (A.keep). The phone page's camera strip keeps off the same (placeCams).
+   */
+  function sayKeep() {
+    if (!A.keep || !face || !laid) return;
+    var F = laid, G = 4, boxes = {}, out = [], x, y;
+    for (y = 0; y <= F.h; y += G) for (x = 0; x <= F.w; x += G) {
+      var c = touch.at(x, y);
+      if (!c) continue;
+      var b = boxes[c.n] || (boxes[c.n] = [x, y, x, y]);
+      b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y);
+    }
+    Object.keys(boxes).forEach(function (n) {
+      var b = boxes[n];
+      out.push([F.ox + (b[0] - G) * F.s, F.oy + (b[1] - G) * F.s, F.ox + (b[2] + G) * F.s, F.oy + (b[3] + G) * F.s]);
+    });
+    var st = $('stage'), sr = st.getBoundingClientRect();
+    Array.prototype.forEach.call(st.querySelectorAll('*'), function (e) {
+      if (e.closest('.stagebg,.deco')) return;
+      var r = e.getBoundingClientRect();
+      if (!r.width || !r.height || r.width * r.height > sr.width * sr.height / 4) return;
+      var d = [r.left - 2, r.top - 2, r.right + 2, r.bottom + 2];
+      if (!out.some(function (o) { return d[0] >= o[0] && d[1] >= o[1] && d[2] <= o[2] && d[3] <= o[3]; })) out.push(d);
+    });
+    var bar = $('bar').getBoundingClientRect();
+    if (bar.width && bar.height) out.push([bar.left, bar.top, bar.right, bar.bottom]);
+    A.keep(JSON.stringify(out.map(function (d) { return [Math.floor(d[0]), Math.floor(d[1]), Math.ceil(d[2]), Math.ceil(d[3])]; })));
+  }
 
   /**
    * The bar's player, read whole: "Player 1" where it fits beside the buttons, else "P1" (opts.short), else "P1"

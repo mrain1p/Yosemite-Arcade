@@ -2,6 +2,34 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.21 (2026-12-07)
+
+**Others' cameras, out of the way.** Camera tiles use empty room first (under the picture on an upright phone, the dark bar beside a 4:3 game on a TV), and they never cover a button of a phone's controller or the chat you are typing in. Where there is no room, new settings in the game menu's Party tab decide: Others' cameras (Auto, Over the game, In a strip; Auto moves them aside as soon as two people play on one TV), Camera opacity over the game, and Fade quiet cameras, which dims whoever isn't talking. Someone playing from elsewhere always gets a tile, ahead of phones beside the TV. On the phone page too, others' cameras and your own now show while you play, where no finger reaches.
+
+**See yourself.** On a phone, and on a TV with a webcam, your own picture ("You") shows among the cameras while someone else is in the game. A phone held upright now sends its camera the right way up for everyone, and follows when you turn it.
+
+**Cameras that keep going.** Switching your camera on, or someone's camera appearing, no longer freezes the screen. A camera that fails tries once more and then tells you, its button showing Off. Other people's cameras show sooner and come back after a hiccup instead of staying black, and a guest with a slow camera upload no longer keeps dropping out of the game's voices and cameras.
+
+**Voices you can hear.** In the app, other people's voices in a game now play; before this fix they never did. A voice that drops out comes back on its own, and a guest TV, or a phone in someone else's game, now also hears the phones by the host's TV.
+
+**Mic and camera on a phone.** In a game or a party they start on until you turn one off, and what you turned off stays off, including a choice made before this update. Nothing goes live while Android is still asking, or while you are away from the app as the game joins. A phone that scanned the TV's code keeps its mic off until you turn it on there, so it doesn't echo the TV.
+
+**Messages on a phone.** Chat lines and notices show one at a time in a thin strip beside the controller, never over it, and Chat counts what you haven't read. Chat always has a field to type in, and typing upright fits between the picture and the keyboard instead of covering the game.
+
+**When a game ends.** Guests are told the host ended the game, by name, or "The game has ended" when the server ended it, instead of "Connection lost". A short card then shows who you played with, with Stay together to make a party and Message.
+
+**Starting and switching games.** The running step turns and counts its seconds, and a long wait says the app is still waiting. A game started right after you ended one waits for the old one to close instead of calling the console in use. Save and quit a game from another device and it closes where it was showing, saying so, instead of "Connection lost". A game you went back into from another device no longer ends by itself a few minutes later.
+
+**Play or Resume.** A game with nothing saved in it says Play, not Resume, on its page, in Home's Continue playing and on its console's page.
+
+**Trailers and screenshots.** A Trailer plays in a large card of the app's own on a TV, with its own buttons, and full screen sideways on a phone, without YouTube's clutter; a video that won't play says so. Screenshots now include the title screen and your own.
+
+**A picture for every game and save.** A game without a cover, or whose cover won't load, shows one coloured tile with its name everywhere. A save with no picture of its own shows the game's picture, darkened, instead of a grey floppy.
+
+**Phone and tablet layout.** Upright, the game's picture sits at the top (full width on an open Fold or a tablet), and opening the game menu no longer moves it; a tablet's menu is a usable list again. A tap anywhere brings a hidden controller back, Back closes an open chat first, and the controller's bar shows "Player 1" or "P1" whole.
+
+**Also fixed.** Right at the end of a row no longer jumps to another row. A console's page keeps its first focus, says "Back: Home" when opened from Home and shows its number of games sooner; Home's consoles row opens in its usual order straight away. The Party tab shows who just joined and keeps your place. A game whose sound comes but whose picture doesn't now says the server isn't sending it, instead of blaming your network. No more chat line from "Broker" about saved files at a game's end. A game's end screen no longer keeps the last stats ("0 fps, Connection poor") on top. "Pick a save or start fresh" shows only when you have a save to pick, and Search's game count matches Consoles. Joining from an invite link names whose game it is, shows you under your own name, gives your phone that console's controller, and no longer crashes when someone joins from the phone page. A guest whose Wi-Fi blinks rejoins the game's voices and cameras on its own and isn't announced as leaving and joining again. The app is now shared under the GPL 3.0 licence.
+
 ## 0.27.20 (2026-12-07)
 
 **Picture quality.** Settings, Streaming & picture has a new choice for games you start: Lighter, Standard or Sharper. Sharper shows more detail in fast scenes on a strong connection; Lighter helps when the picture stutters. Standard is what you had.
