@@ -85,6 +85,35 @@ final class LocalMedia {
         return Build.VERSION.SDK_INT < 23 || c.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
     }
 
+    /** Request code of startAsk's question, on every screen that asks it. */
+    static final int START_ASK = 46;
+
+    /**
+     * A phone or tablet as a game or party starts: what Android must be asked for so the mic and camera can start on
+     * (MediaStart.ask: never chosen, and not allowed yet); echoes: a mic by the TV (never asked, it starts off). Empty
+     * on a TV, and once the person has chosen or answered.
+     */
+    static synchronized String[] startAsk(Context c, boolean echoes) {
+        java.util.List<String> l = new java.util.ArrayList<>();
+        if (Device.touch(c) && !askedThisRun) { // (once a run at most: a question Android dropped isn't asked over and over)
+            Store s = new Store(c);
+            String mic = android.Manifest.permission.RECORD_AUDIO, cam = android.Manifest.permission.CAMERA;
+            if (hasMic(c) && MediaStart.ask(s.mediaChoice(false), true, echoes, allowed(c, mic))) l.add(mic);
+            if (hasCamera(c) && MediaStart.ask(s.mediaChoice(true), true, false, allowed(c, cam))) l.add(cam);
+            askedThisRun = !l.isEmpty();
+        }
+        return l.toArray(new String[0]);
+    }
+
+    private static boolean askedThisRun;
+
+    /** Android answered startAsk's question: a refusal is the person's choice of off, so it is not asked again. */
+    static void startAsked(Context c, String[] permissions, int[] results) {
+        Store s = new Store(c);
+        for (int i = 0; i < permissions.length && i < results.length; i++)
+            if (results[i] != PackageManager.PERMISSION_GRANTED) s.chose(android.Manifest.permission.CAMERA.equals(permissions[i]), false, true);
+    }
+
     boolean micOn() { return micOn; }
     boolean camOn() { return camOn; }
 

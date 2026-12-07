@@ -712,8 +712,7 @@ final class StreamParty {
                         if ("video".equals(kind) && Device.touch(a)) a.main.post(() -> selfView(on)); // a phone sees itself
                     }
                 });
-                if (LocalMedia.micOn(a)) mine.setMic(true);
-                if (a.store.sendCam() && LocalMedia.allowed(a, android.Manifest.permission.CAMERA)) mine.setCam(true);
+                a.startMine(mine);
             });
             if (a.store.debug()) DebugLog.add(a, DebugLog.EVENT, "Native stream: room context role " + RommApi.str(o, "userRole")
                     + ", emulator " + RommApi.str(o, "emulator"));

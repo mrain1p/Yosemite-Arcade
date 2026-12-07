@@ -116,7 +116,22 @@ public class PartyActivity extends TvActivity {
         askingMedia = false;
         // back from Home or a game (neither is a screen of ours that asks): now Android's notifications question.
         // On joining the flag is down, so nothing pops up over the party.
+        boolean notifying = PartyService.leftPartyScreen;
         PartyService.afterPartyScreen(this);
+        if (!notifying) mediaStart(); // (one of Android's questions at a time)
+    }
+
+    /**
+     * A phone or tablet in a party: the mic and camera start on unless you turned one off (Store); Android is asked
+     * the first time. Then, once for the whole party (its games included), the notice that they are on.
+     */
+    private void mediaStart() {
+        if (!Device.touch(this)) return;
+        String[] ask = LocalMedia.startAsk(this, false);
+        if (ask.length > 0) { askingMedia = true; requestPermissions(ask, LocalMedia.START_ASK); return; }
+        boolean cam = new Store(this).sendCam() && LocalMedia.allowed(this, android.Manifest.permission.CAMERA);
+        String t = MediaStart.notice(LocalMedia.micOn(this), cam, MediaStart.TILE);
+        if (t != null && MediaStart.first("party:" + Party.id)) Toasts.show(this, t, Toasts.INFO, 3500);
     }
 
     @Override
@@ -1591,6 +1606,13 @@ public class PartyActivity extends TvActivity {
     @Override
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
+        if (code == LocalMedia.START_ASK) { // what Android allowed starts with the call; a refusal stays off quietly
+            LocalMedia.startAsked(this, permissions, results);
+            PartyCall.refresh();
+            if (resumed) render();
+            if (Party.in() && results.length > 0) mediaStart(); // (nothing left to ask: the notice)
+            return;
+        }
         if (code != 41 && code != 42) return;
         if (results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) toggleMedia(code == 42);
         else Toasts.show(this, "Without that, the party can't " + (code == 42 ? "see" : "hear") + " you", Toasts.WARN, 3500);

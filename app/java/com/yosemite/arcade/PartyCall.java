@@ -419,8 +419,9 @@ final class PartyCall {
                 if (a == null) return;
                 boolean mic = "mic-failed".equals(s);
                 if (!mic && !"cam-failed".equals(s)) return;
-                // the switch goes back to Off, so it never claims the party hears / sees you when it doesn't
-                if (mic) new Store(a).setSendMic(false); else new Store(a).setSendCam(false);
+                // the switch goes back to Off, so it never claims the party hears / sees you when it doesn't (on a
+                // phone for this run only: a failure is not the person's choice)
+                new Store(a).mediaFailed(!mic);
                 Toasts.show(a, mic ? "Your mic didn't start" : "Your camera didn't start", Toasts.WARN);
                 media();
                 if (a instanceof PartyActivity) ((PartyActivity) a).mediaChanged();
