@@ -968,12 +968,12 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
         art.addView(iv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         Library.Game shown = g;
-        if (shown == null) { // not read from RomM (yet): what the activity list says
+        if (shown == null && TogetherData.lookedUp(p.romId)) { // RomM couldn't say: what the activity list says
             shown = new Library.Game();
             shown.name = game;
             shown.platform = p.platform;
         }
-        Covers.same(this, iv, shown, ui.px(154), ui.px(214));
+        if (shown != null) Covers.same(this, iv, shown, ui.px(154), ui.px(214)); // (else the plain box while art() asks)
         r.addView(art, new LinearLayout.LayoutParams(ui.px(154), ui.px(214)));
 
         LinearLayout info = new LinearLayout(this);

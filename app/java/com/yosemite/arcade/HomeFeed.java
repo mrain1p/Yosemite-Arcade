@@ -191,11 +191,18 @@ final class HomeFeed {
         }
     }
 
+    /** The games whose full read failed the last time it was asked (until one works). */
+    private static final java.util.Set<Integer> MISSED = Collections.newSetFromMap(new ConcurrentHashMap<Integer, Boolean>());
+
+    /** RomM couldn't give this game's full read the last time it was asked: a cover waiting for it gives up (its stand-in). */
+    static boolean detailMissed(int id) { return MISSED.contains(id); }
+
     static Detail detail(String base, int id) {
         Detail d = DETAIL.get(id);
         if (d != null) return d;
         JSONObject o = Library.json(base + "/api/roms/" + id);
-        if (o == null || o.optInt("id") <= 0) return null;
+        if (o == null || o.optInt("id") <= 0) { MISSED.add(id); return null; }
+        MISSED.remove(id);
         d = new Detail();
         d.game = Library.Game.from(o);
         d.extra = extra(o);
