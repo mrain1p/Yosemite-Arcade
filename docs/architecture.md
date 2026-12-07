@@ -272,7 +272,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
   picture and the controller fill the screen between them; a tablet while its menu fills the room) Others' cameras
   decides: the top-right corner over the picture, or a strip under a picture made just smaller for it; nothing else
   changes the controller's size. Typing in the chat upright, the chat panel fits between the picture's foot and the
-  keyboard (`StreamTouchPad.typingHeight`), never over the picture. With the controller hidden, a tap anywhere on the
+  keyboard (`StreamTouchPad.typingHeight`), never over the picture, and others' cameras wait in the corner meanwhile
+  rather than lie over it (`StreamTouchPad.taken`). With the controller hidden, a tap anywhere on the
   game brings it back (`StreamActivity.tapOnGame`); Back closes an open chat (`TouchFace.chatOpen`, `closeChat`) before
   it opens the menu. The face's size comes from the window alone (`TouchFace.stackedScale`: never a
   "tablet" setting): as on a phone of that width at most (`TouchFace.MAX`); on a window `TouchFace.PHONE_DP` wide or

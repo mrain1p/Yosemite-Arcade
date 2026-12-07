@@ -207,6 +207,18 @@ final class StreamTouchPad implements TouchFace.Sink {
         return TouchFace.stackedHeight(a.getResources().getDisplayMetrics().density, w, h, a.topInset(), faceH, a.padShape());
     }
 
+    /**
+     * Stacked and shown: what the controller takes at the bottom right now, in px: its room, or while typing in the
+     * chat the keyboard and the chat over it, up to the picture's foot (typingHeight). Others' cameras leave it free
+     * (CameraPlace.stacked's now): typing, they wait in the corner rather than lie over the chat.
+     */
+    int taken(int w, int h) {
+        int ph = height(w, h);
+        return ph > 0 && lift > 0 ? lift + typingHeight(ph, lift, h, foot, chatLeast()) : ph;
+    }
+
+    private int chatLeast() { return Math.round(CHAT_DP * a.getResources().getDisplayMetrics().density); }
+
     /** The keyboard came or went: stacked, the pad's foot rides on top of it, its top stays (refresh); the picture stays. */
     private void keyboard() {
         View r = a.root;
@@ -232,7 +244,7 @@ final class StreamTouchPad implements TouchFace.Sink {
             int ph = tall ? height(w, h) : ViewGroup.LayoutParams.MATCH_PARENT, up = tall ? lift : 0;
             // typing in the chat: the keyboard covers the controller and the chat takes the room between the picture's
             // foot and the keyboard (typingHeight): the picture stays as it is and is never covered
-            if (up > 0) ph = typingHeight(ph, up, h, foot, Math.round(CHAT_DP * a.getResources().getDisplayMetrics().density));
+            if (up > 0) ph = typingHeight(ph, up, h, foot, chatLeast());
             if (!(old instanceof FrameLayout.LayoutParams) || old.height != ph || ((FrameLayout.LayoutParams) old).bottomMargin != up) {
                 FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ph, Gravity.BOTTOM);
                 lp.bottomMargin = up;
