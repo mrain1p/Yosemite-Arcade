@@ -3556,8 +3556,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         // others' cameras (CameraPlace): free space first (stacked, the room between the picture and what is under it;
         // sideways, the bar beside the picture), else over the picture's corner or in a strip the picture makes room
         // for (it moves only then: Others' cameras, Auto by who plays here)
+        // (typing in the chat, the chat takes the room up to the picture's foot for now: the tiles wait in the corner)
         RoomMedia rm = party.roomMedia;
-        if (rm != null) at = (stack ? rm.stacked(w, h, topInset(), under, padH, shape, playersHere()) : rm.side(w, h, at, playersHere())).picture;
+        int now = sheet || touchPad == null ? padH : touchPad.taken(w, h);
+        if (rm != null) at = (stack ? rm.stacked(w, h, topInset(), under, now, shape, playersHere()) : rm.side(w, h, at, playersHere())).picture;
         float pl = at[0], pt = at[1], pw = at[2], ph = at[3];
         if (touchPad != null) touchPad.foot(stack ? Math.round(pt + ph) : 0); // (the chat while typing stops there)
         float fw = pw / (x1 - x0), fh = ph / (y1 - y0);                    // the whole stream picture, bars and all

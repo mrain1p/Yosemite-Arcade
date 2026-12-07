@@ -96,6 +96,27 @@ public final class OthersCamerasUseFreeSpaceFirst {
         T.eq(StreamTouchPad.place(1080, 2400, 80, under, 16f / 9), over.picture, "over the game: the picture as placed");
     }
 
+    public static void testTypingInTheChatTheTilesLeaveItsRoom() {
+        // a 4:3 game upright with room under it; typing, the chat takes everything from the picture's foot down
+        // (StreamTouchPad.taken): the tiles wait in the corner over the picture rather than lie over the chat
+        float k = 1f;
+        int under = 1000;
+        CameraPlace.Plan free = CameraPlace.stacked(1080, 2400, 80, under, under, 4f / 3, k, 1, false, true);
+        float foot = free.picture[1] + free.picture[3];
+        int typing = 2400 - Math.round(foot);
+        CameraPlace.Plan p = CameraPlace.stacked(1080, 2400, 80, under, typing, 4f / 3, k, 1, false, true);
+        T.eq(CameraPlace.CORNER, p.where, "the corner while typing");
+        T.eq(free.picture, p.picture, "the picture stays where it was");
+        for (int i = 0; i < p.y.length; i++) T.yes(p.y[i] + p.s[i] * CameraPlace.TILE_H * k <= foot, "tile " + i + " above the chat");
+        // in a strip (a wide game, a tall controller): the strip's room under the shrunk picture is the chat's too
+        CameraPlace.Plan strip = CameraPlace.stacked(1080, 2400, 80, 1650, 1650, 16f / 9, k, 1, false, false);
+        T.eq(CameraPlace.IN_STRIP, strip.where, "a strip before typing");
+        float sf = strip.picture[1] + strip.picture[3];
+        CameraPlace.Plan typed = CameraPlace.stacked(1080, 2400, 80, 1650, 2400 - Math.round(sf), 16f / 9, k, 1, false, false);
+        T.eq(strip.picture, typed.picture, "the shrunk picture stays");
+        for (int i = 0; i < typed.y.length; i++) T.yes(typed.y[i] + typed.s[i] * CameraPlace.TILE_H * k <= sf, "tile " + i + " above the chat");
+    }
+
     public static void testNobodyElseNoTiles() {
         CameraPlace.Plan p = CameraPlace.side(1920, 1080, new float[]{0, 0, 1920, 1080}, 1f, 0, false, true);
         T.eq(CameraPlace.NONE, p.where, "no tiles");
