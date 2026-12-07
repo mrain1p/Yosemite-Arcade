@@ -147,7 +147,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
   controls in the black room beside the video on a tap or a controller's press (a tap is kept from the player, so
   YouTube's own buttons never come up). While it is up no key of ours reaches the page behind it
   (`TrailerPlayer.controlKey`), and one trailer at a time. A video YouTube refuses says so in plain words
-  (`errorWords`); Open in YouTube stays.
+  (`errorWords`), on a TV out of full screen back in the card (the video follows its slot whenever the card is laid
+  out again); Open in YouTube stays.
 
 ### Streaming (the native player)
 - `StreamActivity`: the session's life: prepare, start screen, claim, connect, play, menu, quit.
