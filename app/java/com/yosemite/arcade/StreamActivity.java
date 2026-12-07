@@ -1160,8 +1160,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     /** This device's note of the game it claims (see Store.streamClaim). Any thread but the main one. */
     private void writeNote(int disc) {
         String at = session.claimedAt;
+        if (at == null || joined || inviteMode) return; // a guest claims nothing (and in by a link has no server)
         if (noteWho == null) noteWho = Presence.me(apiOrigin);
-        if (at == null || noteWho.isEmpty() || joined || inviteMode) return;
+        if (noteWho.isEmpty()) return;
         try {
             org.json.JSONArray tvs = new org.json.JSONArray();
             for (int n : RoomLink.numbers()) tvs.put(n);
