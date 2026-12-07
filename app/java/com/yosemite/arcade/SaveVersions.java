@@ -52,6 +52,7 @@ final class SaveVersions {
         final List<Version> versions = new ArrayList<>(); // newest first
         final List<Copy> spare = new ArrayList<>();
         int unread;                                       // archives whose files couldn't be read (may hold a save)
+        long unreadAt;                                    // when the newest of them was written (0 none)
     }
 
     /**
@@ -111,7 +112,12 @@ final class SaveVersions {
         for (Copy c : list) { // newest first
             if (c.bare && c.blank) continue; // the core's empty save, filed at its first quit: no save, and RomM counts it
             if (!c.bare) {
-                if (c.content == null) { keep.add(c.id); p.unread++; continue; } // unreadable: left alone
+                if (c.content == null) { // unreadable: left alone
+                    keep.add(c.id);
+                    p.unread++;
+                    p.unreadAt = Math.max(p.unreadAt, written(c));
+                    continue;
+                }
                 if (c.content.isEmpty()) {
                     // No game save in it, only the copy of a save state. RomM keeps every such archive for good while it
                     // prunes the states themselves: once no state goes with it and the game doesn't start from it, it is spare.

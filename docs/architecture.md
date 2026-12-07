@@ -143,7 +143,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
   the start screen, shows the game's first of those that is not yours, else the cover whole, darkened with its
   section's icon and colour in a corner, `GameData.standIn` / `LibraryUi.standIn`; also when its own can't be loaded; the game page reads it
   once and shares it, `standInPicture`; its start button says Resume only with a save state or an
-  in-game save to continue, `GameData.resumes`, never for "played before": every quit files an archive; Home's banner
+  in-game save to continue, `GameData.resumes`, never for "played before": every quit files an archive; with a save
+  state it says "pick where to start" only when the start screen will offer an in-game save newer than it (the saves
+  row's first, not one filed with that state, or a newer unreadable archive: `offeredSave`, told again once the saves
+  are read, `playWordsAgain`), never for old copies with no save in them; Home's banner
   and a console's Resume say the same, `HomeFeed.resumes`, Resume until it is read), `QuickActions` (hold OK on a cover), `ManualActivity`,
   `TrailerPlayer`, `SaveArchives` (which in-game save is really different: archives by their game files, a RetroArch
   game's bare `.srm` saves by RomM's `content_hash`, one newest-first list, an archive by its quit and a bare save by

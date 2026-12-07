@@ -293,6 +293,7 @@ final class SaveArchives {
         final List<JSONObject> spare = new ArrayList<>(); // copies a tidy-up removes
         int keepNewest;
         int unread;                                       // archives whose files couldn't be read (may hold a save)
+        long unreadAt;                                    // when the newest of them was written (0 none)
     }
 
     /**
@@ -331,6 +332,7 @@ final class SaveArchives {
         JSONObject now = saves == null ? null : restored(saves, "");
         SaveVersions.Plan p = SaveVersions.plan(copies, now == null ? 0 : now.optInt("id"), keepNewest);
         o.unread = p.unread;
+        o.unreadAt = p.unreadAt;
         for (SaveVersions.Version pv : p.versions) {
             Version v = new Version();
             v.newest = byId.get(pv.newest().id);
