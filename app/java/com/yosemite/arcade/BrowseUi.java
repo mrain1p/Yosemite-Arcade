@@ -418,6 +418,7 @@ final class BrowseUi {
                 c.setGravity(Gravity.CENTER);
                 c.setPadding(px(9), 0, px(9), 0);
                 c.setBackground(ui.round(Look.CONSOLE_TAG, 8));
+                c.setTag(CoverStandIn.CONSOLE_TAG); // the stand-in under it leaves its own console line out
                 FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(28), Gravity.TOP | Gravity.END);
                 cl.setMargins(px(10), px(10), px(10), px(10));
                 marks.addView(c, cl);
