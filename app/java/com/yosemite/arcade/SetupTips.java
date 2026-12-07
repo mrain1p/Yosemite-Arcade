@@ -18,7 +18,7 @@ final class SetupTips {
     private SetupTips() { }
 
     /** After a stream: picks the tip that fits (if any) for the next of our screens. Main thread or not. */
-    static void afterStream(Context c, long secs, int outputMs, long underruns, long framesIn, long framesDropped) {
+    static void afterStream(Context c, long secs, int outputMs, long underruns, long framesIn, long framesDropped, int fastSoundLostMs) {
         if (secs < 30) return; // a quick look isn't enough to judge
         SharedPreferences p = c.getSharedPreferences("setup_tips", Context.MODE_PRIVATE);
         long now = System.currentTimeMillis();
@@ -33,6 +33,9 @@ final class SetupTips {
                     + "makes games smoother."
                     : Device.hereCap(c) + " is on 2.4 GHz Wi-Fi, which stalls streams now and then. Its router's 5 GHz network "
                     + "makes games smoother.";
+        } else if (fastSoundLostMs > 0 && p.getInt("fastsound", 0) < 5) { // (it comes back: more often than the others)
+            key = "fastsound";
+            text = fastSoundLost(c, fastSoundLostMs);
         } else if (Device.tv(c) && outputMs > 100 && surroundEncoded(c) && p.getInt("sound", 0) < 3) { // TV boxes only
             key = "sound";
             text = fire ? "Sound runs about " + outputMs + " ms late on this Fire TV. Settings › Display & Sounds › Audio › "
@@ -48,6 +51,15 @@ final class SetupTips {
         p.edit().putInt(key, p.getInt(key, 0) + 1).putLong("last", now).apply();
         pending = text;
         DebugLog.add(c, DebugLog.EVENT, "Setup tip: " + text);
+    }
+
+    /**
+     * The device's fast sound output was taken when the game started (AudioEngine): the same words in the stats and
+     * as the tip after the game.
+     */
+    static String fastSoundLost(Context c, int lateMs) {
+        return "Sound is about " + lateMs + " ms late: " + Device.here(c) + "'s quick sound output is taken. Restarting "
+                + (Device.tv(c) ? "the TV" : "it") + " frees it";
     }
 
     /** On our screens' onResume: the tip waiting from the last stream. */

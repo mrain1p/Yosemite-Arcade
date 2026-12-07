@@ -140,7 +140,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private long sFramesIn, sFramesShown, sFramesReleased, sBytes, sAt, sDecodeSum, sDecodeCount;
     private final StringBuilder summary = new StringBuilder();
     private final java.util.TreeMap<String, Integer> keyReasons = new java.util.TreeMap<>();
-    private int worstSoundMs = -1, soundSum, soundCount;
+    private int worstSoundMs = -1, soundSum, soundCount, queueSum, queueCount;
+    private boolean fastSoundSeen; // this device gave a game its fast sound output before (Store.fastSoundSeen)
 
     private final InputManager.InputDeviceListener deviceListener = new InputManager.InputDeviceListener() {
         @Override public void onInputDeviceAdded(int id) {
@@ -170,6 +171,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
         Device.enter(this);
         store = new Store(this);
+        fastSoundSeen = store.fastSoundSeen();
         Auth.load(this);
         romId = getIntent().getIntExtra(EXTRA_ROM, 0);
         apiOrigin = getIntent().getStringExtra(EXTRA_API);
@@ -2215,6 +2217,18 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         return s;
     }
 
+    /**
+     * Debug mode only: the encoder a start command named for this run of the app (--es codec h265enc|av1enc), to
+     * measure HEVC and AV1 against H.264 on a device (design/backlog.md, the codec audit). Never for a guest: the
+     * seat ignores a guest's SETTINGS.
+     */
+    static volatile String debugEncoder;
+
+    private String encoder() {
+        String e = debugEncoder;
+        return e != null && store.debug() && !guest() ? e : "h264enc";
+    }
+
     private boolean onMeteredNetwork() {
         try {
             android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
@@ -2236,7 +2250,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             int kbps = StreamPicture.kbps(small, quality, guest(), !Device.tv(this) && onMeteredNetwork());
             if (!guest() && quality != StreamPicture.STANDARD) DebugLog.add(this, DebugLog.EVENT, "Native stream: picture quality "
                     + (quality == StreamPicture.LIGHTER ? "Lighter" : "Sharper") + ", " + kbps + " kbps asked");
-            JSONObject s = new JSONObject().put("encoder", "h264enc").put("framerate", 60)
+            JSONObject s = new JSONObject().put("encoder", encoder()).put("framerate", 60)
                     .put("video_bitrate", kbps).put("audio_bitrate", 128000).put("rate_control_mode", "cbr")
                     .put("useCssScaling", false).put("displayScale", 1)
                     // TV hardware decoders take only 4:2:0 8-bit H.264; a browser that picked full colour / 10-bit
@@ -2246,6 +2260,16 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             // and then a resize that rebuilds the encoder). A guest seat may not size the host's display (rule 10).
             int[] size = askedSize();
             if (!guest()) s.put("manual_resolution", false).put("initialClientWidth", size[0]).put("initialClientHeight", size[1]);
+            // the rate the last game reached on this kind of network (a reconnect: this game's own), so the picture
+            // is sharp from its first second instead of climbing from the seat's 4000 kbps (StartRate)
+            if (!guest()) {
+                readNetwork();
+                rateKind = StartRate.kind(wired, cellular, Library.atHome());
+                int open = StartRate.open(rateHighest, store.startRateKbps(rateKind), store.startRateAt(rateKind),
+                        System.currentTimeMillis(), kbps);
+                if (open > 0) s.put("ccStartKbps", open);
+                if (rateOpened < 0) rateOpened = open;
+            }
             socket.sendText("SETTINGS," + s);
         } catch (Exception ignored) { }
         sizeChecked = false;
@@ -2537,7 +2561,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private volatile long lostAt; // when the connection-lost dialog (or a reconnect) began: frames after it are new ones
 
     /** The video bitrate the server steers this display to ("CC_RATE <kbps>"), for the end line: the last and the lowest. */
-    private volatile int rateLast, rateLowest;
+    private volatile int rateLast, rateLowest, rateHighest;
+    /**
+     * The start rate (StartRate): what this game's first connection named as ccStartKbps (-1: not connected yet,
+     * 0: nothing), and the kind of network the rate is kept for (null: a guest keeps none).
+     */
+    private volatile int rateOpened = -1;
+    private volatile String rateKind;
     /** The server found the connection poor ("CONNECTION poor"): how many times it turned so, and whether it is now. */
     private volatile int poorTurns;
     private volatile boolean poorNow;
@@ -2549,6 +2579,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (k <= 0) return;
         rateLast = k;
         if (rateLowest == 0 || k < rateLowest) rateLowest = k;
+        if (k > rateHighest) rateHighest = k;
     }
 
     /** "CONNECTION ok|poor" (network thread): the web client shows it as a mark over the picture; we log it. */
@@ -3667,7 +3698,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             pic.value.setText((store.smoothPacing() ? "Smooth" : "Lowest delay") + (store.smoothPacing() != pacedNow ? " · next game" : ""));
             summary();
         });
-        p.note("Lowest delay shows each frame as it arrives. Smooth holds one frame to even out Wi-Fi bumps.");
+        // measured (QueueWait, a Wi-Fi TV): Smooth's frames wait about 20 ms, one or two in line; Lowest delay hands each
+        // to the screen at once, which shows it at the next refresh: about 10 ms sooner on average
+        p.note("Smooth holds one or two frames (about 20 ms) and shows one per screen refresh, so motion stays even when "
+                + "Wi-Fi delivers frames in bunches.");
+        p.note("Lowest delay holds none: each frame is shown the moment it is ready, about 10 ms sooner. Motion can look "
+                + "uneven when frames come in bunches.");
         final PlayMenu.Row fr = p.row(Icons.I.GAUGE, "Frame rate", frameLabel(), false, LibraryUi.ROW_PLAIN, null);
         fr.view.setOnClickListener(v -> {
             boolean auto = !store.frameRateAuto();
@@ -4656,7 +4692,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             }
             // a connection that plays again is a good one: only drops in a row count toward giving up
             if (playing && flowing) { reconnects = 0; dropLogged = false; if (lostDlg != null) dismissLost(); }
-            if (sound >= 0 && playing) { soundSum += sound; soundCount++; worstSoundMs = Math.max(worstSoundMs, sound); }
+            if (sound >= 0 && playing) {
+                soundSum += sound; soundCount++; worstSoundMs = Math.max(worstSoundMs, sound);
+                int q = audio.queueMs(); // our own queue's part of that delay (the rest is the device's output)
+                if (q >= 0 && audio.flowing) { queueSum += q; queueCount++; } // (a silent game's queue is empty)
+                if (audio.fast() && !fastSoundSeen) { fastSoundSeen = true; store.setFastSoundSeen(); }
+            }
             long fresh = video.framesNew;
             int gameFps = (int) Math.round((fresh - sFramesNew) / secs);
             sFramesNew = fresh;
@@ -4746,8 +4787,21 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     }
 
     private long sFramesNew;
-    private Boolean wired;
-    private boolean cellular; // a phone or tablet on mobile data (the stats say so; a TV never is)
+    private volatile Boolean wired;
+    private volatile boolean cellular; // a phone or tablet on mobile data (the stats say so; a TV never is)
+
+    /** Cable, Wi-Fi or mobile data: asked once a game (the stats name it, and the start rate is kept per kind). */
+    private void readNetwork() {
+        if (wired != null) return;
+        boolean w = false;
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            android.net.NetworkCapabilities nc = cm.getNetworkCapabilities(cm.getActiveNetwork());
+            w = nc != null && nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET);
+            cellular = Device.touch(this) && nc != null && nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR);
+        } catch (Exception ignored) { }
+        wired = w;
+    }
 
     /** The overlay's numbers in words (board "Stream · Stats overlay"). */
     private void showStats(int fpsShown, int fpsIn, int gameFps, double mbps, double dec, int sound) {
@@ -4763,21 +4817,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         String soundSub = audio.underruns() + " dropouts · queue " + queue + " ms (target "
                 + audio.targetMs() + ") · " + audio.output;
         if (soundQ > 0 && device > sound / 2) {
-            soundSub = (Device.tv(this) ? "The TV adds " + device + " ms: try its Game mode or stereo sound"
+            soundSub = (fastSoundLost(device) ? SetupTips.fastSoundLost(this, device)
+                    : Device.tv(this) ? "The TV adds " + device + " ms: try its Game mode or stereo sound"
                     : Device.hereCap(this) + " adds " + device + " ms of its own (Bluetooth sound adds most)")
                     + " · queue " + queue + " ms";
         }
         String shown = evenCadence ? fpsShown + " game frames/s, each shown twice" : fpsShown + " of " + Math.max(fpsIn, 60) + " fps on screen";
-        if (wired == null) {
-            try {
-                android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
-                android.net.NetworkCapabilities nc = cm.getNetworkCapabilities(cm.getActiveNetwork());
-                wired = nc != null && nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET);
-                cellular = Device.touch(this) && nc != null && nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR);
-            } catch (Exception e) {
-                wired = false;
-            }
-        }
+        readNetwork();
         String[][] rows = {
                 { shown, String.format(java.util.Locale.ROOT, "Decode %.1f ms \u00b7 %s \u00b7 %d dropped \u00b7 %d keyframes",
                         dec, store.smoothPacing() ? "smooth pacing" : "lowest delay", video.framesDropped, video.keyframes) },
@@ -4794,6 +4840,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         statsView.show(netQ, soundQ, simple, rows);
     }
 
+    /**
+     * This device has a fast sound output and this game didn't get it: sound runs far behind the picture until the
+     * device is restarted (AudioEngine). deviceMs: what the output adds by itself.
+     */
+    private boolean fastSoundLost(int deviceMs) {
+        return fastSoundSeen && audio.slow() && deviceMs > 100;
+    }
+
     /** One line in the app's event log per session: how it went (for checking stability from logs). */
     private void logSummary(String how) {
         if (startedAt == 0 || summary.length() > 0) return;
@@ -4806,7 +4860,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 .append(video.flushes).append(" caught up at a keyframe, ").append(video.inputWaits).append(" waited for the decoder (it holds ")
                 .append(video.decoderHolds()).append("), ")
                 .append(video.pacedSeconds == 0 ? "never paced" : "paced " + video.pacedSeconds + " s (lowest " + video.lowestPace + " fps)")
-                .append(rateLast == 0 ? ", no bitrate from the server" : ", server bitrate last " + rateLast + " kbps (lowest " + rateLowest + ")")
+                .append(rateLast == 0 ? ", no bitrate from the server" : ", server bitrate last " + rateLast + " kbps (lowest " + rateLowest
+                        + (rateOpened > 0 ? ", opened at " + rateOpened : "") + ")")
+                .append(", picture ").append(secs > 0 ? video.bytesIn * 8 / 1000 / secs : 0).append(" kbps avg")
                 .append(poorTurns == 0 ? "" : ", connection poor " + poorTurns + "x").append(", decode avg ")
                 .append(video.decodeCount == 0 ? 0 : video.decodeUsSum / video.decodeCount / 1000).append(" ms; sound ")
                 .append(soundCount == 0 ? "?" : (soundSum / soundCount) + " ms avg, " + worstSoundMs + " ms worst")
@@ -4814,9 +4870,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 .append(audio.trackDropped() > 0 ? " (" + audio.trackDropped() / 48 + " ms left out to keep the delay), " : ", ")
                 .append(audio.gaps25Total)
                 .append(" sound gaps >25 ms (max ").append(audio.gapMaxTotal).append(" ms), ").append(audio.quietGates)
-                .append(" quiet gates; keyframe reasons ")
+                .append(" quiet gates, sound queue ").append(queueCount == 0 ? "?" : (queueSum / queueCount) + " ms avg")
+                .append(" over ").append(queueCount).append(" s of sound (target ").append(audio.targetMs()).append(" ms); keyframe reasons ")
                 .append(keyReasons).append("; ").append(audio.output)
                 .append("; decoder ").append(video.decoderName());
+        String queue = video.queueSummary();
+        if (!queue.isEmpty()) summary.append("; ").append(queue);
         if (touchPad != null) {
             String d = touchPad.delaySummary();
             if (!d.isEmpty()) summary.append("; ").append(d);
@@ -4824,8 +4883,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         long away = awayMs;
         if (away > 0) summary.append("; away ").append(away / 1000).append(" s (not in the counts)");
         DebugLog.add(this, DebugLog.EVENT, summary.toString());
+        // the next game on this kind of network opens where this one got to
+        int keep = StartRate.keep(rateHighest, secs);
+        String kind = rateKind;
+        if (keep > 0 && kind != null) store.setStartRate(kind, keep, System.currentTimeMillis());
         // (time away stops and restarts the sound: its gaps say nothing about the Wi-Fi or the sound settings)
-        if (away == 0) SetupTips.afterStream(this, secs, audio.outputMs, audio.underruns(), video.framesIn, video.framesDropped);
+        if (away == 0) SetupTips.afterStream(this, secs, audio.outputMs, audio.underruns(), video.framesIn, video.framesDropped,
+                fastSoundLost(audio.deviceMs()) ? audio.deviceMs() : 0);
     }
 
     // ---- helpers ----------------------------------------------------------------------------------

@@ -48,7 +48,7 @@ final class PageAudio {
         if (out == 0 || r != rate || ch != channels) {
             close();
             rate = r; channels = ch; targetMs = START_MS;
-            out = NativeAudio.open(rate, channels, rate * targetMs / 1000, rate * (targetMs + 80) / 1000);
+            out = NativeAudio.open(rate, channels, rate * targetMs / 1000, rate * (targetMs + 80) / 1000, false);
             if (out == 0) return false; // no low-delay output on this TV: the page plays its own sound again
             lastUnderruns = 0;
             lastCheck = android.os.SystemClock.uptimeMillis();

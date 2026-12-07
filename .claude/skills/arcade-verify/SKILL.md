@@ -40,6 +40,10 @@ Which tool answers which question: `tests/device/README.md`.
 - **One driver at a time.** A background script that is still running will fight the next one for the device.
   Wait for its completion notice before starting another.
 - Someone may be using the TV. If another app is in front, don't take it over; say so.
+- **Another session may be using the device or a seat.** Before an install, a force-stop or a game on a seat,
+  ask the other sessions (`ListAgents`, then a message) whether they hold it and how they mark it (they have used
+  a lock folder: `mkdir` takes it, `rmdir` frees it). An install over someone's test build closes their app
+  mid-check. The app already in front on a TV you did not start is the sign to stop and ask.
 
 ## Traps already paid for
 
