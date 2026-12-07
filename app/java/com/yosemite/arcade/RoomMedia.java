@@ -329,9 +329,9 @@ final class RoomMedia {
         }
         if (voice) {
             // they talk: their tile is back to its opacity at once, whether or not their voice is played here (a phone
-            // by this TV, People set to Cameras, six voices already)
+            // by this TV, People set to Cameras, six voices already); a mic that is on but silent doesn't count
             Tile t; synchronized (tiles) { t = tiles.get(id); }
-            if (t != null) {
+            if (t != null && (type == 2 ? CameraPlace.talking(2, b, 10, len - 10) : CameraPlace.talking(4, b, 9, len - 9))) {
                 t.spoke = SystemClock.uptimeMillis();
                 if (t.faded) { t.faded = false; main.post(this::fade); }
             }
