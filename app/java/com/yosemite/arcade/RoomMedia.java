@@ -96,13 +96,27 @@ final class RoomMedia {
      * (a box too small for them leaves them in the corner). Main thread.
      */
     void place(android.graphics.Rect r) {
-        if (r == null ? box == null : r.equals(box)) return;
+        if ((r == null ? box == null : r.equals(box)) && Device.height(ctx) == arrangedH) return; // (turned: the corner fits again)
         box = r == null ? null : new android.graphics.Rect(r);
         arrange();
     }
 
+    /** The screen's height the tiles were last arranged for (px). */
+    private int arrangedH;
+
+    /**
+     * How much the corner column is shrunk so its n tiles (k: px per design px) end above the bottom of a screen
+     * height px high: 1 when they fit, as they always do on a TV (five tiles, "You" and four friends, on 1080); less
+     * on a phone held sideways, whose screen is under 900 design px high.
+     */
+    static float cornerScale(int n, float k, float height) {
+        float column = n * 192 * k + (n - 1) * 14 * k, room = height - 28 * k;
+        return n <= 0 || column <= room ? 1f : Math.max(0.1f, room / column);
+    }
+
     /** Main thread: the tiles where place() said, at the size that fits there. */
     private void arrange() {
+        arrangedH = Device.height(ctx);
         int n;
         synchronized (tiles) { n = Math.max(1, tiles.size() + (selfBox != null && selfBox.getParent() != null ? 1 : 0)); }
         float gap = 14 * k, tw = 256 * k, th = 192 * k;
@@ -121,11 +135,11 @@ final class RoomMedia {
             lp.leftMargin = Math.round(box.left + (box.width() - (n * tw + (n - 1) * gap) * s) / 2);
             lp.topMargin = Math.round(box.top + (box.height() - th * s) / 2);
         } else {
-            s = 1f;
+            s = cornerScale(n, k, arrangedH); // shrunk toward the corner when the column would run off the bottom
             lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
             lp.setMargins(0, Math.round(28 * k), Math.round(32 * k), 0);
         }
-        column.setPivotX(0);
+        column.setPivotX(row ? 0 : tw); // the corner column keeps its right edge
         column.setPivotY(0);
         column.setScaleX(s);
         column.setScaleY(s);
@@ -150,7 +164,7 @@ final class RoomMedia {
             selfBox = tileBox(picture, name, new GradientDrawable());
         }
         showSelf();
-        if (box != null) arrange();
+        arrange();
     }
 
     /**
@@ -166,7 +180,7 @@ final class RoomMedia {
             lp.bottomMargin = Math.round(14 * k);
             column.addView(selfBox, 0, lp);
         } else column.removeView(selfBox);
-        if (box != null) arrange();
+        arrange();
     }
 
     void setMode(int m) {
@@ -471,7 +485,7 @@ final class RoomMedia {
             lp.bottomMargin = Math.round(14 * k);
             column.addView(t.box, lp);
         }
-        if (box != null) arrange(); // one more in the row: sizes again
+        arrange(); // one more: sizes again
     }
 
     /** Main thread, tiles locked. */
@@ -480,7 +494,7 @@ final class RoomMedia {
         if (t == null) return;
         column.removeView(t.box); // its TextureView's surface goes away -> decoder closed
         t.close();
-        if (box != null) main.post(this::arrange);
+        main.post(this::arrange);
     }
 
     /** Once a second: cameras that stopped (turned off, phone locked) go away; a ring shows who's talking. */
