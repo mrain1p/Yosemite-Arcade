@@ -47,6 +47,11 @@ import org.json.JSONObject;
  * <p>
  * A video YouTube won't play here (its owner allows it only on YouTube, it's gone, the player can't load) says so in
  * plain words beside the player (errorWords), and Open in YouTube is the way to watch it.
+ * <p>
+ * First impression: the moment it opens, the video's own YouTube picture (thumbUrl) is fetched and fills the video's
+ * place UNDER the WebView, which is see-through until YouTube's player draws there itself; it goes when the video
+ * plays. It is fetched on the Trailer press only, never before: nothing is loaded or warmed up while the page is
+ * browsed. The event log says once how long the picture and the first played frame took ("Trailer: playing after").
  */
 final class TrailerPlayer {
 
@@ -104,6 +109,10 @@ final class TrailerPlayer {
     private int shownError;
     private long opened;
     private boolean noteForLoad;
+    private long openedWall;  // the wall clock at the press: the page's own times (Date.now) are measured from it
+    private long posterMs = -1; // how long the video's picture took to show, -1 not (yet)
+    private boolean played;   // the first played frame was seen (and logged)
+    private ImageView poster; // the video's picture under the player until it plays
 
     TrailerPlayer(Activity a, FrameLayout host, String videoId, String gameName) {
         this.a = a;
@@ -136,6 +145,9 @@ final class TrailerPlayer {
         if (layer != null) return;
         before = a.getCurrentFocus();
         opened = SystemClock.uptimeMillis();
+        openedWall = System.currentTimeMillis();
+        posterMs = -1;
+        played = false;
         layer = new FrameLayout(a);
         layer.setClickable(true);
         layer.setBackgroundColor(hand ? Color.BLACK : Look.SCRIM);
@@ -143,6 +155,14 @@ final class TrailerPlayer {
         frame = new FrameLayout(a);
         frame.setBackgroundColor(Color.BLACK);
         frame.setOutlineProvider(null); // never a clip around the player (see above), and no shadow on the card
+        if (video != null) {
+            poster = new ImageView(a);
+            poster.setScaleType(ImageView.ScaleType.CENTER_CROP); // hqdefault is 4:3 with bars: the 16:9 middle fills it
+            poster.setScaleX(1.03f); // (and a little more: the bars' soft edge left a dark line at the top)
+            poster.setScaleY(1.03f);
+            frame.addView(poster, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            fetchPoster(layer);
+        }
         web = player();
         frame.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -175,7 +195,7 @@ final class TrailerPlayer {
         s.setJavaScriptEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setDomStorageEnabled(true);
-        w.setBackgroundColor(Color.BLACK);
+        w.setBackgroundColor(Color.TRANSPARENT); // the video's picture under it shows until YouTube's player draws
         w.setFocusable(false); // the remote talks to our controls; the player is driven from here
         w.setWebChromeClient(new WebChromeClient());
         w.setWebViewClient(new WebViewClient() {
@@ -192,6 +212,51 @@ final class TrailerPlayer {
             }
         }
         return w;
+    }
+
+    /** YouTube's own picture of a video (a checked id): hqdefault (480 x 360, 4:3 with bars), else mqdefault (320 x 180). */
+    static String thumbUrl(String id, boolean high) {
+        return "https://i.ytimg.com/vi/" + id + "/" + (high ? "hqdefault" : "mqdefault") + ".jpg";
+    }
+
+    /** The video's picture, in the background; shown under the player unless it already plays or the trailer closed. */
+    private void fetchPoster(final FrameLayout mine) {
+        final String id = video;
+        Library.SLOW.execute(() -> {
+            android.graphics.Bitmap b = thumb(thumbUrl(id, true));
+            if (b == null) b = thumb(thumbUrl(id, false));
+            final android.graphics.Bitmap got = b;
+            if (got != null) mine.post(() -> {
+                if (layer != mine || poster == null) return;
+                poster.setImageBitmap(got);
+                posterMs = SystemClock.uptimeMillis() - opened;
+            });
+        });
+    }
+
+    /** One picture from YouTube's picture host (not RomM: nothing of the sign-in goes with it), or null. */
+    private static android.graphics.Bitmap thumb(String url) {
+        java.net.HttpURLConnection c = null;
+        try {
+            c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            c.setConnectTimeout(5000);
+            c.setReadTimeout(5000);
+            if (c.getResponseCode() != 200) return null; // a video without one: YouTube answers 404 with a grey stand-in
+            try (java.io.InputStream in = c.getInputStream()) { return android.graphics.BitmapFactory.decodeStream(in); }
+        } catch (Exception | OutOfMemoryError e) {
+            return null;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    /** The first played frame: the picture under the player goes, and the event log says how long it all took. */
+    private void firstPlay(JSONObject o) {
+        played = true;
+        if (poster != null) { frame.removeView(poster); poster = null; }
+        long at = o.optLong("p") - openedWall, ready = o.optLong("rt") - openedWall;
+        DebugLog.add(a, DebugLog.EVENT, "Trailer: playing after " + at + " ms (its picture "
+                + (posterMs < 0 ? "not shown" : "after " + posterMs + " ms") + ", the player ready after " + ready + " ms)");
     }
 
     private void js(String code) { if (web != null && ready) web.evaluateJavascript(code, null); }
@@ -217,6 +282,7 @@ final class TrailerPlayer {
             ready = o.optInt("r") == 1;
             int s = o.optInt("s", -1), err = o.optInt("e");
             setPlaying(s == 1 || s == 3);
+            if (!played && o.optLong("p") > 0) firstPlay(o);
             double t = o.optDouble("t", 0), d = o.optDouble("d", 0);
             if (time != null) time.setText(d > 0 ? clock(t) + " / " + clock(d) : "");
             if (progress != null) progress.setScaleX(d > 0 ? (float) Math.max(0, Math.min(1, t / d)) : 0f);
@@ -606,6 +672,7 @@ final class TrailerPlayer {
         gone.removeCallbacks(hideBar);
         try { web.loadUrl("about:blank"); web.destroy(); } catch (Exception ignored) { }
         web = null;
+        poster = null;
         host.removeView(gone);
         layer = null;
         if (upOn == a) upOn = null;

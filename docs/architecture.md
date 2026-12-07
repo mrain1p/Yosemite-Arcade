@@ -160,7 +160,11 @@ These are the invariants. A change that breaks one is wrong even when it works.
   screen waits. Only a toast (a few seconds, lower left) may pass over it. **The player's WebView is never clipped**
   (no outline clip, no round corners, in any layout): Fire OS 6's WebView draws the video black inside a clip that
   isn't a plain rectangle. TV: a card `TV_CARD` of the screen wide, the video 16:9 with square corners `VIDEO_IN` in
-  from the card's round edge, our controls under it.
+  from the card's round edge, our controls under it. The moment it opens, the video's own YouTube picture
+  (`thumbUrl`, fetched on the Trailer press and never before: nothing is preloaded or warmed up while the page is
+  browsed) fills the video's place under the WebView, which is see-through until YouTube's player draws there; it
+  goes at the first played frame, and the event log says once "Trailer: playing after N ms" (the picture's and the
+  player's times with it).
   In the hand: full screen, the page held sideways while it plays (`TvActivity.heldSideways`, `Device.turn`), the
   controls in the black room beside the video on a tap or a controller's press (a tap is kept from the player, so
   YouTube's own buttons never come up). While it is up no key of ours reaches the page behind it

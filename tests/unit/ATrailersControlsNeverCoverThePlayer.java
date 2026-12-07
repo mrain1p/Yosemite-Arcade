@@ -88,6 +88,11 @@ public class ATrailersControlsNeverCoverThePlayer {
         T.eq(null, TrailerPlayer.videoId(null), "none");
     }
 
+    public static void testTheFirstPictureIsYouTubesOwnForThatVideo() {
+        T.eq("https://i.ytimg.com/vi/c2LTcQwmOV4/hqdefault.jpg", TrailerPlayer.thumbUrl("c2LTcQwmOV4", true), "the large one first");
+        T.eq("https://i.ytimg.com/vi/c2LTcQwmOV4/mqdefault.jpg", TrailerPlayer.thumbUrl("c2LTcQwmOV4", false), "then the smaller");
+    }
+
     public static void testTimesReadAsAPlayerShowsThem() {
         T.eq("0:00", TrailerPlayer.clock(0), "start");
         T.eq("0:07", TrailerPlayer.clock(7.9), "seconds, down");
