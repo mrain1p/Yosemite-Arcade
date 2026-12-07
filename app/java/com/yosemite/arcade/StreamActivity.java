@@ -48,7 +48,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             EXTRA_SAVE = "save",   // an in-game save picked on the game page: start with it, no picker
             EXTRA_DISC = "disc",   // a disc picked on the game page (RomM file id): start on it, no save state
             EXTRA_INVITE = "invite", // a friend's player link (JoinActivity): join their game as a guest
-            EXTRA_INVITE_CONSOLE = "inviteConsole", // ...and its console's slug when the link named it ("" or none: unknown)
             // a game someone on this server opened to others (the library's "Playing now" row): join it, no picker
             EXTRA_OPEN = "openToOthers", // this launch can be joined, whatever the setting says
             EXTRA_NEWEST = "newest", // continue from the newest save state without asking (after "Open to others")
@@ -221,8 +220,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
         if (inviteLink != null) {
             inviteMode = true;
-            String g = getIntent().getStringExtra(EXTRA_INVITE_CONSOLE);
-            inviteConsole = g == null ? "" : g;
+            inviteConsole = InviteLinks.console(inviteLink);
             // whose game is known only once the stream server answers (prepareInvite names it then)
             launch.setSteps("Opening the invite", "Taking a seat in the game", "Connecting picture and sound", "Starting");
             work.post(this::prepareInvite);

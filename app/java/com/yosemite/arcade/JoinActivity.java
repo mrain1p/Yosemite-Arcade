@@ -295,13 +295,12 @@ public class JoinActivity extends TvActivity {
         }
         if (started) return null;
         started = true;
-        final String link = s, console = InviteLinks.console(raw); // (the phone page's form names its console: its face)
+        final String link = s;
         main.post(() -> {
             status.setTextColor(Look.GREEN);
             status.setText("Joining…");
             DebugLog.add(this, DebugLog.EVENT, "Join a friend's game: invite from " + Uri.parse(link).getHost());
-            startActivity(new Intent(this, StreamActivity.class).putExtra(StreamActivity.EXTRA_INVITE, link)
-                    .putExtra(StreamActivity.EXTRA_INVITE_CONSOLE, console));
+            startActivity(new Intent(this, StreamActivity.class).putExtra(StreamActivity.EXTRA_INVITE, link));
             finish();
         });
         return null;

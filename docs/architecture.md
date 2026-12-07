@@ -278,8 +278,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
   instead of the code to scan, and the field filled from a shared link).
 - `InviteLinks` (plain Java): a friend's invite link found in any text (a player link with any station path, or the
   phone page's form given back as a player link; never a TV's controller code with tv=). The form also names its
-  console (`InviteLinks.console`, its g=): the guest's controller face and picture shape (`StreamActivity.consoleSlug`);
-  a plain player link names none, so Default. `LinkActivity`: an invite
+  console (its g=, kept in the player link made from it as `console=`, `InviteLinks.console`; the stream server reads
+  only `invite=`): the guest's controller face and picture shape (`StreamActivity.consoleSlug`); a stream server's own
+  player link names none, so Default. `LinkActivity`: an invite
   link shared to the app or tapped in another app goes to `JoinActivity` (Join stays one tap). Off in the manifest
   and switched on by `ArcadeApp` in the hand only, so a TV never offers it. Android 12+ never opens an unchecked web
   link in an app by itself: there Share and Paste are the ways in.
