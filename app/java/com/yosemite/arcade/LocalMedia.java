@@ -730,6 +730,7 @@ final class LocalMedia {
             else if (next == CameraSteps.OFF) {
                 camOn = false;
                 wish++;
+                sink.state("video", false); // under the lock, as setCam: a switch-on right after is told after this
             }
         }
         if (next == CameraSteps.FOLLOW) { camH.post(this::syncCam); return; } // switched meanwhile: as the switch says now
@@ -740,7 +741,6 @@ final class LocalMedia {
         }
         problem = why;
         DebugLog.add(app, DebugLog.EVENT, "Your camera: " + why + "; switched off");
-        sink.state("video", false);
         sink.stopped(early ? "Your camera didn't start. Switch it on to try again." : "Your camera stopped. Switch it on to try again.");
         syncCam();
     }
