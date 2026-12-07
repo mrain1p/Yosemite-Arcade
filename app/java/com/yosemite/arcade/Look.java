@@ -134,7 +134,7 @@ final class Look {
 
     private static final int R_ANCHOR = R.id.anchor;
 
-    /** The marked view nearest the top of what sv shows, or null (nothing marked, or not laid out). */
+    /** The marked view nearest the top of what sv shows, or null (nothing marked, not laid out, or sv at its very top: it stays there). */
     static Anchor anchor(ScrollView sv) {
         if (sv == null || sv.getChildCount() == 0) return null;
         java.util.ArrayList<View> marked = new java.util.ArrayList<>();
