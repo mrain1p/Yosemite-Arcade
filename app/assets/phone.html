@@ -97,6 +97,8 @@
   .tile .ini { width: 56px; height: 56px; border-radius: 28px; background: var(--accent); color: #fff; font-size: 24px; font-weight: 800; position: absolute; display: flex; align-items: center; justify-content: center; }
   .tile .nm { position: absolute; left: 8px; bottom: 8px; right: 8px; font-size: 13px; font-weight: 700; text-shadow: 0 1px 3px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tile.speaking { box-shadow: 0 0 0 3px var(--green); }
+  /* a picture shows while it comes in (pic); a camera that stopped shows the person's initial again */
+  .tile.pic .ini, .tile:not(.pic) canvas { display: none; }
   #talkChat { flex: 1; min-height: 120px; display: flex; flex-direction: column; padding: 8px 18px 0; overflow: hidden; }
   #talkMsgs, #msgs { flex: 1; min-height: 0; overflow-y: auto; font-size: 15px; display: flex; flex-direction: column; gap: 6px; line-height: 1.35; }
   #talkMsgs b, #msgs b { color: var(--lav); }
@@ -166,6 +168,15 @@
   #pad.tvmenu #tvMenuNote { display: flex; }
   #pad.tvmenu #waiting { display: none; }
   #pad.tvmenu #stage .idle { opacity: .35; filter: saturate(.3); }
+  /* cameras while playing (the https copy only): the same tiles as Talk's, moved here while the controller shows.
+     Only pictures that come in, in a clear part of the face that no touch reaches (placeCams); sideways never over a
+     control, upright along the bottom under the "turn sideways" note. Touches pass through it. */
+  #padCams { position: absolute; display: none; z-index: 4; pointer-events: none; grid-template-columns: repeat(var(--cols, 1), var(--cw, 96px)); grid-auto-rows: var(--ch, 72px); gap: var(--cg, 6px); }
+  #padCams.on { display: grid; }
+  #padCams .tile { aspect-ratio: auto; border-radius: 10px; }
+  #padCams .tile:not(.pic), #padCams .tile.out { display: none; }
+  #padCams .tile .nm { left: 6px; right: 6px; bottom: 4px; font-size: 12px; }
+  #padCams .tile.speaking { box-shadow: 0 0 0 2px var(--green); }
   #toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--raised); box-shadow: 0 10px 30px rgba(0,0,0,.5); padding: 6px 18px 6px 6px; border-radius: 24px; font-size: 14px; font-weight: 500; display: none; align-items: center; gap: 10px; z-index: 9; max-width: 90vw; }
   #toast .dot { width: 30px; height: 30px; border-radius: 15px; background: rgba(192,140,255,.16); color: var(--lav); display: flex; align-items: center; justify-content: center; flex: none; }
 </style>
@@ -244,6 +255,7 @@
     <button class="mrow quiet" id="mClose">Close</button>
   </div>
   <div id="portrait"><span data-i="phone:44"></span>Turn your phone sideways to use the controller.</div>
+  <div id="padCams"></div>
   <div id="chatbox" class="panel">
     <div class="head">Chat<button id="chatClose">Close</button></div>
     <div id="msgs"></div>
@@ -275,7 +287,7 @@
   var ver = (location.search.match(/[?&]v=([^&]+)/) || [])[1] || '';
   var info = {}, ws = null, slot = 0, unread = 0, lanParked = false;
   var $ = function (id) { return document.getElementById(id); };
-  function show(v) { ['join', 'share', 'pad', 'talk'].forEach(function (x) { $(x).classList.toggle('on', x === v); }); }
+  function show(v) { ['join', 'share', 'pad', 'talk'].forEach(function (x) { $(x).classList.toggle('on', x === v); }); homeTiles(); }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
   // ---- icons (the boards' set: 24 x 24 strokes) ----
@@ -713,8 +725,7 @@
     menuShown = on;
     if (on) { $('tvMenuText').textContent = 'The ' + DEV + '’s game menu is open · your buttons work it'; buzz(20); }
     $('pad').classList.toggle('tvmenu', on);
-    if (on) placeNote($('tvMenuNote'));
-    else placeNote($('waiting')); // back in its place, if it shows
+    placeOver(); // the note in its place (the waiting one back, if it shows), the cameras around it
     markIdle();
   }
   function menuGone() { menuUntil = 0; showTvMenu(false); }
@@ -905,7 +916,8 @@
       media.camTrack = track; media.cam = true; media.wantKey = true;
       var tl = tile('me', D.name + ' (you)');
       var v = document.createElement('video'); v.muted = true; v.playsInline = true; v.autoplay = true; v.srcObject = st; v.style.transform = 'scaleX(-1)';
-      tl.box.insertBefore(v, tl.nm); tl.ini.style.display = 'none'; v.play().catch(function () { });
+      tl.box.insertBefore(v, tl.nm); tl.box.classList.add('pic'); v.play().catch(function () { });
+      placeCams();
       var W = 240, H = 180, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
       var g = cv.getContext('2d');
       media.venc = new VideoEncoder({ output: function (chunk) { frame(1, chunk.type === 'key' ? 1 : 0, chunk); }, error: function () { } });
@@ -964,11 +976,18 @@
     if (type === 1 || type === 3) {
       var tl = tiles[id] || (D.byMedia[id] ? tile(id, D.byMedia[id]) : null);
       if (!tl || typeof VideoDecoder === 'undefined') return;
-      if (!tl.dec) {
+      if (!tl.cv) {
         tl.cv = document.createElement('canvas'); tl.cv.width = 240; tl.cv.height = 180; tl.g = tl.cv.getContext('2d');
         tl.box.insertBefore(tl.cv, tl.nm);
-        tl.dec = new VideoDecoder({ output: function (fr) { tl.g.drawImage(fr, 0, 0, tl.cv.width, tl.cv.height); fr.close(); tl.ini.style.display = 'none'; }, error: function () { tl.key = false; } });
-        tl.dec.configure({ codec: 'vp8' });
+      }
+      // A decoder that errored (a bad chunk, or the browser taking it back while the phone was put away) is closed
+      // for good: make a new one, which waits for the friend's next key frame, instead of dropping every frame after.
+      if (!tl.dec || tl.dec.state === 'closed') {
+        tl.key = false;
+        try {
+          tl.dec = new VideoDecoder({ output: function (fr) { tl.g.drawImage(fr, 0, 0, tl.cv.width, tl.cv.height); fr.close(); seen(tl); }, error: function () { tl.key = false; } });
+          tl.dec.configure({ codec: 'vp8' });
+        } catch (e) { tl.dec = null; return; }
       }
       if (type === 3) return;
       var key = new Uint8Array(buf, 9, 1)[0] === 1;
@@ -1010,17 +1029,47 @@
 
   function tile(id, label) {
     if (tiles[id]) return tiles[id];
-    var box = document.createElement('div'); box.className = 'tile';
+    var box = document.createElement('div'); box.className = id === 'me' ? 'tile me' : 'tile';
     var ini = document.createElement('div'); ini.className = 'ini'; ini.textContent = (label || '?').trim().charAt(0).toUpperCase();
     var nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = label;
     box.appendChild(ini); box.appendChild(nm);
-    if (id === 'me') $('tiles').insertBefore(box, $('tiles').firstChild); else $('tiles').appendChild(box);
-    return (tiles[id] = { box: box, ini: ini, nm: nm });
+    tiles[id] = { box: box, ini: ini, nm: nm };
+    homeTiles();
+    return tiles[id];
   }
   function dropTile(id) {
     var t = tiles[id]; if (!t) return;
     try { t.dec && t.dec.close(); } catch (e) { }
     t.box.remove(); delete tiles[id];
+    placeCams();
+  }
+  // A friend's picture shows while it comes in. Their camera turned off, or their phone put away, sends nothing
+  // more: 3 s later the tile shows their initial again, as the app's own tiles do (RoomMedia).
+  function seen(tl) {
+    tl.last = Date.now();
+    if (!tl.box.classList.contains('pic')) { tl.box.classList.add('pic'); placeCams(); }
+  }
+  setInterval(function () {
+    var now = Date.now();
+    Object.keys(tiles).forEach(function (id) {
+      var t = tiles[id];
+      if (id !== 'me' && t.box.classList.contains('pic') && now - (t.last || 0) > 3000) { t.box.classList.remove('pic'); t.key = false; placeCams(); }
+    });
+  }, 1000);
+  // One set of tiles (and decoders), in the view the person is in: Talk's grid, or the strip over the controller
+  // (placeCams). Your own picture is first in both, "You" on the controller; it is only shown here, never sent again.
+  function homeTiles() {
+    var h = $('pad').classList.contains('on') ? $('padCams') : $('tiles');
+    Object.keys(tiles).forEach(function (id) {
+      var t = tiles[id];
+      if (t.box.parentNode !== h) {
+        if (id === 'me') h.insertBefore(t.box, h.firstChild); else h.appendChild(t.box);
+        var v = t.box.querySelector('video'); if (v && v.paused) v.play().catch(function () { });
+      }
+      t.box.classList.remove('out');
+      if (id === 'me') t.nm.textContent = h.id === 'padCams' ? 'You' : D.name + ' (you)';
+    });
+    placeCams();
   }
 
   function micUi() {
@@ -1063,7 +1112,7 @@
     $('waitText').textContent = direct ? 'Waiting for the host to give you a player…'
       : n > 0 ? 'Player ' + n + ' · until a game starts, this pad works the ' + DEV + '’s menus' : 'All players are taken · waiting for a free one';
     $('waiting').classList.toggle('on', (direct && D.mode === 'play' && n <= 0) || lanWait);
-    placeNote($('waiting')); // its words changed: it may need another spot
+    placeOver(); // its words changed: it may need another spot, and the cameras another one
   }
   // "· GameCube": the console's pad name when its own pad is showing, else the console's name
   function barConsole() {
@@ -1207,7 +1256,7 @@
     ['menu', 'chatbox'].forEach(function (x) {
       var e = $(x); e.style.top = (bt + bh + 8) + 'px'; e.style.right = (br + 10) + 'px'; e.style.maxHeight = Math.max(120, H - bt - bh - 18) + 'px';
     });
-    placeNote($('waiting')); placeNote($('tvMenuNote'));
+    placeOver();
   }
   window.addEventListener('resize', layout);
 
@@ -1277,6 +1326,97 @@
     e.style.top = (offY + at.y * s) + 'px';
     e.style.left = (offX + at.x * s) + 'px';
   }
+
+  // ---- cameras while playing (#padCams: the pictures that come in, your own first) ----
+  // Sideways: the largest 4:3 tiles (36 to 60 face px tall) that fit as a row, a column or two rows, at the top-most
+  // spot nearest the middle that no touch on the face reaches (pad_touch.js's own rules: touch.at), and no drawing,
+  // label, the bar or a note showing covers. Short of room for every picture, yours gives way first, then the last friends'; with
+  // room for none, none shows. Upright the face is hidden ("turn sideways"): one row along the bottom.
+  var camGrid = null;
+  // the face in cells of 4 face px, 1 where a tile may not go, summed (a rectangle's count in four lookups); kept
+  // until the face or the window changes
+  function freeMap() {
+    var key = window.innerWidth + 'x' + window.innerHeight;
+    if (camGrid && camGrid.pad === pad && camGrid.key === key) return camGrid;
+    var G = 4, C = 211, R = 98, C1 = C + 1, no = new Uint8Array(C * R), pts = new Uint8Array(C1 * (R + 1)), r, c;
+    function mark(c0, r0, c1, r1) {
+      for (var y = Math.max(0, r0); y <= Math.min(R - 1, r1); y++) for (var x = Math.max(0, c0); x <= Math.min(C - 1, c1); x++) no[y * C + x] = 1;
+    }
+    for (r = 0; r <= R; r++) for (c = 0; c <= C; c++) pts[r * C1 + c] = touch.at(c * G, r * G) ? 1 : 0;
+    for (r = 0; r < R; r++) for (c = 0; c < C; c++) { // a cell a touch reaches at any corner, and one cell around it
+      if (pts[r * C1 + c] || pts[r * C1 + c + 1] || pts[(r + 1) * C1 + c] || pts[(r + 1) * C1 + c + 1]) mark(c - 1, r - 1, c + 1, r + 1);
+    }
+    faceBoxes().forEach(function (b) { mark(Math.floor(b[0] / G), Math.floor(b[1] / G), Math.ceil(b[2] / G) - 1, Math.ceil(b[3] / G) - 1); });
+    mark(0, 0, C - 1, Math.ceil((Math.max(36, 44 * scale) / scale + 6) / G) - 1); // the bar, 6 to spare
+    mark(0, 0, 1, R - 1); mark(C - 2, 0, C - 1, R - 1); mark(0, R - 2, C - 1, R - 1); // the face's edges
+    var S = new Int32Array(C1 * (R + 1));
+    for (r = 0; r < R; r++) for (c = 0; c < C; c++) S[(r + 1) * C1 + c + 1] = no[r * C + c] + S[r * C1 + c + 1] + S[(r + 1) * C1 + c] - S[r * C1 + c];
+    return (camGrid = { pad: pad, key: key, G: G, C: C, R: R, S: S });
+  }
+  function camSpot(g, n) { // n tiles: {x, y, w, h, cols, rows} in face px, or null
+    var G = g.G, C1 = g.C + 1, S = g.S, gap = 6;
+    function clear(c, r, cw, rh) {
+      if (S[(r + rh) * C1 + c + cw] - S[r * C1 + c + cw] - S[(r + rh) * C1 + c] + S[r * C1 + c]) return false;
+      return !(g.notes || []).some(function (b) { return c < b[2] && c + cw > b[0] && r < b[3] && r + rh > b[1]; });
+    }
+    var shapes = n === 1 ? [[1, 1]] : [[n, 1], [1, n]];
+    if (n >= 3) shapes.push([Math.ceil(n / 2), 2], [2, Math.ceil(n / 2)]);
+    for (var h = 60; h >= 36; h -= 4) {
+      var w = Math.round(h * 4 / 3), best = null;
+      shapes.forEach(function (sh) {
+        var cw = Math.ceil((sh[0] * w + (sh[0] - 1) * gap) / G), rh = Math.ceil((sh[1] * h + (sh[1] - 1) * gap) / G);
+        if (cw > g.C || rh > g.R) return;
+        var mid = Math.round((g.C - cw) / 2);
+        for (var r = 0; r + rh <= g.R && !(best && r > best.r); r++) {
+          for (var k = 0; k <= g.C; k++) {
+            var c = mid + (k % 2 ? 1 : -1) * Math.ceil(k / 2);
+            if (c < 0 || c + cw > g.C || !clear(c, r, cw, rh)) continue;
+            var d = Math.abs(c - mid);
+            if (!best || r < best.r || d < best.d) best = { r: r, c: c, d: d, sh: sh };
+            break;
+          }
+          if (best && best.r === r) break;
+        }
+      });
+      if (best) return { x: best.c * G, y: best.r * G, w: w, h: h, cols: best.sh[0], rows: best.sh[1] };
+    }
+    return null;
+  }
+  function placeCams() {
+    var box = $('padCams'), list = Array.prototype.filter.call(box.children, function (e) { return e.classList.contains('pic'); });
+    list.forEach(function (e) { e.classList.remove('out'); });
+    if (!list.length || !$('pad').classList.contains('on') || !pad) { box.classList.remove('on'); return; }
+    var W = window.innerWidth, H = window.innerHeight, n = list.length, at = null, gap, k;
+    if (H > W) {
+      gap = 8;
+      var th = Math.min(96, Math.floor((W - 24 - gap * (n - 1)) / n * 3 / 4));
+      at = { w: Math.round(th * 4 / 3), h: th, cols: n, rows: 1 };
+      box.style.left = ((W - (n * at.w + (n - 1) * gap)) / 2) + 'px';
+      box.style.top = 'auto'; box.style.bottom = 'calc(24px + env(safe-area-inset-bottom))';
+      k = n;
+    } else {
+      if (!touch.at) { box.classList.remove('on'); return; } // an older pad_touch.js (a cached copy): no way to know the touch areas
+      var g = freeMap(), sr = $('stage').getBoundingClientRect();
+      // a note showing (waiting for a player, the TV's menu): its cells, 4 face px to spare
+      g.notes = [$('waiting'), $('tvMenuNote')].filter(function (e) { return e.offsetWidth > 0; }).map(function (e) {
+        var r = e.getBoundingClientRect(), G = g.G;
+        return [Math.floor(((r.left - sr.left) / scale - 4) / G), Math.floor(((r.top - sr.top) / scale - 4) / G),
+          Math.ceil(((r.right - sr.left) / scale + 4) / G), Math.ceil(((r.bottom - sr.top) / scale + 4) / G)];
+      });
+      for (k = n; k > 0 && !(at = camSpot(g, k)); k--) { }
+      if (!at) { box.classList.remove('on'); return; }
+      gap = 6 * scale; at.w *= scale; at.h *= scale;
+      box.style.left = (offX + at.x * scale) + 'px'; box.style.top = (offY + at.y * scale) + 'px'; box.style.bottom = 'auto';
+    }
+    // no room for all: yours gives way first, then the last friends'
+    var mine = list.filter(function (e) { return e.classList.contains('me'); });
+    mine.concat(list.filter(function (e) { return !e.classList.contains('me'); }).reverse()).slice(0, n - k).forEach(function (e) { e.classList.add('out'); });
+    box.style.setProperty('--cols', at.cols); box.style.setProperty('--cg', gap + 'px');
+    box.style.setProperty('--cw', at.w + 'px'); box.style.setProperty('--ch', at.h + 'px');
+    box.classList.add('on');
+  }
+  // the notes first, where they always go; the cameras then keep off the one showing
+  function placeOver() { placeNote($('waiting')); placeNote($('tvMenuNote')); placeCams(); }
 
   // ---- gear menu: console look or the default pad, vibration, voices ----
   function menuText() {

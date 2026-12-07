@@ -148,6 +148,13 @@ node tests/device/faces.mjs app/assets tests/device/shots
 node tests/device/faces.mjs app/assets tests/device/shots --family GameCube --set tall --shots
 ```
 
+**[`padcams.mjs`](padcams.mjs)** checks the phone page's camera strip (the pictures shown while playing, on the https copy) against every sideways face, with no TV and no stream server: the same kind of pretend hub, made-up tiles (a friend; you and a friend; you and three friends) at six sideways phone sizes and two upright ones. Every tile must stay inside the face and below the bar, cover no drawing, hold no face px that `pad_touch.js`'s own rules give to a control, and real touches on it must send nothing; the waiting note must not overlap it. Per size it prints how many tiles showed and their height in face px (`4@60`, or `3/4@36` when one gave way). Run it after changing a face, `pad_touch.js` or the strip in `phone.html`. It says nothing about real pictures coming and going or a real phone's notch.
+
+```
+node tests/device/padcams.mjs app/assets
+node tests/device/padcams.mjs app/assets <scratch>/padcams --family N64 --shots
+```
+
 **[`check_faces.py`](../pads/check_faces.py)** is the quick one with no browser at all: it reads both sets of faces and checks that the sideways and upright face of a family have the same controls, that every drawing stays on the stage and is big enough for a thumb, that nothing overlaps, that every point of a drawing presses its own control under the touch rules, and that `pad_index.json`, the idx values and the key names agree with the app. `-v` adds the numbers per face; `--map F` only prints what each control of family F sends and checks nothing. It cannot tell how a face feels or what a game does with a button.
 
 ```
