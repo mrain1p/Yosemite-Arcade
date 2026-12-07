@@ -54,7 +54,7 @@ final class RoomMedia {
     private volatile int mode;
     private volatile Map<String, Person> people = new HashMap<>(); // media id -> person
     private final Map<String, Voice> voices = new HashMap<>();     // guarded by itself
-    private final Map<String, Tile> tiles = new HashMap<>();       // guarded by itself
+    private final Map<String, Tile> tiles = new java.util.LinkedHashMap<>(); // oldest first; guarded by itself
     private volatile boolean stopped;
     /** The player stepped away from the game (a phone's 2-minute wait): nothing is played or shown meanwhile. */
     private volatile boolean paused;
@@ -435,12 +435,34 @@ final class RoomMedia {
         return b;
     }
 
+    /** At most this many friends' cameras at once ("You" comes on top). */
+    static final int MAX_TILES = 4;
+
+    /**
+     * The cameras are full: which tile gives way to a newcomer, or null for none. Someone who isn't by the TV (a friend
+     * elsewhere, whom the TV is the only way to see) takes the place of the phone by the TV shown longest; a phone by
+     * the TV pushes nobody out (its people are in the room anyway). shown: the tiles' media ids, oldest first, each
+     * with whether it is by the TV.
+     */
+    static String giveWay(Map<String, Boolean> shown, boolean newcomerLocal, int max) {
+        if (shown.size() < max || newcomerLocal) return null;
+        for (Map.Entry<String, Boolean> e : shown.entrySet()) if (Boolean.TRUE.equals(e.getValue())) return e.getKey();
+        return null;
+    }
+
     private void tileFor(String id) {
         if (stopped || (mode & CAMERAS) == 0) return;
         Person who = people.get(id);
         if (who == null) return;
         synchronized (tiles) {
-            if (tiles.containsKey(id) || tiles.size() >= 4) return;
+            if (tiles.containsKey(id)) return;
+            if (tiles.size() >= MAX_TILES) {
+                Map<String, Boolean> shown = new java.util.LinkedHashMap<>();
+                for (String s : tiles.keySet()) { Person p = people.get(s); shown.put(s, p != null && p.local); }
+                String out = giveWay(shown, who.local, MAX_TILES);
+                if (out == null) return;
+                dropTile(out);
+            }
             Tile t = new Tile(id, who.name);
             tiles.put(id, t);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
