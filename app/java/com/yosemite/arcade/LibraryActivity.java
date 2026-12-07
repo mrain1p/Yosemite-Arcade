@@ -1464,7 +1464,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         int per = narrow ? ui.perLine(Device.CARD) : 5, gap = narrow ? Device.CARD[1] : 32;
         for (int i = 0; i < list.size(); i++) {
             if (i % per == 0) {
-                line = new LinearLayout(this);
+                line = tiles.line(); // Left / Right stay on the line: Right on a short last line's last console went up a line
                 line.setClipChildren(false);
                 line.setClipToPadding(false);
                 line.setPadding(ui.px(ui.edge()), 0, ui.px(ui.edge()), 0);
@@ -1651,7 +1651,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         LinearLayout m = section(col, 20);
         title(m, tiles.head(Icons.I.GRID, Look.LAVENDER, "More ways to browse", null));
         boolean narrow = Look.narrow(this); // upright: two to a line
-        LinearLayout cards = new LinearLayout(this);
+        LinearLayout cards = tiles.line();
         cards.setClipChildren(false);
         cards.setClipToPadding(false);
         cards.setPadding(ui.px(ui.edge()), ui.px(14), ui.px(ui.edge()), ui.px(14));
@@ -1667,7 +1667,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
                     () -> startActivity(CollectionsActivity.of(this, k[0], k[1])));
             if (narrow && i > 0 && i % 2 == 0) {
                 cardLines.addView(cards, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-                cards = new LinearLayout(this);
+                cards = tiles.line();
                 cards.setClipChildren(false);
                 cards.setClipToPadding(false);
                 cards.setPadding(ui.px(ui.edge()), ui.px(10), ui.px(ui.edge()), ui.px(14));
