@@ -94,7 +94,10 @@ final class StreamParty {
     //     the game menu opens or closes on that TV only (frames go to the whole room; the number says whose)
     // Only a phone that scanned this TV's own code may work the menu (RoomLink.scannedHere: its number is this TV's,
     // host or guest; the host also keeps its three-strikes proof).
-    static final int FRAME_MENU = 0x50, FRAME_PAD = 0x51, FRAME_HOME = 0x52;
+    // One more for cameras, between the app's own devices (RoomLink.wantKey; the room has no ask of its own):
+    //   FRAME_KEY, from anyone whose tile of a friend's camera waits for its first full picture:
+    //     [id 8][0x53][0][that camera's media id, 8 bytes]; only that device answers, at most once a second per asker
+    static final int FRAME_MENU = 0x50, FRAME_PAD = 0x51, FRAME_HOME = 0x52, FRAME_KEY = 0x53;
     private boolean menuSaid;
     private long menuSaidAt;
 
@@ -656,6 +659,7 @@ final class StreamParty {
                 if (a.ending || room != null) return;
                 roomMedia = new RoomMedia(a, a.root, StreamScreens.scale(a), a.store.roomMedia());
                 final RoomMedia rm = roomMedia;
+                rm.asker(id -> { RoomLink rl = room; if (rl != null) rl.wantKey(id); }); // a tile waiting for its first picture
                 a.placePicture(); // on a phone held upright its cameras go above the picture
                 room = new RoomLink(a.streamOrigin, a.station, a.directHost, rt, new RoomLink.Events() {
                     @Override public void onPeople(String text) {
@@ -686,6 +690,7 @@ final class StreamParty {
                         rm.onFrame(data, len);
                     }
                     @Override public void keyframeWanted() { LocalMedia m = mine; if (m != null) m.keyframe(); }
+                    @Override public void cameraOn(String mediaId) { rm.cameraOn(mediaId); }
                     @Override public void marksChanged() { a.noteChanged(); }
                     @Override public void roomOpen() { LocalMedia m = mine; if (m != null) m.announce(); }
                     @Override public void guestSlots(java.util.Set<Integer> slots) {

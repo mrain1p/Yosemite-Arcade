@@ -194,6 +194,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         } else {
             roomMedia = new RoomMedia(this, mediaLayer, Look.k(this), RoomMedia.CAMERAS
                     | (UiPrefs.padVoices(this, l.byTheTv()) ? RoomMedia.VOICES : 0));
+            roomMedia.asker(id -> { PadConn c = seat; if (c != null) c.wantKey(id); }); // a tile waiting for its first picture
             seat = new PadSeat(this, l, name, this);
             String host = android.net.Uri.parse(l.origin).getHost();
             DebugLog.add(this, DebugLog.EVENT, "Controller only: joining a game on " + l.station + (l.byTheTv() ? " (the code from the screen)" : " (a player link)"));
@@ -475,6 +476,11 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     @Override public void keyframeWanted() {
         LocalMedia m = mine;
         if (m != null) m.keyframe();
+    }
+
+    @Override public void cameraOn(String mediaId) {
+        RoomMedia rm = roomMedia;
+        if (rm != null) rm.cameraOn(mediaId);
     }
 
     @Override public void roomOpen() {

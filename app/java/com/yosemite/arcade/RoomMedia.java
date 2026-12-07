@@ -58,6 +58,21 @@ final class RoomMedia {
     private volatile boolean stopped;
     /** The player stepped away from the game (a phone's 2-minute wait): nothing is played or shown meanwhile. */
     private volatile boolean paused;
+    /** Asks a friend's camera (by media id) for a full picture (RoomLink.wantKey, which keeps it to once a second). */
+    private volatile java.util.function.Consumer<String> asker;
+
+    /** Who asks a friend's camera for a full picture: a tile waiting for its first picture shows sooner. */
+    void asker(java.util.function.Consumer<String> a) { asker = a; }
+
+    private void ask(String id) {
+        java.util.function.Consumer<String> a = asker;
+        if (a != null && !stopped && !paused) a.accept(id);
+    }
+
+    /** Someone's camera came on (the room says so): their first full picture, now rather than in up to 2 s. Any thread. */
+    void cameraOn(String id) {
+        if ((mode & CAMERAS) != 0 && people.containsKey(id)) ask(id);
+    }
 
     RoomMedia(Context ctx, FrameLayout root, float k, int mode) {
         this.ctx = ctx;
@@ -354,6 +369,8 @@ final class RoomMedia {
                 dec.configure(f, new Surface(st), null, 0);
                 dec.start();
                 ready = true;
+                key = false;
+                ask(id); // its first full picture now
             } catch (Exception e) {
                 dec = null;
                 android.util.Log.w("ArcadeTV", "camera tile decoder: " + e);
@@ -367,7 +384,7 @@ final class RoomMedia {
             lastFrame = SystemClock.uptimeMillis();
             if (!ready || dec == null) return;
             boolean isKey = b[9] == 1;
-            if (!key && !isKey) return; // wait for a keyframe (the phone sends one every few seconds)
+            if (!key && !isKey) { ask(id); return; } // wait for a keyframe (asked for; the phone page sends one every 2 s)
             key = true;
             try {
                 int i = dec.dequeueInputBuffer(5_000);

@@ -52,6 +52,8 @@ final class PadSeat implements PadConn {
         default void mediaFrame(byte[] data, int len) { }
         /** Someone (new) wants a full camera picture from us, for LocalMedia (any thread). */
         default void keyframeWanted() { }
+        /** Someone (by media id) switched their camera on, for RoomMedia (any thread). */
+        default void cameraOn(String mediaId) { }
         /** The room is (again) open: say our mic and camera state, for LocalMedia (any thread). */
         default void roomOpen() { }
     }
@@ -237,6 +239,11 @@ final class PadSeat implements PadConn {
         if (r != null) r.action(m);
     }
 
+    @Override public void wantKey(String mediaId) {
+        RoomLink r = room;
+        if (r != null) r.wantKey(mediaId);
+    }
+
     /** Our own voice or camera frame. */
     @Override public boolean sendMedia(byte[] frame) {
         RoomLink r = room;
@@ -329,6 +336,7 @@ final class PadSeat implements PadConn {
             l.mediaFrame(data, len);
         }
         @Override public void keyframeWanted() { l.keyframeWanted(); }
+        @Override public void cameraOn(String mediaId) { l.cameraOn(mediaId); }
         @Override public void sessionEnded() { end("The game ended"); }
     };
 

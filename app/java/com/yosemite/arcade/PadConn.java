@@ -43,6 +43,9 @@ interface PadConn {
     /** Our own voice or camera frame; false without media(). */
     boolean sendMedia(byte[] frame);
 
+    /** Ask a friend's camera (by media id) for a full picture now; nothing without media(). */
+    default void wantKey(String mediaId) { }
+
     /** The player leaves: the seat is given back. */
     void stop();
 
