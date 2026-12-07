@@ -193,8 +193,13 @@ These are the invariants. A change that breaks one is wrong even when it works.
   camera's own thread opens, configures and closes the camera and starts and stops its encoder, never the main thread,
   following the latest switch, `CameraSteps`; one camera at a time in the app: each game makes its own `LocalMedia`
   and the last one's camera closes on its own thread after its game has gone, so a new open waits until no other
-  `LocalMedia` holds a camera open, opening or closing (`CameraSteps.gate`, at most `GATE_CAP_MS`); a camera that fails opens once more, and failing again goes off where
-  you see it, `Sink.stopped`, a failed start only when it never ran since switched on; on a phone or tablet the camera goes through `CameraTurn` (`CameraTurn.use`; on for
+  `LocalMedia` holds a camera open, opening or closing (`CameraSteps.gate`, at most `GATE_CAP_MS`). The camera is on
+  by its pictures: the others are told it is on (`Sink.state`), "You" shows (`Sink.selfChanged`, `canPreview`) and it
+  counts as having run only from the first encoded picture of a start, never at configure; no picture within 4 s of
+  the capture, or none for 3 s, is a failure (`CameraSteps.picture`, checked with the encoder's drain, the turn's path
+  too). A camera that fails opens once more, and failing again goes off where
+  you see it, `Sink.stopped`, a failed start only when it never ran since switched on. The switch itself shows what
+  the player chose, so a camera that is about to start can always be switched off. On a phone or tablet the camera goes through `CameraTurn` (`CameraTurn.use`; on for
   everyone, `CHECKED`), which turns it upright on the graphics chip with `CameraFrame`'s plain geometry and draws "You"
   too; on a TV (a USB webcam), the camera draws "You" beside the encoder's picture, turned and mirrored by
   `CameraFrame.selfView`, into a texture of its own that is part of the capture for the camera's whole life
