@@ -1924,7 +1924,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         @Override public void run() {
             if (ending) return;
             RommApi.Reply beat = session.beat();
-            if (StreamSession.silent(beat.code) && !ending && apiElsewhere()) beat = session.beat(); // the missed heartbeat, at once
+            // the missed heartbeat, at once (a 404 too: it may be another server at an address left behind)
+            if (StreamSession.elsewhereMayAnswer(beat.code) && !ending && apiElsewhere()) beat = session.beat();
             apiSilent = StreamSession.silent(beat.code);
             String dropped = session.containerDropped;
             if (dropped != null && !dropped.equals(droppedLogged)) {
