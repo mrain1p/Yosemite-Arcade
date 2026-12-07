@@ -206,6 +206,8 @@
         });
       },
       releaseAll: releaseAll,
+      /** The control a touch at (x, y) in design px would press, or null (what the page lays over the face keeps off it). */
+      at: function (x, y) { return pad ? hit(x, y) : null; },
       /** A new seat: what was sent before counts for nothing there. */
       forget: function () { buttons = {}; axes = [0, 0, 0, 0]; },
       isDown: function (i) { return !!buttons[i]; },
