@@ -62,6 +62,10 @@ final class SaveVersions {
      */
     static long written(Copy c) { return c.bare ? Math.max(c.updated, c.created) : c.created; }
 
+    /** The order of the page's list: written last first, then the higher id. */
+    static final java.util.Comparator<Copy> NEWEST_FIRST =
+            (x, y) -> written(x) != written(y) ? Long.compare(written(y), written(x)) : Integer.compare(y.id, x.id);
+
     /**
      * The copy whose own picture the in-game save shows, or null: none has one, or its save state's picture is shown.
      * A tidy-up keeps it: deleting a save drops its picture, and the copies later quits file of the same save get none.
@@ -98,7 +102,7 @@ final class SaveVersions {
     static Plan plan(List<Copy> copies, int restoredArchive, int keepNewest) {
         Plan p = new Plan();
         List<Copy> list = new ArrayList<>(copies);
-        Collections.sort(list, (x, y) -> written(x) != written(y) ? Long.compare(written(y), written(x)) : Integer.compare(y.id, x.id));
+        Collections.sort(list, NEWEST_FIRST);
         Set<Integer> keep = new HashSet<>();
         if (restoredArchive > 0) keep.add(restoredArchive);
         Copy bareNow = restoredBare(list);
@@ -142,6 +146,25 @@ final class SaveVersions {
         }
         for (Version v : p.versions) for (Copy c : v.copies) if (!keep.contains(c.id)) p.spare.add(c);
         return p;
+    }
+
+    /** What firstSave can't tell without a read: an archive holds a game save (its card), a core's first bare save isn't empty. */
+    interface Reads { boolean holdsSave(Copy c); }
+
+    /**
+     * plan's first in-game save's newest copy, reading only as far as needed: newest first, a copy that needs a read is
+     * read until one holds a save; past maxRead archives the rest are not read (as SaveArchives.overview's cap). Null: none.
+     */
+    static Copy firstSave(List<Copy> copies, int maxRead, Reads reads) {
+        Set<Integer> first = firstFiled(copies);
+        List<Copy> list = new ArrayList<>(copies);
+        Collections.sort(list, NEWEST_FIRST);
+        int read = 0;
+        for (Copy c : list) {
+            if (c.bare ? first.contains(c.id) && !reads.holdsSave(c) : read++ >= maxRead || !reads.holdsSave(c)) continue;
+            return c;
+        }
+        return null;
     }
 
     // ---- the core's empty save, filed at its first quit -----------------------------------------------------------

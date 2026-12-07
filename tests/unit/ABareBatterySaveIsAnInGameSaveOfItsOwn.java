@@ -94,6 +94,30 @@ public final class ABareBatterySaveIsAnInGameSaveOfItsOwn {
         T.eq(2 * MIN, SaveVersions.written(rewritten), "an archive is dated by its quit");
     }
 
+    /**
+     * Review of save-shots: the start screen read up to 12 archive cards before every start on a save-picker console
+     * (Dreamcast, PSP: an archive at every quit) to offer one card. It reads newest first and stops at the first save,
+     * and that is the game page's first tile.
+     */
+    public static void testTheStartScreenReadsOnlyUntilTheFirstSave() {
+        List<SaveVersions.Copy> all = new ArrayList<>();
+        for (int i = 1; i <= 10; i++) all.add(archive(i, i, i <= 7 ? "saves/G.vmu:" + i + ";" : ""));
+        final List<Integer> read = new ArrayList<>();
+        SaveVersions.Copy c = SaveVersions.firstSave(all, 12, x -> { read.add(x.id); return !x.content.isEmpty(); });
+        T.eq(7, c.id, "archives 10, 9, 8 hold only a state's copy");
+        T.eq(Arrays.asList(10, 9, 8, 7), read, "four cards read, not ten");
+        T.eq(SaveVersions.plan(all, 0, 5).versions.get(0).newest().id, c.id, "the game page's first tile");
+        T.eq(null, SaveVersions.firstSave(all, 3, x -> !x.content.isEmpty()), "past maxRead nothing more is read");
+    }
+
+    public static void testTheStartScreenSkipsACoresEmptyFirstSave() {
+        final List<Integer> read = new ArrayList<>();
+        SaveVersions.Reads r = x -> { read.add(x.id); return !"E".equals(x.content); };
+        T.eq(null, SaveVersions.firstSave(Arrays.asList(bare(1, 1, "E")), 12, r), "Crash Bandicoot: only the empty card");
+        T.eq(3, SaveVersions.firstSave(Arrays.asList(bare(1, 1, "E"), bare(3, 3, "B")), 12, r).id, "a later one is a save, unread");
+        T.eq(Arrays.asList(1), read, "only the first one filed was read");
+    }
+
     public static void testABareSaveWithoutAHashIsASaveOfItsOwn() {
         SaveVersions.Plan p = SaveVersions.plan(Arrays.asList(bare(1, 1, ""), bare(2, 2, ""), bare(3, 3, null)), 0, 5);
         T.eq(3, p.versions.size(), "nothing says they are the same");
