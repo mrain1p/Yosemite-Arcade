@@ -18,7 +18,6 @@ import android.view.TextureView;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
-import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.nio.ByteBuffer;
@@ -29,7 +28,8 @@ import java.util.Map;
 
 /**
  * Others' voices and cameras from the stream server's room, played on the TV: voices through the TV's
- * speakers, cameras as small tiles in the top-right corner of the game.
+ * speakers, cameras as small tiles where CameraPlace puts them (free space beside or under the game first; else over
+ * its top-right corner, see-through, or in a strip the picture makes room for), placed by the screen (Host).
  *
  * Room media frames (Webstation): [8-byte media id][type][...]: 1 VP8 video ([9] = 1 on a keyframe, data from
  * [10]), 2 Opus 48 kHz mono ([9] = 0, data from [10]), 3 video config, 4 PCM16 16 kHz mono (data from [9]).
@@ -62,7 +62,7 @@ final class RoomMedia {
 
     private final Context ctx;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final LinearLayout column;
+    private final FrameLayout layer;
     private final float k;
     private volatile int mode;
     private volatile Map<String, Person> people = new HashMap<>(); // media id -> person
@@ -92,87 +92,127 @@ final class RoomMedia {
         if (a != null && !stopped && !paused) a.accept(id);
     }
 
-    RoomMedia(Context ctx, FrameLayout root, float k, int mode) {
+    /**
+     * The screen that shows the tiles: it places them (stacked, side or box, which may move its picture for a strip)
+     * whenever they change. Main thread.
+     */
+    interface Host {
+        /** A tile came or went, "You" came or went, or a camera setting changed: place the tiles again (and the picture). */
+        void cameras();
+    }
+
+    private final Host host;
+    private final Store store;
+
+    RoomMedia(Context ctx, FrameLayout root, float k, int mode, Host host) {
         this.ctx = ctx;
         this.k = k;
         this.mode = mode;
-        column = new LinearLayout(ctx);
-        column.setOrientation(LinearLayout.VERTICAL);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
-        lp.setMargins(0, Math.round(28 * k), Math.round(32 * k), 0);
-        root.addView(column, lp);
+        this.host = host;
+        store = new Store(ctx);
+        // the tiles, each at a place and size of its own (CameraPlace): a layer over the screen that takes no touch
+        layer = new FrameLayout(ctx);
+        root.addView(layer, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         main.postDelayed(sweep, 1000);
     }
 
-    /** Where the camera tiles go: null = the top-right corner, as on a TV; else a row in this box (px of the root). */
-    private android.graphics.Rect box;
+    /** Where the tiles are now (CameraPlace), as last placed; null before the first placing. */
+    private CameraPlace.Plan plan;
+
+    /** The friends' tiles shown now. Main thread. */
+    private int friends() { synchronized (tiles) { return tiles.size(); } }
+
+    /** "You" is among the tiles now. Main thread. */
+    private boolean selfShown() { return selfBox != null && selfBox.getParent() != null; }
 
     /**
-     * Stacked (upright, an open Fold): the tiles in a row in the room between the game's picture and the controller,
-     * as big as it allows (a box too small for them leaves them in the corner). Main thread.
+     * Stacked (a phone upright, an open Fold): the tiles placed (CameraPlace.stacked) for a w x h px screen whose
+     * picture sits below top px with under px kept under it for the controller and now px taken at the bottom right
+     * now, the picture of shape. playersHere: who plays on this device (Auto's choice). Returns the plan: its
+     * picture is where the game's picture goes (moved only for a strip). Main thread.
      */
-    void place(android.graphics.Rect r) {
-        if ((r == null ? box == null : r.equals(box)) && Device.height(ctx) == arrangedH) return; // (turned: the corner fits again)
-        box = r == null ? null : new android.graphics.Rect(r);
-        arrange();
+    CameraPlace.Plan stacked(int w, int h, int top, int under, int now, float shape, int playersHere) {
+        return apply(CameraPlace.stacked(w, h, top, under, now, shape, k, friends(), selfShown(),
+                CameraPlace.overGame(store.camLayout(), playersHere)));
     }
 
-    /** The screen's height the tiles were last arranged for (px). */
-    private int arrangedH;
+    /** Side by side (a TV, a phone held sideways): as stacked, with the game's picture at game {left, top, width, height}. */
+    CameraPlace.Plan side(int w, int h, float[] game, int playersHere) {
+        return apply(CameraPlace.side(w, h, game, k, friends(), selfShown(), CameraPlace.overGame(store.camLayout(), playersHere)));
+    }
+
+    /** No game picture (the controller screen): in the box {left, top, width, height} px if they fit, else the corner. */
+    void box(int w, int h, float[] b) {
+        apply(CameraPlace.box(w, h, b, k, friends(), selfShown()));
+    }
+
+    /** Main thread: every tile where the plan says, at its size, as see-through as it says. */
+    private CameraPlace.Plan apply(CameraPlace.Plan p) {
+        plan = p;
+        java.util.List<View> views = new java.util.ArrayList<>();
+        synchronized (tiles) { for (Tile t : tiles.values()) views.add(t.box); }
+        if (selfShown()) views.add(selfBox); // "You" last, the smallest
+        for (int i = 0; i < views.size(); i++) {
+            View v = views.get(i);
+            if (i >= p.s.length) { v.setAlpha(0f); continue; } // (placed again at once: the host was told)
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) v.getLayoutParams();
+            int x = Math.round(p.x[i]), y = Math.round(p.y[i]);
+            if (lp.leftMargin != x || lp.topMargin != y) {
+                lp.leftMargin = x;
+                lp.topMargin = y;
+                v.setLayoutParams(lp);
+            }
+            v.setPivotX(0);
+            v.setPivotY(0);
+            v.setScaleX(p.s[i]);
+            v.setScaleY(p.s[i]);
+        }
+        fade();
+        return p;
+    }
 
     /**
-     * How much the corner column is shrunk so its n tiles (k: px per design px) end above the bottom of a screen
-     * height px high: 1 when they fit, as they always do on a TV (five tiles, "You" and four friends, on 1080); less
-     * on a phone held sideways, whose screen is under 900 design px high.
+     * Main thread: how see-through each tile is. Over the game (the corner): the Camera opacity setting; with Fade
+     * quiet cameras, half of it while that person says nothing (QUIET_MS); talking brings it back at once. In free
+     * space or a strip: solid. "You" never fades.
      */
-    static float cornerScale(int n, float k, float height) {
-        float column = n * 192 * k + (n - 1) * 14 * k, room = height - 28 * k;
-        return n <= 0 || column <= room ? 1f : Math.max(0.1f, room / column);
+    private void fade() {
+        CameraPlace.Plan p = plan;
+        if (p == null) return;
+        int opacity = store.camOpacity();
+        boolean fade = store.camFade();
+        long now = SystemClock.uptimeMillis();
+        synchronized (tiles) {
+            int i = 0;
+            for (Tile t : tiles.values()) {
+                boolean quiet = now - t.spoke > CameraPlace.QUIET_MS;
+                t.faded = p.where == CameraPlace.CORNER && fade && quiet;
+                // (a tile the last placing didn't count stays unseen until it is placed)
+                float a = i++ < p.s.length ? CameraPlace.alpha(p.where, opacity, fade, quiet) : 0f;
+                if (t.box.getAlpha() != a) t.box.setAlpha(a);
+            }
+        }
+        if (selfShown()) selfBox.setAlpha(p.s.length > friends() ? CameraPlace.alpha(p.where, opacity, false, false) : 0f);
     }
 
-    /** Main thread: the tiles where place() said, at the size that fits there. */
-    private void arrange() {
-        arrangedH = Device.height(ctx);
-        int n;
-        synchronized (tiles) { n = Math.max(1, tiles.size() + (selfBox != null && selfBox.getParent() != null ? 1 : 0)); }
-        float gap = 14 * k, tw = 256 * k, th = 192 * k;
-        float s = box == null ? 1f : Math.min(Math.min((box.height() - 2 * gap) / th, (box.width() - (n + 1) * gap) / (n * tw)), 3f);
-        boolean row = box != null && th * s >= 90; // smaller than that, the corner is better
-        column.setOrientation(row ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
-        for (int i = 0; i < column.getChildCount(); i++) {
-            LinearLayout.LayoutParams t = (LinearLayout.LayoutParams) column.getChildAt(i).getLayoutParams();
-            t.bottomMargin = row ? 0 : Math.round(gap);
-            t.rightMargin = row && i < column.getChildCount() - 1 ? Math.round(gap) : 0;
-        }
-        FrameLayout.LayoutParams lp;
-        if (row) {
-            // its own size, unscaled (the scale shrinks it after): measured against the screen it would squeeze the last tile
-            lp = new FrameLayout.LayoutParams(Math.round(n * tw + (n - 1) * gap), Math.round(th), Gravity.TOP | Gravity.START);
-            lp.leftMargin = Math.round(box.left + (box.width() - (n * tw + (n - 1) * gap) * s) / 2);
-            lp.topMargin = Math.round(box.top + (box.height() - th * s) / 2);
-        } else {
-            s = cornerScale(n, k, arrangedH); // shrunk toward the corner when the column would run off the bottom
-            lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
-            lp.setMargins(0, Math.round(28 * k), Math.round(32 * k), 0);
-        }
-        column.setPivotX(row ? 0 : tw); // the corner column keeps its right edge
-        column.setPivotY(0);
-        column.setScaleX(s);
-        column.setScaleY(s);
-        column.setLayoutParams(lp);
+    /** The tiles changed: the screen places them again (Host.cameras). Main thread. */
+    private void again() {
+        if (!stopped && host != null) host.cameras();
     }
 
-    /** Your own picture of yourself ("You"), first among the tiles; null when there is none. Main thread. */
+    /** A camera setting changed here (Others' cameras, its opacity, fading): placed again at once. Any thread. */
+    void settingsChanged() { main.post(this::again); }
+
+    /** Your own picture of yourself ("You"), last among the tiles; null when there is none. Main thread. */
     private FrameLayout selfBox;
 
     /**
-     * Your camera is on (a phone, or a TV with a USB webcam): your own picture as the first tile, labelled "You", in
-     * the same box as a friend's (on a TV, the top of the corner column); null takes it away. Main thread.
+     * Your camera is on (a phone, or a TV with a USB webcam): your own picture as a tile labelled "You", the smallest
+     * and last; null takes it away. Main thread.
      */
     void self(View picture) {
         if (selfBox != null) {
-            column.removeView(selfBox);
+            layer.removeView(selfBox);
             selfBox = null;
         }
         if (picture != null && !stopped) {
@@ -181,24 +221,22 @@ final class RoomMedia {
             selfBox = tileBox(picture, name, new GradientDrawable());
         }
         showSelf();
-        arrange();
+        again();
     }
 
     /**
-     * Main thread: "You" shows while cameras are shown (the People on the TV setting), like the friends' tiles, and
-     * comes back with them. Only the view comes and goes: what the camera captures and sends stays as it is
-     * (LocalMedia.SelfTexture), so the others see no gap.
+     * Main thread: "You" shows while cameras are shown (the People setting), like the friends' tiles, and only while
+     * someone else is in the game (alone, nobody sees you: no tile). Only the view comes and goes: what the camera
+     * captures and sends stays as it is (LocalMedia.SelfTexture), so the others see no gap.
      */
     private void showSelf() {
         if (selfBox == null) return;
-        boolean want = !stopped && (mode & CAMERAS) != 0, shown = selfBox.getParent() != null;
+        boolean want = !stopped && (mode & CAMERAS) != 0 && !people.isEmpty(), shown = selfBox.getParent() != null;
         if (want == shown) return;
-        if (want) {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.bottomMargin = Math.round(14 * k);
-            column.addView(selfBox, 0, lp);
-        } else column.removeView(selfBox);
-        arrange();
+        if (want) layer.addView(selfBox, new FrameLayout.LayoutParams(Math.round(CameraPlace.TILE_W * k),
+                Math.round(CameraPlace.TILE_H * k), Gravity.TOP | Gravity.START));
+        else layer.removeView(selfBox);
+        again();
     }
 
     void setMode(int m) {
@@ -230,6 +268,7 @@ final class RoomMedia {
                     if (who == null) dropTile(id); else tiles.get(id).name.setText(who.name);
                 }
             }
+            showSelf(); // (someone else in the game now, or nobody any more)
         });
     }
 
@@ -239,7 +278,7 @@ final class RoomMedia {
         synchronized (voices) { for (Voice v : voices.values()) v.release(); voices.clear(); }
         main.post(() -> {
             synchronized (tiles) { for (String id : tiles.keySet().toArray(new String[0])) dropTile(id); }
-            if (selfBox != null) { column.removeView(selfBox); selfBox = null; }
+            if (selfBox != null) { layer.removeView(selfBox); selfBox = null; }
         });
     }
 
@@ -287,7 +326,10 @@ final class RoomMedia {
             if (v.silent && !v.saidSilent) { v.saidSilent = true; tell(id, "silent", who.name + " sends only silence (5 s of zeros: Android gives their app no sound)"); }
             if (v.behind && !v.saidBehind) { v.saidBehind = true; tell(id, "behind", who.name + " over 300 ms behind: bits skipped to catch up"); }
             Tile t; synchronized (tiles) { t = tiles.get(id); }
-            if (t != null) t.spoke = SystemClock.uptimeMillis();
+            if (t != null) {
+                t.spoke = SystemClock.uptimeMillis();
+                if (t.faded) { t.faded = false; main.post(this::fade); } // talking: back to its opacity at once
+            }
         } else if (who == null) {
             return;
         } else if (type == 1) {
@@ -434,6 +476,8 @@ final class RoomMedia {
         final TileDecode state = new TileDecode(); // guarded by this
         long lastFrame = SystemClock.uptimeMillis();
         volatile long spoke;
+        /** Over the game, faded to half while quiet (CameraPlace.alpha). */
+        volatile boolean faded;
         final MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
 
         Tile(String id, String label) {
@@ -582,23 +626,26 @@ final class RoomMedia {
             }
             Tile t = new Tile(id, who.name);
             tiles.put(id, t);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.bottomMargin = Math.round(14 * k);
-            column.addView(t.box, lp);
+            layer.addView(t.box, new FrameLayout.LayoutParams(Math.round(CameraPlace.TILE_W * k), Math.round(CameraPlace.TILE_H * k),
+                    Gravity.TOP | Gravity.START));
+            t.box.setAlpha(0f); // (shown once placed: the host places it now)
         }
-        arrange(); // one more: sizes again
+        again(); // one more: places and sizes again
     }
 
     /** Main thread, tiles locked. */
     private void dropTile(String id) {
         Tile t = tiles.remove(id);
         if (t == null) return;
-        column.removeView(t.box); // its TextureView's surface goes away -> decoder closed
+        layer.removeView(t.box); // its TextureView's surface goes away -> decoder closed
         t.close();
-        main.post(this::arrange);
+        main.post(this::again);
     }
 
-    /** Once a second: cameras that stopped (turned off, phone locked) go away; a ring shows who's talking. */
+    /**
+     * Every 300 ms: cameras that stopped (turned off, phone locked) go away; a ring shows who's talking; over the game
+     * a quiet camera fades (fade).
+     */
     private final Runnable sweep = new Runnable() {
         @Override public void run() {
             long now = SystemClock.uptimeMillis();
@@ -609,6 +656,7 @@ final class RoomMedia {
                     t.ring.setStroke(Math.round(4 * k), now - t.spoke < 600 ? Look.GREEN : 0x00000000);
                 }
             }
+            fade();
             if (!stopped) main.postDelayed(this, 300);
         }
     };

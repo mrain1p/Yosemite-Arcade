@@ -657,10 +657,10 @@ final class StreamParty {
             final String myPublicId = RommApi.str(o, "userPublicId"); // a guest's own line in the room
             a.main.post(() -> {
                 if (a.ending || room != null) return;
-                roomMedia = new RoomMedia(a, a.root, StreamScreens.scale(a), a.store.roomMedia());
+                roomMedia = new RoomMedia(a, a.root, StreamScreens.scale(a), a.store.roomMedia(), a::cameras);
                 final RoomMedia rm = roomMedia;
                 rm.asker(id -> { RoomLink rl = room; if (rl != null) rl.wantKey(id); }); // a tile waiting for its first picture
-                a.placePicture(); // on a phone held upright its cameras go between the picture and the controller
+                a.cameras(); // where its cameras go (CameraPlace), and the picture with them
                 room = new RoomLink(a.streamOrigin, a.station, a.directHost, rt, new RoomLink.Events() {
                     @Override public void onPeople(String text) {
                         Overlays.notice(a, a.root, text);

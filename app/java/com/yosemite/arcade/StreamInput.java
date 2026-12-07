@@ -127,6 +127,13 @@ final class StreamInput implements PadBridge.Direct {
         return map[s] >= 0 ? map[s] + 1 : lastSeat[s];
     }
 
+    /** How many play here: controllers, phones and the finger pad (the remote is never counted: it is no player). */
+    synchronized int playersHere() {
+        int n = 0;
+        for (int s = 0; s < PadBridge.SLOTS; s++) if (active(s)) n++;
+        return n;
+    }
+
     /** True when a controller, phone or finger pad plays here (the remote is never counted: it is no player). */
     synchronized boolean anyPlayers() {
         for (int s = 0; s < PadBridge.SLOTS; s++) if (active(s)) return true;
