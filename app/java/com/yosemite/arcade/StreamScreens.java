@@ -1,7 +1,14 @@
 package com.yosemite.arcade;
 
+import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.ClipDrawable;
 import android.graphics.drawable.Drawable;
@@ -13,6 +20,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.LinearInterpolator;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
@@ -83,6 +91,38 @@ final class StreamScreens {
         return l;
     }
 
+    /** False when the system's animations are off (developer options, accessibility): nothing loops then. */
+    static boolean moves(Activity a) {
+        try {
+            return android.provider.Settings.Global.getFloat(a.getContentResolver(), android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0;
+        } catch (Exception e) { return true; }
+    }
+
+    /** The running step's ring: a faint circle and a short bright arc. The view it is on turns (Launch.motion). */
+    private static final class Ring extends Drawable {
+        private final Paint track = new Paint(Paint.ANTI_ALIAS_FLAG), arc = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF box = new RectF();
+
+        Ring(float stroke) {
+            for (Paint p : new Paint[]{track, arc}) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(stroke); }
+            arc.setStrokeCap(Paint.Cap.ROUND);
+            track.setColor(Look.ACCENT & 0x00FFFFFF | 0x47000000); // the accent at about 28 %
+            arc.setColor(Look.LAVENDER);                           // the accent's light tint (follows the accent setting)
+        }
+
+        @Override public void draw(Canvas c) {
+            float h = track.getStrokeWidth() / 2;
+            box.set(getBounds());
+            box.inset(h, h);
+            c.drawOval(box, track);
+            c.drawArc(box, -90, 110, false, arc);
+        }
+
+        @Override public void setAlpha(int alpha) { track.setAlpha(alpha * 0x47 / 255); arc.setAlpha(alpha); }
+        @Override public void setColorFilter(ColorFilter cf) { track.setColorFilter(cf); arc.setColorFilter(cf); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
     // ---- Launch ---------------------------------------------------------------------------------
 
     /** Loading steps while the server starts the game (board Loading); or a problem with buttons (board Problem). */
@@ -107,6 +147,21 @@ final class StreamScreens {
         private long firstAt;
         private boolean problem;
         private String console = "", where = "";
+        // the running step's motion: its ring turns, its note counts its own seconds (motion, tick)
+        private final boolean moves;
+        private boolean winShown = true;
+        private View ring;
+        private TextView nowNote;
+        private ObjectAnimator spin;
+        // the line under the steps: a light travelling along it while a step runs; the fill glides to each step
+        private final View barBox, shimmer;
+        private ValueAnimator sweep, glide;
+        // a line under the steps once one has run LONG_WAIT ms (null: none, e.g. once the game runs). The last step
+        // ("Starting the game") ends by itself 15 s after the first picture (StreamActivity.waitForGame shows the game
+        // then), so there it comes after LAST_WAIT: seen on a Fire TV, a Switch game spent all 15 s there.
+        static final long LONG_WAIT = 15_000, LAST_WAIT = 6_000;
+        private final TextView longNote;
+        private String longWait;
 
         Launch(Activity a) {
             super(a);
@@ -115,6 +170,7 @@ final class StreamScreens {
             this.a = a;
             ui = new LibraryUi(a);
             k = scale(a);
+            moves = moves(a);
             setBackgroundColor(BG);
             setClickable(true);
             backdrop = new ImageView(a);
@@ -184,11 +240,29 @@ final class StreamScreens {
             steps.addView(stepList);
             GradientDrawable track = round(BAR_TRACK, px(4)), fill = round(Look.ACCENT, px(4));
             barFill = new LayerDrawable(new Drawable[]{track, new ClipDrawable(fill, Gravity.START, ClipDrawable.HORIZONTAL)});
+            // the line, and a soft light that travels along it while a step runs (motion), clipped to its round ends
+            FrameLayout barBox = new FrameLayout(a);
+            barBox.setOutlineProvider(ui.outline(4));
+            barBox.setClipToOutline(true);
             View bar = new View(a);
             bar.setBackground(barFill);
+            barBox.addView(bar, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            shimmer = new View(a);
+            shimmer.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                    new int[]{0x00FFFFFF, 0x66FFFFFF, 0x00FFFFFF}));
+            shimmer.setVisibility(INVISIBLE);
+            barBox.addView(shimmer, new LayoutParams(px(220), LayoutParams.MATCH_PARENT));
+            this.barBox = barBox;
             LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, px(8));
             bp.topMargin = px(18);
-            steps.addView(bar, bp);
+            steps.addView(barBox, bp);
+            // under the line, once a step has taken long: what is known about the wait (longWait)
+            longNote = ui.text("", 20, MUTED, 400);
+            Look.lineHeight(longNote, 1.4f);
+            longNote.setVisibility(GONE);
+            LinearLayout.LayoutParams lnp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+            lnp.topMargin = px(18);
+            steps.addView(longNote, lnp);
             LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(px(820), LayoutParams.WRAP_CONTENT);
             sl.topMargin = px(36);
             col.addView(steps, sl);
@@ -304,13 +378,50 @@ final class StreamScreens {
             for (int i = 0; i < names.length; i++) times.add(new long[]{0, 0});
             current = -1;
             firstAt = 0;
-            render(null);
+            lastNote = null;
+            longWait(null);
+            render();
         }
 
-        /** Step i is under way (earlier ones are done); note: a line beside it. */
+        /**
+         * What to say under the steps once one has run long (LONG_WAIT, LAST_WAIT; shown from then until this start is over); null
+         * takes it away (the game runs, or the start isn't one this applies to).
+         */
+        void longWait(String text) {
+            longWait = text;
+            longNote.setText(text == null ? "" : text);
+            if (text == null) longNote.setVisibility(GONE);
+        }
+
+        /**
+         * The start waits on the player (a question over the steps): the long-wait note goes (it speaks of the
+         * server), and the step's seconds start over when it goes on (step).
+         */
+        void asking() {
+            asking = true;
+            longWait(null);
+        }
+
+        private boolean asking;
+
+        /**
+         * Step i is under way (earlier ones are done); note: a line beside it (null: none for a new step, the same one
+         * for the step already under way). Asked again with nothing new (the room's wait does, twice a second), it
+         * draws nothing again, so the ring keeps turning smoothly. A step run again (an earlier one than the running
+         * one: a reconnect, a drop before the picture; or the same one after a question or a problem) counts its
+         * seconds, and the later steps theirs, from now, not from the first time round.
+         */
         void step(int i, String note) {
             long now = System.currentTimeMillis();
             if (firstAt == 0) firstAt = now;
+            boolean again = i >= 0 && (i < current || i == current && (problem || asking));
+            asking = false;
+            if (again) {
+                for (int j = i; j < times.size(); j++) { times.get(j)[0] = 0; times.get(j)[1] = 0; }
+                if (i < times.size()) times.get(i)[0] = now;
+                longNote.setVisibility(GONE); // (back once this run of the step is long)
+            }
+            boolean fresh = problem || again || i != current || note != null && !note.equals(lastNote);
             if (i != current) {
                 for (int j = 0; j < Math.min(i, times.size()); j++) {
                     if (times.get(j)[0] == 0) times.get(j)[0] = now;
@@ -318,25 +429,29 @@ final class StreamScreens {
                 }
                 if (i < times.size() && times.get(i)[0] == 0) times.get(i)[0] = now;
                 current = i;
-            }
+                lastNote = note; // (an earlier step's note never stays beside the next one)
+            } else if (note != null) lastNote = note;
             if (problem) {
                 problem = false;
                 problemView.setVisibility(GONE);
                 loading.setVisibility(VISIBLE);
             }
-            render(note);
+            if (fresh) render();
             removeCallbacks(tick);
             post(tick);
         }
 
         /** Rename a step (e.g. "Unpacking the game" once the server says so). */
         void rename(int i, String label) {
-            if (i < labels.length) { labels[i] = label; render(null); }
+            if (i < labels.length) { labels[i] = label; render(); }
         }
 
         private String lastNote;
 
-        /** "Connecting · 2.3 s": the step under way in a word, and the time since the first step. */
+        /**
+         * "Connecting · 2.3 s": the step under way in a word, and the time since the first step. The running step's
+         * own note counts its seconds too (nowText).
+         */
         private final Runnable tick = new Runnable() {
             @Override public void run() {
                 if (problem || getVisibility() != VISIBLE || current < 0 || current >= labels.length) return;
@@ -344,28 +459,120 @@ final class StreamScreens {
                 int sp = w.indexOf(' ');
                 String word = sp > 0 ? w.substring(0, sp) : w;
                 statusText.setText(String.format(java.util.Locale.ROOT, "%s · %.1f s", word, (System.currentTimeMillis() - firstAt) / 1000.0));
+                if (nowNote != null) {
+                    String n = nowText();
+                    if (!n.equals(nowNote.getText().toString())) nowNote.setText(n); // (once a second)
+                }
+                if (longWait != null && longNote.getVisibility() != VISIBLE && current < times.size() && times.get(current)[0] > 0
+                        && System.currentTimeMillis() - times.get(current)[0] >= (current == labels.length - 1 ? LAST_WAIT : LONG_WAIT)) {
+                    longNote.setVisibility(VISIBLE);
+                }
                 postDelayed(this, 100);
             }
         };
 
+        /**
+         * Beside the running step: its note for its first 3 s, then its own seconds. A note that only says how long it
+         * usually takes ("Usually …") gives way to them; any other ("Unpacking the game…") stays in front of them.
+         */
+        private String nowText() {
+            long t0 = current >= 0 && current < times.size() ? times.get(current)[0] : 0;
+            long s = t0 == 0 ? 0 : (System.currentTimeMillis() - t0) / 1000;
+            if (s < 3) return lastNote == null ? "" : lastNote;
+            String secs = s + " s";
+            return lastNote == null || lastNote.startsWith("Usually") ? secs : lastNote + " · " + secs;
+        }
+
         @Override public void setVisibility(int v) {
             super.setVisibility(v);
             if (v == VISIBLE && !problem) { removeCallbacks(tick); post(tick); }
+            motion();
+        }
+
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            motion();
         }
 
         @Override protected void onDetachedFromWindow() {
             removeCallbacks(tick);
+            if (glide != null) { glide.cancel(); glide = null; }
             super.onDetachedFromWindow();
+            motion(); // (detached: everything stops)
         }
 
-        private void render(String note) {
-            if (note != null) lastNote = note;
+        @Override protected void onWindowVisibilityChanged(int v) {
+            super.onWindowVisibilityChanged(v);
+            winShown = v == VISIBLE;
+            motion();
+        }
+
+        /**
+         * The running step moves only while it can be seen: on screen, no problem showing, the app in front, and the
+         * system's animations on. Everything stops when the picture arrives (hidden), on Back (detached), on a problem;
+         * a turn of the phone only moves views (arrange), so it carries on as it was. Each loop moves one small view
+         * (a rotation, a slide along the line): no layout, no new drawing of the card.
+         */
+        private void motion() {
+            boolean on = moves && !problem && winShown && getVisibility() == VISIBLE && isAttachedToWindow() && ring != null;
+            if (on && (spin == null || spin.getTarget() != ring)) {
+                stopSpin();
+                float from = ring.getRotation();
+                spin = ObjectAnimator.ofFloat(ring, View.ROTATION, from, from + 360);
+                spin.setDuration(1000);
+                spin.setInterpolator(new LinearInterpolator());
+                spin.setRepeatCount(ValueAnimator.INFINITE);
+                spin.start();
+            } else if (!on) stopSpin();
+            if (on && sweep == null) {
+                // the light crosses the whole line in 1.4 s, rests 0.6 s off its end, and comes round again; the
+                // widths are read on each frame, so a turn of the phone (a longer or shorter line) needs nothing
+                sweep = ValueAnimator.ofFloat(0, 1.3f);
+                sweep.setDuration(2000);
+                sweep.setInterpolator(new LinearInterpolator());
+                sweep.setRepeatCount(ValueAnimator.INFINITE);
+                sweep.addUpdateListener(an -> {
+                    float f = Math.min(1f, (Float) an.getAnimatedValue());
+                    float s = shimmer.getWidth();
+                    shimmer.setTranslationX(-s + f * (barBox.getWidth() + s));
+                });
+                shimmer.setTranslationX(-shimmer.getWidth());
+                shimmer.setVisibility(VISIBLE);
+                sweep.start();
+            } else if (!on) stopSweep();
+        }
+
+        private void stopSpin() {
+            if (spin != null) { spin.cancel(); spin = null; }
+        }
+
+        private void stopSweep() {
+            if (sweep != null) { sweep.cancel(); sweep = null; }
+            shimmer.setVisibility(INVISIBLE);
+        }
+
+        /** The line's fill to where the steps are: a short glide on a new step (straight there without animations). */
+        private void fillTo(int level, boolean glideThere) {
+            if (glide != null) { glide.cancel(); glide = null; }
+            int from = barFill.getLevel();
+            if (!glideThere || !moves || from == level || !isAttachedToWindow()) { barFill.setLevel(level); return; }
+            glide = ValueAnimator.ofInt(from, level);
+            glide.setDuration(450);
+            glide.addUpdateListener(an -> barFill.setLevel((Integer) an.getAnimatedValue()));
+            glide.start();
+        }
+
+        private void render() {
+            float angle = ring == null ? 0 : ring.getRotation() % 360; // a new row's ring carries on from the old one
+            stopSpin();
+            ring = null;
+            nowNote = null;
             stepList.removeAllViews();
             for (int i = 0; i < labels.length; i++) {
                 boolean done = i < current, now = i == current;
                 LinearLayout r = new LinearLayout(a);
                 r.setGravity(Gravity.CENTER_VERTICAL);
-                TextView disc = ui.text(done ? "✓" : String.valueOf(i + 1), done ? 18 : 15, done ? Look.GREEN_TEXT : now ? Look.WHITE : DIM, 700);
+                TextView disc = ui.text(done ? "✓" : String.valueOf(i + 1), done ? 18 : 17, done ? Look.GREEN_TEXT : now ? Look.WHITE : DIM, 700);
                 disc.setGravity(Gravity.CENTER);
                 if (done) disc.setBackground(Look.oval(Look.GREEN));
                 else if (now) disc.setBackground(Look.oval(Look.ACCENT));
@@ -373,27 +580,39 @@ final class StreamScreens {
                     GradientDrawable o = Look.oval(0x1FFFFFFF);
                     disc.setBackground(o);
                 }
-                r.addView(disc, new LinearLayout.LayoutParams(px(30), px(30)));
+                // the badge: the number's disc, and around the running one a turning ring (motion)
+                FrameLayout badge = new FrameLayout(a);
+                badge.addView(disc, new LayoutParams(px(30), px(30), Gravity.CENTER));
+                if (now) {
+                    View rv = new View(a);
+                    rv.setBackground(new Ring(px(3)));
+                    rv.setRotation(angle);
+                    badge.addView(rv, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+                    ring = rv;
+                }
+                r.addView(badge, new LinearLayout.LayoutParams(px(42), px(42)));
                 TextView l = ui.text(labels[i], 22, done || now ? TEXT : DIM, 400);
                 l.setSingleLine(true);
                 l.setEllipsize(TextUtils.TruncateAt.END);
                 LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1);
-                ll.leftMargin = px(18);
+                ll.leftMargin = px(12);
                 r.addView(l, ll);
                 String n = "";
                 if (done) {
                     long[] t = times.get(i);
                     if (t[0] > 0 && t[1] >= t[0]) n = String.format(java.util.Locale.ROOT, "%.1f s", (t[1] - t[0]) / 1000.0);
-                } else if (now && lastNote != null) n = lastNote;
+                } else if (now) n = nowText();
                 TextView tn = ui.text(n, 19, DIM, 400);
                 tn.setSingleLine(true);
                 LinearLayout.LayoutParams tl = LibraryUi.wrap();
                 tl.leftMargin = px(16);
                 r.addView(tn, tl);
+                if (now) nowNote = tn;
                 stepList.addView(r, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, px(54)));
             }
             float pct = labels.length == 0 ? 0 : (Math.max(0, current) + 0.5f) / labels.length;
-            barFill.setLevel(Math.round(Math.min(1f, pct) * 10000));
+            fillTo(Math.round(Math.min(1f, pct) * 10000), current >= 0);
+            motion();
         }
 
         /** Shows what went wrong and buttons (the first one is the main action and gets focus). */
