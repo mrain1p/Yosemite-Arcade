@@ -91,6 +91,10 @@ public class GameActivity extends TvActivity {
     @Override
     public boolean turns() { return true; }
 
+    /** In the hand the trailer plays full screen, sideways: the page is held so while it is up (TrailerPlayer). */
+    @Override
+    boolean heldSideways() { return trailer != null && trailer.holdsSideways(); }
+
     /**
      * The phone turned: the page is drawn again for its new form from what it already holds (render(false): nothing
      * is asked of the server), the same section kept in view. While the trailer plays it waits: the page is drawn
@@ -98,7 +102,7 @@ public class GameActivity extends TvActivity {
      */
     @Override
     protected void onResize(int form, boolean newForm) {
-        if (trailer != null && trailer.showing()) trailer.resized(); // the pop-up takes the new width; the video plays on
+        if (trailer != null && trailer.showing()) trailer.resized(); // the trailer takes the new size; the video plays on
         if (!newForm || rom == null || scroll == null) return;
         if (trailer != null && trailer.showing()) { pendingRender = true; return; }
         render(false);
@@ -1210,15 +1214,18 @@ public class GameActivity extends TvActivity {
 
     // ---- screenshots --------------------------------------------------------------------------------
 
+    /** RomM's screenshots, the title screen and your own (GameData.shots). */
     private void screenshots() {
-        final JSONArray shots = rom.optJSONArray("merged_screenshots");
-        if (shots == null || shots.length() == 0) return;
+        final List<GameData.Shot> shots = GameData.shots(rom);
+        if (shots.isEmpty()) return;
         LinearLayout sec = section(Icons.I.PICTURE, Look.BLUE, "Screenshots",
                 Device.say(this, "OK opens them full screen", "Tap one to see it full screen"), true);
         LinearLayout items = strip(sec);
-        for (int i = 0; i < shots.length(); i++) {
+        for (int i = 0; i < shots.size(); i++) {
             final int idx = i;
-            FrameLayout box = picture(326, 184, shots.optString(i));
+            GameData.Shot s = shots.get(i);
+            FrameLayout box = picture(326, 184, s.path);
+            if (s.tag != null) tag(box, s.tag);
             ui.clickable(box, () -> showShots(shots, idx));
             holdForMore(box);
             name(box, "shot" + i);
@@ -1228,7 +1235,7 @@ public class GameActivity extends TvActivity {
     }
 
     /** Full screen: left / right to page, Back to close. */
-    private void showShots(final JSONArray shots, int start) {
+    private void showShots(final List<GameData.Shot> shots, int start) {
         final Dialog d = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
         FrameLayout box = new FrameLayout(this);
         box.setBackgroundColor(0xFF000000);
@@ -1262,8 +1269,9 @@ public class GameActivity extends TvActivity {
         final int[] at = {start};
         final int w = Device.width(this), h = Device.height(this);
         final Runnable show = () -> {
-            Library.picture(this, iv, shots.optString(at[0]), w, h);
-            count.setText("Screenshot " + (at[0] + 1) + " of " + shots.length());
+            GameData.Shot s = shots.get(at[0]);
+            Library.picture(this, iv, s.path, w, h);
+            count.setText("Screenshot " + (at[0] + 1) + " of " + shots.size() + (s.tag == null ? "" : " · " + s.tag));
         };
         show.run();
         d.setContentView(box);
@@ -1275,7 +1283,7 @@ public class GameActivity extends TvActivity {
                 if (key == KeyEvent.KEYCODE_BUTTON_B) { d.dismiss(); return true; }
                 return false;
             }
-            at[0] = (at[0] + step + shots.length()) % shots.length();
+            at[0] = (at[0] + step + shots.size()) % shots.size();
             show.run();
             return true;
         });
@@ -1289,7 +1297,7 @@ public class GameActivity extends TvActivity {
                     float dx = e.getX() - down[0], dy = e.getY() - down[1];
                     int step = Device.swipeStep(dx, dy, min);
                     if (step != 0) {
-                        at[0] = (at[0] + step + shots.length()) % shots.length();
+                        at[0] = (at[0] + step + shots.size()) % shots.size();
                         show.run();
                     } else if (Math.abs(dx) < slop && Math.abs(dy) < slop) d.dismiss(); // a tap closes it
                 }
@@ -1774,7 +1782,7 @@ public class GameActivity extends TvActivity {
 
     private void openTrailer() {
         String video = rom.isNull("youtube_video_id") ? "" : rom.optString("youtube_video_id", "");
-        if (video.isEmpty()) return;
+        if (video.isEmpty() || (trailer != null && trailer.showing())) return; // one at a time: a second would play on unseen
         final TrailerPlayer tp = new TrailerPlayer(this, root, video, gameName());
         tp.setOnClose(() -> {
             if (trailer != tp) return; // dropped by the page itself (it's being rebuilt)
