@@ -362,7 +362,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (card != null && !isFinishing()) card.cancel();
         // Leaving the app mid-game (Home button): save and quit right away, like RomM's own page does.
         // (still loading: nothing to save yet, and a save now could replace the last one; just free the console)
-        // A phone or tablet whose game the game keeper holds: the game waits 2 minutes for you instead.
+        // A phone or tablet whose game the game keeper holds: the game waits 5 minutes for you instead.
         if (!isFinishing() && !ending) {
             if (Device.touch(this) && playing && awayAt == 0 && PartyService.holdsGame(this)) { goAway(); return; }
             endSession(playing, "Left the app");
@@ -370,10 +370,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
     }
 
-    // ---- a phone stepping away from its game: the 2-minute wait ----------------------------------------
+    // ---- a phone stepping away from its game: the 5-minute wait ----------------------------------------
 
     /** How long a phone's game waits for its player after they leave the app (a call, another app, the screen off). */
-    static final long AWAY_MS = 120_000;
+    static final long AWAY_MS = PartyService.AWAY_MS;
     /** When the player left a held game (elapsedRealtime), 0 while here. Phones and tablets only. */
     private volatile long awayAt;
     /** The player is away now (awayAt). Any thread. */
@@ -425,7 +425,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             awayLock.setReferenceCounted(false);
             awayLock.acquire(AWAY_MS + 10_000);
         } catch (Exception e) { awayLock = null; }
-        DebugLog.add(this, DebugLog.EVENT, "Left the app: the game waits 2 minutes"
+        DebugLog.add(this, DebugLog.EVENT, "Left the app: the game waits " + PartyService.AWAY_SAYS
                 + (awayWatching ? " (the picture keeps coming, others may be watching it)" : ""));
     }
 
@@ -442,7 +442,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     }
 
     /**
-     * The game keeper: a quiet "Playing <game>" so Android doesn't freeze the game if you step away (the 2-minute wait
+     * The game keeper: a quiet "Playing <game>" so Android doesn't freeze the game if you step away (the 5-minute wait
      * needs it). Taken in front only (Android 12+ refuses it from the background): when the game starts, else as soon
      * as the screen comes to the front. Phones and tablets.
      */
@@ -480,11 +480,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (awayAt == 0 || ending) return;
         boolean guest = joined || inviteMode;
         String host = getIntent().getStringExtra(EXTRA_JOIN_HOST);
-        endSession(playing, "Away 2 minutes");
+        endSession(playing, "Away " + PartyService.AWAY_SAYS);
         releaseAwayLock();
         finish();
-        PartyService.gameEnded(this, !guest ? "Saved and quit " + gameName + " after 2 minutes away"
-                : host == null || host.isEmpty() ? "Left the game after 2 minutes away" : "Left " + host + "'s game after 2 minutes away");
+        PartyService.gameEnded(this, !guest ? "Saved and quit " + gameName + " after " + PartyService.AWAY_SAYS + " away"
+                : host == null || host.isEmpty() ? "Left the game after " + PartyService.AWAY_SAYS + " away" : "Left " + host + "'s game after " + PartyService.AWAY_SAYS + " away");
     };
 
     /** Swiped away from Recents while the game waited: save and quit now (Android may not close this screen itself). */
@@ -2189,8 +2189,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             // Settings > Streaming & picture > Stream picture: 720p is half the data, for slow connections
             if (Device.tv(this)) small = store.streamHeight() == 720;
             else small = handHeldSmall(); // and On mobile data, for a game of our own
+            // Settings > Streaming & picture > Picture quality: the host's choice, the seat ignores a guest's
+            int quality = store.streamQuality();
+            int kbps = StreamPicture.kbps(small, quality, guest(), !Device.tv(this) && onMeteredNetwork());
+            if (!guest() && quality != StreamPicture.STANDARD) DebugLog.add(this, DebugLog.EVENT, "Native stream: picture quality "
+                    + (quality == StreamPicture.LIGHTER ? "Lighter" : "Sharper") + ", " + kbps + " kbps asked");
             JSONObject s = new JSONObject().put("encoder", "h264enc").put("framerate", 60)
-                    .put("video_bitrate", small ? 8000 : 16000).put("audio_bitrate", 128000).put("rate_control_mode", "cbr")
+                    .put("video_bitrate", kbps).put("audio_bitrate", 128000).put("rate_control_mode", "cbr")
                     .put("useCssScaling", false).put("displayScale", 1)
                     // TV hardware decoders take only 4:2:0 8-bit H.264; a browser that picked full colour / 10-bit
                     // leaves those on, and H.264 10-bit then falls to software x264 4:4:4 the TV can't decode

@@ -69,7 +69,7 @@ final class RoomMedia {
     private final Map<String, Voice> voices = new HashMap<>();     // guarded by itself
     private final Map<String, Tile> tiles = new java.util.LinkedHashMap<>(); // oldest first; guarded by itself
     private volatile boolean stopped;
-    /** The player stepped away from the game (a phone's 2-minute wait): nothing is played or shown meanwhile. */
+    /** The player stepped away from the game (a phone's 5-minute wait): nothing is played or shown meanwhile. */
     private volatile boolean paused;
     /** What the event log was told already (media id + why): each once a game, never once a frame. */
     private final java.util.Set<String> told = java.util.Collections.synchronizedSet(new java.util.HashSet<>());

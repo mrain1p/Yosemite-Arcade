@@ -616,7 +616,7 @@ final class StreamParty {
                     Overlays.notice(a, a.root, "The stream server didn't make an invite link");
                     return;
                 }
-                // a phone or tablet: a tap sends the link in a chat app (the game waits 2 minutes meanwhile); the code
+                // a phone or tablet: a tap sends the link in a chat app (the game waits 5 minutes meanwhile); the code
                 // stays for people in the room. A TV: OK shows the code bigger, as always.
                 final boolean hand = Device.touch(a);
                 // only an https address works from anywhere: the stream server's page doesn't run in a browser over

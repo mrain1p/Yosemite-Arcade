@@ -274,18 +274,69 @@ final class PadBridge {
     }
 
     /** Rumble from a page (Gamepad API vibrationActuator). */
+    // Rumble goes to a controller's motor through RumbleGate: a game may send it many times a frame.
+    private final RumbleGate[] rumbleGate = new RumbleGate[SLOTS];
+    private final int[] rumbleDevice = new int[SLOTS];      // the controller each gate has counted for
+    private final int[][] rumbleWaits = new int[SLOTS][];   // {strength, ms}: the newest rumble told to wait, or null
+    private final Runnable[] rumbleDue = new Runnable[SLOTS];
+
+    /**
+     * The game's rumble for a player's controller: strength 0 stops it. Every rumble comes through here (a stream,
+     * an in-browser game, the controller test), so RumbleGate's limit holds for all of them. Any thread.
+     */
     void rumble(int slot, int durationMs, float strong, float weak, float intensity) {
-        if (slot < 0 || slot >= SLOTS || pads[slot] == null || intensity <= 0) return;
-        InputDevice dev = InputDevice.getDevice(pads[slot].deviceId);
+        if (slot < 0 || slot >= SLOTS || intensity <= 0) return;
+        Pad p = pads[slot];
+        if (p == null) return;
+        int ms = Math.max(10, Math.min(durationMs, 5000));
+        float level = Math.max(strong, weak) * intensity;
+        int amp = level <= 0.01f ? 0 : Math.max(1, Math.min(255, Math.round(level * 255)));
+        synchronized (rumbleGate) {
+            if (rumbleGate[slot] == null || rumbleDevice[slot] != p.deviceId) { // another controller sits here now
+                rumbleGate[slot] = new RumbleGate();
+                rumbleDevice[slot] = p.deviceId;
+                rumbleWaits[slot] = null;
+            }
+            if (amp == 0) rumbleWaits[slot] = null; // a stop is the game's last word: nothing that waited comes after it
+            long now = android.os.SystemClock.uptimeMillis();
+            long wait = rumbleGate[slot].ask(amp, ms, now);
+            if (wait == RumbleGate.DROP) return;
+            if (wait != RumbleGate.NOW) {
+                boolean posted = rumbleWaits[slot] != null;
+                rumbleWaits[slot] = new int[]{amp, ms};
+                if (!posted) main.postDelayed(rumbleDue(slot), wait);
+                return;
+            }
+            rumbleGate[slot].sent(amp, ms, now);
+        }
+        vibrate(p.deviceId, amp, ms);
+    }
+
+    /** Sends the newest rumble that waited for its turn. */
+    private Runnable rumbleDue(final int slot) {
+        if (rumbleDue[slot] == null) rumbleDue[slot] = () -> {
+            int[] w;
+            int device;
+            synchronized (rumbleGate) {
+                w = rumbleWaits[slot];
+                rumbleWaits[slot] = null;
+                if (w == null || rumbleGate[slot] == null) return;
+                device = rumbleDevice[slot];
+                rumbleGate[slot].sent(w[0], w[1], android.os.SystemClock.uptimeMillis());
+            }
+            vibrate(device, w[0], w[1]);
+        };
+        return rumbleDue[slot];
+    }
+
+    private static void vibrate(int deviceId, int amp, int ms) {
+        InputDevice dev = InputDevice.getDevice(deviceId);
         if (dev == null) return;
         @SuppressWarnings("deprecation")
         Vibrator v = dev.getVibrator();
         if (v == null || !v.hasVibrator()) return;
-        int ms = Math.max(10, Math.min(durationMs, 5000));
-        float level = Math.max(strong, weak) * intensity;
-        if (level <= 0.01f) { v.cancel(); return; }
+        if (amp <= 0) { v.cancel(); return; }
         if (Build.VERSION.SDK_INT >= 26) {
-            int amp = Math.max(1, Math.min(255, Math.round(level * 255)));
             v.vibrate(VibrationEffect.createOneShot(ms, v.hasAmplitudeControl() ? amp : VibrationEffect.DEFAULT_AMPLITUDE));
         } else {
             v.vibrate(ms);
