@@ -215,7 +215,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
   phone sideways the bar beside a 4:3 picture (right side). Without it the setting Others' cameras decides (`Store`,
   per device; the game menu's Party tab, the controller screen's menu): Over the game (top-right corner, at Camera
   opacity over the game, half that while the person is quiet with Fade quiet cameras on; a voice brings it back at
-  once), In a strip (the picture shrinks just enough for a column at the right, or a strip under it upright), Auto
+  once; an open mic that sends only silence is quiet, `CameraPlace.talking`), In a strip (the picture shrinks just enough for a column at the right, or a strip under it upright), Auto
   (over the game while one plays on this device, a strip from two: its controllers and phones, `StreamInput.playersHere`,
   and phones by it on seats of their own in the room, a controller-only phone or the https page,
   `RoomLink.Events.seatedHere`; placed again whenever that changes, `StreamActivity.playersChanged`). Free space and strips

@@ -36,8 +36,29 @@ final class CameraPlace {
     static final float SELF = 0.6f;
     /** Free space that only fits tiles smaller than this (of full size) is no room for them. */
     static final float MIN = 0.4f;
-    /** Quiet: no voice from that person for this long (ms). */
+    /** Quiet: nothing said by that person for this long (ms). An open mic that only sends silence is quiet too. */
     static final long QUIET_MS = 4000;
+    /** The most an Opus voice bit carries while nobody talks: variable-rate silence is a few bytes, speech tens. */
+    static final int OPUS_QUIET_BYTES = 16;
+    /** A 16-bit PCM voice bit's level (root mean square) under which nobody talks: about -42 dBFS, a quiet room. */
+    static final int PCM_QUIET_RMS = 260;
+
+    /**
+     * Does this voice bit carry someone talking (a tile back to its opacity, the talking ring)? Opus (type 2) by its size,
+     * PCM 16 kHz (type 4, little-endian) by its level: a mic left on in silence keeps sending bits, and those don't count.
+     */
+    static boolean talking(int type, byte[] b, int off, int n) {
+        if (b == null || n <= 0 || off < 0 || off + n > b.length) return false;
+        if (type == 2) return n > OPUS_QUIET_BYTES;
+        if (type != 4) return false;
+        long sum = 0;
+        int count = 0;
+        for (int i = off; i + 1 < off + n; i += 2, count++) {
+            int v = (short) ((b[i] & 0xFF) | (b[i + 1] << 8));
+            sum += (long) v * v;
+        }
+        return count > 0 && sum > (long) PCM_QUIET_RMS * PCM_QUIET_RMS * count;
+    }
 
     /** One placing: where (alpha() says how see-through that is), each tile's place and size, the picture's place. */
     static final class Plan {
