@@ -652,12 +652,38 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
                 if ("video".equals(kind)) main.post(() -> selfView(on));
             }
         });
-        String micWhy = LocalMedia.micOff(this);
-        DebugLog.add(this, DebugLog.EVENT, "Your mic: " + (micWhy == null ? "on at the start" : "off (" + micWhy + ")"));
-        if (micWhy == null) mine.setMic(true);
-        if (store.sendCam() && LocalMedia.allowed(this, Manifest.permission.CAMERA)) mine.setCam(true);
-        face.media(mineOn(false), mineOn(true));
+        // nothing starts while Android asks: no mic live behind a question that covers the bar showing it off
+        String[] ask = LocalMedia.startAsk(this, byTheTv());
+        if (ask.length > 0) { requestPermissions(ask, LocalMedia.START_ASK); return; } // (both start once answered)
+        mineStart();
+        mineStarted();
     }
+
+    /**
+     * Your mic and camera as you left them (Store: on a phone, on until you turned one off), but by the TV the mic
+     * stays off until you turn it on: it would carry the TV's sound to the others. What is already on stays. The
+     * event log says why the mic starts off.
+     */
+    private void mineStart() {
+        LocalMedia m = mine;
+        if (m == null) return;
+        if (!m.micOn()) {
+            String micWhy = LocalMedia.micOff(this, byTheTv());
+            DebugLog.add(this, DebugLog.EVENT, "Your mic: " + (micWhy == null ? "on at the start" : "off (" + micWhy + ")"));
+            if (micWhy == null) m.setMic(true);
+        }
+        if (!m.camOn() && store.sendCam() && LocalMedia.allowed(this, Manifest.permission.CAMERA)) m.setCam(true);
+    }
+
+    /** Once a seat: the notice that your mic or camera is on, and how to turn it off. */
+    private void mineStarted() {
+        face.media(mineOn(false), mineOn(true));
+        String t = MediaStart.notice(mineOn(false), mineOn(true), MediaStart.BAR);
+        if (t != null) notice(t);
+    }
+
+    /** This phone scanned the TV's own code: it is by the TV. */
+    private boolean byTheTv() { return link != null && link.byTheTv(); }
 
     private boolean mineOn(boolean cam) {
         LocalMedia m = mine;
@@ -680,7 +706,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         LocalMedia m = mine;
         if (m == null) return;
         boolean ok = cam ? m.setCam(on) : m.setMic(on);
-        if (cam) store.setSendCam(on && ok); else store.setSendMic(on && ok);
+        store.chose(cam, on, ok, byTheTv());
         if (on && !ok) notice(m.problem);
         else if (on) notice(cam ? "Your camera is on: the others see you" : "Your mic is on: the others hear you");
         face.media(mineOn(false), mineOn(true));
@@ -726,6 +752,13 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         super.onRequestPermissionsResult(code, permissions, results);
         QrScanner q = scanner;
         if (q != null && q.permission(code, results)) return;
+        if (code == LocalMedia.START_ASK) { // what Android allowed starts; a refusal stays off quietly (and is remembered)
+            LocalMedia.startAsked(this, permissions, results);
+            if (mine == null || ended) return;
+            mineStart();
+            mineStarted();
+            return;
+        }
         if (code != 41 && code != 42) return;
         boolean granted = results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
         if (granted) setMine(code == 42, true);

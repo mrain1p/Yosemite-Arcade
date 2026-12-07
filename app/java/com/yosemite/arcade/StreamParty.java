@@ -714,10 +714,7 @@ final class StreamParty {
                         if ("video".equals(kind) && Device.touch(a)) a.main.post(() -> selfView(on)); // a phone sees itself
                     }
                 });
-                String micWhy = LocalMedia.micOff(a);
-                DebugLog.add(a, DebugLog.EVENT, "Your mic: " + (micWhy == null ? "on at the start" : "off (" + micWhy + ")"));
-                if (micWhy == null) mine.setMic(true);
-                if (a.store.sendCam() && LocalMedia.allowed(a, android.Manifest.permission.CAMERA)) mine.setCam(true);
+                a.startMine(mine); // (it says in the event log why the mic starts off)
             });
             if (a.store.debug()) DebugLog.add(a, DebugLog.EVENT, "Native stream: room context role " + RommApi.str(o, "userRole")
                     + ", emulator " + RommApi.str(o, "emulator"));

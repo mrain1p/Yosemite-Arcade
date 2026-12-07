@@ -176,6 +176,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         streamOrigin = getIntent().getStringExtra(EXTRA_STREAM);
         directHost = getIntent().getStringExtra(EXTRA_DIRECT);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        // the chat's keyboard never moves or shrinks the window, so never the picture: the controller's chat rides on it.
+        // Only from Android 11: there the keyboard is still measured (Device.keyboardHeight, its insets); below, a window
+        // the keyboard doesn't adjust never learns it is up, and it would hide the chat's field
+        if (Device.touch(this) && Build.VERSION.SDK_INT >= 30) getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
         if (Build.VERSION.SDK_INT >= 30) getWindow().setPreferMinimalPostProcessing(true); // TV game mode (ALLM)
         buildUi();
         Library.trimMemory(); // the library's covers aren't needed during a game: this TV is short on memory
@@ -2783,7 +2787,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             boolean mine = from == null || "You".equals(from) || me != null && from.equalsIgnoreCase(me);
             m.bubble(from, said(from, lines.get(i)[1]), mine);
         }
-        if (lines.isEmpty()) m.note(partyTalk() || room ? "Nothing said yet." : "Messages from people on your server show here.");
+        if (lines.isEmpty()) m.note(partyTalk() || roomChat() ? "Nothing said yet." : "Messages from people on your server show here.");
         if (lastFrom != null && canWrite) {
             final String who = lastFrom;
             PlayMenu.Row reply = m.row(Icons.I.CHAT, "Reply to " + who, null, false, LibraryUi.ROW_PLAIN,
@@ -2791,10 +2795,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (start == null && unreadFrom) start = reply;
         }
         unreadFrom = false;
-        final boolean group = partyTalk() || room; // the party, or everyone in this game
+        final boolean group = partyTalk() || roomChat(); // the party, or everyone in this game (on a phone alone too)
         final String groupName = partyTalk() ? "the party" : "everyone in this game";
+        // where it lands, said plainly: a phone alone in its game is told nobody else is here yet (GameChat.roomName)
+        final String groupTo = partyTalk() ? groupName : GameChat.roomName(party != null && party.roomHasOthers());
         if (group || canWrite) {
-            m.row(Icons.I.CHAT, "Message", group ? (canWrite ? groupName + " or one person" : groupName) : "someone on your server", true,
+            m.row(Icons.I.CHAT, "Message", group ? (canWrite ? groupName + " or one person" : groupTo) : "someone on your server", true,
                     LibraryUi.ROW_PLAIN, () -> {
                         final Runnable toGroup = () -> { closeMenu(); Messages.pickText(this, "Say what to " + groupName + "?", this::chatSay); };
                         final Runnable toOne = () -> { closeMenu(); Messages.compose(this, apiOrigin, null); };
@@ -2810,9 +2816,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 String r = Messages.REACTIONS[i];
                 if (to == null) chatSay(r);
                 else { Messages.sendTo(this, apiOrigin, to, r); talk.add(new String[]{"You", r}); }
-                Overlays.notice(this, root, "Sent " + r + " to " + (to == null ? groupName : to));
+                Overlays.notice(this, root, "Sent " + r + " to " + (to == null ? groupTo : to));
             });
-            m.note("One press sends it to " + (to == null ? groupName : to) + ".");
+            m.note("One press sends it to " + (to == null ? groupTo : to) + ".");
         }
 
         // talking out loud and being seen: one place (it was the Party tab, Players & invites and Picture & sound)
@@ -3085,11 +3091,50 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         setMine(cam, on, row);
     }
 
+    /**
+     * The game's room is in: your mic and camera start as you left them (Store: a phone on until you turned one off, a
+     * TV off until turned on; a party and its games share one state). A phone asks Android the first time, and
+     * nothing starts until it is answered: no mic live while the question covers the bar that would show it. Then
+     * it says once that they are on. Main thread.
+     */
+    void startMine(LocalMedia mine) {
+        String[] ask = LocalMedia.startAsk(this, false);
+        if (ask.length > 0) { requestPermissions(ask, LocalMedia.START_ASK); return; } // (both start once answered)
+        mineStart(mine);
+    }
+
+    /** Android answered startMine's question: what it allowed starts, a refusal stays off quietly (and is remembered). */
+    private void startAnswered(String[] permissions, int[] results) {
+        LocalMedia.startAsked(this, permissions, results);
+        LocalMedia mine = party == null ? null : party.mine;
+        if (mine == null || ending) return;
+        mineStart(mine);
+    }
+
+    /** Your mic and camera as you left them (what is already on stays), then the bar and the notice say so. */
+    private void mineStart(LocalMedia mine) {
+        if (!mine.micOn()) { // the event log says why it starts off
+            String micWhy = LocalMedia.micOff(this);
+            DebugLog.add(this, DebugLog.EVENT, "Your mic: " + (micWhy == null ? "on at the start" : "off (" + micWhy + ")"));
+            if (micWhy == null) mine.setMic(true);
+        }
+        if (!mine.camOn() && store.sendCam() && LocalMedia.allowed(this, android.Manifest.permission.CAMERA)) mine.setCam(true);
+        mineStarted();
+    }
+
+    /** A phone: once a game (a party's games: once for the whole party) the notice that your mic or camera is on. */
+    private void mineStarted() {
+        if (touchPad != null) touchPad.media();
+        if (!Device.touch(this) || ending) return;
+        String t = MediaStart.notice(mineOn(false), mineOn(true), touchPad != null && touchPad.shown() ? MediaStart.BAR : MediaStart.MENU);
+        if (t != null && MediaStart.first(Party.in() ? "party:" + Party.id : "game:" + startedAt)) Overlays.notice(this, root, t);
+    }
+
     private void setMine(boolean cam, boolean on, PlayMenu.Row row) {
         LocalMedia mine = party.mine;
         if (mine == null) return;
         boolean ok = cam ? mine.setCam(on) : mine.setMic(on);
-        if (cam) store.setSendCam(on && ok); else store.setSendMic(on && ok);
+        store.chose(cam, on, ok);
         if (on && !ok) Overlays.notice(this, root, mine.problem);
         else if (on) Overlays.notice(this, root, cam ? "Your camera is on: the others see you" : "Your mic is on: the others hear you");
         if (row != null && row.sw != null) row.sw.show(mineOn(cam), true);
@@ -3121,8 +3166,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      *  wrote last; null = nobody yet. */
     String chatTo() {
         if (partyTalk()) return "the party";
-        if (roomTalk()) return "everyone in this game";
+        if (roomChat()) return GameChat.roomName(party.roomHasOthers()); // (alone: says nobody else is here yet)
         return lastFrom != null && Messages.canWrite(apiOrigin) ? lastFrom : null;
+    }
+
+    /** The game's room takes the chat (GameChat): someone else shares this game, or a phone has nobody else to write to. */
+    private boolean roomChat() {
+        return GameChat.to(partyTalk(), party != null && party.room != null, party != null && party.roomHasOthers(),
+                Device.touch(this), lastFrom != null && Messages.canWrite(apiOrigin)) == GameChat.ROOM;
     }
 
     /**
@@ -3155,7 +3206,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         text = text == null ? "" : text.trim();
         if (text.isEmpty()) return;
         if (partyTalk()) { Party.say(text); if (bridgesParty()) toRoom(text); }
-        else if (roomTalk()) { party.sayToRoom(text); talk.add(new String[]{"You", text}); }
+        else if (roomChat()) { party.sayToRoom(text); talk.add(new String[]{"You", text}); }
         else if (chatTo() != null) { Messages.sendTo(this, apiOrigin, lastFrom, text); talk.add(new String[]{"You", text}); }
     }
 
@@ -3181,6 +3232,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
         Pairing.onPermission(this, code, results);
+        if (code == LocalMedia.START_ASK) { startAnswered(permissions, results); return; }
         if (code != 41 && code != 42) return;
         boolean granted = results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
         PlayMenu.Row row = askingFor;

@@ -75,9 +75,12 @@ final class LocalMedia {
     static boolean micOn(Context c) { return micOff(c) == null; }
 
     /** Why this device sends no voice (for the event log), or null when it does. */
-    static String micOff(Context c) {
+    static String micOff(Context c) { return micOff(c, false); }
+
+    /** The same, echoes: a phone's mic by the TV, which starts off until turned on there (Store.sendMedia). */
+    static String micOff(Context c, boolean echoes) {
         if (!hasMic(c)) return "no microphone";
-        if (!new Store(c).sendMic()) return "the Your mic switch is off";
+        if (!new Store(c).sendMedia(false, echoes)) return echoes ? "by the TV it starts off until turned on here" : "the Your mic switch is off";
         if (!allowed(c, android.Manifest.permission.RECORD_AUDIO)) return "Android doesn't allow the microphone";
         return null;
     }
@@ -93,6 +96,40 @@ final class LocalMedia {
 
     static boolean allowed(Context c, String permission) {
         return Build.VERSION.SDK_INT < 23 || c.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** Request code of startAsk's question, on every screen that asks it. */
+    static final int START_ASK = 46;
+
+    /**
+     * A phone or tablet as a game or party starts: what Android must be asked for so the mic and camera can start on
+     * (MediaStart.ask: never chosen, and not allowed yet); echoes: a mic by the TV (never asked, it starts off). Empty
+     * on a TV, and once the person has chosen or answered.
+     */
+    static synchronized String[] startAsk(Context c, boolean echoes) {
+        java.util.List<String> l = new java.util.ArrayList<>();
+        if (Device.touch(c)) {
+            Store s = new Store(c);
+            String mic = android.Manifest.permission.RECORD_AUDIO, cam = android.Manifest.permission.CAMERA;
+            // (by the TV the mic starts off, whatever was chosen elsewhere: nothing to ask)
+            if (!echoes && hasMic(c) && !askedThisRun.contains(mic) && MediaStart.ask(s.mediaChoice(false), true, false, allowed(c, mic))) l.add(mic);
+            if (hasCamera(c) && !askedThisRun.contains(cam) && MediaStart.ask(s.mediaChoice(true), true, false, allowed(c, cam))) l.add(cam);
+            askedThisRun.addAll(l);
+        }
+        return l.toArray(new String[0]);
+    }
+
+    /**
+     * What startAsk asked for this run, each once at most: a question Android dropped isn't asked over and over, and
+     * one asked alone (the camera by the TV) leaves the other to be asked when it is wanted.
+     */
+    private static final java.util.Set<String> askedThisRun = new java.util.HashSet<>();
+
+    /** Android answered startAsk's question: a refusal is the person's choice of off, so it is not asked again. */
+    static void startAsked(Context c, String[] permissions, int[] results) {
+        Store s = new Store(c);
+        for (int i = 0; i < permissions.length && i < results.length; i++)
+            if (results[i] != PackageManager.PERMISSION_GRANTED) s.chose(android.Manifest.permission.CAMERA.equals(permissions[i]), false, true);
     }
 
     boolean micOn() { return micOn; }
