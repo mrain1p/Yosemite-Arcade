@@ -419,12 +419,19 @@ final class StreamTouchPad implements TouchFace.Sink {
     // ---- where the picture goes ---------------------------------------------------------------------------
 
     /**
-     * Upright: the game menu sheet's height in px. Exactly the controller's own room (room(): the bar and the face),
-     * so opening or closing the menu never moves or resizes the picture above it; what doesn't fit scrolls inside
-     * the sheet. Before there is a controller to measure (padRoom 0), a bit over half of the screen h px tall.
+     * Upright on a w x h px screen: the game menu sheet's height in px. On a phone exactly the controller's own room
+     * (room(): the bar and the face), so opening or closing the menu never moves or resizes the picture above it;
+     * what doesn't fit scrolls inside the sheet. On a tablet the face stops growing (TouchFace.MAX) while the screen
+     * doesn't, so its room can be a quarter of the height, a list of two rows: there the sheet takes up to half the
+     * screen, but only the free room above the picture (of shape, its width over its height), which moves up into it
+     * and never shrinks. Before there is a controller to measure (padRoom 0), a bit over half of the screen.
      */
-    static int menuSheet(int padRoom, int h) {
-        return padRoom > 0 ? Math.min(padRoom, h) : Math.round(h * .55f);
+    static int menuSheet(int padRoom, int w, int h, float shape, boolean tablet) {
+        if (padRoom <= 0) return Math.round(h * .55f);
+        int s = Math.min(padRoom, h);
+        if (!tablet || shape <= 0) return s;
+        int free = (int) place(w, h, s, shape)[1]; // above the picture sitting on the controller
+        return Math.max(s, Math.min(h / 2, s + free));
     }
 
     /**
