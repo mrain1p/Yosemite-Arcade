@@ -67,6 +67,8 @@ final class RoomLink implements SelkiesSocket.Listener {
     private boolean stopped, triedDirect;
     private int retries;
     private String myId;
+    private volatile String me = "";      // a guest: its seat's publicId (the session context's userPublicId)
+    private volatile String myMedia = ""; // our own media id in the room, once its list shows it
     private final Map<String, String> online = new HashMap<>(); // publicId -> name, people seen online
     private final Map<String, String> roles = new HashMap<>();  // publicId -> "player" / "watching"
     private final java.util.Set<String> seated = new java.util.HashSet<>(); // guests we already gave a slot
@@ -178,6 +180,9 @@ final class RoomLink implements SelkiesSocket.Listener {
         this.events = events;
     }
 
+    /** A guest: who it is in the room (its seat's publicId), so it never counts itself among the others. Before start(). */
+    void me(String publicId) { me = publicId == null ? "" : publicId; }
+
     void start() {
         if (stopped) return;
         Uri u = Uri.parse(origin);
@@ -212,7 +217,10 @@ final class RoomLink implements SelkiesSocket.Listener {
 
     @Override public void onOpen(String protocol) { retries = 0; events.roomOpen(); }
 
-    @Override public void onBinary(byte[] data, int len) { events.mediaFrame(data, len); } // others' mic / webcam
+    @Override public void onBinary(byte[] data, int len) { // others' mic / webcam
+        if (fromMe(data, len, myMedia)) return;
+        events.mediaFrame(data, len);
+    }
 
     @Override
     public void onClosed(String why) {
@@ -340,17 +348,37 @@ final class RoomLink implements SelkiesSocket.Listener {
         if (events.isHost() && lastViewers != null) seatGuests(lastViewers);
     }
 
+    /**
+     * Is this line of the room's list ourselves? The controller is this device when it hosts; a guest (a guest TV, a
+     * phone with the picture, a phone as a controller) knows its line by its seat's publicId (me; "" when not known:
+     * then none, and a guest hears the host's controller line like anyone's).
+     */
+    static boolean isMe(boolean host, String me, String permission, String publicId) {
+        if (host) return "controller".equals(permission);
+        return me != null && !me.isEmpty() && me.equals(publicId);
+    }
+
+    /** A frame the room stamped with our own media id (the room doesn't send ours back, but never play ourselves). */
+    static boolean fromMe(byte[] data, int len, String myMedia) {
+        if (myMedia == null || myMedia.length() != 8 || len < 8) return false;
+        for (int i = 0; i < 8; i++) if (data[i] != (byte) myMedia.charAt(i)) return false;
+        return true;
+    }
+
     private void mediaPeople(JSONArray viewers) {
         Map<String, RoomMedia.Person> out = new HashMap<>();
+        String mine = "";
         for (int i = 0; i < viewers.length(); i++) {
             JSONObject v = viewers.optJSONObject(i);
-            // the controller is this TV when it hosts; a guest TV hears the host too
-            if (v == null || !v.optBoolean("online") || (events.isHost() && "controller".equals(v.optString("permission")))) continue;
-            String mid = v.optString("mediaId");
-            if (mid.isEmpty() || v.isNull("mediaId")) continue;
+            if (v == null || !v.optBoolean("online")) continue;
+            String mid = v.isNull("mediaId") ? "" : v.optString("mediaId");
             String pid = v.optString("publicId");
+            // never ourselves among the others; a guest TV hears the host too
+            if (isMe(events.isHost(), me, v.optString("permission"), pid)) { mine = mid; continue; }
+            if (mid.isEmpty()) continue;
             out.put(mid, new RoomMedia.Person(RommApi.str(v, "username", "Someone"), local.contains(pid), scanned.contains(pid)));
         }
+        myMedia = mine;
         events.mediaPeople(out);
     }
 

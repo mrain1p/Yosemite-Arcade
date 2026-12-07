@@ -125,6 +125,7 @@ final class PadSeat implements PadConn {
         RoomLink old = room;
         if (old != null) old.stop(); // its token is dead: it would come back on its own forever
         room = new RoomLink(link.origin, link.station, null, token, events);
+        room.me(me); // never itself among the cameras
         room.start();
         connect();
         main.removeCallbacks(beat);
