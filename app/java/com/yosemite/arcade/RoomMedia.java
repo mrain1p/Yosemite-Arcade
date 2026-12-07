@@ -350,14 +350,19 @@ final class RoomMedia {
 
     // ---- cameras -----------------------------------------------------------------------------------
 
-    /** One camera tile: a TextureView the VP8 decoder draws into, the name under it, a ring while they talk. */
+    /**
+     * One camera tile: a TextureView the VP8 decoder draws into, the name under it, a ring while they talk. Its
+     * decoder is never given up on (TileDecode): one that failed to start or broke is made again with a later frame,
+     * which then waits for that friend's next full picture (asked for).
+     */
     private final class Tile implements TextureView.SurfaceTextureListener {
         final String id;
         final FrameLayout box;
         final TextView name;
         final GradientDrawable ring = new GradientDrawable();
         MediaCodec dec;          // guarded by this
-        boolean key, ready;
+        Surface out;             // the picture's surface while the view has one (guarded by this)
+        final TileDecode state = new TileDecode(); // guarded by this
         long lastFrame = SystemClock.uptimeMillis();
         volatile long spoke;
         final MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
@@ -372,31 +377,51 @@ final class RoomMedia {
         }
 
         @Override public synchronized void onSurfaceTextureAvailable(SurfaceTexture st, int w, int h) {
-            try {
-                MediaFormat f = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_VP8, 320, 240);
-                // Android's own software VP8 decoder: tiny pictures, and the TV's hardware one is busy with the game
-                try { dec = MediaCodec.createByCodecName("c2.android.vp8.decoder"); }
-                catch (Exception e) { dec = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_VP8); }
-                dec.configure(f, new Surface(st), null, 0);
-                dec.start();
-                ready = true;
-                key = false;
-                ask(id); // its first full picture now
-            } catch (Exception e) {
-                dec = null;
-                android.util.Log.w("ArcadeTV", "camera tile decoder: " + e);
-            }
+            out = new Surface(st);
+            state.surface(true);
+            if (state.mayMake(SystemClock.uptimeMillis())) make();
         }
         @Override public void onSurfaceTextureSizeChanged(SurfaceTexture st, int w, int h) { }
         @Override public synchronized boolean onSurfaceTextureDestroyed(SurfaceTexture st) { close(); return true; }
         @Override public void onSurfaceTextureUpdated(SurfaceTexture st) { }
 
+        /** The decoder, made (again) into the picture's surface; then its first full picture is asked for. */
+        private void make() {
+            MediaCodec d = null;
+            try {
+                MediaFormat f = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_VP8, 320, 240);
+                // Android's own software VP8 decoder: tiny pictures, and the TV's hardware one is busy with the game
+                try { d = MediaCodec.createByCodecName("c2.android.vp8.decoder"); }
+                catch (Exception e) { d = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_VP8); }
+                d.configure(f, out, null, 0);
+                d.start();
+                dec = d;
+                state.made(true);
+            } catch (Exception e) {
+                if (d != null) try { d.release(); } catch (Exception ignored) { }
+                dec = null;
+                state.made(false); // made again with a later frame
+                android.util.Log.w("ArcadeTV", "camera tile decoder: " + e);
+                return;
+            }
+            ask(id); // its first full picture now
+        }
+
+        /** Main thread: a later frame found no decoder: made again, if the picture is still there. */
+        synchronized void remake() {
+            if (out != null && !state.hasDecoder()) make();
+        }
+
         synchronized void frame(byte[] b, int len) {
-            lastFrame = SystemClock.uptimeMillis();
-            if (!ready || dec == null) return;
+            long now = SystemClock.uptimeMillis();
+            lastFrame = now;
             boolean isKey = b[9] == 1;
-            if (!key && !isKey) { ask(id); return; } // wait for a keyframe (asked for; the phone page sends one every 2 s)
-            key = true;
+            switch (state.frame(isKey, now)) {
+                case TileDecode.MAKE: main.post(this::remake); return; // (made off the room's reader)
+                case TileDecode.WAIT_KEY: ask(id); return; // wait for a keyframe (asked for; the phone page sends one every 2 s)
+                case TileDecode.FEED: break;
+                default: return;
+            }
             try {
                 int i = dec.dequeueInputBuffer(5_000);
                 if (i >= 0) {
@@ -410,15 +435,26 @@ final class RoomMedia {
                     if (o >= 0) dec.releaseOutputBuffer(o, true);
                 }
             } catch (Exception e) {
-                key = false;
+                // broken (or found released): let go; a later frame makes it again and waits for a full picture
+                letGo();
+                state.broke();
                 android.util.Log.w("ArcadeTV", "camera tile: " + e);
             }
         }
 
-        synchronized void close() {
-            ready = false;
-            try { if (dec != null) { dec.stop(); dec.release(); } } catch (Exception ignored) { }
+        private void letGo() {
+            MediaCodec d = dec;
             dec = null;
+            if (d == null) return;
+            try { d.stop(); } catch (Exception ignored) { } // (a broken one may refuse to stop: released all the same)
+            try { d.release(); } catch (Exception ignored) { }
+        }
+
+        synchronized void close() {
+            state.surface(false);
+            letGo();
+            if (out != null) out.release();
+            out = null;
         }
     }
 
