@@ -1123,8 +1123,9 @@ public class GameActivity extends TvActivity {
             ownOrStandIn(box, shot, Icons.I.SAVE, Look.BLUE); // its state's picture, else the copy's own (SaveArchives.picture)
             if (i == 0) tag(box, "Newest");
             // a bare save starts only where RomM takes a picked save (it imports it: resolve_save_archive); a console
-            // that always boots its newest archive has nothing to make one of these
-            if (v.bare && (data == null || !data.savePicker)) ui.clickable(box, () -> Toasts.show(this, "This save can't be picked to start the game here", Toasts.INFO, 3500));
+            // the stream config says always boots its newest archive has nothing to make one of these. Not known (the
+            // config wasn't read): the stream asks it itself, as for an archive (StreamActivity.startWithSave)
+            if (v.bare && data != null && data.configRead && !data.savePicker) ui.clickable(box, () -> Toasts.show(this, "This save can't be picked to start the game here", Toasts.INFO, 3500));
             else ui.clickable(box, () -> Library.playStreamSave(this, store, romId, id));
             Hands.guard(box, "an in-game save", () -> id); // (these arrive late, above Screenshots and More like this)
             holdForMore(box);
