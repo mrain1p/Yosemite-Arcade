@@ -12,7 +12,11 @@ Facts learned by building the native player. `<origin>` is the server's https or
      RomM runs **one game per person per console** (not per seat): a claim while your own game still beats
      there gets 409 with `message` "You already have a session on this platform" and that game's `rom_name`
      and `claimed_at` (both null when two of your claims race). Someone else's: "Session in use" or "All N
-     containers ... are in use". `message` is only logged; whose game it is comes from the status route (2).
+     containers ... are in use". Whose game it is comes from the status route (2); `message` is logged, and read
+     for one thing only: a 409 that only says the console is still letting a game go (`Lockout.transitional`:
+     `draining`, or the claim it names is one this app run just ended, or "You already have" with a claim the status
+     route calls over) is claimed again every 3 s for up to 45 s ("Waiting for the console to free up"); someone
+     else's game, or your own still running, is answered at once as before.
    - A claim that finds your own game stale (below) saves and ends it first, up to 30 s inside the claim: the
      app gives the claim POST 45 s, or it gives up while RomM goes on to claim a seat the app doesn't know of.
    - 428 = memory-card decision needed; retry with `card_import: adopt | discard`

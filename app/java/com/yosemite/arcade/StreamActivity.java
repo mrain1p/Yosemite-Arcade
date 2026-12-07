@@ -1062,13 +1062,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if ((g.open || !g.here) && g.romId > 0) { // whoever joined it leaves at once (unknown elsewhere: told anyway)
             try { Hangout.sendEach("game-over", new JSONObject().put("rom_id", g.romId)); } catch (Exception ignored) { }
         }
-        final String who = noteWho, server = serverId();
+        final String who = noteWho, server = serverId(), oldName = !g.name.isEmpty() ? g.name : g.same ? gameName : "";
         Lockout.ending(g.claimedAt, s.platform);
         new Thread(() -> {
             StreamSession.End e = null;
             try {
                 e = s.end(true);
                 if (!e.held && who != null && !who.isEmpty()) store.clearStreamClaim(server, who, g.claimedAt);
+                if (!e.held) Lockout.over(g.claimedAt, s.platform, oldName, System.currentTimeMillis());
             } finally { Lockout.ended(g.claimedAt); }
             final StreamSession.End done = e;
             final int code = e.reply.code;
@@ -1253,20 +1254,24 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (ending) return; // (Back while the memory card was being made ready)
         // a multi-disc game: the disc picked for this start, or the disc this save state was made on
         session.startDisc = stateId == null ? pickedDisc : discOfState(stateId);
-        RommApi.Reply first = session.claim(stateId, saveId, cardImport, openToOthers);
-        if (first.code == 400 && session.startDisc > 0 && first.body != null && first.body.contains("disc")) {
-            // "File is not a disc of this ROM": the game's files changed since the disc was picked or remembered
-            DebugLog.add(this, DebugLog.EVENT, "Native stream: RomM refused disc file " + session.startDisc + ", starting without one");
-            session.startDisc = 0;
+        RommApi.Reply first;
+        do {
             first = session.claim(stateId, saveId, cardImport, openToOthers);
-        }
-        if (first.code == 400 && saveId != null && stateId != null) {
-            // "This emulator always restores the newest save": start from the state alone, as before 0.24.4
-            DebugLog.add(this, DebugLog.EVENT, "Native stream: RomM refused the in-game save with the state (" + first.code + "), starting from the state alone");
-            first = session.claim(stateId, null, cardImport, openToOthers);
-        }
+            if (first.code == 400 && session.startDisc > 0 && first.body != null && first.body.contains("disc")) {
+                // "File is not a disc of this ROM": the game's files changed since the disc was picked or remembered
+                DebugLog.add(this, DebugLog.EVENT, "Native stream: RomM refused disc file " + session.startDisc + ", starting without one");
+                session.startDisc = 0;
+                first = session.claim(stateId, saveId, cardImport, openToOthers);
+            }
+            if (first.code == 400 && saveId != null && stateId != null) {
+                // "This emulator always restores the newest save": start from the state alone, as before 0.24.4
+                DebugLog.add(this, DebugLog.EVENT, "Native stream: RomM refused the in-game save with the state (" + first.code + "), starting from the state alone");
+                first = session.claim(stateId, null, cardImport, openToOthers);
+            }
+        } while (first.code == 409 && waitFreeing(first)); // the console still letting a game go: claimed again
         final RommApi.Reply r = first;
         if (r.code == 409) {
+            if (ending) return; // Back while it waited: nothing was claimed
             JSONObject b = r.json();
             JSONObject d = b.optJSONObject("detail") != null ? b.optJSONObject("detail") : b;
             String other = str(d, "rom_name"), heldAt = str(d, "claimed_at"), why = str(d, "message");
@@ -1334,7 +1339,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
         if (ending) { session.release(); return; } // Back while the claim was on its way: free the console
         DebugLog.add(this, DebugLog.EVENT, "Native stream: claimed " + session.platform + " (" + session.label + ") for " + gameName
-                + (session.startDisc > 0 ? " on disc " + discNumber(session.startDisc) : ""));
+                + (session.startDisc > 0 ? " on disc " + discNumber(session.startDisc) : "")
+                + (freeingSince > 0 ? ", after " + (System.currentTimeMillis() - freeingSince) / 1000 + " s waiting for the console to free up" : ""));
         // the game is on that disc from now on; any start that names no disc puts it back on its first
         if (session.startDisc > 0) currentDisc = Math.max(1, discNumber(session.startDisc));
         if (session.startDisc == 0) store.setStreamDisc(serverId(), romId, 0, 0);
@@ -1382,6 +1388,46 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         work.post(party::loadRoomContext);
         step(2, null);
         main.post(this::connect);
+    }
+
+    /** When the claim first found the console still letting a game go (0: it didn't). Work thread. */
+    private long freeingSince;
+
+    /**
+     * A 409 that only says the console is still letting a game go (Lockout.transitional: RomM says its seat is
+     * draining, or the game it names is one this run just ended, or one of yours RomM's status already calls over):
+     * says so beside the first step, waits 3 s and has the claim made again, for up to 45 s; then the 409 is
+     * answered as before. A 409 claims nothing, so the wait holds nothing, and Back leaves at once. True: claim
+     * again. Work thread.
+     */
+    private boolean waitFreeing(RommApi.Reply r) {
+        JSONObject b = r.json();
+        JSONObject d = b.optJSONObject("detail") != null ? b.optJSONObject("detail") : b;
+        String heldAt = str(d, "claimed_at");
+        boolean draining = d.optBoolean("draining");
+        // (a game of ours still being saved and quit is the claim's own case: "still saving")
+        if (ending || !draining && !heldAt.isEmpty() && Lockout.isEnding(heldAt)) return false;
+        int own = draining || heldAt.isEmpty() ? Lockout.NO_ANSWER : session.ownSession(session.platform, heldAt).state;
+        long now = System.currentTimeMillis();
+        boolean freeing = Lockout.transitional(draining, heldAt, own, str(d, "message").startsWith("You already have"),
+                Lockout.endedRecently(heldAt, now, Lockout.KEPT_MS));
+        if (!freeing) {
+            if (freeingSince > 0) DebugLog.add(this, DebugLog.EVENT, "Native stream: after " + (now - freeingSince) / 1000
+                    + " s the console is held by a game still running (409: " + str(d, "message") + ")");
+            return false;
+        }
+        if (freeingSince == 0) {
+            freeingSince = now;
+            DebugLog.add(this, DebugLog.EVENT, "Native stream: the console is still letting "
+                    + (draining ? "its last game go (409, draining)" : "your game claimed at " + heldAt + " go (409: " + str(d, "message") + ")")
+                    + "; claiming again every 3 s for up to 45 s");
+        } else if (now - freeingSince >= 45_000) {
+            DebugLog.add(this, DebugLog.ERROR, "Native stream: the console still wasn't free after 45 s");
+            return false;
+        }
+        step(0, "Waiting for the console to free up");
+        try { Thread.sleep(3000); } catch (InterruptedException e) { return false; }
+        return !ending;
     }
 
     /**
@@ -1750,7 +1796,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             final StreamSession.End e;
             try {
                 e = s.end(true);
-                if (!e.held) clearNote(at);
+                if (!e.held) { clearNote(at); Lockout.over(at, s.platform, gameName, System.currentTimeMillis()); }
             } finally { Lockout.ended(at); }
             final RommApi.Reply r = e.reply;
             final boolean saved = e.saved;
@@ -2418,7 +2464,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             try {
                 if (apiSilent) apiElsewhere(); // the save and quit has to reach RomM where it answers now
                 e = s.end(save); // (asks again when there is no answer; see there for what follows what)
-                if (!e.held) clearNote(at);
+                if (!e.held) { clearNote(at); Lockout.over(at, s.platform, gameName, System.currentTimeMillis()); }
             } finally { Lockout.ended(at); }
             final RommApi.Reply r = e.reply;
             if (save && !e.saved) { // whatever the reason, the player hears it
