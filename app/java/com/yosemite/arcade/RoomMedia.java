@@ -88,7 +88,7 @@ final class RoomMedia {
     /** Main thread: the tiles where place() said, at the size that fits there. */
     private void arrange() {
         int n;
-        synchronized (tiles) { n = Math.max(1, tiles.size() + (selfBox != null ? 1 : 0)); }
+        synchronized (tiles) { n = Math.max(1, tiles.size() + (selfBox != null && selfBox.getParent() != null ? 1 : 0)); }
         float gap = 14 * k, tw = 256 * k, th = 192 * k;
         float s = box == null ? 1f : Math.min(Math.min((box.height() - 2 * gap) / th, (box.width() - (n + 1) * gap) / (n * tw)), 3f);
         boolean row = box != null && th * s >= 90; // smaller than that, the corner is better
@@ -132,10 +132,24 @@ final class RoomMedia {
             TextView name = new TextView(ctx);
             name.setText("You");
             selfBox = tileBox(picture, name, new GradientDrawable());
+        }
+        showSelf();
+        if (box != null) arrange();
+    }
+
+    /**
+     * Main thread: "You" shows while cameras are shown (the People on the TV setting), like the friends' tiles; off,
+     * its picture's surface goes with it, so the camera stops drawing it, and it comes back with cameras.
+     */
+    private void showSelf() {
+        if (selfBox == null) return;
+        boolean want = !stopped && (mode & CAMERAS) != 0, shown = selfBox.getParent() != null;
+        if (want == shown) return;
+        if (want) {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.bottomMargin = Math.round(14 * k);
             column.addView(selfBox, 0, lp);
-        }
+        } else column.removeView(selfBox);
         if (box != null) arrange();
     }
 
@@ -143,6 +157,7 @@ final class RoomMedia {
         mode = m;
         if ((m & VOICES) == 0) synchronized (voices) { for (Voice v : voices.values()) v.release(); voices.clear(); }
         if ((m & CAMERAS) == 0) main.post(() -> { synchronized (tiles) { for (String id : tiles.keySet().toArray(new String[0])) dropTile(id); } });
+        main.post(this::showSelf);
     }
 
     /** Who's in the room now (media id -> person). Any thread. */
