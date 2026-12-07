@@ -3929,7 +3929,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     String chatLines() {
         org.json.JSONArray out = new org.json.JSONArray();
         String me = Hangout.me();
-        java.util.List<String[]> lines = partyTalk() ? Party.chat : talk;
+        // (asked from the page's thread while the main thread adds lines: a copy; one that fails is asked again)
+        java.util.List<String[]> lines = new java.util.ArrayList<>(partyTalk() ? Party.chat : talk);
         for (int i = Math.max(0, lines.size() - 8); i < lines.size(); i++) {
             String from = lines.get(i)[0];
             boolean mine = from == null || "You".equals(from) || me != null && from.equalsIgnoreCase(me);
