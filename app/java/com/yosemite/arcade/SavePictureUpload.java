@@ -60,7 +60,8 @@ final class SavePictureUpload {
 
     /**
      * Starts the job. base: RomM where the game's end was answered; claimedAt: RomM's claim time of the game;
-     * emulator: the game's emulator ("" any); startSave: the in-game save the game was started with (0 none);
+     * emulator: the game's emulator ("" any); startSave: the in-game save the game was started with (0 none,
+     * SavePicture.START_UNKNOWN not known);
      * who: the RomM account id that played (0 not known); jpeg: the picture.
      */
     static void after(Context c, String base, int rom, String claimedAt, String emulator, int startSave, int who, byte[] jpeg) {
@@ -103,6 +104,11 @@ final class SavePictureUpload {
         if (why != null) { say(app, "not added (" + why + ")"); return; }
         // the game's own save files: in the new save, and in the saves the game may have started with
         List<SavePicture.Save> before = SavePicture.before(saves, rom, me, startSave, claimed, emulator);
+        if (before == null) {
+            why = SavePicture.whyNot(filed, rom, me, pictureState, null);
+            say(app, "not added to " + filed.name + " (" + why + ")");
+            return;
+        }
         filed.card = card(base, filed);
         for (SavePicture.Save b : before) b.card = card(base, b);
         // an archive and a bare save (a RetroArch game started from an archive filed before RomM filed bare saves):

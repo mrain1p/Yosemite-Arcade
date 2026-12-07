@@ -117,6 +117,21 @@ public class AGamesLastPictureGoesToTheInGameSaveItFiled {
         T.eq(Arrays.asList(11, 12), ids, "nothing picked");
     }
 
+    /**
+     * Gone back into a game another device started from an older in-game save X: which save it started with isn't
+     * known here, and the restored and latest ones may not be X, so a quit without saving would look like a new save
+     * (review of save-shots, 2026-12-07). Nothing is decided: no picture.
+     */
+    public static void testAGameStartedElsewhereGetsNoPictureSinceItsStartIsntKnown() {
+        SavePicture.Save x = save(17, ROM, ME, CLAIM - 9_000_000, "x"), last = save(18, ROM, ME, CLAIM - 60_000, "l");
+        SavePicture.Save filed = save(19, ROM, ME, CLAIM + 600_000, "x");
+        List<SavePicture.Save> all = Arrays.asList(x, last, filed);
+        T.eq(null, SavePicture.before(all, ROM, ME, SavePicture.START_UNKNOWN, CLAIM, "retroarch"), "not known");
+        T.yes(SavePicture.whyNot(filed, ROM, ME, false, null) != null, "so no picture");
+        T.yes(SavePicture.whyNot(filed, ROM, ME, false, SavePicture.before(all, ROM, ME, 17, CLAIM, "retroarch")) != null,
+                "with the start known (this device's note), the same files as X: nothing saved");
+    }
+
     public static void testTheSameSaveIsListedOnce() {
         SavePicture.Save only = save(14, ROM, ME, CLAIM - 60_000, "a");
         T.eq(1, SavePicture.before(Collections.singletonList(only), ROM, ME, 14, CLAIM, "retroarch").size(), "picked, restored and latest at once");
