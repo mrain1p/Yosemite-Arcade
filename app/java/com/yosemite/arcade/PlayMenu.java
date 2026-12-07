@@ -26,6 +26,8 @@ import android.widget.TextView;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 /**
  * The game menu over a running game (boards GameMenu, GameMenuGuest, TvGameMenu): a 640 px sidebar on the left
@@ -335,6 +337,7 @@ final class PlayMenu extends FrameLayout {
     /** Empties the sidebar under the tabs (rows, bottom buttons, faces) to fill it for another tab. */
     void clear() {
         list.removeAllViews();
+        rowKeys.clear();
         bottom.removeAllViews();
         faces.removeAllViews();
         who.setText("");
@@ -368,45 +371,92 @@ final class PlayMenu extends FrameLayout {
     }
 
     /**
-     * Where the focus is in the sidebar, to put it back after the same tab is filled again (a chat line came in):
-     * the n-th focus stop of the list, a bottom button (1000 + n), a tab (2000 + n); -1 nowhere in it.
+     * Where the focus is in the sidebar, to put it back after the same tab is filled again (a chat line came in,
+     * someone joined): a list row by what it is (its label, and which of the rows with that label: "Free seat"), with
+     * its place among the focus stops for one that is gone; a bottom button (1000 + n), a tab (2000 + n); -1 nowhere.
+     * Rows come and go above it (a watcher's line at the top of Seats), so a place alone would put the focus, and the
+     * next OK, on a neighbour (the mic instead of the camera).
      */
-    int focusSpot() {
-        View f = findFocus();
-        if (f == null) return -1;
-        for (int i = 0; i < tabViews.length; i++) if (tabViews[i] == f) return 2000 + i;
-        int[] n = {0};
-        if (stop(list, f, -1, n) != null) return n[0];
-        for (int i = 0; i < bottom.getChildCount(); i++) if (bottom.getChildAt(i) == f) return 1000 + i;
-        return -1;
+    static final class Spot {
+        final int at;          // as described above
+        final String key;      // the row's label, or null
+        final int nth;         // which of the stops with that label (0: the first)
+        Spot(int at, String key, int nth) { this.at = at; this.key = key; this.nth = nth; }
     }
 
-    /**
-     * The list's focus stops in order, also those inside a plain line of the list (the reaction buttons, the phone
-     * code): with find, that one, its number left in count[0]; else the want-th one. null: not there.
-     */
-    private static View stop(ViewGroup g, View find, int want, int[] count) {
+    Spot focusSpot() {
+        View f = findFocus();
+        if (f == null) return new Spot(-1, null, 0);
+        for (int i = 0; i < tabViews.length; i++) if (tabViews[i] == f) return new Spot(2000 + i, null, 0);
+        List<View> stops = new ArrayList<>();
+        stops(list, stops);
+        int i = stops.indexOf(f);
+        if (i >= 0) {
+            List<String> keys = keysOf(stops);
+            String k = keys.get(i);
+            int nth = 0;
+            for (int j = 0; j < i; j++) if (k != null && k.equals(keys.get(j))) nth++;
+            return new Spot(i, k, nth);
+        }
+        for (int b = 0; b < bottom.getChildCount(); b++) if (bottom.getChildAt(b) == f) return new Spot(1000 + b, null, 0);
+        return new Spot(-1, null, 0);
+    }
+
+    /** The list's focus stops in order, also those inside a plain line of the list (the reaction buttons, the phone code). */
+    private static void stops(ViewGroup g, List<View> out) {
         for (int i = 0; i < g.getChildCount(); i++) {
             View v = g.getChildAt(i);
             if (v.getVisibility() != VISIBLE) continue;
-            if (v.isFocusable()) {
-                if (find != null ? v == find : count[0] == want) return v;
-                count[0]++;
-            } else if (v instanceof ViewGroup) {
-                View in = stop((ViewGroup) v, find, want, count);
-                if (in != null) return in;
-            }
+            if (v.isFocusable()) out.add(v);
+            else if (v instanceof ViewGroup) stops((ViewGroup) v, out);
         }
-        return null;
+    }
+
+    /** What each stop is: a row's label (row()), a button's own words, or null (a code, a picture). */
+    private List<String> keysOf(List<View> stops) {
+        List<String> keys = new ArrayList<>();
+        for (View v : stops) {
+            String k = rowKeys.get(v);
+            if (k == null && v instanceof TextView) k = String.valueOf(((TextView) v).getText());
+            keys.add(k);
+        }
+        return keys;
+    }
+
+    /** Each row's label, by its view (row()); emptied with the list (clear()). */
+    private final Map<View, String> rowKeys = new WeakHashMap<>();
+
+    /**
+     * Which stop of the list filled again gets the focus back (plain logic): the nth one with that key, else the last
+     * one with it (one of several "Free seat" rows was taken), else the same place, kept inside the list; -1: none.
+     */
+    static int placeAgain(List<String> keys, String key, int nth, int at) {
+        if (keys.isEmpty() || at < 0) return -1;
+        if (key != null) {
+            int seen = 0, last = -1;
+            for (int i = 0; i < keys.size(); i++) {
+                if (!key.equals(keys.get(i))) continue;
+                if (seen++ == nth) return i;
+                last = i;
+            }
+            if (last >= 0) return last;
+        }
+        return Math.min(at, keys.size() - 1);
     }
 
     /** ready(), with the focus put back on a focusSpot() (the first row when that spot is gone). */
-    void ready(int spot) {
+    void ready(Spot spot) {
         ready();
+        int at = spot == null ? -1 : spot.at;
         View to = null;
-        if (spot >= 2000 && spot - 2000 < tabViews.length) to = tabViews[spot - 2000];
-        else if (spot >= 1000 && spot - 1000 < bottom.getChildCount()) to = bottom.getChildAt(spot - 1000);
-        else if (spot >= 0 && spot < 1000) to = stop(list, null, spot, new int[]{0});
+        if (at >= 2000 && at - 2000 < tabViews.length) to = tabViews[at - 2000];
+        else if (at >= 1000 && at - 1000 < bottom.getChildCount()) to = bottom.getChildAt(at - 1000);
+        else if (at >= 0 && at < 1000) {
+            List<View> stops = new ArrayList<>();
+            stops(list, stops);
+            int i = placeAgain(keysOf(stops), spot.key, spot.nth, at);
+            if (i >= 0) to = stops.get(i);
+        }
         if (to != null) to.requestFocus();
     }
 
@@ -990,6 +1040,7 @@ final class PlayMenu extends FrameLayout {
         rl.topMargin = above == null ? 0 : (afterRow || above.getTag() == HEAD ? -2 * in : -in) + gap;
         into.addView(r, rl);
         r.setTag(ROW);
+        rowKeys.put(r, label);
         out.view = r;
         out.label = l;
         out.value = v;
