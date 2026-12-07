@@ -105,6 +105,14 @@ final class SavePictureUpload {
         List<SavePicture.Save> before = SavePicture.before(saves, rom, me, startSave, claimed, emulator);
         filed.card = card(base, filed);
         for (SavePicture.Save b : before) b.card = card(base, b);
+        // an archive and a bare save (a RetroArch game started from an archive filed before RomM filed bare saves):
+        // compared by the battery save's CRC-32, so the bare ones are read
+        boolean mixed = false;
+        for (SavePicture.Save b : before) mixed |= b.bare != filed.bare;
+        if (mixed) {
+            if (filed.bare) filed.crc = crcOf(base, filed.id);
+            for (SavePicture.Save b : before) if (b.bare) b.crc = crcOf(base, b.id);
+        }
         why = SavePicture.whyNot(filed, rom, me, pictureState, before);
         if (why != null) { say(app, "not added to " + filed.name + " (" + why + ")"); return; }
         // the save as RomM has it now: a picture added meanwhile (another device, RomM itself) is never replaced
@@ -153,6 +161,17 @@ final class SavePictureUpload {
     /** The game's own save files in a save: an archive's read from it, a bare save's is its content. */
     private static String card(String base, SavePicture.Save s) {
         return s.archive ? SaveArchives.card(base, s.id) : SavePicture.bareCard(s);
+    }
+
+    /** A bare save's CRC-32 (hex, as SaveArchives.card writes an archive's), read whole (battery saves are small); null unread. */
+    static String crcOf(String base, int id) {
+        Object[] t = RommApi.range(base + "/api/saves/" + id + "/content", "bytes=0-", 4 << 20);
+        if (t == null) return null;
+        byte[] b = (byte[]) t[0];
+        if (b.length != (Long) t[1]) return null; // (only a part of it)
+        java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+        crc.update(b, 0, b.length);
+        return Long.toHexString(crc.getValue());
     }
 
     private static List<SavePicture.Save> saves(JSONArray a) {

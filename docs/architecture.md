@@ -198,7 +198,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
   of the game (`SavePictureUpload.claimed`), no picture yet, for an archive no save
   state with a picture from the same quit (Save and quit's: the game page shows the archive with it; nothing pairs a
   bare save with a state), and the game's own save files differ from every save it may have
-  started with (`SaveArchives.card`; a bare save's `content_hash`). Never a guest's, never over a picture. One
+  started with (`SaveArchives.card`; a bare save's `content_hash`;
+  an archive and a bare save by the battery save's CRC-32, `SavePicture.same`). Never a guest's, never over a picture. One
   event-log line each: "Save picture: added to ..." / "not added (...)". The game page's archive tile shows it
   (`SaveArchives.picture`) and reads again when one is added while it is open; Tidy up keeps the copy holding it
   (`SaveArchives.picturedCopy`: deleting a save drops its picture, and the copies later quits file of the same save
