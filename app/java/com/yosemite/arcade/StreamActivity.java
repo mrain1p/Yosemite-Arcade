@@ -3435,8 +3435,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         final boolean host = !joined && !inviteMode;
         String other = getIntent().getStringExtra(EXTRA_JOIN_HOST);
         if (other == null || other.isEmpty()) other = inviteHost;
-        final String whose = other == null || other.isEmpty() ? "your friend" : other;
-        final String owner = whose.equals("your friend") ? "your friend's" : whose + "'s";
+        // (no name: neutral, as the host may be anyone on this server; "friend" is for other servers)
+        final String whose = other == null || other.isEmpty() ? "the host" : other;
+        final String owner = whose.equals("the host") ? "the host's" : whose + "'s";
         m.clear();
         soundRow = null;
         micRow = null;
