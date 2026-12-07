@@ -376,7 +376,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - Messages and notices on a phone's game screen and controller screen (`StreamActivity`, `PadActivity`, each a
   `PhoneNotes.Owner`) never lie over the controller, its bar or the keyboard: one at a time in a see-through strip of a
   line, two for long words (`PhoneNotes`), in free room the screen names (`slot()`): upright just above the bar, under
-  the picture (above a DS's touch zone); sideways at the top, beside the bar (placed again whenever the page says where
+  the picture (above a DS's touch zone; others' camera tiles leave its band while they still fit at `CameraPlace.MIN`,
+  `PhoneNotes.band`); sideways at the top, beside the bar (placed again whenever the page says where
   the bar ends, `TouchFace.Sink.barMoved`; nothing until it has) and left of others' camera tiles
   (`RoomMedia.leftOfTiles`, `NoteQueue.across`). Every way in leads there: `Overlays.notice` and any toast
   (`Toasts.place` hands it on while no pop-up is up), the game's chat lines (`StreamActivity.lineIn`, from the room and

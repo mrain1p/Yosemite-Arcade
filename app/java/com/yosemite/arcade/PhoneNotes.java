@@ -62,6 +62,8 @@ final class PhoneNotes {
     static final int TOP = 0, BOTTOM = 1;
     /** The strip's height for one line, its side padding and its padding above and below (dp; one line: as the bar's buttons are). */
     private static final int HEIGHT_DP = 36, PAD_DP = 16, PAD_V_DP = 8;
+    /** The band a one-line strip takes just above the bar upright, with the gap under it (px): others' cameras leave it. */
+    static int band(android.content.Context c) { return Ui.dp(c, HEIGHT_DP + 8); }
     /** Long words take a second line, never more. */
     private static final int MOST_LINES = 2;
     /** A strip that just came up takes no tap yet: a finger already on its way was going somewhere else (Hands). */

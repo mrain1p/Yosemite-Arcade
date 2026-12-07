@@ -142,7 +142,7 @@ final class RoomMedia {
      */
     CameraPlace.Plan stacked(int w, int h, int top, int under, int now, float shape, int playersHere) {
         return apply(CameraPlace.stacked(w, h, top, under, now, shape, k, friends(), selfShown(),
-                CameraPlace.overGame(store.camLayout(), playersHere)));
+                CameraPlace.overGame(store.camLayout(), playersHere), PhoneNotes.band(ctx))); // (the message strip's room)
     }
 
     /** Side by side (a TV, a phone held sideways): as stacked, with the game's picture at game {left, top, width, height}. */

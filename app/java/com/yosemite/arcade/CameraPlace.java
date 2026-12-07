@@ -102,6 +102,15 @@ final class CameraPlace {
      * (width over height). k: px per design px.
      */
     static Plan stacked(int w, int h, int top, int under, int now, float shape, float k, int friends, boolean self, boolean overGame) {
+        return stacked(w, h, top, under, now, shape, k, friends, self, overGame, 0);
+    }
+
+    /**
+     * The same, with strip px at the foot of the room under the picture left for the message strip (it sits just above
+     * the controller's bar) whenever the tiles still fit beside it at MIN or more; else they take the whole room.
+     */
+    static Plan stacked(int w, int h, int top, int under, int now, float shape, float k, int friends, boolean self, boolean overGame,
+                        int strip) {
         float[] p = StreamTouchPad.place(w, h, top, under, shape);
         Plan out = new Plan();
         out.picture = p;
@@ -125,6 +134,10 @@ final class CameraPlace {
             }
         }
         float fit = rowFit(w, bottom - foot, k, friends, self, f0);
+        if (where != CORNER && strip > 0) {
+            float clear = rowFit(w, bottom - strip - foot, k, friends, self, f0);
+            if (clear >= MIN) return row(out, where, 0, foot, w, bottom - strip - foot, k, friends, self, clear);
+        }
         if (where != CORNER && fit >= MIN) return row(out, where, 0, foot, w, bottom - foot, k, friends, self, fit);
         return corner(out, w, h, top, k, friends, self, f0);
     }
