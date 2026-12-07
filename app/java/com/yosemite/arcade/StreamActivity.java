@@ -1120,8 +1120,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                             + ", so nothing was ended. Try again in a moment.", false);
                     return;
                 }
-                // a 404 not held: RomM's status calls it over, RomM had ended it already (and saved it then)
-                if (!done.saved && code != 404) Toasts.show(getApplicationContext(), (done.reply.ok() ? "The emulator didn't confirm the save."
+                // over before this end reached it (RomM's status calls a 404 over): ended, and saved, already
+                if (StreamSession.saveMayBeLost(true, done.saved, done.overBefore)) Toasts.show(getApplicationContext(), (done.reply.ok() ? "The emulator didn't confirm the save."
                         : "RomM couldn't save the game (" + code + ").") + " Your latest progress may not be stored.", Toasts.WARN, 5000);
                 if (g.same) startAgain(null);
                 else startAgain(new Intent(getIntent()));
@@ -2645,7 +2645,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 if (e.over) Lockout.over(at, s.platform, gameName, System.currentTimeMillis());
             } finally { Lockout.ended(at); }
             final RommApi.Reply r = e.reply;
-            if (save && !e.saved) { // whatever the reason, the player hears it
+            if (StreamSession.saveMayBeLost(save, e.saved, e.overBefore)) { // whatever the reason, the player hears it
                 final String what = r.ok() ? "The emulator didn't confirm the save."
                         : StreamSession.again(r.code) ? "The server didn't answer the save."
                         : "RomM couldn't save the game (" + r.code + ").";
@@ -2654,7 +2654,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             }
             if (e.held) DebugLog.add(this, DebugLog.ERROR, "Native stream: " + (r.code == 404 ? "RomM found no game by this claim, yet its status doesn't call it over"
                     : "no answer to the release") + "; the console may stay held for a few minutes");
-            if (!r.ok()) DebugLog.add(this, DebugLog.ERROR, "Native stream: " + (save ? "save and quit" : "release")
+            if (e.overBefore) DebugLog.add(this, DebugLog.EVENT, "Native stream: the game was already over on the server"
+                    + " (404, and its status calls it over: saved and quit on another device, or ended by RomM)");
+            else if (!r.ok()) DebugLog.add(this, DebugLog.ERROR, "Native stream: " + (save ? "save and quit" : "release")
                     + " failed (" + r.code + " " + shortBody(r.body) + ")");
         }, "arcade-stream-end").start();
     }

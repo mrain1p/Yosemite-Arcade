@@ -19,6 +19,21 @@ public class AnEndRomMFoundNothingForClosesNothingElsewhere {
         T.no(StreamSession.endedBy(403, Lockout.NO_ANSWER), "refused");
     }
 
+    /**
+     * Save and quit pressed on a TV while the phone's "Save and quit it, then start this one" had just saved and ended
+     * that game: save and release both found nothing (404) and the status called it over. The TV warned "RomM couldn't
+     * save the game (404). Your latest progress may not be stored." though the phone had saved it.
+     */
+    public static void testAnEndThatFoundTheGameOverAlreadyWarnsOfNoLostSave() {
+        T.yes(StreamSession.overBefore(404, Lockout.ENDED), "found nothing, and the status calls it over: over already");
+        T.no(StreamSession.overBefore(404, Lockout.MINE), "found nothing, yet still yours: not over");
+        T.no(StreamSession.overBefore(200, Lockout.NO_ANSWER), "this end ended it");
+        T.no(StreamSession.saveMayBeLost(true, false, true), "over before this end reached it: saved then, nothing to warn of");
+        T.yes(StreamSession.saveMayBeLost(true, false, false), "not saved, and this end found it running or got no answer");
+        T.no(StreamSession.saveMayBeLost(true, true, false), "saved");
+        T.no(StreamSession.saveMayBeLost(false, false, false), "no save asked for (Quit without saving)");
+    }
+
     public static void testA404TheStatusDoesntCallOverLeavesTheGameRunning() {
         T.yes(StreamSession.heldAfter(404, Lockout.MINE), "still yours: its note stays, the busy screen says it still runs");
         T.yes(StreamSession.heldAfter(404, Lockout.NO_ANSWER), "no word about it: the note stays");
