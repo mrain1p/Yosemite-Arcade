@@ -46,20 +46,22 @@ public class GamesActivity extends TvActivity {
 
     private static final String X_TITLE = "title", X_SUB = "sub", X_FILTER = "filter", X_SORT = "sort", X_SLUG = "slug",
             X_PLATFORM = "platform", X_COUNT = "count", X_STREAMED = "streamed", X_ROWS = "rows", X_GFILTER = "gfilter",
-            X_REMEMBER = "remember", X_FILES = "files", X_RESUME = "resume", X_RESUME_NAME = "resumeName";
+            X_REMEMBER = "remember", X_FILES = "files", X_RESUME = "resume", X_RESUME_NAME = "resumeName",
+            X_BACK = "back";
     private static final int PAGE = 64, COLS = 8;
     private static final String SORT_RATING = "average_rating";
 
     /**
      * A console's page (its rows). files: RomM's number of files for it (its count of games is asked for that).
      * last: the game you played last on it as far as the opener knows (null: none known), so Resume is there, and
-     * focused, from the first picture.
+     * focused, from the first picture. back: where Back goes, for the hint ("Home", "Consoles").
      */
     static Intent console(Context c, int platformId, String slug, String name, int count, int files, boolean streamed,
-                          Library.Game last) {
+                          Library.Game last, String back) {
         return new Intent(c, GamesActivity.class).putExtra(X_TITLE, name).putExtra(X_SLUG, slug)
                 .putExtra(X_PLATFORM, platformId).putExtra(X_COUNT, count).putExtra(X_FILES, files).putExtra(X_STREAMED, streamed)
                 .putExtra(X_RESUME, last == null ? 0 : last.id).putExtra(X_RESUME_NAME, last == null ? null : last.name)
+                .putExtra(X_BACK, back)
                 .putExtra(X_FILTER, "platform_ids=" + platformId).putExtra(X_SORT, "name").putExtra(X_ROWS, true);
     }
 
@@ -183,7 +185,8 @@ public class GamesActivity extends TvActivity {
         slotFav = slot(column);
         slotRecent = slot(column);
         slotNever = slot(column);
-        ui.mountHints(root, sv, "OK", "Open", "Hold OK", "More", "Y", "Favorite", "Back", "Consoles");
+        String back = getIntent().getStringExtra(X_BACK); // the screen it was opened from: Home or the Consoles tab
+        ui.mountHints(root, sv, "OK", "Open", "Hold OK", "More", "Y", "Favorite", "Back", back != null ? back : "Library");
         // Resume when the opener knew your last game here; the page's own answer only changes its game later. The
         // first focus is decided here, once: Resume, else All games. Nothing late takes it (a Resume that came in
         // half a second later used to pull the focus off All games on a Fire TV).
