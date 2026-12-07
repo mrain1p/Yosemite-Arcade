@@ -244,7 +244,18 @@ final class StreamSession {
     static final class End {
         RommApi.Reply reply;  // the last answer to the save (or to the release, when nothing was to be saved)
         boolean saved;        // RomM stored the game's state
-        boolean held;         // the console may still be claimed: no answer to the release either
+        boolean held;         // the console may still be claimed: no answer to the release either, or a 404 its status doesn't call over
+        boolean over;         // RomM ended the claim: it answered the end, or a 404 its status calls over too
+    }
+
+    /** RomM ended the claim: the end's last call (save, or release after it) went through, or got 404 and the status calls it over. */
+    static boolean endedBy(int lastCode, int ownState) {
+        return lastCode >= 200 && lastCode < 300 || lastCode == 404 && ownState == Lockout.ENDED;
+    }
+
+    /** The game may still run after the end: no answer, or a 404 whose status still calls it yours or says nothing. */
+    static boolean heldAfter(int lastCode, int ownState) {
+        return again(lastCode) || lastCode == 404 && ownState != Lockout.ENDED;
     }
 
     /** No answer, or the server (or the proxy in front of it) is in trouble: not a "no". Worth asking again. */
@@ -266,20 +277,25 @@ final class StreamSession {
      * a save that got no answer or a server error is asked for again and never followed by a release, which would
      * throw away a save still being written (architecture rule 8). Only a real refusal (4xx), or RomM saying it
      * saved but didn't free the console, is followed by a release. Without save: a release, asked again until it
-     * is answered.
+     * is answered. A last answer of 404 (no game of yours by this claim) is over only when RomM's status calls it
+     * over too; else the game may still run (held), and nothing says it ended.
      */
     End end(boolean save) {
         End e = new End();
         e.reply = insist(save);
-        if (!save) { e.held = again(e.reply.code); return e; }
-        if (again(e.reply.code)) { e.held = true; return e; }
-        boolean free = true;
-        if (e.reply.ok()) {
-            JSONObject o = e.reply.json();
-            e.saved = o.optBoolean("saved", true);
-            free = o.optBoolean("released", true);
-        } else free = false; // RomM refused the save: at least free the console
-        if (!free) e.held = again(insist(false).code);
+        RommApi.Reply last = e.reply;
+        if (save && !again(last.code)) {
+            boolean free = true;
+            if (last.ok()) {
+                JSONObject o = last.json();
+                e.saved = o.optBoolean("saved", true);
+                free = o.optBoolean("released", true);
+            } else free = false; // RomM refused the save: at least free the console
+            if (!free) last = insist(false);
+        }
+        int own = last.code == 404 ? ownSession(platform, claimedAt).state : Lockout.NO_ANSWER;
+        e.held = heldAfter(last.code, own);
+        e.over = endedBy(last.code, own);
         return e;
     }
 

@@ -1069,23 +1069,25 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             try {
                 e = s.end(true);
                 if (!e.held && who != null && !who.isEmpty()) store.clearStreamClaim(server, who, g.claimedAt);
-                if (!e.held) Lockout.over(g.claimedAt, s.platform, oldName, System.currentTimeMillis());
+                if (e.over) Lockout.over(g.claimedAt, s.platform, oldName, System.currentTimeMillis());
             } finally { Lockout.ended(g.claimedAt); }
-            if (!e.held) { // another device of mine still showing it lets go at once, with no call to RomM (rule 11: privately, to my own name)
+            if (e.over) { // another device of mine still showing it lets go at once, with no call to RomM (rule 11: privately, to my own name)
                 try { Hangout.send("game-ended", new JSONObject().put("platform", s.platform).put("claimed_at", g.claimedAt), Hangout.me()); } catch (Exception ignored) { }
             }
             final StreamSession.End done = e;
             final int code = e.reply.code;
             DebugLog.add(this, done.saved ? DebugLog.EVENT : DebugLog.ERROR, "Native stream: saved and quit your running game ("
-                    + (done.held ? "no answer: still running" : done.saved ? "saved" : "not saved, " + code) + "; container "
+                    + (done.held ? (code == 404 ? "404, yet RomM's status doesn't call it over" : "no answer") + ": still running"
+                    : done.saved ? "saved" : "not saved, " + code) + "; container "
                     + (g.container == null || g.container.isEmpty() ? "not known" : g.container) + ", claimed at " + g.claimedAt + ")");
             main.post(() -> {
                 if (isFinishing() || ending) return; // Back meanwhile: it stays quit
                 if (done.held) {
-                    problem("Your game is still running", "The server didn't answer the save, so nothing was ended. Try again in a moment.", false);
+                    problem("Your game is still running", (code == 404 ? "The server couldn't find it to save it" : "The server didn't answer the save")
+                            + ", so nothing was ended. Try again in a moment.", false);
                     return;
                 }
-                // a 404: RomM had ended it already (and saved it then)
+                // a 404 not held: RomM's status calls it over, RomM had ended it already (and saved it then)
                 if (!done.saved && code != 404) Toasts.show(getApplicationContext(), (done.reply.ok() ? "The emulator didn't confirm the save."
                         : "RomM couldn't save the game (" + code + ").") + " Your latest progress may not be stored.", Toasts.WARN, 5000);
                 if (g.same) startAgain(null);
@@ -1871,7 +1873,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             final StreamSession.End e;
             try {
                 e = s.end(true);
-                if (!e.held) { clearNote(at); Lockout.over(at, s.platform, gameName, System.currentTimeMillis()); }
+                if (!e.held) clearNote(at);
+                if (e.over) Lockout.over(at, s.platform, gameName, System.currentTimeMillis());
             } finally { Lockout.ended(at); }
             final RommApi.Reply r = e.reply;
             final boolean saved = e.saved;
@@ -2570,7 +2573,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             try {
                 if (apiSilent) apiElsewhere(); // the save and quit has to reach RomM where it answers now
                 e = s.end(save); // (asks again when there is no answer; see there for what follows what)
-                if (!e.held) { clearNote(at); Lockout.over(at, s.platform, gameName, System.currentTimeMillis()); }
+                if (!e.held) clearNote(at);
+                if (e.over) Lockout.over(at, s.platform, gameName, System.currentTimeMillis());
             } finally { Lockout.ended(at); }
             final RommApi.Reply r = e.reply;
             if (save && !e.saved) { // whatever the reason, the player hears it
@@ -2580,7 +2584,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 main.post(() -> Toasts.show(getApplicationContext(), what + " Your latest progress may not be stored.", Toasts.WARN, 5000));
                 DebugLog.add(this, DebugLog.ERROR, "Native stream: not saved on quit: " + what);
             }
-            if (e.held) DebugLog.add(this, DebugLog.ERROR, "Native stream: no answer to the release; the console may stay held for a few minutes");
+            if (e.held) DebugLog.add(this, DebugLog.ERROR, "Native stream: " + (r.code == 404 ? "RomM found no game by this claim, yet its status doesn't call it over"
+                    : "no answer to the release") + "; the console may stay held for a few minutes");
             if (!r.ok()) DebugLog.add(this, DebugLog.ERROR, "Native stream: " + (save ? "save and quit" : "release")
                     + " failed (" + r.code + " " + shortBody(r.body) + ")");
         }, "arcade-stream-end").start();
