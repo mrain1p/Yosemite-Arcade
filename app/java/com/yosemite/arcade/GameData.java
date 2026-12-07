@@ -20,6 +20,7 @@ final class GameData {
     final List<JSONObject> states = new ArrayList<>(); // pickable for a stream, newest first
     int autosaveSlot = -1;          // the stream emulator's quick-save slot (RomM keeps that one), -1 unknown
     boolean savePicker;             // the stream's start screen can boot from an in-game save (N64 yes, GameCube no)
+    boolean configRead;             // the stream config answered for this console (else savePicker is not known)
     String emulatorLabel = "";      // "Dolphin", "RetroArch" ... from the stream config
     int favoritesId = -1;
     boolean favorite;
@@ -68,6 +69,7 @@ final class GameData {
             java.util.Collections.sort(d.states, (x, y) -> Long.compare(when(y), when(x)));
             JSONObject c = container(b, slug);
             if (c != null) {
+                d.configRead = true;
                 JSONObject cap = c.optJSONObject("capabilities");
                 // -1 when the server doesn't say: then no state is called the quick save
                 d.autosaveSlot = cap != null && cap.has("autosave_slot") ? cap.optInt("autosave_slot", -1) : -1;
