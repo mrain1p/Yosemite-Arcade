@@ -168,7 +168,11 @@ These are the invariants. A change that breaks one is wrong even when it works.
   its buffer in use is full, so that part is held at what is queued until sound comes out.
   `LocalMedia` (our mic and camera; on a phone or
   tablet the camera goes through `CameraTurn`, which turns it upright on the graphics chip, with `CameraFrame`'s
-  plain geometry; Debug mode only until a device check),
+  plain geometry; Debug mode only until a device check). Whether your mic and camera start on is `MediaStart`'s (plain
+  Java) with the choice in `Store`: a TV off until turned on; a phone or tablet on until the person turns one off (one
+  state for games, the controller screen and the party's call; Android asked once as a game or party starts, a refusal
+  kept as off; a failed start is not a choice), a phone's mic by the TV off until turned on there (a choice of its own); one notice a game or party.
+  Where a game's chat line goes is `GameChat`'s (plain Java): on a phone the game's room even alone, as the mic does.
   `ExtraSeat` (a seat of its own for each extra local player), `StationApi`, `SetupTips`.
 
 ### Playing together

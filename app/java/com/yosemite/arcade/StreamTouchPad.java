@@ -47,8 +47,10 @@ final class StreamTouchPad implements TouchFace.Sink {
     private volatile int slot = -1;
     private boolean shown, started;
     private String name = "Phone";
-    /** Upright, while the keyboard is up (the chat's field): the pad sits this many px higher, on the keyboard. */
+    /** Upright, while the keyboard is up (the chat's field): the pad's foot sits this many px higher, on the keyboard. */
     private int lift;
+    /** The chat while typing, at least (dp): the bar, a line said, the reactions and the field (touchpad.html). */
+    private static final int CHAT_DP = 220;
     private final android.view.ViewTreeObserver.OnGlobalLayoutListener keys = this::keyboard;
     /** A press counts for the delay only when it comes this soon after its finger down (a slide onto a button doesn't). */
     private static final long MATCH_MS = 250;
@@ -81,7 +83,7 @@ final class StreamTouchPad implements TouchFace.Sink {
     void start() {
         if (started) return;
         started = true;
-        // the game screen is full screen, so the keyboard lies over the chat's field: the pad moves up instead
+        // the keyboard lies over the game screen (from Android 11 it never moves the window): the chat's field moves up onto it
         if (a.root != null) a.root.getViewTreeObserver().addOnGlobalLayoutListener(keys);
         if (a.inFront) resume();
         boolean pad = false;
@@ -185,7 +187,7 @@ final class StreamTouchPad implements TouchFace.Sink {
         return TouchFace.stackedHeight(a.getResources().getDisplayMetrics().density, Math.min(w, h), h, faceH, Device.tablet(a));
     }
 
-    /** The keyboard came or went: stacked, the pad rides on top of it (the picture behind may be covered meanwhile). */
+    /** The keyboard came or went: stacked, the pad's foot rides on top of it, its top stays (refresh); the picture stays. */
     private void keyboard() {
         View r = a.root;
         if (r == null) return;
@@ -208,6 +210,10 @@ final class StreamTouchPad implements TouchFace.Sink {
             boolean tall = stacked(w, h); // the upright face, under the picture
             ViewGroup.LayoutParams old = web.getLayoutParams();
             int ph = tall ? height(w, h) : ViewGroup.LayoutParams.MATCH_PARENT, up = tall ? lift : 0;
+            // typing in the chat: the keyboard covers the controller and the chat keeps what it leaves of the controller's
+            // place, its top where the controller's is. The picture stays as it is; only a keyboard taller than the
+            // controller has the chat rise over the picture's foot, as far as its field and a line need
+            if (up > 0) ph = Math.max(ph - up, Math.round(CHAT_DP * a.getResources().getDisplayMetrics().density));
             if (!(old instanceof FrameLayout.LayoutParams) || old.height != ph || ((FrameLayout.LayoutParams) old).bottomMargin != up) {
                 FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ph, Gravity.BOTTOM);
                 lp.bottomMargin = up;
