@@ -242,6 +242,11 @@ final class PadSeat implements PadConn {
         return r != null && r.sendMedia(frame);
     }
 
+    @Override public boolean mediaUp() {
+        RoomLink r = room;
+        return r != null && r.up();
+    }
+
     int index() { return idx; }
 
     @Override public boolean media() { return true; }
@@ -278,6 +283,15 @@ final class PadSeat implements PadConn {
     }
 
     // ---- the room ----------------------------------------------------------------------------------------
+
+    /**
+     * Does a phone with number n sit by the TV this phone sits by (its voice not played here: same room, and its mic
+     * would pick this speaker up again)? A phone that scanned a TV's code takes any TV's number: it knows only the
+     * number in its own code, while its TV, gone back into a game after the app closed, still counts the phones with
+     * that game's older numbers (RoomLink.keep), which look like another TV's from here. A phone by another TV is
+     * heard all the same, out of the TV this phone sits by. A player link from far away has no TV: all are heard.
+     */
+    static boolean besideTv(PadLink link, int n) { return link.byTheTv() && n >= 1000 && n <= 16384; }
 
     /** What this phone asks of the host: 2 a controller, 3 one that wants keys too; height: the TV's number or 1. */
     private void wants() {
@@ -317,6 +331,8 @@ final class PadSeat implements PadConn {
             }
         }
         @Override public void mediaPeople(Map<String, RoomMedia.Person> people) { l.mediaPeople(people); }
+        @Override public boolean ourTv(int n) { return besideTv(link, n); }
+        @Override public void log(String line) { DebugLog.add(app, DebugLog.EVENT, line); }
         @Override public void mediaFrame(byte[] data, int len) {
             int type = len >= 9 ? data[8] & 0xFF : -1;
             if (type == StreamParty.FRAME_MENU) {

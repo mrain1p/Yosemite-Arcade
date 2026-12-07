@@ -646,12 +646,15 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         if (s == null || !s.media()) return;
         mine = new LocalMedia(this, new LocalMedia.Sink() {
             @Override public boolean frame(byte[] f) { return s.sendMedia(f); }
+            @Override public boolean up() { return s.mediaUp(); }
             @Override public void state(String kind, boolean on) {
                 try { s.action(new JSONObject().put("action", kind + "_state").put("state", on ? 1 : 0)); } catch (Exception ignored) { }
                 if ("video".equals(kind)) main.post(() -> selfView(on));
             }
         });
-        if (LocalMedia.micOn(this)) mine.setMic(true);
+        String micWhy = LocalMedia.micOff(this);
+        DebugLog.add(this, DebugLog.EVENT, "Your mic: " + (micWhy == null ? "on at the start" : "off (" + micWhy + ")"));
+        if (micWhy == null) mine.setMic(true);
         if (store.sendCam() && LocalMedia.allowed(this, Manifest.permission.CAMERA)) mine.setCam(true);
         face.media(mineOn(false), mineOn(true));
     }

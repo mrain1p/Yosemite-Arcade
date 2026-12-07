@@ -180,7 +180,8 @@ RomM never lets an account join its own session. Testing a join needs a second a
   `assign_mk` (the one keyboard-and-mouse seat), `client_resolution` (the app's phone page uses width/height
   as a marker: width 1 talk-only, 2 controller, 3 controller that wants keys; height 1, or, when opened from
   the TV's own QR, the number from that QR (`RoomLink.LOCAL`, 1000 to 16384: the server drops sizes above 16384). Only that number makes a
-  phone "by the TV" for the host: keyboard and mouse, and its voice not played on the TV). A phone sends this marker
+  phone "by the TV" for that TV, host or guest (`RoomLink.scannedHere`): keyboard and mouse (host only), its game menu,
+  and its voice not played on that TV. Every other device in the game plays it, a guest TV included). A phone sends this marker
   only when it joins, and `LOCAL` is new per app run, so the game's claim note keeps both (`tvs`, `phones`): a run
   that goes back into the game takes the earlier numbers too (`RoomLink.keep`) and the phones' markers
   (`RoomLink.seed`), and sends its menu frame once per number.
