@@ -126,6 +126,9 @@ final class SavePictureUpload {
         SavePicture.Save fresh = now == null ? null : save(now);
         why = fresh == null ? "RomM didn't answer" : SavePicture.whyNotSave(fresh, rom, me, false);
         if (why != null) { say(app, "not added to " + filed.name + " (" + why + ")"); return; }
+        // a core's empty battery save, filed at its first quit although the game saved nothing (SaveVersions.blank):
+        // never shown, so a picture on it would only mislead RomM's own pages
+        if (fresh.bare && SaveArchives.blank(base, now)) { say(app, "not added to " + fresh.name + " (it is the core's empty save)"); return; }
         RommApi.Reply r = RommApi.putBytes(base + "/api/saves/" + filed.id, "screenshotFile",
                 SavePicture.pictureName(fresh), "image/jpeg", jpeg, 30_000);
         if (r.ok() && r.json().optJSONObject("screenshot") != null) {
