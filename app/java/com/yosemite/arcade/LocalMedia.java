@@ -46,9 +46,15 @@ final class LocalMedia {
         boolean frame(byte[] f);
         /** Connected now: frames refused while it isn't are no backlog (still joining, coming back). Any thread. */
         default boolean up() { return true; }
-        /** "audio" / "video" switched on or off. */
+        /**
+         * "audio" / "video" on or off: the mic as switched; the camera on once its first picture is out (each start,
+         * so again after it was opened once more), off as switched or when it went off by itself. Any thread.
+         */
         void state(String kind, boolean on);
-        /** Whether your own picture can be shown changed (it runs now, or went): ask canPreview() again. Any thread. */
+        /**
+         * Whether your own picture can be shown changed (its first picture came, or it went): ask canPreview() again.
+         * Any thread.
+         */
         default void selfChanged() { }
         /**
          * The camera stopped by itself and is off now (the switch too): why, in a player's words. ran: it had run since
@@ -78,6 +84,10 @@ final class LocalMedia {
     private int gen, startWish;       // which start callbacks belong to (a newer one makes them stale); its wish
     private long lastReopen;          // when a failure last opened the camera again (uptime ms; guarded by this)
     private volatile boolean ran;     // the camera ran (its pictures came) since it was last switched on
+    private volatile boolean live;    // this start's pictures come out of the encoder (from its first one until it closes)
+    // This start's watch on its pictures (CameraSteps.picture), camera thread: when the open was asked for, when the
+    // capture was (0: not yet), the last encoded picture (0: none yet); uptime ms.
+    private long askedAt, configuredAt, lastPicAt;
     private volatile CameraTurn turn; // a phone's camera turned upright on the graphics chip (null: sent as it comes)
     private android.graphics.SurfaceTexture previewSt; // the turn's picture of yourself (null: none; guarded by this)
     private int previewW, previewH;
@@ -171,7 +181,7 @@ final class LocalMedia {
     /** Says our state again (the room connection came back). */
     void announce() {
         if (micOn) sink.state("audio", true);
-        if (camOn) { sink.state("video", true); keyframe(); }
+        if (camOn && live) { sink.state("video", true); keyframe(); } // (still starting: its first picture says so)
     }
 
     /** For good: mic and camera off; the camera's thread ends once the camera is closed. */
@@ -358,7 +368,7 @@ final class LocalMedia {
             camH = h = new Handler(camThread.getLooper());
         }
         if (h != null) h.post(this::syncCam);
-        sink.state("video", on);
+        if (!on) sink.state("video", false); // (on: once its first picture is out, pictured)
         return true;
     }
 
@@ -429,9 +439,10 @@ final class LocalMedia {
      * as a second picture beside the encoder's, unless that camera refused it. The plain camera only on a TV (a USB
      * webcam, upright as it comes): a phone's plain camera sends you sideways (the encoder ignores Android's turn, which
      * is why CameraTurn exists), so a "You" the right way up would say all is well while the others see you turned.
-     * The plain camera's only once its capture with your picture runs (Sink.selfChanged says when).
+     * Either only once the camera's first picture came (Sink.selfChanged says when): never a black "You" for a camera
+     * that sends nothing.
      */
-    boolean canPreview() { return turn != null || camOn && selfTex != null; }
+    boolean canPreview() { return live && camOn && (turn != null || selfTex != null); }
 
     /**
      * The turn's picture of yourself, mirrored, drawn into st (w x h px); null stops it. Kept for the camera coming on
@@ -625,6 +636,8 @@ final class LocalMedia {
         running = true;
         startWish = w;
         int g = ++gen;
+        askedAt = SystemClock.uptimeMillis();
+        configuredAt = lastPicAt = 0;
         try {
             if (CameraTurn.use(app)) {
                 try {
@@ -696,6 +709,7 @@ final class LocalMedia {
                         ob.position(info.offset);
                         ob.get(fr, 10, info.size);
                         if (!sink.frame(fr) && fr[9] == 1) lastKey = 0; // a lost full picture: ask for the next one
+                        pictured(g);
                     }
                     enc.releaseOutputBuffer(oi, false);
                 }
@@ -707,10 +721,11 @@ final class LocalMedia {
                 return false;
             }
         };
+        // every 10 ms: the encoder's pictures out, and whether they come at all (watch)
         h2.post(new Runnable() {
             @Override public void run() {
                 try {
-                    if (venc == enc && drain.call()) h2.postDelayed(this, 10);
+                    if (venc == enc && drain.call() && watch(g)) h2.postDelayed(this, 10);
                 } catch (Exception ignored) { } // (drain catches its own)
             }
         });
@@ -722,7 +737,7 @@ final class LocalMedia {
                 turn = t;
                 if (previewSt != null) t.setPreview(previewSt, previewW, previewH, null);
             }
-            sink.selfChanged(); // the turn draws "You"
+            // (the turn draws "You" once the first picture came: pictured)
         }
         synchronized (this) { // for your own picture from the plain camera (fit)
             bufW = w;
@@ -787,12 +802,11 @@ final class LocalMedia {
                         Range<Integer> fps = camFps;
                         if (fps != null) b.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, fps);
                         s.setRepeatingRequest(b.build(), null, camH);
-                        ran = true; // it started: a failure from now on is a camera that stopped, not a failed start
+                        configuredAt = SystemClock.uptimeMillis(); // its first picture is due within FIRST_MS (watch)
                     } catch (Exception e) { failCamera(g, e, false); return; }
-                    if (self != null) { // your own picture runs: "You" may show it
+                    if (self != null) { // your own picture runs: "You" shows it once the first picture came (pictured)
                         selfTex = self;
                         main.post(LocalMedia.this::showSelfTexture);
-                        sink.selfChanged();
                     }
                 }
 
@@ -838,15 +852,52 @@ final class LocalMedia {
     }
 
     /**
-     * Camera thread: start g failed (e: why, if known; early: before the camera even opened), whatever failed: its
-     * capture session, the camera or the encoder. It is closed and opened once more, the switch staying on; failing
-     * again right after (CameraSteps.REOPEN_GAP_MS), the switch goes off, the others are told, and so are you
+     * Camera thread: this start's pictures, as CameraSteps.picture sees them; false when none came (or they stopped)
+     * and the camera was closed for it, to be opened again like any other failure.
+     */
+    private boolean watch(int g) {
+        int seen = CameraSteps.picture(SystemClock.uptimeMillis(), askedAt, configuredAt, lastPicAt);
+        if (seen == CameraSteps.FINE) return true;
+        failCamera(g, seen == CameraSteps.NO_MORE ? "no picture for " + CameraSteps.GAP_MS / 1000 + " s"
+                : configuredAt > 0 ? "no picture after " + CameraSteps.FIRST_MS / 1000 + " s"
+                : "not open after " + CameraSteps.OPEN_MS / 1000 + " s");
+        return false;
+    }
+
+    /**
+     * Camera thread: an encoded picture of start g is out. The first one of a start is when the camera really is on:
+     * the others are told (Sink.state) and "You" may show (Sink.selfChanged), and from now on a failure is a camera
+     * that stopped, not a failed start.
+     */
+    private void pictured(int g) {
+        if (g != gen) return;
+        long now = SystemClock.uptimeMillis();
+        boolean first = lastPicAt == 0;
+        lastPicAt = now;
+        if (!first) return;
+        DebugLog.add(app, DebugLog.EVENT, "Your camera: first picture after " + (now - askedAt) + " ms");
+        synchronized (this) { // with setCam: a switch-off right now is told after this, never before
+            if (!camOn || stopped) return;
+            live = ran = true;
+            sink.state("video", true);
+        }
+        sink.selfChanged();
+    }
+
+    /** Camera thread: start g failed (e: why, if known; early: before the camera even opened). */
+    private void failCamera(int g, Exception e, boolean early) {
+        failCamera(g, (early ? "didn't start" : "stopped") + (e == null ? "" : " (" + e.getClass().getSimpleName() + ")"));
+    }
+
+    /**
+     * Camera thread: start g failed (why: for the event log), whatever failed: its capture session, the camera, the
+     * encoder, or no pictures came (watch). It is closed and opened once more, the switch staying on; failing again
+     * right after (CameraSteps.REOPEN_GAP_MS), the switch goes off, the others are told, and so are you
      * (Sink.stopped). Switched meanwhile, it follows that wish.
      */
-    private void failCamera(int g, Exception e, boolean early) {
+    private void failCamera(int g, String why) {
         if (g != gen) return; // an older start's
         closeCamera();
-        String why = (early ? "The camera didn't start" : "The camera stopped") + (e == null ? "" : " (" + e.getClass().getSimpleName() + ")");
         int next;
         synchronized (this) {
             long now = SystemClock.uptimeMillis();
@@ -860,13 +911,14 @@ final class LocalMedia {
         }
         if (next == CameraSteps.FOLLOW) { camH.post(this::syncCam); return; } // switched meanwhile: as the switch says now
         if (next == CameraSteps.REOPEN) {
-            DebugLog.add(app, DebugLog.EVENT, "Your camera: " + why + "; opening it again");
+            DebugLog.add(app, DebugLog.EVENT, "Your camera: " + why + ": opening again");
             camH.post(this::syncCam); // (still on: it opens again)
             return;
         }
-        problem = why;
-        DebugLog.add(app, DebugLog.EVENT, "Your camera: " + why + "; switched off");
-        sink.stopped(early ? "Your camera didn't start. Switch it on to try again." : "Your camera stopped. Switch it on to try again.", ran);
+        problem = "Your camera " + why;
+        DebugLog.add(app, DebugLog.EVENT, "Your camera: " + why + ": switched off");
+        // no picture since switched on: it never started; else it stopped
+        sink.stopped(ran ? "Your camera stopped. Switch it on to try again." : "Your camera didn't start. Switch it on to try again.", ran);
         syncCam();
     }
 
@@ -875,6 +927,10 @@ final class LocalMedia {
         letGo();
         running = false;
         gen++;
+        if (live) { // its pictures stopped: "You" goes until the next start's first picture
+            live = false;
+            sink.selfChanged();
+        }
     }
 
     /** Camera thread: everything the camera held, let go: the turn, the camera, your own picture, the encoder. */

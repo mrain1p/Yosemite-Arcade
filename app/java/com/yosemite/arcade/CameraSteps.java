@@ -39,6 +39,30 @@ final class CameraSteps {
         return waited < GATE_CAP_MS ? WAIT : GO_LATE;
     }
 
+    // ---- pictures: a camera that is open but sends none is opened again ----
+
+    /** The first encoded picture comes within this long of the capture being asked for (setRepeatingRequest). */
+    static final long FIRST_MS = 4_000;
+    /** Once pictures came, a gap this long means they stopped. */
+    static final long GAP_MS = 3_000;
+    /** Android hasn't even opened the camera and set up its capture this long after it was asked to. */
+    static final long OPEN_MS = 10_000;
+
+    static final int FINE = 0, NO_FIRST = 1, NO_MORE = 2;
+
+    /**
+     * Is a running start getting pictures? Asked often on the camera thread, the same whether the camera's picture
+     * goes to the encoder as it comes or through the turn (CameraTurn): both are seen as encoded pictures. now, asked:
+     * when the open was asked for; configured: when the capture was asked for (0: not yet); last: the last encoded
+     * picture (0: none yet); all uptime ms. NO_FIRST: none came (or the camera never opened); NO_MORE: they stopped.
+     * Either is a failure like any other (LocalMedia.failCamera): opened again once, then off with a notice.
+     */
+    static int picture(long now, long asked, long configured, long last) {
+        if (last > 0) return now - last >= GAP_MS ? NO_MORE : FINE;
+        if (configured > 0) return now - configured >= FIRST_MS ? NO_FIRST : FINE;
+        return now - asked >= OPEN_MS ? NO_FIRST : FINE;
+    }
+
     // ---- after a failure ----
 
     static final int FOLLOW = 0, OFF = 1, REOPEN = 2;
@@ -47,8 +71,8 @@ final class CameraSteps {
     static final long REOPEN_GAP_MS = 30_000;
 
     /**
-     * A start failed (it is closed already): its capture session, the camera itself or the encoder. on / stopped: the
-     * switch now; wish / startWish: the switch's change count now and when the start began; lastReopen: when a failure
+     * A start failed (it is closed already): its capture session, the camera itself, the encoder, or no pictures
+     * (picture). on / stopped: the switch now; wish / startWish: the switch's change count now and when the start began; lastReopen: when a failure
      * last opened it again (uptime ms, 0: never). FOLLOW: it was switched meanwhile (or is off): do as the switch says
      * now. REOPEN: opened once more, the switch staying on, so a failed restart never leaves the others without your
      * picture. OFF: it failed again right after that: the switch goes off, the others are told, and so are you.
