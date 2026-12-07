@@ -562,36 +562,43 @@ final class LocalMedia {
 
         final Handler h2 = camH;
         final MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
-        final Runnable drain = () -> { // encoded pictures out to the room (throws once the encoder stopped)
-            int oi;
-            while ((oi = enc.dequeueOutputBuffer(info, 0)) >= 0) {
-                if ((info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 && info.size > 0) {
-                    ByteBuffer ob = enc.getOutputBuffer(oi);
-                    byte[] fr = new byte[10 + info.size];
-                    fr[8] = 1;
-                    fr[9] = (byte) ((info.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0 ? 1 : 0);
-                    ob.position(info.offset);
-                    ob.get(fr, 10, info.size);
-                    if (!sink.frame(fr) && fr[9] == 1) lastKey = 0; // a lost full picture: ask for the next one
+        // Encoded pictures out to the room; camera thread. false: the encoder broke while still in use (closing it sets
+        // venc to null first, on this thread), and the camera is closed and opened again like any other failure.
+        final java.util.concurrent.Callable<Boolean> drain = () -> {
+            if (venc != enc) return true; // closed: nothing to take out
+            try {
+                int oi;
+                while ((oi = enc.dequeueOutputBuffer(info, 0)) >= 0) {
+                    if ((info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 && info.size > 0) {
+                        ByteBuffer ob = enc.getOutputBuffer(oi);
+                        byte[] fr = new byte[10 + info.size];
+                        fr[8] = 1;
+                        fr[9] = (byte) ((info.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0 ? 1 : 0);
+                        ob.position(info.offset);
+                        ob.get(fr, 10, info.size);
+                        if (!sink.frame(fr) && fr[9] == 1) lastKey = 0; // a lost full picture: ask for the next one
+                    }
+                    enc.releaseOutputBuffer(oi, false);
                 }
-                enc.releaseOutputBuffer(oi, false);
+                return true;
+            } catch (Exception e) {
+                if (venc != enc) return true; // closed meanwhile
+                // (posted: this may run inside the turn's own frame; a later start's failCamera ignores this one)
+                h2.post(() -> failCamera(g, e, false));
+                return false;
             }
         };
         h2.post(new Runnable() {
             @Override public void run() {
-                if (venc != enc) return;
                 try {
-                    drain.run();
-                } catch (Exception e) {
-                    return; // stopped
-                }
-                h2.postDelayed(this, 10);
+                    if (venc == enc && drain.call()) h2.postDelayed(this, 10);
+                } catch (Exception ignored) { } // (drain catches its own)
             }
         });
         Integer so = ch.get(CameraCharacteristics.SENSOR_ORIENTATION), facing = ch.get(CameraCharacteristics.LENS_FACING);
         if (turned) {
             CameraTurn t = CameraTurn.start(h2, app, vin, w, h, so == null ? 0 : so, facing != null && facing == CameraCharacteristics.LENS_FACING_FRONT,
-                    () -> { if (venc == enc) try { drain.run(); } catch (Exception ignored) { } }, e -> failCamera(g, e, false));
+                    () -> { try { drain.call(); } catch (Exception ignored) { } }, e -> failCamera(g, e, false));
             synchronized (this) { // with preview(), so the newest picture of yourself is the one drawn
                 turn = t;
                 if (previewSt != null) t.setPreview(previewSt, previewW, previewH, null);
