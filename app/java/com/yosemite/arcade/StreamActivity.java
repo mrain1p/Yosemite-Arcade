@@ -560,10 +560,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
     };
 
-    /** Main thread: the game's own part of what the player sees now, copied off it on FrameGrab's thread. */
+    /**
+     * Main thread: the game's own part of what the player sees now, copied off it on FrameGrab's thread. A DS or 3DS:
+     * its upper screen alone (as the upright view's main screen), so a save's wide tile shows one screen, not the
+     * join between the two.
+     */
     private void takePicture() {
         if (frames == null || ending || stopped || !playing || !gotPicture || surfaceView == null) return;
-        frames.take(surfaceView, videoW, videoH, shown(false));
+        frames.take(surfaceView, videoW, videoH, gamePart(true));
     }
 
     /** The game's picture keeping starts, for the host only (the saves the game files are the host's). */
@@ -4394,9 +4398,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      * screen is cut off only while the controller sits there (upright, or under the picture either way up on an open
      * Fold); hidden, or with Touch on (the lower screen by finger), both screens show.
      */
-    private float[] shown(boolean under) {
-        float[] sh = StreamTouchPad.shape(romJson == null ? "" : romJson.optString("platform_slug"),
-                under && !(touchPad != null && touchPad.touchOn()));
+    private float[] shown(boolean under) { return gamePart(under && !(touchPad != null && touchPad.touchOn())); }
+
+    /** The game's own part of the stream's picture, as shown(): mainOnly, a DS or 3DS's upper screen alone. */
+    private float[] gamePart(boolean mainOnly) {
+        float[] sh = StreamTouchPad.shape(romJson == null ? "" : romJson.optString("platform_slug"), mainOnly);
         float f = videoW / (float) videoH, c = sh[0];
         float cw = c < f ? c / f : 1f, ch = c > f ? f / c : 1f;      // the game inside the stream's picture
         float x0 = (1 - cw) / 2, x1 = x0 + cw, y0 = (1 - ch) / 2 + sh[1] * ch, y1 = (1 - ch) / 2 + sh[2] * ch;
