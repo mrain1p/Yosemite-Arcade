@@ -1501,11 +1501,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         session.container = null;
         step(1, "Trying once more");
         try { Thread.sleep(5000); } catch (InterruptedException e) { return true; }
+        freeingSince = 0; // a new claim: its own 45 s to wait out the console letting the aborted launch go
         if (!ending) claim(stateId, saveId, cardImport);
         return true;
     }
 
-    /** When the claim first found the console still letting a game go (0: it didn't). Work thread. */
+    /** When this claim first found the console still letting a game go (0: it didn't; a claim once more starts again). Work thread. */
     private long freeingSince;
 
     /**
