@@ -960,7 +960,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             else msg += " Going back in moves it to " + Device.here(this) + ", and the other device stops showing it. Save and quit it ends it there too.";
         } else {
             heading = g.here ? "Your other game is still running" : "Your other game is running on another device";
-            msg += " RomM runs one of your games per console.";
+            // (read as "one game per console on the server" before: it is per person, docs/stream-protocol.md)
+            msg += " You can have one game running on each console at a time; other people's games don't count.";
             if (goBack && !g.here) msg += " Going back to it moves it to " + Device.here(this) + ".";
         }
         String[] labels = new String[cs.length];
@@ -974,6 +975,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         DebugLog.add(this, DebugLog.EVENT, "Native stream: offered your running game (" + (g.same ? "this game" : "game " + g.romId)
                 + ", " + (g.here ? "started here" : "started elsewhere") + (party ? ", party launch" : "") + ")");
         launch.setVisibility(View.VISIBLE);
+        // no note about this game's start from here: what follows is going back in, or saving the other game
+        // (a start again is a new screen, which says it again)
+        launch.longWait(null);
         launch.showProblem(heading, msg, labels, actions);
     }
 
@@ -1210,6 +1214,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private void cardRefused(final Runnable go) {
         main.post(() -> {
             if (isFinishing() || ending) return;
+            if (launch != null) launch.asking();
             Ui.dialog(this, "Sign in again to use this save")
                     .setMessage("RomM didn't let your sign-in here set the memory card that goes with this save. The game "
                             + "would start with a newer card and may freeze when it saves.")
@@ -1235,6 +1240,19 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         });
     }
 
+    /**
+     * Under the start's steps once one has run long (Launch.LONG_WAIT, LAST_WAIT). Only what the app knows: it is still waiting
+     * for the server, and the consoles whose starts are known to be long (the seats' Switch, Wii U, PS2 and PS3
+     * emulators) say so. Never a cause it can't see.
+     */
+    private String longWaitText() {
+        String slug = session == null || session.platform == null ? "" : session.platform;
+        boolean slow = slug.equals("switch") || slug.equals("wiiu") || slug.equals("ps2") || slug.equals("ps3");
+        String games = platformName.isEmpty() ? "Games on this console" : platformName + " games";
+        return "Still waiting for " + serverName + ". "
+                + (slow ? games + " can take a minute or more to start." : "Some games take longer to start.");
+    }
+
     private void claim(final Integer stateId, Integer pickedSave, String cardImport) {
         if (ending) return; // Back in the first seconds: the console is never asked for
         step(0, null);
@@ -1253,6 +1271,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (ending) return; // (Back while the memory card was being made ready)
         // a multi-disc game: the disc picked for this start, or the disc this save state was made on
         session.startDisc = stateId == null ? pickedDisc : discOfState(stateId);
+        // from here the app waits on the server (not before: a question above waits on the player)
+        final String longWait = longWaitText();
+        main.post(() -> { if (launch != null) launch.longWait(longWait); });
         RommApi.Reply first = session.claim(stateId, saveId, cardImport, openToOthers);
         if (first.code == 400 && session.startDisc > 0 && first.body != null && first.body.contains("disc")) {
             // "File is not a disc of this ROM": the game's files changed since the disc was picked or remembered
@@ -1298,6 +1319,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (r.code == 428) { // RomM found a memory card on the console: keep it or start with a fresh one
             main.post(() -> {
                 if (isFinishing() || ending) return;
+                launch.asking();
                 Ui.dialog(this, "A memory card is already in this console")
                         .setMessage("It belongs to an earlier session of another game. Import it into your library, "
                                 + "or erase it and start with yours.")
@@ -2351,6 +2373,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 if (gameRunsAt == 0) gameRunsAt = System.currentTimeMillis();
                 party.startPhoneHub();
                 gameRuns();
+                launch.longWait(null); // (a reconnect later is no start: nothing about starts under its steps)
                 launch.setVisibility(View.GONE);
                 nobodyNote();
                 root.requestFocus();
