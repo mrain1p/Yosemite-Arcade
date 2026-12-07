@@ -21,7 +21,8 @@ final class StreamSession {
     /** Result of an HTTP call. */
     volatile String api;     // RomM origin for API calls (home or away; moves when the other one answers, StreamActivity)
     final int romId;
-    String platform, container, label, romName;
+    String platform, label, romName;
+    volatile String container; // null: not known (RomM finds your game by its claim); dropped when it found nothing (control)
     volatile String claimedAt; // set on the work thread, read when the screen ends
     int autosaveSlot = 0;    // the emulator's autosave slot (RomM's own save-and-exit uses it)
     boolean liveStates;      // save/load state while playing
@@ -213,7 +214,7 @@ final class StreamSession {
     }
 
     /** A heartbeat's whole answer: a 404 says RomM finds no game of yours by this claim there (StreamActivity asks the status). */
-    RommApi.Reply beat() { return call("POST", "/api/streaming/sessions/" + platform + "/heartbeat?" + q(), null); }
+    RommApi.Reply beat() { return control("POST", "/api/streaming/sessions/" + platform + "/heartbeat?", "", null); }
 
     /**
      * A heartbeat answered with nothing worth reading (no answer, a server error, a refusal): RomM may answer at the
@@ -236,7 +237,7 @@ final class StreamSession {
 
     /** Frees the container without saving. */
     RommApi.Reply release() {
-        return call("DELETE", "/api/streaming/sessions/" + platform + "?" + q() + "&save=false", null);
+        return control("DELETE", "/api/streaming/sessions/" + platform + "?", "&save=false", null);
     }
 
     /** How ending a game went. */
@@ -283,10 +284,34 @@ final class StreamSession {
     }
 
     private RommApi.Reply post(String what, String body) {
-        return call("POST", "/api/streaming/sessions/" + platform + what + "?" + q(), body);
+        return control("POST", "/api/streaming/sessions/" + platform + what + "?", "", body);
     }
 
-    private String q() { return query(container, claimedAt); }
+    /**
+     * A call about this game: path, then which game (query), then more. A container known only from RomM's activity
+     * (a game another device started) can be the wrong one, and RomM answers 404 to it. So a 404 that named a
+     * container is asked once more without it: RomM then finds your own game on that console by its claim. When that
+     * finds it, the container is left out from then on (heartbeats, save and quit, release).
+     */
+    private RommApi.Reply control(String method, String path, String more, String body) {
+        String c = container;
+        RommApi.Reply r = call(method, path + query(c, claimedAt) + more, body);
+        if (!askWithoutContainer(r.code, c)) return r;
+        RommApi.Reply again = call(method, path + query(null, claimedAt) + more, body);
+        if (again.ok() && c.equals(container)) {
+            container = null;
+            containerDropped = c;
+        }
+        return again;
+    }
+
+    /** The container RomM found no game in, and that this game's calls leave out since (null: none). */
+    volatile String containerDropped;
+
+    /** A control call's 404 that named a container: asked once more without it (control). */
+    static boolean askWithoutContainer(int code, String container) {
+        return code == 404 && container != null && !container.isEmpty();
+    }
 
     /**
      * Which game a control call means. RomM answers 404 to an empty "container=", so a game whose container

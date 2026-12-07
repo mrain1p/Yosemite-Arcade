@@ -9,7 +9,7 @@ public class AHeartbeatsNotFoundAsksWhetherTheGameIsOver {
 
     public static void testA404EndsOnlyWhatTheStatusCallsOver() {
         T.yes(StreamSession.overAfterBeat(404, Lockout.ENDED), "404, and the status says over: the game ended");
-        T.no(StreamSession.overAfterBeat(404, Lockout.MINE), "404, but still yours (a game gone back into, its container named wrong): go on");
+        T.no(StreamSession.overAfterBeat(404, Lockout.MINE), "404, but still yours: go on");
         T.no(StreamSession.overAfterBeat(404, Lockout.NO_ANSWER), "404, and no answer about it: nothing known, go on");
         T.no(StreamSession.overAfterBeat(404, Lockout.STARTING), "still yours: go on");
         T.no(StreamSession.overAfterBeat(0, Lockout.ENDED), "only a 404 asks");

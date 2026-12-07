@@ -1923,10 +1923,16 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             RommApi.Reply beat = session.beat();
             if (StreamSession.silent(beat.code) && !ending && apiElsewhere()) beat = session.beat(); // the missed heartbeat, at once
             apiSilent = StreamSession.silent(beat.code);
+            String dropped = session.containerDropped;
+            if (dropped != null && !dropped.equals(droppedLogged)) {
+                droppedLogged = dropped;
+                DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: RomM found no game of yours in container " + dropped
+                        + " but did by its claim alone: this game's calls leave the container out from now on");
+            }
             if (beat.code == 404 && !ending) {
-                // RomM finds no game of ours by this claim: its status says whether it is over (saved and quit on another
-                // device, or ended by RomM). Still ours (a game gone back into whose container RomM's activity named
-                // wrong) or no answer: go on.
+                // RomM finds no game of ours by this claim, also without naming a container (StreamSession.control):
+                // its status says whether it is over (saved and quit on another device, or ended by RomM). Still ours
+                // or no answer: go on.
                 int own = session.ownSession(session.platform, session.claimedAt).state;
                 if (ending) return;
                 if (StreamSession.overAfterBeat(beat.code, own)) {
@@ -1956,6 +1962,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     /** The last heartbeat got no answer from RomM at either of its addresses. */
     private volatile boolean apiSilent;
     private boolean beat404Logged; // (work thread)
+    private String droppedLogged; // (work thread)
 
     /**
      * RomM didn't answer at this game's address: a phone that left home Wi-Fi for mobile data (or came back) reaches

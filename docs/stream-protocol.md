@@ -62,7 +62,9 @@ Facts learned by building the native player. `<origin>` is the server's https or
    takes your own game in the console's first pool. **Never send it empty**: `container=` with no value is a
    404 (heartbeats then fail silently and RomM ends the game). Without a container always send the exact
    `claimed_at`: RomM's owner check can hand an admin someone else's game, and `claimed_at` tells them apart
-   (`StreamSession.query`).
+   (`StreamSession.query`). A container known only from `/api/activity` (a game another device started) can be
+   the wrong one: a control call that named a container and got 404 is asked once more without it, and when that
+   goes through the game's calls leave the container out from then on (`StreamSession.control`).
 4. End: `POST .../{platform}/save-and-exit?container=&claimed_at= {slot, wait: true}` (slot = the container's
    `autosave_slot`), or release without a state: `DELETE ...?save=false` (without `save=false` RomM still
    saves a state). Also `save-state`, `load-state`, `swap-disc {file_id}`, `join`.
