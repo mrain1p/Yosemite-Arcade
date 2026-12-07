@@ -59,7 +59,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
     upright counts design pixels from its long side (`Device.unitWidth`), so what is drawn over the game keeps its
     sideways size (the controller screen, `PadActivity`, counts the same way); a dialog over it upright is a sheet along the bottom (`Device.sheetK`), and its game menu sits in
     the controller's place, exactly as tall (`StreamTouchPad.menuSheet`; what doesn't fit scrolls inside), so opening or
-    closing it never moves the picture, and is made again when the phone turns (`StreamActivity.reopenMenu`). It turns from
+    closing it never moves the picture (on a tablet, where the face stops growing, it takes up to half the screen from
+    the free room above the picture, which moves up but never shrinks), and is made again when the phone turns (`StreamActivity.reopenMenu`). It turns from
     loading to the end; a turn only lays its pages out again (`Launch.arrange`, `ResumePicker.again`), never runs a
     step, claim or save again. A screen that turns with the phone (`TvActivity.turns()`, `Device.Turning`) has a design pixel of
     fixed size on the glass in the hand (`Device.kFor`: density x `Device.HAND_DP`), the same held either way, and
@@ -229,7 +230,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
   when even that doesn't fit; the buttons never give way to it.
 - `StreamTouchPad`: on a phone or tablet, the game's controller on screen (a `TouchFace`; one more phone player for
   `StreamInput`), and the picture's shape upright (`shape()`); `StreamActivity.placePicture` puts the picture where the
-  pad leaves room (`StreamTouchPad.place`; the upright menu sheet takes the pad's room, so the picture stays put). The face goes under the picture upright and, on a near-square window (an open Fold), either way up
+  pad leaves room (`StreamTouchPad.place`; the upright menu sheet takes the pad's room, so on a phone the picture stays put). The face goes under the picture upright and, on a near-square window (an open Fold), either way up
   (`stacked()`); on a tablet-sized window it takes at most `TouchFace.PAD_SHARE` of the height, never smaller than on a
   phone (`TouchFace.stackedScale`; `touchpad.html` fits the face to the height it is given). Half folded on its side
   like a laptop (`Hinge`: Android 11+'s hinge-angle sensor and the rotation, listened to only while the game screen is

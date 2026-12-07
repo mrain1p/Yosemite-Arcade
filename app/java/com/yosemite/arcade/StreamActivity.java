@@ -2616,12 +2616,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     }
 
     /**
-     * Upright: the game menu sheet's height in px: exactly the controller's room (StreamTouchPad.menuSheet), shown or
-     * hidden, so the picture stays where the controller leaves it while the menu opens and closes.
+     * Upright: the game menu sheet's height in px: the controller's room (StreamTouchPad.menuSheet), shown or hidden,
+     * so on a phone the picture stays where the controller leaves it while the menu opens and closes; on a tablet up
+     * to half the screen, from the free room above the picture.
      */
     private int menuHeight() {
         int w = root.getWidth(), h = root.getHeight();
-        return StreamTouchPad.menuSheet(touchPad == null ? 0 : touchPad.room(w, h), h);
+        return StreamTouchPad.menuSheet(touchPad == null ? 0 : touchPad.room(w, h), w, h, shown(true)[4], Device.tablet(this));
     }
 
     private int menuTab;       // the game menu's open tab: 0 Game, 1 Party
@@ -3366,17 +3367,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         // a Fold opened or closed with the menu open, the same way up: made again for the new window's size
         if (menuResized && panel != null && panel.isOpen() && !ending) { main.post(this::reopenMenu); return; }
         menuResized = false;
-        // the upright game menu sits where the controller was, just as tall (the controller hides while it is open)
+        // the upright game menu sits where the controller was, as tall on a phone (the controller hides while it is open)
         int padH = panel != null && panel.sheet() ? panel.sheetHeight() : touchPad == null ? 0 : touchPad.height(w, h);
-        // a DS's lower screen is cut off only while the controller sits there (upright, or under the picture either
-        // way up on an open Fold); hidden, or with Touch on (the lower screen by finger), both screens show
-        float[] sh = StreamTouchPad.shape(romJson == null ? "" : romJson.optString("platform_slug"),
-                padH > 0 && !(touchPad != null && touchPad.touchOn()));
-        float f = videoW / (float) videoH, c = sh[0];
-        float cw = c < f ? c / f : 1f, ch = c > f ? f / c : 1f;      // the game inside the stream's picture
-        float x0 = (1 - cw) / 2, x1 = x0 + cw, y0 = (1 - ch) / 2 + sh[1] * ch, y1 = (1 - ch) / 2 + sh[2] * ch;
-        float shape = (x1 - x0) * f / (y1 - y0);                       // what is shown: its width over its height
-        // over the controller (or the menu in its place, the same height): right on it
+        float[] s = shown(padH > 0);
+        float x0 = s[0], y0 = s[1], x1 = s[2], y1 = s[3], shape = s[4], c = s[5];
+        // over the controller (or the menu in its place): right on it
         float[] at = StreamTouchPad.place(w, h, padH, shape);
         float pl = at[0], pt = at[1], pw = at[2], ph = at[3];
         // with the controller under the picture, friends' cameras take the free room above it; else the corner, as on a TV
@@ -3402,6 +3397,21 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         lp.leftMargin = ll;
         lp.topMargin = lt;
         surfaceView.setLayoutParams(lp);
+    }
+
+    /**
+     * What of the stream's picture is shown, with something under the picture (under: the controller or the menu) or
+     * not: {x0, y0, x1, y1} of the stream picture (0..1), its width over its height, the game's own shape. A DS's lower
+     * screen is cut off only while the controller sits there (upright, or under the picture either way up on an open
+     * Fold); hidden, or with Touch on (the lower screen by finger), both screens show.
+     */
+    private float[] shown(boolean under) {
+        float[] sh = StreamTouchPad.shape(romJson == null ? "" : romJson.optString("platform_slug"),
+                under && !(touchPad != null && touchPad.touchOn()));
+        float f = videoW / (float) videoH, c = sh[0];
+        float cw = c < f ? c / f : 1f, ch = c > f ? f / c : 1f;      // the game inside the stream's picture
+        float x0 = (1 - cw) / 2, x1 = x0 + cw, y0 = (1 - ch) / 2 + sh[1] * ch, y1 = (1 - ch) / 2 + sh[2] * ch;
+        return new float[]{x0, y0, x1, y1, (x1 - x0) * f / (y1 - y0), c};
     }
 
     /**
