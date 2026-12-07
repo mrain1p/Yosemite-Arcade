@@ -49,6 +49,21 @@ check (see the `arcade-upstream` skill) before trusting any of this.
 - A platform's `rom_count` counts files. Games = the grouped total (`group_by_meta_id=true&limit=1`).
 - `GET /api/roms/{id}` (files, siblings, metadata, `merged_screenshots`, `youtube_video_id`, manual path),
   `/api/roms/{id}/similar`, `/api/roms/random`, `/api/roms/filter-values` (5.5), `/api/recommendations`.
+- A game's pictures in the detail (read on 5.5, 2026-12-07):
+  - `merged_screenshots`: the scanned screenshots, already as `/assets/romm/resources/...` paths (only the files
+    in RomM's folder; `url_screenshots` are not added). With ScreenScraper first in `scan.priority.artwork` it is
+    one picture for most games.
+  - Title screen: `ss_metadata.title_screen_path`, else `gamelist_metadata.title_screen_path`, a path relative to
+    `/assets/romm/resources/` (e.g. `roms/49/22267/title_screen/title_screen.png`), no `?ts=`. Set for most games
+    here (`title_screen` is in `scan.media`). RomM's own continue-playing picture reads it the same way
+    (`utils/screenshots.py`). `*_url` beside it is the scraper's address: never used.
+  - `user_screenshots`: the caller's own screenshots of the game, newest first, `{id, user_id, file_name,
+    download_path, is_gallery, is_public, missing_from_fs, created_at, ...}`. `download_path` is
+    `/api/screenshots/{id}/content?...` and needs the sign-in. **Most are not pictures the player took**:
+    `is_gallery: false` is a save or state thumbnail (the same picture as the state's `screenshot`), which RomM
+    keeps out of its gallery. Only `is_gallery: true` ones (uploaded with `POST /api/screenshots`) are the player's
+    own gallery; none existed on this server on 2026-12-07 (144 screenshots, all thumbnails).
+  - `all_user_screenshots`: gallery screenshots only, the caller's and other people's public ones, with `username`.
 - `PUT /api/roms/{id}/props`: body is the user data directly (now_playing, backlogged, hidden, rating,
   difficulty, completion, status).
 - Collections: `GET /api/collections`, `/api/collections/virtual?type=`, favourites =

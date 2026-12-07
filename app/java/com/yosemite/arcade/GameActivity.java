@@ -1210,15 +1210,18 @@ public class GameActivity extends TvActivity {
 
     // ---- screenshots --------------------------------------------------------------------------------
 
+    /** RomM's screenshots, the title screen and your own (GameData.shots). */
     private void screenshots() {
-        final JSONArray shots = rom.optJSONArray("merged_screenshots");
-        if (shots == null || shots.length() == 0) return;
+        final List<GameData.Shot> shots = GameData.shots(rom);
+        if (shots.isEmpty()) return;
         LinearLayout sec = section(Icons.I.PICTURE, Look.BLUE, "Screenshots",
                 Device.say(this, "OK opens them full screen", "Tap one to see it full screen"), true);
         LinearLayout items = strip(sec);
-        for (int i = 0; i < shots.length(); i++) {
+        for (int i = 0; i < shots.size(); i++) {
             final int idx = i;
-            FrameLayout box = picture(326, 184, shots.optString(i));
+            GameData.Shot s = shots.get(i);
+            FrameLayout box = picture(326, 184, s.path);
+            if (s.tag != null) tag(box, s.tag);
             ui.clickable(box, () -> showShots(shots, idx));
             holdForMore(box);
             name(box, "shot" + i);
@@ -1228,7 +1231,7 @@ public class GameActivity extends TvActivity {
     }
 
     /** Full screen: left / right to page, Back to close. */
-    private void showShots(final JSONArray shots, int start) {
+    private void showShots(final List<GameData.Shot> shots, int start) {
         final Dialog d = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
         FrameLayout box = new FrameLayout(this);
         box.setBackgroundColor(0xFF000000);
@@ -1262,8 +1265,9 @@ public class GameActivity extends TvActivity {
         final int[] at = {start};
         final int w = Device.width(this), h = Device.height(this);
         final Runnable show = () -> {
-            Library.picture(this, iv, shots.optString(at[0]), w, h);
-            count.setText("Screenshot " + (at[0] + 1) + " of " + shots.length());
+            GameData.Shot s = shots.get(at[0]);
+            Library.picture(this, iv, s.path, w, h);
+            count.setText("Screenshot " + (at[0] + 1) + " of " + shots.size() + (s.tag == null ? "" : " · " + s.tag));
         };
         show.run();
         d.setContentView(box);
@@ -1275,7 +1279,7 @@ public class GameActivity extends TvActivity {
                 if (key == KeyEvent.KEYCODE_BUTTON_B) { d.dismiss(); return true; }
                 return false;
             }
-            at[0] = (at[0] + step + shots.length()) % shots.length();
+            at[0] = (at[0] + step + shots.size()) % shots.size();
             show.run();
             return true;
         });
@@ -1289,7 +1293,7 @@ public class GameActivity extends TvActivity {
                     float dx = e.getX() - down[0], dy = e.getY() - down[1];
                     int step = Device.swipeStep(dx, dy, min);
                     if (step != 0) {
-                        at[0] = (at[0] + step + shots.length()) % shots.length();
+                        at[0] = (at[0] + step + shots.size()) % shots.size();
                         show.run();
                     } else if (Math.abs(dx) < slop && Math.abs(dy) < slop) d.dismiss(); // a tap closes it
                 }
