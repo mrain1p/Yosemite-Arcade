@@ -196,6 +196,9 @@ RomM never lets an account join its own session. Testing a join needs a second a
   `?invite=` seats an invited guest (401 bad link, 409 game over, 429 full).
 - `POST <station>/api/session/invite {permission: participant | readonly}` → `{url}`.
 - `POST <station>/api/session/menu` toggles RetroArch's menu (the game is not paused; streams have no pause).
+- Room keep-alive: the stream server (uvicorn) pings every 20 s and answers pings. The app pings the room every 15 s
+  and, once a ping or pong came, takes 45 s of silence as a dead room and joins again (`RoomLink.ALIVE_MS`,
+  `SelkiesSocket.aliveMs`): a half-open room once stayed "connected" for minutes while the host saw the guest gone.
 - Room: `wss://<origin><station>/ws/room?token=<userToken>`. `state_update {viewers: [{publicId, username,
   permission, online, mediaId, has_mk}]}`. A viewer only gets the picture while a `controller` is online, so
   the native player must join the room. Actions: `set_username`, `send_chat_message`, `assign_slot`,
