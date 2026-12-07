@@ -141,8 +141,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
   `TrailerPlayer`, `SaveArchives` (which in-game save is really different).
 - `TrailerPlayer` + `assets/trailer.html`: a game's trailer is YouTube's own player through its IFrame API (embed
   options keep YouTube's bars, end cards and annotations away), driven and read from the app (`cmd()` / `st()` by
-  `evaluateJavascript`, no bridge object every frame would see). **Nothing is ever drawn over the player**: our controls
-  sit beside it (`fullBox`). TV: a card `TV_CARD` of the screen wide, the video 16:9 across it, our controls under it.
+  `evaluateJavascript`, no bridge object every frame would see). **Nothing of ours that stays is drawn over the player**: our
+  controls sit beside it (`fullBox`); while it is up (`TrailerPlayer.isUp`) the corner cards hide and new ones wait
+  as for a dialog (`PlayingWatch.trailer`), the party call's camera strip hides (`PartyCall.trailer`), the idle
+  screen waits. Only a toast (a few seconds, lower left) may pass over it. TV: a card `TV_CARD` of the screen wide, the video 16:9 across it, our controls under it.
   In the hand: full screen, the page held sideways while it plays (`TvActivity.heldSideways`, `Device.turn`), the
   controls in the black room beside the video on a tap or a controller's press (a tap is kept from the player, so
   YouTube's own buttons never come up). While it is up no key of ours reaches the page behind it
