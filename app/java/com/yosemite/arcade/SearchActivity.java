@@ -278,6 +278,9 @@ public class SearchActivity extends TvActivity {
         FrameLayout.LayoutParams rpl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         rpl.setMargins(ui.px(96 + 470 + 50), ui.px(150), ui.px(96), 0);
         content.addView(right, rpl);
+        // by finger the bottom tabs stay over the results: the results column ends above them (arrange), but its covers
+        // aren't clipped (focus rings), so one cut by the column's end would draw over the tab icons
+        if (touch) this.bar.tabs.bringToFront();
         controls = new LinearLayout(this);
         controls.setGravity(Gravity.CENTER_VERTICAL);
         controls.setClipChildren(false);
