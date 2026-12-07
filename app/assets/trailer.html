@@ -9,17 +9,30 @@
   cmd() and reads it with st() (evaluateJavascript on this page only: no bridge object, which every frame would see).
   Embed options are YouTube's own allowed ones: no YouTube bars (controls 0, the app draws its own beside the player),
   no related videos from other channels, no annotations, no keyboard or full-screen button of its own.
-  Nothing is drawn over the player.
+  Nothing is drawn over the player. The page is see-through until the player draws: the app shows the video's own
+  picture under the WebView meanwhile (TrailerPlayer.fetchPoster).
+  The connections the player needs are opened at once, while its script still loads (preconnect). The video itself
+  comes from a googlevideo.com host that differs per video and is only known to the player, so it can't be named here.
 -->
+<link rel="preconnect" href="https://www.youtube.com">
+<link rel="preconnect" href="https://www.youtube-nocookie.com">
+<link rel="preconnect" href="https://i.ytimg.com">
+<link rel="preconnect" href="https://s.ytimg.com">
+<link rel="dns-prefetch" href="https://www.youtube.com">
+<link rel="dns-prefetch" href="https://www.youtube-nocookie.com">
+<link rel="dns-prefetch" href="https://i.ytimg.com">
+<link rel="dns-prefetch" href="https://s.ytimg.com">
 <style>
-html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; overflow: hidden; }
+html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; }
 #p { position: absolute; left: 0; top: 0; width: 100%; height: 100%; border: 0; }
 </style>
 </head>
 <body>
 <div id="p"></div>
 <script>
-var S = {r: 0, s: -1, t: 0, d: 0, e: 0}; // ready, state (-1 not started, 0 ended, 1 playing, 2 paused, 3 buffering, 5 cued), time, length, error
+// ready, state (-1 not started, 0 ended, 1 playing, 2 paused, 3 buffering, 5 cued), time, length, error; the clock
+// (Date.now) when the player was ready (rt) and first played (p), for the app's event log
+var S = {r: 0, s: -1, t: 0, d: 0, e: 0, rt: 0, p: 0};
 var P = null;
 function onYouTubeIframeAPIReady() {
   P = new YT.Player('p', {
@@ -30,8 +43,8 @@ function onYouTubeIframeAPIReady() {
     playerVars: {autoplay: 1, controls: 0, rel: 0, iv_load_policy: 3, playsinline: 1, disablekb: 1, fs: 0,
                  modestbranding: 1, origin: location.origin},
     events: {
-      onReady: function () { S.r = 1; try { P.playVideo(); } catch (x) { } },
-      onStateChange: function (e) { S.s = e.data; },
+      onReady: function () { S.r = 1; S.rt = Date.now(); try { P.playVideo(); } catch (x) { } },
+      onStateChange: function (e) { S.s = e.data; if (e.data === 1 && !S.p) S.p = Date.now(); },
       onError: function (e) { S.e = e.data || -1; }
     }
   });
