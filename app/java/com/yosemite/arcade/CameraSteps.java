@@ -18,15 +18,20 @@ final class CameraSteps {
         return NOTHING;
     }
 
-    static final int FOLLOW = 0, OFF = 1;
+    static final int FOLLOW = 0, OFF = 1, REOPEN = 2;
+
+    /** A camera opened again after a failure that fails again within this long is not opened a third time. */
+    static final long REOPEN_GAP_MS = 30_000;
 
     /**
-     * A start failed (it is closed already). on / stopped: the switch now; wish / startWish: the switch's change count
-     * now and when the start began. FOLLOW: it was switched meanwhile (or is off): do as the switch says now. OFF: the
-     * switch goes off and the others are told.
+     * A start failed (it is closed already): its capture session, the camera itself or the encoder. on / stopped: the
+     * switch now; wish / startWish: the switch's change count now and when the start began; lastReopen: when a failure
+     * last opened it again (uptime ms, 0: never). FOLLOW: it was switched meanwhile (or is off): do as the switch says
+     * now. REOPEN: opened once more, the switch staying on, so a failed restart never leaves the others without your
+     * picture. OFF: it failed again right after that: the switch goes off, the others are told, and so are you.
      */
-    static int afterFailure(boolean on, boolean stopped, int wish, int startWish) {
+    static int afterFailure(boolean on, boolean stopped, int wish, int startWish, long now, long lastReopen) {
         if (!on || stopped || wish != startWish) return FOLLOW;
-        return OFF;
+        return lastReopen == 0 || now - lastReopen >= REOPEN_GAP_MS ? REOPEN : OFF;
     }
 }

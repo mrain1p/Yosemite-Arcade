@@ -652,6 +652,13 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
                 if ("video".equals(kind)) main.post(() -> selfView(on));
             }
             @Override public void selfChanged() { main.post(() -> selfView(mineOn(true))); }
+            @Override public void stopped(String why) {
+                main.post(() -> {
+                    if (ended) return;
+                    notice(why);
+                    face.media(mineOn(false), mineOn(true)); // the camera button says Off
+                });
+            }
         });
         if (LocalMedia.micOn(this)) mine.setMic(true);
         if (store.sendCam() && LocalMedia.allowed(this, Manifest.permission.CAMERA)) mine.setCam(true);
