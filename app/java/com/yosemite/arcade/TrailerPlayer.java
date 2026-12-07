@@ -1,10 +1,8 @@
 package com.yosemite.arcade;
 
 import android.app.Activity;
-import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.LayerDrawable;
-import android.net.Uri;
 import android.os.Build;
 import android.os.SystemClock;
 import android.view.Gravity;
@@ -31,7 +29,7 @@ import org.json.JSONObject;
  * <p>
  * TV: a card TV_CARD of the screen wide, centred over the dimmed page: the video 16:9 with square corners, VIDEO_IN
  * inside the card's rounded edge, the line under it (Line: where it plays), the game's name and the time, then the
- * controls (Play / Pause, back 10 s, ahead 10 s, Full screen, Open in YouTube, Close). X or ⏯ plays / pauses anywhere,
+ * controls (Play / Pause, back 10 s, ahead 10 s, Full screen, Close). X or ⏯ plays / pauses anywhere,
  * ⏪ ⏩ jump 10 s; in full screen OK plays / pauses, ◀ ▶ jump 10 s and Back comes back to the card; Back on the card
  * closes it.
  * <p>
@@ -52,7 +50,8 @@ import org.json.JSONObject;
  * video is a square-cornered rectangle wherever it sits; the card keeps its round corners by holding it VIDEO_IN in.
  * <p>
  * A video YouTube won't play here (its owner allows it only on YouTube, it's gone, the player can't load) says so in
- * plain words beside the player (errorWords), and Open in YouTube is the way to watch it.
+ * plain words beside the player (errorWords), and the focus goes to Close (home): OK closes it. Nothing sends the
+ * player out of the app to YouTube.
  * <p>
  * First impression: the moment it opens, the video's own YouTube picture (thumbUrl) is fetched and fills the video's
  * place UNDER the WebView, which is see-through until YouTube's player draws there itself; it goes when the video
@@ -86,7 +85,7 @@ final class TrailerPlayer {
     private final Activity a;
     private final FrameLayout host;
     private final String video; // a checked video id (videoId), or null when RomM's isn't one
-    private final String raw;   // RomM's, for Open in YouTube
+    private final String raw;   // RomM's, as it came (for the event log)
     private final String name;
     private final LibraryUi ui;
     private final boolean hand;
@@ -111,7 +110,7 @@ final class TrailerPlayer {
     private final Runnable hideBar = this::hideColumns;
 
     // both
-    private View playButton, outButton;
+    private View playButton, closeButton;
     private ImageView playIcon;
     private TextView time, note;
     private boolean playing, ready;
@@ -147,7 +146,7 @@ final class TrailerPlayer {
     /** In the hand, while it is up: the screen is held sideways (GameActivity.heldSideways, Device.turn). */
     boolean holdsSideways() { return hand && layer != null; }
 
-    /** Runs after the trailer has closed (any way: Close, Back, Open in YouTube, the page leaving). */
+    /** Runs after the trailer has closed (any way: Close, Back, the page leaving). */
     void setOnClose(Runnable r) { onClose = r; }
 
     void show() {
@@ -209,7 +208,7 @@ final class TrailerPlayer {
         w.setWebChromeClient(new WebChromeClient());
         w.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-                return r.isForMainFrame(); // stay on the player: no YouTube pages inside (Open in YouTube does that)
+                return r.isForMainFrame(); // stay on the player: no YouTube pages inside, and nothing opens YouTube outside
             }
         });
         if (video != null) {
@@ -306,7 +305,7 @@ final class TrailerPlayer {
         if (!ready && shownError == 0 && !noteForLoad && video != null && SystemClock.uptimeMillis() - opened > LOAD_MS) {
             DebugLog.add(a, DebugLog.EVENT, "Trailer: the player wasn't ready after " + LOAD_MS / 1000 + " s");
             noteForLoad = true;
-            showNoteText("The trailer didn't load. Check the connection, or open it in YouTube.");
+            showNoteText("The trailer didn't load. Check the connection and try again.");
         }
     }
 
@@ -398,9 +397,8 @@ final class TrailerPlayer {
         row.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));
         fullButton = ui.button(LibraryUi.SECONDARY, "Full screen", Icons.I.FULL, LibraryUi.S_64, this::toggleFull);
         row.addView(fullButton);
-        outButton = ui.button(LibraryUi.SECONDARY, "Open in YouTube", Icons.I.OUT, LibraryUi.S_64, this::openApp);
-        row.addView(spaced(outButton, 6, 0));
-        row.addView(spaced(ui.button(LibraryUi.SECONDARY, "Close", Icons.I.CLOSE, LibraryUi.S_64, this::close), 6, 0));
+        closeButton = ui.button(LibraryUi.SECONDARY, "Close", Icons.I.CLOSE, LibraryUi.S_64, this::close);
+        row.addView(spaced(closeButton, 6, 0));
         LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rl.topMargin = ui.px(16) - in;
         rl.leftMargin = -in;
@@ -475,14 +473,14 @@ final class TrailerPlayer {
     private void buildHand() {
         layer.addView(frame, new FrameLayout.LayoutParams(1, 1));
         leftCol = column();
-        leftCol.addView(round(Icons.I.CLOSE, null, "Close", 96, this::close));
+        closeButton = round(Icons.I.CLOSE, null, "Close", 96, this::close);
+        leftCol.addView(closeButton);
         leftCol.addView(new View(a), new LinearLayout.LayoutParams(1, 0, 1));
         time = ui.text("", 19, LibraryUi.MUTED, 500);
         time.setGravity(Gravity.CENTER);
         leftCol.addView(time, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         leftCol.addView(new View(a), new LinearLayout.LayoutParams(1, 0, 1));
-        outButton = round(Icons.I.OUT, null, "Open in YouTube", 96, this::openApp);
-        leftCol.addView(outButton);
+        leftCol.addView(new View(a), new LinearLayout.LayoutParams(1, ui.px(96) + 2 * ui.inset())); // Close's height: the time stays in the middle
 
         rightCol = column();
         rightCol.addView(new View(a), new LinearLayout.LayoutParams(1, 0, 1));
@@ -640,16 +638,16 @@ final class TrailerPlayer {
     /**
      * What a YouTube player error means for the player, in plain words. 101 and 150: the owner allows it only on
      * YouTube; 100: gone or private; 2: not a video id; 5: the player can't play it on this device; 153: YouTube
-     * didn't accept where the player is.
+     * didn't accept where the player is. Says what happened only: the player closes it (Close, Back), nothing sends
+     * them out to YouTube.
      */
     static String errorWords(int code, String here) {
         switch (code) {
-            case 101: case 150: return "This video's owner lets it play only on YouTube. Open it in YouTube to watch it.";
+            case 101: case 150: return "This video's owner doesn't let it play outside YouTube.";
             case 100: return "This video isn't on YouTube any more, or it's private.";
             case 2: return "This trailer's link doesn't lead to a video.";
-            case 5: return "This video can't play on " + here + ". Open it in YouTube to watch it.";
-            case 153: return "YouTube didn't let it play here. Open it in YouTube to watch it.";
-            default: return "YouTube couldn't play this video here. Open it in YouTube to watch it.";
+            case 5: return "This video can't play on " + here + ".";
+            default: return "YouTube didn't let this video play here."; // 153 and any other
         }
     }
 
@@ -663,12 +661,19 @@ final class TrailerPlayer {
         if (note == null) return;
         note.setText(s);
         note.setVisibility(View.VISIBLE);
-        if (hand) { showColumns(true); place(); }
-        else {
+        if (hand) {
+            showColumns(true);
+            place();
+            View f = a.getCurrentFocus(); // a controller in the hand: its focus goes to Close too (a finger has none)
+            if (f != null && (f == layer || inControls(f))) closeButton.requestFocus();
+        } else {
             if (fullScreen) toggleFull(); // the note is in the card: back to it, or the player sees only black
-            outButton.requestFocus();
+            closeButton.requestFocus(); // nothing to play: OK closes it
         }
     }
+
+    /** Where the focus goes first on the controls: Play, or Close while a note says the video won't play (or load). */
+    private View home() { return note != null && note.getVisibility() == View.VISIBLE ? closeButton : playButton; }
 
     private void hideNote() {
         noteForLoad = false;
@@ -677,16 +682,6 @@ final class TrailerPlayer {
     }
 
     // ---- leaving -------------------------------------------------------------------------------------------
-
-    private void openApp() {
-        String id = video != null ? video : raw;
-        try {
-            a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=" + Uri.encode(id))));
-            close();
-        } catch (Exception e) {
-            Toasts.show(a, "No YouTube app on " + Device.here(a), Toasts.WARN);
-        }
-    }
 
     void close() {
         if (layer == null) return;
@@ -748,7 +743,7 @@ final class TrailerPlayer {
         boolean shown = !hand || leftCol.getVisibility() == View.VISIBLE;
         switch (controlKey(k, shown, f != null && inControls(f))) {
             case WAKE:
-                if (down) { showColumns(true); playButton.requestFocus(); }
+                if (down) { showColumns(true); home().requestFocus(); }
                 return true;
             case MOVE: {
                 if (!down) return true;
@@ -930,9 +925,9 @@ final class TrailerPlayer {
     /**
      * A key while the trailer's controls are up (not the TV's full screen): shown, whether they are on screen (in the
      * hand they hide after BAR_MS); inside, whether one of them has the focus. A move or a press while they are away,
-     * or the focus isn't on them, brings them back with the focus on Play (WAKE); with the focus on them it moves
-     * among them (MOVE) or presses the focused one (PRESS). Every other key of ours is kept (KEEP): none reaches the
-     * page behind. The system's own (volume) go on (PASS).
+     * or the focus isn't on them, brings them back with the focus on Play, or Close while a note is up (WAKE, home);
+     * with the focus on them it moves among them (MOVE) or presses the focused one (PRESS). Every other key of ours is
+     * kept (KEEP): none reaches the page behind. The system's own (volume) go on (PASS).
      */
     static int controlKey(int k, boolean shown, boolean inside) {
         if (!ownKey(k)) return PASS;

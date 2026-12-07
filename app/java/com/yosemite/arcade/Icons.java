@@ -113,12 +113,11 @@ final class Icons {
         static final Icon FULL = ic("M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5", null, 2);
         static final Icon UNFULL = ic("M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5", null, 2);
         static final Icon CLOSE = ic("M6 6l12 12M18 6L6 18", null, 2.2f);
-        static final Icon OUT = ic("M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5", null, 2);
 
         static final Icon[] ALL = {PLAY, HEART, GEAR, PEOPLE, SEARCH, PAD, SERVER, STREAM, LOCK, SLIDERS, GAUGE, PICTURE, WEB, INFO,
                 SAVE, LOAD, MENU, DISC, MUTE, PHONE, PLUS, CHEV, MIC, HOME, BOOKMARKS, SPARKLE, STAR, PLAYCIRCLE, BOOK, DICE, CAKE,
                 CLOCK, SORT, FILTER, TV, GRID, HISTORY, WIFI, UPDATE, SHUFFLE, USER, CHAT, CAMERA, LEAVE, LINK, ARROW,
-                PAUSE, BACK, AHEAD, FULL, UNFULL, CLOSE, OUT};
+                PAUSE, BACK, AHEAD, FULL, UNFULL, CLOSE};
     }
 
     /** The icon of the device the app runs on: a TV, or a phone for a phone or tablet (goes with Device.here). */
