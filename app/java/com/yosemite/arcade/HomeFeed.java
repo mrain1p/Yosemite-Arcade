@@ -233,7 +233,8 @@ final class HomeFeed {
         Detail d = detail(base, id);
         if (d == null) return null;
         boolean state = d.states != null && d.states.length() > 0;
-        boolean bare = SaveArchives.anyBare(d.saves), archives = SaveArchives.anyArchive(d.saves);
+        // (one bare save alone may be the core's empty one: read like the archives)
+        boolean bare = SaveArchives.anyChangedBare(d.saves), archives = SaveArchives.anyArchive(d.saves) || SaveArchives.anyBare(d.saves);
         SaveArchives.Overview read = null;
         if (!state && !bare && archives) {
             try { read = SaveArchives.overview(base, d.saves, d.states, RESUME_READ, 5); } catch (RuntimeException ignored) { }

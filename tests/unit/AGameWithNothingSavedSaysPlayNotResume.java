@@ -42,11 +42,22 @@ public class AGameWithNothingSavedSaysPlayNotResume {
     }
 
     /**
-     * 0.27.22: RomM files a RetroArch game's one battery save bare (.srm), and only when it changed, so one is always
-     * something to continue, with no archive to read (NES Zelda on the test account: four .srm, no archive).
+     * 0.27.22: RomM files a RetroArch game's one battery save bare (.srm) when it differs from the one it served, so a
+     * core with two different ones has something to continue, with no read (NES Zelda on the test account: four .srm).
      */
-    public static void testABareBatterySaveIsResumeWithoutARead() {
-        T.yes(GameData.resumes(false, true, false, null), "a bare save, nothing read");
-        T.yes(GameData.resumes(false, true, true, read(0, 0)), "a bare save beside archives with no game save in them");
+    public static void testTwoDifferentBareSavesOfOneCoreAreResumeWithoutARead() {
+        T.yes(GameData.resumes(false, true, true, null), "nothing read");
+        T.yes(GameData.resumes(false, true, true, read(0, 0)), "beside archives with no game save in them");
+    }
+
+    /**
+     * Review of save-shots: a core's first quit had nothing served to compare with, so RomM files its battery save also
+     * when the game never saved (Crash Bandicoot, 2Xtreme, Air Hockey on the test account: one swanstation .srm each,
+     * the same empty memory card). One bare save alone is read like an archive: Play until it holds a save.
+     */
+    public static void testOneBareSaveAloneWaitsForTheRead() {
+        T.no(GameData.resumes(false, false, true, null), "not read yet: Play");
+        T.no(GameData.resumes(false, false, true, read(0, 0)), "the core's empty memory card: Play");
+        T.yes(GameData.resumes(false, false, true, read(1, 0)), "it holds a save: Resume");
     }
 }

@@ -116,9 +116,11 @@ check (see the `arcade-upstream` skill) before trusting any of this.
   2026-12-07): when a RetroArch exit archive holds exactly one `.srm` and the seat can import saves, RomM keeps no
   archive but files that `.srm` as an `autosave` version in the core's folder: `emulator` is the core ("mesen"), the
   name `<rom> [2026-12-07_09-18-28-149].srm`, `slot: "autosave"`, and the exit's states go to the state history.
-  It is filed only when it differs from the newest one RomM serves (so a quit with nothing saved in the game files
-  nothing), keeps `MAX_SAVES_PER_SLOT`, and a launch with nothing picked restores it when it is newer than the newest
-  archive. Archives stay for other emulators and for RetroArch games with no `.srm` or more than one save file. On
+  It is filed only when it differs from the one RomM serves for that core's folder (`served_head`), so a quit with
+  nothing saved in the game files nothing, except the core's first quit of a game: nothing is served yet, so the core's
+  empty battery save or memory card is filed (test account: Crash Bandicoot, 2Xtreme, Air Hockey, one swanstation `.srm`
+  each, the same empty card). It keeps `MAX_SAVES_PER_SLOT`, and a launch with nothing picked restores it when it is
+  newer than the newest archive. Archives stay for other emulators and for RetroArch games with no `.srm` or more than one save file. On
   this server: NES (RA Mesen) Zelda filed `.srm`. Other `.srm` saves there (gambatte, mgba, snes9x, swanstation ...)
   look the same; which came from a seat and which from the in-browser player wasn't checked.
   What RomM restores with nothing picked (`default_save`): of every `.srm` of this game and person, whatever its

@@ -15,7 +15,9 @@ import java.util.Set;
  * Two kinds of save hold a streamed game's in-game save. A save archive ("... [dolphin 2026-12-03 17-25-33].saves.zip")
  * is filed at every quit, also without saving, and its game files are read for its card (SaveArchives.card). A RetroArch
  * game with one battery save has it filed bare instead ("<rom> [2026-12-07_09-18-28-149].srm" under the core's name),
- * only when it changed; its content is RomM's content_hash, known without a read. Copies with the same content are one
+ * only when it differs from the one RomM served at the start; its content is RomM's content_hash, known without a read.
+ * But a core's first quit of a game had nothing served to compare with, so it is filed also when the game never saved:
+ * the core's empty battery save or memory card ({@link #blank}, read once). Copies with the same content are one
  * in-game save, shown once, newest first, both kinds in one list.
  */
 final class SaveVersions {
@@ -33,6 +35,7 @@ final class SaveVersions {
         boolean picture;         // RomM lists a picture of its own with it
         boolean withState;       // a save state was filed at the same quit (SaveArchives.pairedWith)
         boolean statePicture;    // ...and that state has its picture
+        boolean blank;           // a bare save read and found to hold no game save ({@link #blank}): not shown
     }
 
     /** One in-game save: the copies that hold the same content, newest first. */
@@ -94,6 +97,7 @@ final class SaveVersions {
         if (bareNow != null) keep.add(bareNow.id);
         Map<String, Version> byContent = new HashMap<>();
         for (Copy c : list) { // newest first
+            if (c.bare && c.blank) continue; // the core's empty save, filed at its first quit: no save, and RomM counts it
             if (!c.bare) {
                 if (c.content == null) { keep.add(c.id); p.unread++; continue; } // unreadable: left alone
                 if (c.content.isEmpty()) {
@@ -124,5 +128,75 @@ final class SaveVersions {
         }
         for (Version v : p.versions) for (Copy c : v.copies) if (!keep.contains(c.id)) p.spare.add(c);
         return p;
+    }
+
+    // ---- the core's empty save, filed at its first quit -----------------------------------------------------------
+
+    /**
+     * The bare saves that may be a core's empty one (ids): the first each core (emulator) filed of this game. RomM files
+     * a later one only when it differs from the one it served at that start (handler/streaming/saves.py,
+     * _store_save_file with served_head), but the first had nothing to compare with.
+     */
+    static Set<Integer> firstFiled(List<Copy> copies) {
+        Map<String, Copy> first = new HashMap<>();
+        for (Copy c : copies) {
+            if (!c.bare) continue;
+            Copy f = first.get(c.emulator);
+            if (f == null || c.created < f.created || c.created == f.created && c.id < f.id) first.put(c.emulator, c);
+        }
+        Set<Integer> out = new HashSet<>();
+        for (Copy c : first.values()) out.add(c.id);
+        return out;
+    }
+
+    /**
+     * A core filed two different bare saves of this game: the later one differs from the one that start was given, so
+     * one of them holds a game save. Known without a read (the game page's and Home's Resume).
+     */
+    static boolean changedOnce(List<Copy> copies) {
+        Map<String, String> seen = new HashMap<>();
+        for (Copy c : copies) {
+            if (!c.bare || c.content == null || c.content.isEmpty()) continue;
+            String h = seen.get(c.emulator);
+            if (h == null) seen.put(c.emulator, c.content);
+            else if (!h.equals(c.content)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * A battery save or memory card with no game save in it: what a core writes at a quit when the game never saved.
+     * Every byte the same (most cores' empty battery RAM); a PlayStation memory card ("MC", 128 KB) with no directory
+     * frame in use (0x51..0x53); mupen64plus's N64 file (EEPROM 2 KB, four Controller Paks of 32 KB, SRAM 32 KB, flash
+     * 128 KB) with EEPROM, SRAM and flash each one byte throughout and no note in any pak (0x300..0x4FF zero); PC Engine
+     * backup RAM ("HUBM") with no file. Anything else counts as a save (a game that writes on its first boot too).
+     */
+    static boolean blank(byte[] b) {
+        if (b == null) return false;
+        if (same(b, 0, b.length)) return true;
+        if (b.length == 0x20000 && b[0] == 'M' && b[1] == 'C') {
+            for (int i = 1; i < 16; i++) {
+                int s = b[i * 0x80] & 0xFF;
+                if (s >= 0x51 && s <= 0x53) return false;
+            }
+            return true;
+        }
+        if (b.length == 0x48800) {
+            if (!same(b, 0, 0x800) || !same(b, 0x20800, 0x8000) || !same(b, 0x28800, 0x20000)) return false;
+            for (int p = 0; p < 4; p++) if (!zero(b, 0x800 + p * 0x8000 + 0x300, 0x200)) return false;
+            return true;
+        }
+        if (b.length >= 16 && b[0] == 'H' && b[1] == 'U' && b[2] == 'B' && b[3] == 'M') return zero(b, 16, b.length - 16);
+        return false;
+    }
+
+    private static boolean same(byte[] b, int at, int n) {
+        for (int i = at + 1; i < at + n; i++) if (b[i] != b[at]) return false;
+        return true;
+    }
+
+    private static boolean zero(byte[] b, int at, int n) {
+        for (int i = at; i < at + n; i++) if (b[i] != 0) return false;
+        return true;
     }
 }

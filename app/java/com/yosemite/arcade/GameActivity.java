@@ -835,7 +835,8 @@ public class GameActivity extends TvActivity {
     /** A streamed game with no save state to start from: "Resume" with an in-game save, else "Play" (GameData.resumes). */
     private String startWord() {
         JSONArray saves = rom.optJSONArray("user_saves");
-        return GameData.resumes(false, SaveArchives.anyBare(saves), SaveArchives.anyArchive(saves), saveInfo) ? "Resume" : "Play";
+        return GameData.resumes(false, SaveArchives.anyChangedBare(saves), SaveArchives.anyArchive(saves) || SaveArchives.anyBare(saves),
+                saveInfo) ? "Resume" : "Play";
     }
 
     /**
