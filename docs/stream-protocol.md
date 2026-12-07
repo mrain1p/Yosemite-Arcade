@@ -263,7 +263,9 @@ RomM never lets an account join its own session. Testing a join needs a second a
 - A device never counts itself among the others: the host is the `controller` line; a guest knows its own line by
   the session context's `userPublicId` (one in by an invite link: the seat the link gave, when the context has none),
   `RoomLink.isMe`: not in the list of others, nor told it joined. The relay never sends a sender's frames back to it.
-  A guest in by an invite link says its name (`set_username`, on every room open) as the phone page does; without
+  A guest in by an invite link says its name (`set_username`, on every room open) as the phone page does: the one it
+  is signed in with on its own server, read before it connects (`StreamActivity.guestName`; a cold start knows none
+  yet); without
   it the server makes one up ("User-402").
 
 ## What each emulator already maps
