@@ -124,6 +124,13 @@ final class PhoneNotes {
     /** warn: something to know (amber words); tap: what a tap on it opens, or null (taps go through it). */
     void notice(CharSequence text, long ms, boolean warn, Runnable tap) { notice(text, ms, warn, tap, false); }
 
+    /** A notice about something that changes (kind, e.g. "seat"): a newer one of that kind replaces it, waiting or up. */
+    void notice(CharSequence text, long ms, String kind) {
+        if (text == null) return;
+        q.notice(text.toString(), ms, kind, SystemClock.uptimeMillis());
+        step();
+    }
+
     /** keep: it must be seen (said only once, or someone waits for an answer): it never grows old, nor is it lost to a line. */
     void notice(CharSequence text, long ms, boolean warn, Runnable tap, boolean keep) {
         if (text == null) return;

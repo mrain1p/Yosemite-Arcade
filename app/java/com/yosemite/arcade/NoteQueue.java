@@ -43,6 +43,8 @@ final class NoteQueue {
         final long ms, at;
         final Runnable tap;
         final int conv;
+        /** What the notice is about ("seat"), or null: a newer one of the same kind replaces it. */
+        String kind;
 
         Note(boolean message, String who, String text, long ms, long at, boolean warn, Runnable tap, int conv, boolean keep) {
             this.message = message;
@@ -107,6 +109,22 @@ final class NoteQueue {
         for (int i = 0; i < waiting.size() && n >= MOST_NOTICES; i++) if (!waiting.get(i).message && !waiting.get(i).keep) { waiting.remove(i--); n--; }
         long time = Math.max(NOTICE_MIN_MS, Math.min(keep ? KEPT_MAX_MS : NOTICE_MAX_MS, ms));
         waiting.add(new Note(false, null, t, readMs(t, time), now, warn, tap, -1, keep));
+    }
+
+    /**
+     * A notice about something that changes (kind: "seat"): only the newest says it. One of that kind waiting goes, and
+     * one up now ends, so "You're watching" never shows after "You're player 1" already holds.
+     */
+    void notice(String text, long ms, String kind, long now) {
+        if (text == null || text.trim().isEmpty()) return;
+        if (kind != null) {
+            for (int i = 0; i < waiting.size(); i++) if (kind.equals(waiting.get(i).kind)) waiting.remove(i--);
+            if (current != null && kind.equals(current.kind) && !current.text.equals(text.trim())) current = null;
+        }
+        notice(text, ms, false, null, now, false);
+        if (kind == null) return;
+        String t = text.trim();
+        for (Note x : waiting) if (!x.message && x.text.equals(t)) x.kind = kind;
     }
 
     /** A notice that need not be seen. */

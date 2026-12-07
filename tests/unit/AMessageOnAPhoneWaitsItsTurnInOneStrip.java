@@ -31,6 +31,27 @@ public final class AMessageOnAPhoneWaitsItsTurnInOneStrip {
         T.eq("Your mic is on", q.advance(600 + NoteQueue.MESSAGE_MS, false, true).text, "the notice after it");
     }
 
+    public static void testOnlyTheNewestSeatIsSaid() {
+        NoteQueue q = new NoteQueue();
+        q.notice("Your camera is on", 3000, false, null, 0);
+        q.notice("You're watching. The host can give you a player seat.", 3000, "seat", 10);
+        T.eq("Your camera is on", q.advance(20, false, true).text, "the camera notice first");
+        q.notice("You're player 1", 3000, "seat", 500);
+        T.eq("You're player 1", q.advance(20 + 3000, false, true).text, "the seat that holds now, not the one before");
+        T.eq(null, q.advance(20 + 6000, false, true), "and 'watching' never comes after it");
+    }
+
+    public static void testANewerSeatEndsTheOneUp() {
+        NoteQueue q = new NoteQueue();
+        q.notice("You're watching. The host can give you a player seat.", 3000, "seat", 0);
+        T.eq("seat", q.advance(0, false, true).kind, "the watching notice is up");
+        q.notice("You're player 2", 3000, "seat", 400);
+        T.eq("You're player 2", q.advance(400, false, true).text, "replaced at once");
+        q.notice("You're player 2", 3000, "seat", 600);
+        T.eq("You're player 2", q.advance(700, false, true).text, "the same seat again keeps the one up");
+        T.eq(null, q.advance(400 + 3000, false, true), "and isn't said twice");
+    }
+
     public static void testALineNeverCutsAnotherLine() {
         NoteQueue q = new NoteQueue();
         q.message("Sam", "one", NoteQueue.GAME, 0, false);

@@ -1697,7 +1697,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 if (a != null) {
                     String which = a.length == 0 ? "watching (no player seat yet)" : "player " + (a[0] + 1);
                     DebugLog.add(this, DebugLog.EVENT, "Native stream: our seat: " + which);
-                    if (inviteMode) Overlays.notice(this, root, a.length == 0 ? "You're watching. The host can give you a player seat." : "You're player " + (a[0] + 1));
+                    if (inviteMode) {
+                        String seat = a.length == 0 ? "You're watching. The host can give you a player seat." : "You're player " + (a[0] + 1);
+                        // a phone's strip queues it: only the newest seat is said (never "watching" once player 1 holds)
+                        if (notes != null) notes.notice(seat, 3000, "seat");
+                        else Overlays.notice(this, root, seat);
+                    }
                 }
             });
         } catch (Exception e) {
