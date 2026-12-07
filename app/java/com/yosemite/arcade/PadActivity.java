@@ -650,6 +650,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
                 try { s.action(new JSONObject().put("action", kind + "_state").put("state", on ? 1 : 0)); } catch (Exception ignored) { }
                 if ("video".equals(kind)) main.post(() -> selfView(on));
             }
+            @Override public void selfChanged() { main.post(() -> selfView(mineOn(true))); }
         });
         if (LocalMedia.micOn(this)) mine.setMic(true);
         if (store.sendCam() && LocalMedia.allowed(this, Manifest.permission.CAMERA)) mine.setCam(true);
@@ -684,38 +685,20 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         DebugLog.add(this, DebugLog.EVENT, (cam ? "Your camera " : "Your mic ") + (on && ok ? "on" : "off"));
     }
 
-    /** While your camera is on (and turned upright), your own picture first among the camera tiles ("You"). */
+    /** While your camera is on, your own picture first among the camera tiles ("You"; LocalMedia.selfPicture). */
     private void selfView(boolean on) {
         LocalMedia m = mine;
         RoomMedia rm = roomMedia;
         if (rm == null) return;
-        boolean want = on && m != null && m.camOn() && m.turned() && !ended;
+        boolean want = on && m != null && m.camOn() && m.canPreview() && !ended;
         if (want == (selfPic != null)) return;
         if (!want) {
             selfPic = null;
             rm.self(null);
             return;
         }
-        final android.view.TextureView v = new android.view.TextureView(this);
-        v.setSurfaceTextureListener(new android.view.TextureView.SurfaceTextureListener() {
-            @Override public void onSurfaceTextureAvailable(android.graphics.SurfaceTexture st, int w, int h) {
-                LocalMedia lm = mine;
-                if (lm != null && selfPic == v) lm.preview(st, w, h, null);
-            }
-            @Override public void onSurfaceTextureSizeChanged(android.graphics.SurfaceTexture st, int w, int h) {
-                LocalMedia lm = mine;
-                if (lm != null && selfPic == v) lm.preview(st, w, h, null);
-            }
-            @Override public boolean onSurfaceTextureDestroyed(android.graphics.SurfaceTexture st) {
-                LocalMedia lm = mine;
-                if (lm == null) return true;
-                lm.preview(null, 0, 0, st::release);
-                return false;
-            }
-            @Override public void onSurfaceTextureUpdated(android.graphics.SurfaceTexture st) { }
-        });
-        selfPic = v;
-        rm.self(v);
+        selfPic = m.selfPicture(this, x -> selfPic == x);
+        rm.self(selfPic);
     }
 
     @Override
