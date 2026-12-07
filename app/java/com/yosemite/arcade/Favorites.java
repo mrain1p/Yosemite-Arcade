@@ -128,12 +128,15 @@ final class Favorites {
         });
     }
 
-    /** Shows or removes the heart in a cover's frame (bottom right). Anything that is not a frame is left alone. */
+    /**
+     * Shows or removes the heart in a cover's frame (bottom right). Anything that is not a frame is left alone. A
+     * cover's stand-in moves its words above the heart, or back down (CoverStandIn.marksChanged).
+     */
     static void mark(View box, boolean on) {
         if (!(box instanceof FrameLayout)) return;
         FrameLayout f = (FrameLayout) box;
         View old = f.findViewWithTag(HEART);
-        if (!on) { if (old != null) f.removeView(old); return; }
+        if (!on) { if (old != null) { f.removeView(old); CoverStandIn.marksChanged(f); } return; }
         if (old != null) return;
         ImageView h = new ImageView(f.getContext());
         h.setTag(HEART);
@@ -145,5 +148,6 @@ final class Favorites {
         int m = Look.px(f.getContext(), 10);
         l.setMargins(m, m, m, m + Look.px(f.getContext(), 10)); // clear of the completion bar
         f.addView(h, l);
+        CoverStandIn.marksChanged(f);
     }
 }

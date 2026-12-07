@@ -11,30 +11,39 @@ import android.text.Layout;
 import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.text.TextUtils;
+import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ImageView;
 
 /**
  * The one stand-in for a game's cover, wherever a cover is shown: when RomM has no picture for the game, and when its
  * picture can't be loaded. The boards' own stand-in (BrowseUi.grad: hsl(h 55% 42%) to hsl(h+30 60% 22%), the hue from
  * the game's name), the name at the bottom left (white, bold, up to three lines) and the console's short name small
- * above it in muted text. It draws itself to its view's size, so it is the same at every spot, scaled to the tile:
- * the type follows the tile's width (22 / 17 design px on a 194 px cover), never under 17. Covers.into and Covers.same
- * put it in; while a picture loads the spot keeps its own background, so a slow cover never flashes this first.
+ * above it in muted text. It draws itself to its view's size, so it is the same at every spot, scaled to the cover:
+ * the type follows the size of an upright cover that fits the box (22 / 17 design px on a 194 x 272 cover), so a wide
+ * box in a row of one height has the same type as an upright one; never under 17, and upright on a phone through
+ * Look.text like every other text there. The words sit above the marks a cover carries at its foot (a completion bar,
+ * "Can't play here yet", region flags, the heart, a person's avatar): whatever lies over the lower half of the box.
+ * Covers.into and Covers.same put it in; while a picture loads the spot keeps its own background, so a slow cover
+ * never flashes this first.
  */
 final class CoverStandIn extends Drawable {
+    private final Context c;
     private final float k;
     private final String name, console;
     private final GradientDrawable back;
     private final TextPaint namePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
     private final TextPaint consolePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
 
-    // laid out for one size, again when the view's size changes ("Box's own shape" widens a tile)
-    private int laidW = -1, laidH = -1;
+    // laid out for one size and one foot of marks, again when either changes ("Box's own shape" widens a tile)
+    private int laidW = -1, laidH = -1, laidFoot = -1;
     private StaticLayout nameLines;
     private CharSequence consoleLine;
-    private float pad, gap;
+    private float pad, gap, bottomPad;
 
+    /** name: the game's; console: its console's short name ("PS1"), or "" when not known. */
     CoverStandIn(Context c, String name, String console) {
+        this.c = c;
         k = Look.k(c);
         this.name = name == null ? "" : name.trim();
         this.console = console == null ? "" : console.trim();
@@ -46,27 +55,54 @@ final class CoverStandIn extends Drawable {
         consolePaint.setLetterSpacing(.06f);
     }
 
-    /** A game's stand-in into iv (its name, its console's short name). */
-    static void show(ImageView iv, Library.Game g) {
-        boolean known = g.platform != null && !g.platform.isEmpty();
-        iv.setImageDrawable(new CoverStandIn(iv.getContext(), g.name, known ? BrowseUi.shortName(g.platform, g.platformName) : ""));
+    /** A game's stand-in (its name, its console's short name). */
+    static CoverStandIn of(Context c, Library.Game g) { return of(c, g.name, g.platform, g.platformName); }
+
+    /** The stand-in for a game known by its name and console (slug and display name; either may be empty). */
+    static CoverStandIn of(Context c, String name, String slug, String platformName) {
+        boolean known = slug != null && !slug.isEmpty();
+        return new CoverStandIn(c, name, known ? BrowseUi.shortName(slug, platformName == null ? "" : platformName) : "");
     }
 
-    private void lay(int w, int h) {
+    /** A game's stand-in into iv. */
+    static void show(ImageView iv, Library.Game g) { iv.setImageDrawable(of(iv.getContext(), g)); }
+
+    /**
+     * The marks on a cover changed after it was drawn (the heart came or went): its stand-in, if it shows one, lays its
+     * words out again. frame: the layer the marks are in, or the cover's own box.
+     */
+    static void marksChanged(View frame) {
+        redraw(frame);
+        if (frame.getParent() instanceof View) redraw((View) frame.getParent());
+    }
+
+    private static void redraw(View v) {
+        if (!(v instanceof ViewGroup)) return;
+        ViewGroup g = (ViewGroup) v;
+        for (int i = 0; i < g.getChildCount(); i++) {
+            View ch = g.getChildAt(i);
+            if (ch instanceof ImageView && ((ImageView) ch).getDrawable() instanceof CoverStandIn) ch.invalidate();
+        }
+    }
+
+    private void lay(int w, int h, int foot) {
         laidW = w;
         laidH = h;
-        float dw = w / k; // the tile's width in design px
-        float s = dw / 194f; // 1 on the usual cover
-        float nameSize = Math.max(17, Math.min(40, 22 * s)), consoleSize = Math.max(17, Math.min(28, 17 * s));
+        laidFoot = foot;
+        // the size of an upright cover (5:7) that fits the box, in design px: 1 on the usual 194 x 272 cover
+        float s = Math.min(w, h * 194f / 272f) / k / 194f;
+        float nameSize = Look.text(c, Math.max(17, Math.min(40, 22 * s)));
+        float consoleSize = Look.text(c, Math.max(17, Math.min(28, 17 * s)));
         pad = Math.max(8, Math.min(26, 14 * s)) * k;
         gap = Math.max(2, 4 * s) * k;
+        bottomPad = foot > 0 ? Math.max(pad, foot + 6 * k) : pad; // 6 design px clear of the highest mark
         namePaint.setTextSize(nameSize * k);
         consolePaint.setTextSize(consoleSize * k);
         float shadow = Math.max(4, 8 * Math.min(s, 1.5f)) * k;
         namePaint.setShadowLayer(shadow, 0, 2 * k, 0xB3000000);
         consolePaint.setShadowLayer(shadow, 0, 2 * k, 0xB3000000);
         int textW = Math.max(1, Math.round(w - 2 * pad));
-        float room = h - 2 * pad;
+        float room = h - pad - bottomPad;
         float consoleH = console.isEmpty() ? 0 : consolePaint.getFontSpacing() + gap;
         float lineH = namePaint.getFontSpacing();
         int lines = (int) Math.floor((room - consoleH) / lineH);
@@ -81,23 +117,59 @@ final class CoverStandIn extends Drawable {
                 .build();
     }
 
-    @Override public void draw(Canvas c) {
+    /**
+     * How far up from the box's foot the marks over its lower half reach, in pixels (0: none). The marks are the views
+     * beside the cover in its box, and those in a layer of marks there (a FrameLayout over the cover); anything starting
+     * in the upper half (the corner tags, a focus ring the size of the box) leaves the words where they are.
+     */
+    private int foot(Rect b) {
+        Drawable.Callback cb = getCallback();
+        if (!(cb instanceof View) || !(((View) cb).getParent() instanceof ViewGroup)) return 0;
+        View art = (View) cb;
+        ViewGroup box = (ViewGroup) art.getParent();
+        int left = art.getLeft() + b.left, right = art.getLeft() + b.right;
+        int top = art.getTop() + b.top, bottom = art.getTop() + b.bottom;
+        float mid = (top + bottom) / 2f;
+        int reach = 0;
+        for (int i = 0; i < box.getChildCount(); i++) {
+            View v = box.getChildAt(i);
+            if (v == art || v.getVisibility() != View.VISIBLE) continue;
+            if (v instanceof ViewGroup) {
+                ViewGroup layer = (ViewGroup) v;
+                for (int j = 0; j < layer.getChildCount(); j++)
+                    reach = Math.max(reach, reach(layer.getChildAt(j), v.getLeft(), v.getTop(), left, right, mid, bottom));
+            } else {
+                reach = Math.max(reach, reach(v, 0, 0, left, right, mid, bottom));
+            }
+        }
+        return reach;
+    }
+
+    private static int reach(View v, int dx, int dy, int left, int right, float mid, int bottom) {
+        if (v.getVisibility() != View.VISIBLE || v.getHeight() <= 0) return 0;
+        int t = dy + v.getTop(), l = dx + v.getLeft(), r = dx + v.getRight();
+        if (t <= mid || t >= bottom || r <= left || l >= right) return 0;
+        return bottom - t;
+    }
+
+    @Override public void draw(Canvas canvas) {
         Rect b = getBounds();
         if (b.width() <= 0 || b.height() <= 0) return;
         back.setBounds(b);
-        back.draw(c);
-        if (b.width() != laidW || b.height() != laidH) lay(b.width(), b.height());
-        float bottom = b.bottom - pad;
+        back.draw(canvas);
+        int foot = foot(b);
+        if (b.width() != laidW || b.height() != laidH || foot != laidFoot) lay(b.width(), b.height(), foot);
+        float bottom = b.bottom - bottomPad;
         if (nameLines != null) {
             float top = bottom - nameLines.getHeight();
-            c.save();
-            c.translate(b.left + pad, top);
-            nameLines.draw(c);
-            c.restore();
+            canvas.save();
+            canvas.translate(b.left + pad, top);
+            nameLines.draw(canvas);
+            canvas.restore();
             bottom = top - gap;
         }
         if (consoleLine != null && consoleLine.length() > 0) {
-            c.drawText(consoleLine, 0, consoleLine.length(), b.left + pad, bottom - consolePaint.descent(), consolePaint);
+            canvas.drawText(consoleLine, 0, consoleLine.length(), b.left + pad, bottom - consolePaint.descent(), consolePaint);
         }
     }
 
