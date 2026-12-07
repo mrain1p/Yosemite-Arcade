@@ -503,12 +503,15 @@ public class GamesActivity extends TvActivity {
                 descV.setText(describe());
             });
             if (gone()) return;
-            // games, not files: RomM's platform counts each version and disk (616 files are 592 games)
+            // games, not files: RomM's platform counts each version and disk (616 files are 592 games). The kept number
+            // came with the console's card; asked again here, because RomM can group files into games anew (a game
+            // matched later) without the number of files changing, and this page's All games grid counts live: both
+            // say the same, and the card follows once kept (LibraryActivity.keptCounts on its return)
             final int files = plat == null ? -1 : plat.optInt("rom_count", -1);
             if (files > 0) {
                 String sid = store.active().id;
-                int g = GameCounts.known(this, sid, platformId, files);
-                if (g <= 0) g = GameCounts.ask(this, sid, b, platformId, files);
+                int g = GameCounts.ask(this, sid, b, platformId, files);
+                if (g <= 0) g = GameCounts.known(this, sid, platformId, files);
                 final int games = g;
                 if (games > 0) page(() -> { if (games != count) { setCount(games); fillStrip(); descV.setText(describe()); } });
             }

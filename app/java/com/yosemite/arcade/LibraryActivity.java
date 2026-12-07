@@ -252,6 +252,8 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             if (recolour) { int t = Math.max(0, tab); build(); tab = -1; showTab(t); }
             else if (data != null && !needSignIn) render(true);
         }
+        // a console's page got its game count anew from RomM: its card says the same (a refresh below draws it too)
+        if (data != null && keptCounts(data) && !needSignIn) renderLater();
         if (data != null && System.currentTimeMillis() - loadedAt > 30_000) load(); // played something: refresh rows
         else if (data != null && loadedChanges != Library.collectionChanges()) refreshSoon(); // a heart or collection changed elsewhere
         else if (data == null && !loading) load(); // couldn't reach the server last time: try again
@@ -1079,18 +1081,18 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         return first;
     }
 
-    /** Your consoles: the 6 you played most recently, then All N (the Consoles tab). */
+    /**
+     * Your consoles: the first 6 of the consoles the Consoles tab shows (its Filter), most played first as its "Most
+     * played", then All N, N the tab's own count (shownConsoles). Until the played numbers arrive, and for ties, the
+     * console you played most recently comes first.
+     */
     private View consolesRow(LinearLayout col) {
-        if (data.consoles.isEmpty()) return null;
+        List<Console> list = shownConsoles(UiPrefs.CSORT_PLAYED);
+        if (list.isEmpty()) return null;
         LinearLayout s = section(col, 20);
         title(s, tiles.head(Icons.I.PAD, Look.LAVENDER, "Your consoles", "most played first"));
         HomeTiles.Strip st = strip(s);
         View first = null;
-        // most played first (how many of its games you played, as the Consoles tab's "Most played"); until that
-        // count arrives, and for ties, the console you played most recently comes first
-        List<Console> list = new ArrayList<>(data.consoles);
-        final HomeFeed.PlayedBy pb = data.side == null ? null : data.side.playedBy;
-        if (pb != null && pb.ok) Collections.sort(list, (a, b) -> playedOn(pb, b.slug) - playedOn(pb, a.slug));
         for (int i = 0; i < Math.min(6, list.size()); i++) {
             final Console c = list.get(i);
             View t = tiles.consoleShort(c, () -> openConsole(c));
@@ -1098,7 +1100,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             View f = key(t, "con:" + c.slug);
             if (first == null) first = f;
         }
-        View all = tiles.allWide(num(data.consoles.size()), 204, Look.narrow(this) ? HomeTiles.CONSOLE_N[1] : 104, () -> { showTab(1); enterTab(); });
+        View all = tiles.allWide(num(list.size()), 204, Look.narrow(this) ? HomeTiles.CONSOLE_N[1] : 104, () -> { showTab(1); enterTab(); });
         tiles.add(st, all);
         key(all, "con:all");
         return first;
@@ -1440,17 +1442,8 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     }
 
     private View fillConsoles(LinearLayout col) {
-        int filter = UiPrefs.consoleFilter(this), sort = UiPrefs.consoleSort(this);
-        List<Console> list = consoleList(filter);
+        List<Console> list = shownConsoles(UiPrefs.consoleSort(this));
         final HomeFeed.PlayedBy pb = data.side == null ? null : data.side.playedBy;
-        if (sort == UiPrefs.CSORT_AZ) Collections.sort(list, (a, b) -> a.name.compareToIgnoreCase(b.name));
-        else if (sort == UiPrefs.CSORT_GAMES) Collections.sort(list, (a, b) -> b.count - a.count);
-        else if (pb != null && pb.ok) { // most played: how many of its games you played (the order you played them in breaks ties)
-            Collections.sort(list, (a, b) -> playedOn(pb, b.slug) - playedOn(pb, a.slug));
-        }
-        if (filter == UiPrefs.CSHOW_ALL) { // everything: what plays here first, then the rest (stable sort keeps the order picked)
-            Collections.sort(list, (a, b) -> Boolean.compare(!(a.streamed || Library.worksOnThisTv(a.slug)), !(b.streamed || Library.worksOnThisTv(b.slug))));
-        }
         int games = 0;
         for (Console c : list) games += c.count;
         if (consoleCount != null) consoleCount.setText(num(list.size()) + (list.size() == 1 ? " console · " : " consoles · ") + LibraryUi.games(games));
@@ -1470,7 +1463,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
                 col.addView(line, ll);
             }
             final Console c = list.get(i);
-            int n = pb == null || !pb.ok ? -1 : playedOn(pb, c.slug);
+            int n = pb == null || !pb.ok ? -1 : playedOn(pb.count, c.slug);
             Library.Game lastGame = pb == null ? null : pb.last.get(c.slug);
             View t = tiles.consoleTile(c, n, lastGame, () -> openConsole(c), () -> playOn(c));
             LinearLayout.LayoutParams tl = narrow ? new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1)
@@ -1497,20 +1490,43 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         return first;
     }
 
-    private List<Console> consoleList(int filter) {
+    /**
+     * The consoles the Consoles tab shows (its Filter) in an order (CSORT_*). Home's "Your consoles" row is the first
+     * of the same list, most played first, and its All tile counts it, so the row, the tile and the tab agree.
+     */
+    private List<Console> shownConsoles(int sort) {
+        java.util.Set<String> here = new java.util.HashSet<>();
+        for (Console c : data.consoles) if (Library.worksOnThisTv(c.slug)) here.add(c.slug);
+        HomeFeed.PlayedBy pb = data.side == null ? null : data.side.playedBy;
+        return shown(data.consoles, UiPrefs.consoleFilter(this), sort, pb != null && pb.ok ? pb.count : null, here);
+    }
+
+    /**
+     * Plain logic of shownConsoles. all: the library's consoles, the ones played most recently first. filter: CSHOW_*.
+     * sort: CSORT_*; most played is how many of a console's games you played (played: console slug -> that number,
+     * null until RomM said), ties keeping all's order. here: the slugs that play on this device. Under the All filter
+     * what plays here (streamed or here) comes first, each part in the order picked.
+     */
+    static List<Console> shown(List<Console> all, int filter, int sort, final Map<String, Integer> played, final java.util.Set<String> here) {
         List<Console> list = new ArrayList<>();
-        for (Console c : data.consoles) {
-            boolean playable = c.streamed || Library.worksOnThisTv(c.slug);
+        for (Console c : all) {
+            boolean playable = c.streamed || here.contains(c.slug);
             if (filter == UiPrefs.CSHOW_PLAYABLE && !playable) continue;
             if (filter == UiPrefs.CSHOW_STREAMED && !c.streamed) continue;
-            if (filter == UiPrefs.CSHOW_TV && !Library.worksOnThisTv(c.slug)) continue;
+            if (filter == UiPrefs.CSHOW_TV && !here.contains(c.slug)) continue;
             list.add(c);
+        }
+        if (sort == UiPrefs.CSORT_AZ) Collections.sort(list, (a, b) -> a.name.compareToIgnoreCase(b.name));
+        else if (sort == UiPrefs.CSORT_GAMES) Collections.sort(list, (a, b) -> b.count - a.count);
+        else if (played != null) Collections.sort(list, (a, b) -> playedOn(played, b.slug) - playedOn(played, a.slug));
+        if (filter == UiPrefs.CSHOW_ALL) { // (a stable sort keeps the order picked within each part)
+            Collections.sort(list, (a, b) -> Boolean.compare(!(a.streamed || here.contains(a.slug)), !(b.streamed || here.contains(b.slug))));
         }
         return list;
     }
 
-    private static int playedOn(HomeFeed.PlayedBy pb, String slug) {
-        Integer n = pb.count.get(slug);
+    private static int playedOn(Map<String, Integer> played, String slug) {
+        Integer n = played.get(slug);
         return n == null ? 0 : n;
     }
 
@@ -1530,7 +1546,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         if (only != null) q = "platform_ids=" + only.id;
         else if (UiPrefs.consoleFilter(this) != UiPrefs.CSHOW_ALL) {
             // pick a console the way a random game would (bigger consoles more often), then a game of it
-            List<Console> list = consoleList(UiPrefs.consoleFilter(this));
+            List<Console> list = shownConsoles(UiPrefs.CSORT_AZ); // (the order doesn't matter here)
             long total = 0;
             for (Console c : list) total += c.count;
             if (total > 0) {
@@ -1807,17 +1823,19 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
 
     /**
      * Game counts that RomM gave while this answer was being put together (GameCounts keeps each one as it comes)
-     * go into it before it is shown, and the consoles are put in order again. Main thread, before d is on screen.
+     * go into it before it is shown, and the consoles are put in order again. Main thread, before d is on screen;
+     * and on the way back to this screen (a console's page asks RomM for its own number anew). True: one changed.
      */
-    private void keptCounts(Data d) {
+    private boolean keptCounts(Data d) {
         boolean changed = false;
         for (Console c : d.byCount) {
             int n = c.files > 0 ? GameCounts.known(this, d.serverId, c.id, c.files) : -1;
             if (n > 0 && n != c.count) { c.count = n; changed = true; }
         }
-        if (!changed) return;
+        if (!changed) return false;
         Collections.sort(d.byCount, (a, b) -> b.count - a.count);
         order(d);
+        return true;
     }
 
     /** What a refresh keeps from the last answer until its own arrives: the side rows, the browse counts, play-time starts. */
