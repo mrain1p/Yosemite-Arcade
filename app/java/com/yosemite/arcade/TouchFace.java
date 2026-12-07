@@ -49,6 +49,8 @@ final class TouchFace {
         void ready();
         /** The bar's Touch (shown with the option touch): the console's touch screen by finger on the picture, on or off. */
         default void touch() { }
+        /** The bar's chat opened or closed (its Chat button, Back, Menu or Hide). */
+        default void chatShown(boolean on) { }
     }
 
     private final Activity a;
@@ -146,6 +148,24 @@ final class TouchFace {
         chatOpen = false;
         if (pageReady) web.evaluateJavascript("TP.chat(false)", null);
     }
+
+    /** Opens the chat (a tap on a message's strip). Main thread. */
+    void openChat() {
+        if (pageReady) web.evaluateJavascript("TP.chat(true)", null);
+    }
+
+    /** Lines not yet read, as a count on the bar's Chat button (0: none). Main thread. */
+    private int unread;
+
+    void unread(int n) {
+        unread = Math.max(0, n);
+        if (pageReady) web.evaluateJavascript("TP.unread(" + unread + ")", null);
+    }
+
+    /** Where the bar ends on the right (px from the view's left), as the page last laid it out; 0 before that. */
+    private volatile int barRight;
+
+    int barRight() { return barRight; }
 
     /** Everything held is let go (the game gets the releases). Main thread. */
     void releaseAll() {
@@ -284,7 +304,21 @@ final class TouchFace {
             return r[0];
         }
         @JavascriptInterface public void say(String text) { main.post(() -> sink.say(text)); }
-        @JavascriptInterface public void chatShown(boolean on) { main.post(() -> chatOpen = on); }
-        @JavascriptInterface public void ready() { main.post(() -> { pageReady = true; chatOpen = false; loaded = ""; sink.ready(); }); }
+        @JavascriptInterface public void chatShown(boolean on) { main.post(() -> { chatOpen = on; sink.chatShown(on); }); }
+        /** The bar's right edge in the page's px (css px: dp). */
+        @JavascriptInterface public void bar(float right) {
+            barRight = Math.round(right * a.getResources().getDisplayMetrics().density);
+        }
+        @JavascriptInterface public void ready() {
+            main.post(() -> {
+                pageReady = true;
+                boolean was = chatOpen;
+                chatOpen = false;
+                loaded = "";
+                if (was) sink.chatShown(false); // (the page loaded again: its chat is closed)
+                if (unread > 0) web.evaluateJavascript("TP.unread(" + unread + ")", null);
+                sink.ready();
+            });
+        }
     }
 }

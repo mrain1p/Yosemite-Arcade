@@ -40,7 +40,7 @@ import java.nio.charset.StandardCharsets;
  * If the native player can't start, it says why (Try again / Back); RomM's web player is only used when the setting is off.
  */
 public class StreamActivity extends Activity implements PadBridge.Listener, SelkiesSocket.Listener,
-        VideoPipe.Listener, Device.LongSide, Device.Turning {
+        VideoPipe.Listener, Device.LongSide, Device.Turning, PhoneNotes.Owner {
 
     static final String EXTRA_ROM = "rom", EXTRA_API = "api", EXTRA_STREAM = "streamOrigin",
             EXTRA_DIRECT = "directHost", EXTRA_NAME = "name",
@@ -251,7 +251,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             main.post(() -> allowFromNotification(n));
         } else if (card && !asking.isEmpty() && !ending) {
             String who = asking.get(0);
-            PlayingWatch.gameCard(this, "ASK TO JOIN", who, who + " asks to join", openToOthers ? "Others can join your game" : "Your game is closed to others",
+            card("ASK TO JOIN", who, who + " asks to join", openToOthers ? "Others can join your game" : "Your game is closed to others",
                     "Open the game menu to let them in", 12_000);
         }
     }
@@ -295,7 +295,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     /** Party chat during the game: a notice over the picture (the game menu's Party button answers). */
     private final Party.Lines partyLines = (from, text) -> {
-        PlayingWatch.gameCard(this, "PARTY", from.isEmpty() ? null : from, from.isEmpty() ? "Party" : from, text, "Open the game menu to answer", 8000);
+        card("PARTY", from.isEmpty() ? null : from, from.isEmpty() ? "Party" : from, text, "Open the game menu to answer", 8000);
         if (from.isEmpty()) return; // news like "Sam joined the party"
         // the party's game on the host's TV: the game's room reads the party too (not a line that came from it)
         if (!this.bridgingIn && bridgesParty()) toRoom(from + ": " + text); // (this.: declared below)
@@ -528,6 +528,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         Hangout.unlisten(hang);
         Hangout.release(this);
         if (touchPad != null) touchPad.stop();
+        if (notes != null) notes.stop();
         if (Device.touch(this)) { // the game keeper lets go (the party's notification, or none)
             if (PartyService.onSwiped == swiped) PartyService.onSwiped = null;
             PartyService.dropGame(this);
@@ -580,6 +581,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         });
 
         if (Device.touch(this)) {
+            notes = new PhoneNotes(this, root, noteHost); // messages and notices: never over the controller (a TV: corner cards)
             // a phone or tablet: the picture goes where the controller leaves room, in the game's shape
             root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> main.post(this::placePicture));
             // a tap on the picture, or anywhere on the game screen that nothing else takes (the black room under the
@@ -1751,7 +1753,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                     return true;
                 }
                 // (an ask can reach an open game: the asker's list of joinable games lags behind its start)
-                PlayingWatch.gameCard(this, "ASK TO JOIN", who, who + " asks to join", openToOthers ? "Others can join your game" : "Your game is closed to others",
+                card("ASK TO JOIN", who, who + " asks to join", openToOthers ? "Others can join your game" : "Your game is closed to others",
                         "Open the game menu to let them in", 12_000);
                 return true;
             case "msg":
@@ -1760,21 +1762,21 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 this.talk.add(new String[]{from, this.lastText});
                 unread = true;
                 this.unreadFrom = true;
+                if (this.notes != null) this.notes.message(who, this.lastText); // (a phone: the strip; the bar's chat answers)
+                else PlayingWatch.gameCard(this, "MESSAGE", who, who, Messages.shown(this.lastText), "Open the game menu to reply",
+                        10_000 + 50L * Math.max(0, this.lastText.length() - 60)); // (long enough to read it all)
                 if (panel != null && panel.top() == null) { // the menu is open: the Party tab shows it, or gets a dot
                     if (this.menuTab == 1) { fillMenu(panel); panel.ready(); } else panel.dot(true);
                 }
-                // (long enough to read it all: nobody opens the menu mid-game for the rest)
-                PlayingWatch.gameCard(this, "MESSAGE", who, who, Messages.shown(m.optString("text")), "Open the game menu to reply",
-                        10_000 + 50L * Math.max(0, m.optString("text").length() - 60));
                 return true;
             case "answer":
                 Overlays.notice(this, root, who + (m.optBoolean("ok") ? " said yes" : " " + m.optString("text", "can't let you in right now")));
                 return true;
             case "invite":
-                PlayingWatch.gameCard(this, "INVITE", who, who + " invites you", m.optString("rom_name", "A game"), "It waits for you after this game", 10_000);
+                card("INVITE", who, who + " invites you", m.optString("rom_name", "A game"), "It waits for you after this game", 10_000);
                 return false; // the card comes up again on the next of our screens
             case "party-invite":
-                PlayingWatch.gameCard(this, "PARTY", who, who + " invites you to a party", "", "It waits for you after this game", 10_000);
+                card("PARTY", who, who + " invites you to a party", "", "It waits for you after this game", 10_000);
                 return false;
             case "game-over": // the host of the game we joined ended it: leave now instead of trying to reconnect
                 if (!joined || inviteMode || ending || m.optInt("rom_id") != romId
@@ -2568,14 +2570,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 }
                 // a phone's first game of its own on mobile data: say once what it streams at (never blocks the game)
                 if (metered && !joined && !inviteMode && UiPrefs.once(StreamActivity.this, "mobileData"))
-                    PlayingWatch.gameCard(StreamActivity.this, "MOBILE DATA", null,
+                    card("MOBILE DATA", null,
                             small ? "Streaming at 720p on mobile data" : "Streaming at 1080p on mobile data",
                             small ? "About 3.6 GB an hour (1080p: about 7 GB)" : "About 7 GB an hour (720p: about 3.6 GB)",
                             "Change it in Settings › Streaming & picture", 12_000);
                 // a host's first closed game while someone else is on: say once that others can only ask
                 else if (!joined && !inviteMode && !openToOthers && !partyGame && !Hangout.names().isEmpty()
                         && UiPrefs.once(StreamActivity.this, "closedGame"))
-                    PlayingWatch.gameCard(StreamActivity.this, "OTHERS CAN JOIN: CLOSED", null, "Others can only ask to join",
+                    card("OTHERS CAN JOIN: CLOSED", null, "Others can only ask to join",
                             "Closed is how every game starts", "To open it: game menu, Others can join", 12_000);
                 DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: game running after "
                         + (System.currentTimeMillis() - startedAt) / 1000 + " s" + (audio.packetsIn > 0 ? "" : moving ? " (picture moving, no sound yet)" : " (no sound yet)"));
@@ -2856,7 +2858,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         soundRow = null;
         micRow = null;
         camRow = null;
-        if (menuTab == 1) unread = false;
+        if (menuTab == 1) { unread = false; if (notes != null) notes.read(); } // (the tab shows the lines)
         m.tabs(new String[]{"Game", "Party"}, menuTab, unread, i -> menuTab(i, true));
         m.setCover(coverArt);
         if (menuTab == 1) { partyTab(m, host, whose, owner); return; }
@@ -3398,6 +3400,88 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (touchPad != null) touchPad.media();
     }
 
+    // ---- news over the game: a TV's corner cards, a phone's message strip (PhoneNotes) ----
+
+    /** A phone or tablet: messages and notices in the one strip, never over the controller. Null on a TV. */
+    private PhoneNotes notes;
+
+    @Override public PhoneNotes notes() { return notes; }
+
+    /**
+     * News over the running game. A TV: the corner card (PlayingWatch.gameCard). A phone or tablet: the message strip,
+     * never over the controller: a person's line is a message; anything else is a notice of one line (an ask to join
+     * opens the game menu's Party tab on a tap, where it is answered). Main thread.
+     */
+    private void card(String eyebrow, String who, String title, String sub, String hint, long ms) {
+        if (notes == null) { PlayingWatch.gameCard(this, eyebrow, who, title, sub, hint, ms); return; }
+        boolean said = sub != null && !sub.isEmpty();
+        if (who != null && who.equals(title) && said) { notes.message(who, sub); return; } // a message, a party line
+        if ("ASK TO JOIN".equals(eyebrow)) { notes.notice(title + "  ·  tap to answer", ms, false, this::toPartyTab); return; }
+        // the party's own news ("Sam joined the party") is its words; else the title and what it is about
+        notes.notice(who == null && "PARTY".equals(eyebrow) && said ? sub : said ? title + "  ·  " + sub : title, ms, false, null);
+    }
+
+    /** A chat line from someone else (the game's room, a phone on this TV's Wi-Fi), as it comes in. Main thread. */
+    void lineIn(String from, String text) {
+        if (notes != null) notes.message(from, text);
+        else Overlays.notice(this, root, from + ":  " + text);
+    }
+
+    /** The game menu on its Party tab (an ask to join is answered there). */
+    private void toPartyTab() {
+        if (ending || !playing) return;
+        if (panel == null) openMenu(); // (it opens on Party for an ask, or a fresh message)
+        else menuTab(1, false);
+    }
+
+    /** The bar's chat opened or closed (TouchFace): open, its lines are read and the strip steps aside. Main thread. */
+    void chatShown(boolean on) {
+        if (notes != null) notes.chat(on);
+    }
+
+    private final PhoneNotes.Host noteHost = new PhoneNotes.Host() {
+        @Override public int[] slot() { return noteSlot(); }
+        @Override public boolean chatOpen() { return touchPad != null && touchPad.chatOpen(); }
+        @Override public void openChat() {
+            // the bar's chat (the menu closes first); with the controller hidden, the game menu's Party tab
+            if (ending || !playing) return;
+            if (touchPad == null || !touchPad.shown()) { toPartyTab(); return; }
+            if (panel != null) closeMenu();
+            main.post(() -> { if (touchPad != null && !ending) touchPad.openChat(); });
+        }
+        @Override public void unread(int n) { if (touchPad != null) touchPad.unread(n); }
+    };
+
+    /**
+     * Where the message strip goes now (PhoneNotes.Host.slot). Stacked (upright, an open Fold): just above what lies
+     * at the bottom (the controller's bar, the game menu's sheet; with neither, near the screen's foot), under the
+     * picture, and above a DS's lower screen while it is touched by finger. Sideways: at the top in the middle, beside
+     * the bar and clear of others' cameras (no face has a button that high). None while a dialog is up, or while the
+     * menu's sidebar lies over the game sideways (its Party tab has the lines). Main thread.
+     */
+    private int[] noteSlot() {
+        if (root == null || isFinishing() || Dlg.topFor(this) != null) return null;
+        int w = root.getWidth(), h = root.getHeight();
+        if (w <= 0 || h <= 0) return null;
+        int gap = Ui.dp(this, 8), edge = Ui.dp(this, 16), want = Ui.dp(this, 560);
+        boolean stack = touchPad != null ? touchPad.stacked(w, h) : h > w || Device.nearSquare(w, h);
+        if (stack) {
+            int taken = panel != null && panel.sheet() ? panel.sheetHeight() : touchPad == null ? 0 : touchPad.taken(w, h);
+            int foot = h - (taken > 0 ? taken + gap : Ui.dp(this, 48));
+            int zone = touchPad == null ? -1 : touchPad.zoneTop();
+            if (zone >= 0) foot = Math.min(foot, zone - gap); // (a finger on the lower screen is the game's)
+            int[] x = NoteQueue.across(w, edge, w - edge, want);
+            return new int[]{x[0], x[1], foot, PhoneNotes.BOTTOM};
+        }
+        if (panel != null) return null;
+        int top = topInset() + gap, from = edge, to = w - edge;
+        if (touchPad != null && touchPad.barRight() > 0) from = Math.max(from, touchPad.barRight() + gap);
+        RoomMedia rm = party == null ? null : party.roomMedia;
+        if (rm != null) to = Math.min(to, Math.round(rm.leftOfTiles(top, top + Ui.dp(this, 36))) - gap);
+        int[] x = NoteQueue.across(w, from, to, want);
+        return x[1] < Ui.dp(this, 120) ? null : new int[]{x[0], x[1], top, PhoneNotes.TOP};
+    }
+
     // ---- the chat on a phone's controller bar (StreamTouchPad) ----
 
     /** The conversation as the menu's Party tab shows it, last lines: [[from, text, mine]...]. Main thread. */
@@ -3731,6 +3815,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         int lw = Math.round(fw), lh = Math.round(fh), ll = Math.round(pl - x0 * fw), lt = Math.round(pt - y0 * fh);
         // the DS / 3DS lower screen's touch zone follows Touch, the menu and Hide even when the picture stays put
         if (touchPad != null) touchPad.placeZone(pl - x0 * fw, pt - y0 * fh, fw, fh, c);
+        if (notes != null) notes.place(); // the message strip beside what moved
         // the decoder draws at the stream's own size and the display scales that to the view: a picture that moves
         // or changes size (the phone turned) never waits for the decoder to catch up with a new buffer size
         if (gotPicture && (fixedW != videoW || fixedH != videoH)) {

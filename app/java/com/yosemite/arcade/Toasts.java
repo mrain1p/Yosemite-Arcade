@@ -18,7 +18,8 @@ import android.widget.TextView;
  * Short messages in the lower left ("Saved", "Sam let you in"): the redesign's toast pill, one at a time. It sits on
  * the window (screens that rebuild their content don't wipe it), above an open dialog, and follows you to the next of
  * our screens when one was shown just before the screen changed. With none of our screens in front (a background
- * service, a screen that just closed) Android's own toast is used.
+ * service, a screen that just closed) Android's own toast is used. A phone's game or controller screen shows it in its
+ * message strip instead (PhoneNotes), never over the controller.
  */
 final class Toasts {
     static final int INFO = 0, OK = 1, WARN = 2;
@@ -64,13 +65,20 @@ final class Toasts {
 
     /** Puts the toast that is still up (more than half a second left) on this screen, or on its open dialog. */
     static void reattach(Activity a) {
-        if (view == null) return;
+        if (view == null && carriedFrom == null) return;
         long left = endsAt - System.currentTimeMillis();
         if (left <= 500) { hide(); return; }
         if (a == null) a = PlayingWatch.front();
         if (a == null || a.isFinishing()) return;
+        if (carriedFrom != null && carriedFrom.get() == a) return; // (still in that screen's own strip)
         place(a, null, text, kind, person, personColor, left);
     }
+
+    /**
+     * A toast a phone's game or controller screen took into its message strip (PhoneNotes), so it can follow to the
+     * next screen as any toast does: the screen it is in (its strip shows it there), null for none.
+     */
+    private static java.lang.ref.WeakReference<Activity> carriedFrom;
 
     /**
      * The screen to show it on: the caller's, while it is the one in front (or its dialog is); else the screen of ours
@@ -94,6 +102,7 @@ final class Toasts {
 
     private static void hide() {
         MAIN.removeCallbacks(hide);
+        carriedFrom = null;
         View v = view;
         view = null;
         if (v != null && v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
@@ -103,6 +112,19 @@ final class Toasts {
         FrameLayout root = on;
         Dlg d = Dlg.topFor(a);
         if (d != null) root = d.root(); // readable above the dialog
+        else if (a instanceof PhoneNotes.Owner && ((PhoneNotes.Owner) a).notes() != null) {
+            // a phone's game or controller screen: its one message strip, never over the controller or its bar
+            hide();
+            text = t;
+            kind = k;
+            person = who;
+            personColor = whoColor;
+            endsAt = System.currentTimeMillis() + ms;
+            carriedFrom = new java.lang.ref.WeakReference<>(a);
+            ((PhoneNotes.Owner) a).notes().notice(t, ms, k == WARN, null);
+            MAIN.postDelayed(hide, ms);
+            return;
+        }
         else if (root == null && a.getWindow().getDecorView() instanceof FrameLayout) root = (FrameLayout) a.getWindow().getDecorView();
         if (root == null) { system(a, t, ms); return; }
         hide();

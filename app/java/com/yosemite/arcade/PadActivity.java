@@ -47,7 +47,7 @@ import java.util.List;
  * after 20 s, so coming back after Android cut the connection may give another number.
  */
 public class PadActivity extends Activity implements Device.Turning, Device.LongSide, TouchFace.Sink, PadSeat.Listener,
-        QrScanner.Listener {
+        QrScanner.Listener, PhoneNotes.Owner {
 
     /** The code or link (PadLink.parse reads it). None: the scanner first. */
     static final String EXTRA_LINK = "link";
@@ -60,7 +60,9 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     private Store store;
     private FrameLayout root, mediaLayer;
     private LinearLayout head, chipRow, buttons;
-    private TextView title, sub, chip, status, note, message;
+    private TextView title, sub, chip, status, message;
+    /** Messages and notices: the one strip, never over the controller or its bar (PhoneNotes). */
+    private PhoneNotes notes;
     private TouchFace face;
     private QrScanner scanner;
     // (read on the room's and the face page's threads too)
@@ -139,11 +141,6 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         sl.leftMargin = px(20);
         chipRow.addView(status, sl);
         head.addView(chipRow, below(24));
-        note = text("", 28, Look.SOFT, 400);
-        note.setMaxLines(2);
-        note.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        note.setVisibility(View.GONE);
-        head.addView(note, below(16));
         message = text("", 32, Look.AMBER, 400);
         Look.lineHeight(message, 1.35f);
         message.setVisibility(View.GONE);
@@ -167,6 +164,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         root.getViewTreeObserver().addOnGlobalLayoutListener(this::keyboard);
         setContentView(root);
         Device.edges(getWindow());
+        notes = new PhoneNotes(this, root, noteHost);
     }
 
     /** A code to play with: the seat is taken, the face and the header follow it. Main thread. */
@@ -270,6 +268,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         boolean tall = h > w;
         boolean live = seat != null && !ended && scanner == null;
         int hv = scanner != null || !(tall || ended) ? View.GONE : View.VISIBLE;
+        barTop = -1;
         if (head.getVisibility() != hv) head.setVisibility(hv);
         View web = face.view();
         int faceTop = h;
@@ -282,6 +281,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
                 web.setLayoutParams(lp);
             }
             if (tall) faceTop = h - ph - upBy;
+            barTop = tall ? faceTop : -1;
             load(tall);
         } else face.releaseAll();
         int fv = live ? View.VISIBLE : View.GONE;
@@ -293,7 +293,11 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
             rm.box(w, h, live && tall && faceTop - top > px(120) ? new float[]{0, top, w, faceTop - top} : null);
             mediaLayer.setVisibility(live ? View.VISIBLE : View.GONE);
         }
+        if (notes != null) notes.place();
     }
+
+    /** Upright with the face shown: its top (the bar's), px from the screen's top; -1 otherwise (arrange). */
+    private int barTop = -1;
 
     /** The keyboard (the chat's field) came or went: upright, the face rides on top of it. */
     private void keyboard() {
@@ -360,19 +364,36 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         return s != null ? s.dev() : link.devWord(); // (only asked while there is a code)
     }
 
-    /** A short line: in the header upright, a notice sideways. */
+    /** A short line: the message strip's (PhoneNotes), at lower priority than what people say. */
     private void notice(String text) {
-        View r = root;
-        if (r == null) return;
-        if (r.getHeight() > r.getWidth() && head.getVisibility() == View.VISIBLE) {
-            note.setText(text);
-            note.setVisibility(View.VISIBLE);
-            main.removeCallbacks(noteGone);
-            main.postDelayed(noteGone, 4000);
-        } else Overlays.notice(this, root, text);
+        if (notes != null) notes.notice(text, NoteQueue.NOTICE_MAX_MS);
     }
 
-    private final Runnable noteGone = () -> { if (note != null) note.setVisibility(View.GONE); };
+    @Override public PhoneNotes notes() { return notes; }
+
+    private final PhoneNotes.Host noteHost = new PhoneNotes.Host() {
+        @Override public int[] slot() { return noteSlot(); }
+        @Override public boolean chatOpen() { return face != null && face.chatOpen(); }
+        @Override public void openChat() { if (seat != null && !ended && face != null) face.openChat(); }
+        @Override public void unread(int n) { if (face != null) face.unread(n); }
+    };
+
+    /**
+     * Where the message strip goes now (PhoneNotes.Host.slot): upright just above the face's bar, in the cameras' room;
+     * sideways just under the bar's strip, at the top of the face, where no face has a button; with no face (the
+     * scanner, a seat that ended) near the screen's foot. None while a dialog (the menu) is up. Main thread.
+     */
+    private int[] noteSlot() {
+        if (root == null || isFinishing() || Dlg.topFor(this) != null) return null;
+        int w = root.getWidth(), h = root.getHeight();
+        if (w <= 0 || h <= 0) return null;
+        int gap = Ui.dp(this, 8);
+        int[] x = NoteQueue.across(w, Ui.dp(this, 16), w - Ui.dp(this, 16), Ui.dp(this, 560));
+        boolean live = seat != null && !ended && scanner == null;
+        if (live && barTop >= 0) return new int[]{x[0], x[1], barTop - gap, PhoneNotes.BOTTOM};
+        if (live) return new int[]{x[0], x[1], Ui.dp(this, TouchFace.BAR_DP) + Ui.dp(this, 4), PhoneNotes.TOP};
+        return new int[]{x[0], x[1], h - Ui.dp(this, 48), PhoneNotes.BOTTOM};
+    }
 
     /** Every second while a seat lives: the header (the TV's menu word runs out by itself), and Debug mode's line. */
     private final Runnable tick = new Runnable() {
@@ -411,7 +432,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     @Override public void chat(String from, String text) {
         lines.add(new String[]{from, text, ""});
         while (lines.size() > 40) lines.remove(0);
-        notice(from + ":  " + text);
+        if (notes != null) notes.message(from, text);
     }
 
     @Override public void tvMenu(boolean open) {
@@ -499,7 +520,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         message.setVisibility(View.VISIBLE);
         buttons.setVisibility(View.VISIBLE);
         chipRow.setVisibility(View.GONE);
-        note.setVisibility(View.GONE);
+        if (notes != null) notes.read(); // (the game is over: its lines are no news any more)
         arrange();
     }
 
@@ -677,6 +698,8 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     }
 
     @Override public void ready() { arrange(); }
+
+    @Override public void chatShown(boolean on) { if (notes != null) notes.chat(on); }
 
     // ---- mic and camera (by the TV the TV never plays this phone's voice: it would echo) -----------------------
 
@@ -895,6 +918,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     @Override
     protected void onDestroy() {
         main.removeCallbacksAndMessages(null);
+        if (notes != null) notes.stop();
         if (store != null) {
             stopSeat();
             hideScanner();
