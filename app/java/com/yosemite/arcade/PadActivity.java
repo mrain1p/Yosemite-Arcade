@@ -3,7 +3,6 @@ package com.yosemite.arcade;
 import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
-import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.Handler;
@@ -193,7 +192,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
             DebugLog.add(this, DebugLog.EVENT, "Controller only: joining through the " + l.devWord() + "'s Wi-Fi page");
         } else {
             roomMedia = new RoomMedia(this, mediaLayer, Look.k(this), RoomMedia.CAMERAS
-                    | (UiPrefs.padVoices(this, l.byTheTv()) ? RoomMedia.VOICES : 0));
+                    | (UiPrefs.padVoices(this, l.byTheTv()) ? RoomMedia.VOICES : 0), this::arrange);
             roomMedia.asker(id -> { PadConn c = seat; if (c != null) c.wantKey(id); }); // a tile waiting for its first picture
             seat = new PadSeat(this, l, name, this);
             String host = android.net.Uri.parse(l.origin).getHost();
@@ -289,7 +288,8 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         RoomMedia rm = roomMedia;
         if (rm != null) {
             int top = head.getVisibility() == View.VISIBLE ? head.getBottom() : 0;
-            rm.place(live && tall && faceTop - top > px(120) ? new Rect(0, top, w, faceTop) : null);
+            // the room between the header and the controller; else (sideways, too thin) the top-right corner
+            rm.box(w, h, live && tall && faceTop - top > px(120) ? new float[]{0, top, w, faceTop - top} : null);
             mediaLayer.setVisibility(live ? View.VISIBLE : View.GONE);
         }
     }
@@ -596,6 +596,31 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
                 if (rm != null) rm.setMode(RoomMedia.CAMERAS | (!voices ? RoomMedia.VOICES : 0));
                 notice(!voices ? "Others' voices play here" : "Others' voices are off here");
             });
+            // the game screen's camera settings on this device (CameraPlace): each tap moves to the next choice
+            final int layout = store.camLayout(), next = (layout + 1) % CameraPlace.LAYOUT_NAMES.length;
+            items.add("Others' cameras: " + CameraPlace.LAYOUT_NAMES[layout]);
+            icons.add(Icons.I.CAMERA);
+            acts.add(() -> {
+                store.setCamLayout(next);
+                camsChanged("Others' cameras: " + CameraPlace.LAYOUT_NAMES[next]);
+            });
+            final int pct = store.camOpacity();
+            int at = 0;
+            for (int i = 0; i < CameraPlace.OPACITY.length; i++) if (CameraPlace.OPACITY[i] == pct) at = i;
+            final int nextPct = CameraPlace.OPACITY[(at + 1) % CameraPlace.OPACITY.length];
+            items.add("Camera opacity over the game: " + pct + "%");
+            icons.add(Icons.I.CAMERA);
+            acts.add(() -> {
+                store.setCamOpacity(nextPct);
+                camsChanged("Camera opacity over the game: " + nextPct + "%");
+            });
+            final boolean fade = store.camFade();
+            items.add("Fade quiet cameras: " + (fade ? "On" : "Off"));
+            icons.add(Icons.I.CAMERA);
+            acts.add(() -> {
+                store.setCamFade(!fade);
+                camsChanged("Fade quiet cameras: " + (!fade ? "On" : "Off"));
+            });
         }
         items.add("Leave the game");
         icons.add(Icons.I.PLAY);
@@ -608,6 +633,14 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
                     acts.get(w).run();
                 })
                 .setNegativeButton("Close", null).show();
+    }
+
+    /** A camera setting changed here: said, and the tiles placed again now (the same settings as the game screen's). */
+    private void camsChanged(String said) {
+        RoomMedia rm = roomMedia;
+        if (rm != null) rm.settingsChanged();
+        notice(said);
+        DebugLog.add(this, DebugLog.EVENT, "Cameras: " + said);
     }
 
     @Override public void hide() { } // (no Hide on this screen: the face is all there is)

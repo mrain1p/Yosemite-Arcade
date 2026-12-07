@@ -284,6 +284,15 @@ final class Store {
     /** Friends' voices (1) and cameras (2) from the stream room, played on the TV (bits; default both). */
     int roomMedia() { return p.getInt("roomMedia", 3); }
     void setRoomMedia(int m) { p.edit().putInt("roomMedia", m).apply(); }
+    /** Others' cameras on this device where there is no free space beside the game: CameraPlace.AUTO, OVER or STRIP. */
+    int camLayout() { int v = p.getInt("camLayout", CameraPlace.AUTO); return v >= 0 && v < CameraPlace.LAYOUT_NAMES.length ? v : CameraPlace.AUTO; }
+    void setCamLayout(int v) { p.edit().putInt("camLayout", v).apply(); }
+    /** Camera opacity over the game, in percent (one of CameraPlace.OPACITY; 75 by default). */
+    int camOpacity() { return CameraPlace.opacity(p.getInt("camOpacity", CameraPlace.OPACITY_DEFAULT)); }
+    void setCamOpacity(int pct) { p.edit().putInt("camOpacity", CameraPlace.opacity(pct)).apply(); }
+    /** Fade quiet cameras: a camera over the game drops to half that opacity while its person says nothing (on by default). */
+    boolean camFade() { return p.getBoolean("camFade", true); }
+    void setCamFade(boolean on) { p.edit().putBoolean("camFade", on).apply(); }
     /**
      * This device's own microphone / camera into games and parties (phones; a TV with a USB mic or webcam). A TV: off
      * until turned on. A phone or tablet: on until the person turns it off, what they last chose kept (MediaStart);

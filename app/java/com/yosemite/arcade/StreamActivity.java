@@ -2862,6 +2862,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (party.roomMedia != null) party.roomMedia.setMode(next);
             fm.value.setText(friends[next]);
         });
+        // where their cameras go and how see-through over the game (CameraPlace), on this device
+        camsRow = m.row(Icons.I.CAMERA, "Others' cameras", camsSummary(), true, LibraryUi.ROW_PLAIN, this::showCameras);
         // only the phone page on the stream server's https address has Talk, mic and camera; this TV's own page plays
         final boolean talkPage = party.phonePage != null;
         if (!mic && !cam) m.note(Device.tv(this) ? "This TV has no microphone or camera." + (talkPage ? " Scan the code below to talk from your phone." : "")
@@ -3028,6 +3030,63 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             summary();
         });
         m.push(p);
+    }
+
+    private PlayMenu.Row camsRow; // the Party tab's Others' cameras
+
+    /** "Auto · 75%": Others' cameras and their opacity over the game, as set on this device. */
+    private String camsSummary() {
+        return CameraPlace.LAYOUT_NAMES[store.camLayout()] + " · " + store.camOpacity() + "%" + (store.camFade() ? "" : " · no fading");
+    }
+
+    /**
+     * The Party tab's Others' cameras: where they go where there is no free space beside or under the game, how
+     * see-through over it, and whether a quiet one fades. Each a choice of a few (one pill cut in sections); a change
+     * places them again at once. For this device, kept for the next games.
+     */
+    private void showCameras() {
+        final PlayMenu m = panel;
+        if (m == null) return;
+        PlayMenu.Panel p = m.panel("Others' cameras", "Room beside or under the game comes first. Where there is none:");
+        p.hints("OK", "Choose", "Back", "Game menu");
+        View where = choices(m, CameraPlace.LAYOUT_NAMES, store.camLayout(), i -> { store.setCamLayout(i); camsChanged(); });
+        p.add(where);
+        p.note("Auto: over the game while one person plays on " + Device.here(this) + ", in a strip once two or more do,"
+                + " so nobody's part of a split screen is covered. In a strip the picture gets a little smaller.");
+        p.head("Camera opacity over the game");
+        String[] pct = new String[CameraPlace.OPACITY.length];
+        int at = 0;
+        for (int i = 0; i < pct.length; i++) {
+            pct[i] = CameraPlace.OPACITY[i] + "%";
+            if (CameraPlace.OPACITY[i] == store.camOpacity()) at = i;
+        }
+        p.add(choices(m, pct, at, i -> { store.setCamOpacity(CameraPlace.OPACITY[i]); camsChanged(); }));
+        p.head("Fade quiet cameras");
+        p.add(choices(m, new String[]{"On", "Off"}, store.camFade() ? 0 : 1, i -> { store.setCamFade(i == 0); camsChanged(); }));
+        p.note("A camera over the game drops to half while that person says nothing; talking brings it back."
+                + " Cameras beside or under the game are always solid.");
+        if (where instanceof ViewGroup) p.first = ((ViewGroup) ((ViewGroup) where).getChildAt(0)).getChildAt(store.camLayout());
+        m.push(p);
+    }
+
+    /** A choice of a few in a game menu panel: one pill cut into sections (LibraryUi.seg), lined up with the rows. */
+    private View choices(PlayMenu m, String[] names, int on, Ui.ChoiceListener l) {
+        LinearLayout seg = m.ui.seg(names, on, l);
+        LinearLayout box = new LinearLayout(this);
+        int in = Look.inset(this);
+        box.setPadding(m.px(25) - in, 0, m.px(25) - in, m.px(6));
+        box.setClipChildren(false);
+        box.setClipToPadding(false);
+        box.addView(seg, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return box;
+    }
+
+    /** A camera setting changed: the Party tab's line says so and the tiles are placed again now. */
+    private void camsChanged() {
+        if (camsRow != null && camsRow.value != null) camsRow.value.setText(camsSummary());
+        RoomMedia rm = party == null ? null : party.roomMedia;
+        if (rm != null) rm.settingsChanged();
+        DebugLog.add(this, DebugLog.EVENT, "Cameras: " + camsSummary());
     }
 
     private int unmutedPct; // the volume before OK muted it
@@ -3494,12 +3553,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         float[] s = shown(under > 0);
         float x0 = s[0], y0 = s[1], x1 = s[2], y1 = s[3], shape = s[4], c = s[5];
         float[] at = stack ? StreamTouchPad.place(w, h, topInset(), under, shape) : StreamTouchPad.middle(w, h, shape);
+        // others' cameras (CameraPlace): free space first (stacked, the room between the picture and what is under it;
+        // sideways, the bar beside the picture), else over the picture's corner or in a strip the picture makes room
+        // for (it moves only then: Others' cameras, Auto by who plays here)
+        RoomMedia rm = party.roomMedia;
+        if (rm != null) at = (stack ? rm.stacked(w, h, topInset(), under, padH, shape, playersHere()) : rm.side(w, h, at, playersHere())).picture;
         float pl = at[0], pt = at[1], pw = at[2], ph = at[3];
         if (touchPad != null) touchPad.foot(stack ? Math.round(pt + ph) : 0); // (the chat while typing stops there)
-        // stacked, friends' cameras take the room between the picture and what is under it (black without any); else,
-        // and where that room is too thin for a tile (an open Fold, a tablet's menu), the corner, as on a TV
-        RoomMedia rm = party.roomMedia;
-        if (rm != null) rm.place(stack ? new android.graphics.Rect(0, Math.round(pt + ph), w, Math.max(Math.round(pt + ph), h - padH)) : null);
         float fw = pw / (x1 - x0), fh = ph / (y1 - y0);                    // the whole stream picture, bars and all
         int lw = Math.round(fw), lh = Math.round(fh), ll = Math.round(pl - x0 * fw), lt = Math.round(pt - y0 * fh);
         // the DS / 3DS lower screen's touch zone follows Touch, the menu and Hide even when the picture stays put
@@ -3520,6 +3580,46 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         lp.leftMargin = ll;
         lp.topMargin = lt;
         surfaceView.setLayoutParams(lp);
+    }
+
+    /** Who plays on this device now (its controllers, phones, the finger controller), at least 1: Auto's choice for the cameras. */
+    private int playersHere() {
+        StreamInput in = input;
+        return in == null ? 1 : Math.max(1, in.playersHere());
+    }
+
+    /**
+     * Others' camera tiles changed (one came or went, "You", a setting, who plays here): placed again, and the picture
+     * with them where a strip moves it. A phone or tablet places both in placePicture; a TV in placeTv. Main thread.
+     */
+    void cameras() {
+        if (Device.touch(this)) placePicture(); else placeTv();
+    }
+
+    /**
+     * A TV: the picture fills the screen, as it always has, and the cameras go where CameraPlace says: the bar beside
+     * a 4:3 game, else over the top-right corner, else (In a strip; Auto with two or more players here) a column at
+     * the right, the picture shrunk and moved left just enough. Main thread.
+     */
+    private void placeTv() {
+        if (Device.touch(this) || root == null || surfaceView == null || party == null) return;
+        RoomMedia rm = party.roomMedia;
+        int w = root.getWidth(), h = root.getHeight();
+        if (rm == null || w <= 0 || h <= 0) return;
+        float[] g = StreamTouchPad.gameIn(StreamTouchPad.shape(romJson == null ? "" : romJson.optString("platform_slug"), false)[0], w / (float) h);
+        float[] game = {g[0] * w, g[1] * h, (g[2] - g[0]) * w, (g[3] - g[1]) * h};
+        float[] p = rm.side(w, h, game, playersHere()).picture;
+        // the stream's whole picture that puts the game where the plan says: scaled with it, the game's offset kept
+        float q = p[2] / game[2];
+        int lw = Math.round(w * q), lh = Math.round(h * q), ll = Math.round(p[0] - game[0] * q), lt = Math.round(p[1] - game[1] * q);
+        boolean whole = lw == w && lh == h && ll == 0 && lt == 0;
+        FrameLayout.LayoutParams o = (FrameLayout.LayoutParams) surfaceView.getLayoutParams();
+        if (whole ? o.width == ViewGroup.LayoutParams.MATCH_PARENT : o.width == lw && o.height == lh && o.leftMargin == ll && o.topMargin == lt) return;
+        FrameLayout.LayoutParams lp = whole ? new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                : new FrameLayout.LayoutParams(lw, lh, Gravity.TOP | Gravity.START);
+        if (!whole) { lp.leftMargin = ll; lp.topMargin = lt; }
+        surfaceView.setLayoutParams(lp);
+        DebugLog.add(this, DebugLog.EVENT, "Cameras: " + (whole ? "the picture fills the screen again" : "the picture makes room for a strip of cameras"));
     }
 
     /**
@@ -3693,6 +3793,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     public void onPlayerJoined(int slot, String name, boolean rejoined) {
         main.post(() -> {
             nobodyNote();
+            cameras(); // (two players here: Auto puts the cameras in a strip)
             Overlays.notice(this, root, "Player " + seatOf(slot) + (rejoined ? " is back" : " joined") + "  ·  " + name);
             // waiting in "Add player" for a controller: it's in, back to the game
             PlayMenu m = panel;
@@ -3703,7 +3804,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     @Override
     public void onPlayerLeft(int slot, String name) {
-        main.post(() -> { nobodyNote(); Overlays.notice(this, root, "Player " + seatOf(slot) + " disconnected  ·  their spot is kept"); });
+        main.post(() -> { nobodyNote(); cameras(); Overlays.notice(this, root, "Player " + seatOf(slot) + " disconnected  ·  their spot is kept"); });
     }
 
     /** The player number the game gives local slot `slot` (players are packed onto our seats in order), 1-based. */

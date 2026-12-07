@@ -161,7 +161,17 @@ These are the invariants. A change that breaks one is wrong even when it works.
   Android's share sheet, `Ui.share`, while the game waits its 2 minutes), `RoomLink` (the stream room: who is here,
   chat, seating guests; never itself among the others, `isMe`), `RoomMedia` (others' voices and cameras, a friend
   elsewhere before a phone by the TV; a tile's decoder that failed is made again, `TileDecode`; your own picture,
-  "You", first on a phone or a TV with a webcam). A voice is left
+  "You", on a phone or a TV with a webcam, the smallest and last, shown only while someone else is in the game).
+  Where the tiles go, how big and how see-through is `CameraPlace`'s (plain Java; `RoomMedia.stacked`, `side`, `box`
+  apply it and the screen moves its picture when the plan says, `RoomMedia.Host.cameras` places again). Free space
+  first whatever the setting: upright the room under the picture, an open Fold the gap under a wide game, a TV or a
+  phone sideways the bar beside a 4:3 picture (right side). Without it the setting Others' cameras decides (`Store`,
+  per device; the game menu's Party tab, the controller screen's menu): Over the game (top-right corner, at Camera
+  opacity over the game, half that while the person is quiet with Fade quiet cameras on; a voice brings it back at
+  once), In a strip (the picture shrinks just enough for a column at the right, or a strip under it upright), Auto
+  (over the game while one plays on this device, `StreamInput.playersHere`, a strip from two). Free space and strips
+  are solid. All tiles together never take more than two full-size tiles. What kind of place is decided without the
+  game menu, so opening it never moves the picture. A voice is left
   unplayed only for a phone by this device's own TV, one that sent back this TV's own number (`RoomLink.scannedHere`,
   host or guest alike; a controller-only phone by a TV: any TV's number, since its TV gone back into a game keeps older
   numbers it can't know, `PadSeat.besideTv`); besides that only the
@@ -257,11 +267,14 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `StreamTouchPad`: on a phone or tablet, the game's controller on screen (a `TouchFace`; one more phone player for
   `StreamInput`), and the picture's shape upright (`shape()`). Upright and, on a near-square window (an open Fold),
   either way up (`stacked()`) the picture sits at the top, right below the camera cut-out (`StreamActivity.topInset`),
-  as wide as the screen (`StreamTouchPad.place`); the face sits at the bottom; friends' cameras (`RoomMedia.place`) take
-  the room between, black without any. Where that room is too thin for a tile (an open Fold, where the full-width
-  picture and the controller fill the screen between them; a tablet while its menu fills the room) they go to the
-  top-right corner over the picture, as on a TV: no room is kept for them, so a camera coming or going never changes
-  the controller's or the picture's size. The face's size comes from the window alone (`TouchFace.stackedScale`: never a
+  as wide as the screen (`StreamTouchPad.place`); the face sits at the bottom; others' cameras (`CameraPlace.stacked`)
+  take the room between, black without any. Where that room is too thin for a tile (an open Fold, where the full-width
+  picture and the controller fill the screen between them; a tablet while its menu fills the room) Others' cameras
+  decides: the top-right corner over the picture, or a strip under a picture made just smaller for it; nothing else
+  changes the controller's size. Typing in the chat upright, the chat panel fits between the picture's foot and the
+  keyboard (`StreamTouchPad.typingHeight`), never over the picture. With the controller hidden, a tap anywhere on the
+  game brings it back (`StreamActivity.tapOnGame`); Back closes an open chat (`TouchFace.chatOpen`, `closeChat`) before
+  it opens the menu. The face's size comes from the window alone (`TouchFace.stackedScale`: never a
   "tablet" setting): as on a phone of that width at most (`TouchFace.MAX`); on a window `TouchFace.PHONE_DP` wide or
   more (an open Fold, a tablet) smaller where that would leave the picture narrower than the screen, never below
   `TouchFace.MIN`, where the picture gives way instead; a phone keeps its size and the picture gives way where the
