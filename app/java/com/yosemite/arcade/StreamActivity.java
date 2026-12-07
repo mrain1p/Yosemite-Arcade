@@ -960,7 +960,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             else msg += " Going back in moves it to " + Device.here(this) + ", and the other device stops showing it. Save and quit it ends it there too.";
         } else {
             heading = g.here ? "Your other game is still running" : "Your other game is running on another device";
-            msg += " RomM runs one of your games per console.";
+            // (read as "one game per console on the server" before: it is per person, docs/stream-protocol.md)
+            msg += " You can have one game running on each console at a time; other people's games don't count.";
             if (goBack && !g.here) msg += " Going back to it moves it to " + Device.here(this) + ".";
         }
         String[] labels = new String[cs.length];
