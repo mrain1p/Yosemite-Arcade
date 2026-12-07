@@ -153,6 +153,9 @@ final class StreamScreens {
         private View ring;
         private TextView nowNote;
         private ObjectAnimator spin;
+        // the line under the steps: a light travelling along it while a step runs; the fill glides to each step
+        private final View barBox, shimmer;
+        private ValueAnimator sweep, glide;
 
         Launch(Activity a) {
             super(a);
@@ -231,11 +234,22 @@ final class StreamScreens {
             steps.addView(stepList);
             GradientDrawable track = round(BAR_TRACK, px(4)), fill = round(Look.ACCENT, px(4));
             barFill = new LayerDrawable(new Drawable[]{track, new ClipDrawable(fill, Gravity.START, ClipDrawable.HORIZONTAL)});
+            // the line, and a soft light that travels along it while a step runs (motion), clipped to its round ends
+            FrameLayout barBox = new FrameLayout(a);
+            barBox.setOutlineProvider(ui.outline(4));
+            barBox.setClipToOutline(true);
             View bar = new View(a);
             bar.setBackground(barFill);
+            barBox.addView(bar, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            shimmer = new View(a);
+            shimmer.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                    new int[]{0x00FFFFFF, 0x66FFFFFF, 0x00FFFFFF}));
+            shimmer.setVisibility(INVISIBLE);
+            barBox.addView(shimmer, new LayoutParams(px(220), LayoutParams.MATCH_PARENT));
+            this.barBox = barBox;
             LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, px(8));
             bp.topMargin = px(18);
-            steps.addView(bar, bp);
+            steps.addView(barBox, bp);
             LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(px(820), LayoutParams.WRAP_CONTENT);
             sl.topMargin = px(36);
             col.addView(steps, sl);
@@ -434,6 +448,7 @@ final class StreamScreens {
 
         @Override protected void onDetachedFromWindow() {
             removeCallbacks(tick);
+            if (glide != null) { glide.cancel(); glide = null; }
             super.onDetachedFromWindow();
             motion(); // (detached: everything stops)
         }
@@ -448,7 +463,7 @@ final class StreamScreens {
          * The running step moves only while it can be seen: on screen, no problem showing, the app in front, and the
          * system's animations on. Everything stops when the picture arrives (hidden), on Back (detached), on a problem;
          * a turn of the phone only moves views (arrange), so it carries on as it was. Each loop moves one small view
-         * (a rotation): no layout, no new drawing of the card.
+         * (a rotation, a slide along the line): no layout, no new drawing of the card.
          */
         private void motion() {
             boolean on = moves && !problem && winShown && getVisibility() == VISIBLE && isAttachedToWindow() && ring != null;
@@ -461,10 +476,42 @@ final class StreamScreens {
                 spin.setRepeatCount(ValueAnimator.INFINITE);
                 spin.start();
             } else if (!on) stopSpin();
+            if (on && sweep == null) {
+                // the light crosses the whole line in 1.4 s, rests 0.6 s off its end, and comes round again; the
+                // widths are read on each frame, so a turn of the phone (a longer or shorter line) needs nothing
+                sweep = ValueAnimator.ofFloat(0, 1.3f);
+                sweep.setDuration(2000);
+                sweep.setInterpolator(new LinearInterpolator());
+                sweep.setRepeatCount(ValueAnimator.INFINITE);
+                sweep.addUpdateListener(an -> {
+                    float f = Math.min(1f, (Float) an.getAnimatedValue());
+                    float s = shimmer.getWidth();
+                    shimmer.setTranslationX(-s + f * (barBox.getWidth() + s));
+                });
+                shimmer.setTranslationX(-shimmer.getWidth());
+                shimmer.setVisibility(VISIBLE);
+                sweep.start();
+            } else if (!on) stopSweep();
         }
 
         private void stopSpin() {
             if (spin != null) { spin.cancel(); spin = null; }
+        }
+
+        private void stopSweep() {
+            if (sweep != null) { sweep.cancel(); sweep = null; }
+            shimmer.setVisibility(INVISIBLE);
+        }
+
+        /** The line's fill to where the steps are: a short glide on a new step (straight there without animations). */
+        private void fillTo(int level, boolean glideThere) {
+            if (glide != null) { glide.cancel(); glide = null; }
+            int from = barFill.getLevel();
+            if (!glideThere || !moves || from == level || !isAttachedToWindow()) { barFill.setLevel(level); return; }
+            glide = ValueAnimator.ofInt(from, level);
+            glide.setDuration(450);
+            glide.addUpdateListener(an -> barFill.setLevel((Integer) an.getAnimatedValue()));
+            glide.start();
         }
 
         private void render() {
@@ -516,7 +563,7 @@ final class StreamScreens {
                 stepList.addView(r, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, px(54)));
             }
             float pct = labels.length == 0 ? 0 : (Math.max(0, current) + 0.5f) / labels.length;
-            barFill.setLevel(Math.round(Math.min(1f, pct) * 10000));
+            fillTo(Math.round(Math.min(1f, pct) * 10000), current >= 0);
             motion();
         }
 
