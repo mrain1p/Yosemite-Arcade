@@ -59,8 +59,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
     upright counts design pixels from its long side (`Device.unitWidth`), so what is drawn over the game keeps its
     sideways size (the controller screen, `PadActivity`, counts the same way); a dialog over it upright is a sheet along the bottom (`Device.sheetK`), and its game menu sits in
     the controller's place, exactly as tall (`StreamTouchPad.menuSheet`; what doesn't fit scrolls inside), so opening or
-    closing it never moves the picture (on a tablet, where the face stops growing, it takes up to half the screen from
-    the free room above the picture, which moves up but never shrinks), and is made again when the phone turns (`StreamActivity.reopenMenu`). It turns from
+    closing it never moves the picture, which sits at the top (on a tablet, where the face stops growing, it takes up to
+    half the screen, only out of the empty room under the picture, never over it), and is made again when the phone turns (`StreamActivity.reopenMenu`). It turns from
     loading to the end; a turn only lays its pages out again (`Launch.arrange`, `ResumePicker.again`), never runs a
     step, claim or save again. A screen that turns with the phone (`TvActivity.turns()`, `Device.Turning`) has a design pixel of
     fixed size on the glass in the hand (`Device.kFor`: density x `Device.HAND_DP`), the same held either way, and
@@ -229,12 +229,17 @@ These are the invariants. A change that breaks one is wrong even when it works.
   The bar's player is a chip in its seat colour (`TouchFace.player`): "Player 1", "P1" when the bar is tight, left out
   when even that doesn't fit; the buttons never give way to it.
 - `StreamTouchPad`: on a phone or tablet, the game's controller on screen (a `TouchFace`; one more phone player for
-  `StreamInput`), and the picture's shape upright (`shape()`); `StreamActivity.placePicture` puts the picture where the
-  pad leaves room (`StreamTouchPad.place`; the upright menu sheet takes the pad's room, so on a phone the picture stays put). The face goes under the picture upright and, on a near-square window (an open Fold), either way up
-  (`stacked()`); on a tablet-sized window it takes at most `TouchFace.PAD_SHARE` of the height, never smaller than on a
-  phone (`TouchFace.stackedScale`; `touchpad.html` fits the face to the height it is given). Half folded on its side
+  `StreamInput`), and the picture's shape upright (`shape()`). Upright and, on a near-square window (an open Fold),
+  either way up (`stacked()`) the picture sits at the top, right below the camera cut-out (`StreamActivity.topInset`),
+  as wide as the screen (`StreamTouchPad.place`); the face sits at the bottom; friends' cameras (`RoomMedia.place`) take
+  the room between, black without any. The face's size comes from the window alone (`TouchFace.stackedScale`: never a
+  "tablet" setting): as on a phone of that width at most (`TouchFace.MAX`), smaller where that would leave the picture
+  narrower than the screen (an open Fold, a tablet), never below `TouchFace.MIN`, where the picture gives way instead;
+  `touchpad.html` fits the face to the height it is given. The picture never moves for the menu (it keeps the
+  controller's room under it) nor for Hide (it stays at the top; a DS shows both screens). Sideways on a phone the
+  picture is in the middle (`StreamTouchPad.middle`) and the face lies see-through over it. Half folded on its side
   like a laptop (`Hinge`: Android 11+'s hinge-angle sensor and the rotation, listened to only while the game screen is
-  in front), the controller takes the half below the fold, its face at the bottom.
+  in front), the controller takes the half below the fold, its face at the bottom, the picture at the top above it.
   DS and 3DS, as host: the bar's Touch (off by default, `Store.gameTouch` per family) shows both screens upright too
   and lays a see-through zone over the lower screen on the picture (`touchScreen()`, placed on every placing of the
   picture); a finger there is the seat's absolute mouse at that point (`desk()`, `StreamInput.pointerAt`).

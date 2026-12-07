@@ -45,6 +45,8 @@ SettingsActivity.java | cannot find symbol | method getCurrentWebViewPackage() |
 SettingsActivity.java | cannot find symbol | variable ACTION_MANAGE_UNKNOWN_APP_SOURCES | class Settings
 SettingsPlayers.java | cannot find symbol | class BatteryState | package android.hardware
 SettingsPlayers.java | cannot find symbol | method getBatteryState() | variable dev of type InputDevice
+StreamActivity.java | cannot find symbol | class DisplayCutout | package android.view
+StreamActivity.java | cannot find symbol | method getDisplayCutout() | variable in of type WindowInsets
 StreamActivity.java | cannot find symbol | method setPreferMinimalPostProcessing(boolean) | class Window
 StreamActivity.java | cannot find symbol | variable FRAME_RATE_COMPATIBILITY_FIXED_SOURCE | class Surface
 StreamActivity.java | incompatible types: int cannot be converted to MotionEvent |  | 
