@@ -2461,6 +2461,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             dropLogged = false;
             if (w > 0 && h > 0) { videoW = w; videoH = h; placePicture(); }
             firstFrameAt = System.currentTimeMillis();
+            if (startLogFrom == 0) { // (the first picture of this screen only, not a reconnect's)
+                startLogFrom = firstFrameAt;
+                sl[0] = video.framesIn; sl[1] = video.framesNew; sl[2] = audio.packetsIn; sl[3] = video.bytesIn;
+            }
             DebugLog.add(this, DebugLog.EVENT, "Native stream: picture " + w + "x" + h + " after "
                     + (firstFrameAt - startedAt) / 1000 + " s · decoder " + video.decoderName() + " · sound " + audio.output);
             launch.step(3, "Usually a few seconds");
@@ -3731,9 +3735,47 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             sFramesNew = fresh;
             if (statsView.level() > 0) showStats(fpsShown, fpsIn, gameFps, mbps, dec, sound);
             statsShown();
+            startLog(now);
             main.postDelayed(this, 1000);
         }
     };
+
+    // ---- Debug mode: what arrives in a start's first two minutes ------------------------------------
+    // Measured before anything acts on it: a game stuck on the emulator's own loading screen (Eden's "Launching...")
+    // against a slow start, a quiet still title screen and a long black one. Logged, never shown or acted on.
+
+    /** The first picture's time (0: none yet). Main thread. */
+    private long startLogFrom;
+    /** Counters at the last tick: frames arriving, new frames, sound packets, bytes. */
+    private final long[] sl = new long[4];
+    /** Per tick since the last line: frames arriving (copies included), new frames, sound packets, kB. */
+    private final StringBuilder[] slLine = { new StringBuilder(), new StringBuilder(), new StringBuilder(), new StringBuilder() };
+    private int slTicks;
+    private long slLineFrom;
+    private boolean slDone;
+
+    /** Each stats tick (about a second) up to 120 s after the first picture; one line every 5 ticks. Main thread. */
+    private void startLog(long now) {
+        if (startLogFrom == 0 || slDone || !store.debug()) return;
+        long s = (now - startLogFrom) / 1000;
+        if (s > 120) { slDone = true; startLogLine(s); return; }
+        long[] c = { video.framesIn, video.framesNew, audio.packetsIn, video.bytesIn };
+        if (slTicks == 0) slLineFrom = s;
+        for (int i = 0; i < 4; i++) {
+            long d = c[i] - sl[i];
+            slLine[i].append(' ').append(i == 3 ? d / 1000 : d);
+            sl[i] = c[i];
+        }
+        if (++slTicks >= 5) startLogLine(s);
+    }
+
+    private void startLogLine(long s) {
+        if (slTicks == 0) return;
+        DebugLog.add(this, DebugLog.EVENT, "Native stream: start " + slLineFrom + "-" + s + " s after the first picture, each second:"
+                + " frames in" + slLine[0] + " · new" + slLine[1] + " · sound packets" + slLine[2] + " · kB" + slLine[3]);
+        for (StringBuilder b : slLine) b.setLength(0);
+        slTicks = 0;
+    }
 
     /** The stats pill only sits over the game itself (as drawn): not over the loading screen, which has its own
      *  status pill, and not behind the game menu, where it showed through faintly next to the game's header. */
