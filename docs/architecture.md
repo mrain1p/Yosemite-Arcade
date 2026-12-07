@@ -189,7 +189,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - The game's last picture for its in-game save. A game's end files a save archive at every quit, or for a RetroArch
   game with one battery save that save bare (`.srm` under the core's name, only when it changed), and RomM gives
   neither a picture. The host keeps the game's picture while it shows (`FrameGrab`: a PixelCopy of the game's SurfaceView, the
-  game's own part, 640 px wide JPEG, on its own thread, never the video's; when the game menu opens and every 30 s;
+  game's own part, a DS or 3DS's upper screen alone, 640 px wide JPEG, on its own thread, never the video's; when the game menu opens and every 30 s;
   a device whose decoder output can't be read says why once and drops the picture it had, `FrameGrab.Kept`, so no
   save gets one from long before the end). Once this end ended the game on RomM,
   `SavePictureUpload` (a thread that outlives the screen) looks at RomM's saves for about a minute and puts the
