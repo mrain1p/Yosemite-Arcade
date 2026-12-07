@@ -62,6 +62,10 @@ Which tool answers which question: `tests/device/README.md`.
   `--es playing 'Name|Game|romId|platform|container'` fakes a "playing now" entry.
   `--ez party true` opens a party of the device's own about 8 s in (the app itself only starts one by
   inviting someone who is online).
+  `--es codec h265enc|av1enc` makes this device's next games ask the seat for that picture format (until the
+  app is stopped). `--es sound slowfirst` opens a game's sound on the TV's slow output first, so the move
+  to the quick one can be watched (`Stream sound: the fast sound output is free: moved to it`);
+  `--es sound slow` keeps it there, which brings up the "Sound delayed" notice.
 - **`--longpress`** sends down, one repeat flagged long-press, then up at once. Code that waits on a timer
   never sees it; honour `FLAG_LONG_PRESS` too.
 - **The emulator quick-boots from a snapshot.** An install made on top is lost on the next boot unless the

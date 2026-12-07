@@ -14,6 +14,13 @@ public final class TheFastSoundOutputIsAskedForAgain {
         T.eq(160_000L, AudioEngine.fastRetryMs(5), "then 160 s");
     }
 
+    public static void testOnlyAnOutputThatIsLateIsWorthLeaving() {
+        T.eq(true, AudioEngine.late(190), "the Streamer's slow output: 190 ms");
+        T.eq(false, AudioEngine.late(27), "a shared output on the fast path: 27 ms, stay");
+        T.eq(false, AudioEngine.late(100), "100 ms is where sound starts to read as late");
+        T.eq(false, AudioEngine.late(-1), "not measured yet: not called late");
+    }
+
     public static void testNeverLongerThanFiveMinutes() {
         T.eq(300_000L, AudioEngine.fastRetryMs(6), "320 s is capped");
         T.eq(300_000L, AudioEngine.fastRetryMs(40), "an evening of play: every five minutes");
