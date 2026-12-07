@@ -48,6 +48,23 @@ public class TheGameMenuLeavesThePictureWhereTheControllerHadIt {
         }
     }
 
+    public static void testWithTheControllerHiddenTheMenuMovesNothingEither() {
+        // the open Fold on its side with the NES face and a 4:3 game: the controller is at its minimum and the picture
+        // narrowed for it (1709 px wide). Hidden, the picture is 2184 wide; opening the menu used to give it the
+        // controller's room again (1709 wide, then 2184 when the menu closed)
+        int w = 2184, h = 1968;
+        float d = 2.625f;
+        int room = TouchFace.stackedHeight(d, w, h, 0, 272, SQUARE);
+        for (boolean shown : new boolean[]{true, false}) {
+            int now = shown ? room : 0, open = StreamTouchPad.under(true, shown, room, now);
+            T.eq(now, StreamTouchPad.under(false, shown, room, now), "closed: what the controller takes now");
+            same(StreamTouchPad.place(w, h, 0, now, SQUARE), StreamTouchPad.place(w, h, 0, open, SQUARE),
+                    "controller " + (shown ? "shown" : "hidden") + ": the picture where it was with the menu open");
+        }
+        T.yes(StreamTouchPad.place(w, h, 0, 0, SQUARE)[2] > StreamTouchPad.place(w, h, 0, room, SQUARE)[2] + 1,
+                "(here hiding does make the picture larger: the controller was at its minimum)");
+    }
+
     public static void testAPictureTooTallForItsRoomIsNarrowedAtTheTop() {
         float[] r = StreamTouchPad.place(1080, 1200, 0, 600, SQUARE);
         same(new float[]{(1080 - 600 * SQUARE) / 2, 0, 600 * SQUARE, 600}, r, "4:3 in 600 px of room: as tall as the room, centred across");
