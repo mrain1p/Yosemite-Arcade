@@ -98,7 +98,7 @@ final class Dlg extends Dialog {
         private final Window win;
         private View card, handle;
         private Drawable cardBg, sheetBg;
-        private int cardW, cardTop, cardBottom, cardGravity, pad = -1;
+        private int cardW, cardTop, cardBottom, cardEnd, cardGravity, pad = -1;
         private boolean sheet, laidOut, slide, field;
         private final android.view.ViewTreeObserver.OnGlobalLayoutListener keys = this::keyboard;
 
@@ -114,6 +114,7 @@ final class Dlg extends Dialog {
             cardW = lp.width;
             cardTop = lp.topMargin;
             cardBottom = lp.bottomMargin;
+            cardEnd = lp.rightMargin;
             cardGravity = lp.gravity;
             Context c = getContext();
             float r = Look.px(c, 28);
@@ -141,11 +142,13 @@ final class Dlg extends Dialog {
                     lp.gravity = Gravity.BOTTOM;
                     lp.topMargin = MeasureSpec.getSize(h) * 12 / 100; // at most 88% of the height
                     lp.bottomMargin = 0;
+                    lp.rightMargin = 0;
                 } else {
                     lp.width = cardW;
                     lp.gravity = cardGravity;
                     lp.topMargin = cardTop;
                     lp.bottomMargin = cardBottom;
+                    lp.rightMargin = cardEnd;
                 }
                 if (narrow != sheet) {
                     sheet = narrow;
@@ -273,7 +276,7 @@ final class Dlg extends Dialog {
         private final CharSequence[] labels = new CharSequence[3];
         private final DialogInterface.OnClickListener[] clicks = new DialogInterface.OnClickListener[3];
         private final boolean[] danger = new boolean[3];
-        private boolean cancelable = true, primaryFirst, wide;
+        private boolean cancelable = true, primaryFirst, wide, corner;
         private int dangerItem = -1, disc = -1;
         private float retryProgress;
         private Drawable cover;
@@ -335,6 +338,12 @@ final class Dlg extends Dialog {
         Builder setFooter(String okWord, String backWord) { this.okWord = okWord; this.backWord = backWord; return this; }
         /** The Main board's bigger metrics (720 wide). */
         Builder setWide(boolean b) { wide = b; return this; }
+        /**
+         * A corner card (bottom right, the design's corner-card place) instead of the centred one, with no scrim on a
+         * TV: a decision about what comes next that leaves the screen under it in view. Upright on a phone it is the
+         * usual sheet along the bottom.
+         */
+        Builder setCorner(boolean b) { corner = b; return this; }
         /** The view sits above the list rows instead of under them (a row of quick reactions). */
         Builder setViewFirst(boolean b) { viewFirst = b; return this; }
 
@@ -567,9 +576,14 @@ final class Dlg extends Dialog {
             View firstRow = rows.isEmpty() ? null : rows.get(mode == 1 && checked >= 0 && checked < rows.size() ? checked : 0);
             d.first = firstField != null ? firstField : firstRow != null ? firstRow : firstButton;
 
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(px(width), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(px(width), ViewGroup.LayoutParams.WRAP_CONTENT,
+                    corner ? Gravity.BOTTOM | Gravity.END : Gravity.CENTER);
             lp.topMargin = px(60);
             lp.bottomMargin = px(60);
+            if (corner) {
+                lp.rightMargin = px(60);
+                if (Device.tv(c)) d.root.setBackgroundColor(0);
+            }
             d.root.addView(box, lp);
             if (d.root instanceof SheetRoot) ((SheetRoot) d.root).card(box, lp, hasField(view));
             return d;

@@ -48,6 +48,12 @@ final class RoomLink implements SelkiesSocket.Listener {
         default void viewers(JSONArray viewers) { }
         /** The server ended the session (the host quit). On the main thread. */
         default void sessionEnded() { }
+        /**
+         * The host said it is ending the game (FRAME_END, before it quits; the server's session_ended comes only once
+         * the game is saved). word: what the host sent with it ({pid, party_host, party_game} when it is in a party,
+         * else empty). On the main thread.
+         */
+        default void hostEnds(JSONObject word) { sessionEnded(); }
         /** What a phone said it wants changed (marks()): the game's claim note keeps it. Any thread. */
         default void marksChanged() { }
         /**
@@ -114,6 +120,7 @@ final class RoomLink implements SelkiesSocket.Listener {
     private String myId;
     private volatile String me = "";      // a guest: its seat's publicId (the session context's userPublicId)
     private volatile String myMedia = ""; // our own media id in the room, once its list shows it
+    private volatile String hostMedia = ""; // the controller's (the host's) media id, once the list shows it
     private final Map<String, String> online = new HashMap<>(); // publicId -> name, people seen online
     private final Map<String, String> roles = new HashMap<>();  // publicId -> "player" / "watching"
     private final java.util.Set<String> seated = new java.util.HashSet<>(); // guests we already gave a slot
@@ -241,6 +248,38 @@ final class RoomLink implements SelkiesSocket.Listener {
         if (socket != null) socket.close();
     }
 
+    /**
+     * The host ends the game: FRAME_END to the room before it quits ([id 8][0x54][0][word as UTF-8 JSON]), so the
+     * guests' apps leave at once instead of taking the drop for a lost connection. Goes behind any backlog of media.
+     */
+    void sayEnding(JSONObject word) {
+        SelkiesSocket s = socket;
+        if (s == null) return;
+        byte[] w = (word == null ? "{}" : word.toString()).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] f = new byte[10 + w.length];
+        f[8] = (byte) StreamParty.FRAME_END;
+        System.arraycopy(w, 0, f, 10, w.length);
+        s.sendBinaryAlways(f);
+    }
+
+    /** What the host sent with its FRAME_END (an empty word when it can't be read). */
+    static JSONObject endWord(byte[] data, int len) {
+        try {
+            if (len > 10 && len < 2048) return new JSONObject(new String(data, 10, len - 10, java.nio.charset.StandardCharsets.UTF_8));
+        } catch (Exception ignored) { }
+        return new JSONObject();
+    }
+
+    /**
+     * The people in the game besides this device and the phones by its own TV (they play here): the names the room
+     * lists as online now. Each state update; the game keeps everyone it saw (who you played with).
+     */
+    synchronized java.util.List<String> playedWith() {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (Map.Entry<String, String> e : online.entrySet()) if (!here.contains(e.getKey())) out.add(e.getValue());
+        return out;
+    }
+
     void chat(String text) {
         if (socket == null || text == null || text.trim().isEmpty()) return;
         try {
@@ -260,6 +299,12 @@ final class RoomLink implements SelkiesSocket.Listener {
         if (fromMe(data, len, myMedia)) return;
         if (len >= 9 && (data[8] & 0xFF) == StreamParty.FRAME_KEY) { // an ask for a full picture: ours, or not for us
             if (keyAskFor(data, len, myMedia)) events.keyframeWanted();
+            return;
+        }
+        if (len >= 9 && (data[8] & 0xFF) == StreamParty.FRAME_END) { // the host ends the game (the server stamps who sent it)
+            if (!fromMe(data, len, hostMedia)) return; // only the controller's word counts
+            final JSONObject word = endWord(data, len);
+            main.post(() -> events.hostEnds(word));
             return;
         }
         events.mediaFrame(data, len);
@@ -462,7 +507,11 @@ final class RoomLink implements SelkiesSocket.Listener {
             if (v == null || !v.optBoolean("online")) continue;
             String id = v.optString("publicId");
             String perm = v.optString("permission");
-            if ("controller".equals(perm)) { myId = id; continue; } // that's this TV
+            if ("controller".equals(perm)) { // that's this TV (a guest: the host)
+                myId = id;
+                hostMedia = v.isNull("mediaId") ? "" : v.optString("mediaId");
+                continue;
+            }
             now.put(id, RommApi.str(v, "username", "Someone"));
             Integer w = wants.get(id);
             what.put(id, "readonly".equals(perm) ? "watching" : w != null && w == 1 ? "talking"

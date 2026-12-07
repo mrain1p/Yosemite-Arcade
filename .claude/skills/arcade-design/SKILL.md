@@ -93,7 +93,10 @@ tiles. Bands (People are playing, Random pick) line their items up with the page
 - **Dialogs** are the app's own card (`Dlg`), open on the safe choice ("Stay in the party", "Cancel"), and a
   form opens without the keyboard; OK on a field brings it up.
 - **Notices come to you**: a corner card (bottom right) with "Hold OK to ..." for anything about other
-  people; toasts for results. Neither takes focus.
+  people; toasts for results. Neither takes focus. The one corner card that does is a decision with a safe
+  default: the end of a game others were in ("Sam ended the game" / "Played with Sam and Alex": Back first and
+  focused, Stay together or Join the party, Message; `Dlg.Builder.setCorner`, a sheet upright on a phone). It
+  never blocks: Back or 10 s goes back to where the game was started.
 - **Empty is a state**: say what would fill it ("It's quiet on your server").
 - A waiting or loading screen says what it is waiting for, and anything over a few seconds shows steps.
 

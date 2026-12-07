@@ -200,7 +200,14 @@ RomM never lets an account join its own session. Testing a join needs a second a
   only when it joins, and `LOCAL` is new per app run, so the game's claim note keeps both (`tvs`, `phones`): a run
   that goes back into the game takes the earlier numbers too (`RoomLink.keep`) and the phones' markers
   (`RoomLink.seed`), and sends its menu frame once per number.
-- `session_ended` on the room socket: the host quit (the phone page and the app's controller screen end there).
+- `session_ended` on the room socket: the host quit (the phone page and the app's controller screen end there, and a
+  guest's game screen: `StreamActivity.hostGameOver`). The seat sends it only once the game's exit has run (its save
+  included), after which it closes every room socket; so the host also says so itself first (`0x54`, below).
+- A guest whose stream drops asks whether the host's game still runs: RomM's `GET /api/streaming/sessions/joinable?rom_id`
+  (a joined player's game is listed: `host_username`, `platform`, `container`, `rom_id`) and the seat's
+  `GET <station>/api/session/context?token=` with its own token (2xx: our place is still there; 401 / 403 / 404 / 409:
+  the session is gone, 409 "no active session"). Ended by one and running by neither: the host ended it
+  (`HostCheck`).
 - The app's controller-only seat (`PadSeat`, a phone as the controller in a game on a TV) takes a seat as the
   phone page's direct mode does: `?invite=` from the TV's code, the room (`set_username`, `client_resolution`
   width 2, height the code's `tv=` number or 1), the stream socket with `STOP_VIDEO` after `AUTH_SUCCESS`, and only
@@ -216,7 +223,7 @@ RomM never lets an account join its own session. Testing a join needs a second a
   talk-only people, and unseats someone whose phone has been offline 20 s.
 - Media frames on the room socket: `[8-byte id][type]...`: 1 VP8 (+ key byte), 2 Opus 48 kHz mono, 3 config,
   4 PCM16 16 kHz. `audio_state` / `video_state`, `keyframe_request`.
-- Four frame types of our own ride the same relay (the server passes any type on; RomM's web player ignores
+- Five frame types of our own ride the same relay (the server passes any type on; RomM's web player ignores
   them). `0x50` from a TV (host or guest: every TV in the game sends it), id all zero:
   `[flags][open][TV number hi][lo]`, open 1 while that TV's game menu is open, repeated every 0.7 s while it is, once per number the TV answers to (kept numbers too);
   a phone heeds only the one carrying the number from the QR it scanned. `0x51` from a phone on the https page:
@@ -235,6 +242,11 @@ RomM never lets an account join its own session. Testing a join needs a second a
   server, after it dropped one of that sender's frames), so this rides the relay; only the device with that media id
   answers (`RoomLink.keyAskFor`, then `LocalMedia.keyframe`, at most twice a second), and each asker asks one person
   at most once a second (`KeyAsks`). The phone page doesn't answer it: it sends a full picture every 2 s anyway.
+  `0x54` from the host as it ends the game (`RoomLink.sayEnding`, sent before its room socket closes and behind any
+  backlog of media): `[0][a JSON word]`, `{pid, party_host, party_game}` when the host is in a party, else `{}`. Heeded
+  only when the id the server stamped is the controller's `mediaId` (`state_update`'s controller line): a guest's game
+  screen leaves at once ("<host> ended the game"), the app's controller screen ends as on `session_ended`. The pid
+  lets a guest outside that party join it from the end card ("Join the party"). Older apps and the phone page skip it.
 - A device never counts itself among the others: the host is the `controller` line; a guest knows its own line by
   the session context's `userPublicId` (`RoomLink.isMe`). The relay never sends a sender's frames back to it.
 

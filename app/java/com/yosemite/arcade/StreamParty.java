@@ -67,6 +67,20 @@ final class StreamParty {
 
     /** Someone else is in this game's stream room (a guest TV, a phone on the server's page; for a guest, the host):
      *  then the game's own chat reaches them, no party or message thread needed. */
+    private final java.util.LinkedHashSet<String> met = new java.util.LinkedHashSet<>();
+
+    /** Everyone the room listed during this game (not this device, nor phones by its own TV), as first seen. */
+    private synchronized void met(java.util.List<String> names) {
+        for (String n : names) {
+            boolean seen = false;
+            for (String m : met) seen |= m.equalsIgnoreCase(n);
+            if (!seen) met.add(n);
+        }
+    }
+
+    /** Who was in the game with this device, whoever left before its end too (PlayedWith picks the People). */
+    synchronized java.util.List<String> met() { return new java.util.ArrayList<>(met); }
+
     boolean roomHasOthers() {
         RoomLink r = room;
         if (r == null) return false;
@@ -97,7 +111,9 @@ final class StreamParty {
     // One more for cameras, between the app's own devices (RoomLink.wantKey; the room has no ask of its own):
     //   FRAME_KEY, from anyone whose tile of a friend's camera waits for its first full picture:
     //     [id 8][0x53][0][that camera's media id, 8 bytes]; only that device answers, at most once a second per asker
-    static final int FRAME_MENU = 0x50, FRAME_PAD = 0x51, FRAME_HOME = 0x52, FRAME_KEY = 0x53;
+    // And the end of the game, from the host as it quits (RoomLink.sayEnding; heeded only from the controller's id):
+    //   FRAME_END: [id 8][0x54][0][a JSON word: {pid, party_host, party_game} when the host is in a party, else {}]
+    static final int FRAME_MENU = 0x50, FRAME_PAD = 0x51, FRAME_HOME = 0x52, FRAME_KEY = 0x53, FRAME_END = 0x54;
     private boolean menuSaid;
     private long menuSaidAt;
 
@@ -700,7 +716,14 @@ final class StreamParty {
                     }
                     @Override public void mediaPeople(java.util.Map<String, RoomMedia.Person> people) { rm.setPeople(people); }
                     // who is in the room (each state update): an open Party tab shows it now, not once it is reopened
-                    @Override public void viewers(org.json.JSONArray viewers) { a.main.post(a::peopleChanged); }
+                    @Override public void viewers(org.json.JSONArray viewers) {
+                        RoomLink r = room;
+                        if (r != null) met(r.playedWith());
+                        a.main.post(a::peopleChanged);
+                    }
+                    // a guest: the host ends the game (its word as it quits), or the server ended it
+                    @Override public void hostEnds(JSONObject word) { if (a.joined) a.hostGameOver("its word in the room", word); }
+                    @Override public void sessionEnded() { if (a.joined) a.hostGameOver("the room says the game ended", null); }
                     @Override public void seatedHere(java.util.Set<Integer> slots) {
                         // phones by this TV on seats of their own play on this screen too (Auto's cameras); our own
                         // extra seats are counted already, with the controllers they carry
