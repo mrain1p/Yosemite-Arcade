@@ -4280,7 +4280,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         // (typing in the chat, the chat takes the room up to the picture's foot for now: the tiles wait in the corner)
         RoomMedia rm = party.roomMedia;
         int now = sheet || touchPad == null ? padH : touchPad.taken(w, h);
-        if (rm != null) at = (stack ? rm.stacked(w, h, topInset(), under, now, shape, playersHere()) : rm.side(w, h, at, playersHere())).picture;
+        // and never over the controller (its face lies over the whole screen sideways): CameraPlace.clearOf
+        float[][] keep = touchPad == null ? null : touchPad.keep();
+        if (rm != null) at = (stack ? rm.stacked(w, h, topInset(), under, now, shape, playersHere(), keep)
+                : rm.side(w, h, at, playersHere(), keep)).picture;
         float pl = at[0], pt = at[1], pw = at[2], ph = at[3];
         if (touchPad != null) touchPad.foot(stack ? Math.round(pt + ph) : 0); // (the chat while typing stops there)
         float fw = pw / (x1 - x0), fh = ph / (y1 - y0);                    // the whole stream picture, bars and all
@@ -4372,7 +4375,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (rm == null || w <= 0 || h <= 0) return;
         float[] g = StreamTouchPad.gameIn(StreamTouchPad.shape(romJson == null ? "" : romJson.optString("platform_slug"), false)[0], w / (float) h);
         float[] game = {g[0] * w, g[1] * h, (g[2] - g[0]) * w, (g[3] - g[1]) * h};
-        float[] p = rm.side(w, h, game, playersHere()).picture;
+        float[] p = rm.side(w, h, game, playersHere(), null).picture; // (no controller on a TV's screen)
         // the stream's whole picture that puts the game where the plan says: scaled with it, the game's offset kept
         float q = p[2] / game[2];
         int lw = Math.round(w * q), lh = Math.round(h * q), ll = Math.round(p[0] - game[0] * q), lt = Math.round(p[1] - game[1] * q);

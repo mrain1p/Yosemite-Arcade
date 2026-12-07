@@ -13,6 +13,10 @@ package com.yosemite.arcade;
  * strip as soon as two or more play on it, so no one's part of a split screen is covered. Tiles in free space or a
  * strip are solid.
  *
+ * Wherever that is, a tile never lies over the controller on the screen (a phone's face held sideways lies over the
+ * whole screen): what its page says a finger works (TouchFace.keep) is kept clear, the tiles moved, made smaller or,
+ * short of room, left out (clearOf), as the phone page's own camera strip does (phone.html placeCams).
+ *
  * Tiles get smaller as more people show: all of them together never take more room than two tiles at full size
  * (256 x 192 design px). Your own picture, "You", is the smallest and the last, and shows only while someone else is
  * in the game.
@@ -111,6 +115,17 @@ final class CameraPlace {
      */
     static Plan stacked(int w, int h, int top, int under, int now, float shape, float k, int friends, boolean self, boolean overGame,
                         int strip) {
+        return stacked(w, h, top, under, now, shape, k, friends, self, overGame, strip, null);
+    }
+
+    /** The same, never over the controller (keep: clearOf; the corner's column could reach down to it). */
+    static Plan stacked(int w, int h, int top, int under, int now, float shape, float k, int friends, boolean self, boolean overGame,
+                        int strip, float[][] keep) {
+        return clearOf(stackedOnly(w, h, top, under, now, shape, k, friends, self, overGame, strip), keep, w, h, top, k, friends, self);
+    }
+
+    private static Plan stackedOnly(int w, int h, int top, int under, int now, float shape, float k, int friends, boolean self,
+                                    boolean overGame, int strip) {
         float[] p = StreamTouchPad.place(w, h, top, under, shape);
         Plan out = new Plan();
         out.picture = p;
@@ -148,6 +163,25 @@ final class CameraPlace {
      * right with the picture shrunk and moved left just enough.
      */
     static Plan side(int w, int h, float[] game, float k, int friends, boolean self, boolean overGame) {
+        return side(w, h, game, k, friends, self, overGame, null);
+    }
+
+    /**
+     * The same, never over the controller lying over the screen (keep: clearOf). A strip whose column has no room
+     * clear of it is no strip: the picture stays as it was and the tiles go where clearOf finds room.
+     */
+    static Plan side(int w, int h, float[] game, float k, int friends, boolean self, boolean overGame, float[][] keep) {
+        Plan p = sideOnly(w, h, game, k, friends, self, overGame);
+        Plan q = clearOf(p, keep, w, h, 0, k, friends, self);
+        if (q != p && p.where == IN_STRIP && q.where != IN_STRIP) {
+            Plan over = sideOnly(w, h, game, k, friends, self, true);
+            q = clearOf(over, keep, w, h, 0, k, friends, self);
+            q.picture = game;
+        }
+        return q;
+    }
+
+    private static Plan sideOnly(int w, int h, float[] game, float k, int friends, boolean self, boolean overGame) {
         Plan out = new Plan();
         out.picture = game;
         if (friends + (self ? 1 : 0) == 0) return out;
@@ -172,14 +206,116 @@ final class CameraPlace {
      * controller, else (too small) the top-right corner of a w x h px screen, solid either way.
      */
     static Plan box(int w, int h, float[] b, float k, int friends, boolean self) {
+        return box(w, h, b, k, friends, self, null);
+    }
+
+    /** The same, never over the controller (keep: clearOf). */
+    static Plan box(int w, int h, float[] b, float k, int friends, boolean self, float[][] keep) {
         Plan out = new Plan();
         if (friends + (self ? 1 : 0) == 0) return out;
         float f0 = size(friends, self);
         float fit = b == null ? 0 : rowFit(b[2], b[3], k, friends, self, f0);
-        if (fit >= MIN) return row(out, FREE, b[0], b[1], b[2], b[3], k, friends, self, fit);
+        if (fit >= MIN) return clearOf(row(out, FREE, b[0], b[1], b[2], b[3], k, friends, self, fit), keep, w, h, 0, k, friends, self);
         corner(out, w, h, 0, k, friends, self, Math.min(f0, columnFit(h, k, friends, self)));
         out.where = FREE; // nothing under it to see through to: solid
-        return out;
+        return clearOf(out, keep, w, h, 0, k, friends, self);
+    }
+
+    // ---- the controller's own room ----------------------------------------------------------------------
+
+    /**
+     * Never over the controller: keep holds where a finger works the controller on the screen now, {left, top,
+     * right, bottom} px (every control's touch area and drawing, and its bar: the face page says, TouchFace.keep),
+     * null or empty for none. A plan whose tiles touch none of it stays as it is. Otherwise the tiles move to the
+     * top-most clear spot (the right-most of those: the cameras' side), as a column or a row, at the largest size
+     * that has one, down to MIN; short of room for every tile, "You" gives way first, then the last friends'; with
+     * room for none, none shows. Over the picture they are see-through (CORNER); clear of it as solid as before.
+     * picture: the game's picture {left, top, width, height} px, or null (none: the controller screen); top: px kept
+     * clear at the screen's top (the camera cut-out).
+     */
+    static Plan clearOf(Plan p, float[][] keep, int w, int h, int top, float k, int friends, boolean self) {
+        if (keep == null || keep.length == 0 || p.s.length == 0 || clear(p, keep, k)) return p;
+        int n = friends + (self ? 1 : 0);
+        float f0 = friends > 0 ? p.s[0] : p.s[0] / SELF;
+        for (int m = n; m > 0; m--) {
+            boolean sf = self && m == n; // "You" gives way first, then the last friends'
+            int fr = sf ? friends : Math.min(friends, m);
+            if (fr + (sf ? 1 : 0) == 0) break;
+            for (float f = Math.min(f0, size(fr, sf)); ; f = Math.max(MIN, f * 0.9f)) {
+                Plan q = spot(p, keep, w, h, top, k, fr, sf, f);
+                if (q != null) return q;
+                if (f <= MIN) break;
+            }
+        }
+        Plan none = new Plan();
+        none.where = p.where;
+        none.picture = p.picture;
+        return none;
+    }
+
+    /** No tile of the plan reaches into keep (with half a gap around it). */
+    static boolean clear(Plan p, float[][] keep, float k) {
+        for (int i = 0; i < p.s.length; i++) {
+            float tw = p.s[i] * TILE_W * k, th = p.s[i] * TILE_H * k;
+            if (!clear(p.x[i], p.y[i], tw, th, keep, k)) return false;
+        }
+        return true;
+    }
+
+    private static boolean clear(float x, float y, float bw, float bh, float[][] keep, float k) {
+        float m = GAP * k / 2;
+        for (float[] r : keep) {
+            if (r == null || r.length < 4) continue;
+            if (x < r[2] + m && x + bw > r[0] - m && y < r[3] + m && y + bh > r[1] - m) return false;
+        }
+        return true;
+    }
+
+    /**
+     * The tiles (fr friends' at f, "You" or not) as a column or a row at the top-most clear spot, the right-most
+     * of those, inside the screen below top; null when there is none at this size. The spots tried are the
+     * corner's and those just beside or under each piece of keep (one of them is the top-most, right-most one).
+     */
+    private static Plan spot(Plan p, float[][] keep, int w, int h, int top, float k, int fr, boolean sf, float f) {
+        int cnt = fr + (sf ? 1 : 0);
+        float g = GAP * k, m = g / 2 + 1, units = units(fr, sf);
+        float[][] shapes = {
+                {f * TILE_W * k, f * units * TILE_H * k + (cnt - 1) * g},  // a column
+                {f * units * TILE_W * k + (cnt - 1) * g, f * TILE_H * k}}; // a row
+        float bestX = 0, bestY = Float.MAX_VALUE;
+        int best = -1;
+        float lo = RIGHT * k, y0 = top + TOP * k;
+        for (int s = 0; s < (cnt > 1 ? 2 : 1); s++) {
+            float bw = shapes[s][0], bh = shapes[s][1], hi = w - RIGHT * k - bw;
+            java.util.List<Float> xs = new java.util.ArrayList<>(), ys = new java.util.ArrayList<>();
+            xs.add(hi);
+            ys.add(y0);
+            for (float[] r : keep) {
+                if (r == null || r.length < 4) continue;
+                xs.add(r[0] - m - bw);
+                xs.add(r[2] + m);
+                ys.add(r[3] + m);
+            }
+            for (float y : ys) {
+                if (y < y0 || y + bh > h - g || y > bestY + 0.5f) continue;
+                for (float x : xs) {
+                    if (x < lo || x > hi || !clear(x, y, bw, bh, keep, k)) continue;
+                    if (y < bestY - 0.5f || x > bestX) { bestX = x; bestY = y; best = s; }
+                }
+            }
+        }
+        if (best < 0) return null;
+        Plan q = new Plan();
+        q.picture = p.picture;
+        float bw = shapes[best][0], bh = shapes[best][1];
+        float[] pic = p.picture;
+        boolean over = pic != null && bestX < pic[0] + pic[2] && bestX + bw > pic[0] && bestY < pic[1] + pic[3] && bestY + bh > pic[1];
+        int where = over ? CORNER : p.where == CORNER ? FREE : p.where;
+        if (best == 0) {
+            column(q, where, bestX + bw, k, fr, sf, f, false);
+            for (int i = 0; i < q.y.length; i++) q.y[i] += bestY - TOP * k;
+        } else row(q, where, bestX, bestY, bw, bh, k, fr, sf, f);
+        return q;
     }
 
     // ---- pieces ------------------------------------------------------------------------------------------
