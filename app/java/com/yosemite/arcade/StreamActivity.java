@@ -1628,6 +1628,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         session.emulator = str(o, "emulator");
         final String host = str(o, "controllerName");
         inviteHost = host;
+        invitePublicId = str(o, "userPublicId");
         final boolean watching = "readonly".equals(str(o, "userPermission"));
         DebugLog.add(this, DebugLog.EVENT, "Join a friend's game: seated in " + gameName + " (" + host + "'s game"
                 + (watching ? ", watching" : "") + ")");
@@ -3508,6 +3509,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private PlayMenu.Row soundRow; // the sidebar's Picture & sound row: its summary follows the panel's changes
     private boolean guestMenu;     // the open menu is a guest's (summary without the picture setting, as drawn)
     String inviteHost;             // a friend's game from an invite link: their name
+    volatile String invitePublicId = ""; // ...and our own line in its room, from the seat the link gave us
     private long startStateAt;     // the save state this game started from (Load state's value until you save)
     private int currentDisc = 1;   // the disc in the console (the one it started on, then the last one swapped to)
     private int pickedDisc;        // "Start on another disc": the disc file this start names (RomM file id), 0 none
