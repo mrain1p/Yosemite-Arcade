@@ -166,7 +166,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `StreamParty` (phones, room, invites, adding players; on a phone a tap on a Friends-elsewhere code sends it with
   Android's share sheet, `Ui.share`, while the game waits its 2 minutes), `RoomLink` (the stream room: who is here,
   chat, seating guests; never itself among the others, `isMe`), `RoomMedia` (others' voices and cameras, a friend
-  elsewhere before a phone by the TV; a tile's decoder that failed is made again, `TileDecode`; your own picture,
+  elsewhere before a phone by the TV; a tile's decoder is made on a thread of its own, never the main thread, and one that failed is made again, `TileDecode`; your own picture,
   "You", on a phone or a TV with a webcam, the smallest and last, shown only while someone else is in the game).
   Where the tiles go, how big and how see-through is `CameraPlace`'s (plain Java; `RoomMedia.stacked`, `side`, `box`
   apply it and the screen moves its picture when the plan says, `RoomMedia.Host.cameras` places again). Free space
