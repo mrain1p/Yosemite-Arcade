@@ -154,12 +154,13 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         head.addView(buttons, below(36));
         root.addView(head, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP));
 
-        // friends' cameras: under the face, so a face drawn over the whole screen (sideways) takes every touch
-        mediaLayer = new FrameLayout(this);
-        root.addView(mediaLayer, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
         face = new TouchFace(this, store.debug(), this);
         root.addView(face.view(), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // friends' cameras: over the face (sideways it is drawn whole over the screen, and hid them), never over its
+        // controls (TouchFace.keep, CameraPlace.clearOf); the tiles take no touch, so a finger beside them reaches the face
+        mediaLayer = new FrameLayout(this);
+        root.addView(mediaLayer, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         root.addOnLayoutChangeListener((v, l, t, r, bo, ol, ot, or, ob) -> main.post(this::arrange));
         root.getViewTreeObserver().addOnGlobalLayoutListener(this::keyboard);
         setContentView(root);
@@ -289,8 +290,10 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         RoomMedia rm = roomMedia;
         if (rm != null) {
             int top = head.getVisibility() == View.VISIBLE ? head.getBottom() : 0;
-            // the room between the header and the controller; else (sideways, too thin) the top-right corner
-            rm.box(w, h, live && tall && faceTop - top > px(120) ? new float[]{0, top, w, faceTop - top} : null);
+            // the room between the header and the controller; else (sideways, too thin) the top-right corner; never
+            // over the face's controls or its bar (CameraPlace.clearOf)
+            rm.box(w, h, live && tall && faceTop - top > px(120) ? new float[]{0, top, w, faceTop - top} : null,
+                    live ? face.keep(0, tall ? faceTop : 0) : null);
             mediaLayer.setVisibility(live ? View.VISIBLE : View.GONE);
         }
         if (notes != null) notes.place();
@@ -698,6 +701,8 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     }
 
     @Override public void ready() { arrange(); }
+
+    @Override public void keepMoved() { arrange(); } // (friends' cameras keep off the face as it is laid out now)
 
     @Override public void chatShown(boolean on) { if (notes != null) notes.chat(on); }
 

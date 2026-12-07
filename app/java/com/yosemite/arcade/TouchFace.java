@@ -53,6 +53,8 @@ final class TouchFace {
         default void chatShown(boolean on) { }
         /** The page laid the bar out again and its right edge moved (barRight): what sits beside it moves too. */
         default void barMoved() { }
+        /** The page laid the face out again and where a finger works it moved (keep): others' cameras are placed again. */
+        default void keepMoved() { }
     }
 
     private final Activity a;
@@ -168,6 +170,39 @@ final class TouchFace {
     private volatile int barRight;
 
     int barRight() { return barRight; }
+
+    /**
+     * Where a finger works the face, as the page last laid it out: {left, top, right, bottom} in the page's px (css px),
+     * every control's touch area (pad_touch.js's own rules), its drawings and labels, and the bar. Empty before that.
+     */
+    private volatile float[][] keep = new float[0][];
+    private String keepSaid = "";
+
+    /**
+     * Where a finger works the face now, in px of the owner's screen with the view's top left at left, top: what
+     * others' camera tiles keep clear of (CameraPlace.clearOf). Whether the face shows is the owner's to say.
+     */
+    float[][] keep(int left, int top) {
+        float d = a.getResources().getDisplayMetrics().density;
+        float[][] k = keep, out = new float[k.length][];
+        for (int i = 0; i < k.length; i++) out[i] = new float[]{left + k[i][0] * d, top + k[i][1] * d, left + k[i][2] * d, top + k[i][3] * d};
+        return out;
+    }
+
+    /** The page's keep, [[l, t, r, b], ...] in css px; null for what can't be read. */
+    static float[][] keepFrom(String json) {
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(json);
+            float[][] out = new float[a.length()][];
+            for (int i = 0; i < a.length(); i++) {
+                org.json.JSONArray r = a.getJSONArray(i);
+                out[i] = new float[]{(float) r.getDouble(0), (float) r.getDouble(1), (float) r.getDouble(2), (float) r.getDouble(3)};
+            }
+            return out;
+        } catch (Exception e) {
+            return null;
+        }
+    }
 
     /** Everything held is let go (the game gets the releases). Main thread. */
     void releaseAll() {
@@ -314,12 +349,25 @@ final class TouchFace {
             barRight = px;
             main.post(sink::barMoved); // (the phone turned: the message strip is placed beside the new bar)
         }
+        /** Where a finger works the face (keep), as the page laid it out: [[l, t, r, b], ...] in css px. */
+        @JavascriptInterface public void keep(String json) {
+            main.post(() -> {
+                if (json == null || json.equals(keepSaid)) return;
+                float[][] k = keepFrom(json);
+                if (k == null) return;
+                keepSaid = json;
+                keep = k;
+                sink.keepMoved();
+            });
+        }
         @JavascriptInterface public void ready() {
             main.post(() -> {
                 pageReady = true;
                 boolean was = chatOpen;
                 chatOpen = false;
                 loaded = "";
+                keepSaid = ""; // (no face in the page yet: it says where its face is once one is in)
+                keep = new float[0][];
                 if (was) sink.chatShown(false); // (the page loaded again: its chat is closed)
                 if (unread > 0) web.evaluateJavascript("TP.unread(" + unread + ")", null);
                 sink.ready();

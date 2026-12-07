@@ -257,6 +257,18 @@ final class StreamTouchPad implements TouchFace.Sink {
         return shown && a.playing && !a.ending && a.panel == null && (a.launch == null || a.launch.getVisibility() != View.VISIBLE);
     }
 
+    /** Where the face's view starts, px from the screen's top, as refresh last placed it (0 sideways: the whole screen). */
+    private int viewTop;
+
+    /**
+     * Where a finger works the controller, px on the game screen (TouchFace.keep): others' camera tiles keep off it
+     * (CameraPlace.clearOf). Also while the game menu lies over it (its places stay the same, so opening the menu never
+     * moves the tiles or the picture); null while the controller is hidden. Main thread.
+     */
+    float[][] keep() {
+        return shown && started ? face.keep(0, viewTop) : null;
+    }
+
     /** Main thread: the face that fits the way the phone is held, shown or not, and where. */
     void refresh() {
         int w = a.root.getWidth(), h = a.root.getHeight();
@@ -274,6 +286,7 @@ final class StreamTouchPad implements TouchFace.Sink {
                 lp.bottomMargin = up;
                 web.setLayoutParams(lp);
             }
+            viewTop = tall ? h - ph - up : 0;
             load(tall);
         } else face.releaseAll();
         int v = on ? View.VISIBLE : View.GONE;
@@ -605,6 +618,7 @@ final class StreamTouchPad implements TouchFace.Sink {
     @Override public void say(String text) { a.chatSay(text); }
     @Override public void chatShown(boolean on) { a.chatShown(on); }
     @Override public void barMoved() { a.barMoved(); }
+    @Override public void keepMoved() { a.cameras(); } // (others' cameras keep off the face as it is laid out now)
     @Override public void ready() { refresh(); }
 
     // ---- the press delay --------------------------------------------------------------------------------

@@ -140,19 +140,23 @@ final class RoomMedia {
      * now, the picture of shape. playersHere: who plays on this device (Auto's choice). Returns the plan: its
      * picture is where the game's picture goes (moved only for a strip). Main thread.
      */
-    CameraPlace.Plan stacked(int w, int h, int top, int under, int now, float shape, int playersHere) {
+    CameraPlace.Plan stacked(int w, int h, int top, int under, int now, float shape, int playersHere, float[][] keep) {
         return apply(CameraPlace.stacked(w, h, top, under, now, shape, k, friends(), selfShown(),
-                CameraPlace.overGame(store.camLayout(), playersHere), PhoneNotes.band(ctx))); // (the message strip's room)
+                CameraPlace.overGame(store.camLayout(), playersHere), PhoneNotes.band(ctx), keep)); // (the message strip's room)
     }
 
-    /** Side by side (a TV, a phone held sideways): as stacked, with the game's picture at game {left, top, width, height}. */
-    CameraPlace.Plan side(int w, int h, float[] game, int playersHere) {
-        return apply(CameraPlace.side(w, h, game, k, friends(), selfShown(), CameraPlace.overGame(store.camLayout(), playersHere)));
+    /**
+     * Side by side (a TV, a phone held sideways): as stacked, with the game's picture at game {left, top, width, height}.
+     * keep: where the controller on the screen takes a finger (TouchFace.keep), px; null for none. The tiles never lie
+     * there (CameraPlace.clearOf).
+     */
+    CameraPlace.Plan side(int w, int h, float[] game, int playersHere, float[][] keep) {
+        return apply(CameraPlace.side(w, h, game, k, friends(), selfShown(), CameraPlace.overGame(store.camLayout(), playersHere), keep));
     }
 
-    /** No game picture (the controller screen): in the box {left, top, width, height} px if they fit, else the corner. */
-    void box(int w, int h, float[] b) {
-        apply(CameraPlace.box(w, h, b, k, friends(), selfShown()));
+    /** No game picture (the controller screen): in the box {left, top, width, height} px if they fit, else the corner; never over keep. */
+    void box(int w, int h, float[] b, float[][] keep) {
+        apply(CameraPlace.box(w, h, b, k, friends(), selfShown(), keep));
     }
 
     /**

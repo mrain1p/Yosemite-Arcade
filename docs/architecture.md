@@ -215,7 +215,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
   elsewhere before a phone by the TV; a tile's decoder is made on a thread of its own, never the main thread, and one that failed is made again, `TileDecode`; your own picture,
   "You", on a phone or a TV with a webcam, the smallest and last, shown only while someone else is in the game).
   Where the tiles go, how big and how see-through is `CameraPlace`'s (plain Java; `RoomMedia.stacked`, `side`, `box`
-  apply it and the screen moves its picture when the plan says, `RoomMedia.Host.cameras` places again). Free space
+  apply it and the screen moves its picture when the plan says, `RoomMedia.Host.cameras` places again). A tile never
+  lies over the on-screen controller: the face's page says where a finger works it and what it draws (`TouchFace.keep`,
+  from `touchpad.html` with `pad_touch.js`'s own rules), and `CameraPlace.clearOf` moves the tiles to the top-most clear
+  spot, smaller, or fewer ("You" gives way first), as the phone page's `placeCams` does. Free space
   first whatever the setting: upright the room under the picture, an open Fold the gap under a wide game, a TV or a
   phone sideways the bar beside a 4:3 picture (right side). Without it the setting Others' cameras decides (`Store`,
   per device; the game menu's Party tab, the controller screen's menu): Over the game (top-right corner, at Camera
@@ -370,7 +373,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
   on a TV. It turns with the phone (`Device.Turning`) and counts design px from the long side (`Device.LongSide`), so
   its header is one size either way and its menu is a sheet upright. Upright: a header (the game, whose device, the
   player number), friends' cameras (`RoomMedia`), then the face (`TouchFace`) at the bottom; sideways the face fills the
-  screen (`solid`). `PadRoute` (plain Java) sends buttons and the left stick to the TV while the TV says its menu is
+  screen (`solid`), with the camera tiles above it in its free space, never on a control (`CameraPlace.clearOf`). `PadRoute` (plain Java) sends buttons and the left stick to the TV while the TV says its menu is
   open (only for a code with the TV's number), Home to the TV's menu (else this screen's menu). Back opens the menu;
   Leave is asked. Leaving the app keeps the seat 5 minutes (`PartyService.holdGame(..., PadActivity.class)`, the game
   keeper), then gives it back. Debug hook: `HomeActivity --es padlink '<code>'`.
