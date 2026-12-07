@@ -686,6 +686,7 @@ final class StreamParty {
                     }
                     @Override public void keyframeWanted() { LocalMedia m = mine; if (m != null) m.keyframe(); }
                     @Override public void marksChanged() { a.noteChanged(); }
+                    @Override public void log(String line) { DebugLog.add(a, DebugLog.EVENT, line); }
                     @Override public void roomOpen() { LocalMedia m = mine; if (m != null) m.announce(); }
                     @Override public void guestSlots(java.util.Set<Integer> slots) {
                         StreamInput in = a.input;
@@ -712,7 +713,9 @@ final class StreamParty {
                         if ("video".equals(kind) && Device.touch(a)) a.main.post(() -> selfView(on)); // a phone sees itself
                     }
                 });
-                if (LocalMedia.micOn(a)) mine.setMic(true);
+                String micWhy = LocalMedia.micOff(a);
+                DebugLog.add(a, DebugLog.EVENT, "Your mic: " + (micWhy == null ? "on at the start" : "off (" + micWhy + ")"));
+                if (micWhy == null) mine.setMic(true);
                 if (a.store.sendCam() && LocalMedia.allowed(a, android.Manifest.permission.CAMERA)) mine.setCam(true);
             });
             if (a.store.debug()) DebugLog.add(a, DebugLog.EVENT, "Native stream: room context role " + RommApi.str(o, "userRole")

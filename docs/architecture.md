@@ -161,6 +161,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
   host or guest alike; a controller-only phone: the TV whose code it scanned, `PadSeat.besideTv`); besides that only the
   People setting (`RoomMedia.heard`) and stepping away silence a voice. Never a phone by another TV, never a player on
   their own phone.
+  Each place a voice stops says why in the event log, once (`Voice:`, `Your mic:`; `MicWatch`, plain Java).
   `LocalMedia` (our mic and camera; on a phone or
   tablet the camera goes through `CameraTurn`, which turns it upright on the graphics chip, with `CameraFrame`'s
   plain geometry; Debug mode only until a device check),

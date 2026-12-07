@@ -324,6 +324,7 @@ final class PadSeat implements PadConn {
         }
         @Override public void mediaPeople(Map<String, RoomMedia.Person> people) { l.mediaPeople(people); }
         @Override public boolean ourTv(int n) { return besideTv(link, n); }
+        @Override public void log(String line) { DebugLog.add(app, DebugLog.EVENT, line); }
         @Override public void mediaFrame(byte[] data, int len) {
             int type = len >= 9 ? data[8] & 0xFF : -1;
             if (type == StreamParty.FRAME_MENU) {
