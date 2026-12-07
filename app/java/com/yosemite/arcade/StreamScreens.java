@@ -406,13 +406,13 @@ final class StreamScreens {
          * Step i is under way (earlier ones are done); note: a line beside it (null: none for a new step, the same one
          * for the step already under way). Asked again with nothing new (the room's wait does, twice a second), it
          * draws nothing again, so the ring keeps turning smoothly. A step run again (an earlier one than the running
-         * one: a reconnect, a drop before the picture; or the same one after a question) counts its seconds,
-         * and the later steps theirs, from now, not from the first time round.
+         * one: a reconnect, a drop before the picture; or the same one after a question or a problem) counts its
+         * seconds, and the later steps theirs, from now, not from the first time round.
          */
         void step(int i, String note) {
             long now = System.currentTimeMillis();
             if (firstAt == 0) firstAt = now;
-            boolean again = i >= 0 && (i < current || i == current && asking);
+            boolean again = i >= 0 && (i < current || i == current && (problem || asking));
             asking = false;
             if (again) {
                 for (int j = i; j < times.size(); j++) { times.get(j)[0] = 0; times.get(j)[1] = 0; }
