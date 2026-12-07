@@ -162,6 +162,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
   People setting (`RoomMedia.heard`) and stepping away silence a voice. Never a phone by another TV, never a player on
   their own phone.
   Each place a voice stops says why in the event log, once (`Voice:`, `Your mic:`; `MicWatch`, plain Java).
+  Each voice has its own AudioTrack fed by `VoiceFeed` (plain Java): Android starts an output only once the part of
+  its buffer in use is full, so that part is held at what is queued until sound comes out.
   `LocalMedia` (our mic and camera; on a phone or
   tablet the camera goes through `CameraTurn`, which turns it upright on the graphics chip, with `CameraFrame`'s
   plain geometry; Debug mode only until a device check),
