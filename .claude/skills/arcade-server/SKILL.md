@@ -5,9 +5,9 @@ description: Work on the owner's RomM server and stream seats — read logs and 
 
 # The server side
 
-The app is only half the product; the other half is a RomM container, its database, and two stream "seats"
-(containers running a desktop with emulators). Host, ssh line, container names, folders and backups are in
-`.claude/OPERATOR.local.md`. `$ROMM`, `$SEAT1`, `$SEAT2` below mean the containers named there.
+The app is only half the product; the other half is a RomM container, its database, and the stream "seats"
+(containers running a desktop with emulators; three of them). Host, ssh line, container names, folders and backups are in
+`.claude/OPERATOR.local.md`. `$ROMM`, `$SEAT1`, `$SEAT2`, `$SEAT3` below mean the containers named there.
 
 ## The rule
 
@@ -16,17 +16,27 @@ asking. Editing config, restarting a container, deleting a state, upgrading an i
 first, say what it changes and how to undo it, and back up the file (`<name>.bak-<date>`) before editing.
 Never touch the server's other users or their games.
 
+**Every seat is the same.** A player lands on whichever seat is free, so a setting, file or fix made on one seat is
+made on all of them in the same sitting, then compared: `tests/server/seat-check.sh` for the container layer, and
+the settings folders side by side (Eden's `qt-config.ini` key by key; files an emulator writes itself, such as
+shader caches, per-game files and window positions, may differ). A seat that is busy gets it as soon as it is free;
+say which seat is still owed.
+
 ## Reading
 
 - One command per ssh call (the Docker host's shell is not a normal Linux login shell).
 - Stream launches, emulator exits and refused input: `docker logs --since 30m $SEAT1`.
 - RomM's own log: `docker logs --since 30m $ROMM`. "Application shutdown" lines are a worker being recycled.
 - RomM's config: `/romm/config/config.yml` inside `$ROMM`. `streaming.containers[].platforms` is
-  `slug: emulator` per console, the same list on both seats. RomM re-reads the file; no restart for most keys.
+  `slug: emulator` per console, the same list on every seat. RomM re-reads the file; no restart for most keys.
 - Database surveys, read-only: pipe SQL to the database container's shell using its own
   `$MYSQL_USER / $MYSQL_PASSWORD / $MYSQL_DATABASE`.
 - Python inside `$ROMM` can call RomM's own handlers (used to end an orphaned stream session or delete a bad
   state the way RomM itself would). Changes: ask first.
+- To press buttons in a seat's game by script, as the test account and without a device:
+  `design/server/seatpad/` (its README has the button numbers and the traps). RomM keeps the in-game save of
+  such a run even when it ends without a save state, and the test account's token is refused (403) on RomM's
+  save delete: remove them with `delsaves.py` there.
 
 ## Changes that live in the container layer
 
@@ -44,10 +54,10 @@ These survive a restart but **not a re-create or an image update**. After either
 | `/usr/bin/eden` (real binary at `/usr/bin/eden.real`) | `design/server/eden-launch-wrapper.sh`: sets Eden's external content folder to the launched game's own folder, then starts Eden | with the whole library there, Eden decoded every update/DLC file before each start: 2+ minutes of black screen. Not covered by `seat_redo_all.py`: install by hand (`seat-changes.md` 5) |
 
 After an image update, redo every row above in one go: `design/server/seat_redo_all.py` (run inside each
-seat, `dry` then `go`; edits keys in the new image's own file, never copies an old file over it), restart both
-seats, then `tests/server/seat-check.sh`. Read the new file against the old one first: a new image can add an
+seat, `dry` then `go`; edits keys in the new image's own file, never copies an old file over it), restart every
+seat, then `tests/server/seat-check.sh`. Read the new file against the old one first: a new image can add an
 entry or option of its own (0.16.1 added `core_option_seeds` to the DS entries), and the script keeps those.
-The broker reads `retroarch_platforms.json` at start-up only: restart both seats after editing.
+The broker reads `retroarch_platforms.json` at start-up only: restart every seat after editing.
 The seats run `ghcr.io/romm-streaming/romm-webstation` since 2026-12-06 (the linuxserver `webstation:romm` tag
 stopped getting the stream server's fixes). That image has its own window manager: the old 3DS window rule
 and AppRun edit are not needed and not redone.
@@ -63,8 +73,8 @@ and AppRun edit are not needed and not redone.
   Exit Fullscreen (Esc) and Fullscreen (F11) shortcuts emptied (otherwise a game's Esc drops the seat out of
   fullscreen and the menu bar returns).
 - Cemu: update check off.
-- Eden (Switch): the owner's `prod.keys` and `title.keys` in `/config/.local/share/eden/keys/` on **both**
-  seats. Never print or commit their contents.
+- Eden (Switch): the owner's `prod.keys` and `title.keys` in `/config/.local/share/eden/keys/` on **every**
+  seat. Never print or commit their contents.
 - Eden `qt-config.ini` (each with its `\default=false`; edit only while Eden is not running, it rewrites the
   file on exit; backup `qt-config.ini.bak-20261205`): `gui_force_x11=true` and `gui_hide_backend_warning=true`
   (without them a "Wayland detected" question blocks every launch and the stream stays on Eden's empty
@@ -73,15 +83,22 @@ and AppRun edit are not needed and not redone.
   virtual pads; buttons are by position (right-hand button = Switch A). `use_vsync=1` (Mailbox; backup
   `qt-config.ini.bak-20261206-vsync`): with the default FIFO, Eden waits on the seat's virtual screen and a game's
   video player drops every frame (GTA Vice City's intro black for 82 s; single-core "fixed" it only by slowing the
-  game's clock). Firmware 22.0.0 (from the owner's Switch) is in `nand/system/Contents/registered/` on **both**
-  seats; the log says "Installed firmware: 22.0.0". Without it Mario Kart 8 Deluxe stands on "Select a Mii" with
+  game's clock). Firmware 22.0.0 (from the owner's Switch) is in `nand/system/Contents/registered/` on **every**
+  seat; the log says "Installed firmware: 22.0.0". Without it Mario Kart 8 Deluxe stands on "Select a Mii" with
   every box empty. Miis P1-P4 are in `nand/system/save/8000000000000030/MiiDatabase.dat`, written by
   `design/library/eden_add_miis.py` (dry/go; refuses while Eden runs). The Eden binary is `/usr/bin/eden` on
   the romm-streaming image. OpenGL does not start on the seats ("Unable to create main openGL context").
   To see a seat's screen: run `screenshot.capture_frame()` from `webstation_broker` with the seat's own python
   as `abc` (`docker exec -i <seat> with-contenv s6-setuidgid abc /lsiopy/bin/python3 -`); `xwd` returns nothing.
+- Eden's on-screen keyboard (a game asking for a name), same `qt-config.ini` on **every** seat (backup
+  `qt-config.ini.bak-20261207-kbd`): `[LibraryApplet] swkbd_applet_mode=1` (LLE: the firmware's own keyboard, drawn
+  inside the game; needs the installed firmware) and `[UI] theme=colorful_dark`, each with its `\default=false`.
+  With Eden's own keyboard (`0`) the highlight stays on "1" while the D-pad moves an unseen cursor: Eden's keyboard
+  is a second window and the seat's desktop never gives it the focus. With the light theme (`colorful`) on the
+  seats' dark desktop every Eden dialog has white letters on pale keys. On the keyboard: A types, B deletes, Plus
+  is OK, X cancels. The log line that proves it: `LibraryApplet.swkbd_applet_mode: LLE`.
 - Eden updates and DLC come from the library, not from an install: `Paths\external_content_dirs\size=1` and
-  `Paths\external_content_dirs\1\path=/romm/library/roms/switch` in the same `qt-config.ini` on **both** seats
+  `Paths\external_content_dirs\1\path=/romm/library/roms/switch` in the same `qt-config.ini` on **every** seat
   (backup `qt-config.ini.bak-20261205-extdirs`). A Switch game is a folder: base file on top, updates in
   `update/`, DLC in `dlc/`. Eden's launcher starts `.xci` / `.nsp` only, never a `.7z`. Proof an update is in:
   the log line "Booting game ... | <version>". Eden reads every file under that setting before each start, so
@@ -106,7 +123,7 @@ and AppRun edit are not needed and not redone.
   ScanType.UPDATE, roms_ids=[...])` in the RomM container, inside `utils.context.initialize_context()`. Never
   pass an empty `roms_ids`: that refreshes the whole platform. A stored `igdb_id` is fetched by id, so a game
   the name search misses can be matched by storing the id checked with `get_matched_roms_by_name`.
-- Eden is offline and decodes video on the processor, on **both** seats (same `qt-config.ini`, backup
+- Eden is offline and decodes video on the processor, on **every** seat (same `qt-config.ini`, backup
   `qt-config.ini.bak-20261205-airplane`): `airplane_mode=true` and `nvdec_emulation=1`, each with its
   `\default=false`. Online, a game that signs in to its publisher hangs on a black screen (GTA Vice City at
   Rockstar's sign-in); with GPU decoding (`nvdec_emulation=2`) Eden died once with exit -11 when a game started a
@@ -121,9 +138,9 @@ and AppRun edit are not needed and not redone.
   storage logs offsets, not file names, under `Service.FS:Trace`. "LayeredFS patches applied" in the log = a mod
   is active. A game video that runs its full length but stays black: count `NVDEC Submit` per second against
   `IocCtrlEventWait syncpt_id=1` in a `Service.NVDRV:Debug` log; slow graphics fences point at presentation (vsync).
-- BIOS files go in RetroArch's `system` folder on **both** seats, keeping sub-folders. The list of what is
+- BIOS files go in RetroArch's `system` folder on **every** seat, keeping sub-folders. The list of what is
   missing: `design/bios/BIOS-list.md`.
-- `capsimg.so` (64-bit Linux build) sits in that same `system` folder on **both** seats. Without it the Amiga
+- `capsimg.so` (64-bit Linux build) sits in that same `system` folder on **every** seat. Without it the Amiga
   core reads no `.ipf` disk: every Amiga game stays on the Kickstart "insert disk" hand.
 
 ## Adding a console to streaming
@@ -132,7 +149,7 @@ and AppRun edit are not needed and not redone.
    own launcher). A console that is missing there, or listed under another slug than RomM's, gets an entry
    with `design/server/add_seat_consoles.py` (container layer). The broker downloads a core it does not have
    at the first launch; no install step.
-2. Add `slug: emulator` to both seats in RomM's `config.yml` (back up first).
+2. Add `slug: emulator` to every seat in RomM's `config.yml` (back up first).
 3. Stream one game on the TV: picture, sound, input. Check the phone pad family for that console
    (`pad_index.json`); a new family is generated, not hand-written.
 4. Missing BIOS shows as a core that exits at once in the seat's log.

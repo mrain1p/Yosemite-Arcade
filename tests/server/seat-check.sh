@@ -350,6 +350,25 @@ check_retroarch_cfg() {
   done
 }
 
+# ---- Eden's own settings (config folder; survives a re-create) ----
+# A game that asks for a name shows the firmware's own keyboard, drawn inside the game: Eden's own keyboard is a
+# second window that never gets the focus on a seat, so its highlight stays on "1" while the D-pad moves an unseen
+# cursor. The dark theme keeps Eden's other dialogs readable on the seats' dark desktop (white letters on pale keys
+# with the light one). Eden rewrites the file on exit and keeps both values.
+check_eden_cfg() {
+  local seat="$1" f=/config/.config/eden/qt-config.ini
+  if ! rd "$tmp/eden.ini" "$DOCKER exec $seat cat $f" || [ ! -s "$tmp/eden.ini" ]; then
+    say UNKNOWN "$seat" "Switch: Eden's settings (qt-config.ini not read)"; return
+  fi
+  local key want what
+  for kv in "swkbd_applet_mode|1|the Switch's own keyboard for names (not Eden's window)" \
+            "theme|colorful_dark|Eden's dark theme (readable dialogs)"; do
+    key=${kv%%|*}; want=${kv#*|}; what=${want#*|}; want=${want%%|*}
+    if tr -d '\r' <"$tmp/eden.ini" | grep -qxF "$key=$want"; then say OK "$seat" "Switch: $what"
+    else say MISSING "$seat" "Switch: $what ($key should be $want, with $key\\default=false)"; fi
+  done
+}
+
 for seat in $SEATS; do
   case "$seat" in
     *[!A-Za-z0-9_.-]*) echo "seat-check: '$seat' is not a container name" >&2; exit 2;;
@@ -363,6 +382,7 @@ for seat in $SEATS; do
   check_azahar "$seat"
   check_eden_wrapper "$seat"
   check_retroarch_cfg "$seat"
+  check_eden_cfg "$seat"
 done
 
 echo "seat-check: $ok ok, $missing missing, $unknown unknown (read only; nothing was changed)"
