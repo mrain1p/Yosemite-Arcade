@@ -614,6 +614,9 @@
       switch (m.type) {
         case 'state_update': people(m.viewers || []); break;
         case 'chat_message':
+          // the stream server's own line as a game exits ("Broker": "Session ended. Dumped 3 save file(s) ..."):
+          // nothing for a player, never a chat line (as RoomLink.fromServer)
+          if (String(m.messageId || '').indexOf('broker-') === 0 || !m.senderPublicId && /^broker$/i.test(m.sender || '')) break;
           var i = D.sentChat.indexOf(m.message);
           if (m.senderPublicId && m.senderPublicId === D.me && i >= 0) { D.sentChat.splice(i, 1); break; }
           addMsg(m.sender || 'Someone', m.message || ''); break;
