@@ -4845,7 +4845,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      * device is restarted (AudioEngine). deviceMs: what the output adds by itself.
      */
     private boolean fastSoundLost(int deviceMs) {
-        return fastSoundSeen && audio.slow() && deviceMs > 100;
+        return fastSoundSeen && audio.slow() && AudioEngine.late(deviceMs);
     }
 
     /** One line in the app's event log per session: how it went (for checking stability from logs). */

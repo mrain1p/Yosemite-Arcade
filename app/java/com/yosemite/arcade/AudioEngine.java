@@ -44,6 +44,8 @@ final class AudioEngine {
     private long nextFastTry;                    // when the fast output is asked for again (0: not looking). Under outLock
     private int fastTries;                       // under outLock
     private volatile boolean fastTrying;
+    /** Test only (debug mode): a game that opened on the slow output stays there (to see what the player is told). */
+    static volatile boolean debugStaySlow;
     private long underrunsBefore;                // of the AAudio outputs this game closed. Under outLock
     /** The fast output is asked for again 5 s after a game opened on the slow one, then at twice the wait, up to 5 minutes. */
     static long fastRetryMs(int tries) { return Math.min(300_000L, 5_000L << Math.min(Math.max(tries, 0), 6)); }
@@ -384,8 +386,11 @@ final class AudioEngine {
 
     /** The open output is AAudio's fast one. */
     boolean fast() { return fast; }
-    /** AAudio gave the slow output though this device has (or had) a fast one to give. */
-    boolean slow() { return out != 0 && !fast; }
+    /** An output that adds more than this is the slow one (the Streamer's: 190 ms; its fast ones: 12 and 27). */
+    static final int LATE_MS = 100;
+    static boolean late(int deviceMs) { return deviceMs > LATE_MS; }
+    /** AAudio gave the slow output: not the exclusive one, and late by its own measure. */
+    boolean slow() { return out != 0 && !fast && late(deviceMs()); }
     /** Times this game moved from the slow output to the fast one. */
     volatile int fastSwitches;
     /** What the output itself adds, in ms (-1 unknown): AAudio's own figure, or the system's for an AudioTrack. */
@@ -479,7 +484,12 @@ final class AudioEngine {
             if (newRuns > 0 && targetMs < MAX_TARGET_MS) { targetMs += 10; calmSince = now; applyTarget(out); }
             else if (newRuns > 0) calmSince = now;
             else if (now - calmSince > 180_000 && targetMs > MIN_TARGET_MS) { targetMs -= 5; calmSince = now; applyTarget(out); }
-            if (!fast && nextFastTry != 0 && now >= nextFastTry && !fastTrying) { // on the slow output: is the fast one free now?
+            if (!fast && nextFastTry != 0 && now >= nextFastTry && !fastTrying && !debugStaySlow) { // not the exclusive output
+                int dev = deviceMs();
+                if (dev >= 0 && !late(dev)) nextFastTry = 0;   // a shared output on the fast path (seen: 27 ms): nothing to gain
+                else if (dev < 0) nextFastTry = now + 5_000;   // not measured yet
+            }
+            if (!fast && nextFastTry != 0 && now >= nextFastTry && !fastTrying && !debugStaySlow) { // on the slow output: is the fast one free now?
                 fastTrying = true;
                 nextFastTry = now + fastRetryMs(++fastTries);
                 Thread look = new Thread(this::tryFast, "arcade-audio-fast");

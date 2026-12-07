@@ -24,6 +24,9 @@ final class NativeAudio {
      */
     static native long open(int rate, int channels, int targetFrames, int highFrames, boolean fastOnly);
 
+    /** Test only (debug mode): a game's first output is the slow one, as when the fast one is taken. */
+    static native void debugSlowFirst(boolean on);
+
     /** Queues interleaved 16-bit samples; returns the frames accepted. */
     static native int write(long h, short[] pcm, int frames);
 
