@@ -63,6 +63,16 @@ final class Lockout {
         return ready ? MINE : STARTING;
     }
 
+    /**
+     * A word from another of my devices about the game on this screen ("game-moved": I went back into it there;
+     * "game-ended": I saved and quit it there) is heeded only by the screen that holds that very claim as its own
+     * game (guest: joined or in by a friend's invite, never), and only from my own name.
+     */
+    static boolean aboutMyGame(boolean guest, String myClaim, String theirClaim, String from, String me) {
+        return !guest && myClaim != null && !myClaim.isEmpty() && myClaim.equals(theirClaim)
+                && from != null && me != null && !me.isEmpty() && from.equalsIgnoreCase(me);
+    }
+
     // ---- ends under way ---------------------------------------------------------------------------
     // A save and quit can take up to half a minute, in the background after the game screen is gone. A screen
     // opened meanwhile must not take that game for one left running (and offer to go back into it): it waits.
