@@ -68,6 +68,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     /** Everything the three tabs show, kept so coming back is instant. */
     static final class Data {
         String serverId, base;
+        String profile;                                       // the TV's person when this was fetched (Profiles.activeId)
         boolean home, needsSignIn;
         final List<Console> consoles = new ArrayList<>(); // most played first
         final List<Library.Game> played = new ArrayList<>(), favorites = new ArrayList<>(), added = new ArrayList<>();
@@ -1516,7 +1517,18 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     /** Games played per console, kept per server and person for the next start's first picture (shownConsoles). */
     private android.content.SharedPreferences playedPrefs() { return getSharedPreferences("played_per_console", MODE_PRIVATE); }
 
-    private String playedKey(String serverId) { return serverId + "|" + Profiles.activeId(this, serverId); }
+    /** Where a person's numbers are kept on a server; null (nothing kept) when either isn't known. */
+    static String playedKey(String serverId, String person) { return serverId == null || person == null ? null : serverId + "|" + person; }
+
+    /**
+     * Where RomM's numbers for the library fetched as askedAs (Data.profile) are kept, now that onNow is the TV's
+     * person: nowhere when that changed meanwhile (a switch in Profiles, a sync that found another sign-in). The
+     * round takes up to 90 s, and its answer, stored under who was on when it landed, gave the next person's first
+     * start the last one's order.
+     */
+    static String playedKeyNow(String serverId, String askedAs, String onNow) {
+        return askedAs != null && askedAs.equals(onNow) ? playedKey(serverId, askedAs) : null;
+    }
 
     /** "nes=3,psx=6": console slug -> games played on it. */
     static String playedLine(Map<String, Integer> played) {
@@ -1935,8 +1947,9 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             runOnUiThread(() -> {
                 sideAsking = false;
                 if (isFinishing()) return;
-                if (s.playedBy != null && s.playedBy.ok && d.serverId != null) { // for the next start's first picture
-                    playedPrefs().edit().putString(playedKey(d.serverId), playedLine(s.playedBy.count)).apply();
+                String keep = playedKeyNow(d.serverId, d.profile, Profiles.activeId(this, d.serverId));
+                if (s.playedBy != null && s.playedBy.ok && keep != null) { // for the next start's first picture
+                    playedPrefs().edit().putString(keep, playedLine(s.playedBy.count)).apply();
                 }
                 // a query that didn't answer this time keeps what the last one showed
                 Side old = d.side;
@@ -2015,7 +2028,9 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         Collections.sort(all, (a, b) -> b.count - a.count);
         d.byCount.addAll(all);
         d.consoles.addAll(all);
-        d.playedKept = playedFrom(playedPrefs().getString(playedKey(sid), null)); // Home's consoles in their order from the start
+        d.profile = Profiles.activeId(this, sid); // after Profiles.sync: who RomM says this library is
+        String kept = playedKey(sid, d.profile);
+        d.playedKept = kept == null ? null : playedFrom(playedPrefs().getString(kept, null)); // Home's consoles in their order from the start
 
         // collections: yours (Favorites first: Home's Favorites row is off by default, so this is its way in) + smart,
         // then RomM's automatic ones by type
