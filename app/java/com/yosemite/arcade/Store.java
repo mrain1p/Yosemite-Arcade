@@ -301,8 +301,15 @@ final class Store {
         return MediaStart.on(mediaChoice(cam), true, echoes && !cam) && !(cam ? camFailed : micFailed);
     }
 
-    /** What the person last chose on this phone or tablet (MediaStart.UNSET: never). */
-    int mediaChoice(boolean cam) { return p.getInt(cam ? "camChoice" : "micChoice", MediaStart.UNSET); }
+    /**
+     * What the person last chose on this phone or tablet (MediaStart.UNSET: never). Not chosen since this rule came,
+     * what an earlier version kept counts (MediaStart.earlier): an Off made there still wins.
+     */
+    int mediaChoice(boolean cam) {
+        String k = cam ? "camChoice" : "micChoice", old = cam ? "sendCam" : "sendMic";
+        if (p.contains(k)) return p.getInt(k, MediaStart.UNSET);
+        return MediaStart.earlier(p.contains(old), p.getBoolean(old, false));
+    }
 
     /** The person switched it: on as asked, ok: it really started (MediaStart.remember). */
     void chose(boolean cam, boolean on, boolean ok) {

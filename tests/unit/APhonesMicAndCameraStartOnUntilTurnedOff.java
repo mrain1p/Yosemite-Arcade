@@ -13,6 +13,13 @@ public final class APhonesMicAndCameraStartOnUntilTurnedOff {
         T.yes(MediaStart.on(MediaStart.ON, true, false), "turned on: on");
     }
 
+    public static void testAnEarlierVersionsChoiceStillWins() {
+        T.eq(MediaStart.OFF, MediaStart.earlier(true, false), "turned off before the update: stays off");
+        T.eq(MediaStart.ON, MediaStart.earlier(true, true), "turned on before the update: on");
+        T.eq(MediaStart.UNSET, MediaStart.earlier(false, false), "never switched: never chosen, so on");
+        T.no(MediaStart.on(MediaStart.earlier(true, false), true, false), "an Off from before starts off");
+    }
+
     public static void testATvStartsOffAsItAlwaysDid() {
         T.no(MediaStart.on(MediaStart.UNSET, false, false), "never turned on");
     }
