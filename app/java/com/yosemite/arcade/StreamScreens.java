@@ -156,6 +156,10 @@ final class StreamScreens {
         // the line under the steps: a light travelling along it while a step runs; the fill glides to each step
         private final View barBox, shimmer;
         private ValueAnimator sweep, glide;
+        // a line under the steps once one has run LONG_WAIT ms (null: none, e.g. once the game runs)
+        static final long LONG_WAIT = 15_000;
+        private final TextView longNote;
+        private String longWait;
 
         Launch(Activity a) {
             super(a);
@@ -250,6 +254,13 @@ final class StreamScreens {
             LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, px(8));
             bp.topMargin = px(18);
             steps.addView(barBox, bp);
+            // under the line, once a step has taken long: what is known about the wait (longWait)
+            longNote = ui.text("", 20, MUTED, 400);
+            Look.lineHeight(longNote, 1.4f);
+            longNote.setVisibility(GONE);
+            LinearLayout.LayoutParams lnp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+            lnp.topMargin = px(18);
+            steps.addView(longNote, lnp);
             LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(px(820), LayoutParams.WRAP_CONTENT);
             sl.topMargin = px(36);
             col.addView(steps, sl);
@@ -366,7 +377,18 @@ final class StreamScreens {
             current = -1;
             firstAt = 0;
             lastNote = null;
+            longWait(null);
             render();
+        }
+
+        /**
+         * What to say under the steps once one has run LONG_WAIT ms (shown from then until this start is over); null
+         * takes it away (the game runs, or the start isn't one this applies to).
+         */
+        void longWait(String text) {
+            longWait = text;
+            longNote.setText(text == null ? "" : text);
+            if (text == null) longNote.setVisibility(GONE);
         }
 
         /**
@@ -418,6 +440,10 @@ final class StreamScreens {
                 if (nowNote != null) {
                     String n = nowText();
                     if (!n.equals(nowNote.getText().toString())) nowNote.setText(n); // (once a second)
+                }
+                if (longWait != null && longNote.getVisibility() != VISIBLE && current < times.size()
+                        && times.get(current)[0] > 0 && System.currentTimeMillis() - times.get(current)[0] >= LONG_WAIT) {
+                    longNote.setVisibility(VISIBLE);
                 }
                 postDelayed(this, 100);
             }
