@@ -49,7 +49,15 @@ final class RoomMedia {
     }
 
     /** Is this person's voice played here, with the People setting at mode? The one place that decides it. */
-    static boolean heard(int mode, Person who) { return who != null && (mode & VOICES) != 0 && !who.here; }
+    static boolean heard(int mode, Person who) { return unheard(mode, who) == null; }
+
+    /** Why this person's voice is not played here (for the event log), or null when it is. */
+    static String unheard(int mode, Person who) {
+        if (who == null) return "not in the room list";
+        if ((mode & VOICES) == 0) return "People is set to " + ((mode & CAMERAS) != 0 ? "Cameras" : "Off");
+        if (who.here) return "sits by the TV here (their phone sent its number)";
+        return null;
+    }
 
     private final Context ctx;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -62,6 +70,15 @@ final class RoomMedia {
     private volatile boolean stopped;
     /** The player stepped away from the game (a phone's 2-minute wait): nothing is played or shown meanwhile. */
     private volatile boolean paused;
+    /** What the event log was told already (media id + why): each once a game, never once a frame. */
+    private final java.util.Set<String> told = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+
+    /** One line in the event log about this person's voice, the first time it is true. Any thread. */
+    private void tell(String id, String what, String line) {
+        if (told.add(id + "|" + what)) DebugLog.add(ctx, DebugLog.EVENT, "Voice: " + line);
+    }
+
+    private String nameOf(String id, Person who) { return who != null ? who.name : "someone (" + id.trim() + ")"; }
 
     RoomMedia(Context ctx, FrameLayout root, float k, int mode) {
         this.ctx = ctx;
@@ -195,19 +212,24 @@ final class RoomMedia {
 
     /** A media frame from the room socket (its reader thread; the buffer is reused after this returns). */
     void onFrame(byte[] b, int len) {
-        if (stopped || paused || len < 10) return;
+        if (stopped || len < 10) return;
         String id = new String(b, 0, 8, StandardCharsets.US_ASCII);
         Person who = people.get(id);
-        if (who == null) return;
         int type = b[8] & 0xFF;
-        if (type == 2 || type == 4) {
-            if (!heard(mode, who)) return;
+        boolean voice = type == 2 || type == 4;
+        if (paused) {
+            if (voice && who != null) tell(id, "away", who.name + " not played while you're away");
+            return;
+        }
+        if (voice) {
+            String why = unheard(mode, who);
+            if (why != null) { tell(id, why, nameOf(id, who) + " not played: " + why); return; }
             Voice v;
             synchronized (voices) {
                 if (stopped) return; // a frame racing stop() must not open a decoder nobody closes
                 v = voices.get(id);
                 if (v == null) {
-                    if (voices.size() >= 6) return; // six people talking at once is plenty for one TV
+                    if (voices.size() >= 6) { tell(id, "six", who.name + " not played: six voices already"); return; } // plenty for one TV
                     voices.put(id, v = new Voice());
                 }
             }
@@ -215,9 +237,17 @@ final class RoomMedia {
                 if (type == 2) v.opus(b, 10, len - 10); else v.pcm(b, 9, len - 9, 16000);
             } catch (Exception e) {
                 v.release(); // a sound output that won't open: skip this bit, the room link stays up
+                v.problem = "its sound output didn't open (" + e + ")";
             }
+            String p = v.problem;
+            if (p != null) { v.problem = null; tell(id, p, who.name + ": " + p); }
+            if (v.playing && !v.saidPlaying) { v.saidPlaying = true; tell(id, "playing", "playing " + who.name + (type == 2 ? " (Opus)" : " (PCM 16 kHz)")); }
+            if (v.silent && !v.saidSilent) { v.saidSilent = true; tell(id, "silent", who.name + " sends only silence (5 s of zeros: Android gives their app no sound)"); }
+            if (v.behind && !v.saidBehind) { v.saidBehind = true; tell(id, "behind", who.name + " over 300 ms behind: bits skipped to catch up"); }
             Tile t; synchronized (tiles) { t = tiles.get(id); }
             if (t != null) t.spoke = SystemClock.uptimeMillis();
+        } else if (who == null) {
+            return;
         } else if (type == 1) {
             if ((mode & CAMERAS) == 0) return;
             Tile t;
@@ -237,6 +267,12 @@ final class RoomMedia {
         long written;
         final MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
         byte[] pcm = new byte[0];
+        // for the event log (RoomMedia.tell): what went wrong last, what happened at least once, and what was said
+        volatile String problem;
+        volatile boolean playing, silent, behind;
+        boolean saidPlaying, saidSilent, saidBehind; // the reader thread's only
+        private long firstSound; // when the first bit was played (0: not yet)
+        private boolean sound;   // anything but zeros so far
 
         synchronized void opus(byte[] b, int off, int n) {
             try {
@@ -273,6 +309,7 @@ final class RoomMedia {
                 }
             } catch (Exception e) {
                 release(); // a broken decoder: start over with the next packet
+                problem = "can't be decoded (" + e + ")";
             }
         }
 
@@ -295,13 +332,27 @@ final class RoomMedia {
                 track.play();
             }
             long queued = written - (track.getPlaybackHeadPosition() & 0xFFFFFFFFL);
-            if (queued > r * 3L / 10) return; // too far behind: skip this bit
+            if (queued > r * 3L / 10) { behind = true; return; } // too far behind: skip this bit
             if (queued < r / 50) { // ran dry (or the first words): 60 ms of quiet first, so it doesn't stutter
                 byte[] quiet = new byte[r * 6 / 100 * 2];
                 written += track.write(quiet, 0, quiet.length, AudioTrack.WRITE_NON_BLOCKING) / 2;
             }
             int w = track.write(b, off, n, AudioTrack.WRITE_NON_BLOCKING);
-            if (w > 0) written += w / 2;
+            if (w > 0) { written += w / 2; listen(b, off, w); }
+            else if (w < 0) problem = "its sound output failed (" + w + ")";
+        }
+
+        /**
+         * Played: is it sound at all? Five seconds of nothing but zeros is what Android gives an app whose mic it
+         * silences (another app holds the mic, a call, the mic switched off): said once.
+         */
+        private void listen(byte[] b, int off, int n) {
+            playing = true;
+            if (sound || silent) return;
+            long now = SystemClock.uptimeMillis();
+            if (firstSound == 0) firstSound = now;
+            if (MicWatch.anySound(b, off, n)) { sound = true; return; }
+            if (now - firstSound > MicWatch.QUIET_MS) silent = true;
         }
 
         synchronized void release() {

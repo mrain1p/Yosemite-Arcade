@@ -50,6 +50,8 @@ final class RoomLink implements SelkiesSocket.Listener {
          * (isLocal). A phone that is only a controller: the number in the TV code it scanned. Any thread.
          */
         default boolean ourTv(int n) { return isLocal(n); }
+        /** A line for the event log: whether a phone counts as by the TV here, and why. Any thread. */
+        default void log(String line) { }
     }
 
     /** Our own voice / camera frame ([8 bytes id][type][flag][data]; the server stamps the id). */
@@ -334,6 +336,10 @@ final class RoomLink implements SelkiesSocket.Listener {
         }
         wants.put(id, w);
         if (byUs) here.add(id); else here.remove(id);
+        String who = online.containsKey(id) ? online.get(id) : "a phone (" + id + ")";
+        events.log("Room: " + who + " said " + marks.get(id) + (live ? "" : " (before)") + ": "
+                + (byUs ? "by the TV here, voice not played here" : h == 1 ? "by no TV, heard"
+                : h == mine ? "this TV's number, ignored after three wrong ones, heard" : "by another TV, heard"));
         if (lastViewers != null) mediaPeople(lastViewers);
         if (events.isHost() && lastViewers != null) seatGuests(lastViewers);
     }

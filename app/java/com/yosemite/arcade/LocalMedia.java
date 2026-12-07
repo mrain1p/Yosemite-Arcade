@@ -70,7 +70,15 @@ final class LocalMedia {
     static boolean hasMic(Context c) { return c.getPackageManager().hasSystemFeature(PackageManager.FEATURE_MICROPHONE); }
 
     /** This device really sends its voice: it has a mic, the switch is on and Android allows it. */
-    static boolean micOn(Context c) { return hasMic(c) && new Store(c).sendMic() && allowed(c, android.Manifest.permission.RECORD_AUDIO); }
+    static boolean micOn(Context c) { return micOff(c) == null; }
+
+    /** Why this device sends no voice (for the event log), or null when it does. */
+    static String micOff(Context c) {
+        if (!hasMic(c)) return "no microphone";
+        if (!new Store(c).sendMic()) return "the Your mic switch is off";
+        if (!allowed(c, android.Manifest.permission.RECORD_AUDIO)) return "Android doesn't allow the microphone";
+        return null;
+    }
 
     static boolean hasCamera(Context c) {
         try {
@@ -136,7 +144,11 @@ final class LocalMedia {
             sink.state("audio", false);
             return true;
         }
-        if (!allowed(app, Manifest.permission.RECORD_AUDIO)) { problem = "Yosemite Arcade may not use the microphone"; return false; }
+        if (!allowed(app, Manifest.permission.RECORD_AUDIO)) {
+            problem = "Yosemite Arcade may not use the microphone";
+            DebugLog.add(app, DebugLog.EVENT, "Your mic: " + problem);
+            return false;
+        }
         micOn = true;
         micThread = new Thread(this::micLoop, "arcade-mic");
         micThread.start();
@@ -162,6 +174,7 @@ final class LocalMedia {
                 } catch (Exception e) {
                     if (enc != null) try { enc.release(); } catch (Exception ignored) { }
                     enc = null;
+                    DebugLog.add(app, DebugLog.EVENT, "Your mic: no Opus encoder (" + e.getClass().getSimpleName() + "), sending PCM 16 kHz");
                 }
             }
             int rate = enc != null ? 48000 : 16000;
@@ -176,17 +189,24 @@ final class LocalMedia {
             if (NoiseSuppressor.isAvailable()) { ns = NoiseSuppressor.create(sid); if (ns != null) ns.setEnabled(true); }
             if (AutomaticGainControl.isAvailable()) { agc = AutomaticGainControl.create(sid); if (agc != null) agc.setEnabled(true); }
             rec.startRecording();
+            DebugLog.add(app, DebugLog.EVENT, "Your mic: sending " + (enc != null ? "Opus" : "PCM 16 kHz")
+                    + ", echo cancelling " + (aec != null && aec.getEnabled() ? "on" : "off"));
             byte[] buf = new byte[block];
-            long pts = 0;
+            long pts = 0, started = SystemClock.uptimeMillis(), asked = 0;
+            boolean hushed = false;
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+            MicWatch watch = new MicWatch();
             while (micOn && micThread == me) {
                 int n = rec.read(buf, 0, buf.length);
                 if (n <= 0) { SystemClock.sleep(5); continue; }
+                long ms = SystemClock.uptimeMillis() - started;
+                if (ms - asked >= 1000) { asked = ms; hushed = silenced(rec); } // asks Android: once a second
+                say(watch.read(buf, n, ms, hushed));
                 if (enc == null) { // 16 kHz PCM (type 4, no flag byte)
                     byte[] f = new byte[9 + n];
                     f[8] = 4;
                     System.arraycopy(buf, 0, f, 9, n);
-                    sink.frame(f);
+                    say(watch.sent(sink.frame(f)));
                     continue;
                 }
                 int ii = enc.dequeueInputBuffer(10_000);
@@ -205,7 +225,7 @@ final class LocalMedia {
                         f[8] = 2;
                         ob.position(info.offset);
                         ob.get(f, 10, info.size);
-                        sink.frame(f);
+                        say(watch.sent(sink.frame(f)));
                     }
                     enc.releaseOutputBuffer(oi, false);
                 }
@@ -221,6 +241,20 @@ final class LocalMedia {
             if (aec != null) aec.release();
             if (ns != null) ns.release();
             if (agc != null) agc.release();
+        }
+    }
+
+    /** A line about the mic for the event log (MicWatch says each at most once); null says nothing. */
+    private void say(String line) { if (line != null) DebugLog.add(app, DebugLog.EVENT, "Your mic: " + line); }
+
+    /** Android 10+: is Android handing this recording only silence (another app has the mic, a call)? */
+    private static boolean silenced(AudioRecord rec) {
+        if (Build.VERSION.SDK_INT < 29) return false;
+        try {
+            android.media.AudioRecordingConfiguration c = rec.getActiveRecordingConfiguration();
+            return c != null && c.isClientSilenced();
+        } catch (Exception e) {
+            return false;
         }
     }
 
