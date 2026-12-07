@@ -252,7 +252,7 @@ final class Store {
 
     /**
      * Streams: this device's note of the game it claimed last, per person on a server ({romId, romName, platform,
-     * container, claimedAt, open, disc, pid}), kept until that game ends cleanly. A note still here means the app
+     * container, claimedAt, save, open, disc, pid, tvs, phones}), kept until that game ends cleanly. A note still here means the app
      * closed while the game ran (or its end got no answer): the next start asks RomM whether it still runs. Null
      * when there is none. Written with commit(): it is there for the case where the app dies a moment later.
      */

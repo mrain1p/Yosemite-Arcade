@@ -927,6 +927,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         boolean same, here;   // it is this game; this device started it (its note says so)
         boolean open;         // started with Others can join on (known only when this device started it)
         int disc = 1;
+        int startSave = SavePicture.START_UNKNOWN; // the in-game save its claim named (0 none), known when this device started it
         int[] tvs;            // this device's numbers for it (RoomLink.numbers) when it started it, else null
         JSONObject marks;     // what the phones in its room had said (RoomLink.marks), when this device started it
         long since;
@@ -994,6 +995,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             g.container = note.optString("container");
             g.open = note.optBoolean("open");
             g.disc = Math.max(1, note.optInt("disc", 1));
+            g.startSave = note.optInt("save");
             if (g.name.isEmpty()) g.name = note.optString("romName");
             org.json.JSONArray tv = note.optJSONArray("tvs");
             if (tv != null) { g.tvs = new int[tv.length()]; for (int i = 0; i < g.tvs.length; i++) g.tvs[i] = tv.optInt(i); }
@@ -1077,6 +1079,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         reattached = true; // (first: Back from now on saves and quits it)
         session.container = g.container;
         session.claimedAt = g.claimedAt;
+        session.startSave = g.startSave; // (its in-game save's picture compares with the save it started with)
         JSONObject beat = session.heartbeat(); // (null: no answer to it, which says nothing: the status decides)
         boolean over = beat != null && !"active".equals(beat.optString("status", "active"));
         StreamSession.Own own = over ? null : session.ownSession(session.platform, g.claimedAt);
@@ -1221,7 +1224,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (phones == null) phones = keptMarks;
             store.setStreamClaim(serverId(), noteWho, new JSONObject().put("romId", romId).put("romName", gameName)
                     .put("platform", session.platform).put("container", session.container == null ? "" : session.container)
-                    .put("claimedAt", at).put("open", openToOthers).put("disc", disc).put("pid", android.os.Process.myPid())
+                    .put("claimedAt", at).put("save", session.startSave).put("open", openToOthers).put("disc", disc).put("pid", android.os.Process.myPid())
                     .put("tvs", tvs).put("phones", phones == null ? new JSONObject() : phones));
         } catch (Exception ignored) { }
     }

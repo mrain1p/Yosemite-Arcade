@@ -67,12 +67,16 @@ final class SavePicture {
         return best;
     }
 
+    /** The save a game started with isn't known (a game gone back into that another device started): StreamSession.startSave. */
+    static final int START_UNKNOWN = -1;
+
     /**
      * The saves the game may have started with, of the archives filed before the claim: the one picked for it (any
      * time), the one RomM restores when nothing is picked (written last, then the higher id: SaveArchives.restored)
-     * and the one filed last. The same save once.
+     * and the one filed last. The same save once. null: picked is START_UNKNOWN, so they aren't known.
      */
     static List<Save> before(List<Save> saves, int rom, int me, int picked, long claimed, String emulator) {
+        if (picked == START_UNKNOWN) return null;
         Save chosen = null, restored = null, latest = null;
         for (Save s : saves) {
             if (!mine(s, rom, me, emulator)) continue;
@@ -122,11 +126,13 @@ final class SavePicture {
 
     /**
      * Why the archive this game filed gets no picture; null: it gets this game's picture. before: the saves the game
-     * may have started with (before()), their cards read. A card equal to one of theirs: the game saved nothing new.
+     * may have started with (before()), their cards read; null not known. A card equal to one of theirs: the game saved
+     * nothing new.
      */
     static String whyNot(Save filed, int rom, int me, boolean pictureState, List<Save> before) {
         String why = whyNotSave(filed, rom, me, pictureState);
         if (why != null) return why;
+        if (before == null) return "the game was started on another device, so the save it started with isn't known";
         if (filed.card == null) return "its files couldn't be read";
         if (filed.card.isEmpty()) return "the game's own save isn't in it";
         for (Save b : before) {
