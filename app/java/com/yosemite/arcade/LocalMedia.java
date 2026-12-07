@@ -42,8 +42,10 @@ import java.util.Collections;
 final class LocalMedia {
 
     interface Sink {
-        /** One frame, any thread; false when it couldn't go (the connection is backed up). */
+        /** One frame, any thread; false when it couldn't go (the connection is backed up, or not connected). */
         boolean frame(byte[] f);
+        /** Connected now: frames refused while it isn't are no backlog (still joining, coming back). Any thread. */
+        default boolean up() { return true; }
         /** "audio" / "video" switched on or off. */
         void state(String kind, boolean on);
     }
@@ -206,7 +208,7 @@ final class LocalMedia {
                     byte[] f = new byte[9 + n];
                     f[8] = 4;
                     System.arraycopy(buf, 0, f, 9, n);
-                    say(watch.sent(sink.frame(f)));
+                    say(watch.sent(sink.frame(f), sink.up()));
                     continue;
                 }
                 int ii = enc.dequeueInputBuffer(10_000);
@@ -225,7 +227,7 @@ final class LocalMedia {
                         f[8] = 2;
                         ob.position(info.offset);
                         ob.get(f, 10, info.size);
-                        say(watch.sent(sink.frame(f)));
+                        say(watch.sent(sink.frame(f), sink.up()));
                     }
                     enc.releaseOutputBuffer(oi, false);
                 }

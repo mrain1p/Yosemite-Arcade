@@ -43,6 +43,9 @@ interface PadConn {
     /** Our own voice or camera frame; false without media(). */
     boolean sendMedia(byte[] frame);
 
+    /** The room that carries sendMedia is connected now (not joining, nor coming back after a drop). */
+    default boolean mediaUp() { return true; }
+
     /** The player leaves: the seat is given back. */
     void stop();
 

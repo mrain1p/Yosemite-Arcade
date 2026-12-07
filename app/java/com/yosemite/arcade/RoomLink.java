@@ -60,6 +60,12 @@ final class RoomLink implements SelkiesSocket.Listener {
         return s != null && s.sendBinary(frame);
     }
 
+    /** The room is connected now (not still joining, nor waiting to come back after a drop). Any thread. */
+    boolean up() {
+        SelkiesSocket s = socket;
+        return s != null && s.isOpen();
+    }
+
     /** A room action ({"action": "audio_state", ...}). */
     void action(JSONObject m) {
         SelkiesSocket s = socket;
