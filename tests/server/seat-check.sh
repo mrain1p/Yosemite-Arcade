@@ -306,7 +306,8 @@ except Exception:
 check_azahar() {
   local seat="$1" path="" what="3DS: Azahar starts fullscreen (azahar.py launch line -f)"
   rd "$tmp/find" "$DOCKER exec $seat find /lsiopy/lib -name azahar.py"
-  path=$(tr -d '' <"$tmp/find" | grep 'webstation_broker/emulators' | head -n 1)
+  path=$(tr -d '
+' <"$tmp/find" | grep 'webstation_broker/emulators' | head -n 1)
   case "$path" in /*) case "$path" in *[!A-Za-z0-9_./+-]*) path="";; esac;; *) path="";; esac
   if [ -z "$path" ] || ! rd "$tmp/azahar.py" "$DOCKER exec $seat cat $path" || [ ! -s "$tmp/azahar.py" ]; then
     say UNKNOWN "$seat" "$what (azahar.py not found or not read)"
@@ -372,6 +373,30 @@ check_eden_cfg() {
   done
 }
 
+# ---- Eden per-game files for games that take no Pro Controller (config folder; survives a re-create) ----
+# Super Mario Party wants single Joy-Cons held sideways, Pokemon Let's Go one held upright. Without its own file such
+# a game makes Eden unplug every Pro Controller player, and Eden's controller window waits over the game with OK
+# grey. The full check (every binding) is design/server/joycon_games.py <seat> --check; this one reads player 1.
+# Eden rewrites the files on exit and keeps both lines.
+check_eden_joycon() {
+  local seat="$1" d=/config/.config/eden/custom
+  local g tid prof name
+  for g in "010036B0034E4000|JoyconRightSideways|Super Mario Party" \
+           "010003F003A34000|JoyconRightUpright|Pokemon Let's Go, Pikachu!" \
+           "0100187003A36000|JoyconRightUpright|Pokemon Let's Go, Eevee!"; do
+    tid=${g%%|*}; prof=${g#*|}; name=${prof#*|}; prof=${prof%%|*}
+    if ! rd "$tmp/jc.ini" "$DOCKER exec $seat sh -c 'cat $d/$tid.ini 2>/dev/null; true'"; then
+      say UNKNOWN "$seat" "Switch: $name's own Joy-Con setup (custom/$tid.ini not read)"; continue
+    fi
+    if tr -d '\r' <"$tmp/jc.ini" | grep -qxF "player_0_profile_name=$prof" \
+       && tr -d '\r' <"$tmp/jc.ini" | grep -qxF "player_0_type=3"; then
+      say OK "$seat" "Switch: $name's own Joy-Con setup"
+    else
+      say MISSING "$seat" "Switch: $name's own Joy-Con setup (custom/$tid.ini; redo with joycon_games.py <seat> --go)"
+    fi
+  done
+}
+
 for seat in $SEATS; do
   case "$seat" in
     *[!A-Za-z0-9_.-]*) echo "seat-check: '$seat' is not a container name" >&2; exit 2;;
@@ -386,6 +411,7 @@ for seat in $SEATS; do
   check_eden_wrapper "$seat"
   check_retroarch_cfg "$seat"
   check_eden_cfg "$seat"
+  check_eden_joycon "$seat"
 done
 
 echo "seat-check: $ok ok, $missing missing, $unknown unknown (read only; nothing was changed)"
