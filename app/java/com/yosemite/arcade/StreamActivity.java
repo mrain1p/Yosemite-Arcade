@@ -1088,25 +1088,32 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if ((g.open || !g.here) && g.romId > 0) { // whoever joined it leaves at once (unknown elsewhere: told anyway)
             try { Hangout.sendEach("game-over", new JSONObject().put("rom_id", g.romId)); } catch (Exception ignored) { }
         }
-        final String who = noteWho, server = serverId();
+        final String who = noteWho, server = serverId(), oldName = !g.name.isEmpty() ? g.name : g.same ? gameName : "";
         Lockout.ending(g.claimedAt, s.platform);
         new Thread(() -> {
             StreamSession.End e = null;
             try {
                 e = s.end(true);
                 if (!e.held && who != null && !who.isEmpty()) store.clearStreamClaim(server, who, g.claimedAt);
+                if (e.over) Lockout.over(g.claimedAt, s.platform, oldName, System.currentTimeMillis());
             } finally { Lockout.ended(g.claimedAt); }
+            if (e.over) { // another device of mine still showing it lets go at once, with no call to RomM (rule 11: privately, to my own name)
+                try { Hangout.send("game-ended", new JSONObject().put("platform", s.platform).put("claimed_at", g.claimedAt), Hangout.me()); } catch (Exception ignored) { }
+            }
             final StreamSession.End done = e;
             final int code = e.reply.code;
             DebugLog.add(this, done.saved ? DebugLog.EVENT : DebugLog.ERROR, "Native stream: saved and quit your running game ("
-                    + (done.held ? "no answer: still running" : done.saved ? "saved" : "not saved, " + code) + ")");
+                    + (done.held ? (code == 404 ? "404, yet RomM's status doesn't call it over" : "no answer") + ": still running"
+                    : done.saved ? "saved" : "not saved, " + code) + "; container "
+                    + (g.container == null || g.container.isEmpty() ? "not known" : g.container) + ", claimed at " + g.claimedAt + ")");
             main.post(() -> {
                 if (isFinishing() || ending) return; // Back meanwhile: it stays quit
                 if (done.held) {
-                    problem("Your game is still running", "The server didn't answer the save, so nothing was ended. Try again in a moment.", false);
+                    problem("Your game is still running", (code == 404 ? "The server couldn't find it to save it" : "The server didn't answer the save")
+                            + ", so nothing was ended. Try again in a moment.", false);
                     return;
                 }
-                // a 404: RomM had ended it already (and saved it then)
+                // a 404 not held: RomM's status calls it over, RomM had ended it already (and saved it then)
                 if (!done.saved && code != 404) Toasts.show(getApplicationContext(), (done.reply.ok() ? "The emulator didn't confirm the save."
                         : "RomM couldn't save the game (" + code + ").") + " Your latest progress may not be stored.", Toasts.WARN, 5000);
                 if (g.same) startAgain(null);
@@ -1291,25 +1298,31 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
         final Integer saveId = pickedSave;
         if (ending) return; // (Back while the memory card was being made ready)
+        settle(); // a game this app just ended on this console: until its seat has let it go
+        if (ending) return;
         // a multi-disc game: the disc picked for this start, or the disc this save state was made on
         session.startDisc = stateId == null ? pickedDisc : discOfState(stateId);
         // from here the app waits on the server (not before: a question above waits on the player)
         final String longWait = longWaitText();
         main.post(() -> { if (launch != null) launch.longWait(longWait); });
-        RommApi.Reply first = session.claim(stateId, saveId, cardImport, openToOthers);
-        if (first.code == 400 && session.startDisc > 0 && first.body != null && first.body.contains("disc")) {
-            // "File is not a disc of this ROM": the game's files changed since the disc was picked or remembered
-            DebugLog.add(this, DebugLog.EVENT, "Native stream: RomM refused disc file " + session.startDisc + ", starting without one");
-            session.startDisc = 0;
+        RommApi.Reply first;
+        do {
             first = session.claim(stateId, saveId, cardImport, openToOthers);
-        }
-        if (first.code == 400 && saveId != null && stateId != null) {
-            // "This emulator always restores the newest save": start from the state alone, as before 0.24.4
-            DebugLog.add(this, DebugLog.EVENT, "Native stream: RomM refused the in-game save with the state (" + first.code + "), starting from the state alone");
-            first = session.claim(stateId, null, cardImport, openToOthers);
-        }
+            if (first.code == 400 && session.startDisc > 0 && first.body != null && first.body.contains("disc")) {
+                // "File is not a disc of this ROM": the game's files changed since the disc was picked or remembered
+                DebugLog.add(this, DebugLog.EVENT, "Native stream: RomM refused disc file " + session.startDisc + ", starting without one");
+                session.startDisc = 0;
+                first = session.claim(stateId, saveId, cardImport, openToOthers);
+            }
+            if (first.code == 400 && saveId != null && stateId != null) {
+                // "This emulator always restores the newest save": start from the state alone, as before 0.24.4
+                DebugLog.add(this, DebugLog.EVENT, "Native stream: RomM refused the in-game save with the state (" + first.code + "), starting from the state alone");
+                first = session.claim(stateId, null, cardImport, openToOthers);
+            }
+        } while (first.code == 409 && waitFreeing(first)); // the console still letting a game go: claimed again
         final RommApi.Reply r = first;
         if (r.code == 409) {
+            if (ending) return; // Back while it waited: nothing was claimed
             JSONObject b = r.json();
             JSONObject d = b.optJSONObject("detail") != null ? b.optJSONObject("detail") : b;
             String other = str(d, "rom_name"), heldAt = str(d, "claimed_at"), why = str(d, "message");
@@ -1378,7 +1391,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
         if (ending) { session.release(); return; } // Back while the claim was on its way: free the console
         DebugLog.add(this, DebugLog.EVENT, "Native stream: claimed " + session.platform + " (" + session.label + ") for " + gameName
-                + (session.startDisc > 0 ? " on disc " + discNumber(session.startDisc) : ""));
+                + " in container " + session.container + " at " + session.claimedAt
+                + (session.startDisc > 0 ? " on disc " + discNumber(session.startDisc) : "")
+                + (freeingSince > 0 ? ", after " + (System.currentTimeMillis() - freeingSince) / 1000 + " s waiting for the console to free up" : ""));
         // the game is on that disc from now on; any start that names no disc puts it back on its first
         if (session.startDisc > 0) currentDisc = Math.max(1, discNumber(session.startDisc));
         if (session.startDisc == 0) store.setStreamDisc(serverId(), romId, 0, 0);
@@ -1402,7 +1417,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 if (ending) break;
             }
             RommApi.Reply sr = session.statusReply();
-            if (sr.code == 404) { notStarted("404"); return; } // no game of ours with this claim any more: it's over
+            if (sr.code == 404) { if (!claimOnceMore("404", stateId, saveId, cardImport)) notStarted("404"); return; } // no game of ours with this claim any more: it's over
             JSONObject s = sr.ok() ? sr.json() : null; // no answer or a server error: keep waiting
             if (s != null) {
                 String host = str(s, "host"); // JSON null while the room is still starting
@@ -1413,7 +1428,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                             "The server stopped the game before it started."), true));
                     return;
                 }
-                if ("ended".equals(str(s, "status"))) { notStarted("ended"); return; }
+                if ("ended".equals(str(s, "status"))) { if (!claimOnceMore("ended", stateId, saveId, cardImport)) notStarted("ended"); return; }
                 String phase = str(s, "extraction_phase").toLowerCase(java.util.Locale.ROOT);
                 step(1, phase.isEmpty() ? "Usually about 20 seconds"
                         : phase.contains("pkg") || phase.contains("install") ? "Installing the game files…" : "Unpacking the game…");
@@ -1426,6 +1441,101 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         work.post(party::loadRoomContext);
         step(2, null);
         main.post(this::connect);
+    }
+
+    /** This screen has waited for the console's last game to close (once per screen). Work thread. */
+    private boolean settled;
+
+    /**
+     * This app ended a game on this console under 30 s ago (save and quit, a release, Try again, Others can join):
+     * RomM answered that end before its seat had quite let the game go. So before the claim, RomM's status for that
+     * game is asked once a second, up to 20 s, until it calls it over, then 2 s more for the seat. "Closing <game>"
+     * beside the first step meanwhile. Nothing is claimed while it waits; Back leaves at once. Work thread.
+     */
+    private void settle() {
+        if (settled) return;
+        settled = true;
+        Lockout.Over last = Lockout.recent(session.platform, System.currentTimeMillis(), 30_000);
+        if (last == null) return;
+        step(0, "Closing " + (last.name.isEmpty() ? "your last game" : last.name));
+        long t0 = System.currentTimeMillis();
+        boolean over = false;
+        while (!ending && System.currentTimeMillis() - t0 < 20_000) {
+            if (session.ownSession(last.platform, last.claimedAt).state == Lockout.ENDED) { over = true; break; }
+            try { Thread.sleep(1000); } catch (InterruptedException e) { return; }
+        }
+        if (ending) return;
+        DebugLog.add(this, over ? DebugLog.EVENT : DebugLog.ERROR, "Native stream: " + (last.name.isEmpty() ? "the last game" : last.name)
+                + " (claimed " + last.claimedAt + ") " + (over ? "was over on the server after " : "still wasn't over on the server after ")
+                + (System.currentTimeMillis() - t0) / 1000 + " s; claiming in 2 s");
+        try { Thread.sleep(2000); } catch (InterruptedException e) { return; }
+        step(0, "");
+    }
+
+    /** This screen already claimed once more after RomM gave up on a launch (Lockout.claimOnceMore). Work thread. */
+    private boolean claimedOnceMore;
+
+    /**
+     * RomM gave up on the launch (how: "ended" or "404") within a minute of this app ending a game on this console:
+     * the seat was likely still closing that one. RomM has let the console go already, so this holds nothing: after
+     * 5 s the game is claimed once more, the steps staying up. False: answer it as before (notStarted). Work thread.
+     */
+    private boolean claimOnceMore(String how, Integer stateId, Integer saveId, String cardImport) {
+        Lockout.Over last = Lockout.recent(session.platform, System.currentTimeMillis(), Lockout.ABORT_AFTER_END_MS);
+        if (ending || !Lockout.claimOnceMore(claimedOnceMore, last, false)) return false;
+        JSONObject rom = session.rom(); // RomM may have noticed the file is gone by now: then that is the answer
+        if (!Lockout.claimOnceMore(claimedOnceMore, last, rom != null && rom.optBoolean("missing_from_fs"))) return false;
+        claimedOnceMore = true;
+        DebugLog.add(this, DebugLog.EVENT, "Native stream: RomM gave up on starting " + gameName + " (session " + how + ") "
+                + (System.currentTimeMillis() - last.at) / 1000 + " s after " + (last.name.isEmpty() ? "the last game" : last.name)
+                + " ended on " + session.platform + ": claiming once more in 5 s");
+        clearNote(session.claimedAt); // RomM ended that claim: nothing of it is left to end
+        session.claimedAt = null;
+        session.container = null;
+        step(1, "Trying once more");
+        try { Thread.sleep(5000); } catch (InterruptedException e) { return true; }
+        if (!ending) claim(stateId, saveId, cardImport);
+        return true;
+    }
+
+    /** When the claim first found the console still letting a game go (0: it didn't). Work thread. */
+    private long freeingSince;
+
+    /**
+     * A 409 that only says the console is still letting a game go (Lockout.transitional: RomM says its seat is
+     * draining, or the game it names is one this run just ended, or one of yours RomM's status already calls over):
+     * says so beside the first step, waits 3 s and has the claim made again, for up to 45 s; then the 409 is
+     * answered as before. A 409 claims nothing, so the wait holds nothing, and Back leaves at once. True: claim
+     * again. Work thread.
+     */
+    private boolean waitFreeing(RommApi.Reply r) {
+        JSONObject b = r.json();
+        JSONObject d = b.optJSONObject("detail") != null ? b.optJSONObject("detail") : b;
+        String heldAt = str(d, "claimed_at");
+        boolean draining = d.optBoolean("draining");
+        // (a game of ours still being saved and quit is the claim's own case: "still saving")
+        if (ending || !draining && !heldAt.isEmpty() && Lockout.isEnding(heldAt)) return false;
+        int own = draining || heldAt.isEmpty() ? Lockout.NO_ANSWER : session.ownSession(session.platform, heldAt).state;
+        long now = System.currentTimeMillis();
+        boolean freeing = Lockout.transitional(draining, heldAt, own, str(d, "message").startsWith("You already have"),
+                Lockout.endedRecently(heldAt, now, Lockout.KEPT_MS));
+        if (!freeing) {
+            if (freeingSince > 0) DebugLog.add(this, DebugLog.EVENT, "Native stream: after " + (now - freeingSince) / 1000
+                    + " s the console is held by a game still running (409: " + str(d, "message") + ")");
+            return false;
+        }
+        if (freeingSince == 0) {
+            freeingSince = now;
+            DebugLog.add(this, DebugLog.EVENT, "Native stream: the console is still letting "
+                    + (draining ? "its last game go (409, draining)" : "your game claimed at " + heldAt + " go (409: " + str(d, "message") + ")")
+                    + "; claiming again every 3 s for up to 45 s");
+        } else if (now - freeingSince >= 45_000) {
+            DebugLog.add(this, DebugLog.ERROR, "Native stream: the console still wasn't free after 45 s");
+            return false;
+        }
+        step(0, "Waiting for the console to free up");
+        try { Thread.sleep(3000); } catch (InterruptedException e) { return false; }
+        return !ending;
     }
 
     /**
@@ -1615,7 +1725,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private final Hangout.Listener hang = (type, from, m) -> {
         // a phone's player stepped away: it waits for them (an ask to join becomes a notification with Allow / Not now)
         // (a game gone on to another of my devices lets go here too, or the end of the wait would end it there)
-        if (awayAt != 0 && !"game-over".equals(type) && !"ask".equals(type) && !"game-moved".equals(type)) return false;
+        if (awayAt != 0 && !"game-over".equals(type) && !"ask".equals(type) && !"game-moved".equals(type) && !"game-ended".equals(type)) return false;
         String who = from.isEmpty() ? "Someone" : from;
         switch (type) {
             case "ask":
@@ -1677,8 +1787,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 if (partyGame && Party.in() && !endedAway) startActivity(Party.screen(this));
                 return true;
             case "game-moved": // I went back into this game on another of my devices: let go of it, without ending it
-                if (joined || inviteMode || ending || session.claimedAt == null || !session.claimedAt.equals(m.optString("claimed_at"))
-                        || !from.equalsIgnoreCase(Hangout.me())) return false;
+                if (ending || !Lockout.aboutMyGame(joined || inviteMode, session.claimedAt, m.optString("claimed_at"), from, Hangout.me())) return false;
                 DebugLog.add(this, DebugLog.EVENT, "Native stream: the game moved to another of your devices"
                         + (awayAt != 0 ? " (while it waited here)" : ""));
                 stopWaiting(); // (away: no save and quit at the end of the wait, the game keeper lets go)
@@ -1692,6 +1801,20 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 dismissLost();
                 detach("Moved to another device");
                 Toasts.show(getApplicationContext(), "Your game moved to another device", Toasts.INFO, 4000);
+                finish();
+                return true;
+            case "game-ended": // I saved and quit this game from another of my devices: it is over, nothing is left to end here
+                if (ending || !Lockout.aboutMyGame(joined || inviteMode, session.claimedAt, m.optString("claimed_at"), from, Hangout.me())) return false;
+                DebugLog.add(this, DebugLog.EVENT, "Native stream: your game was saved and quit on another of your devices"
+                        + (awayAt != 0 ? " (while it waited here)" : ""));
+                serverEnded = true; // no heartbeat, save or release goes to RomM for it any more (endSession)
+                clearNote(session.claimedAt);
+                closeMenu();
+                dismissLost();
+                if (awayAt != 0) PartyService.gameEnded(this, "Your game was saved and quit on another device");
+                // the game really ended: the party hears it (onDestroy's Party.ended), unlike game-moved
+                endSession(false, "Saved and quit on another device");
+                Toasts.show(getApplicationContext(), "Your game was saved and quit on another device", Toasts.INFO, 5000);
                 finish();
                 return true;
             default:
@@ -1795,6 +1918,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             try {
                 e = s.end(true);
                 if (!e.held) clearNote(at);
+                if (e.over) Lockout.over(at, s.platform, gameName, System.currentTimeMillis());
             } finally { Lockout.ended(at); }
             final RommApi.Reply r = e.reply;
             final boolean saved = e.saved;
@@ -1843,10 +1967,36 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private final Runnable heartbeat = new Runnable() {
         @Override public void run() {
             if (ending) return;
-            JSONObject got = session.heartbeat();
-            if (got == null && !ending && apiElsewhere()) got = session.heartbeat(); // the missed heartbeat, at once
-            final JSONObject s = got;
-            apiSilent = s == null;
+            RommApi.Reply beat = session.beat();
+            // the missed heartbeat, at once (a 404 too: it may be another server at an address left behind)
+            if (StreamSession.elsewhereMayAnswer(beat.code) && !ending && apiElsewhere()) beat = session.beat();
+            apiSilent = StreamSession.silent(beat.code);
+            String dropped = session.containerDropped;
+            if (dropped != null && !dropped.equals(droppedLogged)) {
+                droppedLogged = dropped;
+                DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: RomM found no game of yours in container " + dropped
+                        + " but did by its claim alone: this game's calls leave the container out from now on");
+            }
+            if (beat.code == 404 && !ending) {
+                // RomM finds no game of ours by this claim, also without naming a container (StreamSession.control):
+                // its status says whether it is over (saved and quit on another device, or ended by RomM). Still ours
+                // or no answer: go on.
+                int own = session.ownSession(session.platform, session.claimedAt).state;
+                if (ending) return;
+                if (StreamSession.overAfterBeat(beat.code, own)) {
+                    DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: a heartbeat got 404 and RomM's status says the game is over");
+                    serverEnded = true;
+                    clearNote(session.claimedAt);
+                    main.post(() -> fail("Session ended", "Your streaming session ended on the server.", false));
+                    return;
+                }
+                if (!beat404Logged) {
+                    beat404Logged = true;
+                    DebugLog.add(StreamActivity.this, DebugLog.NETWORK, "Native stream: a heartbeat got 404, but RomM's status "
+                            + (own == Lockout.NO_ANSWER ? "didn't answer" : "says the game is still yours") + ": going on");
+                }
+            }
+            final JSONObject s = beat.ok() ? beat.json() : null;
             if (s != null && !"active".equals(s.optString("status", "active"))) {
                 serverEnded = true;
                 clearNote(session.claimedAt);
@@ -1859,6 +2009,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     /** The last heartbeat got no answer from RomM at either of its addresses. */
     private volatile boolean apiSilent;
+    private boolean beat404Logged; // (work thread)
+    private String droppedLogged; // (work thread)
 
     /**
      * RomM didn't answer at this game's address: a phone that left home Wi-Fi for mobile data (or came back) reaches
@@ -2364,6 +2516,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             dropLogged = false;
             if (w > 0 && h > 0) { videoW = w; videoH = h; placePicture(); }
             firstFrameAt = System.currentTimeMillis();
+            if (startLogFrom == 0) { // (the first picture of this screen only, not a reconnect's)
+                startLogFrom = firstFrameAt;
+                sl[0] = video.framesIn; sl[1] = video.framesNew; sl[2] = audio.packetsIn; sl[3] = video.bytesIn;
+            }
             DebugLog.add(this, DebugLog.EVENT, "Native stream: picture " + w + "x" + h + " after "
                     + (firstFrameAt - startedAt) / 1000 + " s · decoder " + video.decoderName() + " · sound " + audio.output);
             launch.step(3, "Usually a few seconds");
@@ -2464,6 +2620,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 if (apiSilent) apiElsewhere(); // the save and quit has to reach RomM where it answers now
                 e = s.end(save); // (asks again when there is no answer; see there for what follows what)
                 if (!e.held) clearNote(at);
+                if (e.over) Lockout.over(at, s.platform, gameName, System.currentTimeMillis());
             } finally { Lockout.ended(at); }
             final RommApi.Reply r = e.reply;
             if (save && !e.saved) { // whatever the reason, the player hears it
@@ -2473,7 +2630,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 main.post(() -> Toasts.show(getApplicationContext(), what + " Your latest progress may not be stored.", Toasts.WARN, 5000));
                 DebugLog.add(this, DebugLog.ERROR, "Native stream: not saved on quit: " + what);
             }
-            if (e.held) DebugLog.add(this, DebugLog.ERROR, "Native stream: no answer to the release; the console may stay held for a few minutes");
+            if (e.held) DebugLog.add(this, DebugLog.ERROR, "Native stream: " + (r.code == 404 ? "RomM found no game by this claim, yet its status doesn't call it over"
+                    : "no answer to the release") + "; the console may stay held for a few minutes");
             if (!r.ok()) DebugLog.add(this, DebugLog.ERROR, "Native stream: " + (save ? "save and quit" : "release")
                     + " failed (" + r.code + " " + shortBody(r.body) + ")");
         }, "arcade-stream-end").start();
@@ -3871,9 +4029,47 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             sFramesNew = fresh;
             if (statsView.level() > 0) showStats(fpsShown, fpsIn, gameFps, mbps, dec, sound);
             statsShown();
+            startLog(now);
             main.postDelayed(this, 1000);
         }
     };
+
+    // ---- Debug mode: what arrives in a start's first two minutes ------------------------------------
+    // Measured before anything acts on it: a game stuck on the emulator's own loading screen (Eden's "Launching...")
+    // against a slow start, a quiet still title screen and a long black one. Logged, never shown or acted on.
+
+    /** The first picture's time (0: none yet). Main thread. */
+    private long startLogFrom;
+    /** Counters at the last tick: frames arriving, new frames, sound packets, bytes. */
+    private final long[] sl = new long[4];
+    /** Per tick since the last line: frames arriving (copies included), new frames, sound packets, kB. */
+    private final StringBuilder[] slLine = { new StringBuilder(), new StringBuilder(), new StringBuilder(), new StringBuilder() };
+    private int slTicks;
+    private long slLineFrom;
+    private boolean slDone;
+
+    /** Each stats tick (about a second) up to 120 s after the first picture; one line every 5 ticks. Main thread. */
+    private void startLog(long now) {
+        if (startLogFrom == 0 || slDone || !store.debug()) return;
+        long s = (now - startLogFrom) / 1000;
+        if (s > 120) { slDone = true; startLogLine(s); return; }
+        long[] c = { video.framesIn, video.framesNew, audio.packetsIn, video.bytesIn };
+        if (slTicks == 0) slLineFrom = s;
+        for (int i = 0; i < 4; i++) {
+            long d = c[i] - sl[i];
+            slLine[i].append(' ').append(i == 3 ? d / 1000 : d);
+            sl[i] = c[i];
+        }
+        if (++slTicks >= 5) startLogLine(s);
+    }
+
+    private void startLogLine(long s) {
+        if (slTicks == 0) return;
+        DebugLog.add(this, DebugLog.EVENT, "Native stream: start " + slLineFrom + "-" + s + " s after the first picture, each second:"
+                + " frames in" + slLine[0] + " · new" + slLine[1] + " · sound packets" + slLine[2] + " · kB" + slLine[3]);
+        for (StringBuilder b : slLine) b.setLength(0);
+        slTicks = 0;
+    }
 
     /** The stats pill only sits over the game itself (as drawn): not over the loading screen, which has its own
      *  status pill, and not behind the game menu, where it showed through faintly next to the game's header. */
