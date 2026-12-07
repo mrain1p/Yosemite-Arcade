@@ -60,6 +60,13 @@ function cmd(c, x) {
   try {
     if (c === 'toggle') { if (S.s === 1 || S.s === 3) P.pauseVideo(); else P.playVideo(); }
     else if (c === 'pause') P.pauseVideo();
+    else if (c === 'play') P.playVideo();
+    else if (c === 'to') { // a time (s): there, and play
+      var d0 = P.getDuration() || 0, t0 = Math.max(0, x);
+      if (d0 > 0) t0 = Math.min(t0, Math.max(0, d0 - 0.5));
+      P.seekTo(t0, true);
+      P.playVideo();
+    }
     else if (c === 'seek') {
       var t = Math.max(0, (P.getCurrentTime() || 0) + x), d = P.getDuration() || 0;
       if (d > 0) t = Math.min(t, Math.max(0, d - 0.5));

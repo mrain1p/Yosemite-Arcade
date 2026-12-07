@@ -30,9 +30,15 @@ import org.json.JSONObject;
  * the player, never over it, and nothing of what YouTube draws is covered, cut or hidden.
  * <p>
  * TV: a card TV_CARD of the screen wide, centred over the dimmed page: the video 16:9 with square corners, VIDEO_IN
- * inside the card's rounded edge, a thin progress line, the game's name and the time, then the controls (Play / Pause,
- * back 10 s, ahead 10 s, Full screen, Open in YouTube, Close). X or ⏯ plays / pauses anywhere, ⏪ ⏩ jump 10 s; in full screen OK plays / pauses,
- * ◀ ▶ jump 10 s and Back comes back to the card; Back on the card closes it.
+ * inside the card's rounded edge, the line under it (Line: where it plays), the game's name and the time, then the
+ * controls (Play / Pause, back 10 s, ahead 10 s, Full screen, Open in YouTube, Close). X or ⏯ plays / pauses anywhere,
+ * ⏪ ⏩ jump 10 s; in full screen OK plays / pauses, ◀ ▶ jump 10 s and Back comes back to the card; Back on the card
+ * closes it.
+ * <p>
+ * The line (TV): Up from the controls focuses it (in full screen Up brings it up, under the video, which gives it room
+ * rather than have it drawn over the picture). A knob marks where it plays; ◀ ▶ move the knob (STEP_S, FAST_STEP_S
+ * once held FAST_AFTER_MS: scrubTo) and the time shows the knob's; OK or Down goes there and plays; Back, or Down
+ * without a move, leaves it. While the knob isn't moved it follows the playing position.
  * <p>
  * Phone or tablet: straight into full screen, the screen turned sideways while it plays (Device.turn, held by
  * GameActivity.heldSideways); the controls stand in the black room beside the video (fullBox), show on a tap (kept
@@ -94,7 +100,10 @@ final class TrailerPlayer {
     // the TV's card
     private LinearLayout card;
     private View slot;            // where the video sits in the card
-    private View progress;        // the played part of the line under the video
+    private Line line;            // the line under the video in the card
+    private Line fsLine;          // the same in full screen: up only after Up, in the room under the video
+    private View cameFrom;        // the control Up left for the line: Down, OK or Back go back to it
+    private long lastStep;        // when the knob last moved (a held ◀ ▶ moves it every STEP_EVERY_MS)
     private View fullButton;
 
     // in the hand: the two columns beside the video
@@ -284,8 +293,9 @@ final class TrailerPlayer {
             setPlaying(s == 1 || s == 3);
             if (!played && o.optLong("p") > 0) firstPlay(o);
             double t = o.optDouble("t", 0), d = o.optDouble("d", 0);
-            if (time != null) time.setText(d > 0 ? clock(t) + " / " + clock(d) : "");
-            if (progress != null) progress.setScaleX(d > 0 ? (float) Math.max(0, Math.min(1, t / d)) : 0f);
+            if (line != null) line.set(t, d);
+            if (fsLine != null) fsLine.set(t, d);
+            showTime(t, d);
             if (err != 0 && err != shownError) {
                 DebugLog.add(a, DebugLog.EVENT, "Trailer: YouTube said " + err + " for " + raw);
                 showNote(err);
@@ -298,6 +308,14 @@ final class TrailerPlayer {
             noteForLoad = true;
             showNoteText("The trailer didn't load. Check the connection, or open it in YouTube.");
         }
+    }
+
+    /** The time beside the name: where it plays, or while the knob is moved, the knob's time (brighter). */
+    private void showTime(double t, double d) {
+        if (time == null) return;
+        boolean marked = line != null && line.moved();
+        time.setText(d > 0 ? clock(marked ? line.mark : t) + " / " + clock(d) : "");
+        time.setTextColor(marked ? LibraryUi.TEXT : LibraryUi.MUTED);
     }
 
     private void setPlaying(boolean on) {
@@ -333,22 +351,17 @@ final class TrailerPlayer {
         sl.setMargins(vin, vin, vin, 0);
         card.addView(slot, sl);
 
-        FrameLayout track = new FrameLayout(a);
-        track.setBackgroundColor(Look.TRACK_18);
-        progress = new View(a);
-        progress.setBackgroundColor(Look.ACCENT);
-        progress.setPivotX(0);
-        progress.setScaleX(0f);
-        track.addView(progress, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        LinearLayout.LayoutParams kl = new LinearLayout.LayoutParams(vidW, ui.px(4));
-        kl.setMargins(vin, 0, vin, 0);
-        card.addView(track, kl);
+        line = new Line(false);
+        int lp = line.pad();
+        LinearLayout.LayoutParams kl = new LinearLayout.LayoutParams(vidW + 2 * lp, line.tall());
+        kl.setMargins(vin - lp, ui.px(6), vin - lp, 0); // its track runs exactly under the video, its ring has room at both ends
+        card.addView(line, kl);
 
         LinearLayout band = new LinearLayout(a);
         band.setOrientation(LinearLayout.VERTICAL);
         band.setClipChildren(false);
         band.setClipToPadding(false);
-        band.setPadding(ui.px(32), ui.px(20), ui.px(32), ui.px(24) - in);
+        band.setPadding(ui.px(32), ui.px(6), ui.px(32), ui.px(24) - in);
 
         LinearLayout head = new LinearLayout(a);
         head.setGravity(Gravity.CENTER_VERTICAL);
@@ -398,6 +411,9 @@ final class TrailerPlayer {
         layer.addView(card, new FrameLayout.LayoutParams(cardW, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         frame.setElevation(ui.px(24)); // as high as the card and added after it: drawn over its top
         layer.addView(frame, new FrameLayout.LayoutParams(vidW, videoHeight(vidW)));
+        fsLine = new Line(true);
+        fsLine.setVisibility(View.GONE);
+        layer.addView(fsLine, new FrameLayout.LayoutParams(1, 1));
         // the video follows its slot whenever the card is laid out again: a note coming or going changes the card's
         // height, and the centred card moves while the slot stays where it is inside it
         card.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> place());
@@ -557,9 +573,15 @@ final class TrailerPlayer {
                 note.measure(View.MeasureSpec.makeMeasureSpec(Math.max(1, w - 2 * col), View.MeasureSpec.AT_MOST), View.MeasureSpec.UNSPECIFIED);
                 noteH = note.getMeasuredHeight() + ui.px(32);
             }
+            boolean lineUp = fullScreen && fsLine != null && fsLine.shown;
+            if (lineUp) noteH = ui.px(FS_ROOM); // the line goes under the video, never over it: the video makes room
             int[] cut = hand ? cutouts() : new int[]{0, 0};
             int[] box = fullBox(w, h, col, noteH, cut[0], cut[1]);
             set(frame, box[0], box[1], box[2], box[3]);
+            if (lineUp) {
+                int lp = fsLine.pad(), lh = fsLine.tall();
+                set(fsLine, box[0] - lp, box[1] + box[3] + (noteH - lh) / 2, box[2] + 2 * lp, lh);
+            }
             if (hand) {
                 set(leftCol, box[4], 0, col, h);
                 set(rightCol, box[5], 0, col, h);
@@ -606,6 +628,7 @@ final class TrailerPlayer {
     private void toggleFull() {
         if (hand) return;
         fullScreen = !fullScreen;
+        if (fsLine != null) { fsLine.shown = false; fsLine.mark = -1; fsLine.setVisibility(View.GONE); }
         card.setAlpha(fullScreen ? 0f : 1f); // not hidden: Full screen keeps the focus, so nothing on the page gets it
         layer.setBackgroundColor(fullScreen ? Color.BLACK : Look.SCRIM);
         place();
@@ -693,6 +716,8 @@ final class TrailerPlayer {
         if (layer == null) return false;
         int k = e.getKeyCode();
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN, first = down && e.getRepeatCount() == 0;
+        Line l = fullScreen ? (fsLine != null && fsLine.shown ? fsLine : null) : (line != null && line.isFocused() ? line : null);
+        if (l != null && lineKey(e, l)) return true;
         if (k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_BUTTON_B) {
             if (!down) { if (fullScreen) toggleFull(); else close(); }
             return true;
@@ -715,6 +740,7 @@ final class TrailerPlayer {
             }
             if (k == KeyEvent.KEYCODE_DPAD_LEFT) { if (down) seek(-10); return true; }
             if (k == KeyEvent.KEYCODE_DPAD_RIGHT) { if (down) seek(10); return true; }
+            if (k == KeyEvent.KEYCODE_DPAD_UP && fsLine != null) { if (first) showFsLine(true); return true; }
             return ownKey(k);
         }
         // the controls (the TV's card, the columns in the hand): the focus stays on them, nothing on the page behind
@@ -726,15 +752,175 @@ final class TrailerPlayer {
                 return true;
             case MOVE: {
                 if (!down) return true;
-                View next = f.focusSearch(k == KeyEvent.KEYCODE_DPAD_UP ? View.FOCUS_UP : k == KeyEvent.KEYCODE_DPAD_DOWN
-                        ? View.FOCUS_DOWN : k == KeyEvent.KEYCODE_DPAD_LEFT ? View.FOCUS_LEFT : View.FOCUS_RIGHT);
-                if (next != null && inControls(next)) next.requestFocus();
+                int dir = k == KeyEvent.KEYCODE_DPAD_UP ? View.FOCUS_UP : k == KeyEvent.KEYCODE_DPAD_DOWN
+                        ? View.FOCUS_DOWN : k == KeyEvent.KEYCODE_DPAD_LEFT ? View.FOCUS_LEFT : View.FOCUS_RIGHT;
+                // the TV's card: searched inside it only (the page behind has controls nearer than the line above)
+                View next = hand ? f.focusSearch(dir) : android.view.FocusFinder.getInstance().findNextFocus(card, f, dir);
+                if (next != null && inControls(next)) {
+                    if (next == line) { cameFrom = f; line.mark = -1; }
+                    next.requestFocus();
+                }
                 showColumns(true);
                 return true;
             }
             case PRESS: return false; // the focused control takes it (TvActivity.keys: A is OK)
             case KEEP: return true;
             default: return false;
+        }
+    }
+
+    // ---- the line under the video (TV) ------------------------------------------------------------------
+
+    /** The knob's steps: STEP_S a press, FAST_STEP_S once a key is held FAST_AFTER_MS; a held key steps every STEP_EVERY_MS. */
+    static final int STEP_S = 5, FAST_STEP_S = 30, FAST_AFTER_MS = 1000, STEP_EVERY_MS = 150;
+
+    /** Full screen: the room under the video while the line is up (design px). */
+    private static final int FS_ROOM = 96;
+
+    /** Where the knob goes from at (s) for one step of ◀ (dir -1) or ▶ (+1), the key held for held ms: inside 0 .. d. */
+    static double scrubTo(double at, int dir, long held, double d) {
+        double step = held >= FAST_AFTER_MS ? FAST_STEP_S : STEP_S;
+        return Math.max(0, Math.min(d, at + dir * step));
+    }
+
+    /** A held key moves the knob again only after STEP_EVERY_MS (a remote repeats about every 50 ms). */
+    static boolean stepsNow(int repeat, long sinceLast) { return repeat == 0 || sinceLast >= STEP_EVERY_MS; }
+
+    /**
+     * A key while the line is focused (in full screen: up). ◀ ▶ move the knob; OK or Down goes to it and plays; Back,
+     * or Down without a move, leaves the line. Up stays. Other keys (⏯ ⏪ ⏩, X) do as anywhere: false.
+     */
+    private boolean lineKey(KeyEvent e, Line l) {
+        int k = e.getKeyCode();
+        boolean down = e.getAction() == KeyEvent.ACTION_DOWN, first = down && e.getRepeatCount() == 0;
+        if (k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT) {
+            if (!down || l.d <= 0 || !stepsNow(e.getRepeatCount(), e.getEventTime() - lastStep)) return true;
+            lastStep = e.getEventTime();
+            l.mark = scrubTo(l.at(), k == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1, e.getEventTime() - e.getDownTime(), l.d);
+            l.invalidate();
+            showTime(l.t, l.d);
+            return true;
+        }
+        if (isPress(k) || k == KeyEvent.KEYCODE_DPAD_DOWN) {
+            if (!first) return true;
+            if (l.moved()) {
+                js("cmd('to'," + l.mark + ")");
+                l.t = l.mark; // the line shows it there at once; the player's own time follows
+            } else if (isPress(k)) {
+                js("cmd('play')");
+            }
+            leaveLine(l);
+            return true;
+        }
+        if (k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_BUTTON_B) {
+            if (!down) leaveLine(l);
+            return true;
+        }
+        return k == KeyEvent.KEYCODE_DPAD_UP;
+    }
+
+    /** Off the line: in the card back to the control Up came from, in full screen the line goes and the video grows. */
+    private void leaveLine(Line l) {
+        l.mark = -1;
+        l.invalidate();
+        if (l == fsLine) showFsLine(false);
+        else (cameFrom != null && cameFrom.isShown() ? cameFrom : playButton).requestFocus();
+        cameFrom = null;
+        showTime(l.t, l.d);
+    }
+
+    /** Full screen: the line comes up under the video (which makes room for it) or goes. */
+    private void showFsLine(boolean on) {
+        fsLine.shown = on;
+        fsLine.mark = -1;
+        fsLine.setVisibility(on ? View.VISIBLE : View.GONE);
+        place();
+    }
+
+    /**
+     * The line under the video: the track (Look.TRACK_18), the played part (ACCENT) and, focused (or up in full
+     * screen), a white knob where it plays or where it was moved to, inside the white focus ring. In full screen it
+     * says the time itself at its right end (there is no card).
+     */
+    private final class Line extends View {
+        double t, d;          // where it plays and how long it is (s)
+        double mark = -1;     // where the knob was moved to (s); -1: it follows where it plays
+        boolean shown;        // full screen: up (drawn as focused; the focus itself stays on Full screen)
+        private final boolean says;
+        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.text.TextPaint words = new android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.RectF r = new android.graphics.RectF();
+
+        Line(boolean says) {
+            super(a);
+            this.says = says;
+            words.setTypeface(Look.font(500));
+            words.setTextSize(ui.px(22));
+            if (!says) {
+                setFocusable(true);
+                setContentDescription("Time in the trailer");
+                if (Build.VERSION.SDK_INT >= 26) setDefaultFocusHighlightEnabled(false); // its own ring
+                setOnFocusChangeListener((v, has) -> {
+                    if (!has && mark >= 0) { mark = -1; showTime(t, d); } // left some other way: the move is let go
+                    invalidate();
+                });
+            }
+        }
+
+        boolean moved() { return mark >= 0; }
+
+        double at() { return mark >= 0 ? mark : t; }
+
+        void set(double t, double d) {
+            this.t = t;
+            this.d = d;
+            invalidate();
+        }
+
+        private int ringW() { return ui.px(4); }
+
+        private int gapW() { return ui.px(3); }
+
+        private float knobR() { return ui.px(26) / 2f; }
+
+        /** Room at each end, beyond the track: the knob at an end and the ring around it. */
+        int pad() { return Math.round(ringW() + gapW() + knobR()); }
+
+        /** Its height: the ring around the knob. */
+        int tall() { return Math.round(2 * (knobR() + gapW() + ringW())); }
+
+        @Override protected void onDraw(android.graphics.Canvas c) {
+            float w = getWidth(), cy = getHeight() / 2f, p = pad();
+            float x0 = p, x1 = w - p;
+            boolean on = isFocused() || shown;
+            if (says) {
+                String s = d > 0 ? clock(at()) + " / " + clock(d) : "";
+                float widest = words.measureText(clock(d).replaceAll("[0-9]", "0") + " / " + clock(d));
+                words.setColor(moved() ? LibraryUi.TEXT : LibraryUi.MUTED);
+                android.graphics.Paint.FontMetrics fm = words.getFontMetrics();
+                c.drawText(s, w - widest, cy - (fm.ascent + fm.descent) / 2f, words);
+                x1 = w - widest - ui.px(24) - p;
+            }
+            float th = ui.px(on ? 8 : 4);
+            paint.setStyle(android.graphics.Paint.Style.FILL);
+            paint.setColor(Look.TRACK_18);
+            r.set(x0, cy - th / 2, x1, cy + th / 2);
+            c.drawRoundRect(r, th / 2, th / 2, paint);
+            float f = d > 0 ? (float) Math.max(0, Math.min(1, t / d)) : 0f;
+            if (f > 0) {
+                paint.setColor(Look.ACCENT);
+                r.set(x0, cy - th / 2, x0 + (x1 - x0) * f, cy + th / 2);
+                c.drawRoundRect(r, th / 2, th / 2, paint);
+            }
+            if (!on) return;
+            float kf = d > 0 ? (float) Math.max(0, Math.min(1, at() / d)) : f;
+            paint.setColor(Look.WHITE);
+            c.drawCircle(x0 + (x1 - x0) * kf, cy, knobR(), paint);
+            paint.setStyle(android.graphics.Paint.Style.STROKE);
+            paint.setStrokeWidth(ringW());
+            float half = knobR() + gapW() + ringW() / 2f;
+            r.set(ringW() / 2f, cy - half, x1 + p - ringW() / 2f, cy + half);
+            c.drawRoundRect(r, half, half, paint);
         }
     }
 
