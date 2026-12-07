@@ -130,6 +130,7 @@ final class StreamSession {
                 container = RommApi.str(o, "container");
                 claimedAt = RommApi.str(o, "claimed_at");
                 startSave = saveId == null ? 0 : saveId;
+                SavePictureUpload.claimed(romId, claimedAt);
                 label = RommApi.str(o, "label");
                 romName = RommApi.str(o, "rom_name");
                 loadCapabilities();

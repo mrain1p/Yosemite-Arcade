@@ -30,6 +30,35 @@ final class SavePictureUpload {
     static volatile Listener listener;
 
     /**
+     * The games claimed on this device, by game (rom id -> RomM's claim times, ms): a job takes no save filed after
+     * the next claim of its game (a game started again at once, whose end files its own save while this job still
+     * looks). By rom id alone: two servers' same id within a minute would only cost a picture.
+     */
+    private static final java.util.Map<Integer, java.util.TreeSet<Long>> CLAIMS = new java.util.HashMap<>();
+
+    /** A game was claimed (StreamSession.claim): any thread. */
+    static void claimed(int rom, String claimedAt) { claimed(rom, StreamScreens.isoTime(claimedAt)); }
+
+    static void claimed(int rom, long t) {
+        if (rom <= 0 || t <= 0) return;
+        synchronized (CLAIMS) {
+            java.util.TreeSet<Long> ts = CLAIMS.get(rom);
+            if (ts == null) CLAIMS.put(rom, ts = new java.util.TreeSet<>());
+            ts.add(t);
+            while (ts.size() > 8) ts.pollFirst();
+        }
+    }
+
+    /** The first claim of this game after this one on this device, 0 none. */
+    static long nextClaim(int rom, long claimed) {
+        synchronized (CLAIMS) {
+            java.util.TreeSet<Long> ts = CLAIMS.get(rom);
+            Long next = ts == null ? null : ts.higher(claimed);
+            return next == null ? 0 : next;
+        }
+    }
+
+    /**
      * Starts the job. base: RomM where the game's end was answered; claimedAt: RomM's claim time of the game;
      * emulator: the game's emulator ("" any); startSave: the in-game save the game was started with (0 none);
      * who: the RomM account id that played (0 not known); jpeg: the picture.
@@ -60,7 +89,7 @@ final class SavePictureUpload {
             JSONArray a = RommApi.array(base + "/api/saves?rom_id=" + rom);
             if (a == null) continue;
             saves = saves(a);
-            filed = SavePicture.filed(saves, rom, me, claimed, emulator);
+            filed = SavePicture.filed(saves, rom, me, claimed, nextClaim(rom, claimed), emulator);
             if (filed != null) break;
         }
         if (filed == null) {
