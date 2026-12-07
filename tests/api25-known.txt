@@ -59,6 +59,7 @@ TogetherUi.java | cannot find symbol | class RenderEffect | package android.grap
 TouchFace.java | cannot find symbol | class VibrationEffect | package android.os
 TrailerPlayer.java | cannot find symbol | class DisplayCutout | package android.view
 TrailerPlayer.java | cannot find symbol | method getDisplayCutout() | class WindowInsets
+TrailerPlayer.java | cannot find symbol | method setDefaultFocusHighlightEnabled(boolean) | class TrailerPlayer.Line
 TrailerPlayer.java | cannot find symbol | method setDefaultFocusHighlightEnabled(boolean) | variable layer of type FrameLayout
 Ui.java | cannot find symbol | variable WIFI_MODE_FULL_LOW_LATENCY | class WifiManager
 Updates.java | cannot find symbol | variable GET_SIGNING_CERTIFICATES | class PackageManager
