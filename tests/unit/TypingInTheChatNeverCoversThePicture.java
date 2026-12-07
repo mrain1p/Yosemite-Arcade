@@ -9,7 +9,7 @@ package com.yosemite.arcade;
 public final class TypingInTheChatNeverCoversThePicture {
 
     // a 1080 x 2400 phone: the picture's foot at 758, the controller's room 870 px, a keyboard 872 px tall
-    static final int H = 2400, FOOT = 758, ROOM = 870, KEYS = 872, LEAST = 358; // least: 130 dp at 2.75
+    static final int H = 2400, FOOT = 758, ROOM = 870, KEYS = 872, LEAST = 440; // least: 160 dp at 2.75 (the bar, one line said whole, the field)
 
     public static void testTheChatFillsTheRoomBetweenThePictureAndTheKeyboard() {
         int ph = StreamTouchPad.typingHeight(ROOM, KEYS, H, FOOT, LEAST);

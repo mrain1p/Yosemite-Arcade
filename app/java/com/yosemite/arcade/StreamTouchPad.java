@@ -51,10 +51,11 @@ final class StreamTouchPad implements TouchFace.Sink {
     /** Upright, while the keyboard is up (the chat's field): the pad's foot sits this many px higher, on the keyboard. */
     private int lift;
     /**
-     * The chat while typing, at least (dp): the bar, one line said and the field (touchpad.html leaves out the reactions
-     * and the "To ..." line when it is this short). Only on a screen too short for that does it reach over the picture.
+     * The chat while typing, at least (dp): the bar (44), the panel's padding (20), one line said whole (a name and a
+     * line of text, about 46), the gap (8) and the field (38) (touchpad.html leaves out the reactions and the "To ..."
+     * line when it is this short). Only on a screen too short for that does it reach over the picture.
      */
-    private static final int CHAT_DP = 130;
+    private static final int CHAT_DP = 160;
     /** Stacked: where the game's picture ends, px from the top of the screen (placePicture); 0 = not placed yet. */
     private int foot;
     private final android.view.ViewTreeObserver.OnGlobalLayoutListener keys = this::keyboard;
