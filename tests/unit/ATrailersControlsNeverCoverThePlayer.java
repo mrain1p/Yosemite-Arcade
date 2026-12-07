@@ -56,9 +56,17 @@ public class ATrailersControlsNeverCoverThePlayer {
     public static void testTheTvsCardIsOneShareOfTheScreen() {
         T.eq(Math.round(1920 * TrailerPlayer.TV_CARD), TrailerPlayer.cardWidth(), "TV_CARD of 1920");
         T.yes(TrailerPlayer.TV_CARD >= .6f && TrailerPlayer.TV_CARD <= .8f, "a large card, the page still around it");
-        int w = TrailerPlayer.cardWidth();
-        T.eq(Math.round(w * 9 / 16f), TrailerPlayer.videoHeight(w), "the video 16:9 across the card");
-        T.yes(TrailerPlayer.videoHeight(w) + 200 <= 1080, "the controls fit under it on the screen");
+        int w = TrailerPlayer.videoWidth();
+        T.eq(TrailerPlayer.cardWidth() - 2 * TrailerPlayer.VIDEO_IN, w, "the video across the card, VIDEO_IN in from each side");
+        T.eq(Math.round(w * 9 / 16f), TrailerPlayer.videoHeight(w), "16:9");
+        T.yes(TrailerPlayer.VIDEO_IN + TrailerPlayer.videoHeight(w) + 260 <= 1080, "the line and the controls fit under it on the screen");
+    }
+
+    public static void testTheVideosSquareCornersStayInsideTheCardsRoundOnes() {
+        // the WebView is never clipped (old WebViews draw the video black inside a round clip): its corner point
+        // (VIDEO_IN, VIDEO_IN) must lie inside the card's corner circle of radius CARD_R
+        double r = TrailerPlayer.CARD_R, d = TrailerPlayer.VIDEO_IN;
+        T.yes(d >= r || Math.hypot(r - d, r - d) <= r, "the corner is on the card, not outside its round edge");
     }
 
     public static void testYouTubesRefusalsAreSaidPlainly() {

@@ -3,7 +3,6 @@ package com.yosemite.arcade;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
-import android.graphics.Outline;
 import android.graphics.drawable.LayerDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -12,7 +11,6 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewOutlineProvider;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -31,9 +29,9 @@ import org.json.JSONObject;
  * with YouTube's bars, end cards and annotations left out by its own embed options; the app's controls sit beside
  * the player, never over it, and nothing of what YouTube draws is covered, cut or hidden.
  * <p>
- * TV: a card TV_CARD of the screen wide, centred over the dimmed page: the video 16:9 across its whole width, a
- * thin progress line, the game's name and the time, then the controls (Play / Pause, back 10 s, ahead 10 s, Full
- * screen, Open in YouTube, Close). X or ⏯ plays / pauses anywhere, ⏪ ⏩ jump 10 s; in full screen OK plays / pauses,
+ * TV: a card TV_CARD of the screen wide, centred over the dimmed page: the video 16:9 with square corners, VIDEO_IN
+ * inside the card's rounded edge, a thin progress line, the game's name and the time, then the controls (Play / Pause,
+ * back 10 s, ahead 10 s, Full screen, Open in YouTube, Close). X or ⏯ plays / pauses anywhere, ⏪ ⏩ jump 10 s; in full screen OK plays / pauses,
  * ◀ ▶ jump 10 s and Back comes back to the card; Back on the card closes it.
  * <p>
  * Phone or tablet: straight into full screen, the screen turned sideways while it plays (Device.turn, held by
@@ -43,13 +41,24 @@ import org.json.JSONObject;
  * <p>
  * Keys: while it is up, no key of ours reaches the page behind it (controlKey); the focus stays on the controls.
  * <p>
+ * The player's WebView is never clipped: no outline clip, no rounded corners, in any layout. Old WebViews (Fire OS 6,
+ * Android 7.1) draw the video black inside a clip that isn't a plain rectangle: sound and the clock, no picture. The
+ * video is a square-cornered rectangle wherever it sits; the card keeps its round corners by holding it VIDEO_IN in.
+ * <p>
  * A video YouTube won't play here (its owner allows it only on YouTube, it's gone, the player can't load) says so in
  * plain words beside the player (errorWords), and Open in YouTube is the way to watch it.
  */
 final class TrailerPlayer {
 
-    /** The TV's card: this share of the screen's width. The video is 16:9 across all of it, the controls under it. */
+    /** The TV's card: this share of the screen's width. The video is 16:9 across it (VIDEO_IN in), the controls under it. */
     static final float TV_CARD = .70f;
+
+    /**
+     * The TV's card: the video sits this many design px in from the card's left, top and right edge, so its square
+     * corners stay inside the card's round ones (CARD_R: at least CARD_R x (1 - 1/sqrt 2), about 8.2) and a focus
+     * ring at the ends of the line under it has room.
+     */
+    static final int VIDEO_IN = 24, CARD_R = 28;
 
     /** In the hand: how long the controls stay after a tap or a press. */
     static final int BAR_MS = 3000;
@@ -133,14 +142,7 @@ final class TrailerPlayer {
 
         frame = new FrameLayout(a);
         frame.setBackgroundColor(Color.BLACK);
-        frame.setOutlineProvider(new ViewOutlineProvider() {
-            @Override public void getOutline(View v, Outline o) {
-                int r = hand || fullScreen ? 0 : ui.px(28); // the card's top corners; its bottom edge runs on into the card
-                o.setRoundRect(0, 0, v.getWidth(), v.getHeight() + r, r);
-                o.setAlpha(0f); // clips, casts no shadow on the card
-            }
-        });
-        frame.setClipToOutline(true);
+        frame.setOutlineProvider(null); // never a clip around the player (see above), and no shadow on the card
         web = player();
         frame.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -244,21 +246,26 @@ final class TrailerPlayer {
     /** The card's width in design px: TV_CARD of the 1920 wide screen. */
     static int cardWidth() { return Math.round(1920 * TV_CARD); }
 
+    /** The video's width in the card in design px: VIDEO_IN in from both sides. */
+    static int videoWidth() { return cardWidth() - 2 * VIDEO_IN; }
+
     /** The video's height in the card: 16:9 of its width. */
     static int videoHeight(int width) { return Math.round(width * 9 / 16f); }
 
     private void buildCard() {
         int in = ui.inset();
-        int cardW = ui.px(cardWidth());
+        int cardW = ui.px(cardWidth()), vidW = ui.px(videoWidth()), vin = ui.px(VIDEO_IN);
         card = new LinearLayout(a);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(ui.round(LibraryUi.CARD, 28));
+        card.setBackground(ui.round(LibraryUi.CARD, CARD_R));
         card.setElevation(ui.px(24));
         card.setClipChildren(false);
         card.setClipToPadding(false);
 
         slot = new View(a);
-        card.addView(slot, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, videoHeight(cardW)));
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(vidW, videoHeight(vidW));
+        sl.setMargins(vin, vin, vin, 0);
+        card.addView(slot, sl);
 
         FrameLayout track = new FrameLayout(a);
         track.setBackgroundColor(Look.TRACK_18);
@@ -267,7 +274,9 @@ final class TrailerPlayer {
         progress.setPivotX(0);
         progress.setScaleX(0f);
         track.addView(progress, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        card.addView(track, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(4)));
+        LinearLayout.LayoutParams kl = new LinearLayout.LayoutParams(vidW, ui.px(4));
+        kl.setMargins(vin, 0, vin, 0);
+        card.addView(track, kl);
 
         LinearLayout band = new LinearLayout(a);
         band.setOrientation(LinearLayout.VERTICAL);
@@ -322,7 +331,7 @@ final class TrailerPlayer {
 
         layer.addView(card, new FrameLayout.LayoutParams(cardW, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         frame.setElevation(ui.px(24)); // as high as the card and added after it: drawn over its top
-        layer.addView(frame, new FrameLayout.LayoutParams(cardW, videoHeight(cardW)));
+        layer.addView(frame, new FrameLayout.LayoutParams(vidW, videoHeight(vidW)));
         // the video follows its slot whenever the card is laid out again: a note coming or going changes the card's
         // height, and the centred card moves while the slot stays where it is inside it
         card.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> place());
@@ -502,7 +511,6 @@ final class TrailerPlayer {
             float s = Device.scale(a); // the screen shown scaled (a Fold opened): window px into the layout's
             set(frame, Math.round((p[0] - l[0]) / s), Math.round((p[1] - l[1]) / s), slot.getWidth(), slot.getHeight());
         }
-        frame.invalidateOutline();
     }
 
     private static void set(View v, int x, int y, int w, int h) {
