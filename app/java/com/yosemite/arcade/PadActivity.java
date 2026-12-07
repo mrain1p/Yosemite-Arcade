@@ -76,6 +76,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     private boolean up, everUp, ended, resumed, held, keysSaid, keysAsked, waiting;
     private final List<String[]> lines = new ArrayList<>(); // [from, text, "1" = said here]
     private long awayAt, awayMs = AWAY_MS, lastBytes;
+    private boolean mineWaits; // the room came in while away: mic and camera start when the player is back (comeBack)
     private int ticks;
     private android.os.PowerManager.WakeLock awayLock;
 
@@ -481,7 +482,10 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     @Override public void roomOpen() {
         main.post(() -> {
             if (seat == null || ended) return;
-            if (mine == null) startMine(); else mine.announce();
+            // stepped away before the room was in: nothing starts in the background (Android refuses the camera there,
+            // and a mic would send whatever they went to); it starts when they are back (comeBack)
+            if (mine == null && awayAt != 0) mineWaits = true;
+            else if (mine == null) startMine(); else mine.announce();
         });
     }
 
@@ -505,6 +509,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         main.removeCallbacks(awayOver);
         releaseAwayLock();
         awayAt = 0;
+        mineWaits = false;
         face.releaseAll();
         LocalMedia m = mine;
         mine = null;
@@ -864,7 +869,8 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         RoomMedia rm = roomMedia;
         if (rm != null) rm.pause(false);
         LocalMedia m = mine;
-        if (m != null && m.resume()) face.media(mineOn(false), mineOn(true));
+        if (mineWaits) { mineWaits = false; if (m == null && seat != null && !ended) startMine(); } // the room came in while away
+        else if (m != null && m.resume()) face.media(mineOn(false), mineOn(true));
         DebugLog.add(this, DebugLog.EVENT, "Controller only: back after " + away / 1000 + " s");
     }
 
