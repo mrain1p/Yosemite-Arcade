@@ -279,6 +279,12 @@ final class PadSeat implements PadConn {
 
     // ---- the room ----------------------------------------------------------------------------------------
 
+    /**
+     * Is n the number of the TV this phone sits by? Only the one whose code it scanned: other phones by that TV aren't
+     * played here (they are in the same room); everyone else is. A player link from far away has no TV: all are heard.
+     */
+    static boolean besideTv(PadLink link, int n) { return link.byTheTv() && Integer.parseInt(link.tv) == n; }
+
     /** What this phone asks of the host: 2 a controller, 3 one that wants keys too; height: the TV's number or 1. */
     private void wants() {
         RoomLink r = room;
@@ -317,6 +323,7 @@ final class PadSeat implements PadConn {
             }
         }
         @Override public void mediaPeople(Map<String, RoomMedia.Person> people) { l.mediaPeople(people); }
+        @Override public boolean ourTv(int n) { return besideTv(link, n); }
         @Override public void mediaFrame(byte[] data, int len) {
             int type = len >= 9 ? data[8] & 0xFF : -1;
             if (type == StreamParty.FRAME_MENU) {
