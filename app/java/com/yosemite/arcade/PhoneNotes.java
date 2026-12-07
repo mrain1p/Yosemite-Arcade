@@ -21,11 +21,13 @@ import android.widget.TextView;
 /**
  * Messages and notices on a phone or tablet's game screen (StreamActivity) and controller screen (PadActivity): the one
  * place they show there, so none ever lies over the controller, its bar or the keyboard (a TV keeps its corner cards
- * and toasts). A one-line see-through strip in free room (where is the screen's: {@link Host#slot}): upright just
- * above the bar (under the picture), sideways at the top in the middle beside the bar. One at a time, for about 4 s,
- * messages before notices ({@link NoteQueue}). While the chat is open nothing shows: lines go into the chat's list.
- * Unread lines are a count on the bar's Chat button; a tap on a message's strip opens the chat. A notice's strip takes
- * no touch (a finger goes through it to what is under it) unless it has something to open.
+ * and toasts). A see-through strip of a line, two for long words, in free room (where is the screen's:
+ * {@link Host#slot}): upright just above the bar (under the picture), sideways at the top in the middle beside the bar.
+ * One at a time, for about 4 s, messages before notices ({@link NoteQueue}). While the chat is open nothing shows:
+ * lines of the conversation it lists go into its list, the rest wait for it to close. Unread lines of that
+ * conversation are a count on the bar's Chat button; a tap on a message's strip opens the chat, or, for a line the chat
+ * doesn't list (a private message in a party's game), where it is answered (the game menu's Party tab). A notice's
+ * strip takes no touch (a finger goes through it to what is under it) unless it has something to open.
  *
  * Every way in leads here on such a screen: Overlays.notice and every toast (Toasts.place, for a screen that is an
  * {@link Owner}), the game's chat lines and its message and party cards (StreamActivity.card, lineIn), the controller
@@ -49,13 +51,19 @@ final class PhoneNotes {
         boolean chatOpen();
         /** A tap on a message's strip: the chat opens (or the game menu's Party tab where there is no bar). */
         void openChat();
-        /** The count of unread lines changed: the bar's Chat button shows it. */
+        /** The count of unread lines the chat lists changed: the bar's Chat button shows it. */
         void unread(int n);
+        /** The conversation the chat lists now (NoteQueue.PARTY or GAME). */
+        default int chatConv() { return NoteQueue.GAME; }
+        /** A tap on the strip of a line the chat doesn't list: where it is answered. */
+        default void openElsewhere() { openChat(); }
     }
 
     static final int TOP = 0, BOTTOM = 1;
-    /** The strip's height and side padding (dp, as the bar's buttons are). */
-    private static final int HEIGHT_DP = 36, PAD_DP = 16;
+    /** The strip's height for one line, its side padding and its padding above and below (dp; one line: as the bar's buttons are). */
+    private static final int HEIGHT_DP = 36, PAD_DP = 16, PAD_V_DP = 8;
+    /** Long words take a second line, never more. */
+    private static final int MOST_LINES = 2;
     /** A strip that just came up takes no tap yet: a finger already on its way was going somewhere else (Hands). */
     private static final long FRESH_MS = 350;
 
@@ -80,11 +88,13 @@ final class PhoneNotes {
         strip.setTextSize(TypedValue.COMPLEX_UNIT_PX, Ui.dp(a, 14));
         strip.setTypeface(Look.font(400));
         strip.setIncludeFontPadding(false);
-        strip.setSingleLine(true);
+        strip.setMaxLines(MOST_LINES);
         strip.setEllipsize(TextUtils.TruncateAt.END);
         strip.setGravity(Gravity.CENTER_VERTICAL);
-        int pad = Ui.dp(a, PAD_DP);
-        strip.setPadding(pad, 0, pad, 0);
+        strip.setMinHeight(Ui.dp(a, HEIGHT_DP));
+        Look.lineHeight(strip, 1.25f);
+        int pad = Ui.dp(a, PAD_DP), padV = Ui.dp(a, PAD_V_DP);
+        strip.setPadding(pad, padV, pad, padV);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(Look.BADGE_BG);
         bg.setCornerRadius(Ui.dp(a, HEIGHT_DP) / 2f);
@@ -98,9 +108,12 @@ final class PhoneNotes {
 
     // ---- what comes in -------------------------------------------------------------------------------------
 
-    /** A chat line from someone else. */
-    void message(String who, String text) {
-        q.message(who, text, SystemClock.uptimeMillis(), host.chatOpen());
+    /** A chat line from someone else in the game's own conversation (its room, a private message). */
+    void message(String who, String text) { message(who, text, NoteQueue.GAME); }
+
+    /** A chat line from someone else in conv (NoteQueue.PARTY or GAME): in the open chat's list only when it lists conv. */
+    void message(String who, String text, int conv) {
+        q.message(who, text, conv, SystemClock.uptimeMillis(), host.chatOpen() && host.chatConv() == conv);
         unreadChanged();
         step();
     }
@@ -109,22 +122,26 @@ final class PhoneNotes {
     void notice(CharSequence text, long ms) { notice(text, ms, false, null); }
 
     /** warn: something to know (amber words); tap: what a tap on it opens, or null (taps go through it). */
-    void notice(CharSequence text, long ms, boolean warn, Runnable tap) {
+    void notice(CharSequence text, long ms, boolean warn, Runnable tap) { notice(text, ms, warn, tap, false); }
+
+    /** keep: it must be seen (said only once, or someone waits for an answer): it never grows old, nor is it lost to a line. */
+    void notice(CharSequence text, long ms, boolean warn, Runnable tap, boolean keep) {
         if (text == null) return;
-        q.notice(text.toString(), ms, warn, tap, SystemClock.uptimeMillis());
+        q.notice(text.toString(), ms, warn, tap, SystemClock.uptimeMillis(), keep);
         step();
     }
 
-    /** The chat opened or closed (the bar's Chat, Back): open, every line is read and the strip goes. */
+    /** The chat opened or closed (the bar's Chat, Back): open, the lines it lists are read and the strip goes. */
     void chat(boolean open) {
-        if (open) q.read();
+        if (open) q.read(host.chatConv());
         unreadChanged();
         step();
     }
 
-    /** The lines were read elsewhere (the game menu's Party tab shows them). */
+    /** The lines were read elsewhere (the game menu's Party tab shows them, and the asks to join it answers). */
     void read() {
         q.read();
+        q.answered();
         unreadChanged();
         step();
     }
@@ -182,7 +199,7 @@ final class PhoneNotes {
         strip.setClickable(n.tappable());
         if (strip.getParent() != layer) {
             if (strip.getParent() instanceof ViewGroup) ((ViewGroup) strip.getParent()).removeView(strip);
-            layer.addView(strip, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(a, HEIGHT_DP), Gravity.TOP | Gravity.START));
+            layer.addView(strip, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START));
         }
         strip.bringToFront(); // over the controller, the touch zone and the menu sheet (it sits beside them, never on them)
         strip.setAlpha(0f);
@@ -195,8 +212,8 @@ final class PhoneNotes {
         if (at == null || shown == null) return;
         strip.setMaxWidth(Math.max(0, at[1]));
         strip.measure(View.MeasureSpec.makeMeasureSpec(Math.max(0, at[1]), View.MeasureSpec.AT_MOST),
-                View.MeasureSpec.makeMeasureSpec(Ui.dp(a, HEIGHT_DP), View.MeasureSpec.EXACTLY));
-        int sw = strip.getMeasuredWidth(), sh = Ui.dp(a, HEIGHT_DP);
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        int sw = strip.getMeasuredWidth(), sh = strip.getMeasuredHeight();
         int left = at[0] + Math.max(0, (at[1] - sw) / 2), top = at[3] == BOTTOM ? at[2] - sh : at[2];
         ViewGroup.LayoutParams old = strip.getLayoutParams();
         if (old instanceof FrameLayout.LayoutParams) {
@@ -217,12 +234,17 @@ final class PhoneNotes {
     private void tapped() {
         NoteQueue.Note n = shown;
         if (n == null || SystemClock.uptimeMillis() - shownAt < FRESH_MS) return;
-        DebugLog.add(a, DebugLog.EVENT, "Message strip: tapped, " + (n.message ? "the chat opens" : "it opens what it offers"));
-        if (n.message) {
-            q.read();
+        boolean listed = n.message && n.conv == host.chatConv();
+        DebugLog.add(a, DebugLog.EVENT, "Message strip: tapped, " + (listed ? "the chat opens" : n.message ? "the game menu opens" : "it opens what it offers"));
+        if (listed) {
+            q.read(n.conv);
             unreadChanged();
             step();
             host.openChat();
+        } else if (n.message) { // a line the chat doesn't list: answered where it is (it reads them all)
+            q.done();
+            step();
+            host.openElsewhere();
         } else if (n.tap != null) {
             q.done();
             step();
@@ -231,12 +253,12 @@ final class PhoneNotes {
     }
 
     private void unreadChanged() {
-        int n = q.unread();
+        int n = q.unread(host.chatConv());
         if (n == unreadSaid) return;
         unreadSaid = n;
         host.unread(n);
     }
 
-    /** The unread count, for a bar that came back (the page loaded again). */
-    int unread() { return q.unread(); }
+    /** The unread count of the conversation the chat lists, for a bar that came, or came back. */
+    int unread() { return q.unread(host.chatConv()); }
 }
