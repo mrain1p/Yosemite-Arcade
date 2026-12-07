@@ -46,7 +46,7 @@ final class LocalMedia {
         boolean frame(byte[] f);
         /** "audio" / "video" switched on or off. */
         void state(String kind, boolean on);
-        /** Your own picture can't be shown after all (the camera wouldn't draw it too): ask canPreview() again. Any thread. */
+        /** Whether your own picture can be shown changed (it runs now, or went): ask canPreview() again. Any thread. */
         default void selfChanged() { }
     }
 
@@ -59,7 +59,7 @@ final class LocalMedia {
     private MediaCodec venc;
     private Surface vin;
     private volatile CameraTurn turn; // a phone's camera turned upright on the graphics chip (null: sent as it comes)
-    private android.graphics.SurfaceTexture previewSt; // your own picture of yourself (null: none)
+    private android.graphics.SurfaceTexture previewSt; // the turn's picture of yourself (null: none; guarded by this)
     private int previewW, previewH;
     private volatile long lastKey;
     // The camera as it runs (set while it starts, before the camera opens): its thread, what it draws into for the
@@ -69,13 +69,12 @@ final class LocalMedia {
     private volatile Range<Integer> camFps;
     private int bufW, bufH, sensorDeg; // guarded by this
     private boolean external;          // guarded by this
-    private volatile boolean selfRefused; // the plain camera wouldn't draw your own picture as well (this start)
+    private volatile boolean selfRefused; // the plain camera wouldn't draw your own picture as well (not asked again)
     private final boolean plainSelf;      // the plain camera may draw your own picture: a TV (canPreview)
-    // The plain camera's capture session and your own picture in it (camera thread; closeCamera clears them).
-    private Session session;
-    private android.graphics.SurfaceTexture outSt;
-    private Surface out;
-    private final java.util.ArrayList<Session> sessions = new java.util.ArrayList<>(); // not closed yet (guarded by itself)
+    // Your own picture from the plain camera: made with the camera (pendingSelf), shown once its capture runs (selfTex).
+    private volatile SelfTexture pendingSelf, selfTex;
+    private SelfTile selfTile; // the tile showing it now (main thread)
+    private final Handler main = new Handler(android.os.Looper.getMainLooper());
     String problem = ""; // why the last start failed, for a notice
 
     LocalMedia(Context c, Sink sink) {
@@ -271,22 +270,22 @@ final class LocalMedia {
      * as a second picture beside the encoder's, unless that camera refused it. The plain camera only on a TV (a USB
      * webcam, upright as it comes): a phone's plain camera sends you sideways (the encoder ignores Android's turn, which
      * is why CameraTurn exists), so a "You" the right way up would say all is well while the others see you turned.
+     * The plain camera's only once its capture with your picture runs (Sink.selfChanged says when).
      */
-    boolean canPreview() { return turn != null || camOn && plainSelf && !selfRefused; }
+    boolean canPreview() { return turn != null || camOn && selfTex != null; }
 
     /**
-     * Your own picture of yourself, mirrored, drawn into st (w x h px); null stops it. Kept for the camera coming on
-     * again. done runs once nothing draws into the previous one any more (any thread). The plain camera starts its
-     * capture again with the picture added or taken away (the encoder keeps its input) and sends a full picture after.
+     * The turn's picture of yourself, mirrored, drawn into st (w x h px); null stops it. Kept for the camera coming on
+     * again. done runs once nothing draws into the previous one any more (any thread). Only the turn draws this way:
+     * the plain camera's picture of yourself is a texture of its own (SelfTexture), never a tile's.
      */
     synchronized void preview(android.graphics.SurfaceTexture st, int w, int h, Runnable done) {
         previewSt = st;
         previewW = w;
         previewH = h;
         CameraTurn t = turn;
-        if (t != null) { t.setPreview(st, w, h, done); return; }
-        Handler ch = camH;
-        if (ch == null || !ch.post(() -> configure(camera, venc, done))) { if (done != null) done.run(); }
+        if (t != null) t.setPreview(st, w, h, done);
+        else if (done != null) done.run();
     }
 
     /**
@@ -296,6 +295,8 @@ final class LocalMedia {
      */
     android.view.TextureView selfPicture(Context c, final java.util.function.Predicate<android.view.View> current) {
         final android.view.TextureView v = new android.view.TextureView(c);
+        final SelfTile tile = new SelfTile(v, current);
+        selfTile = tile;
         final android.hardware.display.DisplayManager dm = (android.hardware.display.DisplayManager) c.getSystemService(Context.DISPLAY_SERVICE);
         final android.hardware.display.DisplayManager.DisplayListener turned = new android.hardware.display.DisplayManager.DisplayListener() {
             @Override public void onDisplayChanged(int id) { fit(v); }
@@ -303,27 +304,122 @@ final class LocalMedia {
             @Override public void onDisplayRemoved(int id) { }
         };
         v.addOnAttachStateChangeListener(new android.view.View.OnAttachStateChangeListener() {
-            @Override public void onViewAttachedToWindow(android.view.View x) {
-                if (dm != null) dm.registerDisplayListener(turned, new Handler(android.os.Looper.getMainLooper()));
-            }
+            @Override public void onViewAttachedToWindow(android.view.View x) { if (dm != null) dm.registerDisplayListener(turned, main); }
             @Override public void onViewDetachedFromWindow(android.view.View x) { if (dm != null) dm.unregisterDisplayListener(turned); }
         });
-        v.setSurfaceTextureListener(new android.view.TextureView.SurfaceTextureListener() {
-            @Override public void onSurfaceTextureAvailable(android.graphics.SurfaceTexture st, int w, int h) {
-                if (current.test(v)) preview(st, w, h, null);
-                fit(v);
+        v.setSurfaceTextureListener(tile);
+        return v;
+    }
+
+    /**
+     * One "You" tile's picture. From the turn (a phone): the turn draws into the view's own texture. From the plain
+     * camera (a TV): the view shows the camera's own texture instead (SelfTexture), put in place of the one the view
+     * made itself whenever it made one (shown again, the window back), and only let go of when the view's goes: the
+     * camera's capture never changes for it. Main thread.
+     */
+    private final class SelfTile implements android.view.TextureView.SurfaceTextureListener {
+        final android.view.TextureView v;
+        final java.util.function.Predicate<android.view.View> current;
+        SelfTexture held; // the camera's texture this view shows (null: its own, blank)
+
+        SelfTile(android.view.TextureView v, java.util.function.Predicate<android.view.View> current) {
+            this.v = v;
+            this.current = current;
+        }
+
+        /** The camera's texture in place of the view's own one (st), when there is one and this tile is the one shown. */
+        void bind(android.graphics.SurfaceTexture st) {
+            SelfTexture t = selfTex;
+            if (t == null || st == t.st || !current.test(v) || !t.take(this)) return;
+            SelfTexture was = held;
+            held = t;
+            try {
+                v.setSurfaceTexture(t.st); // (lets go of st: the view's own, or the last camera's, done with)
+            } catch (Exception e) {
+                held = was;
+                t.drop(this);
+                DebugLog.add(app, DebugLog.EVENT, "Your camera: the picture of yourself didn't show (" + e.getMessage() + ")");
+                return;
             }
-            @Override public void onSurfaceTextureSizeChanged(android.graphics.SurfaceTexture st, int w, int h) {
-                if (current.test(v)) preview(st, w, h, null);
-                fit(v);
-            }
-            @Override public boolean onSurfaceTextureDestroyed(android.graphics.SurfaceTexture st) {
-                preview(null, 0, 0, st::release); // let go only once nothing draws into it any more
+            if (was != null) was.gone(this);
+            fit(v);
+        }
+
+        @Override public void onSurfaceTextureAvailable(android.graphics.SurfaceTexture st, int w, int h) {
+            if (plainSelf) bind(st);
+            else if (current.test(v)) preview(st, w, h, null);
+            fit(v);
+        }
+
+        @Override public void onSurfaceTextureSizeChanged(android.graphics.SurfaceTexture st, int w, int h) {
+            if (!plainSelf && current.test(v)) preview(st, w, h, null);
+            fit(v);
+        }
+
+        @Override public boolean onSurfaceTextureDestroyed(android.graphics.SurfaceTexture st) {
+            if (plainSelf) {
+                SelfTexture t = held;
+                if (t == null || st != t.st) return true; // the view's own: it lets go of it
+                held = null;
+                st.setOnFrameAvailableListener(null);
+                t.drop(this); // the camera's: kept for the next view while the camera runs
                 return false;
             }
-            @Override public void onSurfaceTextureUpdated(android.graphics.SurfaceTexture st) { }
-        });
-        return v;
+            preview(null, 0, 0, st::release); // let go only once nothing draws into it any more
+            return false;
+        }
+
+        @Override public void onSurfaceTextureUpdated(android.graphics.SurfaceTexture st) { }
+    }
+
+    /**
+     * Your own picture from the plain camera (a TV): a texture this owns, not a view's, one of the capture's outputs for
+     * the camera's whole life. "You" coming and going (the People setting, a dialog, the window hidden, the tile made
+     * again) only puts it in a view or takes it out (TextureView.setSurfaceTexture); the capture is never made again
+     * for it, so what the others see never stops for it. While no view shows it, its pictures are dropped, not waited
+     * for: Android's camera service runs an output whose reader is a texture in async mode, where a new picture takes
+     * the place of one not taken yet, so the encoder's pictures never wait on it.
+     * Let go (main thread) once the camera no longer draws into it and no view shows it. Any thread.
+     */
+    private final class SelfTexture {
+        final android.graphics.SurfaceTexture st;
+        final Surface surface;
+        private final SelfHold hold = new SelfHold();
+
+        /** Throws when this device can't make a texture outside a view. Camera size w x h. */
+        SelfTexture(int w, int h) {
+            // made apart from any view: on no graphics context yet, so it lets go of the name at once, and a view's
+            // takes it up when it shows it (the same on Android 7, which has no constructor for a texture without one)
+            st = new android.graphics.SurfaceTexture(0);
+            st.detachFromGLContext();
+            st.setDefaultBufferSize(w, h); // the camera's own size; the view's transform fits it (fit)
+            surface = new Surface(st);
+        }
+
+        /** tile shows it from now on; false when another one does, or it is gone. */
+        boolean take(SelfTile tile) { return hold.take(tile); }
+
+        /** tile's view no longer shows it. */
+        void drop(SelfTile tile) { if (hold.drop(tile)) release(); }
+
+        /** tile's view let go of it itself (it shows a newer one). */
+        void gone(SelfTile tile) { hold.gone(tile); }
+
+        /** The camera is closed: nothing draws into it any more. */
+        void cameraDone() {
+            surface.release();
+            if (hold.cameraDone()) release();
+        }
+
+        private void release() { main.post(st::release); } // after the view that let go of it is done with it
+    }
+
+    /** Main thread: the tile shown takes the camera's newly running picture of yourself. */
+    private void showSelfTexture() {
+        SelfTile tile = selfTile;
+        if (tile == null) return;
+        android.graphics.SurfaceTexture st = tile.v.getSurfaceTexture();
+        if (st != null && tile.v.isAttachedToWindow()) tile.bind(st);
     }
 
     /** Main thread: the plain camera's picture in v the right way up, mirrored, cut to v's shape (the turn's: as drawn). */
@@ -450,7 +546,7 @@ final class LocalMedia {
         if (turned) {
             turn = CameraTurn.start(h2, app, vin, w, h, so == null ? 0 : so, facing != null && facing == CameraCharacteristics.LENS_FACING_FRONT,
                     () -> { if (venc == enc) try { drain.run(); } catch (Exception ignored) { } }, this::failCamera);
-            if (previewSt != null) turn.setPreview(previewSt, previewW, previewH, null);
+            synchronized (this) { if (previewSt != null) turn.setPreview(previewSt, previewW, previewH, null); }
         }
         synchronized (this) { // for your own picture from the plain camera (fit)
             bufW = w;
@@ -458,7 +554,14 @@ final class LocalMedia {
             sensorDeg = so == null ? 0 : so;
             this.external = facing != null && Build.VERSION.SDK_INT >= 23 && facing == CameraCharacteristics.LENS_FACING_EXTERNAL;
         }
-        selfRefused = false;
+        if (!turned && plainSelf && !selfRefused) {
+            try {
+                pendingSelf = new SelfTexture(w, h);
+            } catch (Exception e) {
+                selfRefused = true;
+                DebugLog.add(app, DebugLog.EVENT, "Your camera: no picture of yourself on this device (" + e.getMessage() + ")");
+            }
+        }
         target = turned ? turn.input() : vin; // what the camera draws into
         camFps = lowFps(ch);
         camH = h2;
@@ -466,7 +569,7 @@ final class LocalMedia {
             @Override public void onOpened(CameraDevice c) {
                 if (!camOn || venc != enc) { c.close(); return; } // switched off while it opened
                 camera = c;
-                configure(c, enc, null);
+                configure(c, enc, pendingSelf);
             }
             @Override public void onDisconnected(CameraDevice c) { c.close(); failCamera(null); }
             @Override public void onError(CameraDevice c, int error) { c.close(); failCamera(null); }
@@ -474,106 +577,46 @@ final class LocalMedia {
     }
 
     /**
-     * Camera thread: the capture session into the encoder (or the turn) and, from the plain camera while it is wanted,
-     * your own picture too. Made again only when that picture comes or goes; the session before it closes first, and
-     * then what it drew into is let go and done runs.
-     * What it looks at and sets is decided under this, as closeCamera clears it: a camera switched off meanwhile
-     * leaves no session behind for the next start to take as its own.
+     * Camera thread: the capture session into the encoder (or the turn) and, from the plain camera on a TV, your own
+     * picture too (self), both for the camera's whole life: made once per start, never again for what is shown. A
+     * camera that can't draw both goes on without your picture (made once more, at the start only).
      */
-    private void configure(CameraDevice c, MediaCodec enc, Runnable done) {
-        Session old = null, s = null;
-        Surface oldOut = null, o = null;
-        synchronized (this) {
-            boolean open = c != null && camera == c && venc == enc && enc != null; // not open (yet): the opening picks it up
-            android.graphics.SurfaceTexture want = turn == null && plainSelf && !selfRefused ? previewSt : null;
-            if (open && !(session != null && want == outSt)) { // (else as it is)
-                old = session;
-                oldOut = out;
-                outSt = want;
-                Surface n = null;
-                if (want != null) {
-                    try {
-                        want.setDefaultBufferSize(bufW, bufH); // the camera's own size; the view's transform fits it (fit)
-                        n = new Surface(want);
-                    } catch (Exception e) { outSt = null; } // (already let go: no picture of yourself)
-                }
-                out = o = n;
-                session = s = new Session(c, enc, n, old != null);
-            }
-        }
-        if (s == null) { if (done != null) done.run(); return; }
-        final Surface gone = oldOut;
-        Runnable after = () -> { if (gone != null) gone.release(); if (done != null) done.run(); };
-        if (old == null) after.run(); else old.whenClosed(after);
+    private void configure(final CameraDevice c, final MediaCodec enc, final SelfTexture self) {
         try {
             Surface t = target;
-            c.createCaptureSession(o == null ? Collections.singletonList(t) : java.util.Arrays.asList(t, o), s, camH);
+            c.createCaptureSession(self == null ? Collections.singletonList(t) : java.util.Arrays.asList(t, self.surface),
+                    new CameraCaptureSession.StateCallback() {
+                @Override public void onConfigured(CameraCaptureSession s) {
+                    if (camera != c || venc != enc) return; // switched off meanwhile (the camera's closing ends it)
+                    try {
+                        CaptureRequest.Builder b = c.createCaptureRequest(CameraDevice.TEMPLATE_RECORD);
+                        b.addTarget(target);
+                        if (self != null) b.addTarget(self.surface);
+                        Range<Integer> fps = camFps;
+                        if (fps != null) b.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, fps);
+                        s.setRepeatingRequest(b.build(), null, camH);
+                    } catch (Exception e) { failCamera(e); return; }
+                    if (self != null) { // your own picture runs: "You" may show it
+                        selfTex = self;
+                        main.post(LocalMedia.this::showSelfTexture);
+                        sink.selfChanged();
+                    }
+                }
+
+                @Override public void onConfigureFailed(CameraCaptureSession s) {
+                    if (camera != c || venc != enc) return;
+                    if (self == null) { failCamera(null); return; }
+                    // this camera can't draw your own picture as well: it goes on sending as before, without it
+                    selfRefused = true;
+                    DebugLog.add(app, DebugLog.EVENT, "Your camera: the picture of yourself isn't possible with this camera");
+                    pendingSelf = null;
+                    self.cameraDone();
+                    configure(c, enc, null);
+                }
+            }, camH);
         } catch (Exception e) {
-            s.flush();
             failCamera(e);
         }
-    }
-
-    /** One capture session: what it draws into besides the encoder (your own picture, or null), and what waits for its end. */
-    private final class Session extends CameraCaptureSession.StateCallback {
-        final CameraDevice c;
-        final MediaCodec enc;
-        final Surface self;
-        final boolean again; // made again (your own picture came or went): a full picture after
-        private final java.util.ArrayList<Runnable> whenClosed = new java.util.ArrayList<>();
-        private boolean closed;
-
-        Session(CameraDevice c, MediaCodec enc, Surface self, boolean again) {
-            this.c = c;
-            this.enc = enc;
-            this.self = self;
-            this.again = again;
-            synchronized (sessions) { sessions.add(this); }
-        }
-
-        void whenClosed(Runnable r) {
-            boolean now;
-            synchronized (this) { now = closed; if (!now) whenClosed.add(r); }
-            if (now) r.run();
-        }
-
-        /** It draws nothing any more: what waited for that runs. Any thread, once. */
-        void flush() {
-            java.util.ArrayList<Runnable> rs;
-            synchronized (this) { closed = true; rs = new java.util.ArrayList<>(whenClosed); whenClosed.clear(); }
-            synchronized (sessions) { sessions.remove(this); }
-            for (Runnable r : rs) r.run();
-        }
-
-        @Override public void onConfigured(CameraCaptureSession s) {
-            if (session != this || camera != c || venc != enc) return; // a newer one is on its way (this closes then)
-            try {
-                CaptureRequest.Builder b = c.createCaptureRequest(CameraDevice.TEMPLATE_RECORD);
-                b.addTarget(target);
-                if (self != null) b.addTarget(self);
-                Range<Integer> fps = camFps;
-                if (fps != null) b.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, fps);
-                s.setRepeatingRequest(b.build(), null, camH);
-                if (again) keyframe(); // the others' pictures pick up at once after the short gap
-            } catch (Exception e) { failCamera(e); }
-        }
-
-        @Override public void onConfigureFailed(CameraCaptureSession s) {
-            flush();
-            if (session != this || camera != c) return;
-            if (self == null) { failCamera(null); return; }
-            // this camera can't draw your own picture as well: it goes on sending as before, without it
-            selfRefused = true;
-            DebugLog.add(app, DebugLog.EVENT, "Your camera: the picture of yourself isn't possible with this camera");
-            session = null;
-            outSt = null;
-            out = null;
-            self.release();
-            configure(c, enc, null);
-            sink.selfChanged();
-        }
-
-        @Override public void onClosed(CameraCaptureSession s) { flush(); }
     }
 
     /** A camera size about near px wide (at least 240, at most most), 4:3 preferred; else the last one listed. */
@@ -620,15 +663,11 @@ final class LocalMedia {
         camera = null;
         camH = null;
         if (c != null) try { c.close(); } catch (Exception ignored) { }
-        // closed: nothing draws into your own picture any more, so what waited for that goes now
-        java.util.ArrayList<Session> left;
-        synchronized (sessions) { left = new java.util.ArrayList<>(sessions); }
-        for (Session s : left) s.flush();
-        session = null;
-        outSt = null;
-        Surface o = out;
-        out = null;
-        if (o != null) o.release();
+        // closed: nothing draws into your own picture any more; it goes once no view shows it either
+        SelfTexture st = selfTex, ps = pendingSelf;
+        selfTex = pendingSelf = null;
+        if (st != null) st.cameraDone();
+        if (ps != null) ps.cameraDone();
         MediaCodec v = venc;
         venc = null;
         if (v != null) { try { v.stop(); } catch (Exception ignored) { } try { v.release(); } catch (Exception ignored) { } }

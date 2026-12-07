@@ -160,8 +160,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
   before a phone by the TV; your own picture, "You", first on a phone or a TV with a webcam), `LocalMedia` (our mic and
   camera; on a phone or tablet in Debug mode, until a device check, the camera goes through `CameraTurn`, which turns
   it upright on the graphics chip with `CameraFrame`'s plain geometry and draws "You" too; otherwise, on a TV (a USB
-  webcam), the camera draws "You" beside the encoder's picture, turned and mirrored by `CameraFrame.selfView`; never
-  sent, `selfPicture`. A phone's plain camera shows no "You": it sends you sideways, `canPreview`),
+  webcam), the camera draws "You" beside the encoder's picture, turned and mirrored by `CameraFrame.selfView`, into a
+  texture of its own that is part of the capture for the camera's whole life (`SelfTexture`): "You" coming or going
+  only moves that texture in or out of a view, never makes the capture again; never sent, `selfPicture`. A phone's
+  plain camera shows no "You": it sends you sideways, `canPreview`),
   `ExtraSeat` (a seat of its own for each extra local player), `StationApi`, `SetupTips`.
 
 ### Playing together
