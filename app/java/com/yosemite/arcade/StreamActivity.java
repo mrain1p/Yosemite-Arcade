@@ -975,6 +975,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         DebugLog.add(this, DebugLog.EVENT, "Native stream: offered your running game (" + (g.same ? "this game" : "game " + g.romId)
                 + ", " + (g.here ? "started here" : "started elsewhere") + (party ? ", party launch" : "") + ")");
         launch.setVisibility(View.VISIBLE);
+        // no note about this game's start from here: what follows is going back in, or saving the other game
+        // (a start again is a new screen, which says it again)
+        launch.longWait(null);
         launch.showProblem(heading, msg, labels, actions);
     }
 
