@@ -87,11 +87,6 @@ public class SettingsActivity extends TvActivity {
      * the one shown sideways by default (Server & sign-in) is not a choice the player made.
      */
     private boolean picked;
-    /**
-     * The section showing was opened from the upright list. Turned sideways meanwhile, Back still steps back to the
-     * list (the two-pane view stays, the list shows when the phone is upright again) before a second Back leaves.
-     */
-    private boolean fromList;
 
     /** The section shown when the intent names none (PlayersActivity opens on Players & controllers). */
     protected String defaultSection() { return "server"; }
@@ -186,13 +181,8 @@ public class SettingsActivity extends TvActivity {
         if (section == PLAYERS && players.cancelWait()) return;
         // upright: Back from a section goes to the list of sections (unless Settings was opened on that section)
         if (Look.narrow(this) && !listShown && !openedOnSection) { showList(); return; }
-        // sideways on a phone, a section opened from the upright list: back to the list first (as upright), not out
-        if (Device.touch(this) && fromList && !listShown) {
-            fromList = false;
-            listShown = true;
-            railItems[section].requestFocus();
-            return;
-        }
+        // sideways the list stands beside the section already (however the section was opened): a Back that only
+        // marked it "shown" changed nothing on screen and took a second Back to leave, so Back leaves here
         // opened as the start screen (nothing under it): Back goes to the library, the app's home
         if (isTaskRoot()) startActivity(new Intent(this, LibraryActivity.class));
         super.onBackPressed();
@@ -296,7 +286,6 @@ public class SettingsActivity extends TvActivity {
     /** Upright: a section was picked in the list; it opens across the page. */
     private void openFromList(int idx) {
         listShown = false;
-        fromList = true;
         picked = true;
         arrange();
         scroll.scrollTo(0, 0);
@@ -309,7 +298,6 @@ public class SettingsActivity extends TvActivity {
     private void showList() {
         if (section == PLAYERS) { players.leave(); players.stop(); }
         listShown = true;
-        fromList = false;
         arrange();
         railItems[section].requestFocus();
     }
