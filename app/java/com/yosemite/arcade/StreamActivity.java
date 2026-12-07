@@ -362,7 +362,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (card != null && !isFinishing()) card.cancel();
         // Leaving the app mid-game (Home button): save and quit right away, like RomM's own page does.
         // (still loading: nothing to save yet, and a save now could replace the last one; just free the console)
-        // A phone or tablet whose game the game keeper holds: the game waits 2 minutes for you instead.
+        // A phone or tablet whose game the game keeper holds: the game waits 5 minutes for you instead.
         if (!isFinishing() && !ending) {
             if (Device.touch(this) && playing && awayAt == 0 && PartyService.holdsGame(this)) { goAway(); return; }
             endSession(playing, "Left the app");
@@ -370,10 +370,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
     }
 
-    // ---- a phone stepping away from its game: the 2-minute wait ----------------------------------------
+    // ---- a phone stepping away from its game: the 5-minute wait ----------------------------------------
 
     /** How long a phone's game waits for its player after they leave the app (a call, another app, the screen off). */
-    static final long AWAY_MS = 120_000;
+    static final long AWAY_MS = PartyService.AWAY_MS;
     /** When the player left a held game (elapsedRealtime), 0 while here. Phones and tablets only. */
     private volatile long awayAt;
     /** The player is away now (awayAt). Any thread. */
@@ -425,7 +425,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             awayLock.setReferenceCounted(false);
             awayLock.acquire(AWAY_MS + 10_000);
         } catch (Exception e) { awayLock = null; }
-        DebugLog.add(this, DebugLog.EVENT, "Left the app: the game waits 2 minutes"
+        DebugLog.add(this, DebugLog.EVENT, "Left the app: the game waits " + PartyService.AWAY_SAYS
                 + (awayWatching ? " (the picture keeps coming, others may be watching it)" : ""));
     }
 
@@ -442,7 +442,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     }
 
     /**
-     * The game keeper: a quiet "Playing <game>" so Android doesn't freeze the game if you step away (the 2-minute wait
+     * The game keeper: a quiet "Playing <game>" so Android doesn't freeze the game if you step away (the 5-minute wait
      * needs it). Taken in front only (Android 12+ refuses it from the background): when the game starts, else as soon
      * as the screen comes to the front. Phones and tablets.
      */
@@ -480,11 +480,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (awayAt == 0 || ending) return;
         boolean guest = joined || inviteMode;
         String host = getIntent().getStringExtra(EXTRA_JOIN_HOST);
-        endSession(playing, "Away 2 minutes");
+        endSession(playing, "Away " + PartyService.AWAY_SAYS);
         releaseAwayLock();
         finish();
-        PartyService.gameEnded(this, !guest ? "Saved and quit " + gameName + " after 2 minutes away"
-                : host == null || host.isEmpty() ? "Left the game after 2 minutes away" : "Left " + host + "'s game after 2 minutes away");
+        PartyService.gameEnded(this, !guest ? "Saved and quit " + gameName + " after " + PartyService.AWAY_SAYS + " away"
+                : host == null || host.isEmpty() ? "Left the game after " + PartyService.AWAY_SAYS + " away" : "Left " + host + "'s game after " + PartyService.AWAY_SAYS + " away");
     };
 
     /** Swiped away from Recents while the game waited: save and quit now (Android may not close this screen itself). */
@@ -691,6 +691,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         main.post(() -> { if (launch != null && !launch.showingProblem()) launch.step(i, note); });
     }
 
+    /** A step whose note says why it waits: no "Still waiting for <server>" line beside it (Launch.stepWaits). */
+    private void stepWaits(final int i, final String note) {
+        main.post(() -> { if (launch != null && !launch.showingProblem()) launch.stepWaits(i, note); });
+    }
+
     // ---- 1. session: resume choice, claim, wait for the room ------------------------------------
 
     /**
@@ -743,7 +748,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (!emulator.isEmpty()) launch.rename(1, "Starting " + emulator);
         });
         coverArt = HomeData.image(this, apiOrigin, str(rom, "path_cover_large"), 400, 600);
-        main.post(() -> launch.setCover(coverArt));
+        final String slug = str(rom, "platform_slug");
+        main.post(() -> launch.setCover(coverArt, slug));
 
         String joinPlatform = getIntent().getStringExtra(EXTRA_JOIN_PLATFORM);
         if (joinPlatform != null && !StreamSession.slug(joinPlatform)) {
@@ -825,10 +831,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
         java.util.Collections.sort(states, (x, y) -> Long.compare(y.time, x.time));
         if (states.size() > 9) states = new java.util.ArrayList<>(states.subList(0, 9));
-        for (int i = 0; i < states.size(); i++) {
-            StreamScreens.Choice c = states.get(i);
-            c.picture = HomeData.image(this, apiOrigin, c.picUrl, i == 0 ? 980 : 330, i == 0 ? 380 : 160);
-        }
         StreamScreens.Choice save = null;
         JSONObject saveJson = null;
         org.json.JSONArray saves = session.savesList();
@@ -888,6 +890,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             } else claim(null, null, null);
             return;
         }
+        statePictures(states); // only now: Resume going straight in waits on no picture
         final StreamScreens.Choice fresh = new StreamScreens.Choice();
         fresh.title = "Start fresh";
         fresh.line = "From the title screen. Your save states stay.";
@@ -904,7 +907,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         final String line = (platformName.isEmpty() ? "" : platformName + " · ") + (emulator.isEmpty() ? "" : emulator + " · ") + "streamed from " + serverName;
         main.post(() -> {
             if (isFinishing() || ending) return;
-            picker = new StreamScreens.ResumePicker(this, gameName, line, coverArt, cont, inGame, fresh, others, total, why, warning, c -> {
+            picker = new StreamScreens.ResumePicker(this, gameName, line, coverArt, romJson == null ? "" : str(romJson, "platform_slug"), cont, inGame, fresh, others, total, why, warning, c -> {
                 root.removeView(picker);
                 picker = null;
                 launch.setSub(c.stateId != null ? "Continuing from your save state of " + lower(c.when)
@@ -916,6 +919,28 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             root.addView(picker, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             picker.focusFirst();
         });
+    }
+
+    /**
+     * The start screen's state pictures, read on the work thread before it shows: each state's own, and for those with
+     * none (or one that can't be loaded) the game's own picture, darkened (GameData.standIn; null: the cover stands in),
+     * read once for all of them.
+     */
+    private void statePictures(java.util.List<StreamScreens.Choice> states) {
+        android.graphics.Bitmap standIn = null;
+        boolean standInRead = false;
+        for (int i = 0; i < states.size(); i++) {
+            StreamScreens.Choice c = states.get(i);
+            c.picture = HomeData.image(this, apiOrigin, c.picUrl, i == 0 ? 980 : 330, i == 0 ? 380 : 160);
+            if (c.picture != null) continue;
+            if (!standInRead) {
+                standInRead = true;
+                String p = GameData.standIn(GameData.shots(romJson));
+                if (p != null) standIn = HomeData.image(this, apiOrigin, p, 980, 380);
+            }
+            c.picture = standIn;
+            c.standIn = true;
+        }
     }
 
     // ---- your own game still running on this console (the app closed during it, or another device started it) --
@@ -1215,8 +1240,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     /** This device's note of the game it claims (see Store.streamClaim). Any thread but the main one. */
     private void writeNote(int disc) {
         String at = session.claimedAt;
+        if (at == null || joined || inviteMode) return; // a guest claims nothing (and in by a link has no server)
         if (noteWho == null) noteWho = Presence.me(apiOrigin);
-        if (at == null || noteWho.isEmpty() || joined || inviteMode) return;
+        if (noteWho.isEmpty()) return;
         try {
             org.json.JSONArray tvs = new org.json.JSONArray();
             for (int n : RoomLink.numbers()) tvs.put(n);
@@ -1524,7 +1550,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         settled = true;
         Lockout.Over last = Lockout.recent(session.platform, System.currentTimeMillis(), 30_000);
         if (last == null) return;
-        step(0, "Closing " + (last.name.isEmpty() ? "your last game" : last.name));
+        stepWaits(0, "Closing " + (last.name.isEmpty() ? "your last game" : last.name));
         long t0 = System.currentTimeMillis();
         boolean over = false;
         while (!ending && System.currentTimeMillis() - t0 < 20_000) {
@@ -1601,7 +1627,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             DebugLog.add(this, DebugLog.ERROR, "Native stream: the console still wasn't free after 45 s");
             return false;
         }
-        step(0, "Waiting for the console to free up");
+        stepWaits(0, "Waiting for the console to free up");
         try { Thread.sleep(3000); } catch (InterruptedException e) { return false; }
         return !ending;
     }
@@ -1682,11 +1708,15 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         session.emulator = str(o, "emulator");
         final String host = str(o, "controllerName");
         inviteHost = host;
+        invitePublicId = str(o, "userPublicId");
         final boolean watching = "readonly".equals(str(o, "userPermission"));
         DebugLog.add(this, DebugLog.EVENT, "Join a friend's game: seated in " + gameName + " (" + host + "'s game"
                 + (watching ? ", watching" : "") + ")");
-        main.post(() -> launch.setGame(gameName.isEmpty() ? "Your friend's game" : gameName, host + "'s game",
-                watching ? "Watching" : "Playing as a guest", null));
+        main.post(() -> {
+            launch.setGame(gameName.isEmpty() ? "Your friend's game" : gameName, host + "'s game",
+                    watching ? "Watching" : "Playing as a guest", null);
+            launch.setCover(null, ""); // a friend's server: no box art to ask for, the stand-in with the game's name
+        });
         work.post(party::loadRoomContext);
         step(2, null);
         main.post(this::connect);
@@ -1750,7 +1780,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 if (a != null) {
                     String which = a.length == 0 ? "watching (no player seat yet)" : "player " + (a[0] + 1);
                     DebugLog.add(this, DebugLog.EVENT, "Native stream: our seat: " + which);
-                    if (inviteMode) Overlays.notice(this, root, a.length == 0 ? "You're watching. The host can give you a player seat." : "You're player " + (a[0] + 1));
+                    if (inviteMode) {
+                        String seat = a.length == 0 ? "You're watching. The host can give you a player seat." : "You're player " + (a[0] + 1);
+                        // a phone's strip queues it: only the newest seat is said (never "watching" once player 1 holds)
+                        if (notes != null) notes.notice(seat, 3000, "seat");
+                        else Overlays.notice(this, root, seat);
+                    }
                 }
             });
         } catch (Exception e) {
@@ -1847,7 +1882,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             case "game-over": // the host of the game we joined ended it: leave now instead of trying to reconnect
                 if (!joined || inviteMode || ending || m.optInt("rom_id") != romId
                         || !from.equalsIgnoreCase(getIntent().getStringExtra(EXTRA_JOIN_HOST))) return false;
-                hostGameOver("its word in the hangout", m.optJSONObject("word")); // (its party, as the room's frame says it)
+                hostGameOver("its word in the hangout", m.optJSONObject("word"), true); // (its party, as the room's frame says it)
                 return true;
             case "game-moved": // I went back into this game on another of my devices: let go of it, without ending it
                 if (ending || !Lockout.aboutMyGame(joined || inviteMode, session.claimedAt, m.optString("claimed_at"), from, Hangout.me())) return false;
@@ -2214,8 +2249,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             // Settings > Streaming & picture > Stream picture: 720p is half the data, for slow connections
             if (Device.tv(this)) small = store.streamHeight() == 720;
             else small = handHeldSmall(); // and On mobile data, for a game of our own
+            // Settings > Streaming & picture > Picture quality: the host's choice, the seat ignores a guest's
+            int quality = store.streamQuality();
+            int kbps = StreamPicture.kbps(small, quality, guest(), !Device.tv(this) && onMeteredNetwork());
+            if (!guest() && quality != StreamPicture.STANDARD) DebugLog.add(this, DebugLog.EVENT, "Native stream: picture quality "
+                    + (quality == StreamPicture.LIGHTER ? "Lighter" : "Sharper") + ", " + kbps + " kbps asked");
             JSONObject s = new JSONObject().put("encoder", "h264enc").put("framerate", 60)
-                    .put("video_bitrate", small ? 8000 : 16000).put("audio_bitrate", 128000).put("rate_control_mode", "cbr")
+                    .put("video_bitrate", kbps).put("audio_bitrate", 128000).put("rate_control_mode", "cbr")
                     .put("useCssScaling", false).put("displayScale", 1)
                     // TV hardware decoders take only 4:2:0 8-bit H.264; a browser that picked full colour / 10-bit
                     // leaves those on, and H.264 10-bit then falls to software x264 4:4:4 the TV can't decode
@@ -2804,6 +2844,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         try {
             String pid = Party.id;
             if (pid != null) w.put("pid", pid).put("party_host", Party.host).put("party_game", partyGame);
+            // RomM had ended it, not me (on another of my devices: savedElsewhere): the guests are not told I did
+            // (PlayedWith.hostEnded)
+            if (serverEnded && !savedElsewhere) w.put("server", true);
         } catch (Exception ignored) { }
         return w;
     }
@@ -2822,7 +2865,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private PlayedWith.Card hostCard() {
         if (joined || party == null) return null;
         java.util.List<String> people = PlayedWith.people(party.met(), Hangout.me(), StreamActivity::isPerson);
-        return PlayedWith.decide(false, null, partyGame && Party.in(), people, myParty(), false, false, gameRunsAt != 0);
+        return PlayedWith.decide(false, null, false, partyGame && Party.in(), people, myParty(), false, false, gameRunsAt != 0);
     }
 
     /** The host's party as it said with its word ({pid, its host}), or, without one, its open party if listed; else null. */
@@ -2838,32 +2881,36 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     private boolean hostOver;     // a guest: the host's game is over and this screen is ending (main thread)
     private JSONObject hostWord;  // what the host said with its FRAME_END (its party), or null
+    private boolean hostSaid;     // the host's app said it ended the game (room or hangout), not only the server
     private Runnable overLater;   // waiting a moment for that word, when the game's end came another way first
     private static final long HOST_WORD_MS = 800;
 
     /**
      * A guest: the host's game is over. Its word in the room (FRAME_END, with its party) or in the hangout
      * ("game-over"), the room's session_ended, or RomM and the seat asked after a drop (askGameOver). No retries, no
-     * Reconnect, nothing to save (the game and its saves are the host's): "<host> ended the game", then back to where
-     * the game was started, with PlayedWith's card first when People were in it. word: the host's word, else null.
-     * Main thread.
+     * Reconnect, nothing to save (the game and its saves are the host's): "<host> ended the game" when the host's app
+     * said so (fromHost), else "The game has ended" (PlayedWith.ended), then back to where the game was started, with
+     * PlayedWith's card first when People were in it. word: the host's word, else null. Main thread.
      */
-    void hostGameOver(String how, JSONObject word) {
+    void hostGameOver(String how, JSONObject word, boolean fromHost) {
         if (!joined || isFinishing()) return;
         if (word != null) hostWord = word;
+        if (PlayedWith.hostEnded(fromHost, word != null && word.optBoolean("server"))) hostSaid = true;
         if (hostOver) { // already ending, waiting a moment for the host's word: here it is
             Runnable r = overLater;
-            if (word != null && r != null) { main.removeCallbacks(r); overLater = null; r.run(); }
+            if ((word != null || fromHost) && r != null) { main.removeCallbacks(r); overLater = null; r.run(); }
             return;
         }
         if (ending) return; // left already
         hostOver = true;
         String host = hostName();
-        DebugLog.add(this, DebugLog.EVENT, "Native stream: " + (host.isEmpty() ? "the host" : host) + " ended the game (" + how + ")");
+        DebugLog.add(this, DebugLog.EVENT, "Native stream: " + (host.isEmpty() ? "the host's" : host + "'s") + " game is over ("
+                + how + (hostSaid ? ", the host's app said it ended it" : fromHost ? ", the host's app said the server ended it"
+                : ", the server said so") + ")");
         main.removeCallbacks(connectTask);
         dismissLost();
         closeMenu();
-        if (awayAt != 0) PartyService.gameEnded(this, (host.isEmpty() ? "The host" : host) + " ended the game");
+        if (awayAt != 0) PartyService.gameEnded(this, PlayedWith.ended(host, hostSaid));
         // the host's word comes through the room and says which party is its own; the hangout's word or the room's end
         // can come first: a moment for it, unless nothing would come of it (the party's own members, away, no room)
         boolean waitForWord = hostWord == null && awayAt == 0 && !(partyGame && Party.in()) && party.room != null && party.room.up();
@@ -2886,7 +2933,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         java.util.List<String> names = new java.util.ArrayList<>();
         if (!inviteMode) { names.add(host); names.addAll(party.met()); }
         java.util.List<String> people = PlayedWith.people(names, Hangout.me(), StreamActivity::isPerson);
-        PlayedWith.Card card = PlayedWith.decide(true, host, member, people, myParty(),
+        PlayedWith.Card card = PlayedWith.decide(true, host, hostSaid, member, people, myParty(),
                 w != null && w.optBoolean("party_game"), hostParty() != null, gameRunsAt != 0);
         if (w != null && w.optBoolean("restart")) { // not over: the host restarts it to let someone in (restartJoinable)
             endSession(false, "The host restarts the game");
@@ -2896,10 +2943,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             finish();
             return;
         }
-        endSession(false, "The host ended the game");
+        endSession(false, hostSaid ? "The host ended the game" : "The server ended the game");
         if (card == null || endedAway) {
-            String who = host.isEmpty() ? "The host" : host;
-            if (!endedAway) Toasts.person(this, who + " ended the game", who, Look.face(who));
+            String words = PlayedWith.ended(host, hostSaid);
+            if (!endedAway) {
+                if (hostSaid) { String who = host.isEmpty() ? "The host" : host; Toasts.person(this, words, who, Look.face(who)); }
+                else Toasts.show(this, words, Toasts.INFO);
+            }
             finish();
             if (member && Party.in() && !endedAway) startActivity(Party.screen(this));
             return;
@@ -3000,7 +3050,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                     + ", the seat " + (seat == HostCheck.RUNS ? "still has us" : seat == HostCheck.ENDED ? "answered " + seatCode : "didn't answer");
             main.post(() -> {
                 overAsking = false;
-                if (over) hostGameOver("asked after the picture dropped: " + said, null);
+                if (over) hostGameOver("asked after the picture dropped: " + said, null, false);
                 else if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Native stream: the picture dropped; the host's game: " + said);
             });
         }, "arcade-host-check").start();
@@ -3457,6 +3507,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 if (to == null) chatSay(r);
                 else { Messages.sendTo(this, apiOrigin, to, r); talk.add(new String[]{"You", r}); }
                 Overlays.notice(this, root, "Sent " + r + " to " + (to == null ? groupTo : to));
+                redrawChat(); // the chat list above shows it now, the focus kept on the reaction
             });
             m.note("One press sends it to " + (to == null ? groupTo : to) + ".");
         }
@@ -3556,6 +3607,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private PlayMenu.Row soundRow; // the sidebar's Picture & sound row: its summary follows the panel's changes
     private boolean guestMenu;     // the open menu is a guest's (summary without the picture setting, as drawn)
     String inviteHost;             // a friend's game from an invite link: their name
+    volatile String invitePublicId = ""; // ...and our own line in its room, from the seat the link gave us
     private long startStateAt;     // the save state this game started from (Load state's value until you save)
     private int currentDisc = 1;   // the disc in the console (the one it started on, then the last one swapped to)
     private int pickedDisc;        // "Start on another disc": the disc file this start names (RomM file id), 0 none
@@ -3969,7 +4021,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     String chatLines() {
         org.json.JSONArray out = new org.json.JSONArray();
         String me = Hangout.me();
-        java.util.List<String[]> lines = partyTalk() ? Party.chat : talk;
+        // (asked from the page's thread while the main thread adds lines: a copy; one that fails is asked again)
+        java.util.List<String[]> lines = new java.util.ArrayList<>(partyTalk() ? Party.chat : talk);
         for (int i = Math.max(0, lines.size() - 8); i < lines.size(); i++) {
             String from = lines.get(i)[0];
             boolean mine = from == null || "You".equals(from) || me != null && from.equalsIgnoreCase(me);
@@ -4794,6 +4847,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private void updateWifiLock(boolean want) { wifiLock = Ui.wifiLowLatency(this, wifiLock, want); }
 
     private void hideSystemUi() { Ui.immersive(this); }
+
+    /** The system bars came back with a dialog, Android's camera or mic question or the keyboard: away again. */
+    @Override
+    public void onWindowFocusChanged(boolean has) {
+        super.onWindowFocusChanged(has);
+        if (has) hideSystemUi();
+    }
 
     /** A JSON string, "" when missing or null (org.json turns null into "null"). */
     static String str(JSONObject o, String key) { return RommApi.str(o, key); }

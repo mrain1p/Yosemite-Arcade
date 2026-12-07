@@ -247,6 +247,14 @@ final class PlayMenu extends FrameLayout {
             tabViews[i] = t;
         }
         ui.sections(track, tabViews, true);
+        // Left on the first tab and Right on the last stay on the row (Android's nearest view there was a QR card below)
+        if (tabViews.length > 0) {
+            TextView first = tabViews[0], last = tabViews[tabViews.length - 1];
+            if (first.getId() == View.NO_ID) first.setId(View.generateViewId());
+            if (last.getId() == View.NO_ID) last.setId(View.generateViewId());
+            first.setNextFocusLeftId(first.getId());
+            last.setNextFocusRightId(last.getId());
+        }
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
         tl.leftMargin = tl.rightMargin = px(10) - in;
         tabBar.addView(track, tl);
@@ -467,6 +475,12 @@ final class PlayMenu extends FrameLayout {
     }
 
     void setCover(Bitmap b) { if (b != null) cover.setImageBitmap(Library.whole(b, px(96), px(134))); }
+
+    /** The game's box art once it was asked for: null when it has none or couldn't be loaded (its stand-in). */
+    void setCover(Bitmap b, String name, String slug, String platformName) {
+        if (b != null) setCover(b);
+        else cover.setImageDrawable(CoverStandIn.of(getContext(), name, slug, platformName));
+    }
 
     /** Up to four overlapping faces (44 px, 3 px dark ring) and "You · Sam · Alex". */
     PlayMenu people(List<String> names, List<Integer> colors, String line) {

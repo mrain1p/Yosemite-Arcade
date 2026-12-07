@@ -115,8 +115,21 @@ final class VideoPipe {
     private final long[] queuedAt = new long[64]; // by pts slot: when each frame went into the decoder
     private final boolean paced;
     private final ArrayDeque<Integer> ready = new ArrayDeque<>(); // decoded, waiting for a refresh (paced)
-    private HandlerThread vsyncThread;
-    private Handler vsync;
+    private final Handler vsync;
+    /**
+     * One refresh thread for the app's life, shared by each game's pipe in turn: the Choreographer Android makes for
+     * it can't be closed, so a thread per game left one behind at every game's end (StrictMode: "dispose not called").
+     * A stopped pipe's callbacks see running false and post nothing more.
+     */
+    private static HandlerThread vsyncThread;
+
+    private static synchronized android.os.Looper vsyncLooper() {
+        if (vsyncThread == null || !vsyncThread.isAlive()) {
+            vsyncThread = new HandlerThread("arcade-video-vsync", Process.THREAD_PRIORITY_URGENT_DISPLAY);
+            vsyncThread.start();
+        }
+        return vsyncThread.getLooper();
+    }
     volatile long framesReleased;
     // Game frame rate: the server always streams 60; a 30 fps game sends every frame twice, the copy tiny
     // (nothing changed). Count the frames that carry a picture change; in Auto, a 30 fps game's copies are
@@ -132,9 +145,7 @@ final class VideoPipe {
     VideoPipe(Listener listener, boolean paced) {
         this.listener = listener;
         this.paced = paced;
-        vsyncThread = new HandlerThread("arcade-video-vsync", Process.THREAD_PRIORITY_URGENT_DISPLAY);
-        vsyncThread.start();
-        vsync = new Handler(vsyncThread.getLooper());
+        vsync = new Handler(vsyncLooper());
         if (paced) vsync.post(() -> Choreographer.getInstance().postFrameCallback(onRefresh));
         vsync.postDelayed(paceTick, 1000);
     }
@@ -472,7 +483,7 @@ final class VideoPipe {
         running = false;
         synchronized (feedLock) { dropQueued(); feedLock.notifyAll(); }
         synchronized (this) { releaseCodec(); }
-        vsyncThread.quitSafely();
+        vsync.removeCallbacksAndMessages(null); // (the thread stays for the next game)
     }
 
     /**

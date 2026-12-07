@@ -616,7 +616,7 @@ final class StreamParty {
                     Overlays.notice(a, a.root, "The stream server didn't make an invite link");
                     return;
                 }
-                // a phone or tablet: a tap sends the link in a chat app (the game waits 2 minutes meanwhile); the code
+                // a phone or tablet: a tap sends the link in a chat app (the game waits 5 minutes meanwhile); the code
                 // stays for people in the room. A TV: OK shows the code bigger, as always.
                 final boolean hand = Device.touch(a);
                 // only an https address works from anywhere: the stream server's page doesn't run in a browser over
@@ -689,7 +689,9 @@ final class StreamParty {
             a.roomUserToken = t.isEmpty() ? a.token : t;
             // join the stream server's room: invited phones only get the picture while the controller is in it
             final String rt = a.roomUserToken;
-            final String myPublicId = RommApi.str(o, "userPublicId"); // a guest's own line in the room
+            // a guest's own line in the room (one in by an invite link: the seat the link gave, when the context has none)
+            final String ctxId = RommApi.str(o, "userPublicId");
+            final String myPublicId = ctxId.isEmpty() && a.inviteMode ? a.invitePublicId : ctxId;
             a.main.post(() -> {
                 if (a.ending || room != null) return;
                 roomMedia = new RoomMedia(a, a.root, StreamScreens.scale(a), a.store.roomMedia(), a::cameras);
@@ -727,8 +729,8 @@ final class StreamParty {
                         a.main.post(a::peopleChanged);
                     }
                     // a guest: the host ends the game (its word as it quits), or the server ended it
-                    @Override public void hostEnds(JSONObject word) { if (a.joined) a.hostGameOver("its word in the room", word); }
-                    @Override public void sessionEnded() { if (a.joined) a.hostGameOver("the room says the game ended", null); }
+                    @Override public void hostEnds(JSONObject word) { if (a.joined) a.hostGameOver("its word in the room", word, true); }
+                    @Override public void sessionEnded() { if (a.joined) a.hostGameOver("the room says the game ended", null, false); }
                     @Override public void seatedHere(java.util.Set<Integer> slots) {
                         // phones by this TV on seats of their own play on this screen too (Auto's cameras); our own
                         // extra seats are counted already, with the controllers they carry
@@ -747,7 +749,22 @@ final class StreamParty {
                     @Override public void keyframeWanted() { LocalMedia m = mine; if (m != null) m.keyframe(); }
                     @Override public void marksChanged() { a.noteChanged(); }
                     @Override public void log(String line) { DebugLog.add(a, DebugLog.EVENT, line); }
-                    @Override public void roomOpen() { LocalMedia m = mine; if (m != null) m.announce(); }
+                    @Override public void roomOpen() {
+                        LocalMedia m = mine;
+                        if (m != null) m.announce();
+                        // in by an invite link the stream server knows no name for us (it makes one up, "User-402"):
+                        // say ours, as the phone page and a phone as a controller do; again on every reconnect
+                        if (a.inviteMode) {
+                            String n = Hangout.me();
+                            if (n == null || n.isEmpty()) n = Presence.knownMe();
+                            RoomLink r = room;
+                            if (r != null && n != null && !n.trim().isEmpty()) {
+                                n = n.trim();
+                                try { r.action(new JSONObject().put("action", "set_username").put("username", n.length() > 25 ? n.substring(0, 25) : n)); }
+                                catch (Exception ignored) { }
+                            }
+                        }
+                    }
                     @Override public void guestSlots(java.util.Set<Integer> slots) {
                         StreamInput in = a.input;
                         // our own extra seats show up in the room like guests: they're this TV

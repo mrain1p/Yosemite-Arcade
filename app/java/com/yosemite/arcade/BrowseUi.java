@@ -297,7 +297,7 @@ final class BrowseUi {
         final LinearLayout col;
         final FrameLayout box, art, marks;
         final ImageView img;
-        final TextView noArt, title, meta;
+        final TextView title, meta;
         View ring;
         Library.Game game;
 
@@ -329,13 +329,7 @@ final class BrowseUi {
             img = new ImageView(a);
             img.setScaleType(ImageView.ScaleType.CENTER_CROP);
             art.addView(img, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            noArt = ui.text("", 20, LibraryUi.TEXT, 700);
-            noArt.setShadowLayer(px(8), 0, px(2), 0xB3000000);
-            noArt.setMaxLines(3);
-            noArt.setEllipsize(TextUtils.TruncateAt.END);
-            noArt.setGravity(Gravity.BOTTOM | Gravity.START);
-            noArt.setPadding(px(14), px(14), px(14), px(14));
-            art.addView(noArt, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            art.setBackground(ui.round(LibraryUi.CHIP, 14));
             marks = new FrameLayout(a);
             art.addView(marks, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             box.addView(art, new FrameLayout.LayoutParams(cw, ch));
@@ -373,26 +367,19 @@ final class BrowseUi {
             if (g == null) {
                 title.setText("");
                 meta.setText("");
-                noArt.setText("");
                 img.setTag(null);
                 img.setImageDrawable(null);
                 img.setAlpha(1f);
                 img.clearColorFilter();
-                art.setBackground(ui.round(LibraryUi.CHIP, 14));
                 return;
             }
             title.setText(g.name);
             meta.setText(metaLine(a, g));
             Favorites.mark(marks, Favorites.is(g));
-            boolean hasArt = !g.cover.isEmpty();
-            art.setBackground(hasArt ? ui.round(LibraryUi.CHIP, 14) : grad(nameHue(g.name), px(14)));
-            noArt.setText(hasArt ? "" : g.name);
-            if (hasArt && grid) Library.cover(a, img, g.cover, cw, ch);
-            else if (hasArt) Covers.into(a, img, g.cover, g.platform, col, cw, ch, ui.inset());
-            else { img.setTag(null); img.setImageDrawable(null); }
+            if (grid) Covers.same(a, img, g, cw, ch);
+            else Covers.into(a, img, g, col, cw, ch, ui.inset());
             boolean veil = !Library.isStreamed(g.platform) && !Library.worksOnThisTv(g.platform) && Library.streamsKnown();
             img.setAlpha(veil ? .38f : 1f);
-            noArt.setAlpha(veil ? .45f : 1f);
             if (veil) {
                 ColorMatrix m = new ColorMatrix();
                 m.setSaturation(.4f);
@@ -431,6 +418,7 @@ final class BrowseUi {
                 c.setGravity(Gravity.CENTER);
                 c.setPadding(px(9), 0, px(9), 0);
                 c.setBackground(ui.round(Look.CONSOLE_TAG, 8));
+                c.setTag(CoverStandIn.CONSOLE_TAG); // the stand-in under it leaves its own console line out
                 FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(28), Gravity.TOP | Gravity.END);
                 cl.setMargins(px(10), px(10), px(10), px(10));
                 marks.addView(c, cl);

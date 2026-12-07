@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Which servers the app trusts. Android 7+ reads this instead of usesCleartextTraffic in the manifest.
+     http stays allowed: a RomM at home is usually plain http on the local network.
+     "user" trusts certificates the device's owner installed themselves (Settings, Security), so a RomM behind
+     a home-made https certificate works. Without it Android 7+ trusts only the certificates it shipped with.
+     It covers RomM calls, the WebView and the stream's own socket alike. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

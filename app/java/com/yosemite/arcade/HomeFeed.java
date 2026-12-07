@@ -145,7 +145,7 @@ final class HomeFeed {
     /** A games query (a list or RomM's paged answer) with each game's extra facts; [BIOS] files left out. */
     static Page page(String url, Map<Integer, Extra> extras) {
         Page p = new Page();
-        String body = RommApi.text(url);
+        String body = RommApi.text(extras == null ? url : RommApi.withProviders(url)); // extra() reads IGDB's and LaunchBox's own
         if (body == null) return p;
         p.ok = true;
         JSONArray a = null;
@@ -173,6 +173,7 @@ final class HomeFeed {
     static final class Detail {
         Library.Game game;
         Extra extra;
+        JSONArray saves, states; // your in-game saves and save states (the start word: resumes)
     }
 
     private static final Map<Integer, Detail> DETAIL = new ConcurrentHashMap<>();
@@ -187,21 +188,68 @@ final class HomeFeed {
         Long was = LAST_PLAYED.put(g.id, g.lastPlayed);
         if (was != null && was != g.lastPlayed) {
             DETAIL.remove(g.id);
+            RESUMES.remove(g.id);
             PLAYED.remove(g.id);
         }
     }
+
+    /** The games whose full read failed the last time it was asked (until one works). */
+    private static final java.util.Set<Integer> MISSED = Collections.newSetFromMap(new ConcurrentHashMap<Integer, Boolean>());
+
+    /** RomM couldn't give this game's full read the last time it was asked: a cover waiting for it gives up (its stand-in). */
+    static boolean detailMissed(int id) { return MISSED.contains(id); }
 
     static Detail detail(String base, int id) {
         Detail d = DETAIL.get(id);
         if (d != null) return d;
         JSONObject o = Library.json(base + "/api/roms/" + id);
-        if (o == null || o.optInt("id") <= 0) return null;
+        if (o == null || o.optInt("id") <= 0) { MISSED.add(id); return null; }
+        MISSED.remove(id);
         d = new Detail();
         d.game = Library.Game.from(o);
         d.extra = extra(o);
         d.extra.detailed = true;
+        d.saves = o.optJSONArray("user_saves");
+        d.states = o.optJSONArray("user_states");
         DETAIL.put(id, d);
         return d;
+    }
+
+    // ---- Resume or Play: the game page's rule (GameData.resumes) wherever a game is started from a list ----------
+
+    private static final Map<Integer, Boolean> RESUMES = new ConcurrentHashMap<>();
+
+    /** Whether starting this game continues something (null: not known yet). */
+    static Boolean cachedResumes(int id) { return RESUMES.get(id); }
+
+    /**
+     * Resume only with a save state or an in-game save to continue, never for "played before" (every quit files an
+     * archive, often only a save state's copy): the game page's word for it. Blocking (its page, then the tails of
+     * its newest save archives, both cached); null when its page can't be read.
+     */
+    static Boolean resumes(String base, int id) {
+        Boolean r = RESUMES.get(id);
+        if (r != null) return r;
+        Detail d = detail(base, id);
+        if (d == null) return null;
+        boolean state = d.states != null && d.states.length() > 0, archives = false;
+        for (int i = 0; d.saves != null && i < d.saves.length() && !archives; i++) archives = SaveArchives.isArchive(d.saves.optJSONObject(i));
+        SaveArchives.Overview read = null;
+        if (!state && archives) {
+            try { read = SaveArchives.overview(base, d.saves, d.states, RESUME_READ, 5); } catch (RuntimeException ignored) { }
+        }
+        r = GameData.resumes(state, archives, read);
+        RESUMES.put(id, r);
+        return r;
+    }
+
+    /** How many of a game's newest save archives a list reads to tell an in-game save from a state's copy. */
+    private static final int RESUME_READ = 12;
+
+    /** The word on a button that starts this game from a list: Resume until known otherwise, then the page's. */
+    static String startWord(int id) {
+        Boolean r = RESUMES.get(id);
+        return r == null || r ? "Resume" : "Play";
     }
 
     // ---- play time ---------------------------------------------------------------------------------------------

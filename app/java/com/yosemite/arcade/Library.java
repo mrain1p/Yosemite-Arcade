@@ -470,6 +470,11 @@ final class Library {
         picture(c, v, path, w, h, true);
     }
 
+    /** As cover, and `failed` runs as for picture's (a game's cover: Covers.same, which puts the stand-in in). */
+    static void cover(Context c, ImageView v, String path, int w, int h, Runnable failed) {
+        picture(c, v, path, w, h, true, failed);
+    }
+
     /** The whole picture in a w x h bitmap (see cover). A picture that is nearly the box's shape comes back as it is. */
     static Bitmap whole(Bitmap src, int w, int h) {
         if (src == null || w <= 0 || h <= 0 || src.getWidth() <= 0 || src.getHeight() <= 0) return src;
@@ -504,45 +509,87 @@ final class Library {
 
     /**
      * A game's cover h pixels high at whatever width its art has (Covers: "Box's own shape"). `seen` hears the
-     * shape on the main thread, at once when the picture is in memory.
+     * shape on the main thread, at once when the picture is in memory; `failed` (or null) as for picture's.
      */
-    static void natural(final Context c, final ImageView v, final String path, final int h, final Shape seen) {
+    static void natural(final Context c, final ImageView v, final String path, final int h, final Shape seen, final Runnable failed) {
         final String key = path + "@h" + h;
         v.setTag(key);
         Bitmap hit = path == null || path.isEmpty() ? null : MEM.get(key);
         if (hit != null) { v.setImageBitmap(hit); seen.is(hit.getWidth() / (float) hit.getHeight()); return; }
         v.setImageDrawable(null);
-        if (path == null || path.isEmpty()) return;
         final String b = base;
-        if (b == null) return;
+        if (path == null || path.isEmpty() || b == null) { failLater(v, key, failed); return; }
         final Context app = c.getApplicationContext();
         PICS.execute(() -> {
             if (!key.equals(v.getTag())) return; // scrolled away already
             final Bitmap bm = HomeData.image(app, b, path, 1, h); // sized by its height alone
-            if (bm == null || bm.getHeight() <= 0) return;
+            if (bm == null || bm.getHeight() <= 0) { failLater(v, key, failed); return; }
             MEM.put(key, bm);
             MAIN.post(() -> { if (key.equals(v.getTag())) { v.setImageBitmap(bm); seen.is(bm.getWidth() / (float) bm.getHeight()); } });
         });
     }
 
     private static void picture(final Context c, final ImageView v, final String path, final int w, final int h, final boolean whole) {
+        picture(c, v, path, w, h, whole, null);
+    }
+
+    /**
+     * As picture, and `failed` runs on the main thread when it can't be shown (no address, the server didn't give it,
+     * not a picture), unless the view was given another picture since. Nothing runs when it was shown.
+     */
+    static void picture(Context c, ImageView v, String path, int w, int h, Runnable failed) {
+        picture(c, v, path, w, h, false, failed);
+    }
+
+    private static void picture(final Context c, final ImageView v, final String path, final int w, final int h, final boolean whole,
+                                final Runnable failed) {
         final String key = path + "@" + w + "x" + h + (whole ? "w" : "");
         v.setTag(key);
         Bitmap hit = path == null || path.isEmpty() ? null : MEM.get(key);
         if (hit != null) { v.setImageBitmap(hit); return; }
         v.setImageDrawable(null);
-        if (path == null || path.isEmpty()) return;
         final String b;
         b = base;
-        if (b == null) return;
+        if (path == null || path.isEmpty() || b == null) { failLater(v, key, failed); return; }
         final Context app = c.getApplicationContext();
         PICS.execute(() -> {
             if (!key.equals(v.getTag())) return; // scrolled away already
             Bitmap got = HomeData.image(app, b, path, w, h);
-            if (got == null) return;
+            if (got == null) { failLater(v, key, failed); return; }
             final Bitmap bm = whole ? whole(got, w, h) : got;
             MEM.put(key, bm);
             MAIN.post(() -> { if (key.equals(v.getTag())) v.setImageBitmap(bm); });
+        });
+    }
+
+    /** `failed` on the main thread, unless the view was given another picture since (its tag moved on). */
+    private static void failLater(final ImageView v, final String key, final Runnable failed) {
+        if (failed != null) MAIN.post(() -> { if (key.equals(v.getTag())) failed.run(); });
+    }
+
+    /** Told a picture once it is read, on the main thread; null when it couldn't be. */
+    interface Got { void got(Bitmap b); }
+
+    /**
+     * A picture for w x h (whole: as cover), not for one view: for a bitmap several views share. From memory at once when
+     * it is there (at this size, or larger at any size when `anySize`), else read in the background.
+     */
+    static void load(Context c, final String path, final int w, final int h, final boolean whole, boolean anySize, final Got done) {
+        final String key = path + "@" + w + "x" + h + (whole ? "w" : "");
+        Bitmap hit = path == null || path.isEmpty() ? null : MEM.get(key);
+        if (hit == null && anySize && !whole) {
+            Bitmap any = cachedAny(path);
+            if (any != null && any.getWidth() >= w / 2) hit = any; // a bigger one, or one near enough, as it is
+        }
+        if (hit != null) { done.got(hit); return; }
+        final String b = base;
+        if (path == null || path.isEmpty() || b == null) { done.got(null); return; }
+        final Context app = c.getApplicationContext();
+        PICS.execute(() -> {
+            Bitmap got = HomeData.image(app, b, path, w, h);
+            final Bitmap bm = got == null ? null : whole ? whole(got, w, h) : got;
+            if (bm != null) MEM.put(key, bm);
+            MAIN.post(() -> done.got(bm));
         });
     }
 }

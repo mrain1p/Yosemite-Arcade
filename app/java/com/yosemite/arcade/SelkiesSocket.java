@@ -14,7 +14,7 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
-import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.LinkedBlockingDeque;
 
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLSocket;
@@ -39,7 +39,8 @@ final class SelkiesSocket {
     }
 
     private final Listener listener;
-    private final LinkedBlockingQueue<Object> outbox = new LinkedBlockingQueue<>();
+    // (a deque: a pong goes first, ahead of a backlog of voice and camera frames)
+    private final LinkedBlockingDeque<Object> outbox = new LinkedBlockingDeque<>();
     private final SecureRandom random = new SecureRandom();
     private volatile Socket socket;
     private volatile boolean closed;
@@ -136,16 +137,27 @@ final class SelkiesSocket {
         return outbox.offer(new Binary(data));
     }
 
-    /** A binary message that must go even behind a backlog of voice and camera frames (a word, not live media). */
+    /**
+     * A binary message that must go even with a backlog of voice and camera frames (a word, not live media): ahead of
+     * that backlog, so it is out before a close that follows (the host's "I'm ending the game" was lost behind it).
+     */
     boolean sendBinaryAlways(byte[] data) {
-        return !closed && outbox.offer(new Binary(data));
+        if (closed) return false;
+        outbox.offerFirst(new Binary(data, true));
+        return true;
     }
 
-    private static final class Binary { final byte[] data; Binary(byte[] d) { data = d; } }
+    private static final class Binary {
+        final byte[] data; final boolean word;
+        Binary(byte[] d) { this(d, false); }
+        Binary(byte[] d, boolean word) { data = d; this.word = word; }
+    }
 
     void close() {
         if (closed) return;
         closed = true;
+        // live media still waiting is of no use now: the close (and any word before it) goes out within its 150 ms
+        outbox.removeIf(m -> m instanceof Binary && !((Binary) m).word);
         outbox.offer(new byte[]{(byte) 0x88, 0x02, 0x03, (byte) 0xE8}); // close 1000 (unmasked marker, rebuilt by writer)
         new Thread(() -> {
             try { Thread.sleep(150); } catch (InterruptedException ignored) { }
@@ -225,7 +237,9 @@ final class SelkiesSocket {
                     byte[] f = new byte[p.length + 2];
                     f[0] = (byte) 0x8A; f[1] = (byte) p.length;
                     System.arraycopy(p, 0, f, 2, p.length);
-                    outbox.offer(f);
+                    // first in line: behind a slow upload of cameras the server's ping went unanswered long enough
+                    // for it to close the room (a guest's room dropped and came back about every 38 s)
+                    outbox.offerFirst(f);
                 }
                 continue;
             }

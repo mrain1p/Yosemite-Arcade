@@ -115,12 +115,13 @@ final class QuickActions {
                 icons.add(Icons.I.INFO);
                 notes.add(null);
                 if (cols == null) labels.set(labels.size() - 1, "Game page  (can't reach your server for the rest)");
-                // the cover header: the game's box art when a list already has it in memory (nothing is fetched)
+                // the cover header: the game's box art when a list already has it in memory (nothing is fetched); the
+                // stand-in for a game with no cover
                 android.graphics.Bitmap art = Library.cached(g.cover, Look.px(a, LibraryUi.COVER_W), Look.px(a, LibraryUi.COVER_H),
                         Look.px(a, 200), Look.px(a, 280));
                 if (art == null) art = Library.cachedAny(g.cover); // Home's billboard and rows keep it at other sizes
                 android.graphics.drawable.Drawable cover = art != null ? new android.graphics.drawable.BitmapDrawable(a.getResources(), art)
-                        : new android.graphics.drawable.ColorDrawable(0);
+                        : g.cover.isEmpty() ? CoverStandIn.of(a, g) : new android.graphics.drawable.ColorDrawable(0);
                 Ui.dialog(a, g.name)
                         .setCover(cover, g.platformName.isEmpty() ? null : g.platformName,
                                 Library.isStreamed(g.platform) ? "Streams from your server" : null)

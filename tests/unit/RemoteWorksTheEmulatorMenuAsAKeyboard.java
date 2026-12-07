@@ -4,7 +4,7 @@ import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.BlockingQueue;
 
 /**
  * In RetroArch's own menu the remote's D-pad and OK go as keyboard arrows and Return (StreamInput.remoteMenuKey).
@@ -17,7 +17,7 @@ public final class RemoteWorksTheEmulatorMenuAsAKeyboard {
         Field f = SelkiesSocket.class.getDeclaredField("outbox");
         f.setAccessible(true);
         List<String> out = new ArrayList<>();
-        for (Object o; (o = ((LinkedBlockingQueue<?>) f.get(socket)).poll()) != null; ) if (o instanceof String) out.add((String) o);
+        for (Object o; (o = ((BlockingQueue<?>) f.get(socket)).poll()) != null; ) if (o instanceof String) out.add((String) o);
         return out;
     }
 

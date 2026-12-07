@@ -131,7 +131,7 @@ final class StreamScreens {
         private final LibraryUi ui;
         private final float k;
         private final ImageView backdrop, cover, pCover;
-        private final TextView coverTitle, pCoverTitle, chip1, chip2, title, sub, statusText, pEyebrow, pTitle;
+        private final TextView chip1, chip2, title, sub, statusText, pEyebrow, pTitle;
         private final View loading, problemView, statusPill, loadHints, problemHints;
         private final LinearLayout stepList, problemCard;
         private final Drawable barFill;
@@ -206,8 +206,6 @@ final class StreamScreens {
             cover = new ImageView(a);
             cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
             coverBox.addView(cover, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-            coverTitle = coverTitle(24);
-            coverBox.addView(coverTitle, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
             load.addView(coverBox, at(px(300), px(420), 96, 196));
 
             col = new LinearLayout(a);
@@ -285,8 +283,6 @@ final class StreamScreens {
             pCover = new ImageView(a);
             pCover.setScaleType(ImageView.ScaleType.CENTER_CROP);
             pBox.addView(pCover, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-            pCoverTitle = coverTitle(22);
-            pBox.addView(pCoverTitle, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
             prob.addView(pBox, at(px(260), px(364), 96, 120));
             pCol = new LinearLayout(a);
             this.pCol = pCol;
@@ -334,20 +330,12 @@ final class StreamScreens {
             return t;
         }
 
-        /** The game's name on the art, for when there is no box art (real covers carry their own title). */
-        private TextView coverTitle(float size) {
-            TextView t = ui.text("", size, Look.WHITE, 700);
-            t.setPadding(px(18), px(18), px(18), px(18));
-            t.setShadowLayer(px(8), 0, px(2), 0x99000000);
-            t.setMaxLines(3);
-            return t;
-        }
+        private String gameName = "";
 
         void setGame(String name, String chipA, String chipB, String subline) {
+            gameName = name == null ? "" : name;
             title.setText(name);
             pTitle.setText(name);
-            coverTitle.setText(name);
-            pCoverTitle.setText(name);
             chip1.setText(chipA == null ? "" : chipA);
             chip1.setVisibility(chipA == null || chipA.isEmpty() ? GONE : VISIBLE);
             chip2.setText(chipB == null ? "" : chipB);
@@ -363,13 +351,19 @@ final class StreamScreens {
 
         void setSub(String s) { sub.setText(s == null ? "" : s); sub.setVisibility(s == null || s.isEmpty() ? GONE : VISIBLE); }
 
-        void setCover(Bitmap b) {
-            if (b == null) return;
+        /**
+         * The game's box art, once it was asked for (after setGame): null when it has none or it couldn't be loaded,
+         * and the stand-in shows (CoverStandIn, slug: the game's console, or ""). Until then the box stays plain.
+         */
+        void setCover(Bitmap b, String slug) {
+            if (b == null) {
+                cover.setImageDrawable(CoverStandIn.of(a, gameName, slug, console));
+                pCover.setImageDrawable(CoverStandIn.of(a, gameName, slug, console));
+                return;
+            }
             cover.setImageBitmap(Library.whole(b, px(300), px(420)));
             pCover.setImageBitmap(Library.whole(b, px(260), px(364)));
             backdrop.setImageBitmap(b);
-            coverTitle.setVisibility(GONE);
-            pCoverTitle.setVisibility(GONE);
         }
 
         void setSteps(String... names) {
@@ -378,7 +372,9 @@ final class StreamScreens {
             for (int i = 0; i < names.length; i++) times.add(new long[]{0, 0});
             current = -1;
             firstAt = 0;
+            askedAt = 0;
             lastNote = null;
+            noteSaysWhy = false;
             longWait(null);
             render();
         }
@@ -398,22 +394,34 @@ final class StreamScreens {
          * server), and the step's seconds start over when it goes on (step).
          */
         void asking() {
+            if (askedAt == 0) askedAt = System.currentTimeMillis();
             asking = true;
             longWait(null);
         }
 
         private boolean asking;
+        // when a question or a problem screen ("Your other game is running") came up: the time the player spends on
+        // it isn't the start's, so the pill's total skips it when a step goes on (0: none up)
+        private long askedAt;
 
         /**
          * Step i is under way (earlier ones are done); note: a line beside it (null: none for a new step, the same one
          * for the step already under way). Asked again with nothing new (the room's wait does, twice a second), it
          * draws nothing again, so the ring keeps turning smoothly. A step run again (an earlier one than the running
          * one: a reconnect, a drop before the picture; or the same one after a question or a problem) counts its
-         * seconds, and the later steps theirs, from now, not from the first time round.
+         * seconds, and the later steps theirs, from now, not from the first time round. So does a step whose wait
+         * with its own reason (stepWaits) ends with the step still under way (waitEnds).
          */
-        void step(int i, String note) {
+        void step(int i, String note) { step(i, note, false); }
+
+        private void step(int i, String note, boolean waits) {
+            boolean waitOver = waitEnds(noteSaysWhy, i == current, waits, note);
+            if (i != current || note != null) noteSaysWhy = false;
             long now = System.currentTimeMillis();
             if (firstAt == 0) firstAt = now;
+            else if (askedAt > 0) firstAt = Math.min(now, firstAt + (now - askedAt)); // (not "Reserving · 12 s" right after the answer)
+            askedAt = 0;
+            if (waitOver && i < times.size()) times.get(i)[0] = now; // what it waited for is over: the step starts now
             boolean again = i >= 0 && (i < current || i == current && (problem || asking));
             asking = false;
             if (again) {
@@ -441,6 +449,37 @@ final class StreamScreens {
             post(tick);
         }
 
+        /**
+         * Step i waits for a reason its note names ("Closing <game>", "Waiting for the console to free up"): the
+         * long-wait line ("Still waiting for <server>. Some games take longer to start.") stays away while it does, as
+         * it would only say the same thing less well. Until the step changes or gets another note.
+         */
+        void stepWaits(int i, String note) {
+            step(i, note, true);
+            noteSaysWhy = true;
+            if (longNote.getVisibility() == VISIBLE) longNote.setVisibility(GONE);
+        }
+
+        private boolean noteSaysWhy;
+
+        /**
+         * Does the step's clock start over? Yes when a wait with its own reason ("Closing <game>") ends with a new
+         * note on the same step: the seconds it waited were not the server being slow, so the "Still waiting for
+         * <server>" line counts its LONG_WAIT from here, not from when the wait began. Not for the wait's own
+         * repeats (waits), nor a step asked again with nothing new (note null).
+         */
+        static boolean waitEnds(boolean noteSaysWhy, boolean sameStep, boolean waits, String note) {
+            return noteSaysWhy && sameStep && !waits && note != null;
+        }
+
+        /**
+         * Does the long-wait line show now? It has words, the step under way doesn't say why it waits itself, and that
+         * step has run LONG_WAIT (the last step LAST_WAIT). ranMs: how long the step has run (-1: not started).
+         */
+        static boolean showLongWait(boolean hasText, boolean noteSaysWhy, boolean lastStep, long ranMs) {
+            return hasText && !noteSaysWhy && ranMs >= 0 && ranMs >= (lastStep ? LAST_WAIT : LONG_WAIT);
+        }
+
         /** Rename a step (e.g. "Unpacking the game" once the server says so). */
         void rename(int i, String label) {
             if (i < labels.length) { labels[i] = label; render(); }
@@ -463,8 +502,10 @@ final class StreamScreens {
                     String n = nowText();
                     if (!n.equals(nowNote.getText().toString())) nowNote.setText(n); // (once a second)
                 }
-                if (longWait != null && longNote.getVisibility() != VISIBLE && current < times.size() && times.get(current)[0] > 0
-                        && System.currentTimeMillis() - times.get(current)[0] >= (current == labels.length - 1 ? LAST_WAIT : LONG_WAIT)) {
+                long ran = current < times.size() && times.get(current)[0] > 0 ? System.currentTimeMillis() - times.get(current)[0] : -1;
+                if (longNote.getVisibility() == VISIBLE) {
+                    if (noteSaysWhy) longNote.setVisibility(GONE); // the step's own note says why it waits
+                } else if (showLongWait(longWait != null, noteSaysWhy, current == labels.length - 1, ran)) {
                     longNote.setVisibility(VISIBLE);
                 }
                 postDelayed(this, 100);
@@ -618,6 +659,7 @@ final class StreamScreens {
         /** Shows what went wrong and buttons (the first one is the main action and gets focus). */
         void showProblem(String heading, String message, String[] buttons, Runnable[] actions) {
             problem = true;
+            if (askedAt == 0) askedAt = System.currentTimeMillis();
             removeCallbacks(tick);
             loading.setVisibility(GONE);
             problemCard.removeAllViews();
@@ -652,7 +694,7 @@ final class StreamScreens {
             for (int i = 0; i < buttonW.length; i++) buttonW[i] = row.getChildAt(i).getLayoutParams().width;
             if (Device.touch(a)) stackButtons(); // a phone or tablet: buttons that don't fit side by side go one under another (a TV keeps its row)
             problemCard.setVisibility(VISIBLE);
-            problemHints.setVisibility(VISIBLE);
+            problemHints.setVisibility(Device.touch(a) ? GONE : VISIBLE); // (a legend of keys says nothing to a finger)
             problemView.setVisibility(VISIBLE);
             setVisibility(VISIBLE);
             if (first != null) first.requestFocus();
@@ -745,6 +787,8 @@ final class StreamScreens {
     static final class Choice {
         String title, line, when, picUrl;
         Bitmap picture;
+        /** A state with no picture of its own: picture is the game's (null: its cover stands in), shown darkened. */
+        boolean standIn;
         Integer stateId, saveId;
         long time; // ms, for "newer" checks
     }
@@ -761,7 +805,7 @@ final class StreamScreens {
         private final float k;
         private View first;
         // what it was made from, to make it again for the other way up (again)
-        private final String game, line, why, warning;
+        private final String game, line, why, warning, slug;
         private final Bitmap coverArt;
         private final Choice cont, inGameSave, fresh;
         private final List<Choice> others;
@@ -770,19 +814,21 @@ final class StreamScreens {
         /** Laid out for a phone held upright: one column, each choice across the page (board Picker is sideways). */
         private final boolean up;
 
-        ResumePicker(Activity a, String game, String line, Bitmap coverArt, Choice cont, Choice inGameSave, Choice fresh,
+        /** coverArt: the game's box art, null when it has none (its stand-in shows, with slug: its console, or ""). */
+        ResumePicker(Activity a, String game, String line, Bitmap coverArt, String slug, Choice cont, Choice inGameSave, Choice fresh,
                      List<Choice> others, int totalStates, String why, String warning, Picked picked) {
-            this(a, game, line, coverArt, cont, inGameSave, fresh, others, totalStates, why, warning, picked,
+            this(a, game, line, coverArt, slug, cont, inGameSave, fresh, others, totalStates, why, warning, picked,
                     Device.touch(a) && Device.windowHeight(a) > Device.windowWidth(a));
         }
 
-        private ResumePicker(Activity a, String game, String line, Bitmap coverArt, Choice cont, Choice inGameSave, Choice fresh,
+        private ResumePicker(Activity a, String game, String line, Bitmap coverArt, String slug, Choice cont, Choice inGameSave, Choice fresh,
                      List<Choice> others, int totalStates, String why, String warning, Picked picked, boolean up) {
             super(a);
             this.a = a;
             this.game = game;
             this.line = line;
             this.coverArt = coverArt;
+            this.slug = slug == null ? "" : slug;
             this.cont = cont;
             this.inGameSave = inGameSave;
             this.fresh = fresh;
@@ -821,6 +867,7 @@ final class StreamScreens {
             c.setOutlineProvider(ui.outline(12));
             c.setClipToOutline(true);
             if (coverArt != null) c.setImageBitmap(Library.whole(coverArt, px(110), px(154)));
+            else c.setImageDrawable(CoverStandIn.of(a, game, slug, ""));
             head.addView(c, new LinearLayout.LayoutParams(px(110), px(154)));
             LinearLayout names = new LinearLayout(a);
             names.setOrientation(LinearLayout.VERTICAL);
@@ -877,7 +924,7 @@ final class StreamScreens {
             if (up) cl.rightMargin = -in;
             page.addView(cards, cl);
             if (cont != null) {
-                View big = continueCard(cont, coverArt, picked);
+                View big = continueCard(cont, picked);
                 cards.addView(big, up ? new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
                         : new LinearLayout.LayoutParams(px(900) + 2 * in, LayoutParams.MATCH_PARENT));
                 first = big;
@@ -943,7 +990,7 @@ final class StreamScreens {
 
         /** The same choices laid out for the other way up (the phone turned while it shows): nothing is picked or asked again. */
         ResumePicker again(boolean upright) {
-            return new ResumePicker(a, game, line, coverArt, cont, inGameSave, fresh, others, totalStates, why, warning, picked, upright);
+            return new ResumePicker(a, game, line, coverArt, slug, cont, inGameSave, fresh, others, totalStates, why, warning, picked, upright);
         }
 
         private void add(LinearLayout cards, View card) {
@@ -969,7 +1016,33 @@ final class StreamScreens {
             return v;
         }
 
-        private View continueCard(Choice c, Bitmap fallbackArt, Picked picked) {
+        /**
+         * A state's picture. One with none of its own shows the game's instead (Choice.standIn), darkened, the green
+         * floppy small in a corner; with no screenshot of the game either, its cover whole on its blurred art, made for
+         * the box once its size is known (never cut, as Library.cover).
+         */
+        private View picture(Choice c) {
+            ImageView img = new ImageView(a);
+            img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            img.setBackground(round(Look.RAISED, px(14)));
+            img.setOutlineProvider(ui.outline(14));
+            img.setClipToOutline(true);
+            if (c.picture != null) img.setImageBitmap(c.picture);
+            if (!c.standIn) return img;
+            if (c.picture == null && coverArt != null) {
+                img.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+                    final int w = r - l, h = b - t;
+                    if (w <= 0 || h <= 0 || w == or - ol && h == ob - ot) return;
+                    v.post(() -> img.setImageBitmap(Library.whole(coverArt, w, h)));
+                });
+            }
+            FrameLayout box = new FrameLayout(a);
+            box.addView(img, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            ui.standIn(box, img, 0, Icons.I.SAVE, Look.GREEN); // as "Other save states" above them
+            return box;
+        }
+
+        private View continueCard(Choice c, Picked picked) {
             int in = Look.inset(a);
             GradientDrawable face = round(PICK_CARD, px(28));
             face.setStroke(Math.max(1, px(1)), KEY);
@@ -977,14 +1050,7 @@ final class StreamScreens {
             if (up) f.setOrientation(LinearLayout.VERTICAL); // upright: the picture on top, the words under it
             else f.setGravity(Gravity.CENTER_VERTICAL);
             f.setPadding(px(28) + in, px(28) + in, px(28) + in, px(28) + in);
-            ImageView img = new ImageView(a);
-            img.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            img.setBackground(round(Look.RAISED, px(14)));
-            img.setOutlineProvider(ui.outline(14));
-            img.setClipToOutline(true);
-            Bitmap pic = c.picture != null ? c.picture : fallbackArt;
-            if (pic != null) img.setImageBitmap(pic);
-            f.addView(img, up ? new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, px(360)) : new LinearLayout.LayoutParams(px(520), px(344)));
+            f.addView(picture(c), up ? new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, px(360)) : new LinearLayout.LayoutParams(px(520), px(344)));
             LinearLayout words = new LinearLayout(a);
             words.setOrientation(LinearLayout.VERTICAL);
             TextView eb = ui.text("Continue", 18, EYEBROW, 700);
@@ -1066,13 +1132,7 @@ final class StreamScreens {
             LinearLayout f = focusable(new LinearLayout(a), new GradientDrawable(), 14, c, picked);
             f.setOrientation(LinearLayout.VERTICAL);
             f.setPadding(in, in, in, in);
-            ImageView img = new ImageView(a);
-            img.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            img.setBackground(round(Look.RAISED, px(14)));
-            img.setOutlineProvider(ui.outline(14));
-            img.setClipToOutline(true);
-            if (c.picture != null) img.setImageBitmap(c.picture);
-            f.addView(img, new LinearLayout.LayoutParams(px(226), px(124)));
+            f.addView(picture(c), new LinearLayout.LayoutParams(px(226), px(124)));
             TextView w = ui.text(c.when == null ? "" : c.when, 18, TEXT, 700);
             w.setSingleLine(true);
             w.setEllipsize(TextUtils.TruncateAt.END);
