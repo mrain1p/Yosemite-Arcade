@@ -319,7 +319,8 @@ final class RoomLink implements SelkiesSocket.Listener {
         marks.put(id, w + "," + h);
         // "By the TV" is proven with the number from this TV's own code (LOCAL, or a kept one; a controller phone:
         // the code it scanned): saying so is not enough. Three wrong tries and the host ignores that guest's claims.
-        int mine = events.ourTv(h) ? h : LOCAL;
+        // (not ours: -1, which no phone sends; LOCAL would be a controller phone's own run number, not its TV's)
+        int mine = events.ourTv(h) ? h : -1;
         if (live && wrongClaim(events.isHost(), h, mine)) {
             Integer n = wrongClaims.get(id);
             wrongClaims.put(id, n == null ? 1 : n + 1);
