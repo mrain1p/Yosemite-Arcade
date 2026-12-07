@@ -634,6 +634,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         main.post(() -> { if (launch != null && !launch.showingProblem()) launch.step(i, note); });
     }
 
+    /** A step whose note says why it waits: no "Still waiting for <server>" line beside it (Launch.stepWaits). */
+    private void stepWaits(final int i, final String note) {
+        main.post(() -> { if (launch != null && !launch.showingProblem()) launch.stepWaits(i, note); });
+    }
+
     // ---- 1. session: resume choice, claim, wait for the room ------------------------------------
 
     /**
@@ -1464,7 +1469,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         settled = true;
         Lockout.Over last = Lockout.recent(session.platform, System.currentTimeMillis(), 30_000);
         if (last == null) return;
-        step(0, "Closing " + (last.name.isEmpty() ? "your last game" : last.name));
+        stepWaits(0, "Closing " + (last.name.isEmpty() ? "your last game" : last.name));
         long t0 = System.currentTimeMillis();
         boolean over = false;
         while (!ending && System.currentTimeMillis() - t0 < 20_000) {
@@ -1541,7 +1546,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             DebugLog.add(this, DebugLog.ERROR, "Native stream: the console still wasn't free after 45 s");
             return false;
         }
-        step(0, "Waiting for the console to free up");
+        stepWaits(0, "Waiting for the console to free up");
         try { Thread.sleep(3000); } catch (InterruptedException e) { return false; }
         return !ending;
     }
