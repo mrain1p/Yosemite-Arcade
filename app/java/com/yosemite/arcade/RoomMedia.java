@@ -303,6 +303,13 @@ final class RoomMedia {
             return;
         }
         if (voice) {
+            // they talk: their tile is back to its opacity at once, whether or not their voice is played here (a phone
+            // by this TV, People set to Cameras, six voices already)
+            Tile t; synchronized (tiles) { t = tiles.get(id); }
+            if (t != null) {
+                t.spoke = SystemClock.uptimeMillis();
+                if (t.faded) { t.faded = false; main.post(this::fade); }
+            }
             String why = unheard(mode, who);
             if (why != null) { tell(id, why, nameOf(id, who) + " not played: " + why); return; }
             Voice v;
@@ -325,11 +332,6 @@ final class RoomMedia {
             if (v.playing && !v.saidPlaying) { v.saidPlaying = true; tell(id, "playing", "playing " + who.name + (type == 2 ? " (Opus)" : " (PCM 16 kHz)") + ": sound comes out"); }
             if (v.silent && !v.saidSilent) { v.saidSilent = true; tell(id, "silent", who.name + " sends only silence (5 s of zeros: Android gives their app no sound)"); }
             if (v.behind && !v.saidBehind) { v.saidBehind = true; tell(id, "behind", who.name + " over 300 ms behind: bits skipped to catch up"); }
-            Tile t; synchronized (tiles) { t = tiles.get(id); }
-            if (t != null) {
-                t.spoke = SystemClock.uptimeMillis();
-                if (t.faded) { t.faded = false; main.post(this::fade); } // talking: back to its opacity at once
-            }
         } else if (who == null) {
             return;
         } else if (type == 1) {
