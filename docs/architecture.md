@@ -184,7 +184,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
   `LocalMedia` (our mic and camera; the switch returns at once and the
   camera's own thread opens, configures and closes the camera and starts and stops its encoder, never the main thread,
   following the latest switch, `CameraSteps`; a camera that fails opens once more, and failing again goes off where
-  you see it, `Sink.stopped`; on a phone or tablet the camera goes through `CameraTurn` (`CameraTurn.use`; on for
+  you see it, `Sink.stopped`, a failed start only when it never ran since switched on; on a phone or tablet the camera goes through `CameraTurn` (`CameraTurn.use`; on for
   everyone, `CHECKED`), which turns it upright on the graphics chip with `CameraFrame`'s plain geometry and draws "You"
   too; on a TV (a USB webcam), the camera draws "You" beside the encoder's picture, turned and mirrored by
   `CameraFrame.selfView`, into a texture of its own that is part of the capture for the camera's whole life

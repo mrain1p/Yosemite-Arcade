@@ -50,8 +50,11 @@ final class LocalMedia {
         void state(String kind, boolean on);
         /** Whether your own picture can be shown changed (it runs now, or went): ask canPreview() again. Any thread. */
         default void selfChanged() { }
-        /** The camera stopped by itself and is off now (the switch too): why, in a player's words. Any thread. */
-        default void stopped(String why) { }
+        /**
+         * The camera stopped by itself and is off now (the switch too): why, in a player's words. ran: it had run since
+         * it was last switched on (it stopped later), so this was no failed start. Any thread.
+         */
+        default void stopped(String why, boolean ran) { }
     }
 
     private final Context app;
@@ -74,6 +77,7 @@ final class LocalMedia {
     private boolean running, opening; // a start is under way or running; Android is opening the camera for it
     private int gen, startWish;       // which start callbacks belong to (a newer one makes them stale); its wish
     private long lastReopen;          // when a failure last opened the camera again (uptime ms; guarded by this)
+    private volatile boolean ran;     // the camera ran (its pictures came) since it was last switched on
     private volatile CameraTurn turn; // a phone's camera turned upright on the graphics chip (null: sent as it comes)
     private android.graphics.SurfaceTexture previewSt; // the turn's picture of yourself (null: none; guarded by this)
     private int previewW, previewH;
@@ -346,7 +350,7 @@ final class LocalMedia {
         if (on && !allowed(app, Manifest.permission.CAMERA)) { problem = "Yosemite Arcade may not use the camera"; return false; }
         camOn = on;
         wish++;
-        if (on) lastReopen = 0; // switched on by hand: a failure may open it again once more
+        if (on) { lastReopen = 0; ran = false; } // switched on: a failure may open it again once more, and it hasn't run yet
         Handler h = camH;
         if (h == null && on) {
             camThread = new HandlerThread("arcade-camera");
@@ -736,6 +740,7 @@ final class LocalMedia {
                         Range<Integer> fps = camFps;
                         if (fps != null) b.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, fps);
                         s.setRepeatingRequest(b.build(), null, camH);
+                        ran = true; // it started: a failure from now on is a camera that stopped, not a failed start
                     } catch (Exception e) { failCamera(g, e, false); return; }
                     if (self != null) { // your own picture runs: "You" may show it
                         selfTex = self;
@@ -814,7 +819,7 @@ final class LocalMedia {
         }
         problem = why;
         DebugLog.add(app, DebugLog.EVENT, "Your camera: " + why + "; switched off");
-        sink.stopped(early ? "Your camera didn't start. Switch it on to try again." : "Your camera stopped. Switch it on to try again.");
+        sink.stopped(early ? "Your camera didn't start. Switch it on to try again." : "Your camera stopped. Switch it on to try again.", ran);
         syncCam();
     }
 
