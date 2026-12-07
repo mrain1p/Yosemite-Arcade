@@ -180,8 +180,13 @@ final class StreamTouchPad implements TouchFace.Sink {
         return TouchFace.stackedHeight(a.getResources().getDisplayMetrics().density, w, h, faceH, Device.tablet(a));
     }
 
-    /** Upright: the room the bar and the face take at the bottom when shown, in px, shown or not (the upright game menu's height). */
+    /**
+     * Upright: the room the bar and the face take at the bottom when shown, in px, shown or not (the upright game
+     * menu's height). Half folded (a Fold whose inner screen is upright turned on its side): the half below the fold,
+     * as height() gives it, so the menu leaves the picture above the fold.
+     */
     int room(int w, int h) {
+        if (folded()) return h - h / 2;
         return TouchFace.stackedHeight(a.getResources().getDisplayMetrics().density, Math.min(w, h), h, faceH, Device.tablet(a));
     }
 
