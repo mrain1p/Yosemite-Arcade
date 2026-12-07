@@ -42,7 +42,8 @@ final class RoomMedia {
 
     /** One person in the room, as the room's state tells us. */
     static final class Person {
-        // local: by some TV of ours (its voice isn't played); scanned: scanned this TV's own code (works its menu)
+        // local: by some TV of ours (its voice isn't played); scanned: scanned this TV's own code (works its menu;
+        // in the room with us, so its camera gives way to a friend elsewhere, giveWay)
         final String name; final boolean local, scanned;
         Person(String name, boolean local, boolean scanned) { this.name = name; this.local = local; this.scanned = scanned; }
     }
@@ -439,14 +440,15 @@ final class RoomMedia {
     static final int MAX_TILES = 4;
 
     /**
-     * The cameras are full: which tile gives way to a newcomer, or null for none. Someone who isn't by the TV (a friend
-     * elsewhere, whom the TV is the only way to see) takes the place of the phone by the TV shown longest; a phone by
-     * the TV pushes nobody out (its people are in the room anyway). shown: the tiles' media ids, oldest first, each
-     * with whether it is by the TV.
+     * The cameras are full: which tile gives way to a newcomer, or null for none. Someone who isn't by this TV (a friend
+     * elsewhere, whom these tiles are the only way to see) takes the place of the phone by this TV shown longest; a phone
+     * by this TV pushes nobody out (its people are in the room anyway). By this TV means it scanned this TV's own code
+     * (Person.scanned): on a guest TV, or a phone, a phone by the host's TV is someone seen only here. shown: the
+     * tiles' media ids, oldest first, each with its person (null: gone from the room).
      */
-    static String giveWay(Map<String, Boolean> shown, boolean newcomerLocal, int max) {
-        if (shown.size() < max || newcomerLocal) return null;
-        for (Map.Entry<String, Boolean> e : shown.entrySet()) if (Boolean.TRUE.equals(e.getValue())) return e.getKey();
+    static String giveWay(Map<String, Person> shown, Person newcomer, int max) {
+        if (shown.size() < max || newcomer.scanned) return null;
+        for (Map.Entry<String, Person> e : shown.entrySet()) if (e.getValue() != null && e.getValue().scanned) return e.getKey();
         return null;
     }
 
@@ -457,9 +459,9 @@ final class RoomMedia {
         synchronized (tiles) {
             if (tiles.containsKey(id)) return;
             if (tiles.size() >= MAX_TILES) {
-                Map<String, Boolean> shown = new java.util.LinkedHashMap<>();
-                for (String s : tiles.keySet()) { Person p = people.get(s); shown.put(s, p != null && p.local); }
-                String out = giveWay(shown, who.local, MAX_TILES);
+                Map<String, Person> shown = new java.util.LinkedHashMap<>();
+                for (String s : tiles.keySet()) shown.put(s, people.get(s));
+                String out = giveWay(shown, who, MAX_TILES);
                 if (out == null) return;
                 dropTile(out);
             }
