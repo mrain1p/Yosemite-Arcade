@@ -151,6 +151,18 @@ final class GameData {
         return -1;
     }
 
+    /**
+     * By finger, the game page's sections under the in-game saves (Screenshots, About, other versions, More like this)
+     * wait for them while they are still being read and may show: the saves are read after the page is up and go
+     * above those, so a section drawn first would be pushed down under the finger. A TV draws them at once, as before.
+     */
+    static boolean belowSavesWait(boolean touch, boolean savesRead, boolean savesMayShow) {
+        return touch && !savesRead && savesMayShow;
+    }
+
+    /** The longest the sections under the in-game saves wait for them (a slow server): then they show anyway. */
+    static final long BELOW_SAVES_MS = 3000;
+
     /** One "More from" list: games RomM finds with this filter (one tile per game), and how many there are. */
     static final class Shelf {
         final List<Library.Game> games = new ArrayList<>();

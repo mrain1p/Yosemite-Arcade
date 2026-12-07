@@ -196,11 +196,23 @@ public class GameActivity extends TvActivity {
         final String b = base;
         final int want = romId;
         final JSONArray sib = versionDetails == null ? rom.optJSONArray("sibling_roms") : null;
-        final boolean st = streamed();
+        final boolean st = streamed(), readSaves = savesMayShow();
         final JSONArray us = rom.optJSONArray("user_saves"), ust = rom.optJSONArray("user_states");
+        // the in-game saves on their own, first: by finger what comes under them on the page waits for them (lower)
+        Library.WORK.execute(() -> {
+            final SaveArchives.Overview so = readSaves ? SaveArchives.overview(b, us, ust, READ_SAVES, KEEP_SAVES) : null;
+            runOnUiThread(() -> {
+                if (isFinishing() || want != romId || rom == null) return;
+                saveInfo = so;
+                // (by finger once no hand is on the page: the saves come in above Screenshots and More like this)
+                afterHandsOff(null, () -> {
+                    if (isFinishing() || want != romId || rom == null) return;
+                    keepFocus(() -> { fillSaves(); showBelow(); });
+                });
+            });
+        });
         Library.WORK.execute(() -> {
             final List<JSONObject> v = sib == null ? null : sib.length() == 0 ? new ArrayList<>() : GameData.versions(b, sib, 8);
-            final SaveArchives.Overview so = st && us != null && us.length() > 0 ? SaveArchives.overview(b, us, ust, READ_SAVES, KEEP_SAVES) : null;
             final LibraryActivity.Playing p = st ? GameData.playing(b, want) : null;
             final long ms = GameData.playTime(b, want);
             runOnUiThread(() -> {
@@ -208,19 +220,22 @@ public class GameActivity extends TvActivity {
                 if (v != null) versionDetails = v;
                 playing = p;
                 playedMs = ms;
-                saveInfo = so;
-                // (by finger once no hand is on the page: the saves come in above Screenshots and More like this)
                 afterHandsOff(null, () -> { // (each in turn: the first one brings the versions)
                     if (isFinishing() || want != romId || rom == null) return;
                     keepFocus(() -> {
-                        fillSaves();
-                        if (v != null) fillVersions();
+                        if (v != null) fillVersions(); // (not yet there while the sections under the saves wait: versions() uses them)
                         fillJoin();
                         fillPlayed();
                     });
                 });
             });
         });
+    }
+
+    /** RomM keeps stream saves of this game for you, so the page may show "Your in-game saves" once they are read. */
+    private boolean savesMayShow() {
+        JSONArray us = rom.optJSONArray("user_saves");
+        return streamed() && us != null && us.length() > 0;
     }
 
     /**
@@ -342,10 +357,31 @@ public class GameActivity extends TvActivity {
         savesHolder.setClipToPadding(false);
         page.addView(savesHolder, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         fillSaves();
+        // by finger, while the in-game saves are still being read the sections under them wait (GameData.belowSavesWait):
+        // Screenshots drawn first would be pushed down by the saves, and a tap meant for it land on a save
+        belowHeld = GameData.belowSavesWait(Device.touch(this), saveInfo != null, savesMayShow());
+        if (!belowHeld) { below(); return; }
+        versionsItems = null; // (fillVersions waits for versions())
+        final LinearLayout mine = page;
+        page.postDelayed(() -> { if (page == mine && !isFinishing()) keepFocus(this::showBelow); }, GameData.BELOW_SAVES_MS);
+    }
+
+    /** True while the sections under the in-game saves wait for them (by finger, lower). */
+    private boolean belowHeld;
+
+    /** Screenshots, About this game, other versions and More like this: everything under the in-game saves. */
+    private void below() {
         screenshots();
         about();
         versions();
         moreFrom();
+    }
+
+    /** The in-game saves are in (or took too long): the sections under them, once, added at the page's end. */
+    private void showBelow() {
+        if (!belowHeld || page == null) return;
+        belowHeld = false;
+        below();
     }
 
     // ---- banner -------------------------------------------------------------------------------------
