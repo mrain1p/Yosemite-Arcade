@@ -311,7 +311,9 @@ final class TrailerPlayer {
         layer.addView(card, new FrameLayout.LayoutParams(cardW, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         frame.setElevation(ui.px(24)); // as high as the card and added after it: drawn over its top
         layer.addView(frame, new FrameLayout.LayoutParams(cardW, videoHeight(cardW)));
-        slot.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> place());
+        // the video follows its slot whenever the card is laid out again: a note coming or going changes the card's
+        // height, and the centred card moves while the slot stays where it is inside it
+        card.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> place());
     }
 
     /** A control with room before it (left, top in design px), keeping its own size. */
@@ -553,7 +555,10 @@ final class TrailerPlayer {
         note.setText(s);
         note.setVisibility(View.VISIBLE);
         if (hand) { showColumns(true); place(); }
-        else if (!fullScreen) outButton.requestFocus();
+        else {
+            if (fullScreen) toggleFull(); // the note is in the card: back to it, or the player sees only black
+            outButton.requestFocus();
+        }
     }
 
     private void hideNote() {
