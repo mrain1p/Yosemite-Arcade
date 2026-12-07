@@ -157,7 +157,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
   `evaluateJavascript`, no bridge object every frame would see). **Nothing of ours that stays is drawn over the player**: our
   controls sit beside it (`fullBox`); while it is up (`TrailerPlayer.isUp`) the corner cards hide and new ones wait
   as for a dialog (`PlayingWatch.trailer`), the party call's camera strip hides (`PartyCall.trailer`), the idle
-  screen waits. Only a toast (a few seconds, lower left) may pass over it. TV: a card `TV_CARD` of the screen wide, the video 16:9 across it, our controls under it.
+  screen waits. Only a toast (a few seconds, lower left) may pass over it. **The player's WebView is never clipped**
+  (no outline clip, no round corners, in any layout): Fire OS 6's WebView draws the video black inside a clip that
+  isn't a plain rectangle. TV: a card `TV_CARD` of the screen wide, the video 16:9 with square corners `VIDEO_IN` in
+  from the card's round edge, our controls under it.
   In the hand: full screen, the page held sideways while it plays (`TvActivity.heldSideways`, `Device.turn`), the
   controls in the black room beside the video on a tap or a controller's press (a tap is kept from the player, so
   YouTube's own buttons never come up). While it is up no key of ours reaches the page behind it
