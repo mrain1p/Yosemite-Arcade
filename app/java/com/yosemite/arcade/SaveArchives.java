@@ -207,6 +207,7 @@ final class SaveArchives {
         final List<Version> versions = new ArrayList<>(); // newest first
         final List<JSONObject> spare = new ArrayList<>(); // copies a tidy-up removes
         int keepNewest;
+        int unread;                                       // archives whose files couldn't be read (may hold a save)
     }
 
     /**
@@ -235,7 +236,7 @@ final class SaveArchives {
         for (JSONObject sv : list) { // newest first
             String c = card(base, sv);
             int id = sv.optInt("id");
-            if (c == null) { keep.add(id); continue; } // unreadable: left alone
+            if (c == null) { keep.add(id); o.unread++; continue; } // unreadable: left alone
             if (c.isEmpty()) {
                 // No game save in it, only the copy of a save state. RomM keeps every such archive for good while it
                 // prunes the states themselves: once no state goes with it and the game doesn't start from it, it is spare.
