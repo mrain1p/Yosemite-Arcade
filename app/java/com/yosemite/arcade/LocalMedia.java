@@ -362,6 +362,31 @@ final class LocalMedia {
         return true;
     }
 
+    // ---- one camera at a time in the app ----
+
+    /**
+     * Every LocalMedia whose camera is open, being opened or being closed now. Each game makes its own LocalMedia and
+     * the last game's camera closes on its own thread after that game has gone (6-13 s on an emulator); an open while
+     * that close still runs got a camera that never sent a picture. A new open waits until no other one holds a camera
+     * (CameraSteps.gate, at most GATE_CAP_MS). Guarded by itself.
+     */
+    private static final java.util.Set<LocalMedia> HOLDERS = new java.util.HashSet<>();
+
+    /** Camera thread: this one holds a camera now (open, opening or closing), or no longer. */
+    private void hold(boolean on) {
+        synchronized (HOLDERS) { if (on) HOLDERS.add(this); else HOLDERS.remove(this); }
+    }
+
+    /** Camera thread: a close (or an open's late close) is done: this one holds no camera once none is open or opening. */
+    private void released() { if (camera == null && !opening) hold(false); }
+
+    private static boolean othersHold(LocalMedia me) {
+        synchronized (HOLDERS) { return HOLDERS.size() > (HOLDERS.contains(me) ? 1 : 0); }
+    }
+
+    private long gateSince; // camera thread: when the open due now began to wait for another one's camera (0: none waits)
+    private final Runnable gateCheck = this::syncCam;
+
     /** Camera thread: the camera as the switch now says (opened or closed); the thread ends once stopped and closed. */
     private void syncCam() {
         boolean want, quit;
@@ -371,11 +396,28 @@ final class LocalMedia {
             w = wish;
         }
         int step = CameraSteps.next(want, running, opening);
-        if (step == CameraSteps.OPEN) openCamera(w);
+        if (step != CameraSteps.OPEN) gateSince = 0;
+        if (step == CameraSteps.OPEN) {
+            long now = SystemClock.uptimeMillis();
+            if (gateSince == 0) gateSince = now;
+            int gate = CameraSteps.gate(othersHold(this), now - gateSince);
+            if (gate == CameraSteps.WAIT) {
+                camH.removeCallbacks(gateCheck);
+                camH.postDelayed(gateCheck, 100);
+            } else {
+                long waited = now - gateSince;
+                gateSince = 0;
+                if (gate == CameraSteps.GO_LATE) DebugLog.add(app, DebugLog.EVENT, "Your camera: the last camera still isn't closed after "
+                        + CameraSteps.GATE_CAP_MS / 1000 + " s; opening anyway");
+                else if (waited > 0) DebugLog.add(app, DebugLog.EVENT, "Your camera: waited " + waited + " ms for the last camera to close");
+                openCamera(w);
+            }
+        }
         else if (step == CameraSteps.CLOSE) closeCamera();
         synchronized (this) {
             quit = stopped && !running && !opening && camThread != null;
             if (quit) {
+                hold(false); // (nothing open or opening: released already; never left holding others back)
                 camThread.quitSafely(); // (what is already posted runs first: the turn's graphics, the drain's end)
                 camThread = null;
             }
@@ -699,11 +741,12 @@ final class LocalMedia {
         target = turned ? turn.input() : vin; // what the camera draws into
         camFps = lowFps(ch);
         opening = true;
+        hold(true); // (others wait for it: CameraSteps.gate)
         try {
             cm.openCamera(id, new CameraDevice.StateCallback() {
                 @Override public void onOpened(CameraDevice c) {
                     opening = false;
-                    if (g != gen) { c.close(); syncCam(); return; } // switched off while it opened
+                    if (g != gen) { c.close(); released(); syncCam(); return; } // switched off while it opened
                     camera = c;
                     configure(g, c, pendingSelf);
                 }
@@ -711,12 +754,16 @@ final class LocalMedia {
                 @Override public void onError(CameraDevice c, int error) { gone(c); }
                 private void gone(CameraDevice c) {
                     opening = false;
+                    boolean opened = camera != null;
                     c.close();
-                    if (g == gen) failCamera(g, null, camera == null); else syncCam();
+                    if (camera == c) camera = null;
+                    released();
+                    if (g == gen) failCamera(g, null, !opened); else syncCam();
                 }
             }, h2);
         } catch (Exception e) {
             opening = false;
+            released();
             throw e;
         }
     }
@@ -838,6 +885,7 @@ final class LocalMedia {
         CameraDevice c = camera;
         camera = null;
         if (c != null) try { c.close(); } catch (Exception ignored) { } // (waits until the camera draws no more)
+        released(); // closed: another game's camera may open now (unless Android is still opening this one's)
         // closed: nothing draws into your own picture any more; it goes once no view shows it either
         SelfTexture st = selfTex, ps = pendingSelf;
         selfTex = pendingSelf = null;

@@ -191,7 +191,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
   its buffer in use is full, so that part is held at what is queued until sound comes out.
   `LocalMedia` (our mic and camera; the switch returns at once and the
   camera's own thread opens, configures and closes the camera and starts and stops its encoder, never the main thread,
-  following the latest switch, `CameraSteps`; a camera that fails opens once more, and failing again goes off where
+  following the latest switch, `CameraSteps`; one camera at a time in the app: each game makes its own `LocalMedia`
+  and the last one's camera closes on its own thread after its game has gone, so a new open waits until no other
+  `LocalMedia` holds a camera open, opening or closing (`CameraSteps.gate`, at most `GATE_CAP_MS`); a camera that fails opens once more, and failing again goes off where
   you see it, `Sink.stopped`, a failed start only when it never ran since switched on; on a phone or tablet the camera goes through `CameraTurn` (`CameraTurn.use`; on for
   everyone, `CHECKED`), which turns it upright on the graphics chip with `CameraFrame`'s plain geometry and draws "You"
   too; on a TV (a USB webcam), the camera draws "You" beside the encoder's picture, turned and mirrored by
