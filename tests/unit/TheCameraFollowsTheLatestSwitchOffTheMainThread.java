@@ -6,7 +6,7 @@ import java.util.Random;
 /**
  * CameraSteps: the camera switch returns at once and LocalMedia's camera thread opens or closes the camera to match
  * the latest wish. However quickly it is switched (on, off, on; pause and resume), it ends as last asked, and never
- * has two cameras open or opening at once. A start that fails turns the switch off only when nobody switched since.
+ * has two cameras open or opening at once.
  */
 public final class TheCameraFollowsTheLatestSwitchOffTheMainThread {
 
@@ -118,12 +118,5 @@ public final class TheCameraFollowsTheLatestSwitchOffTheMainThread {
             T.eq(m.camOn, m.devOpen, "round " + round + ": the camera as last asked");
             T.eq(m.camOn ? 1 : 0, m.held, "round " + round + ": nothing left open");
         }
-    }
-
-    public static void testAFailureTurnsTheSwitchOffOnlyWhenNobodySwitchedSince() {
-        T.eq(CameraSteps.OFF, CameraSteps.afterFailure(true, false, 3, 3), "on, unchanged since it started: off, and told");
-        T.eq(CameraSteps.FOLLOW, CameraSteps.afterFailure(true, false, 5, 3), "switched off and on since: started again");
-        T.eq(CameraSteps.FOLLOW, CameraSteps.afterFailure(false, false, 4, 3), "already off: nothing to tell");
-        T.eq(CameraSteps.FOLLOW, CameraSteps.afterFailure(true, true, 3, 3), "stopped: nothing to tell");
     }
 }

@@ -48,6 +48,8 @@ final class LocalMedia {
         void state(String kind, boolean on);
         /** Whether your own picture can be shown changed (it runs now, or went): ask canPreview() again. Any thread. */
         default void selfChanged() { }
+        /** The camera stopped by itself and is off now (the switch too): why, in a player's words. Any thread. */
+        default void stopped(String why) { }
     }
 
     private final Context app;
@@ -69,6 +71,7 @@ final class LocalMedia {
     private Surface vin;
     private boolean running, opening; // a start is under way or running; Android is opening the camera for it
     private int gen, startWish;       // which start callbacks belong to (a newer one makes them stale); its wish
+    private long lastReopen;          // when a failure last opened the camera again (uptime ms; guarded by this)
     private volatile CameraTurn turn; // a phone's camera turned upright on the graphics chip (null: sent as it comes)
     private android.graphics.SurfaceTexture previewSt; // the turn's picture of yourself (null: none; guarded by this)
     private int previewW, previewH;
@@ -270,6 +273,7 @@ final class LocalMedia {
         if (on && !allowed(app, Manifest.permission.CAMERA)) { problem = "Yosemite Arcade may not use the camera"; return false; }
         camOn = on;
         wish++;
+        if (on) lastReopen = 0; // switched on by hand: a failure may open it again once more
         Handler h = camH;
         if (h == null && on) {
             camThread = new HandlerThread("arcade-camera");
@@ -702,23 +706,35 @@ final class LocalMedia {
     }
 
     /**
-     * Camera thread: start g failed (e: why, if known; early: before the camera even opened). It is closed; the switch
-     * goes off and the others are told, unless it was switched meanwhile (then it follows that wish).
+     * Camera thread: start g failed (e: why, if known; early: before the camera even opened), whatever failed: its
+     * capture session, the camera or the encoder. It is closed and opened once more, the switch staying on; failing
+     * again right after (CameraSteps.REOPEN_GAP_MS), the switch goes off, the others are told, and so are you
+     * (Sink.stopped). Switched meanwhile, it follows that wish.
      */
     private void failCamera(int g, Exception e, boolean early) {
         if (g != gen) return; // an older start's
         closeCamera();
+        String why = (early ? "The camera didn't start" : "The camera stopped") + (e == null ? "" : " (" + e.getClass().getSimpleName() + ")");
+        int next;
         synchronized (this) {
-            if (CameraSteps.afterFailure(camOn, stopped, wish, startWish) == CameraSteps.FOLLOW) {
-                camH.post(this::syncCam); // switched meanwhile: as the switch says now
-                return;
+            long now = SystemClock.uptimeMillis();
+            next = CameraSteps.afterFailure(camOn, stopped, wish, startWish, now, lastReopen);
+            if (next == CameraSteps.REOPEN) lastReopen = now;
+            else if (next == CameraSteps.OFF) {
+                camOn = false;
+                wish++;
             }
-            camOn = false;
-            wish++;
         }
-        problem = (early ? "The camera didn't start" : "The camera stopped") + (e == null ? "" : " (" + e.getClass().getSimpleName() + ")");
-        DebugLog.add(app, DebugLog.EVENT, "Your camera: " + problem);
+        if (next == CameraSteps.FOLLOW) { camH.post(this::syncCam); return; } // switched meanwhile: as the switch says now
+        if (next == CameraSteps.REOPEN) {
+            DebugLog.add(app, DebugLog.EVENT, "Your camera: " + why + "; opening it again");
+            camH.post(this::syncCam); // (still on: it opens again)
+            return;
+        }
+        problem = why;
+        DebugLog.add(app, DebugLog.EVENT, "Your camera: " + why + "; switched off");
         sink.state("video", false);
+        sink.stopped(early ? "Your camera didn't start. Switch it on to try again." : "Your camera stopped. Switch it on to try again.");
         syncCam();
     }
 

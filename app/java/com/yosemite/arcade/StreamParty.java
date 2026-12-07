@@ -720,6 +720,13 @@ final class StreamParty {
                     @Override public void selfChanged() {
                         a.main.post(() -> { LocalMedia m = mine; selfView(m != null && m.camOn()); });
                     }
+                    @Override public void stopped(String why) {
+                        a.main.post(() -> {
+                            if (a.ending) return;
+                            Overlays.notice(a, a.root, why);
+                            a.mineChanged(); // the switches say Off
+                        });
+                    }
                 });
                 if (LocalMedia.micOn(a)) mine.setMic(true);
                 if (a.store.sendCam() && LocalMedia.allowed(a, android.Manifest.permission.CAMERA)) mine.setCam(true);

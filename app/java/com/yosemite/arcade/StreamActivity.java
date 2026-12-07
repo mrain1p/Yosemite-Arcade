@@ -2586,7 +2586,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         m.compact();
         // a phone or tablet held upright: the menu is a sheet in the controller's place, the picture above it
         if (Device.touch(this) && root.getHeight() > root.getWidth()) m.sheet(menuHeight());
-        m.onClose = () -> { if (panel == m) panel = null; statsShown(); soundRow = null; micRow = null; pads.setSuspended(false); root.requestFocus(); placePicture(); };
+        m.onClose = () -> { if (panel == m) panel = null; statsShown(); soundRow = null; micRow = null; camRow = null; pads.setSuspended(false); root.requestFocus(); placePicture(); };
         return m;
     }
 
@@ -2626,6 +2626,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private boolean unread;    // a message came in that the Party tab hasn't shown yet
     private String lastText;   // what lastFrom wrote
     private PlayMenu.Row micRow; // the Party tab's microphone switch (Y flips it)
+    private PlayMenu.Row camRow; // the Party tab's camera switch
 
     /** LB / RB, or OK on a tab. */
     private void menuTab(int tab, boolean onTab) {
@@ -2646,6 +2647,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         m.clear();
         soundRow = null;
         micRow = null;
+        camRow = null;
         if (menuTab == 1) unread = false;
         m.tabs(new String[]{"Game", "Party"}, menuTab, unread, i -> menuTab(i, true));
         m.setCover(coverArt);
@@ -2803,6 +2805,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (cam) {
             final PlayMenu.Row[] r = new PlayMenu.Row[1];
             r[0] = m.switchRow(Icons.I.CAMERA, "Your camera", "On", "Off", mineOn(true), () -> toggleMine(true, r[0]));
+            camRow = r[0];
         }
         final String[] friends = { "Off", "Voices", "Cameras", "Voices + cameras" };
         final PlayMenu.Row fm = m.row(Icons.I.PEOPLE, Device.tv(this) ? "People on the TV" : "People on " + Device.here(this), friends[store.roomMedia()], false, LibraryUi.ROW_PLAIN, null);
@@ -3072,6 +3075,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (row != null && row.sw != null) row.sw.show(mineOn(cam), true);
         if (touchPad != null) touchPad.media(); // the controller's bar shows Mic and Camera on or off
         DebugLog.add(this, DebugLog.EVENT, (cam ? "Your camera " : "Your mic ") + (on && ok ? "on" : "off"));
+    }
+
+    /** The mic or camera went off by itself (LocalMedia.Sink.stopped): the menu's switches and the controller's bar say so. */
+    void mineChanged() {
+        if (micRow != null && micRow.sw != null) micRow.sw.show(mineOn(false), true);
+        if (camRow != null && camRow.sw != null) camRow.sw.show(mineOn(true), true);
+        if (touchPad != null) touchPad.media();
     }
 
     // ---- the chat on a phone's controller bar (StreamTouchPad) ----
