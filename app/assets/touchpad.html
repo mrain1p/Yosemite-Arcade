@@ -172,7 +172,10 @@ body.wide:not(.solid) #bar .name, body.wide:not(.solid) #bar .grow { display: no
   var REACT = ['👍', '😂', '🎉', '😮', '❤️', 'GG'], poll = 0, shown = '';
   function esc(t) { return String(t).replace(/[&<>"]/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]; }); }
   function chatFill() {
-    var j = {}; try { j = JSON.parse(A.chat()); } catch (e) { }
+    var j = null; try { j = JSON.parse(A.chat()); } catch (e) { }
+    // the app couldn't read its chat just now (it answers {} then): ask again soon rather than draw an empty chat
+    // that says nobody can be written to (the 1 s poll redraws only on a change)
+    if (!j || !j.lines) { if ($('chat').classList.contains('on')) setTimeout(chatFill, 250); return; }
     var key = JSON.stringify(j), lines = j.lines || [];
     if (key === shown) return;
     shown = key;
