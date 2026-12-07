@@ -26,6 +26,11 @@ public final class OnAPhoneChatGoesWhereTheMicAndCameraGo {
         T.eq(GameChat.ROOM, GameChat.to(false, true, false, true, false), "the room is joined");
     }
 
+    public static void testAloneTheChatSaysNobodyElseIsHereYet() {
+        T.eq("everyone in this game", GameChat.roomName(true), "someone else is in it");
+        T.eq("everyone in this game: nobody else is here yet", GameChat.roomName(false), "a line alone reaches nobody");
+    }
+
     public static void testATvAloneHasNobodyToWriteTo() {
         T.eq(GameChat.NOBODY, GameChat.to(false, true, false, false, false), "as it always was");
     }
