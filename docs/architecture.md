@@ -156,7 +156,12 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `StreamScreens` (loading, start screen, stats overlay; `StatsVerdict` words it, network and sound apart), `PlayMenu` (game menu: a Game tab and a Party tab in a stream).
 - `StreamParty` (phones, room, invites, adding players; on a phone a tap on a Friends-elsewhere code sends it with
   Android's share sheet, `Ui.share`, while the game waits its 2 minutes), `RoomLink` (the stream room: who is here, chat,
-  seating guests), `RoomMedia` (others' voices and cameras; on a phone your own picture, "You", first), `LocalMedia` (our mic and camera; on a phone or
+  seating guests), `RoomMedia` (others' voices and cameras; on a phone your own picture, "You", first). A voice is left
+  unplayed only for a phone by this device's own TV, one that sent back this TV's own number (`RoomLink.scannedHere`,
+  host or guest alike; a controller-only phone: the TV whose code it scanned, `PadSeat.besideTv`); besides that only the
+  People setting (`RoomMedia.heard`) and stepping away silence a voice. Never a phone by another TV, never a player on
+  their own phone.
+  `LocalMedia` (our mic and camera; on a phone or
   tablet the camera goes through `CameraTurn`, which turns it upright on the graphics chip, with `CameraFrame`'s
   plain geometry; Debug mode only until a device check),
   `ExtraSeat` (a seat of its own for each extra local player), `StationApi`, `SetupTips`.

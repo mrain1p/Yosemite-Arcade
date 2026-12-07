@@ -34,18 +34,22 @@ import java.util.Map;
  * Room media frames (Webstation): [8-byte media id][type][...]: 1 VP8 video ([9] = 1 on a keyframe, data from
  * [10]), 2 Opus 48 kHz mono ([9] = 0, data from [10]), 3 video config, 4 PCM16 16 kHz mono (data from [9]).
  *
- * Voices of people in this room (Yosemite Arcade's phone page opened from the TV's own QR) are NOT played: they're
- * sitting next to the TV, and their phone mics would send the TV's sound straight back as an echo.
+ * Voices of people by this TV (their phone sent back the number from this TV's own code, RoomLink.scannedHere) are
+ * NOT played: they're sitting next to it, and their phone mics would send its sound straight back as an echo. Everyone
+ * else is heard: a phone by another TV (the host's or a guest's) and a player on their own phone.
  */
 final class RoomMedia {
     static final int VOICES = 1, CAMERAS = 2;
 
     /** One person in the room, as the room's state tells us. */
     static final class Person {
-        // local: by some TV of ours (its voice isn't played); scanned: scanned this TV's own code (works its menu)
-        final String name; final boolean local, scanned;
-        Person(String name, boolean local, boolean scanned) { this.name = name; this.local = local; this.scanned = scanned; }
+        // here: by this TV (RoomLink.scannedHere): its voice isn't played and it works this TV's menu
+        final String name; final boolean here;
+        Person(String name, boolean here) { this.name = name; this.here = here; }
     }
+
+    /** Is this person's voice played here, with the People setting at mode? The one place that decides it. */
+    static boolean heard(int mode, Person who) { return who != null && (mode & VOICES) != 0 && !who.here; }
 
     private final Context ctx;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -145,19 +149,19 @@ final class RoomMedia {
         if ((m & CAMERAS) == 0) main.post(() -> { synchronized (tiles) { for (String id : tiles.keySet().toArray(new String[0])) dropTile(id); } });
     }
 
-    /** Who's in the room now (media id -> person). Any thread. */
     /** This person's phone scanned this TV's own code, not another TV's (RoomLink.scannedHere). Any thread. */
     boolean scannedHere(String mediaId) {
         Person p = people.get(mediaId);
-        return p != null && p.scanned;
+        return p != null && p.here;
     }
 
+    /** Who's in the room now (media id -> person). Any thread. */
     void setPeople(Map<String, Person> p) {
         people = p;
         synchronized (voices) {
             for (String id : voices.keySet().toArray(new String[0])) {
                 Person who = p.get(id);
-                if (who == null || who.local) voices.remove(id).release();
+                if (!heard(mode, who)) voices.remove(id).release();
             }
         }
         main.post(() -> {
@@ -197,7 +201,7 @@ final class RoomMedia {
         if (who == null) return;
         int type = b[8] & 0xFF;
         if (type == 2 || type == 4) {
-            if ((mode & VOICES) == 0 || who.local) return;
+            if (!heard(mode, who)) return;
             Voice v;
             synchronized (voices) {
                 if (stopped) return; // a frame racing stop() must not open a decoder nobody closes
