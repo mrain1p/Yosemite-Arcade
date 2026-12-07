@@ -92,11 +92,12 @@ static void onError(AAudioStream *s, void *user, aaudio_result_t error) {
     LOGI("audio: output lost (%s)", AAudio_convertResultToText(error));
 }
 
-static AAudioStream *openStream(Out *o, aaudio_sharing_mode_t share) {
+/* plain: no low-latency path (test only: the slow output a device gives when its fast one is taken). */
+static AAudioStream *openStream(Out *o, aaudio_sharing_mode_t share, int plain) {
     AAudioStreamBuilder *b;
     if (AAudio_createStreamBuilder(&b) != AAUDIO_OK) return NULL;
     AAudioStreamBuilder_setDirection(b, AAUDIO_DIRECTION_OUTPUT);
-    AAudioStreamBuilder_setPerformanceMode(b, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
+    AAudioStreamBuilder_setPerformanceMode(b, plain ? AAUDIO_PERFORMANCE_MODE_NONE : AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
     AAudioStreamBuilder_setSharingMode(b, share);
     AAudioStreamBuilder_setFormat(b, AAUDIO_FORMAT_PCM_I16);
     AAudioStreamBuilder_setChannelCount(b, o->channels);
@@ -125,6 +126,12 @@ static AAudioStream *openStream(Out *o, aaudio_sharing_mode_t share) {
  * look for the fast output again while a game plays on the slow one: a stream that isn't it is closed unstarted,
  * and nothing is heard of the attempt.
  */
+/* Test only (debug mode): a game's first output is the slow one, as when the fast one is taken. */
+static int slowFirst = 0;
+
+JNIEXPORT void JNICALL
+Java_com_yosemite_arcade_NativeAudio_debugSlowFirst(JNIEnv *env, jclass cls, jboolean on) { slowFirst = on ? 1 : 0; }
+
 JNIEXPORT jlong JNICALL
 Java_com_yosemite_arcade_NativeAudio_open(JNIEnv *env, jclass cls, jint rate, jint channels, jint targetFrames, jint highFrames, jboolean fastOnly) {
     Out *o = calloc(1, sizeof(Out));
@@ -135,12 +142,13 @@ Java_com_yosemite_arcade_NativeAudio_open(JNIEnv *env, jclass cls, jint rate, ji
     atomic_init(&o->target, targetFrames);
     atomic_init(&o->high, highFrames);
     atomic_init(&o->gainQ8, 256);
-    o->stream = openStream(o, AAUDIO_SHARING_MODE_EXCLUSIVE);
+    int plain = slowFirst && !fastOnly;
+    o->stream = openStream(o, plain ? AAUDIO_SHARING_MODE_SHARED : AAUDIO_SHARING_MODE_EXCLUSIVE, plain);
     if (fastOnly && o->stream && AAudioStream_getSharingMode(o->stream) != AAUDIO_SHARING_MODE_EXCLUSIVE) {
         AAudioStream_close(o->stream);
         o->stream = NULL;
     }
-    if (!o->stream && !fastOnly) o->stream = openStream(o, AAUDIO_SHARING_MODE_SHARED);
+    if (!o->stream && !fastOnly) o->stream = openStream(o, AAUDIO_SHARING_MODE_SHARED, 0);
     if (!o->stream || !o->ring) { free(o->ring); free(o); return 0; }
     /* smallest buffer that holds: two bursts */
     int burst = AAudioStream_getFramesPerBurst(o->stream);

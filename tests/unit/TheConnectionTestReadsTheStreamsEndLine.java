@@ -36,6 +36,18 @@ public class TheConnectionTestReadsTheStreamsEndLine {
         T.eq("633", m.group(9), "longest gap");
     }
 
+    /** Seen on the TV (2026-12-07): Last stream read "Battle City in container http://... at 2026-12-07T21:58:47...". */
+    public static void testTheLastStreamNamesTheGameAndNothingElse() {
+        Matcher m = ConnectionTestActivity.History.CLAIMED.matcher("Native stream: claimed nes (Nintendo Entertainment System) for "
+                + "Battle City in container http://seat:3000 at 2026-12-07T21:58:47.202761+00:00 on disc 2, after 4 s waiting for "
+                + "the console to free up");
+        T.eq(true, m.find(), "the claimed line is read");
+        T.eq("Battle City", m.group(1), "the game's name without the seat's address and the time");
+        m = ConnectionTestActivity.History.JOINED.matcher("Native stream: joined (Mario Kart 8 Deluxe)");
+        T.eq(true, m.find(), "the joined line is read");
+        T.eq("Mario Kart 8 Deluxe", m.group(1), "a joined game's name without its brackets");
+    }
+
     public static void testAnOlderLineStillReads() {
         Matcher m = read("Native stream ended (Save and quit) after 60 s: 3500/3600 frames to the screen, 2 dropped, 4 lost, "
                 + "2 keyframes, decode avg 7 ms; sound 30 ms avg, 90 ms worst, 3 underruns, 1 sound gaps >25 ms (max 40 ms)");
