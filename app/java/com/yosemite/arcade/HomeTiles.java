@@ -200,8 +200,31 @@ final class HomeTiles {
     }
 
     /**
+     * Left / Right inside one row only: the next tile of that row, or at its end the focused one (nothing happens).
+     * Android's own search went on over the whole page, rows below the screen too, and took whatever lay further
+     * that way (a Fire TV went from the end of Home's consoles row to the last tile of a row two further down; from
+     * the last console of the Consoles tab's short last line to a console of the line above).
+     */
+    static View inRow(ViewGroup row, View focused, int direction) {
+        View next = android.view.FocusFinder.getInstance().findNextFocus(row, focused, direction);
+        return next != null ? next : focused;
+    }
+
+    static boolean sideways(int direction) { return direction == View.FOCUS_LEFT || direction == View.FOCUS_RIGHT; }
+
+    /** One line of a grid of tiles (the Consoles tab, More ways to browse): Left / Right stay in it, like a Strip. */
+    LinearLayout line() {
+        return new LinearLayout(a) {
+            @Override public View focusSearch(View focused, int direction) {
+                return sideways(direction) ? inRow(this, focused, direction) : super.focusSearch(focused, direction);
+            }
+        };
+    }
+
+    /**
      * A sideways row that leaves scrolling to the screen (Look.scrollIntoView keeps 96 px at each side) and keeps
-     * Left / Right inside itself (nothing happens at its ends). Every row of Home, Consoles and Collections.
+     * Left / Right inside itself (nothing happens at its ends). Every row of Home and Collections; the Consoles tab's
+     * grid and More ways to browse are lines (line()) that keep them the same way.
      */
     static final class Strip {
         HorizontalScrollView scroll;
@@ -215,13 +238,9 @@ final class HomeTiles {
         s.scroll = new HorizontalScrollView(a) {
             @Override protected int computeScrollDeltaToGetChildRectOnScreen(android.graphics.Rect r) { return 0; }
 
-            // Left / Right stay in the row: at its end they do nothing. Android's own search went on over the whole
-            // page, rows below the screen too, and took whatever lay further that way (a Fire TV went from the end
-            // of Home's consoles row to the last tile of a row two further down).
+            // Left / Right stay in the row: at its end they do nothing (inRow)
             @Override public View focusSearch(View focused, int direction) {
-                if (direction != View.FOCUS_LEFT && direction != View.FOCUS_RIGHT) return super.focusSearch(focused, direction);
-                View next = android.view.FocusFinder.getInstance().findNextFocus(this, focused, direction);
-                return next != null ? next : focused;
+                return sideways(direction) ? inRow(this, focused, direction) : super.focusSearch(focused, direction);
             }
         };
         s.scroll.setHorizontalScrollBarEnabled(false);
