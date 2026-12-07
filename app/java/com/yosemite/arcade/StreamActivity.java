@@ -601,8 +601,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (p.jpeg == null) {
             DebugLog.add(this, DebugLog.EVENT, "Save picture: not added (" + (p.unreadable != null
                     ? "the game's picture stopped being readable during the game: " + p.unreadable : "no picture of the game was kept") + ")");
-            return;
         }
+        // also with no picture: the job tells the game page when RomM has filed what the end saved
         SavePictureUpload.after(this, s.api, romId, s.claimedAt, s.emulator, s.startSave, p.who, p.jpeg);
     }
 

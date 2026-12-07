@@ -14,6 +14,10 @@ import java.util.List;
  * saves are looked at a few times over about a minute, on a thread of its own that outlives the game screen. One
  * line in the event log says what happened: "Save picture: added to <save>" or "Save picture: not added (<why>)".
  *
+ * The same looks tell an open game page (Listener) that RomM has filed what the end saved: the page reads itself again
+ * as you come back, a few seconds before RomM files the in-game save and the save state the end pulled from the seat.
+ * So the job runs also with no picture to add.
+ *
  * Upload: PUT /api/saves/{id} with only the form field screenshotFile, named <the save's file_name_no_ext>.jpg
  * (RomM's store_screenshot; the save itself is untouched). Needs the assets.write scope.
  */
@@ -24,8 +28,17 @@ final class SavePictureUpload {
     /** Waits before each look at RomM's saves, after RomM answered the game's end (about a minute in all). */
     static final long[] WAIT_MS = {4_000, 8_000, 15_000, 30_000};
 
-    /** Told when a save of a game got its picture (the game page shows it): any thread. */
-    interface Listener { void added(int romId); }
+    /**
+     * Told when a game's saves on RomM changed after its end (the game page reads them again): RomM answered the first
+     * look (it had a few seconds to file the end's saves), the save the end filed appeared later, it got its picture.
+     * Any thread.
+     */
+    interface Listener { void changed(int romId); }
+
+    private static void tell(int rom) {
+        Listener l = listener;
+        if (l != null) l.changed(rom);
+    }
 
     static volatile Listener listener;
 
@@ -62,7 +75,7 @@ final class SavePictureUpload {
      * Starts the job. base: RomM where the game's end was answered; claimedAt: RomM's claim time of the game;
      * emulator: the game's emulator ("" any); startSave: the in-game save the game was started with (0 none,
      * SavePicture.START_UNKNOWN not known);
-     * who: the RomM account id that played (0 not known); jpeg: the picture.
+     * who: the RomM account id that played (0 not known); jpeg: the picture (null none: only the game page is told).
      */
     static void after(Context c, String base, int rom, String claimedAt, String emulator, int startSave, int who, byte[] jpeg) {
         final Context app = c.getApplicationContext();
@@ -85,14 +98,17 @@ final class SavePictureUpload {
 
         List<SavePicture.Save> saves = null;
         SavePicture.Save filed = null;
+        boolean told = false;
         for (long wait : WAIT_MS) {
             try { Thread.sleep(wait); } catch (InterruptedException e) { return; }
             JSONArray a = RommApi.array(base + "/api/saves?rom_id=" + rom);
             if (a == null) continue;
             saves = saves(a);
             filed = SavePicture.filed(saves, rom, me, claimed, nextClaim(rom, claimed), emulator);
+            if (filed != null || !told) { tell(rom); told = true; }
             if (filed != null) break;
         }
+        if (jpeg == null) return; // (StreamActivity.afterEnd said why there is no picture)
         if (filed == null) {
             say(app, "not added (" + (saves == null ? "RomM didn't answer" : "no save from this game appeared within a minute") + ")");
             return;
@@ -133,8 +149,7 @@ final class SavePictureUpload {
                 SavePicture.pictureName(fresh), "image/jpeg", jpeg, 30_000);
         if (r.ok() && r.json().optJSONObject("screenshot") != null) {
             say(app, "added to " + fresh.name + " (" + jpeg.length / 1024 + " KB)");
-            Listener l = listener;
-            if (l != null) l.added(rom);
+            tell(rom);
         } else if (r.ok()) {
             say(app, "not added to " + fresh.name + " (RomM took the picture but doesn't show it with the save)");
         } else {
