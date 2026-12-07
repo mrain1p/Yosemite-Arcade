@@ -312,6 +312,13 @@ final class HomeTiles {
         return iv;
     }
 
+    /** A game's cover (Covers.same): the stand-in when it has none or it can't be loaded. */
+    ImageView art(Library.Game g, float w, float h, float radius) {
+        ImageView iv = art((String) null, w, h, radius);
+        Covers.same(a, iv, g, px(w), px(h));
+        return iv;
+    }
+
     private void veil(ImageView art, boolean on) {
         art.setAlpha(on ? .38f : 1f);
         if (on) {
@@ -334,16 +341,9 @@ final class HomeTiles {
         col.setClipChildren(false);
         FrameLayout box = new FrameLayout(a);
         box.setBackground(ui.round(Look.RAISED, 14));
-        ImageView iv = art(null, W, H, 14); // loaded once the tile is whole (Covers.into, below)
+        ImageView iv = art((String) null, W, H, 14); // loaded once the tile is whole (Covers.into, below)
         box.addView(iv, new FrameLayout.LayoutParams(px(W), px(H)));
         boolean unplayable = Library.streamsKnown() && !Library.isStreamed(g.platform) && !Library.worksOnThisTv(g.platform);
-        if (g.cover.isEmpty()) {
-            box.setBackground(diagonal(hue(g.platform), 14));
-            TextView t = ui.text(g.name, 22, Look.TEXT, 700);
-            t.setGravity(Gravity.BOTTOM | Gravity.START);
-            t.setPadding(px(14), px(14), px(14), px(22));
-            box.addView(t, new FrameLayout.LayoutParams(px(W), px(H)));
-        }
         veil(iv, unplayable);
         if (leftTag != null && !leftTag.isEmpty()) box.addView(tag(leftTag, Look.TEXT), at(Gravity.TOP | Gravity.START, 10));
         if (UiPrefs.coverConsole(a) && !g.platform.isEmpty()) box.addView(tag(BrowseUi.shortName(g.platform, g.platformName), Look.TEXT), at(Gravity.TOP | Gravity.END, 10));
@@ -382,7 +382,7 @@ final class HomeTiles {
                 col.addView(s, sl);
             }
         }
-        if (!g.cover.isEmpty()) Covers.into(a, iv, g.cover, g.platform, col, px(W), px(H), 0);
+        Covers.into(a, iv, g, col, px(W), px(H), 0);
         return col;
     }
 
@@ -605,7 +605,11 @@ final class HomeTiles {
         t.setPadding(px(16), px(16), px(22), px(16));
         FrameLayout artBox = new FrameLayout(a);
         artBox.setBackground(diagonal(hue(p.platform), 12));
-        artBox.addView(art(coverPath, 154, 218, 12), new FrameLayout.LayoutParams(MATCH, MATCH));
+        Library.Game g = new Library.Game();
+        g.name = p.game;
+        g.platform = p.platform;
+        g.cover = coverPath == null ? "" : coverPath;
+        artBox.addView(art(g, 154, 218, 12), new FrameLayout.LayoutParams(MATCH, MATCH));
         t.addView(artBox, lpPx(154, 218));
         LinearLayout right = new LinearLayout(a);
         right.setOrientation(LinearLayout.VERTICAL);
@@ -676,7 +680,7 @@ final class HomeTiles {
         FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(px(112), px(158), Gravity.START | Gravity.BOTTOM);
         cl.leftMargin = px(18);
         cl.bottomMargin = px(18);
-        ImageView cov = art(r.game.cover, 112, 158, 10);
+        ImageView cov = art(r.game, 112, 158, 10);
         cov.setElevation(px(6));
         card.addView(cov, cl);
         if (UiPrefs.coverConsole(a) && !r.game.platform.isEmpty()) card.addView(tag(BrowseUi.shortName(r.game.platform, r.game.platformName), Look.TEXT), at(Gravity.TOP | Gravity.END, 12));
@@ -719,7 +723,7 @@ final class HomeTiles {
         t.setPadding(px(18), px(18), px(18), px(18));
         FrameLayout artBox = new FrameLayout(a);
         artBox.setBackground(diagonal(hue(g.platform), 12));
-        artBox.addView(art(g.cover, 160, 228, 12), new FrameLayout.LayoutParams(MATCH, MATCH));
+        artBox.addView(art(g, 160, 228, 12), new FrameLayout.LayoutParams(MATCH, MATCH));
         t.addView(artBox, lpPx(160, 228));
         LinearLayout right = new LinearLayout(a);
         right.setOrientation(LinearLayout.VERTICAL);

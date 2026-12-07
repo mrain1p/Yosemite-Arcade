@@ -84,18 +84,33 @@ final class Covers {
     /**
      * Loads a game's cover into iv. With "Box's own shape" the tile becomes as wide as the art: every part of
      * `tile` that was laid out baseW wide (or baseW plus the ring's room, 2 x inset) follows. With "Same size",
-     * or when tile is null, it is Library.cover for a baseW x h box.
+     * or when tile is null, it is `same` for a baseW x h box. A game with no cover, or one whose cover can't be
+     * loaded, gets the stand-in (CoverStandIn), its tile in its console's usual box shape.
      */
-    static void into(final Context c, final ImageView iv, final String path, final String slug, final View tile,
+    static void into(final Context c, final ImageView iv, final Library.Game g, final View tile,
                      final int baseW, final int h, final int inset) {
-        if (tile == null || !natural(c)) { Library.cover(c, iv, path, baseW, h); return; }
+        if (tile == null || !natural(c)) { same(c, iv, g, baseW, h); return; }
+        final String path = g.cover, slug = g.platform;
         resize(tile, baseW, width(h, of(path, slug)), inset);
         // once more when the tile is in its row: whoever built it may give it its own width after this call
         tile.post(() -> resize(tile, baseW, width(h, of(path, slug)), inset));
+        if (path == null || path.isEmpty()) { standIn(iv, g); return; }
         Library.natural(c, iv, path, h, shape -> {
             saw(path, slug, shape);
             resize(tile, baseW, width(h, shape), inset);
-        });
+        }, () -> CoverStandIn.show(iv, g));
+    }
+
+    /** A game's cover whole in a w x h box ("Same size", Library.cover); the stand-in when it has none or it fails. */
+    static void same(Context c, final ImageView iv, final Library.Game g, int w, int h) {
+        if (g.cover == null || g.cover.isEmpty()) { standIn(iv, g); return; }
+        Library.cover(c, iv, g.cover, w, h, () -> CoverStandIn.show(iv, g));
+    }
+
+    /** No picture to load: a load still under way for an earlier game in this view is dropped (its tag). */
+    private static void standIn(ImageView iv, Library.Game g) {
+        iv.setTag(null);
+        CoverStandIn.show(iv, g);
     }
 
     private static void resize(View v, int baseW, int w, int inset) {
