@@ -171,7 +171,7 @@ final class StreamParty {
         if (hub != null) return; // phones play on a friend's game too (however we joined it), on our seat there
         phoneHost = new PhoneHub.Host() {
             @Override public String gameName() { return a.gameName; }
-            @Override public String consoleSlug() { return a.romJson == null ? "" : a.romJson.optString("platform_slug"); }
+            @Override public String consoleSlug() { return a.consoleSlug(); }
             @Override public String consoleName() { return a.platformName; }
             @Override public String invite(String permission) { return inviteLink(permission); }
             @Override public int claimSlot(String name) { return claimSlot(name, -1); }
@@ -296,7 +296,7 @@ final class StreamParty {
             else DebugLog.add(a, DebugLog.EVENT, "Phone page: no invite from the stream server, phones use the TV's own page");
             return;
         }
-        String slug = a.romJson == null ? "" : a.romJson.optString("platform_slug");
+        String slug = a.consoleSlug();
         phonePage = a.streamOrigin + path + "?v=" + Uri.encode(BuildInfo.VERSION) + "#i=" + Uri.encode(play)
                 + (watch != null ? "&w=" + Uri.encode(watch) : "") + "&g=" + Uri.encode(slug)
                 + "&n=" + Uri.encode(a.gameName == null ? "" : a.gameName) + "&c=" + Uri.encode(a.platformName == null ? "" : a.platformName)

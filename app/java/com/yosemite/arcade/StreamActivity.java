@@ -48,6 +48,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             EXTRA_SAVE = "save",   // an in-game save picked on the game page: start with it, no picker
             EXTRA_DISC = "disc",   // a disc picked on the game page (RomM file id): start on it, no save state
             EXTRA_INVITE = "invite", // a friend's player link (JoinActivity): join their game as a guest
+            EXTRA_INVITE_CONSOLE = "inviteConsole", // ...and its console's slug when the link named it ("" or none: unknown)
             // a game someone on this server opened to others (the library's "Playing now" row): join it, no picker
             EXTRA_OPEN = "openToOthers", // this launch can be joined, whatever the setting says
             EXTRA_NEWEST = "newest", // continue from the newest save state without asking (after "Open to others")
@@ -220,6 +221,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
         if (inviteLink != null) {
             inviteMode = true;
+            String g = getIntent().getStringExtra(EXTRA_INVITE_CONSOLE);
+            inviteConsole = g == null ? "" : g;
             // whose game is known only once the stream server answers (prepareInvite names it then)
             launch.setSteps("Opening the invite", "Taking a seat in the game", "Connecting picture and sound", "Starting");
             work.post(this::prepareInvite);
@@ -2681,7 +2684,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 root.requestFocus();
                 if (Device.touch(StreamActivity.this)) {
                     if (touchPad == null) {
-                        touchPad = new StreamTouchPad(StreamActivity.this, romJson == null ? "" : romJson.optString("platform_slug"));
+                        touchPad = new StreamTouchPad(StreamActivity.this, consoleSlug());
                         root.addView(touchPad.view(), 1, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                         // DS / 3DS: the lower screen's touch zone, right over the controller and under the menu
                         if (touchPad.zone() != null) root.addView(touchPad.zone(), 2, new FrameLayout.LayoutParams(0, 0));
@@ -3588,6 +3591,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     volatile String invitePublicId = ""; // ...and our own line in its room, from the seat the link gave us
     volatile String inviteName = "";     // ...and the name we say there (guestName), "" when we have none
     volatile boolean inviteWatching;     // ...a watcher's link: no player seat ever comes
+    private String inviteConsole = "";   // ...its console's slug when the link named it (the phone page's form), else ""
+
+    /** The game's console (RomM's slug; a friend's game from a link: the one it named, else ""): its face and shape. */
+    String consoleSlug() { return romJson != null ? romJson.optString("platform_slug") : inviteConsole; }
     private long startStateAt;     // the save state this game started from (Load state's value until you save)
     private int currentDisc = 1;   // the disc in the console (the one it started on, then the last one swapped to)
     private int pickedDisc;        // "Start on another disc": the disc file this start names (RomM file id), 0 none
@@ -4415,7 +4422,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         RoomMedia rm = party.roomMedia;
         int w = root.getWidth(), h = root.getHeight();
         if (rm == null || w <= 0 || h <= 0) return;
-        float[] g = StreamTouchPad.gameIn(StreamTouchPad.shape(romJson == null ? "" : romJson.optString("platform_slug"), false)[0], w / (float) h);
+        float[] g = StreamTouchPad.gameIn(StreamTouchPad.shape(consoleSlug(), false)[0], w / (float) h);
         float[] game = {g[0] * w, g[1] * h, (g[2] - g[0]) * w, (g[3] - g[1]) * h};
         float[] p = rm.side(w, h, game, playersHere(), null).picture; // (no controller on a TV's screen)
         // the stream's whole picture that puts the game where the plan says: scaled with it, the game's offset kept
@@ -4438,7 +4445,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      * Fold); hidden, or with Touch on (the lower screen by finger), both screens show.
      */
     private float[] shown(boolean under) {
-        float[] sh = StreamTouchPad.shape(romJson == null ? "" : romJson.optString("platform_slug"),
+        float[] sh = StreamTouchPad.shape(consoleSlug(),
                 under && !(touchPad != null && touchPad.touchOn()));
         float f = videoW / (float) videoH, c = sh[0];
         float cw = c < f ? c / f : 1f, ch = c > f ? f / c : 1f;      // the game inside the stream's picture

@@ -29,6 +29,14 @@ public class AnInviteLinkIsFoundInAnyText {
                 InviteLinks.find("https://romm.example.com/assets/romm/resources/arcade-tv/phone.html#i=abc"), "the other place it lives; no seat: the first");
     }
 
+    public static void testThePhonePagesConsoleGoesWithIt() {
+        T.eq("psx", InviteLinks.console("Play https://romm.example.com/arcade-tv/phone.html?v=1#i=abc&w=wt&g=psx&n=2Xtreme&c=PlayStation&s=%2Fstreaming2"),
+                "its console, for the controller face");
+        T.eq("", InviteLinks.console("https://romm.example.com/streaming/?invite=abc"), "a plain player link names none");
+        T.eq("", InviteLinks.console("https://romm.example.com/arcade-tv/phone.html#i=abc&g=../x"), "nothing that isn't a slug");
+        T.eq("", InviteLinks.console("no link"), "no link, no console");
+    }
+
     public static void testATvsControllerCodeIsNotAJoin() {
         T.yes(InviteLinks.find("https://romm.example.com/arcade-tv/phone.html?v=1#i=abc&s=/streaming&tv=12345") == null, "phone page with tv=");
         T.yes(InviteLinks.find("https://romm.example.com/streaming/?invite=abc&tv=1234") == null, "player link with tv=");
