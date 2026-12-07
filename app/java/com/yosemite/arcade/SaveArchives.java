@@ -22,8 +22,9 @@ import java.util.TreeMap;
  * download) and fingerprints the game's own save files by their CRCs: two archives with the same card mean nothing
  * was saved in the game in between. Worker threads only.
  *
- * A RetroArch game with one battery save has it filed bare instead ({@link #isBare}: "<rom> [stamp].srm", only when it
- * changed); its content is RomM's content_hash. {@link #overview} lists both kinds as one list (SaveVersions decides).
+ * A RetroArch game with one battery save has it filed bare instead ({@link #isBare}: "<rom> [stamp].srm", when it
+ * changed, and at a core's first quit also when the game never saved: {@link #blank}); its content is RomM's
+ * content_hash. {@link #overview} lists both kinds as one list (SaveVersions decides).
  */
 final class SaveArchives {
 
@@ -47,10 +48,52 @@ final class SaveArchives {
         return sv != null && RommApi.str(sv, "file_name").toLowerCase(Locale.ROOT).endsWith(".srm") && !sv.optBoolean("missing_from_fs");
     }
 
-    /** Any bare save among these (each is a real in-game save: RomM files one only when it changed). */
+    /** Any bare save among these (it may be the core's empty one, filed at its first quit: SaveVersions.blank). */
     static boolean anyBare(JSONArray saves) {
         for (int i = 0; saves != null && i < saves.length(); i++) if (isBare(saves.optJSONObject(i))) return true;
         return false;
+    }
+
+    /** A core filed two different bare saves among these: one holds a game save, known without a read (SaveVersions.changedOnce). */
+    static boolean anyChangedBare(JSONArray saves) {
+        List<SaveVersions.Copy> l = new ArrayList<>();
+        for (int i = 0; saves != null && i < saves.length(); i++) if (isBare(saves.optJSONObject(i))) l.add(copyOf(saves.optJSONObject(i)));
+        return SaveVersions.changedOnce(l);
+    }
+
+    /** A save as SaveVersions sees it, its content not read yet (a bare save's is RomM's content_hash). */
+    private static SaveVersions.Copy copyOf(JSONObject sv) {
+        SaveVersions.Copy c = new SaveVersions.Copy();
+        c.id = sv.optInt("id");
+        c.created = created(sv);
+        c.updated = updated(sv);
+        c.bare = isBare(sv);
+        c.emulator = RommApi.str(sv, "emulator");
+        if (c.bare) c.content = RommApi.str(sv, "content_hash");
+        c.picture = sv.optJSONObject("screenshot") != null;
+        return c;
+    }
+
+    /** Whether a bare save holds no game save, by content (or by id and time when RomM gave no hash): read once. */
+    private static final Map<String, Boolean> BLANK = java.util.Collections.synchronizedMap(new LinkedHashMap<String, Boolean>(64, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, Boolean> e) { return size() > 400; }
+    });
+
+    /** The largest bare save read whole to see whether it is empty (an N64 one is 290 KB); a bigger one counts as a save. */
+    private static final int BLANK_MAX = 1 << 20;
+
+    /** This bare save is the core's empty one (SaveVersions.blank). False when it couldn't be read (asked again next time). */
+    static boolean blank(String base, JSONObject sv) {
+        String hash = RommApi.str(sv, "content_hash");
+        String key = base + "|" + (hash.isEmpty() ? "#" + sv.optInt("id") + "@" + RommApi.str(sv, "updated_at") : hash);
+        Boolean known = BLANK.get(key);
+        if (known != null) return known;
+        Object[] t = RommApi.range(base + "/api/saves/" + sv.optInt("id") + "/content", "bytes=0-" + (BLANK_MAX - 1), BLANK_MAX);
+        if (t == null) return false;
+        byte[] b = (byte[]) t[0];
+        boolean r = b.length == (Long) t[1] && SaveVersions.blank(b); // (a part only: too big to be one)
+        BLANK.put(key, r);
+        return r;
     }
 
     /** Any save archive among these (it may hold an in-game save, or only a save state's copy). */
@@ -254,7 +297,7 @@ final class SaveArchives {
 
     /**
      * The in-game saves of one game, newest first: its archives (read newest first, up to maxRead) and its bare saves
-     * (no read needed), as SaveVersions.plan groups them. states: the game's save states (any). keepNewest: how many
+     * (the first each core filed read whole once, it may be empty), as SaveVersions.plan groups them. states: the game's save states (any). keepNewest: how many
      * in-game saves a tidy-up keeps (SaveVersions.plan says what else it always keeps).
      */
     static Overview overview(String base, JSONArray saves, JSONArray states, int maxRead, int keepNewest) {
@@ -274,20 +317,17 @@ final class SaveArchives {
         Map<Integer, JSONObject> byId = new HashMap<>();
         List<SaveVersions.Copy> copies = new ArrayList<>();
         for (JSONObject sv : list) { // (archives newest first: each card is one small read, kept)
-            SaveVersions.Copy c = new SaveVersions.Copy();
-            c.id = sv.optInt("id");
-            c.created = created(sv);
-            c.updated = updated(sv);
-            c.bare = isBare(sv);
-            c.emulator = RommApi.str(sv, "emulator");
-            c.content = c.bare ? RommApi.str(sv, "content_hash") : card(base, sv);
-            c.picture = sv.optJSONObject("screenshot") != null;
+            SaveVersions.Copy c = copyOf(sv);
+            if (!c.bare) c.content = card(base, sv);
             JSONObject st = stateOf.get(c.id);
             c.withState = st != null;
             c.statePicture = st != null && st.optJSONObject("screenshot") != null;
             byId.put(c.id, sv);
             copies.add(c);
         }
+        // the first bare save each core filed may be its empty one (one small read each, kept)
+        java.util.Set<Integer> first = SaveVersions.firstFiled(copies);
+        for (SaveVersions.Copy c : copies) if (first.contains(c.id)) c.blank = blank(base, byId.get(c.id));
         JSONObject now = saves == null ? null : restored(saves, "");
         SaveVersions.Plan p = SaveVersions.plan(copies, now == null ? 0 : now.optInt("id"), keepNewest);
         o.unread = p.unread;

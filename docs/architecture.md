@@ -148,7 +148,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
   `TrailerPlayer`, `SaveArchives` (which in-game save is really different: archives by their game files, a RetroArch
   game's bare `.srm` saves by RomM's `content_hash`, one newest-first list; `SaveVersions`, plain Java, groups them and
   decides Tidy up, which takes a bare save only as a copy of one that stays; the start screen's in-game save card is the
-  list's first).
+  list's first. The first bare save each core filed of a game may be its empty one, filed at a first quit with nothing
+  saved: read once, `SaveVersions.blank`, and then neither shown nor counted for Resume; two different ones of a core
+  mean Resume without a read).
 - `TrailerPlayer` + `assets/trailer.html`: a game's trailer is YouTube's own player through its IFrame API (embed
   options keep YouTube's bars, end cards and annotations away), driven and read from the app (`cmd()` / `st()` by
   `evaluateJavascript`, no bridge object every frame would see). **Nothing of ours that stays is drawn over the player**: our
@@ -198,7 +200,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
   `game-ended` sent, `Lockout.over` kept) only when RomM answered it, or answered 404 and its status calls the game
   over too; a 404 the status doesn't call over leaves the game running (`End.held`).
 - The game's last picture for its in-game save. A game's end files a save archive at every quit, or for a RetroArch
-  game with one battery save that save bare (`.srm` under the core's name, only when it changed), and RomM gives
+  game with one battery save that save bare (`.srm` under the core's name, when it changed, and at a core's first quit
+  of the game always), and RomM gives
   neither a picture. The host keeps the game's picture while it shows (`FrameGrab`: a PixelCopy of the game's SurfaceView, the
   game's own part, a DS or 3DS's upper screen alone, 640 px wide JPEG, on its own thread, never the video's; when the game menu opens and every 30 s;
   a device whose decoder output can't be read says why once and drops the picture it had, `FrameGrab.Kept`, so no
