@@ -1105,7 +1105,7 @@ public class GameActivity extends TvActivity {
 
     // ---- in-game saves ------------------------------------------------------------------------------
 
-    /** In-game saves a tidy-up keeps (each as one copy), besides the ones save states use. */
+    /** In-game saves a tidy-up keeps (each as one copy, the one holding its picture), besides the ones save states use. */
     private static final int KEEP_SAVES = 5;
     /** How many archives of a game are looked at, newest first (each costs one small request, once). */
     private static final int READ_SAVES = 80;
@@ -1185,7 +1185,7 @@ public class GameActivity extends TvActivity {
         final int n = o.spare.size();
         Dlg.confirm(this, "Remove " + n + (n == 1 ? " old in-game save copy?" : " old in-game save copies?"),
                 "RomM stores a copy of the game's saves at every quit, also when nothing changed, and never removes one. This keeps your newest "
-                        + o.keepNewest + " in-game saves (one copy each), the copies your save states use and the one the game "
+                        + o.keepNewest + " in-game saves (one copy each, with its picture), the copies your save states use and the one the game "
                         + "starts with next. The other " + n + " go from RomM for good. Your save states stay.",
                 "Cancel", "Remove " + n + (n == 1 ? " copy" : " copies"), true, () -> {
                     final String b = base;
