@@ -98,7 +98,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
     **Nothing moves under a finger.** Late data that moves a page (a row, a count, Resume, a game's saves) goes
     through `TvActivity.afterHandsOff`: by finger it is drawn once no finger is down and `Hands.QUIET_MS` after
     the last lift, and a redraw keeps the place (`Look.anchor` / `restore`; at the very top it stays at the top),
-    never jumping to the first item. A control that starts a game or joins one by a plain tap (Resume, Play, a
+    never jumping to the first item. A section that comes in late above others makes what goes under it wait for it
+    rather than push it down (a game page's in-game saves: `GameData.belowSavesWait`, at most `BELOW_SAVES_MS`).
+    A control that starts a game or joins one by a plain tap (Resume, Play, a
     save state or in-game save, Join, a game to host) gets `Hands.guard`: it ignores a touch that came down before it
     had stood still in its place `Hands.GRACE_MS` (the corner card waits the same); a card that does it on a tap anywhere
     (a person playing, an invite) gets it too, and a page drawn again that puts the same control back in the same
