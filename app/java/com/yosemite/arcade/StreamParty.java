@@ -67,19 +67,24 @@ final class StreamParty {
 
     /** Someone else is in this game's stream room (a guest TV, a phone on the server's page; for a guest, the host):
      *  then the game's own chat reaches them, no party or message thread needed. */
-    private final java.util.LinkedHashSet<String> met = new java.util.LinkedHashSet<>();
+    private final java.util.LinkedHashMap<String, String> met = new java.util.LinkedHashMap<>(); // publicId -> name, as first seated
+    private final java.util.Set<String> byTv = new java.util.HashSet<>(); // publicIds ever by this device's own TV
 
-    /** Everyone the room listed during this game (not this device, nor phones by its own TV), as first seen. */
-    private synchronized void met(java.util.List<String> names) {
-        for (String n : names) {
-            boolean seen = false;
-            for (String m : met) seen |= m.equalsIgnoreCase(n);
-            if (!seen) met.add(n);
-        }
+    /** The room's update: who held a seat, and which phones are by this TV (a phone's mark can come after its seat). */
+    private synchronized void met(java.util.Map<String, String> seated, java.util.Set<String> here) {
+        for (java.util.Map.Entry<String, String> e : seated.entrySet()) if (!met.containsKey(e.getKey())) met.put(e.getKey(), e.getValue());
+        byTv.addAll(here);
     }
 
-    /** Who was in the game with this device, whoever left before its end too (PlayedWith picks the People). */
-    synchronized java.util.List<String> met() { return new java.util.ArrayList<>(met); }
+    /** Who played in this game with this device, whoever left before its end too (PlayedWith picks the People). */
+    java.util.List<String> met() {
+        RoomLink r = room;
+        java.util.Set<String> now = r == null ? null : r.hereNow(); // (a phone's mark since the last update; outside our lock)
+        synchronized (this) {
+            if (now != null) byTv.addAll(now);
+            return PlayedWith.seated(met, byTv);
+        }
+    }
 
     boolean roomHasOthers() {
         RoomLink r = room;
@@ -718,7 +723,7 @@ final class StreamParty {
                     // who is in the room (each state update): an open Party tab shows it now, not once it is reopened
                     @Override public void viewers(org.json.JSONArray viewers) {
                         RoomLink r = room;
-                        if (r != null) met(r.playedWith());
+                        if (r != null) met(r.seatedNow(), r.hereNow());
                         a.main.post(a::peopleChanged);
                     }
                     // a guest: the host ends the game (its word as it quits), or the server ended it

@@ -152,13 +152,17 @@ These are the invariants. A change that breaks one is wrong even when it works.
   `OWN_WORD_MS` for the word before "Session ended" (`ownGameOver`), and the word still replaces that screen. An end
   that finds the game over already (`End.overBefore`) never warns the progress may be lost.
 - The end of a game others were in. The host tells the room before it quits (`RoomLink.sayEnding`, frame `0x54` with
-  its party, heeded only from the controller's media id), as well as the hangout's `game-over`. A guest leaves on
+  its party, heeded only from the controller's media id), as well as the hangout's `game-over` (with the same word, so
+  a guest who missed the frame still knows the host's party). A restart to let someone in says so in its word
+  (`restart`): a guest hears "<host> restarts the game to let someone in", no card. A guest leaves on
   either, on the room's `session_ended`, or when RomM's list of open games and the seat, asked after a drop, say the
   game is over and nothing says it runs (`HostCheck`, plain Java; `StreamActivity.askGameOver`; its "Connection lost"
   waits for that answer, `HOST_ASK_MS`): "<host> ended the game", no retries, no Reconnect, nothing to save (a guest's
   "Connection lost" offers Leave, never Save and quit). Then, and for the host after Save and quit or Quit without
-  saving, `PlayedWith` (plain Java) decides the card: who played (People only, `StreamParty.met`), Back first, "Stay
-  together" (`stayHow`: into my party, the host's party, or a new one; never leaving a party) or "Join the party" for
+  saving, `PlayedWith` (plain Java) decides the card, only once the game's picture showed here: who played (People
+  only, who held a player seat, never a phone that was ever by this TV: `StreamParty.met`, `RoomLink.seatedNow`,
+  `PlayedWith.seated`), Back first, "Stay together" (`stayHow`: into my party, the host's party, or a new one, unless
+  one of them pressed it first and their party invite waits here, `inviteToTake`; never leaving a party) or "Join the party" for
   a guest outside the party whose game it was, "Message <name>" / "Message the group". In the party's own game its
   members get none: everyone goes back to the party screen. A corner card on a TV, a sheet upright on a phone
   (`Dlg.Builder.setCorner`), over the game's art (`StreamScreens.Launch.backdrop`); Back or 10 s with no key goes

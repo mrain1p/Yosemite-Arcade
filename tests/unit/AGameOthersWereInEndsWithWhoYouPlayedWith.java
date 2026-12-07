@@ -18,18 +18,18 @@ public class AGameOthersWereInEndsWithWhoYouPlayedWith {
     private static final List<String> NO_PARTY = l();
 
     public static void testSomeoneInThePartysGameGetsNoCard() {
-        T.eq(null, PlayedWith.decide(false, null, true, l("Sam", "Alex"), l("Michael", "Sam", "Alex"), false, false),
+        T.eq(null, PlayedWith.decide(false, null, true, l("Sam", "Alex"), l("Michael", "Sam", "Alex"), false, false, true),
                 "the party's host: everyone goes back to the party screen together");
-        T.eq(null, PlayedWith.decide(true, "Michael", true, l("Michael", "Alex"), l("Michael", "Sam", "Alex"), true, true),
+        T.eq(null, PlayedWith.decide(true, "Michael", true, l("Michael", "Alex"), l("Michael", "Sam", "Alex"), true, true, true),
                 "a member who joined the party's game: back to the party, no card");
     }
 
     public static void testAHostWhoPlayedAloneGetsNoCard() {
-        T.eq(null, PlayedWith.decide(false, null, false, l(), NO_PARTY, false, false), "nobody else was in it");
+        T.eq(null, PlayedWith.decide(false, null, false, l(), NO_PARTY, false, false, true), "nobody else was in it");
     }
 
     public static void testAHostWithGuestsIsOfferedAPartyAndAMessage() {
-        PlayedWith.Card c = PlayedWith.decide(false, null, false, l("Sam", "Alex"), NO_PARTY, false, false);
+        PlayedWith.Card c = PlayedWith.decide(false, null, false, l("Sam", "Alex"), NO_PARTY, false, false, true);
         T.eq("Played with Sam and Alex", c.title, "the host's card names who played");
         T.eq(null, c.line, "no second line");
         T.eq("Stay together", c.partyLabel(), "a party of mine with them");
@@ -38,39 +38,39 @@ public class AGameOthersWereInEndsWithWhoYouPlayedWith {
     }
 
     public static void testOnePersonIsMessagedByName() {
-        PlayedWith.Card c = PlayedWith.decide(false, null, false, l("Sam"), NO_PARTY, false, false);
+        PlayedWith.Card c = PlayedWith.decide(false, null, false, l("Sam"), NO_PARTY, false, false, true);
         T.eq("Message Sam", c.message, "one person: their name");
     }
 
     public static void testNoPartyButtonWhenAlreadyInAPartyWithAllOfThem() {
-        PlayedWith.Card c = PlayedWith.decide(false, null, false, l("sam", "Alex"), l("Michael", "Sam", "Alex"), false, false);
+        PlayedWith.Card c = PlayedWith.decide(false, null, false, l("sam", "Alex"), l("Michael", "Sam", "Alex"), false, false, true);
         T.eq(PlayedWith.NO_PARTY, c.party, "already together (names compared without case)");
         T.eq("Message the group", c.message, "a message still");
-        PlayedWith.Card some = PlayedWith.decide(false, null, false, l("Sam", "Jo"), l("Michael", "Sam"), false, false);
+        PlayedWith.Card some = PlayedWith.decide(false, null, false, l("Sam", "Jo"), l("Michael", "Sam"), false, false, true);
         T.eq(PlayedWith.STAY, some.party, "Jo isn't in it: Stay together invites them");
     }
 
     public static void testAGuestHearsTheHostEndedTheGame() {
-        PlayedWith.Card c = PlayedWith.decide(true, "Sam", false, l("Sam", "Alex"), NO_PARTY, false, false);
+        PlayedWith.Card c = PlayedWith.decide(true, "Sam", false, l("Sam", "Alex"), NO_PARTY, false, false, true);
         T.eq("Sam ended the game", c.title, "who ended it");
         T.eq("Played with Sam and Alex", c.line, "and who played, under it");
         T.eq("Stay together", c.partyLabel(), "a party with them");
     }
 
     public static void testAGuestFromAnotherServerOrAloneGetsBackOnly() {
-        PlayedWith.Card c = PlayedWith.decide(true, "Robin", false, l(), NO_PARTY, false, false);
+        PlayedWith.Card c = PlayedWith.decide(true, "Robin", false, l(), NO_PARTY, false, false, true);
         T.eq("Robin ended the game", c.title, "the host still says it ended");
         T.eq(null, c.line, "nobody to name: a friend from another server is no one of your People");
         T.yes(c.backAlone(), "only Back: no retries, no Reconnect, nothing to save");
-        T.eq("The game ended", PlayedWith.decide(true, "", false, l(), NO_PARTY, false, false).title, "no host name known");
+        T.eq("The game ended", PlayedWith.decide(true, "", false, l(), NO_PARTY, false, false, true).title, "no host name known");
     }
 
     public static void testAGuestOutsideThePartyIsOfferedToJoinIt() {
-        PlayedWith.Card c = PlayedWith.decide(true, "Sam", false, l("Sam", "Alex"), NO_PARTY, true, true);
+        PlayedWith.Card c = PlayedWith.decide(true, "Sam", false, l("Sam", "Alex"), NO_PARTY, true, true, true);
         T.eq("Join the party", c.partyLabel(), "the host's party game, and the host said which party");
-        T.eq(PlayedWith.STAY, PlayedWith.decide(true, "Sam", false, l("Sam"), NO_PARTY, true, false).party,
+        T.eq(PlayedWith.STAY, PlayedWith.decide(true, "Sam", false, l("Sam"), NO_PARTY, true, false, true).party,
                 "the party not known (an older host): a party of your own with them instead");
-        T.eq(PlayedWith.STAY, PlayedWith.decide(true, "Sam", false, l("Sam"), NO_PARTY, false, true).party,
+        T.eq(PlayedWith.STAY, PlayedWith.decide(true, "Sam", false, l("Sam"), NO_PARTY, false, true, true).party,
                 "not the party's game: Stay together (it joins the host's party, stayHow)");
     }
 
@@ -93,5 +93,33 @@ public class AGameOthersWereInEndsWithWhoYouPlayedWith {
         T.eq("Sam and Alex", PlayedWith.names(l("Sam", "Alex")), "two");
         T.eq("Sam, Alex and Jo", PlayedWith.names(l("Sam", "Alex", "Jo")), "three");
         T.eq("Sam, Alex and 3 others", PlayedWith.names(l("Sam", "Alex", "Jo", "Kim", "Lee")), "more");
+    }
+
+    // ---- 0.27.20 review ----
+
+    /** Sam ended the game while Alex's join was still loading: Alex never got in, so no "Played with Sam". */
+    public static void testAGuestWhoNeverGotInGetsNoCard() {
+        T.eq(null, PlayedWith.decide(true, "Sam", false, l("Sam"), NO_PARTY, false, false, false), "the toast only");
+        T.yes(PlayedWith.decide(true, "Sam", false, l("Sam"), NO_PARTY, false, false, true) != null, "once the picture showed: the card");
+    }
+
+    /** Both pressed "Stay together" and each made a party of their own. The one who presses second joins the first's. */
+    public static void testStayTogetherJoinsAPartyInviteThatWaitsFromThem() {
+        java.util.List<String> types = l("msg", "party-invite", "party-invite"), froms = l("Sam", "Jo", "Sam");
+        T.eq(2, PlayedWith.inviteToTake(types, froms, l("Sam", "Alex"), "sam"), "the host's invite first");
+        T.eq(1, PlayedWith.inviteToTake(l("party-invite", "party-invite"), l("Jo", "Alex"), l("Sam", "Alex"), null), "else the oldest from someone who played");
+        T.eq(-1, PlayedWith.inviteToTake(types, froms, l("Alex"), null), "from someone else: not this one");
+        T.eq(-1, PlayedWith.inviteToTake(l("msg"), l("Sam"), l("Sam"), "Sam"), "a message is no invite");
+    }
+
+    /** A phone controller from the host's own couch said it was by the TV only after it took its seat; a watcher never played. */
+    public static void testOnlyThoseWhoHeldASeatAndArentByThisTvPlayed() {
+        java.util.Map<String, String> met = new java.util.LinkedHashMap<>();
+        met.put("a1", "Sam");
+        met.put("b2", "Jo");
+        met.put("c3", "sam");
+        T.eq(l("Jo"), PlayedWith.seated(met, java.util.Arrays.asList("a1", "c3")), "Sam's phone is by this TV, whenever it said so");
+        T.eq(l("Sam", "Jo"), PlayedWith.seated(met, new java.util.ArrayList<>()), "each name once");
+        T.eq(l(), PlayedWith.seated(null, null), "nobody");
     }
 }

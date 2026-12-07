@@ -58,16 +58,33 @@ final class PlayedWith {
     }
 
     /**
+     * Who played with this device, from what the room said over the game: everyone it saw hold a player seat
+     * (publicId -> name, as first seen), never a phone it ever said was by this device's own TV (it plays here, even
+     * when it said so only after it took its seat), each name once.
+     */
+    static List<String> seated(java.util.Map<String, String> met, Collection<String> byTv) {
+        List<String> out = new ArrayList<>();
+        if (met == null) return out;
+        for (java.util.Map.Entry<String, String> e : met.entrySet()) {
+            if (byTv != null && byTv.contains(e.getKey())) continue;
+            String n = e.getValue();
+            if (n != null && !has(out, n)) out.add(n);
+        }
+        return out;
+    }
+
+    /**
      * The card, or null for none.
      * guest: I joined someone else's game and they ended it (host: their name); else I hosted it and quit it.
      * partyMember: I'm in the party whose game it was (everyone meets in the party screen again: no card).
      * people: the People who played (a guest's list has the host in it). myParty: the members of the party I'm in
      * (empty: none). hostPartyGame / hostPartyKnown: a guest heard from the host that the game was its party's, and
-     * which party that is.
+     * which party that is. gotIn: the game's picture showed here (a guest whose join was still loading played with
+     * nobody: no card, just the toast).
      */
     static Card decide(boolean guest, String host, boolean partyMember, List<String> people, List<String> myParty,
-                       boolean hostPartyGame, boolean hostPartyKnown) {
-        if (partyMember) return null;
+                       boolean hostPartyGame, boolean hostPartyKnown, boolean gotIn) {
+        if (partyMember || !gotIn) return null;
         if (people == null) people = new ArrayList<>();
         if (!guest && people.isEmpty()) return null; // played alone (or only with friends from elsewhere): nothing to offer
         String title = guest ? (host == null || host.trim().isEmpty() ? "The game ended" : host + " ended the game")
@@ -85,6 +102,23 @@ final class PlayedWith {
      */
     static int stayHow(boolean inParty, boolean hostPartyKnown) {
         return inParty ? INVITE_TO_MINE : hostPartyKnown ? JOIN_HOSTS : NEW_PARTY;
+    }
+
+    /**
+     * "Stay together" about to make a new party: a party invite already waiting from one of the people who played
+     * (they pressed it first, so both pressing it never makes two parties) is the one to join instead. The waiting
+     * messages' kinds and senders, oldest first: the index of the invite to take (the host's first, else the oldest),
+     * or -1 for none. host: a guest's host, else null.
+     */
+    static int inviteToTake(List<String> types, List<String> froms, List<String> people, String host) {
+        int pick = -1;
+        for (int i = 0; i < types.size() && i < froms.size(); i++) {
+            String from = froms.get(i);
+            if (!"party-invite".equals(types.get(i)) || from == null || people == null || !has(people, from)) continue;
+            if (host != null && from.equalsIgnoreCase(host)) return i;
+            if (pick < 0) pick = i;
+        }
+        return pick;
     }
 
     /** "Sam", "Sam and Alex", "Sam, Alex and Jo", "Sam, Alex and 3 others". */
