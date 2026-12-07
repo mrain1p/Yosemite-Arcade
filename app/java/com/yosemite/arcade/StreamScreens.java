@@ -156,8 +156,10 @@ final class StreamScreens {
         // the line under the steps: a light travelling along it while a step runs; the fill glides to each step
         private final View barBox, shimmer;
         private ValueAnimator sweep, glide;
-        // a line under the steps once one has run LONG_WAIT ms (null: none, e.g. once the game runs)
-        static final long LONG_WAIT = 15_000;
+        // a line under the steps once one has run LONG_WAIT ms (null: none, e.g. once the game runs). The last step
+        // ("Starting the game") ends by itself 15 s after the first picture (StreamActivity.waitForGame shows the game
+        // then), so there it comes after LAST_WAIT: seen on a Fire TV, a Switch game spent all 15 s there.
+        static final long LONG_WAIT = 15_000, LAST_WAIT = 6_000;
         private final TextView longNote;
         private String longWait;
 
@@ -382,7 +384,7 @@ final class StreamScreens {
         }
 
         /**
-         * What to say under the steps once one has run LONG_WAIT ms (shown from then until this start is over); null
+         * What to say under the steps once one has run long (LONG_WAIT, LAST_WAIT; shown from then until this start is over); null
          * takes it away (the game runs, or the start isn't one this applies to).
          */
         void longWait(String text) {
@@ -461,8 +463,8 @@ final class StreamScreens {
                     String n = nowText();
                     if (!n.equals(nowNote.getText().toString())) nowNote.setText(n); // (once a second)
                 }
-                if (longWait != null && longNote.getVisibility() != VISIBLE && current < times.size()
-                        && times.get(current)[0] > 0 && System.currentTimeMillis() - times.get(current)[0] >= LONG_WAIT) {
+                if (longWait != null && longNote.getVisibility() != VISIBLE && current < times.size() && times.get(current)[0] > 0
+                        && System.currentTimeMillis() - times.get(current)[0] >= (current == labels.length - 1 ? LAST_WAIT : LONG_WAIT)) {
                     longNote.setVisibility(VISIBLE);
                 }
                 postDelayed(this, 100);
