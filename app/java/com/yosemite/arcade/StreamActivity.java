@@ -591,8 +591,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private void afterEnd(SaveShot p, StreamSession s, StreamSession.End e) {
         if (p == null || !e.over || e.overBefore) return; // (an end found over already: whoever ended it had its own)
         if (p.jpeg == null) {
-            DebugLog.add(this, DebugLog.EVENT, "Save picture: not added (no picture of the game was kept"
-                    + (p.unreadable != null ? ": " + p.unreadable : "") + ")");
+            DebugLog.add(this, DebugLog.EVENT, "Save picture: not added (" + (p.unreadable != null
+                    ? "the game's picture stopped being readable during the game: " + p.unreadable : "no picture of the game was kept") + ")");
             return;
         }
         SavePictureUpload.after(this, s.api, romId, s.claimedAt, s.emulator, s.startSave, p.who, p.jpeg);
