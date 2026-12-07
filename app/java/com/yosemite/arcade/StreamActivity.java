@@ -2185,7 +2185,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             main.removeCallbacks(pictureWatchdog);
             pictureSince = System.currentTimeMillis();
             pictureAsks = 0;
-            if (!gotPicture) main.postDelayed(pictureWatchdog, 10_000);
+            pictureSoundSaid = false;
+            if (!gotPicture) main.postDelayed(pictureWatchdog, PictureWait.FIRST_MS);
         });
     }
 
@@ -2229,31 +2230,44 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     };
 
     /**
-     * No picture 10 s after connecting. Nothing arrived at all: give up. Frames arriving but none shown (a software
-     * decoder holding back the first ones, a lost keyframe): ask for a keyframe every 2 s and wait up to 30 s.
+     * No picture {@link PictureWait#FIRST_MS} after connecting: {@link PictureWait} decides. Frames arriving but none
+     * shown: ask for a keyframe every 2 s, up to 30 s. Only sound arriving: the server sends no picture; wait up to
+     * 20 s, then say it is the server's. Nothing at all: the network's.
      */
     private long pictureSince; // when this connection opened (the watchdog's clock)
     private int pictureAsks;   // keyframes the watchdog asked for on this connection
+    private boolean pictureSoundSaid; // (event log: the sound-only wait said once a connection)
     private final Runnable pictureWatchdog = new Runnable() {
         @Override public void run() {
             if (gotPicture || ending) return;
             long waited = System.currentTimeMillis() - pictureSince;
-            if (video.framesIn > 0 && waited < 30_000) {
+            long sound = audio.packetsIn; // this connection's (each connection gets a fresh AudioEngine)
+            int step = PictureWait.decide(waited, video.framesIn, sound);
+            if (step == PictureWait.ASK_KEYFRAME) {
                 if (pictureAsks == 0) DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: frames arriving ("
                         + video.framesIn + ") but none shown " + waited / 1000 + " s after connecting (decoder "
                         + video.decoderName() + "); asking for a keyframe every 2 s, waiting up to 30 s");
                 pictureAsks++;
                 needKeyframe("no picture yet");
-                main.postDelayed(this, 2000);
+                main.postDelayed(this, PictureWait.next(step, waited));
+                return;
+            }
+            if (step == PictureWait.WAIT) {
+                if (!pictureSoundSaid) DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: sound arriving ("
+                        + sound + " packets) but no picture frame " + waited / 1000
+                        + " s after connecting; the server may not be sending its picture, waiting up to "
+                        + PictureWait.SOUND_MS / 1000 + " s");
+                pictureSoundSaid = true;
+                main.postDelayed(this, PictureWait.next(step, waited));
                 return;
             }
             DebugLog.add(StreamActivity.this, DebugLog.ERROR, "Native stream: no picture " + waited / 1000
                     + " s after connecting (decoder " + video.decoderName() + ", frames in " + video.framesIn
                     + ", handed to the screen " + video.framesReleased + ", rendered " + video.framesShown + ", keyframes in "
-                    + video.keyframes + ", keyframes asked " + pictureAsks + ")");
-            giveUp("No picture", inviteMode || joined ? "The picture from the other player's game didn't arrive."
-                    : Device.tv(StreamActivity.this) ? "The game started on your server, but its picture didn't reach this TV. Check the TV's network and try again."
-                    : "The game started on your server, but its picture didn't reach " + Device.here(StreamActivity.this) + ". Check its network and try again.");
+                    + video.keyframes + ", keyframes asked " + pictureAsks + ", sound packets " + sound + ")"
+                    + (step == PictureWait.SERVER_SENDS_NO_PICTURE ? ": the server sends sound but no picture" : ""));
+            giveUp("No picture", PictureWait.words(step, inviteMode || joined, Device.tv(StreamActivity.this),
+                    Device.here(StreamActivity.this)));
         }
     };
 

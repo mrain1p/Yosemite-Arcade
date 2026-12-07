@@ -153,7 +153,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
   out again); Open in YouTube stays.
 
 ### Streaming (the native player)
-- `StreamActivity`: the session's life: prepare, start screen, claim, connect, play, menu, quit.
+- `StreamActivity`: the session's life: prepare, start screen, claim, connect, play, menu, quit. No picture 10 s
+  after connecting is `PictureWait`'s (plain Java): frames but none shown asks for keyframes up to 30 s; sound but no
+  frame is the server not sending its picture (waited out to 20 s); only nothing at all blames the network.
 - `StreamSession`: RomM's streaming API (claim, status, heartbeat, save-and-exit, release, states).
 - `Lockout`: your own game still running on a console (the app closed during it, or another device started
   it): the busy screen's choices, the saves and quits under way that a new screen waits for, and the ends just
