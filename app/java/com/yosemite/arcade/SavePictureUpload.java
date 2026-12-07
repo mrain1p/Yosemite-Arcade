@@ -19,7 +19,10 @@ import java.util.List;
  * So the job runs also with no picture to add.
  *
  * Upload: PUT /api/saves/{id} with only the form field screenshotFile, named <the save's file_name_no_ext>.jpg
- * (RomM's store_screenshot; the save itself is untouched). Needs the assets.write scope.
+ * (RomM's store_screenshot; the save itself is untouched). Needs the assets.write scope. RomM's update_save also sets
+ * the game's last_played to the upload's time, 4 to 60 s after the end set it: harmless while one game is played at a
+ * time (a game ended on another device in that minute sorts after this one in Recently played); RomM's route has no
+ * way to leave it, and its rom props route only sets last_played to now or clears it, never back to a time.
  */
 final class SavePictureUpload {
 
