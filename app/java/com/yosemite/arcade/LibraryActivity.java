@@ -1098,7 +1098,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             View f = key(t, "con:" + c.slug);
             if (first == null) first = f;
         }
-        View all = tiles.allWide(num(data.consoles.size()), 204, 104, () -> { showTab(1); enterTab(); });
+        View all = tiles.allWide(num(data.consoles.size()), 204, Look.narrow(this) ? HomeTiles.CONSOLE_N[1] : 104, () -> { showTab(1); enterTab(); });
         tiles.add(st, all);
         key(all, "con:all");
         return first;
