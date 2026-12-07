@@ -1652,6 +1652,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         invitePublicId = str(o, "userPublicId");
         inviteName = guestName();
         final boolean watching = "readonly".equals(str(o, "userPermission"));
+        inviteWatching = watching;
         DebugLog.add(this, DebugLog.EVENT, "Join a friend's game: seated in " + gameName + " (" + host + "'s game"
                 + (watching ? ", watching" : "") + "), named " + (inviteName.isEmpty() ? "by the stream server (we have no name)" : inviteName));
         main.post(() -> {
@@ -1739,17 +1740,38 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 if (a != null) {
                     String which = a.length == 0 ? "watching (no player seat yet)" : "player " + (a[0] + 1);
                     DebugLog.add(this, DebugLog.EVENT, "Native stream: our seat: " + which);
-                    if (inviteMode) {
-                        String seat = a.length == 0 ? "You're watching. The host can give you a player seat." : "You're player " + (a[0] + 1);
-                        // a phone's strip queues it: only the newest seat is said (never "watching" once player 1 holds)
-                        if (notes != null) notes.notice(seat, 3000, "seat");
-                        else Overlays.notice(this, root, seat);
-                    }
+                    if (inviteMode) seatNotice(a.length == 0 ? 0 : a[0] + 1);
                 }
             });
         } catch (Exception e) {
             main.post(() -> unrestricted("its seat message couldn't be read"));
         }
+    }
+
+    static final String WATCHING_NOTE = "You're watching. The host can give you a player seat.";
+    /** How long a guest without a seat waits before it is told it watches: the host's app seats it within seconds. */
+    static final long SEAT_WAIT_MS = 12_000;
+    private String saidSeat;         // the seat an invite guest was last told
+    private final Runnable sayWatching = () -> { if (!ending) sayNotice(WATCHING_NOTE); };
+
+    /**
+     * An invite guest's seat in words (seat 0: none). Every connect and reconnect starts without one and the host's app
+     * seats the guest a few seconds later, so "watching" waits SEAT_WAIT_MS for that seat (at once for a watcher's
+     * link, where none comes), and a seat already said isn't said again. Main thread.
+     */
+    private void seatNotice(int seat) {
+        main.removeCallbacks(sayWatching);
+        if (seat > 0) sayNotice("You're player " + seat);
+        else if (inviteWatching) sayNotice(WATCHING_NOTE);
+        else main.postDelayed(sayWatching, SEAT_WAIT_MS);
+    }
+
+    private void sayNotice(String seat) {
+        if (seat.equals(saidSeat)) return;
+        saidSeat = seat;
+        // a phone's strip queues it: only the newest seat is said
+        if (notes != null) notes.notice(seat, 3000, "seat");
+        else Overlays.notice(this, root, seat);
     }
 
     /**
@@ -3564,6 +3586,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     String inviteHost;             // a friend's game from an invite link: their name
     volatile String invitePublicId = ""; // ...and our own line in its room, from the seat the link gave us
     volatile String inviteName = "";     // ...and the name we say there (guestName), "" when we have none
+    volatile boolean inviteWatching;     // ...a watcher's link: no player seat ever comes
     private long startStateAt;     // the save state this game started from (Load state's value until you save)
     private int currentDisc = 1;   // the disc in the console (the one it started on, then the last one swapped to)
     private int pickedDisc;        // "Start on another disc": the disc file this start names (RomM file id), 0 none
