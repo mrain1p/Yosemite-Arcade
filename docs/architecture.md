@@ -145,7 +145,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
   once and shares it, `standInPicture`; its start button says Resume only with a save state or an
   in-game save to continue, `GameData.resumes`, never for "played before": every quit files an archive; Home's banner
   and a console's Resume say the same, `HomeFeed.resumes`, Resume until it is read), `QuickActions` (hold OK on a cover), `ManualActivity`,
-  `TrailerPlayer`, `SaveArchives` (which in-game save is really different).
+  `TrailerPlayer`, `SaveArchives` (which in-game save is really different: archives by their game files, a RetroArch
+  game's bare `.srm` saves by RomM's `content_hash`, one newest-first list; `SaveVersions`, plain Java, groups them and
+  decides Tidy up, which takes a bare save only as a copy of one that stays; the start screen's in-game save card is the
+  list's first).
 - `TrailerPlayer` + `assets/trailer.html`: a game's trailer is YouTube's own player through its IFrame API (embed
   options keep YouTube's bars, end cards and annotations away), driven and read from the app (`cmd()` / `st()` by
   `evaluateJavascript`, no bridge object every frame would see). **Nothing of ours that stays is drawn over the player**: our
@@ -211,8 +214,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
   in the claim note, so a game gone back into knows it, and one another device started gets no picture). Never a guest's, never over a picture. One
   event-log line each: "Save picture: added to ..." / "not added (...)". The game page's archive tile shows it
   (`SaveArchives.picture`) and reads again when one is added while it is open; Tidy up keeps the copy holding it
-  (`SaveArchives.picturedCopy`: deleting a save drops its picture, and the copies later quits file of the same save
-  get none). Bare saves have no tile there yet.
+  (`SaveVersions.picturedCopy`: deleting a save drops its picture, and the copies later quits file of the same save
+  get none). A bare save's tile shows its own picture, never a state's, and starts the game with it (the claim's
+  `save_id`) only where the console takes a picked save (`supports_save_picker`).
 - `SelkiesSocket`: the websocket client. `FrameAck` (plain Java): the host's frame acks in the web client's four
   fields, sent from their own thread (`StreamActivity.ackTick`). `VideoPipe`: hardware H.264 decode and frame pacing. The network thread only
   decides on each frame and queues it; a feed thread waits for the decoder's input and a third takes its output.

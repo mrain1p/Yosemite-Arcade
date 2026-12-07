@@ -92,8 +92,8 @@ final class SavePicture {
 
     /**
      * A save state with its picture was made at the same quit as this archive (Save and quit), so the game page shows
-     * the archive with that picture (SaveArchives.picture). Never for a bare save: nothing pairs one with a state (the
-     * game page lists archives, RomM matches a save's picture by name only).
+     * the archive with that picture (SaveArchives.picture). Never for a bare save: the game page shows one with its own
+     * picture, never a state's (SaveVersions), and RomM matches a save's picture by name only.
      */
     static boolean pictureStateWith(Save filed, List<State> states) {
         if (filed == null || filed.bare || filed.created <= 0) return false;

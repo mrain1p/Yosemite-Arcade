@@ -6,12 +6,10 @@ import org.json.JSONObject;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -23,6 +21,9 @@ import java.util.TreeMap;
  * {@link #card} reads only an archive's file list (the zip's central directory, a few KB from its end via a range
  * download) and fingerprints the game's own save files by their CRCs: two archives with the same card mean nothing
  * was saved in the game in between. Worker threads only.
+ *
+ * A RetroArch game with one battery save has it filed bare instead ({@link #isBare}: "<rom> [stamp].srm", only when it
+ * changed); its content is RomM's content_hash. {@link #overview} lists both kinds as one list (SaveVersions decides).
  */
 final class SaveArchives {
 
@@ -36,6 +37,26 @@ final class SaveArchives {
     /** A stream save archive (not an in-browser game's .srm, not something uploaded by hand). */
     static boolean isArchive(JSONObject sv) {
         return sv != null && RommApi.str(sv, "file_name").endsWith(".saves.zip") && !sv.optBoolean("missing_from_fs");
+    }
+
+    /**
+     * A bare battery save (.srm, on disk): what a RetroArch game's end files when it holds one (or an in-browser game's).
+     * RomM restores the newest one for a RetroArch stream and takes one as a claim's save_id (an import).
+     */
+    static boolean isBare(JSONObject sv) {
+        return sv != null && RommApi.str(sv, "file_name").toLowerCase(Locale.ROOT).endsWith(".srm") && !sv.optBoolean("missing_from_fs");
+    }
+
+    /** Any bare save among these (each is a real in-game save: RomM files one only when it changed). */
+    static boolean anyBare(JSONArray saves) {
+        for (int i = 0; saves != null && i < saves.length(); i++) if (isBare(saves.optJSONObject(i))) return true;
+        return false;
+    }
+
+    /** Any save archive among these (it may hold an in-game save, or only a save state's copy). */
+    static boolean anyArchive(JSONArray saves) {
+        for (int i = 0; saves != null && i < saves.length(); i++) if (isArchive(saves.optJSONObject(i))) return true;
+        return false;
     }
 
     /**
@@ -57,6 +78,15 @@ final class SaveArchives {
     static boolean sameCard(String base, JSONObject a, JSONObject b) {
         String x = card(base, a), y = x == null ? null : card(base, b);
         return x != null && x.equals(y);
+    }
+
+    /** The same in-game save: two archives with the same card, or two bare saves with the same content_hash. */
+    static boolean sameSave(String base, JSONObject a, JSONObject b) {
+        if (isBare(a) && isBare(b)) {
+            String x = RommApi.str(a, "content_hash");
+            return !x.isEmpty() && x.equals(RommApi.str(b, "content_hash"));
+        }
+        return isArchive(a) && isArchive(b) && sameCard(base, a, b);
     }
 
     /** Both readable and different (a real in-game save happened between them). */
@@ -193,13 +223,15 @@ final class SaveArchives {
 
     // ---- the game page: one entry per in-game save -----------------------------------------------------
 
-    /** One in-game save: the archives that hold the same game save files. */
+    /** One in-game save: the archives that hold the same game save files, or the bare saves with the same content. */
     static final class Version {
         JSONObject newest;          // its most recent copy (the one to start from)
         long time;                  // that copy's quit time
         int copies;
-        JSONObject state;           // a save state filed at the same quit as one of its copies, or null
-        final List<JSONObject> all = new ArrayList<>();
+        boolean bare;               // bare saves (.srm), not archives
+        JSONObject state;           // a save state filed at the same quit as one of its archive copies, or null
+        JSONObject pictured;        // the copy whose own picture it shows (SaveVersions.picturedCopy), or null
+        final List<JSONObject> all = new ArrayList<>(); // newest first
     }
 
     /**
@@ -209,19 +241,7 @@ final class SaveArchives {
     static JSONObject picture(Version v) {
         JSONObject shot = v.state == null ? null : v.state.optJSONObject("screenshot");
         if (shot != null) return shot;
-        JSONObject copy = picturedCopy(v);
-        return copy == null ? null : copy.optJSONObject("screenshot");
-    }
-
-    /**
-     * The copy whose own picture the in-game save shows (picture()), or null: none has one, or its save state's
-     * picture is shown. A tidy-up keeps it: deleting a save drops its picture (docs/romm-api.md), and the copy every
-     * later quit files of the same save never gets one (nothing new was saved in it).
-     */
-    static JSONObject picturedCopy(Version v) {
-        if (v.state != null && v.state.optJSONObject("screenshot") != null) return null;
-        for (JSONObject sv : v.all) if (sv.optJSONObject("screenshot") != null) return sv; // (newest first)
-        return null;
+        return v.pictured == null ? null : v.pictured.optJSONObject("screenshot");
     }
 
     /** What the game page shows and what a tidy-up would remove. */
@@ -233,11 +253,9 @@ final class SaveArchives {
     }
 
     /**
-     * The archives of one game, read newest first (up to maxRead). states: the game's save states (any).
-     * keepNewest: how many in-game saves a tidy-up keeps (each as one copy: the one holding its picture, else the
-     * newest); copies that go with a save state, the archive RomM restores today and anything unreadable are always
-     * kept, and so is the copy holding the picture of any in-game save one of its copies stays for. An archive
-     * without a game save in it goes when no save state goes with it.
+     * The in-game saves of one game, newest first: its archives (read newest first, up to maxRead) and its bare saves
+     * (no read needed), as SaveVersions.plan groups them. states: the game's save states (any). keepNewest: how many
+     * in-game saves a tidy-up keeps (SaveVersions.plan says what else it always keeps).
      */
     static Overview overview(String base, JSONArray saves, JSONArray states, int maxRead, int keepNewest) {
         Overview o = new Overview();
@@ -246,50 +264,50 @@ final class SaveArchives {
         if (saves != null) for (int i = 0; i < saves.length(); i++) if (isArchive(saves.optJSONObject(i))) list.add(saves.optJSONObject(i));
         java.util.Collections.sort(list, (x, y) -> Long.compare(created(y), created(x)));
         if (list.size() > maxRead) list = new ArrayList<>(list.subList(0, maxRead));
-        Map<Integer, JSONObject> stateOf = new HashMap<>(); // archive id -> its state
+        if (saves != null) for (int i = 0; i < saves.length(); i++) if (isBare(saves.optJSONObject(i))) list.add(saves.optJSONObject(i));
+        Map<Integer, JSONObject> stateOf = new HashMap<>(); // save id -> the state filed at its quit
         if (states != null) for (int i = 0; i < states.length(); i++) {
             JSONObject st = states.optJSONObject(i);
             JSONObject p = pairedWith(st, saves);
             if (p != null) stateOf.put(p.optInt("id"), st);
         }
+        Map<Integer, JSONObject> byId = new HashMap<>();
+        List<SaveVersions.Copy> copies = new ArrayList<>();
+        for (JSONObject sv : list) { // (archives newest first: each card is one small read, kept)
+            SaveVersions.Copy c = new SaveVersions.Copy();
+            c.id = sv.optInt("id");
+            c.created = created(sv);
+            c.updated = updated(sv);
+            c.bare = isBare(sv);
+            c.emulator = RommApi.str(sv, "emulator");
+            c.content = c.bare ? RommApi.str(sv, "content_hash") : card(base, sv);
+            c.picture = sv.optJSONObject("screenshot") != null;
+            JSONObject st = stateOf.get(c.id);
+            c.withState = st != null;
+            c.statePicture = st != null && st.optJSONObject("screenshot") != null;
+            byId.put(c.id, sv);
+            copies.add(c);
+        }
         JSONObject now = saves == null ? null : restored(saves, "");
-        Map<String, Version> byCard = new LinkedHashMap<>();
-        Set<Integer> keep = new HashSet<>();
-        if (now != null) keep.add(now.optInt("id"));
-        for (JSONObject sv : list) { // newest first
-            String c = card(base, sv);
-            int id = sv.optInt("id");
-            if (c == null) { keep.add(id); o.unread++; continue; } // unreadable: left alone
-            if (c.isEmpty()) {
-                // No game save in it, only the copy of a save state. RomM keeps every such archive for good while it
-                // prunes the states themselves: once no state goes with it and the game doesn't start from it, it is spare.
-                if (!stateOf.containsKey(id) && !keep.contains(id)) o.spare.add(sv);
-                continue;
-            }
-            Version v = byCard.get(RommApi.str(sv, "emulator") + "|" + c);
-            if (v == null) {
-                v = new Version();
-                v.newest = sv;
-                v.time = created(sv);
-                byCard.put(RommApi.str(sv, "emulator") + "|" + c, v);
-                o.versions.add(v);
-            }
-            v.copies++;
-            v.all.add(sv);
-            if (v.state == null && stateOf.containsKey(id)) v.state = stateOf.get(id);
-            if (stateOf.containsKey(id)) keep.add(id);
+        SaveVersions.Plan p = SaveVersions.plan(copies, now == null ? 0 : now.optInt("id"), keepNewest);
+        o.unread = p.unread;
+        for (SaveVersions.Version pv : p.versions) {
+            Version v = new Version();
+            v.newest = byId.get(pv.newest().id);
+            v.time = pv.newest().created;
+            v.copies = pv.copies.size();
+            v.bare = pv.bare;
+            v.state = pv.state == null ? null : stateOf.get(pv.state.id);
+            SaveVersions.Copy pictured = SaveVersions.picturedCopy(pv);
+            v.pictured = pictured == null ? null : byId.get(pictured.id);
+            for (SaveVersions.Copy c : pv.copies) v.all.add(byId.get(c.id));
+            o.versions.add(v);
         }
-        for (int i = 0; i < o.versions.size(); i++) {
-            Version v = o.versions.get(i);
-            JSONObject pictured = picturedCopy(v);
-            if (i < keepNewest) keep.add((pictured != null ? pictured : v.newest).optInt("id"));
-            else if (pictured != null) for (JSONObject sv : v.all) if (keep.contains(sv.optInt("id"))) { keep.add(pictured.optInt("id")); break; }
-        }
-        for (Version v : o.versions) for (JSONObject sv : v.all) if (!keep.contains(sv.optInt("id"))) o.spare.add(sv);
+        for (SaveVersions.Copy c : p.spare) o.spare.add(byId.get(c.id));
         return o;
     }
 
-    /** Deletes these archives on RomM; returns how many went. One by one when the batch is refused. */
+    /** Deletes these saves (archives, bare copies) on RomM; returns how many went. One by one when the batch is refused. */
     static int delete(String base, List<JSONObject> saves) {
         if (saves.isEmpty()) return 0;
         JSONArray ids = new JSONArray();

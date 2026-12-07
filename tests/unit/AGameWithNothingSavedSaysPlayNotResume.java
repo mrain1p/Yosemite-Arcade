@@ -16,28 +16,37 @@ public class AGameWithNothingSavedSaysPlayNotResume {
     }
 
     public static void testASaveStateIsAlwaysResume() {
-        T.yes(GameData.resumes(true, false, null), "a state, no archive");
-        T.yes(GameData.resumes(true, true, read(0, 0)), "a state and empty archives");
+        T.yes(GameData.resumes(true, false, false, null), "a state, no archive");
+        T.yes(GameData.resumes(true, false, true, read(0, 0)), "a state and empty archives");
     }
 
     public static void testNeverPlayedOrNothingArchivedIsPlay() {
-        T.no(GameData.resumes(false, false, null), "nothing at all");
-        T.no(GameData.resumes(false, false, read(0, 0)), "nothing at all, read");
+        T.no(GameData.resumes(false, false, false, null), "nothing at all");
+        T.no(GameData.resumes(false, false, false, read(0, 0)), "nothing at all, read");
     }
 
     public static void testArchivesWithoutAGameSaveArePlay() {
-        T.no(GameData.resumes(false, true, read(0, 0)), "played and quit without saving: only state copies and settings");
+        T.no(GameData.resumes(false, false, true, read(0, 0)), "played and quit without saving: only state copies and settings");
     }
 
     public static void testAnInGameSaveIsResume() {
-        T.yes(GameData.resumes(false, true, read(1, 0)), "a battery save or memory card to continue");
+        T.yes(GameData.resumes(false, false, true, read(1, 0)), "a battery save or memory card to continue");
     }
 
     public static void testAnArchiveThatCouldntBeReadMayBeASave() {
-        T.yes(GameData.resumes(false, true, read(0, 1)), "unreadable: maybe a save");
+        T.yes(GameData.resumes(false, false, true, read(0, 1)), "unreadable: maybe a save");
     }
 
     public static void testNotReadYetSaysPlayUntilTheReadSaysOtherwise() {
-        T.no(GameData.resumes(false, true, null), "drawn before the archives were read: Play, Resume once one holds a save");
+        T.no(GameData.resumes(false, false, true, null), "drawn before the archives were read: Play, Resume once one holds a save");
+    }
+
+    /**
+     * 0.27.22: RomM files a RetroArch game's one battery save bare (.srm), and only when it changed, so one is always
+     * something to continue, with no archive to read (NES Zelda on the test account: four .srm, no archive).
+     */
+    public static void testABareBatterySaveIsResumeWithoutARead() {
+        T.yes(GameData.resumes(false, true, false, null), "a bare save, nothing read");
+        T.yes(GameData.resumes(false, true, true, read(0, 0)), "a bare save beside archives with no game save in them");
     }
 }

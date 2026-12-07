@@ -158,7 +158,7 @@ final class SavePictureUpload {
         s.created = SaveArchives.created(o);
         s.updated = SaveArchives.updated(o);
         s.archive = SaveArchives.isArchive(o);
-        s.bare = !s.archive && s.name.toLowerCase(java.util.Locale.ROOT).endsWith(".srm") && !o.optBoolean("missing_from_fs");
+        s.bare = SaveArchives.isBare(o);
         s.hash = RommApi.str(o, "content_hash");
         s.picture = o.optJSONObject("screenshot") != null;
         return s;
