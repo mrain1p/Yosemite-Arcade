@@ -211,7 +211,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
   and the last one's camera closes on its own thread after its game has gone, so a new open waits until no other
   `LocalMedia` holds a camera open, opening or closing (`CameraSteps.gate`, at most `GATE_CAP_MS`). The camera is on
   by its pictures: the others are told it is on (`Sink.state`), "You" shows (`Sink.selfChanged`, `canPreview`) and it
-  counts as having run only from the first encoded picture of a start, never at configure; no picture within 4 s of
+  counts as having run only from the first encoded picture of a start, never at configure (switched off and on before its thread closed it, the start goes on and its thread says "on" again, `CameraSteps.sayOnAgain`); no picture within 4 s of
   the capture, or none for 3 s, is a failure (`CameraSteps.picture`, checked with the encoder's drain, the turn's path
   too). A camera that fails opens once more, once Android says that camera is free again (`awaitFree`: after a camera
   service crash that takes seconds; at most `AVAILABLE_CAP_MS`, then tried all the same), and failing again goes off where

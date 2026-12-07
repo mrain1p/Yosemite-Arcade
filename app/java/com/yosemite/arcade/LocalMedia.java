@@ -82,6 +82,7 @@ final class LocalMedia {
     private Surface vin;
     private boolean running, opening; // a start is under way or running; Android is opening the camera for it
     private int gen, startWish;       // which start callbacks belong to (a newer one makes them stale); its wish
+    private int saidOnFor = -1;       // the wish the running start last told the others "on" for (CameraSteps.sayOnAgain)
     private long lastReopen;          // when a failure last opened the camera again (uptime ms; guarded by this)
     private volatile boolean ran;     // the camera ran (its pictures came) since it was last switched on
     private volatile boolean live;    // this start's pictures come out of the encoder (from its first one until it closes)
@@ -446,11 +447,22 @@ final class LocalMedia {
 
     /** Camera thread: the camera as the switch now says (opened or closed); the thread ends once stopped and closed. */
     private void syncCam() {
-        boolean want, quit;
+        boolean want, quit, again;
         int w;
         synchronized (this) {
             want = camOn && !stopped;
             w = wish;
+            // switched off and on before this thread closed it: the start goes on, and says "on" again (the off said off)
+            again = CameraSteps.sayOnAgain(want, running, live, saidOnFor, w);
+            if (again) {
+                saidOnFor = w;
+                ran = true;
+                sink.state("video", true);
+            }
+        }
+        if (again) {
+            DebugLog.add(app, DebugLog.EVENT, "Your camera: switched off and on before it closed: on again");
+            sink.selfChanged();
         }
         int step = CameraSteps.next(want, running, opening);
         if (step != CameraSteps.OPEN) gateSince = 0;
@@ -930,6 +942,7 @@ final class LocalMedia {
         synchronized (this) { // with setCam: a switch-off right now is told after this, never before
             if (!camOn || stopped) return;
             live = ran = true;
+            saidOnFor = wish;
             sink.state("video", true);
         }
         sink.selfChanged();
