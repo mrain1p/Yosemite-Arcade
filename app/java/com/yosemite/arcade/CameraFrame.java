@@ -55,4 +55,27 @@ final class CameraFrame {
         if (!androidTurned) t -= sensorDeg;
         return ((t % 360) + 360) % 360;
     }
+
+    /**
+     * Your own picture of yourself straight from the camera (no turn: a TV's USB webcam, a phone outside Debug mode),
+     * as a TextureView shows it. The view draws the camera's picture as Android hands it over (turned upright for the
+     * device held its natural way, a front camera already mirrored) stretched to the view's vw x vh. This undoes the
+     * stretch, turns the picture for the way the device is held now (displayDeg: the display's rotation), cuts its
+     * middle to the view's shape and mirrors a USB (external) camera, which Android doesn't, so you see yourself as
+     * in a mirror. bw x bh: the camera's buffer; sensorDeg: its SENSOR_ORIENTATION.
+     * Returns the 9 values of an android.graphics.Matrix (row by row) for TextureView.setTransform.
+     */
+    static float[] selfView(int vw, int vh, int bw, int bh, int sensorDeg, boolean external, int displayDeg) {
+        boolean sideways = ((sensorDeg % 180) + 180) % 180 == 90;
+        float cw = sideways ? bh : bw, ch = sideways ? bw : bh;     // the picture as Android turned it
+        int rot = ((-displayDeg % 360) + 360) % 360;                 // clockwise on screen, to undo the display's turn
+        float dw = rot % 180 == 0 ? cw : ch, dh = rot % 180 == 0 ? ch : cw;
+        float s = Math.max(vw / dw, vh / dh);                        // covers the view: the middle is kept
+        float cos = (float) Math.round(Math.cos(Math.toRadians(rot))), sin = (float) Math.round(Math.sin(Math.toRadians(rot)));
+        float f = external ? -1 : 1;
+        float sx = cw / vw, sy = ch / vh;                            // the stretch undone
+        float a = f * s * cos * sx, b = -f * s * sin * sy, c = s * sin * sx, d = s * cos * sy;
+        float cx = vw / 2f, cy = vh / 2f;
+        return new float[]{a, b, cx - a * cx - b * cy, c, d, cy - c * cx - d * cy, 0, 0, 1};
+    }
 }
