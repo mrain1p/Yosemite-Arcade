@@ -893,9 +893,9 @@ final class LibraryUi {
 
     /**
      * A save or state tile whose picture is the game's own (GameData.standIn), not one of that moment: the picture
-     * darkened, and the kind's icon small in the bottom right corner (an in-game save or a save state), so the two stay
-     * apart. inset: the room between the box's edge and the picture (the ring's room on the game page; 0 when the box is
-     * only the picture).
+     * darkened, and its section's icon small in the bottom right corner in the section's colour (green: a save state;
+     * blue: an in-game save), so the two stay apart. inset: the room between the box's edge and the picture (the
+     * ring's room on the game page; 0 when the box is only the picture).
      */
     void standIn(FrameLayout box, ImageView pic, int inset, Icons.Icon kind, int color) {
         pic.setColorFilter(STAND_IN_DIM, PorterDuff.Mode.SRC_ATOP);

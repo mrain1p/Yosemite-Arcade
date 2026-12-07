@@ -1090,7 +1090,7 @@ public class GameActivity extends TvActivity {
             JSONObject st = pickableStates.get(i);
             final int id = st.optInt("id");
             FrameLayout box = picture(SAVE_W, SAVE_H, null);
-            ownOrStandIn(box, ownPicture(st), Icons.I.LOAD, Look.GREEN);
+            ownOrStandIn(box, ownPicture(st), Icons.I.SAVE, Look.GREEN); // the section's icon and colour
             if (i == 0) tag(box, "Newest");
             ui.clickable(box, () -> Library.playStream(this, store, romId, id));
             Hands.guard(box, "a save state", () -> id); // (a newer one may take this tile's place)
@@ -1182,7 +1182,7 @@ public class GameActivity extends TvActivity {
 
     /**
      * A save or state tile's picture: its own (RomM's screenshot of that moment), and when it has none or that can't be
-     * loaded, the game's own picture in its place (standIn), the kind's icon small in its corner.
+     * loaded, the game's own picture in its place (standIn), the section's icon small in its corner.
      */
     private void ownOrStandIn(final FrameLayout box, String own, final Icons.Icon kind, final int color) {
         final ImageView iv = (ImageView) box.getChildAt(0);
@@ -1192,8 +1192,8 @@ public class GameActivity extends TvActivity {
 
     /**
      * A save or state tile with no picture of its own (most in-game saves a stream filed): the game's own picture in
-     * its place, darkened, with the kind's icon small in a corner (LibraryUi.standIn). The picture is read once for the
-     * page and shared by every such tile (standInPicture); with none, the kind's icon big in the middle.
+     * its place, darkened, with the section's icon small in a corner (LibraryUi.standIn). The picture is read once for the
+     * page and shared by every such tile (standInPicture); with none, that icon big in the middle.
      */
     private void standIn(final FrameLayout box, final ImageView iv, final Icons.Icon kind, final int color) {
         iv.setTag(null); // no picture of its own comes in later
