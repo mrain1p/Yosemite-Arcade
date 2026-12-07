@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.yosemite.arcade"
-    android:versionCode="101"
-    android:versionName="0.27.19">
+    android:versionCode="102"
+    android:versionName="0.27.20">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
@@ -53,6 +53,7 @@
         android:banner="@drawable/banner"
         android:allowBackup="false"
         android:usesCleartextTraffic="true"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:hardwareAccelerated="true"
         android:isGame="true"
         android:theme="@style/AppTheme">

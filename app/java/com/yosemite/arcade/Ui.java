@@ -217,7 +217,7 @@ final class Ui {
     /**
      * A phone or tablet: Android's share sheet with this text (a chat app, Messages, mail). False when nothing on the
      * device takes plain text. Leaving for the chat app puts a game in the background: the game keeper holds it for
-     * 2 minutes (StreamActivity.goAway).
+     * 5 minutes (StreamActivity.goAway).
      */
     static boolean share(Activity a, String text, String title) {
         if (a == null || text == null || Device.tv(a)) return false;

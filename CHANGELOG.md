@@ -2,6 +2,18 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.20 (2026-12-07)
+
+**Picture quality.** Settings, Streaming & picture has a new choice for games you start: Lighter, Standard or Sharper. Sharper shows more detail in fast scenes on a strong connection; Lighter helps when the picture stutters. Standard is what you had.
+
+**Five minutes to come back.** On a phone, a game you step away from now waits 5 minutes instead of 2 before it saves and quits, long enough for a phone call.
+
+**Lighter lists.** Home, Search and Play together ask your server for less, so their rows arrive in about half the data.
+
+**Rumble that can't run wild.** A game that sends rumble many times a second now reaches the controller a few times a second, and a stop still goes at once.
+
+**Servers with a home-made certificate.** A RomM behind an https certificate you installed on the device yourself now works.
+
 ## 0.27.19 (2026-12-06)
 
 **Turning your phone, fixed.** A screen you go back to after turning the phone is drawn whole again instead of half black, and a page at its top stays at its top when you turn.

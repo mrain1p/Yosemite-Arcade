@@ -4,7 +4,7 @@ import java.lang.ref.WeakReference;
 
 /**
  * Which screen holds the game keeper (PartyService.holdGame): the one that held last, a game screen or a controller
- * screen. Only it may count the player away or back, or let go; a screen left behind (its own 2-minute wait still
+ * screen. Only it may count the player away or back, or let go; a screen left behind (its own 5-minute wait still
  * running) can't drop a newer screen's game. Weak, so a screen that is gone counts as no owner and anyone may let go
  * then. Plain Java (the unit tests read it).
  */

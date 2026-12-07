@@ -19,10 +19,17 @@ import android.os.IBinder;
  *
  * On a phone or tablet it also holds the game being played (the game keeper, holdGame): a quiet "Playing <game>"
  * notification for the whole game, so that leaving the app for a moment (a call, another app) doesn't freeze it, and
- * the game can wait for the player instead of ending at once (StreamActivity's 2-minute wait). One service, one
+ * the game can wait for the player instead of ending at once (StreamActivity's 5-minute wait). One service, one
  * notification: during a game it speaks of the game, afterwards of the party again. Stops when neither is left.
  */
 public class PartyService extends Service {
+
+    /**
+     * How long a phone's game, or its controller seat, waits for a player who left the app (a call, another app):
+     * long enough for a phone call. The console stays taken that long. The one place the time and its words are set.
+     */
+    static final long AWAY_MS = 300_000;
+    static final String AWAY_SAYS = "5 minutes";
 
     private static final String CHANNEL = "party", GAME_CHANNEL = "game";
     private static final int ID = 7, SAVED_ID = 8;
@@ -75,7 +82,7 @@ public class PartyService extends Service {
     /**
      * The same, for a screen of its own (PadActivity: this phone as a controller in a TV's game). The screen that
      * holds last owns the keeper (c): another one in front takes it over, and only the owner's away, back and drop
-     * count, so a screen left behind (its own 2-minute wait still running) never lets go of the newer one's game.
+     * count, so a screen left behind (its own 5-minute wait still running) never lets go of the newer one's game.
      */
     static void holdGame(Context c, String name, Class<? extends android.app.Activity> held) {
         game = name == null || name.isEmpty() ? "your game" : name;
@@ -272,8 +279,8 @@ public class PartyService extends Service {
         Notification.Builder b = builder(c, GAME_CHANNEL);
         b.setSmallIcon(R.drawable.ic_stat_arcade).setColor(Look.P1).setContentIntent(pi).setOngoing(true).setOnlyAlertOnce(true);
         if (until > 0) {
-            b.setContentTitle(g + " is waiting").setContentText(awayLeaves ? "Tap to go back. You leave it after 2 minutes"
-                            : "Tap to go back. It saves and quits after 2 minutes")
+            b.setContentTitle(g + " is waiting").setContentText(awayLeaves ? "Tap to go back. You leave it after " + AWAY_SAYS
+                            : "Tap to go back. It saves and quits after " + AWAY_SAYS)
                     .setWhen(until).setShowWhen(true).setUsesChronometer(true);
             if (Build.VERSION.SDK_INT >= 24) b.setChronometerCountDown(true);
         } else {
