@@ -1252,6 +1252,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
         final Integer saveId = pickedSave;
         if (ending) return; // (Back while the memory card was being made ready)
+        settle(); // a game this app just ended on this console: until its seat has let it go
+        if (ending) return;
         // a multi-disc game: the disc picked for this start, or the disc this save state was made on
         session.startDisc = stateId == null ? pickedDisc : discOfState(stateId);
         RommApi.Reply first;
@@ -1388,6 +1390,35 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         work.post(party::loadRoomContext);
         step(2, null);
         main.post(this::connect);
+    }
+
+    /** This screen has waited for the console's last game to close (once per screen). Work thread. */
+    private boolean settled;
+
+    /**
+     * This app ended a game on this console under 30 s ago (save and quit, a release, Try again, Others can join):
+     * RomM answered that end before its seat had quite let the game go. So before the claim, RomM's status for that
+     * game is asked once a second, up to 20 s, until it calls it over, then 2 s more for the seat. "Closing <game>"
+     * beside the first step meanwhile. Nothing is claimed while it waits; Back leaves at once. Work thread.
+     */
+    private void settle() {
+        if (settled) return;
+        settled = true;
+        Lockout.Over last = Lockout.recent(session.platform, System.currentTimeMillis(), 30_000);
+        if (last == null) return;
+        step(0, "Closing " + (last.name.isEmpty() ? "your last game" : last.name));
+        long t0 = System.currentTimeMillis();
+        boolean over = false;
+        while (!ending && System.currentTimeMillis() - t0 < 20_000) {
+            if (session.ownSession(last.platform, last.claimedAt).state == Lockout.ENDED) { over = true; break; }
+            try { Thread.sleep(1000); } catch (InterruptedException e) { return; }
+        }
+        if (ending) return;
+        DebugLog.add(this, over ? DebugLog.EVENT : DebugLog.ERROR, "Native stream: " + (last.name.isEmpty() ? "the last game" : last.name)
+                + " (claimed " + last.claimedAt + ") " + (over ? "was over on the server after " : "still wasn't over on the server after ")
+                + (System.currentTimeMillis() - t0) / 1000 + " s; claiming in 2 s");
+        try { Thread.sleep(2000); } catch (InterruptedException e) { return; }
+        step(0, "");
     }
 
     /** When the claim first found the console still letting a game go (0: it didn't). Work thread. */
