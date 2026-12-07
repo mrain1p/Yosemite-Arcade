@@ -410,12 +410,17 @@ final class StreamScreens {
          * for the step already under way). Asked again with nothing new (the room's wait does, twice a second), it
          * draws nothing again, so the ring keeps turning smoothly. A step run again (an earlier one than the running
          * one: a reconnect, a drop before the picture; or the same one after a question or a problem) counts its
-         * seconds, and the later steps theirs, from now, not from the first time round.
+         * seconds, and the later steps theirs, from now, not from the first time round. So does a step whose wait
+         * with its own reason (stepWaits) ends with the step still under way (waitEnds).
          */
-        void step(int i, String note) {
+        void step(int i, String note) { step(i, note, false); }
+
+        private void step(int i, String note, boolean waits) {
+            boolean waitOver = waitEnds(noteSaysWhy, i == current, waits, note);
             if (i != current || note != null) noteSaysWhy = false;
             long now = System.currentTimeMillis();
             if (firstAt == 0) firstAt = now;
+            if (waitOver && i < times.size()) times.get(i)[0] = now; // what it waited for is over: the step starts now
             boolean again = i >= 0 && (i < current || i == current && (problem || asking));
             asking = false;
             if (again) {
@@ -449,12 +454,22 @@ final class StreamScreens {
          * it would only say the same thing less well. Until the step changes or gets another note.
          */
         void stepWaits(int i, String note) {
-            step(i, note);
+            step(i, note, true);
             noteSaysWhy = true;
             if (longNote.getVisibility() == VISIBLE) longNote.setVisibility(GONE);
         }
 
         private boolean noteSaysWhy;
+
+        /**
+         * Does the step's clock start over? Yes when a wait with its own reason ("Closing <game>") ends with a new
+         * note on the same step: the seconds it waited were not the server being slow, so the "Still waiting for
+         * <server>" line counts its LONG_WAIT from here, not from when the wait began. Not for the wait's own
+         * repeats (waits), nor a step asked again with nothing new (note null).
+         */
+        static boolean waitEnds(boolean noteSaysWhy, boolean sameStep, boolean waits, String note) {
+            return noteSaysWhy && sameStep && !waits && note != null;
+        }
 
         /**
          * Does the long-wait line show now? It has words, the step under way doesn't say why it waits itself, and that
