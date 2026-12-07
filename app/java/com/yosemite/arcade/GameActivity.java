@@ -231,7 +231,7 @@ public class GameActivity extends TvActivity {
                 // (by finger once no hand is on the page: the saves come in above Screenshots and More like this)
                 afterHandsOff(null, () -> {
                     if (isFinishing() || want != romId || rom == null) return;
-                    keepFocus(() -> { fillSaves(); showBelow(); });
+                    keepFocus(() -> { fillSaves(); showBelow(); startWordAgain(); });
                 });
             });
         });
@@ -788,8 +788,6 @@ public class GameActivity extends TvActivity {
     /** "Resume · from tonight, 8:40 PM": straight into the newest save state (the start screen only when there's a choice). */
     private TextView playButton() {
         boolean st = streamed(), tv = onTv();
-        JSONObject u = rom.optJSONObject("rom_user");
-        boolean played = u != null && !u.isNull("last_played");
         String label, sub;
         Runnable go;
         int role = LibraryUi.PRIMARY;
@@ -816,7 +814,8 @@ public class GameActivity extends TvActivity {
                 sub = "pick where to start";
                 go = () -> Library.playStream(this, store, romId, 0);
             } else {
-                label = played ? "Resume" : "Play";
+                // no save state: Resume only with an in-game save to continue (playing before is not enough)
+                label = startWord();
                 sub = "streams from " + Store.Server.inSentence(store.active());
                 go = () -> Library.playStream(this, store, romId, 0);
             }
@@ -839,6 +838,28 @@ public class GameActivity extends TvActivity {
     private String missingLine() {
         return "Its file isn't in the library folder on " + Store.Server.inSentence(store.active())
                 + " any more. Put the file back, or rescan the library in RomM.";
+    }
+
+    /** A streamed game with no save state to start from: "Resume" with an in-game save, else "Play" (GameData.resumes). */
+    private String startWord() {
+        boolean archives = false;
+        JSONArray saves = rom.optJSONArray("user_saves");
+        for (int i = 0; saves != null && i < saves.length() && !archives; i++) archives = SaveArchives.isArchive(saves.optJSONObject(i));
+        return GameData.resumes(false, archives, saveInfo) ? "Resume" : "Play";
+    }
+
+    /**
+     * The in-game saves were read: a play button drawn before that (no save state, archives not yet read) says Play;
+     * one holding a real game save makes it Resume. Only its words change, in its place.
+     */
+    private void startWordAgain() {
+        View v = byKey.get("play");
+        if (!(v instanceof TextView) || rom == null || !streamed() || !pickableStates.isEmpty() || rom.optBoolean("missing_from_fs")) return;
+        TextView play = (TextView) v;
+        String word = startWord();
+        if (play.getText().toString().startsWith(word + "  ")) return;
+        play.setText(word);
+        ui.buttonSuffix(play, "· streams from " + Store.Server.inSentence(store.active()));
     }
 
     /** The newest in-game save's time (0: none). */

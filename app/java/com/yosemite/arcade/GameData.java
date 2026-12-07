@@ -229,6 +229,20 @@ final class GameData {
      */
     static final long BELOW_SAVES_MS = 3000;
 
+    /**
+     * A streamed game's start word on its page: "Resume" only when there is something to continue from, a save state
+     * the stream can start from or an in-game save; "Play" otherwise, also for a game played before (the stream server
+     * files an archive on every quit, also without saving, so an archive alone is not a save: only one holding the
+     * game's own save files is, {@link SaveArchives#overview}'s versions). {@code archives}: the player has stream
+     * save archives for it; {@code read}: what they hold (null: not read yet, or the read failed). An archive that
+     * couldn't be read may be a save: Resume.
+     */
+    static boolean resumes(boolean state, boolean archives, SaveArchives.Overview read) {
+        if (state) return true;
+        if (!archives || read == null) return false;
+        return !read.versions.isEmpty() || read.unread > 0;
+    }
+
     /** One "More from" list: games RomM finds with this filter (one tile per game), and how many there are. */
     static final class Shelf {
         final List<Library.Game> games = new ArrayList<>();
