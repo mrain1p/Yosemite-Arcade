@@ -838,21 +838,20 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         JSONObject paired = cont == null ? null : SaveArchives.pairedWith(stateJson.get(cont.stateId), saves);
         if (session.savePicker) {
             // the newest in-game save RomM can boot (N64, PlayStation, a RetroArch game's bare battery save, ...): the
-            // game page's first tile (SaveArchives.overview; an archive with only a state's copy is nothing to boot
-            // from), offered when it's newer than the state
-            SaveArchives.Overview o = null;
-            try { o = SaveArchives.overview(apiOrigin, saves, null, START_READ, 0); } catch (RuntimeException e) {
+            // game page's first tile, read newest first only until one holds a save (SaveArchives.newest; an archive
+            // with only a state's copy, or a core's empty battery save, is nothing to boot from), offered when it's
+            // newer than the state
+            SaveArchives.Version first = null;
+            try { first = SaveArchives.newest(apiOrigin, saves, START_READ); } catch (RuntimeException e) {
                 DebugLog.add(this, DebugLog.EVENT, "Native stream: in-game saves not read: " + e);
             }
-            SaveArchives.Version first = o == null || o.versions.isEmpty() ? null : o.versions.get(0);
             if (first != null) {
-                int n = o.versions.size();
                 saveJson = first.newest;
                 save = new StreamScreens.Choice();
                 save.saveId = saveJson.optInt("id");
                 save.time = first.time;
                 save.when = StreamScreens.when(first.time);
-                save.line = "The game's own save from " + lower(save.when) + (n > 1 ? " (newest of " + n + ")" : "");
+                save.line = "The game's own save from " + lower(save.when);
             }
         } else if (cont != null && paired != null) {
             // GameCube, Wii, PS2: a state starts with the memory card from its own quit (cardForState). When the game
@@ -1270,7 +1269,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         return when == null || when.isEmpty() ? "" : Character.toLowerCase(when.charAt(0)) + when.substring(1);
     }
 
-    /** How many of a game's newest save archives the start screen reads for its in-game save card (cards are kept). */
+    /** The most save archives the start screen reads for its in-game save card, newest first, stopping at the first save (cards are kept). */
     private static final int START_READ = 12;
 
     /**

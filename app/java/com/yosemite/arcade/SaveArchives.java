@@ -347,6 +347,35 @@ final class SaveArchives {
         return o;
     }
 
+    /**
+     * The overview's first in-game save (its newest copy and time) without reading the rest: copies newest first, each
+     * read only until one holds a game save (an archive's card, a core's first bare save whole). The start screen's
+     * card, read before every start: one or two small reads, not one per archive. At most maxRead archives are read.
+     * Null: none (or none readable).
+     */
+    static Version newest(String base, JSONArray saves, int maxRead) {
+        List<SaveVersions.Copy> copies = new ArrayList<>();
+        Map<Integer, JSONObject> byId = new HashMap<>();
+        for (int i = 0; saves != null && i < saves.length(); i++) {
+            JSONObject sv = saves.optJSONObject(i);
+            if (!isArchive(sv) && !isBare(sv)) continue;
+            SaveVersions.Copy c = copyOf(sv);
+            copies.add(c);
+            byId.put(c.id, sv);
+        }
+        SaveVersions.Copy c = SaveVersions.firstSave(copies, maxRead, x -> {
+            if (x.bare) return !blank(base, byId.get(x.id));
+            String card = card(base, byId.get(x.id));
+            return card != null && !card.isEmpty(); // (unreadable, or only a state's copy: not this one)
+        });
+        if (c == null) return null;
+        Version v = new Version();
+        v.newest = byId.get(c.id);
+        v.time = SaveVersions.written(c);
+        v.bare = c.bare;
+        return v;
+    }
+
     /** Deletes these saves (archives, bare copies) on RomM; returns how many went. One by one when the batch is refused. */
     static int delete(String base, List<JSONObject> saves) {
         if (saves.isEmpty()) return 0;
