@@ -40,10 +40,10 @@ final class CameraTurn implements SurfaceTexture.OnFrameAvailableListener, Displ
     static final int W = 320, H = 240;
 
     /**
-     * Set true once a device check showed the turn working: a friend sees you the right way up in all four holds.
-     * Until then the turn (and the picture of yourself, which comes from it) is used only in Debug mode.
+     * On for everyone (owner's call, 2026-12-07): without the turn a phone held upright sends itself sideways. Set
+     * false only if a phone turns out to send itself the wrong way up; Debug mode then still uses the turn.
      */
-    static final boolean CHECKED = false;
+    static final boolean CHECKED = true;
 
     /** A phone or tablet whose camera goes through the turn. */
     static boolean use(Context c) { return Device.touch(c) && (CHECKED || new Store(c).debug()); }
