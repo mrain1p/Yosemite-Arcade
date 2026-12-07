@@ -25,7 +25,7 @@ import java.util.List;
  * Settings > Home & library > Idle screen: after 5 or 15 minutes without a press on one of Yosemite Arcade's own
  * screens, the library's art fades in and slowly changes (a game every 10 s, the picture drifting), with the
  * clock. Any press only takes it away. Off by default. Not over games (streams and in-browser games are not
- * TvActivity screens), not while a dialog has the window.
+ * TvActivity screens), not while a dialog has the window, not over a game's trailer (TrailerPlayer.isUp).
  */
 final class IdleScreen {
     private IdleScreen() { }
@@ -48,7 +48,7 @@ final class IdleScreen {
             if (a == null) return;
             MAIN.postDelayed(this, CHECK_MS);
             int min = UiPrefs.idleMinutes(a);
-            if (min <= 0 || shown != null || !a.hasWindowFocus() || a.isFinishing()) return;
+            if (min <= 0 || shown != null || !a.hasWindowFocus() || a.isFinishing() || TrailerPlayer.isUp(a)) return;
             if (SystemClock.uptimeMillis() - lastPress >= min * 60_000L) show(a);
         }
     };

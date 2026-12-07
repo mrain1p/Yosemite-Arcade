@@ -106,6 +106,15 @@ final class TrailerPlayer {
         this.hand = Device.touch(a);
     }
 
+    /**
+     * The screen a trailer is up on, or null. While it is, nothing else of ours that stays on screen is drawn over
+     * the player: the corner cards hide and new ones wait (PlayingWatch.trailer), the party call's camera strip hides
+     * (PartyCall.trailer), the idle screen waits (IdleScreen). Only a toast (a few seconds) may pass over it.
+     */
+    private static Activity upOn;
+
+    static boolean isUp(Activity a) { return a != null && a == upOn; }
+
     boolean showing() { return layer != null; }
 
     /** In the hand, while it is up: the screen is held sideways (GameActivity.heldSideways, Device.turn). */
@@ -142,6 +151,9 @@ final class TrailerPlayer {
             if (r - l != or - ol || b - t != ob - ot) v.post(this::place);
         });
         host.addView(layer, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        upOn = a;
+        PartyCall.trailer();
+        PlayingWatch.trailer(a, true);
         if (hand) {
             Device.turn(a); // sideways while it plays (GameActivity.heldSideways)
             layer.requestFocus(); // (with a controller: off the page's Trailer button; a finger has no focus)
@@ -588,6 +600,9 @@ final class TrailerPlayer {
         web = null;
         host.removeView(gone);
         layer = null;
+        if (upOn == a) upOn = null;
+        PartyCall.trailer();
+        PlayingWatch.trailer(a, false);
         if (hand) Device.turn(a); // the screen's own way up again
         if (before != null && before.isAttachedToWindow() && before.isShown()) before.requestFocus();
         before = null;
