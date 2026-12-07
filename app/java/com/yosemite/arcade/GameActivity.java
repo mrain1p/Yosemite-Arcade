@@ -122,7 +122,7 @@ public class GameActivity extends TvActivity {
     protected void onResume() {
         super.onResume();
         ui.showConsole = UiPrefs.coverConsole(this);
-        SavePictureUpload.listener = pictureAdded;
+        SavePictureUpload.listener = savesChanged;
         if (loadedOnce) load(false); // back from playing: new states, last played
     }
 
@@ -2465,12 +2465,15 @@ public class GameActivity extends TvActivity {
     @Override
     protected void onPause() {
         if (trailer != null) trailer.close(); // no trailer sound behind a game or the TV's home (a waiting reload follows)
-        if (SavePictureUpload.listener == pictureAdded) SavePictureUpload.listener = null;
+        if (SavePictureUpload.listener == savesChanged) SavePictureUpload.listener = null;
         super.onPause();
     }
 
-    /** An in-game save of this game got the game's last picture (a minute or so after the game): the page reads it again. */
-    private final SavePictureUpload.Listener pictureAdded = id -> runOnUiThread(() -> {
+    /**
+     * This game's saves on RomM changed after a game you hosted ended (RomM filed its in-game save and save state a few
+     * seconds after you came back here, or the save got the game's last picture): the page reads them again.
+     */
+    private final SavePictureUpload.Listener savesChanged = id -> runOnUiThread(() -> {
         if (id == romId && loadedOnce && !isFinishing()) load(false);
     });
 

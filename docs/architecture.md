@@ -228,7 +228,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
   an archive and a bare save by the battery save's CRC-32, `SavePicture.same`; the save picked at the claim is kept
   in the claim note, so a game gone back into knows it, and one another device started gets no picture). Never a guest's, never over a picture. One
   event-log line each: "Save picture: added to ..." / "not added (...)". The game page's archive tile shows it
-  (`SaveArchives.picture`) and reads again when one is added while it is open; Tidy up keeps the copy holding it
+  (`SaveArchives.picture`). The same job, also with no picture to add, tells an open game page when RomM has filed
+  what the end saved (its first answered look, the filed save if later, the picture: `SavePictureUpload.Listener`):
+  RomM files the in-game save and save state a few seconds after the player is back on the page, so the page's own
+  read as it comes back misses them. Tidy up keeps the copy holding the picture
   (`SaveVersions.picturedCopy`: deleting a save drops its picture, and the copies later quits file of the same save
   get none). A bare save's tile shows its own picture, never a state's, and starts the game with it (the claim's
   `save_id`) only where the console takes a picked save (`supports_save_picker`).
