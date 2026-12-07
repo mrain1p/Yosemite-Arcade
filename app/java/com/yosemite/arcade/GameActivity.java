@@ -1120,7 +1120,9 @@ public class GameActivity extends TvActivity {
         savesHolder.removeAllViews();
         SaveArchives.Overview o = saveInfo;
         if (o == null || o.versions.isEmpty() && o.spare.isEmpty() || !streamed()) return;
-        LinearLayout sec = section(Icons.I.SAVE, Look.BLUE, "Your in-game saves", savesHint(), true);
+        // only old copies and no save yet (a game without a battery save: each quit filed a state's copy): no "OK starts"
+        LinearLayout sec = section(Icons.I.SAVE, Look.BLUE, "Your in-game saves", o.versions.isEmpty()
+                ? "None yet, only old copies RomM kept at each quit" : savesHint(), true);
         LinearLayout items = strip(sec);
         for (int i = 0; i < Math.min(12, o.versions.size()); i++) {
             SaveArchives.Version v = o.versions.get(i);
@@ -1143,7 +1145,7 @@ public class GameActivity extends TvActivity {
             holdForMore(box);
             name(box, "tidy");
             int n = o.spare.size();
-            add(items, tile(box, "Tidy up · " + n + (n == 1 ? " old copy" : " old copies"), "Keeps your newest " + o.keepNewest, 326, false), 24);
+            add(items, tile(box, "Tidy up · " + n + (n == 1 ? " old copy" : " old copies"), o.versions.isEmpty() ? "No in-game save in them" : "Keeps your newest " + o.keepNewest, 326, false), 24);
         }
         savesHolder.addView(sec);
     }
@@ -1183,8 +1185,10 @@ public class GameActivity extends TvActivity {
         if (o == null || o.spare.isEmpty()) return;
         final int n = o.spare.size();
         Dlg.confirm(this, "Remove " + n + (n == 1 ? " old in-game save copy?" : " old in-game save copies?"),
-                "RomM stores a copy of the game's saves at every quit, also when nothing changed, and never removes one. This keeps your newest "
-                        + o.keepNewest + " in-game saves (one copy each), the copies your save states use and the one the game "
+                "RomM stores a copy of the game's saves at every quit, also when nothing changed, and never removes one. "
+                        + (o.versions.isEmpty() ? "None of these holds an in-game save. This keeps "
+                                : "This keeps your newest " + o.keepNewest + " in-game saves (one copy each), ")
+                        + "the copies your save states use and the one the game "
                         + "starts with next. The other " + n + " go from RomM for good. Your save states stay.",
                 "Cancel", "Remove " + n + (n == 1 ? " copy" : " copies"), true, () -> {
                     final String b = base;
