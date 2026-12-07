@@ -476,27 +476,18 @@ public class GameActivity extends TvActivity {
         row.setClipChildren(false);
         row.setClipToPadding(false);
 
-        // the box art (its name on it when RomM has no picture)
+        // the box art (the stand-in with its name when RomM has no picture or it can't be loaded)
         FrameLayout poster = new FrameLayout(this);
         poster.setBackground(ui.round(LibraryUi.CHIP, 18));
         poster.setClipToOutline(true);
         poster.setOutlineProvider(ui.outline(18));
         poster.setElevation(ui.px(14));
-        String cover = rom.isNull("path_cover_large") ? "" : rom.optString("path_cover_large", "");
-        ImageView posterArt = null;
-        if (cover.isEmpty()) {
-            TextView t = ui.text(gameName(), 28, LibraryUi.TEXT, 700);
-            t.setPadding(ui.px(20), 0, ui.px(20), ui.px(22));
-            poster.addView(t, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
-        } else {
-            ImageView iv = new ImageView(this);
-            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            poster.addView(iv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            posterArt = iv;
-        }
+        ImageView posterArt = new ImageView(this);
+        posterArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        poster.addView(posterArt, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         int pw = ui.px(narrow ? 300 : 320), ph = ui.px(narrow ? 420 : 448);
         row.addView(poster, new LinearLayout.LayoutParams(pw, ph));
-        if (posterArt != null) Covers.into(this, posterArt, cover, slug(), poster, pw, ph, 0);
+        Covers.into(this, posterArt, Library.Game.from(rom), poster, pw, ph, 0);
 
         LinearLayout info = new LinearLayout(this);
         info.setOrientation(LinearLayout.VERTICAL);
@@ -2260,14 +2251,6 @@ public class GameActivity extends TvActivity {
         FrameLayout.LayoutParams il = new FrameLayout.LayoutParams(ui.px(194), ui.px(272));
         il.setMargins(in, in, in, in);
         box.addView(iv, il);
-        if (g.cover.isEmpty()) {
-            TextView t = ui.text(g.name, 20, LibraryUi.TEXT, 700);
-            t.setPadding(ui.px(14), 0, ui.px(14), ui.px(16));
-            FrameLayout.LayoutParams tl = new FrameLayout.LayoutParams(ui.px(194), ui.px(272));
-            tl.setMargins(in, in, in, in);
-            t.setGravity(Gravity.BOTTOM);
-            box.addView(t, tl);
-        }
         FrameLayout marks = new FrameLayout(this);
         FrameLayout.LayoutParams ml = new FrameLayout.LayoutParams(ui.px(194), ui.px(272));
         ml.setMargins(in, in, in, in);
@@ -2286,7 +2269,7 @@ public class GameActivity extends TvActivity {
         name(box, row + ":game" + g.id); // the row in the key: the same game can sit in two rows
         box.setLayoutParams(new LinearLayout.LayoutParams(ui.px(194) + 2 * in, ui.px(272) + 2 * in));
         View whole = tile(box, first, second, 194, true);
-        if (!g.cover.isEmpty()) Covers.into(this, iv, g.cover, g.platform, whole, ui.px(194), ui.px(272), in);
+        Covers.into(this, iv, g, whole, ui.px(194), ui.px(272), in);
         return whole;
     }
 

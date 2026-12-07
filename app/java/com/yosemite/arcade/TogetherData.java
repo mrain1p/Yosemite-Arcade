@@ -48,16 +48,16 @@ final class TogetherData {
         });
     }
 
-    /** A game's box art into iv (fetched first when it isn't known yet). */
+    /** A game's box art into iv (fetched first when it isn't known yet; its stand-in when it has none). */
     static void cover(final Activity a, final ImageView iv, final String base, final int romId, final int w, final int h) {
         if (romId <= 0) return;
         Library.Game g = GAMES.get(romId);
-        if (g != null) { if (!g.cover.isEmpty()) Library.cover(a, iv, g.cover, w, h); return; }
+        if (g != null) { Covers.same(a, iv, g, w, h); return; }
         List<Integer> one = new ArrayList<>();
         one.add(romId);
         art(a, base, one, () -> {
             Library.Game got = GAMES.get(romId);
-            if (got != null && !got.cover.isEmpty() && iv.isAttachedToWindow()) Library.cover(a, iv, got.cover, w, h);
+            if (got != null && iv.isAttachedToWindow()) Covers.same(a, iv, got, w, h);
         });
     }
 

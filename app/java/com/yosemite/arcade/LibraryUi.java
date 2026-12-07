@@ -252,14 +252,7 @@ final class LibraryUi {
         iv.setClipToOutline(true);
         iv.setOutlineProvider(outline(14));
         box.addView(iv, new FrameLayout.LayoutParams(px(COVER_W), px(COVER_H)));
-        if (g.cover.isEmpty()) {
-            TextView t = text(g.name, 22, MUTED, true);
-            t.setGravity(Gravity.CENTER);
-            t.setPadding(px(14), 0, px(14), 0);
-            box.addView(t, new FrameLayout.LayoutParams(px(COVER_W), px(COVER_H), Gravity.CENTER));
-        } else {
-            Library.cover(a, iv, g.cover, px(COVER_W), px(COVER_H));
-        }
+        Covers.same(a, iv, g, px(COVER_W), px(COVER_H));
         FrameLayout marks = new FrameLayout(a);
         box.addView(marks, new FrameLayout.LayoutParams(px(COVER_W), px(COVER_H)));
         badges(marks, g);
