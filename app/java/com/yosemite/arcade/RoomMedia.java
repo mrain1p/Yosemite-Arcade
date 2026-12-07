@@ -163,8 +163,9 @@ final class RoomMedia {
     }
 
     /**
-     * Main thread: "You" shows while cameras are shown (the People on the TV setting), like the friends' tiles; off,
-     * its picture's surface goes with it, so the camera stops drawing it, and it comes back with cameras.
+     * Main thread: "You" shows while cameras are shown (the People on the TV setting), like the friends' tiles, once
+     * the setting has settled (SELF_SETTLES_MS); off, its picture's surface goes with it, so the camera stops drawing
+     * it, and it comes back with cameras.
      */
     private void showSelf() {
         if (selfBox == null) return;
@@ -178,11 +179,20 @@ final class RoomMedia {
         arrange();
     }
 
+    /**
+     * How long the People on the TV setting stands still before "You" follows it. A TV's webcam starts its capture
+     * again whenever "You" comes or goes (LocalMedia.preview), a short freeze in what the others see: stepping
+     * through the setting's four choices makes that once at most, and not at all back where it started.
+     */
+    static final long SELF_SETTLES_MS = 1500;
+    private final Runnable settleSelf = this::showSelf;
+
     void setMode(int m) {
         mode = m;
         if ((m & VOICES) == 0) synchronized (voices) { for (Voice v : voices.values()) v.release(); voices.clear(); }
         if ((m & CAMERAS) == 0) main.post(() -> { synchronized (tiles) { for (String id : tiles.keySet().toArray(new String[0])) dropTile(id); } });
-        main.post(this::showSelf);
+        main.removeCallbacks(settleSelf);
+        main.postDelayed(settleSelf, SELF_SETTLES_MS);
     }
 
     /** Who's in the room now (media id -> person). Any thread. */
