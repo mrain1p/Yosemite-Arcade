@@ -659,6 +659,7 @@ final class StreamParty {
                 if (a.ending || room != null) return;
                 roomMedia = new RoomMedia(a, a.root, StreamScreens.scale(a), a.store.roomMedia(), a::cameras);
                 final RoomMedia rm = roomMedia;
+                if (a.away()) rm.pause(true); // joined while the player is away: friends' voices wait for them (comeBack)
                 rm.asker(id -> { RoomLink rl = room; if (rl != null) rl.wantKey(id); }); // a tile waiting for its first picture
                 a.cameras(); // where its cameras go (CameraPlace), and the picture with them
                 room = new RoomLink(a.streamOrigin, a.station, a.directHost, rt, new RoomLink.Events() {

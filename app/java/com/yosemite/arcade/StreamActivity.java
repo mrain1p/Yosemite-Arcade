@@ -374,6 +374,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     static final long AWAY_MS = 120_000;
     /** When the player left a held game (elapsedRealtime), 0 while here. Phones and tablets only. */
     private volatile long awayAt;
+    /** The player is away now (awayAt). Any thread. */
+    boolean away() { return awayAt != 0; }
+    /** The room came in while the player was away: mic and camera start when they come back (startMine). Main thread. */
+    private boolean mineWaits;
     /** While away the picture keeps coming and is acked (others watch the same picture): frames are dropped unseen. */
     private volatile boolean awayWatching;
     /**
@@ -462,7 +466,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (s != null) s.setSilence(15_000);
         if (party.roomMedia != null) party.roomMedia.pause(false);
         LocalMedia mine = party.mine;
-        if (mine != null && mine.resume() && touchPad != null) touchPad.media();
+        if (mine != null && mineWaits) { mineWaits = false; startMine(mine); } // the room came in while away: they start now
+        else if (mine != null && mine.resume() && touchPad != null) touchPad.media();
         DebugLog.add(this, DebugLog.EVENT, "Back in the game after " + away / 1000 + " s");
         // a new connection rather than restarting the stopped one: whether the seat has a START_VIDEO isn't known
         reconnectNow("Native stream: back in the game, reconnecting");
@@ -3178,6 +3183,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      * it says once that they are on. Main thread.
      */
     void startMine(LocalMedia mine) {
+        // the player stepped away before the room was in: nothing starts in the background (Android refuses the
+        // camera there, and a mic would send whatever they went to); they start when the player is back (comeBack)
+        if (awayAt != 0) { mineWaits = true; return; }
         String[] ask = LocalMedia.startAsk(this, false);
         if (ask.length > 0) { requestPermissions(ask, LocalMedia.START_ASK); return; } // (both start once answered)
         mineStart(mine);
