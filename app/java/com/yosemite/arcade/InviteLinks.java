@@ -8,7 +8,7 @@ import java.util.Map;
  * <ul>
  * <li>a player link, http(s)://host[:port]/&lt;station&gt;/?invite=X, any station path (a server in a sub-folder);</li>
  * <li>the phone page "Friends elsewhere" shares when the server has it, https://host/arcade-tv/phone.html?v=..#i=X&amp;s=/station,
- *     given back as the plain player link origin + station + "/?invite=" + X.</li>
+ *     given back as the plain player link origin + station + "/?invite=" + X, with "&amp;console=" + its g= when it names one.</li>
  * </ul>
  * A link with tv= is a controller code for one TV (the browser and PadLink handle those), never a join; anything else
  * is null. Plain Java (no Android): the unit tests read it on the PC.
@@ -19,24 +19,6 @@ final class InviteLinks {
 
     /** The first invite link in the text, as a plain player link; null when there is none. */
     static String find(String text) {
-        String c = first(text);
-        return c == null ? null : one(c);
-    }
-
-    /**
-     * The console the phone page's form names beside its invite (g=, a RomM slug such as "psx"), so the game gets that
-     * console's controller face; "" for a plain player link (it names none) or a slug that isn't one.
-     */
-    static String console(String text) {
-        String c = first(text);
-        int hash = c == null ? -1 : c.indexOf('#');
-        if (hash < 0) return "";
-        String g = PadLink.hashParams(c.substring(hash + 1)).get("g");
-        return g != null && g.matches("[a-z0-9][a-z0-9_-]{0,39}") ? g : "";
-    }
-
-    /** The first candidate in the text that is an invite link (as written), or null. */
-    private static String first(String text) {
         if (text == null) return null;
         int from = 0;
         while (true) {
@@ -44,11 +26,26 @@ final class InviteLinks {
             if (at < 0) return null;
             int end = at;
             while (end < text.length() && !Character.isWhitespace(text.charAt(end)) && "<>\"".indexOf(text.charAt(end)) < 0) end++;
-            String c = trim(text.substring(at, end));
-            if (one(c) != null) return c;
+            String link = one(trim(text.substring(at, end)));
+            if (link != null) return link;
             from = at + 4;
         }
     }
+
+    /**
+     * The console an invite link names (a RomM slug such as "psx"), so the game gets that console's controller face:
+     * the phone page's form says it (g=), and the player link made from it keeps it as console=. "" when the link names
+     * none (a stream server's own player link) or it isn't a slug.
+     */
+    static String console(String link) {
+        String found = find(link);
+        if (found == null) return "";
+        int q = found.indexOf('?');
+        String g = q < 0 ? null : param(found.substring(q + 1), "console");
+        return slug(g) ? g : "";
+    }
+
+    private static boolean slug(String g) { return g != null && g.matches("[a-z0-9][a-z0-9_-]{0,39}"); }
 
     /** One candidate (no spaces in it). */
     static String one(String s) {
@@ -69,9 +66,10 @@ final class InviteLinks {
             if (!path.endsWith(p)) continue;
             String invite = hp.get("i");
             if (invite == null || invite.isEmpty()) return null;
-            String st = hp.get("s");
+            String st = hp.get("s"), g = hp.get("g");
             String station = station(st) ? st : "/streaming";
-            return origin + station + "/?invite=" + encode(invite);
+            // (its console goes along: the stream server reads only invite=, the app the console's face)
+            return origin + station + "/?invite=" + encode(invite) + (slug(g) ? "&console=" + g : "");
         }
         String invite = param(query, "invite");
         if (invite == null || invite.isEmpty()) return null;
