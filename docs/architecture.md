@@ -135,7 +135,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
   `CollectionsActivity`, `GameCounts` (games per console, not files; a console's page asks first, on threads of its
   own, and once with the library's round: `OneAsk`, plain Java).
 - `SearchActivity`, `SearchFilters`.
-- `GameActivity`, `GameData` (the game page), `QuickActions` (hold OK on a cover), `ManualActivity`,
+- `GameActivity`, `GameData` (the game page; `GameData.shots` decides its Screenshots: RomM's, the title screen,
+  then your own gallery ones, never a save-state thumbnail), `QuickActions` (hold OK on a cover), `ManualActivity`,
   `TrailerPlayer`, `SaveArchives` (which in-game save is really different).
 
 ### Streaming (the native player)

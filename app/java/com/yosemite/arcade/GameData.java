@@ -120,6 +120,59 @@ final class GameData {
         return StreamScreens.isoTime(t);
     }
 
+    /** One picture of the game page's Screenshots: its address and its tag (null for RomM's own screenshots). */
+    static final class Shot {
+        final String path, tag;
+        Shot(String path, String tag) { this.path = path; this.tag = tag; }
+    }
+
+    /** RomM's picture folder: a metadata path such as ss_metadata.title_screen_path is relative to it. */
+    static final String RESOURCES = "/assets/romm/resources/";
+
+    /**
+     * The game page's screenshots from the game's detail: RomM's own (merged_screenshots), the title screen
+     * (ScreenScraper's, else the ES-DE gamelist's: RomM's own continue-playing picture reads it the same way) and the
+     * player's own gallery screenshots (user_screenshots with is_gallery: the others there are save-state thumbnails,
+     * shown with their states and kept out of RomM's own gallery).
+     */
+    static List<Shot> shots(JSONObject rom) {
+        List<String> official = new ArrayList<>(), yours = new ArrayList<>();
+        JSONArray a = rom == null ? null : rom.optJSONArray("merged_screenshots");
+        for (int i = 0; a != null && i < a.length(); i++) official.add(a.isNull(i) ? null : a.optString(i, ""));
+        String title = null;
+        for (String meta : new String[]{"ss_metadata", "gamelist_metadata"}) {
+            JSONObject m = rom == null ? null : rom.optJSONObject(meta);
+            String p = m == null ? "" : RommApi.str(m, "title_screen_path");
+            if (!p.isEmpty()) { title = p; break; }
+        }
+        JSONArray u = rom == null ? null : rom.optJSONArray("user_screenshots");
+        for (int i = 0; u != null && i < u.length(); i++) {
+            JSONObject s = u.optJSONObject(i);
+            if (s != null && s.optBoolean("is_gallery") && !s.optBoolean("missing_from_fs")) yours.add(RommApi.str(s, "download_path"));
+        }
+        return shots(official, title, yours);
+    }
+
+    /**
+     * RomM's screenshots, then the title screen (a path under RESOURCES), then yours, as they come: empty ones
+     * skipped, a picture once whatever its "?..." part (the first kept).
+     */
+    static List<Shot> shots(List<String> official, String titleScreen, List<String> yours) {
+        List<Shot> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (String p : official) addShot(out, seen, p, null);
+        if (titleScreen != null && !titleScreen.isEmpty() && !"null".equals(titleScreen))
+            addShot(out, seen, titleScreen.startsWith("/") ? titleScreen : RESOURCES + titleScreen, "Title screen");
+        for (String p : yours) addShot(out, seen, p, "Yours");
+        return out;
+    }
+
+    private static void addShot(List<Shot> out, Set<String> seen, String p, String tag) {
+        if (p == null || p.isEmpty() || "null".equals(p)) return;
+        int q = p.indexOf('?');
+        if (seen.add(q < 0 ? p : p.substring(0, q))) out.add(new Shot(p, tag));
+    }
+
     /** A list of games (or of {rom: game}, or a page with items / roms); never the game itself. */
     static List<Library.Game> parseList(String body, int skipId, int max) {
         List<Library.Game> out = new ArrayList<>();
