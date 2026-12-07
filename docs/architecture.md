@@ -137,7 +137,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
   own, and once with the library's round: `OneAsk`, plain Java).
 - `SearchActivity`, `SearchFilters`.
 - `GameActivity`, `GameData` (the game page; `GameData.shots` decides its Screenshots: RomM's, the title screen,
-  then your own gallery ones, never a save-state thumbnail; its start button says Resume only with a save state or an
+  then your own gallery ones, never a save-state thumbnail; a save or state tile with no picture of its own, here and on
+  the start screen, shows the game's first of those that is not yours, else the cover whole, darkened with the kind's
+  icon in a corner, `GameData.standIn` / `LibraryUi.standIn`; its start button says Resume only with a save state or an
   in-game save to continue, `GameData.resumes`, never for "played before": every quit files an archive), `QuickActions` (hold OK on a cover), `ManualActivity`,
   `TrailerPlayer`, `SaveArchives` (which in-game save is really different).
 - `TrailerPlayer` + `assets/trailer.html`: a game's trailer is YouTube's own player through its IFrame API (embed

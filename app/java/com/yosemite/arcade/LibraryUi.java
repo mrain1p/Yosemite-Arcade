@@ -888,6 +888,29 @@ final class LibraryUi {
         return c;
     }
 
+    /** How dark a save tile's stand-in picture is made: about 45 % black over it. */
+    static final int STAND_IN_DIM = 0x73000000;
+
+    /**
+     * A save or state tile whose picture is the game's own (GameData.standIn), not one of that moment: the picture
+     * darkened, and the kind's icon small in the bottom right corner (an in-game save or a save state), so the two stay
+     * apart. inset: the room between the box's edge and the picture (the ring's room on the game page; 0 when the box is
+     * only the picture).
+     */
+    void standIn(FrameLayout box, ImageView pic, int inset, Icons.Icon kind, int color) {
+        pic.setColorFilter(STAND_IN_DIM, PorterDuff.Mode.SRC_ATOP);
+        ImageView badge = new ImageView(a);
+        badge.setImageDrawable(Icons.draw(kind, color, px(22)));
+        badge.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        badge.setPadding(px(7), px(7), px(7), px(7)); // 22 in 36: icons have no size of their own
+        GradientDrawable g = round(Look.BADGE_BG, 8); // as the "Newest" tag
+        g.setStroke(Math.max(1, px(1)), Look.WHITE_14);
+        badge.setBackground(g);
+        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(px(36), px(36), Gravity.BOTTOM | Gravity.END);
+        l.setMargins(0, 0, inset + px(10), inset + px(10));
+        box.addView(badge, l);
+    }
+
     ImageView iconView(Icons.Icon icon, int color, float size) {
         ImageView iv = new ImageView(a);
         iv.setImageDrawable(Icons.draw(icon, color));

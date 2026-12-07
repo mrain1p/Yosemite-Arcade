@@ -1089,8 +1089,9 @@ public class GameActivity extends TvActivity {
         for (int i = 0; i < Math.min(12, pickableStates.size()); i++) {
             JSONObject st = pickableStates.get(i);
             final int id = st.optInt("id");
-            JSONObject shot = st.optJSONObject("screenshot");
-            FrameLayout box = picture(326, 184, shot == null ? "" : shot.optString("download_path"));
+            String shot = ownPicture(st);
+            FrameLayout box = picture(326, 184, shot);
+            if (shot.isEmpty()) standIn(box, 326, 184, Icons.I.LOAD, Look.GREEN);
             if (i == 0) tag(box, "Newest");
             ui.clickable(box, () -> Library.playStream(this, store, romId, id));
             Hands.guard(box, "a save state", () -> id); // (a newer one may take this tile's place)
@@ -1125,9 +1126,10 @@ public class GameActivity extends TvActivity {
         for (int i = 0; i < Math.min(12, o.versions.size()); i++) {
             SaveArchives.Version v = o.versions.get(i);
             final int id = v.newest.optInt("id");
-            JSONObject shot = v.state == null ? null : v.state.optJSONObject("screenshot");
-            FrameLayout box = picture(326, 184, shot == null ? "" : shot.optString("download_path"));
-            if (shot == null) centreIcon(box, Icons.I.SAVE);
+            String shot = ownPicture(v.state); // the state filed with it, else the save's own (in-browser play)
+            if (shot.isEmpty()) shot = ownPicture(v.newest);
+            FrameLayout box = picture(326, 184, shot);
+            if (shot.isEmpty()) standIn(box, 326, 184, Icons.I.SAVE, Look.BLUE);
             if (i == 0) tag(box, "Newest");
             ui.clickable(box, () -> Library.playStreamSave(this, store, romId, id));
             Hands.guard(box, "an in-game save", () -> id); // (these arrive late, above Screenshots and More like this)
@@ -1168,6 +1170,30 @@ public class GameActivity extends TvActivity {
         centreIcon(box, Icons.I.SAVE);
         add(items, tile(box, "Looking for them…", "Asking RomM", 326, false), 24);
         savesHolder.addView(sec);
+    }
+
+    /** A save's or state's own picture (RomM's screenshot of that moment), "" when it has none. */
+    private static String ownPicture(JSONObject saveOrState) {
+        JSONObject s = saveOrState == null ? null : saveOrState.optJSONObject("screenshot");
+        return s == null || s.optBoolean("missing_from_fs") ? "" : RommApi.str(s, "download_path");
+    }
+
+    /**
+     * A save or state tile with no picture of its own (most in-game saves a stream filed): the game's own picture in
+     * its place (GameData.standIn: RomM's first screenshot, else the title screen; else the cover whole on its blurred
+     * art), darkened, with the kind's icon small in a corner. A picture already in memory for this page (the banner's
+     * screenshot, the Screenshots row) is used as it is; otherwise it is the Screenshots row's own request.
+     */
+    private void standIn(FrameLayout box, float w, float h, Icons.Icon kind, int color) {
+        ImageView iv = (ImageView) box.getChildAt(0);
+        String shot = GameData.standIn(GameData.shots(rom));
+        String cover = rom == null || rom.isNull("path_cover_large") ? "" : rom.optString("path_cover_large", "");
+        if (shot == null && cover.isEmpty()) { centreIcon(box, kind); return; } // nothing of the game's to show
+        android.graphics.Bitmap mem = shot == null ? null : Library.cachedAny(shot);
+        if (mem != null) iv.setImageBitmap(mem);
+        else if (shot != null) Library.picture(this, iv, shot, ui.px(w), ui.px(h));
+        else Library.cover(this, iv, cover, ui.px(w), ui.px(h));
+        ui.standIn(box, iv, in, kind, color);
     }
 
     private void centreIcon(FrameLayout box, Icons.Icon icon) {
