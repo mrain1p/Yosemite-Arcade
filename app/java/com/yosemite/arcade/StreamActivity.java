@@ -3386,8 +3386,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         float x0 = s[0], y0 = s[1], x1 = s[2], y1 = s[3], shape = s[4], c = s[5];
         float[] at = stack ? StreamTouchPad.place(w, h, topInset(), under, shape) : StreamTouchPad.middle(w, h, shape);
         float pl = at[0], pt = at[1], pw = at[2], ph = at[3];
-        // stacked, friends' cameras take the room between the picture and what is under it (black without any); else
-        // the corner, as on a TV
+        // stacked, friends' cameras take the room between the picture and what is under it (black without any); else,
+        // and where that room is too thin for a tile (an open Fold, a tablet's menu), the corner, as on a TV
         RoomMedia rm = party.roomMedia;
         if (rm != null) rm.place(stack ? new android.graphics.Rect(0, Math.round(pt + ph), w, Math.max(Math.round(pt + ph), h - padH)) : null);
         float fw = pw / (x1 - x0), fh = ph / (y1 - y0);                    // the whole stream picture, bars and all
