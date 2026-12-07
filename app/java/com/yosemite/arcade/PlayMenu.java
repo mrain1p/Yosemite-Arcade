@@ -247,6 +247,14 @@ final class PlayMenu extends FrameLayout {
             tabViews[i] = t;
         }
         ui.sections(track, tabViews, true);
+        // Left on the first tab and Right on the last stay on the row (Android's nearest view there was a QR card below)
+        if (tabViews.length > 0) {
+            TextView first = tabViews[0], last = tabViews[tabViews.length - 1];
+            if (first.getId() == View.NO_ID) first.setId(View.generateViewId());
+            if (last.getId() == View.NO_ID) last.setId(View.generateViewId());
+            first.setNextFocusLeftId(first.getId());
+            last.setNextFocusRightId(last.getId());
+        }
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
         tl.leftMargin = tl.rightMargin = px(10) - in;
         tabBar.addView(track, tl);
