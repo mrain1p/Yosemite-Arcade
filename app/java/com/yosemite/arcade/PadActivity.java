@@ -699,7 +699,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         LocalMedia m = mine;
         if (m == null) return;
         boolean ok = cam ? m.setCam(on) : m.setMic(on);
-        store.chose(cam, on, ok);
+        store.chose(cam, on, ok, byTheTv());
         if (on && !ok) notice(m.problem);
         else if (on) notice(cam ? "Your camera is on: the others see you" : "Your mic is on: the others hear you");
         face.media(mineOn(false), mineOn(true));
