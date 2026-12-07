@@ -94,6 +94,9 @@ final class StreamTouchPad implements TouchFace.Sink {
 
     boolean shown() { return shown; }
 
+    /** The game ran and the controller came up once (or a real controller stood in for it): shown() is the truth since. */
+    boolean started() { return started; }
+
     /** The seat the finger controller holds (0-based), or -1: for WHO'S HERE. */
     int slot() { return slot; }
 

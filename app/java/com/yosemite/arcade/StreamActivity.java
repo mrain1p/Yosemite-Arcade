@@ -3134,7 +3134,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private void mineStarted() {
         if (touchPad != null) touchPad.media();
         if (!Device.touch(this) || ending) return;
-        String t = MediaStart.notice(mineOn(false), mineOn(true), touchPad != null && touchPad.shown() ? MediaStart.BAR : MediaStart.MENU);
+        // the bar's words when the controller is or will be on screen (it comes up as the game runs, MediaStart.where)
+        boolean controller = false;
+        for (int s = 0; s < PadBridge.SLOTS && pads != null; s++) controller |= pads.present(s);
+        int where = MediaStart.where(touchPad != null && touchPad.started(), touchPad != null && touchPad.shown(), controller);
+        String t = MediaStart.notice(mineOn(false), mineOn(true), where);
         if (t != null && MediaStart.first(Party.in() ? "party:" + Party.id : "game:" + startedAt)) Overlays.notice(this, root, t);
     }
 
