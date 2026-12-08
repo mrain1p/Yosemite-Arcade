@@ -8,9 +8,35 @@
 # Before building it refuses when: the version was already released or its versionCode is not above every
 # released one (tests\version.ps1 -Release), the app doesn't compile (tests\check.ps1), it uses an Android
 # API newer than 7.1 without a guard (tests\api25.ps1), a plain logic test fails (tests\unit\run.ps1), or
-# CHANGELOG.md has no section for this version.
+# CHANGELOG.md has no section for this version. After building it refuses when the APK is not signed with the
+# key every released copy carries, or has no native sound library.
 param([string]$Notes = "")
 Set-Location $PSScriptRoot
+
+# SHA-256 of the certificate every released copy is signed with (apksigner verify --print-certs on any release).
+# A build signed with another key can't install over a copy already on a TV or phone.
+$ReleaseSigner = '3c849fb2af06b6d5f799d330fb70c0718f7d97972a8fbf8f487ae19672c9bb78'
+
+# What is wrong with a built APK as a release, in plain words; nothing when it is fine.
+function Test-ReleaseApk($apk) {
+    try { . "$PSScriptRoot\tests\_env.ps1" -Repo $PSScriptRoot } catch { return "can't find the Android build tools to check the signature ($_)." }
+    $certs = @(& "$BuildTools\apksigner.bat" verify --print-certs $apk 2>&1 | ForEach-Object { "$_" })
+    if ($LASTEXITCODE) { return "the APK's signature doesn't verify." }
+    $digests = @($certs | Where-Object { $_ -match 'certificate SHA-256 digest:\s*([0-9a-fA-F]{64})' } | ForEach-Object { $Matches[1].ToLower() })
+    if ($digests.Count -ne 1 -or $digests[0] -ne $ReleaseSigner) {
+        return "the APK is signed with a different key ($($digests -join ', ')) than every released copy ($ReleaseSigner). " +
+               "Installed copies would refuse it. Use the app's own arcadetv-test.keystore, unchanged."
+    }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [IO.Compression.ZipFile]::OpenRead($apk)
+    try { $names = @($zip.Entries | ForEach-Object { $_.FullName }) } finally { $zip.Dispose() }
+    foreach ($abi in 'armeabi-v7a', 'arm64-v8a') {
+        if ($names -notcontains "lib/$abi/libarcadeaudio.so") {
+            return "the APK has no sound library for $abi (no Android NDK on this machine?). Streams would fall back to delayed sound."
+        }
+    }
+    return $null
+}
 
 $checks = @(
     @('tests\version.ps1', '-Release'),
@@ -19,7 +45,8 @@ $checks = @(
     @('tests\unit\run.ps1')
 )
 foreach ($c in $checks) {
-    if (-not (Test-Path $c[0])) { continue }
+    # a check that isn't there is a check that didn't run: never a reason to release without it
+    if (-not (Test-Path $c[0])) { Write-Error "Not released: $($c[0]) is missing from this checkout."; exit 1 }
     $extra = @($c | Select-Object -Skip 1)
     & powershell -NoProfile -ExecutionPolicy Bypass -File $c[0] @extra
     if ($LASTEXITCODE) { Write-Error "Not released: $($c[0]) failed (see above)."; exit 1 }
@@ -35,6 +62,11 @@ if ($LASTEXITCODE -eq 0) { Write-Error "Release $tag already exists: bump versio
 Remove-Item YosemiteArcade.apk -ErrorAction SilentlyContinue
 & .\build.ps1
 if (-not (Test-Path YosemiteArcade.apk)) { Write-Error "Build failed: no YosemiteArcade.apk"; exit 1 }
+
+# The file about to be published must be one the installed copies will take: signed with the app's own key
+# (Android refuses an update signed with any other, and so does Updates.verify), and carrying the sound library.
+$problem = Test-ReleaseApk (Join-Path $PSScriptRoot 'YosemiteArcade.apk')
+if ($problem) { Write-Error "Not released: $problem"; exit 1 }
 
 $hash = (Get-FileHash YosemiteArcade.apk -Algorithm SHA256).Hash.ToLower()
 [IO.File]::WriteAllText("$PSScriptRoot\YosemiteArcade.apk.sha256", "$hash  YosemiteArcade.apk")

@@ -3,9 +3,10 @@
 # (same pipeline as build.ps1 and Wave TV's build.ps1).
 #
 # Env:
-#   ANDROID_BT   build-tools dir   (default /opt/android/android-15, build-tools 35)
-#   ANDROID_JAR  platform jar      (default /opt/android/android-34/android.jar)
-#   LIBS_DIR     androidx libs dir (default /opt/libs: webkit-1.18.0/, core-1.1.0/, jspecify, annotation-1.8.1.jar)
+#   ANDROID_BT   build-tools dir   (default: newest under $ANDROID_HOME/build-tools, else /opt/android/android-15)
+#   ANDROID_JAR  platform jar      (default: $ANDROID_HOME/platforms/android-34/android.jar, else /opt/android/android-34/android.jar)
+#   LIBS_DIR     androidx libs dir (default: ./libs when tests/libs.sh filled it, else /opt/libs: webkit-1.18.0/,
+#                core-1.1.0/, zxing-core, jspecify, annotation-1.8.1.jar)
 #   ANDROID_NDK  NDK dir (optional; default: newest under $ANDROID_HOME/ndk). Builds the native sound library
 #                app/jni/arcadeaudio.c (AAudio low-latency output for streams); without an NDK it's skipped
 #                and the app uses Java's AudioTrack instead (more sound delay).
@@ -33,9 +34,10 @@ done
 root="$(cd "$(dirname "$0")" && pwd)"
 app="$root/app"
 if [ "$store" = 1 ]; then build="$root/build-store"; else build="$root/build"; fi
-BT="${ANDROID_BT:-/opt/android/android-15}"
-JAR="${ANDROID_JAR:-/opt/android/android-34/android.jar}"
-LIBS="${LIBS_DIR:-/opt/libs}"
+sdk="${ANDROID_HOME:-/nonexistent}"
+BT="${ANDROID_BT:-$(ls -d "$sdk"/build-tools/* 2>/dev/null | sort -V | tail -1 || true)}"; BT="${BT:-/opt/android/android-15}"
+JAR="${ANDROID_JAR:-$sdk/platforms/android-34/android.jar}"; [ -f "$JAR" ] || JAR=/opt/android/android-34/android.jar
+LIBS="${LIBS_DIR:-$root/libs}"; [ -f "$LIBS/webkit-1.18.0/classes.jar" ] || LIBS=/opt/libs
 KS="${ARCADETV_KEYSTORE:-$root/arcadetv-test.keystore}"
 : "${ARCADETV_KEYSTORE_PASS:?set ARCADETV_KEYSTORE_PASS}"
 # Only ever the app's own key: a build signed with any other can't install over the copy on a TV or phone
@@ -82,7 +84,7 @@ find "$build/obj" -name '*.class' > "$build/classes.txt"
 "$BT/d8" --release --min-api 24 --lib "$JAR" --classpath "$LIBS/annotation-1.8.1.jar" --classpath "$LIBS/jspecify-1.0.0.jar" \
   --output "$build/dex" @"$build/classes.txt" "${libjars[@]}"
 echo "[4b] native sound library (NDK)"
-NDK="${ANDROID_NDK:-$(ls -d "${ANDROID_HOME:-/nonexistent}"/ndk/* 2>/dev/null | sort -V | tail -1)}"
+NDK="${ANDROID_NDK:-$(ls -d "${ANDROID_HOME:-/nonexistent}"/ndk/* 2>/dev/null | sort -V | tail -1 || true)}"
 if [ -n "$NDK" ] && [ -d "$NDK/toolchains/llvm/prebuilt" ]; then
   cc="$(ls -d "$NDK"/toolchains/llvm/prebuilt/*/bin | head -1)"
   for pair in armeabi-v7a:armv7a-linux-androideabi26 arm64-v8a:aarch64-linux-android26               x86:i686-linux-android26 x86_64:x86_64-linux-android26; do
