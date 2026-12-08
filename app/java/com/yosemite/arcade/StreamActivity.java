@@ -406,6 +406,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         boolean guest = joined || inviteMode;
         awayWatching = StreamPicture.keepWhileAway(guest, openToOthers, partyGame, opennessUnknown, party.roomHasOthers());
         dismissLost();
+        dismissIdle();
         if (touchPad != null) touchPad.releaseAll();
         restPace("stepped away"); // nothing is decoded while away, watched or not
         SelkiesSocket s = socket;
@@ -520,6 +521,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         main.removeCallbacksAndMessages(null);
         releaseAwayLock();
         dismissLost();
+        dismissIdle();
         Dlg card = endDlg;
         endDlg = null;
         if (card != null) try { card.dismiss(); } catch (Exception ignored) { }
@@ -1944,6 +1946,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 clearNote(session.claimedAt);
                 closeMenu();
                 dismissLost();
+                dismissIdle();
                 detach("Moved to another device");
                 Toasts.show(getApplicationContext(), "Your game moved to another device", Toasts.INFO, 4000);
                 finish();
@@ -1962,6 +1965,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 clearNote(session.claimedAt);
                 closeMenu();
                 dismissLost();
+                dismissIdle();
                 if (awayAt != 0) PartyService.gameEnded(this, "Your game was saved and quit on another device");
                 PlayedWith.Card card = hostCard(); // (before the end: who was in it)
                 // the game really ended: the party hears it (onDestroy's Party.ended), unlike game-moved
@@ -2985,6 +2989,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 : ", the server said so") + ")");
         main.removeCallbacks(connectTask);
         dismissLost();
+        dismissIdle();
         closeMenu();
         if (awayAt != 0) PartyService.gameEnded(this, PlayedWith.ended(host, hostSaid));
         // the host's word comes through the room and says which party is its own; the hangout's word or the room's end
@@ -3056,6 +3061,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         work.post(() -> clearNote(at));
         closeMenu();
         dismissLost();
+        dismissIdle();
         Runnable r = () -> {
             ownOverLater = null;
             if (isFinishing() || ending) return;
@@ -3262,6 +3268,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (picker != null) { root.removeView(picker); picker = null; }
         closeMenu();
         dismissLost();
+        dismissIdle();
         // your own game on your server: also another game, or this one on the TV when it plays here
         problem(heading, message, !joined && !inviteMode && romJson != null);
     }
@@ -4613,6 +4620,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
+        usedAt = android.os.SystemClock.elapsedRealtime(); // someone is here ("Are you still playing?")
         boolean fromPad = PadBridge.isFromController(e.getDevice(), e.getSource());
         if (!playing && panel == null) { // picker, loading steps or a problem: A presses, B / Back goes back
             UiSounds.key(this, getWindow(), e);
@@ -4694,6 +4702,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
     }
 
+    /** A finger anywhere on the game screen: someone is here ("Are you still playing?"). */
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        usedAt = android.os.SystemClock.elapsedRealtime();
+        return super.dispatchTouchEvent(e);
+    }
+
     @Override
     public boolean dispatchGenericMotionEvent(MotionEvent e) {
         if (playing && panel == null && PadBridge.isFromController(e.getDevice(), e.getSource()) && pads.onMotion(e)) return true;
@@ -4731,6 +4746,106 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         StreamInput in = input;
         int g = in == null ? 0 : in.gameSeat(slot);
         return g > 0 ? g : slot + 1;
+    }
+
+    // ---- "Are you still playing?" -----------------------------------------------------------------
+
+    private IdleWatch idle;     // made when the game first runs (stillPlaying)
+    private Dlg idleDlg;        // the question over the game
+    private TextView idleLine;  // its countdown
+    /**
+     * When someone last pressed a key or touched this screen (elapsedRealtime ms). What goes to the game itself
+     * (controllers, phones, the finger controller) is StreamInput.usedAt.
+     */
+    private volatile long usedAt;
+
+    /**
+     * Every second while the game runs (statsTick): a game of your own that nobody has touched for the time chosen in
+     * Settings (Store.stillPlayingMinutes, 10 by default) asks "Are you still playing?", and saves and closes two
+     * minutes later when nobody answers: a console left running is free for others again, and the save is kept
+     * (saveAndQuit, as the menu's own button). Any press answers it. Never asked in someone else's game, while someone
+     * else is in yours, while the app is behind (a phone's five minutes away are their own rule), on the loading or
+     * the connection-lost page. Main thread.
+     */
+    private void stillPlaying() {
+        if (!playing) return;
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (idle == null) idle = new IdleWatch(store.stillPlayingMinutes() * 60_000L, now);
+        StreamInput in = input;
+        idle.used(Math.max(usedAt, in == null ? 0 : in.usedAt));
+        boolean counts = inFront && awayAt == 0 && !joined && !inviteMode && !party.roomHasOthers() && lostDlg == null
+                && launch.getVisibility() != View.VISIBLE;
+        switch (idle.tick(now, counts)) {
+            case IdleWatch.ASK: askStillPlaying(); break;
+            case IdleWatch.WITHDRAW:
+                DebugLog.add(this, DebugLog.EVENT, "Still playing: someone is, the question is gone");
+                dismissIdle();
+                break;
+            case IdleWatch.CLOSE: {
+                dismissIdle();
+                String g = gameName == null || gameName.isEmpty() ? "your game" : gameName;
+                String waited = IdleWatch.words(store.stillPlayingMinutes());
+                DebugLog.add(this, DebugLog.EVENT, "Still playing: no answer, saving and closing (nothing pressed for " + waited + ")");
+                // said on the next screen (and as a notification on a phone): the game is saved, not lost
+                PartyService.gameClosedIdle(this, g, waited);
+                saveAndQuit();
+                return;
+            }
+            default: break;
+        }
+        TextView line = idleLine;
+        if (line != null && idle.asking()) line.setText("Saves and closes in " + IdleWatch.clock(idle.left(now)));
+    }
+
+    /** The question over the game: Keep playing first and focused (OK, A, Back and a tap beside it all keep playing). */
+    private void askStillPlaying() {
+        if (isFinishing() || ending) return;
+        dismissIdle();
+        closeMenu();
+        // the dialog takes the keys from here: nothing may stay held in the game (its key-ups go to the dialog)
+        if (input != null) input.releaseRemote();
+        if (touchPad != null) touchPad.releaseAll();
+        pads.setSuspended(true);
+        TextView line = new TextView(this);
+        line.setTextColor(Look.AMBER);
+        line.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Look.px(this, Look.text(this, 17)));
+        line.setTypeface(Look.font(400));
+        line.setIncludeFontPadding(false);
+        line.setPadding(0, Look.px(this, 14), 0, 0);
+        line.setText("Saves and closes in " + IdleWatch.clock(IdleWatch.ANSWER_MS));
+        idleLine = line;
+        idleDlg = Ui.dialog(this, "Are you still playing?")
+                .setMessage("Nobody has pressed anything for " + IdleWatch.words(store.stillPlayingMinutes())
+                        + ". With no answer the game is saved and closed, so the console is free for others.")
+                .setView(line)
+                .setPositiveButton("Keep playing", (d, w) -> keepPlaying())
+                .setNegativeButton("Save and quit", (d, w) -> { idleGone(); saveAndQuit(); })
+                .setOnCancelListener(d -> keepPlaying())
+                .setPrimaryFirst(true)
+                .show();
+        UiSounds.popup(this, true);
+        DebugLog.add(this, DebugLog.EVENT, "Still playing: asked (nothing pressed for " + IdleWatch.words(store.stillPlayingMinutes()) + ")");
+    }
+
+    private void keepPlaying() {
+        idleGone();
+        if (idle != null) idle.keep(android.os.SystemClock.elapsedRealtime());
+        DebugLog.add(this, DebugLog.EVENT, "Still playing: Keep playing");
+    }
+
+    /** The question closed by one of its own buttons: the controllers are the game's again. */
+    private void idleGone() {
+        if (idleDlg == null) return;
+        idleDlg = null;
+        idleLine = null;
+        if (lostDlg == null && panel == null) pads.setSuspended(false);
+    }
+
+    private void dismissIdle() {
+        Dlg d = idleDlg;
+        if (d != null && idle != null) idle.keep(android.os.SystemClock.elapsedRealtime()); // (no countdown without its question)
+        idleGone();
+        if (d != null && d.isShowing()) { try { d.dismiss(); } catch (Exception ignored) { } }
     }
 
     // ---- stats ------------------------------------------------------------------------------------
@@ -4774,6 +4889,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (statsView.level() > 0) showStats(fpsShown, fpsIn, gameFps, mbps, dec, sound);
             statsShown();
             startLog(now);
+            stillPlaying();
             main.postDelayed(this, 1000);
         }
     };

@@ -109,6 +109,8 @@ party and in-game pictures are drawn from the app's own screens and controllers.
   Hold Back on the remote or Select on a controller.
 - **Saves you can trust.** Save states, in-game saves, and Resume that brings you back to your newest one.
   A save that fails tells you so. Tidy up clears the old copies RomM keeps.
+- **Are you still playing?** A game nobody has touched for a while asks, then saves and closes by itself,
+  so a console left running is free for others and your place is kept. You choose how long, or never.
 - **Multi-disc games.** Start on any disc or disk, and change discs in a PlayStation game while you play
   without losing your memory card.
 

@@ -2,6 +2,12 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.25 (2026-12-07)
+
+**Are you still playing?** A game of yours that nobody has touched for 10 minutes asks, and with no answer saves and closes two minutes later, so a console left running is free for others again and your place is kept. Any press answers it. The next screen tells you it happened. It is never asked while someone else is in your game. Settings, Streaming & picture has the choice: 10 minutes, 30 minutes, 1 hour or Never.
+
+**A bigger code to scan.** The phone code a TV shows over a game with nobody playing is nearly twice the size and drawn sharper, so a phone reads it from the sofa.
+
 ## 0.27.24 (2026-12-07)
 
 This one is for the app on a phone held upright. A TV looks and works as before.

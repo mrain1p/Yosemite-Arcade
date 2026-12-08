@@ -136,12 +136,31 @@ public class PartyService extends Service {
     /** What gameEnded said, for the next screen of ours to come up (the notification may not have shown). */
     private static volatile String endedNote;
 
+    /** endedNote is the idle close's (gameClosedIdle): nobody may be there to read a toast, so it waits as a dialog. */
+    private static volatile boolean endedStays;
+
+    /**
+     * "Are you still playing?" got no answer and the game was saved and closed (StreamActivity.stillPlaying): said on
+     * the next screen as a dialog that stays until someone presses OK (the room may be empty for hours), and as a
+     * notification on a phone.
+     */
+    static void gameClosedIdle(Context c, String game, String waited) {
+        endedStays = true;
+        gameEnded(c, game + " was saved and closed: nobody pressed anything for " + waited);
+    }
+
     /** The next screen of ours: says once how a held game ended while the player was away. Main thread. */
     static void sayEnded(android.app.Activity a) {
         String n = endedNote;
         if (n == null) return;
         endedNote = null;
-        Toasts.show(a, n, Toasts.INFO, 6000);
+        boolean stays = endedStays;
+        endedStays = false;
+        if (stays) {
+            Ui.dialog(a, "Nobody was playing")
+                    .setMessage(n + ", so the console is free for others. Your game continues from where it was saved.")
+                    .setPositiveButton("OK", null).show();
+        } else Toasts.show(a, n, Toasts.INFO, 6000);
         NotificationManager nm = (NotificationManager) a.getSystemService(NOTIFICATION_SERVICE);
         if (nm != null) try { nm.cancel(SAVED_ID); } catch (Exception ignored) { } // said here: not twice
     }

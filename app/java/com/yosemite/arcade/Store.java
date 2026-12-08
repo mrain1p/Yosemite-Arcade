@@ -188,6 +188,16 @@ final class Store {
     boolean bridge() { return p.getBoolean("bridge", true); }
     void setBridge(boolean on) { p.edit().putBoolean("bridge", on).apply(); bump(); }
 
+    /**
+     * "Are you still playing?" (IdleWatch): minutes a game of your own may go without a press before it asks, then
+     * saves and closes. 10 by default; 0 = never asked. (1 is Debug mode's, for a test that needn't wait.)
+     */
+    int stillPlayingMinutes() {
+        int m = Math.max(0, p.getInt("stillPlayingMin", IdleWatch.MINUTES[0]));
+        return m == 1 && !debug() ? IdleWatch.MINUTES[0] : m; // (the test's minute counts only in Debug mode)
+    }
+    void setStillPlayingMinutes(int m) { p.edit().putInt("stillPlayingMin", m).apply(); }
+
     int graceMinutes() { return p.getInt("graceMin", 3); }
     void setGraceMinutes(int m) { p.edit().putInt("graceMin", m).apply(); }
 

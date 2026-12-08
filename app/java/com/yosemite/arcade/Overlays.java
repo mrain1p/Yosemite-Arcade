@@ -127,8 +127,10 @@ final class Overlays {
      * What a TV's game says while nobody plays here (the remote is no player): a quiet card in the bottom right with the
      * phone code itself, "Scan to play" and "or connect a controller", so a phone scans it without opening the menu.
      * link null (no code yet, or none reachable): the words alone. Never focused. Built once and redrawn only when the
-     * link changes; the caller shows, hides and keeps it, and hides it while a corner card (a message, an invite) is up
-     * in the same corner (PlayingWatch.cardsOn). It sits on the line toasts and those cards share (Look.noticeBottom).
+     * link changes. The code is drawn large (a quarter of the screen's height, on a wide white edge) and made at the
+     * very size it is shown, so every square is whole pixels with sharp edges: its link is long (about 260 letters),
+     * and it is scanned from the sofa, across the room. The caller shows, hides and keeps it, and hides it while a
+     * corner card (a message, an invite) is up in the same corner (PlayingWatch.cardsOn). It sits on the line toasts and those cards share (Look.noticeBottom).
      * index: where in root it goes (under a loading screen and menu).
      */
     static LinearLayout nobodyCard(Activity a, FrameLayout root, int index, LinearLayout existing, String link) {
@@ -151,29 +153,30 @@ final class Overlays {
         c.removeAllViews();
         c.setTag(link);
         LibraryUi ui = new LibraryUi(a);
-        android.graphics.Bitmap code = link == null ? null : Ui.qr(link, 300);
+        int side = Look.px(a, 270), pad = Look.px(a, 12);
+        android.graphics.Bitmap code = link == null ? null : Ui.qr(link, side - 2 * pad); // (never scaled: sharp squares)
         if (code != null) {
-            c.setPadding(Look.px(a, 14), Look.px(a, 14), Look.px(a, 26), Look.px(a, 14));
+            c.setPadding(Look.px(a, 16), Look.px(a, 16), Look.px(a, 32), Look.px(a, 16));
             android.widget.ImageView q = new android.widget.ImageView(a);
             q.setImageBitmap(code);
             q.setContentDescription("A code to scan with a phone");
-            int pad = Look.px(a, 8);
             q.setPadding(pad, pad, pad, pad);
+            q.setScaleType(android.widget.ImageView.ScaleType.CENTER);
             q.setBackground(ui.round(Look.WHITE, 10)); // as every QR's backing (PlayMenu.qrCard)
-            c.addView(q, new LinearLayout.LayoutParams(Look.px(a, 150), Look.px(a, 150)));
+            c.addView(q, new LinearLayout.LayoutParams(side, side));
         } else {
             c.setPadding(Look.px(a, 24), Look.px(a, 16), Look.px(a, 24), Look.px(a, 16));
         }
         LinearLayout words = new LinearLayout(a);
         words.setOrientation(LinearLayout.VERTICAL);
-        words.addView(ui.text(code != null ? "Scan to play" : "To play, connect a controller", 19, Look.TEXT, 700));
+        words.addView(ui.text(code != null ? "Scan to play" : "To play, connect a controller", code != null ? 26 : 19, Look.TEXT, 700));
         if (code != null) {
-            TextView s = ui.text("with a phone, or connect\na controller", 17, Look.MUTED, 400);
-            s.setPadding(0, Look.px(a, 6), 0, 0);
+            TextView s = ui.text("with a phone, or connect\na controller", 20, Look.MUTED, 400);
+            s.setPadding(0, Look.px(a, 8), 0, 0);
             words.addView(s);
         }
         LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        if (code != null) wl.leftMargin = Look.px(a, 20);
+        if (code != null) wl.leftMargin = Look.px(a, 24);
         c.addView(words, wl);
         return c;
     }
