@@ -569,9 +569,9 @@ public class ServersActivity extends TvActivity {
                     line(MARK_BAD, "These are two different RomM servers: save them as separate servers.");
                     stripe = Look.RED;
                 } else if (any != null) {
-                    String what = "RomM " + shortVersion(any.version) + (any.consoles >= 0 ? ", " + any.consoles + " consoles" : "");
+                    String what = "RomM " + Romm.shortVersion(any.version) + (any.consoles >= 0 ? ", " + any.consoles + " consoles" : "");
                     line(MARK_OK, bothOk ? "Both are the same RomM (" + (any.consoles >= 0 ? any.consoles + " consoles, " : "")
-                            + "RomM " + shortVersion(any.version) + ")" : "It’s " + what);
+                            + "RomM " + Romm.shortVersion(any.version) + ")" : "It’s " + what);
                     boolean miss = hasH && (h == null || !h.ok()) || hasA && (a == null || !a.ok());
                     stripe = miss ? Look.AMBER : Look.GREEN;
                 } else {
@@ -611,12 +611,6 @@ public class ServersActivity extends TvActivity {
     }
 
     /** 5.5.0-beta.2 -> 5.5. */
-    private static String shortVersion(String v) {
-        if (v == null || v.isEmpty()) return "";
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(\\d+\\.\\d+)").matcher(v);
-        return m.find() ? m.group(1) : v;
-    }
-
     // ---- Save, Remove --------------------------------------------------------------------------------------------
 
     private void save() {
@@ -776,7 +770,7 @@ public class ServersActivity extends TvActivity {
         foundCount++;
         Store.Server known = store.byAddress(p.base);
         Store.Server same = known == null ? store.byFingerprint(p.fingerprint) : null;
-        String sub = Romm.shortForm(p.base) + " · RomM " + shortVersion(p.version)
+        String sub = Romm.shortForm(p.base) + " · RomM " + Romm.shortVersion(p.version)
                 + (known != null ? " · already on " + Device.here(this) + " as " + known.displayName() : same != null ? " · another address of " + same.displayName() + "?" : "");
         View row = ui.srow(Icons.I.SERVER, known != null ? known.displayName() : "RomM", sub, null, () -> pick(p));
         kit.add(found, row, true, foundCount == 1 ? 14 : 12);

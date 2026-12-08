@@ -3605,10 +3605,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         // a short header: the game and two short lines (the cover and a row of faces took a fifth of the panel)
         long now = System.currentTimeMillis();
         String time = gameRunsAt <= 0 ? "Starting" : !host ? "you joined " + StreamScreens.duration(now - gameRunsAt) + " ago"
-                : StreamScreens.duration(now - gameRunsAt) + partOfDay(now);
+                : StreamScreens.duration(now - gameRunsAt) + StreamScreens.partOfDay(now);
         // the console and whose game on the first line, the time on the second (a long console name was cut off)
         m.header("", gameName.isEmpty() ? "Game menu" : gameName,
-                joinWords(BrowseUi.plainConsoleName(platformName), !host ? "in " + owner + " game" : null),
+                StreamScreens.joinWords(BrowseUi.plainConsoleName(platformName), !host ? "in " + owner + " game" : null),
                 time + (host && lastSavedAt > 0 ? " · saved " + StreamScreens.clock(lastSavedAt) : ""));
 
         m.resume(this::closeMenu);
@@ -3852,20 +3852,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private long startStateAt;     // the save state this game started from (Load state's value until you save)
     private int currentDisc = 1;   // the disc in the console (the one it started on, then the last one swapped to)
     private int pickedDisc;        // "Start on another disc": the disc file this start names (RomM file id), 0 none
-
-    /** " tonight" / " today": "1 h 12 min tonight". */
-    private static String partOfDay(long now) {
-        java.util.Calendar c = java.util.Calendar.getInstance();
-        c.setTimeInMillis(now);
-        int h = c.get(java.util.Calendar.HOUR_OF_DAY);
-        return h >= 18 || h < 4 ? " tonight" : " today";
-    }
-
-    private static String joinWords(String... parts) {
-        StringBuilder b = new StringBuilder();
-        for (String p : parts) if (p != null && !p.isEmpty()) { if (b.length() > 0) b.append(" · "); b.append(p); }
-        return b.toString();
-    }
 
     private String displayEmulator() {
         String e = session.label != null && !session.label.isEmpty() ? session.label : emulator;

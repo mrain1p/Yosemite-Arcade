@@ -558,15 +558,10 @@ public class HomeActivity extends TvActivity {
         Store.Server same = store.byFingerprint(p.fingerprint);
         c.title = same != null ? same.displayName() : "RomM";
         c.addr = Romm.shortForm(p.base);
-        c.version = shortVersion(p.version);
+        c.version = Romm.shortVersion(p.version);
         c.of = same != null ? same.displayName() : null;
         c.sub = c.line();
         return c;
-    }
-
-    private static String shortVersion(String v) {
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(\\d+\\.\\d+)").matcher(v == null ? "" : v);
-        return m.find() ? m.group(1) : v == null || v.isEmpty() ? "" : v;
     }
 
     /** In the background: the server's name on the network ("RomM on Yosemite") and how many consoles it has. */

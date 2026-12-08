@@ -1295,4 +1295,19 @@ final class StreamScreens {
             return 0;
         }
     }
+
+    /** " tonight" / " today": "1 h 12 min tonight". */
+    static String partOfDay(long now) {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.setTimeInMillis(now);
+        int h = c.get(java.util.Calendar.HOUR_OF_DAY);
+        return h >= 18 || h < 4 ? " tonight" : " today";
+    }
+
+    /** The parts that say something, with " · " between them (a game menu's lines). */
+    static String joinWords(String... parts) {
+        StringBuilder b = new StringBuilder();
+        for (String p : parts) if (p != null && !p.isEmpty()) { if (b.length() > 0) b.append(" · "); b.append(p); }
+        return b.toString();
+    }
 }

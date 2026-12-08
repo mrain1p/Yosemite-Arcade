@@ -2121,7 +2121,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         long t2 = System.currentTimeMillis();
         HomeFeed.Page added = HomeFeed.page(r + "order_by=created_at&order_dir=desc&limit=20&" + Library.GROUPED, d.extras);
         if (!added.ok) d.missed.add("added");
-        d.added.addAll(once(added.games));
+        d.added.addAll(Library.once(added.games));
         d.addedTotal = added.total;
         long t3 = System.currentTimeMillis();
         for (String type : new String[]{"mode", "franchise", "genre"}) {
@@ -2137,18 +2137,6 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     private static boolean allPlayed(List<Library.Game> games) {
         for (Library.Game g : games) if (g.lastPlayed <= 0) return false;
         return true;
-    }
-
-    /** A list minus tiles that are just another version of one already listed (as Library.gamesOnce). */
-    private static List<Library.Game> once(List<Library.Game> all) {
-        List<Library.Game> out = new ArrayList<>();
-        Set<Integer> covered = new HashSet<>();
-        for (Library.Game g : all) {
-            if (covered.contains(g.id)) continue;
-            out.add(g);
-            for (int id : g.others) covered.add(id);
-        }
-        return out;
     }
 
     /** The game rows, by name: each is its own RomM query and can fail on its own. */
