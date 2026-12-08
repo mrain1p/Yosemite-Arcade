@@ -20,6 +20,10 @@ Fixes from a review of the whole app. Nothing new to learn; several things now d
 
 **Phones and controllers.** Phone sign-in no longer stays on the code when the phone dropped off at the last moment. The controller code does not change in the middle of a game. A controller whose seat a phone took for a moment is back on its own seat next time. Players 2 to 4 on the same TV work again after the connection dropped and came back.
 
+**Phones keep working after the Wi-Fi blinks.** When the TV's Wi-Fi dropped for a few seconds, the code for phones (controller, sign-in, join with a link) stopped answering until the app was restarted. Now the same code works again as soon as the Wi-Fi is back.
+
+**Hiding from others works with people on an older version.** Someone still on 0.27.27 who set Visibility to hidden could stay listed as here on your screen. They now disappear as they should.
+
 **Sound on Fire TV** comes back by itself when the output is lost mid-game (a receiver switching, an HDMI re-sync) instead of staying silent until you quit.
 
 **Opening or closing a game to others** no longer starts it again from an older save when the save failed: it says so and goes back to the game's page.

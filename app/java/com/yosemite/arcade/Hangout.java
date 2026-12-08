@@ -254,14 +254,21 @@ final class Hangout {
     // member can read every key. So what a room message says about a person (hidden, their app's version, an open
     // party) counts only until that connection has spoken to us privately once, where RomM names the sender: from
     // then on only its private word counts. Two apps of this version do that within a second of meeting (each
-    // answers the other's first "here" privately). An older app never speaks privately first and is taken at its
-    // room word, as before.
+    // answers the other's first "here" privately). An older app answers a newcomer's question privately too, but
+    // tells its changes (hidden, an open party) to the room only: so a private "here" vouches for its connection
+    // only when it names a version that tells them privately as well (vouches). An older app is taken at its room
+    // word, as before.
+    static final String WORD_SINCE = "0.27.28"; // the first version that tells visibility and open parties privately
     private static final Set<String> vouched = new java.util.HashSet<>(); // connections that told us "here" privately
     private static final Set<String> told = new java.util.HashSet<>();    // connections we told privately
 
     /** Whether what a message says about its sender is believed: a private one always, a room one only from a
      *  connection that never spoke to us privately. */
     static boolean takesWord(boolean direct, boolean vouched) { return direct || !vouched; }
+
+    /** Whether a "here" makes its connection one whose private word alone counts from now on: a private one from
+     *  an app (v, the version it names) that says everything about itself privately too. */
+    static boolean vouches(boolean direct, String v) { return direct && v != null && !v.isEmpty() && !older(v, WORD_SINCE); }
 
     /**
      * Sends a message of this type to these people (null: everyone in the hangout). False when we aren't in the
@@ -790,7 +797,7 @@ final class Hangout {
             heardHidden(from, m.optBoolean("hidden"));
             versions.put(from.toLowerCase(java.util.Locale.ROOT), m.optString("v", m.has("hidden") ? "0.24.0" : "")); // 0.24.0 sent "hidden" but no "v"
         }
-        if (direct) vouched.add(k);
+        if (vouches(direct, m.optString("v"))) vouched.add(k);
         // answered privately once per connection: to a newcomer's question, and to anyone's first private word
         // (so both sides know each other after one round)
         if ((m.optBoolean("ask") && fresh || direct) && told.add(k)) try { send("here", new JSONObject().put("ask", false).put("hidden", isHidden()).put("v", BuildInfo.VERSION), from); } catch (Exception ignored) { }

@@ -63,7 +63,7 @@ final class PhoneLogin {
         String ip = Lan.address(context);
         if (ip == null) return null;
         try {
-            server = Lan.listen(ip);
+            server = Lan.listen();
             server.setSoTimeout(1000); // wake up every second to check the lifetime
         } catch (Exception e) {
             return null;
@@ -105,6 +105,7 @@ final class PhoneLogin {
             } catch (Exception closed) {
                 break;
             }
+            if (!Lan.home(s)) { try { s.close(); } catch (Exception ignored) { } continue; } // (not from the home network)
             // Each connection on its own thread: phone browsers open spare connections that
             // never send anything, and one of those must not hold up the real request.
             if (clients.incrementAndGet() > MAX_CLIENTS) {
