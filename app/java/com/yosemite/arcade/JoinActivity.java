@@ -316,7 +316,7 @@ public class JoinActivity extends TvActivity {
             String ip = Lan.address(JoinActivity.this);
             if (ip == null) return null;
             secret = Lan.secret(12);
-            try { server = new ServerSocket(0); } catch (Exception e) { return null; }
+            try { server = Lan.listen(ip); } catch (Exception e) { return null; }
             running = true;
             Thread t = new Thread(this::loop, "arcade-join-inbox");
             t.setDaemon(true);

@@ -236,7 +236,8 @@ final class Party {
             JSONObject m = new JSONObject().put("pid", id).put("host", host).put("count", members.size());
             if (next != null) m.put("next", next.optString("rom_name"));
             if (game != null) m.put("playing", game.optString("rom_name"));
-            Hangout.send("party-open", m, (List<String>) null);
+            Hangout.send("party-open", m, (List<String>) null); // to the room, for apps that only read it there,
+            Hangout.sendEach("party-open", m);                  // and privately, which is the copy this version believes
         } catch (Exception ignored) { }
         MAIN.postDelayed(AD, 60_000);
     }

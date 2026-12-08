@@ -63,7 +63,7 @@ final class PhoneLogin {
         String ip = Lan.address(context);
         if (ip == null) return null;
         try {
-            server = new ServerSocket(0);
+            server = Lan.listen(ip);
             server.setSoTimeout(1000); // wake up every second to check the lifetime
         } catch (Exception e) {
             return null;
