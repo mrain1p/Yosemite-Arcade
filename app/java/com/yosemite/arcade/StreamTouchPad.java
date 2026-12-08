@@ -365,7 +365,7 @@ final class StreamTouchPad implements TouchFace.Sink {
         try {
             face.load(fam, tall, new JSONObject().put("tall", tall).put("max", TouchFace.MAX)
                     .put("lift", tall && !folded() ? TouchFace.LIFT_DP[a.store.padLift()] : 0)
-                    .put("see", TouchFace.SEE[a.store.padSee()]));
+                    .put("see", TouchFace.SEE[a.store.padSee()]).put("spread", a.store.padSpread()));
         } catch (Exception e) {
             DebugLog.add(a, DebugLog.ERROR, "Touch controller: couldn't load " + fam + " (" + e + ")");
         }

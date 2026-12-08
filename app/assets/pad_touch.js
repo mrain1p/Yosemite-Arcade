@@ -193,14 +193,14 @@
         return pad;
       },
       /**
-       * Where the face is on the surface: design px * scale + (offX, offY). On a screen wider than an upright face
-       * (tr > 0), the right hand's pieces sit tr design px further right and the middle ones tc (side "r" / "c").
+       * Where the face is on the surface: design px * scale + (offX, offY), each hand's pieces moved by sh.l / sh.c /
+       * sh.r design px (side "l" / "c" / "r"; PadTouch.place says how far; the drawing moves by --tl / --tc / --tr).
        */
-      frame: function (sc, ox, oy, tr, tc) {
-        scale = sc; offX = ox; offY = oy;
+      frame: function (sc, ox, oy, sh) {
+        scale = sc; offX = ox; offY = oy; sh = sh || {};
         if (!pad) return;
         pad.controls.forEach(function (c) {
-          var d = c.side === 'r' ? (tr || 0) : c.side === 'c' ? (tc || 0) : 0;
+          var d = (c.side === 'r' ? sh.r : c.side === 'c' ? sh.c : c.side === 'l' ? sh.l : 0) || 0;
           c.x = c.x0 + d;
           if (c.cx0 != null) c.cx = c.cx0 + d;
         });
@@ -214,4 +214,69 @@
       get pad() { return pad; }
     };
   };
+
+  // ---- Spread: how far apart the two hands' pieces sit, one rule for every face ----
+  // A face is drawn for one width (844 sideways, 390 upright). On a longer phone, an open Fold or a tablet that
+  // leaves the main controls (D-pad, sticks, face buttons) too close to the screen's edges, far from where the thumbs
+  // rest. place() moves each hand's pieces toward the middle until their main controls sit a thumb's reach in
+  // from the edge, never closer to the other pieces than GAP; with "Close" it may also draw the face a little
+  // smaller to get there. The player's choice (spread): 0 Wide (as drawn), 1 Auto, 2 Close. Same numbers on every
+  // page: the phone page, the app sideways and upright, the controller-only screen, the checks and the pad lab.
+  var MM = 160 / 25.4;                 // css px per mm (Android: 160 dp to the inch; an iPhone's points are close)
+  var REACH_MM = [0, 24, 34];          // where a main control's centre wants to be, in from its edge (mm)
+  var GAP = 10, SHRINK = 0.85;         // design px kept between pieces of different hands; Close draws at least 85 %
+  function box(c) {
+    var w, h, x = c.x0 != null ? c.x0 : c.x, y = c.y;
+    if (c.t === 'kidney') { w = h = 2 * c.r + c.w; x = c.cx0 != null ? c.cx0 : c.cx; y = c.cy; }
+    else if (c.t === 'btn') { w = c.d; h = c.h || c.d; }
+    else if (c.t === 'dpad') { w = h = c.s; }
+    else if (c.t === 'stick') { w = h = c.B; }
+    else { w = c.w || 40; h = c.h || 40; if (c.angle) w = h = Math.max(w, h); }
+    return { l: x - w / 2, r: x + w / 2, t: y - h / 2, b: y + h / 2, x: x };
+  }
+  function main(c) { return c.t === 'dpad' || c.t === 'stick' || (c.t === 'btn' && c.idx !== 16) || c.t === 'kidney'; }
+  /** How far (design px) each hand may move in with `extra` spare design px across the face (spread evenly). */
+  function room(map, extra) {
+    var bx = map.controls.map(function (c) { return { s: c.side || 'c', b: box(c) }; }), most = Infinity;
+    bx.forEach(function (a) {
+      bx.forEach(function (o) {
+        if (a.s === o.s || a.s === 'r' || (a.s === 'c' && o.s !== 'r')) return; // each pair once: l-c, l-r, c-r
+        if (a.b.b + GAP <= o.b.t || o.b.b + GAP <= a.b.t) return;              // not side by side
+        if (o.b.x <= a.b.x) return;                                             // moving in takes it further away
+        var gap = o.b.l - a.b.r - GAP, k = a.s === 'l' && o.s === 'r' ? (gap + extra) / 2 : gap + extra / 2;
+        most = Math.min(most, k);
+      });
+    });
+    return Math.max(0, most === Infinity ? 1e4 : most);
+  }
+  /**
+   * Where a face goes on a W x H css px area: o = {w: the face's design width, h, tall: upright (the spare width
+   * goes between the hands) or sideways (centred), max: largest scale, spread: 0 / 1 / 2, scale: the fitted
+   * scale}. Returns {s, ox, sh: {l, c, r}, k}: the scale, the face's left in css px, each hand's move in design px.
+   */
+  window.PadTouch.place = function (map, W, o) {
+    var spread = o.spread == null ? 1 : o.spread, s = o.scale, k = 0, r;
+    var mains = map.controls.filter(main);
+    function at(s1) {
+      var extra = o.tall ? Math.max(0, W / s1 - o.w) : 0, ox = o.tall ? 0 : (W - o.w * s1) / 2;
+      var dl = Infinity, dr = Infinity; // the main controls' centres from the screen's edges, css px
+      mains.forEach(function (c) {
+        var b = box(c);
+        if (c.side === 'l') dl = Math.min(dl, ox + b.x * s1);
+        if (c.side === 'r') dr = Math.min(dr, W - ox - (b.x + extra) * s1);
+      });
+      var near = Math.min(dl, dr), want = REACH_MM[spread] * MM;
+      var need = near === Infinity ? 0 : Math.max(0, (want - near) / s1), free = room(map, extra);
+      return { s: s1, ox: ox, extra: extra, need: need, free: free, k: Math.min(need, free), near: near };
+    }
+    r = at(s);
+    if (spread === 2 && r.need > r.free + 1) { // Close: draw a little smaller for the rest of the way
+      var lo = Math.max(SHRINK, 0.5), f = 1;
+      for (var i = 0; i < 8 && f > lo; i++) { f = Math.max(lo, f - 0.025); r = at(s * f); if (r.need <= r.free + 1) break; }
+    }
+    k = spread ? r.k : 0;
+    var sh = o.tall ? { l: k, c: r.extra / 2, r: r.extra - k } : { l: k, c: 0, r: -k };
+    return { s: r.s, ox: r.ox, sh: sh, k: k, nearMm: r.near / MM, extra: r.extra };
+  };
+  window.PadTouch.SPREAD_NAMES = ['Wide', 'Auto', 'Close'];
 })();

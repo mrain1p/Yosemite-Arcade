@@ -347,7 +347,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         try {
             face.buzz = store.padBuzz();
             face.load(fam, tall, new JSONObject().put("tall", tall).put("max", TouchFace.MAX).put("solid", true).put("hide", false)
-                    .put("lift", tall ? TouchFace.LIFT_DP[store.padLift()] : 0));
+                    .put("lift", tall ? TouchFace.LIFT_DP[store.padLift()] : 0).put("spread", store.padSpread()));
         } catch (Exception e) {
             DebugLog.add(this, DebugLog.ERROR, "Touch controller: couldn't load " + fam + " (" + e + ")");
         }
@@ -700,6 +700,14 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
             store.setPadLift((lift + 1) % TouchFace.LIFT_NAMES.length);
             arrange();
             notice("Controller height: " + TouchFace.LIFT_NAMES[store.padLift()]);
+        });
+        final int spread = store.padSpread();
+        items.add("Button spread: " + TouchFace.SPREAD_NAMES[spread]);
+        icons.add(Icons.I.PAD);
+        acts.add(() -> {
+            store.setPadSpread((spread + 1) % TouchFace.SPREAD_NAMES.length);
+            arrange();
+            notice("Button spread: " + TouchFace.SPREAD_NAMES[store.padSpread()]);
         });
         items.add("Press buzz: " + TouchFace.BUZZ_NAMES[buzz]);
         icons.add(Icons.I.GAUGE);

@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pad lab</title>
+<!-- The pad lab: any controller face on any screen size, with the Spread rule the app uses (pad_touch.js
+     PadTouch.place), the thumbs' comfortable band drawn over it and the reach numbers beside it. For a person to look
+     at, and for the review's pictures (skill arcade-pads). Serve the project root over http and open
+     /tests/pads/lab.html (node tests/pads/labshots.mjs does both and takes the pictures).
+     The hash picks what shows: #family=PlayStation&set=wide|tall|app&spread=1&devices=all|phone,fold-open&band=1 -->
+<style>
+body { margin: 0; background: #1B1724; color: #EDE9F3; font: 13px Roboto, system-ui, sans-serif; }
+header { display: flex; gap: 10px; align-items: center; padding: 10px 14px; background: #120F18; position: sticky; top: 0; z-index: 5; flex-wrap: wrap; }
+header select, header label { font: inherit; color: inherit; }
+header select { background: #241F2F; border: 1px solid #3A3348; border-radius: 6px; padding: 4px 6px; }
+#grid { display: flex; flex-wrap: wrap; gap: 22px; padding: 16px; align-items: flex-start; }
+figure { margin: 0; }
+figcaption { margin: 0 0 6px; color: #ADA5BB; }
+figcaption b { color: #EDE9F3; font-weight: 600; }
+.dev { position: relative; overflow: hidden; background: #0C0A10; border-radius: 14px; box-shadow: 0 0 0 3px #3A3348; }
+.pic { position: absolute; background: repeating-linear-gradient(135deg, #2F4A3A 0 14px, #29412F 14px 28px); }
+.pic::after { content: "game picture"; position: absolute; left: 8px; top: 6px; color: #9FC3AB; font-size: 11px; }
+.stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; }
+.app .stage { opacity: .5; }
+.app .stage .stagebg, .app .stage .deco { display: none; }
+.band { position: absolute; top: 0; bottom: 0; background: rgba(177, 59, 255, .16); border-left: 1px dashed rgba(201, 167, 255, .7); border-right: 1px dashed rgba(201, 167, 255, .7); pointer-events: none; }
+.bar { position: absolute; left: 0; right: 0; top: 0; background: #0C0A10; border-bottom: 1px solid #2A2435; }
+.grip { position: absolute; top: 6px; height: 5px; border-radius: 3px; background: #B13BFF; }
+.mark { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 4px; background: #FFD34E; box-shadow: 0 0 0 2px #0C0A10; pointer-events: none; }
+.nums { color: #ADA5BB; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.nums .bad { color: #FF8A80; }
+</style>
+</head>
+<body>
+<header>
+  <select id="family"></select>
+  <select id="set"><option value="wide">Sideways: phone page</option><option value="app">Sideways: app over the picture</option><option value="tall">Upright: app</option></select>
+  <select id="spread"><option value="0">Wide</option><option value="1" selected>Auto</option><option value="2">Close</option></select>
+  <label><input type="checkbox" id="band" checked> thumb band (15 to 40 mm in)</label>
+  <label><input type="checkbox" id="marks" checked> main controls</label>
+  <span id="note" style="color:#ADA5BB"></span>
+</header>
+<div id="grid"></div>
+<script src="../../app/assets/pad_touch.js"></script>
+<script>
+(function () {
+  var ASSETS = '../../app/assets/', MM = 160 / 25.4, MAX = 1.12, BAR = 48, PX = 0.55; // PX: the lab draws dp at this size
+  var DEVICES = [
+    { id: 'phone-16x9', name: '16:9 phone', w: 360, h: 640 },
+    { id: 'phone', name: 'Phone', w: 393, h: 852 },
+    { id: 'phone-long', name: 'Long phone (20:9)', w: 412, h: 915 },
+    { id: 'fold-closed', name: 'Fold, closed', w: 368, h: 905 },
+    { id: 'fold-open', name: 'Fold, open', w: 750, h: 870 },
+    { id: 'tablet', name: 'Tablet', w: 800, h: 1280 }
+  ];
+  var $ = function (i) { return document.getElementById(i); };
+  var hp = {}; location.hash.replace(/^#/, '').split('&').forEach(function (kv) { var i = kv.indexOf('='); if (i > 0) hp[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); });
+  var cache = {};
+  function get(url) { return cache[url] || (cache[url] = fetch(url).then(function (r) { if (!r.ok) throw new Error(url); return url.slice(-5) === '.json' ? r.json() : r.text(); })); }
+  function main(c) { return c.t === 'dpad' || c.t === 'stick' || c.t === 'kidney' || (c.t === 'btn' && c.idx !== 16); }
+
+  function one(d, html, map0, set, spread) {
+    var map = JSON.parse(JSON.stringify(map0)), tall = set === 'tall';
+    var W = tall ? d.w : d.h, H = tall ? d.h : d.w;
+    var fw = tall ? (map.w || 390) : 844, fh = tall ? (map.h || 300) : 390;
+    var fig = document.createElement('figure'), dev = document.createElement('div');
+    dev.className = 'dev' + (set === 'app' ? ' app' : ''); dev.style.width = W * PX + 'px'; dev.style.height = H * PX + 'px';
+    var s0, top = 0, p;
+    if (tall) {
+      // upright: the picture on top, the bar and the face under it (the face at its phone size: TouchFace.stackedScale's top)
+      s0 = Math.min(W / fw, MAX);
+      p = PadTouch.place(map, W, { w: fw, h: fh, tall: true, scale: s0, spread: spread });
+      var fhPx = fh * p.s, picH = H - BAR - fhPx, pw = Math.min(W, picH * 4 / 3);
+      var pic = document.createElement('div'); pic.className = 'pic';
+      pic.style.cssText = 'left:' + (W - pw) / 2 * PX + 'px;top:0;width:' + pw * PX + 'px;height:' + pw * 3 / 4 * PX + 'px';
+      dev.appendChild(pic);
+      var bar = document.createElement('div'); bar.className = 'bar'; bar.style.top = picH * PX + 'px'; bar.style.height = BAR * PX + 'px'; dev.appendChild(bar);
+      top = H - fhPx;
+    } else {
+      s0 = Math.min(W / 844, H / 390);
+      p = PadTouch.place(map, W, { w: 844, h: 390, scale: s0, spread: spread });
+      top = set === 'wide' ? Math.max(0, (H - 390 * p.s) / 2) : H - 390 * p.s;
+      if (set === 'app') {
+        var pw2 = Math.min(W, H * 4 / 3), pic2 = document.createElement('div'); pic2.className = 'pic';
+        pic2.style.cssText = 'left:' + (W - pw2) / 2 * PX + 'px;top:0;width:' + pw2 * PX + 'px;height:' + H * PX + 'px';
+        dev.appendChild(pic2);
+        var g = document.createElement('div'); g.className = 'grip'; g.style.left = 20 * PX + 'px'; g.style.width = 44 * PX + 'px'; dev.appendChild(g);
+      }
+    }
+    var st = document.createElement('div'); st.className = 'stage';
+    var sw = tall ? fw + p.extra : 844;
+    st.style.width = sw + 'px'; st.style.height = fh + 'px';
+    st.style.setProperty('--tl', p.sh.l + 'px'); st.style.setProperty('--tc', p.sh.c + 'px'); st.style.setProperty('--tr', p.sh.r + 'px');
+    st.style.transform = 'translate(' + p.ox * PX + 'px,' + top * PX + 'px) scale(' + p.s * PX + ')';
+    st.innerHTML = html.replace(/Space Grotesk, Inter, /g, 'Roboto, ');
+    dev.appendChild(st);
+    if ($('band').checked) [0, 1].forEach(function (side) {
+      var b = document.createElement('div'); b.className = 'band';
+      b.style.width = 25 * MM * PX + 'px'; b.style[side ? 'right' : 'left'] = 15 * MM * PX + 'px'; dev.appendChild(b);
+    });
+    var xs = { l: [], r: [] };
+    map.controls.forEach(function (c) {
+      if (!main(c) || (c.side !== 'l' && c.side !== 'r')) return;
+      var x = p.ox + ((c.x != null ? c.x : c.cx) + p.sh[c.side]) * p.s, y = top + (c.y != null ? c.y : c.cy) * p.s;
+      xs[c.side].push(x);
+      if ($('marks').checked) { var m = document.createElement('div'); m.className = 'mark'; m.style.left = x * PX + 'px'; m.style.top = y * PX + 'px'; dev.appendChild(m); }
+    });
+    var reach = Math.min(xs.l.length ? Math.min.apply(null, xs.l) : Infinity, xs.r.length ? W - Math.max.apply(null, xs.r) : Infinity) / MM;
+    var cap = document.createElement('figcaption');
+    cap.innerHTML = '<b>' + d.name + '</b> · ' + W + ' x ' + H + ' dp';
+    var nums = document.createElement('div'); nums.className = 'nums';
+    nums.innerHTML = (reach === Infinity ? 'no side controls' : '<span class="' + (reach < 15 ? 'bad' : '') + '">reach ' + reach.toFixed(1) + ' mm</span>') +
+      ' · moved in ' + Math.round(p.k) + ' · scale ' + p.s.toFixed(2) + (p.s < s0 - 1e-3 ? ' (drawn smaller)' : '');
+    fig.appendChild(cap); fig.appendChild(dev); fig.appendChild(nums);
+    return fig;
+  }
+
+  function draw() {
+    var fam = $('family').value, set = $('set').value, spread = +$('spread').value;
+    var file = ASSETS + 'pad_' + fam + (set === 'tall' ? '_tall' : '');
+    location.hash = 'family=' + fam + '&set=' + set + '&spread=' + spread + '&band=' + ($('band').checked ? 1 : 0) + (hp.devices ? '&devices=' + hp.devices : '');
+    Promise.all([get(file + '.html'), get(file + '.json')]).then(function (r) {
+      var grid = $('grid'); grid.innerHTML = '';
+      var ids = hp.devices && hp.devices !== 'all' ? hp.devices.split(',') : null;
+      DEVICES.filter(function (d) { return (!ids || ids.indexOf(d.id) >= 0) && !(set === 'app' && Math.max(d.w, d.h) / Math.min(d.w, d.h) < 1.3); }) // (the app puts the upright face under the picture on a near-square screen).forEach(function (d) { grid.appendChild(one(d, r[0], r[1], set, spread)); });
+      $('note').textContent = 'Spread ' + PadTouch.SPREAD_NAMES[spread] + ': the purple bands are 15 to 40 mm in from the sides, where thumbs work easily';
+      document.body.setAttribute('data-ready', fam + '/' + set + '/' + spread);
+    }).catch(function (e) { $('grid').textContent = 'Could not load ' + e.message; document.body.setAttribute('data-ready', 'error'); });
+  }
+
+  get(ASSETS + 'pad_index.json').then(function (idx) {
+    var fams = {}; Object.keys(idx).forEach(function (k) { fams[idx[k]] = 1; }); fams.Default = 1;
+    $('family').innerHTML = Object.keys(fams).sort().map(function (f) { return '<option>' + f + '</option>'; }).join('');
+    if (hp.family) $('family').value = hp.family;
+    if (hp.set) $('set').value = hp.set;
+    if (hp.spread) $('spread').value = hp.spread;
+    if (hp.band === '0') $('band').checked = false;
+    ['family', 'set', 'spread', 'band', 'marks'].forEach(function (i) { $(i).onchange = draw; });
+    draw();
+  });
+})();
+</script>
+</body>
+</html>

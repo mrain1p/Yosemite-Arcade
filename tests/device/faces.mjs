@@ -195,14 +195,17 @@ addEventListener('pointerup', function () { window.__pt.u = Date.now(); }, true)
 // after the page's frame()), whether something else is on top there, and the page's scale.
 const WHERE = skip => `JSON.stringify((function () {
   var st = document.getElementById('stage'), R = st.getBoundingClientRect(), sc = R.width / st.offsetWidth;
-  var box = document.getElementById('pad'), W = innerWidth, H = innerHeight;
+  var box = document.getElementById('pad'), W = innerWidth, H = innerHeight, cs = getComputedStyle(st);
+  // each hand's move (the player's Spread, PadTouch.place): the stage's --tl / --tc / --tr, added to the json's places
+  var sh = { l: parseFloat(cs.getPropertyValue('--tl')) || 0, c: parseFloat(cs.getPropertyValue('--tc')) || 0, r: parseFloat(cs.getPropertyValue('--tr')) || 0 };
   return window.__m.controls.map(function (c) {
-    var q = function (a) { return st.querySelector('[' + a + '="' + c.n + '"]'); }, el, x, y, jx = c.x, jy = c.y;
+    var d = sh[c.side] || 0, bx = (c.x0 != null ? c.x0 : c.x) + d, bcx = (c.cx0 != null ? c.cx0 : c.cx) + d;
+    var q = function (a) { return st.querySelector('[' + a + '="' + c.n + '"]'); }, el, x, y, jx = bx, jy = c.y;
     el = c.t === 'kidney' ? q('data-kid') : c.t === 'dpad' ? (q('data-dpad') || q('data-cap')) : c.t === 'stick' ? q('data-cap') : q('data-c');
     if (!el) return { n: c.n, none: 1 };
     if (c.t === 'kidney') {          // the middle of the arc the kidney is drawn along
       var p = el.querySelector('path'), L = p.getTotalLength(), m = p.getPointAtLength(L / 2), s = new DOMPoint(m.x, m.y).matrixTransform(p.getScreenCTM());
-      x = s.x; y = s.y; jx = c.cx + c.r * Math.cos(c.mid * Math.PI / 180); jy = c.cy + c.r * Math.sin(c.mid * Math.PI / 180);
+      x = s.x; y = s.y; jx = bcx + c.r * Math.cos(c.mid * Math.PI / 180); jy = c.cy + c.r * Math.sin(c.mid * Math.PI / 180);
     } else { var r = el.getBoundingClientRect(); if (!r.width || !r.height) return { n: c.n, none: 1 }; x = r.left + r.width / 2; y = r.top + r.height / 2; }
     var e = document.elementFromPoint(x, y), cover = '';
     if (x < 0 || y < 0 || x >= W || y >= H) cover = 'off screen';

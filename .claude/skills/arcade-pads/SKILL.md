@@ -64,6 +64,42 @@ send the same thing.
   runs a console: RomM's `/api/streaming/config` (`label`), read with the test account (skill `arcade-server`).
 - Family names are case-sensitive everywhere (`NES`, `GameCube`, `PS4`: the file name after `pad_`).
 
+## Spread: where each hand's pieces sit (one rule, never per face)
+
+Every control has a `side` (`l` / `c` / `r`) in both jsons, and every drawn piece adds `var(--tl)`, `--tc` or `--tr`
+to its `left` (a piece spanning both hands keeps each edge with its hand). `gen_pads.py` sets them at write time
+(`sided_parts`: by the control a piece belongs to; pills, keys, trackpads, Home and small middle buttons are `c`);
+`gen_tall.py` sets them per `put`. `PadTouch.place(map, W, {w, h, tall, scale, spread})` in `pad_touch.js` decides
+how far each hand moves, the same for the phone page, `touchpad.html` (both ways up, `solid` too), the checks and the lab:
+- The player's Spread (game menu > Controller > Comfort, the controller-only screen's menu, the phone page's menu;
+  `Store.padSpread`, `arcade.padSpread`): 0 Wide (as drawn), 1 Auto (default), 2 Close.
+- Auto moves each hand in until its main controls' centres (D-pad, sticks, face buttons) are 24 mm in from the
+  screen's side (Close 34 mm), never closer than 10 design px to another hand's piece (`room`). Close may also draw
+  the face down to 85 % to get there. Millimetres are css px / (160 / 25.4).
+- Upright on a wider screen the spare width goes between the hands; Wide leaves them at the edges as before.
+- A check that compares the json's places with the page must add each hand's move: read `--tl` / `--tc` / `--tr` off
+  `#stage` (faces.mjs and padcams.mjs do; a raw-json check fails as soon as Auto moves anything).
+- **To change how controllers sit, change the numbers or the rule in `place`, not a face.** Then run `reach.mjs`
+  and compare its flag counts before and after.
+- **Upright on a phone (360 to 412 dp) there is no room to move**: the upright faces are drawn edge to edge, so
+  Auto barely moves them (D-pads and sticks about 6 to 10 mm from the side). Only Close helps (by drawing smaller).
+  Fixing that means more margin in `gen_tall.py`'s layouts.
+
+## The pad lab and the reach score
+
+- `node tests/pads/reach.mjs [assets] [--family F] [--set wide|tall|both] [--spread 0|1|2|all] [--json out]`: every
+  face on six screen sizes (16:9 phone, phone, long phone, Fold closed and open, tablet) with the real `place` rule,
+  in mm: reach (main controls' centres in from the side), span, smallest main control, the move and the scale;
+  flags `edge` (< 15 mm), `small` (< 7 mm), `shrunk`. A few seconds, no browser. The last line counts the flags per
+  Spread: a change should not add any. It measures geometry; it does not judge comfort.
+- `tests/pads/lab.html`: the same faces drawn on those screens (phone page, app over a picture, upright under a
+  picture), Spread picker, a purple band 15 to 40 mm in from each side where thumbs work easily, a dot on each main
+  control, the numbers under each screen. Serve the project root (`python -m http.server 8791 --bind 127.0.0.1`)
+  and open `/tests/pads/lab.html#family=GBA&set=app&spread=1&devices=phone-long,fold-open` (`devices` optional).
+  The address names what shows; a change of address alone does not reload the page.
+  Its upright view keeps the face at its phone size, and the app's own fitting (`TouchFace.stackedScale`) can draw it
+  a little smaller. A person looking at the faces should start here.
+
 ## The review, in order
 
 Run everything from the project root, in Git Bash (`cmp`, the `/`-paths; with `MSYS_NO_PATHCONV=1` where an
@@ -96,7 +132,8 @@ argument starts with `/`). A review of a few families runs each tool once per fa
    shoulder) drawn under the first camera tile (RoomMedia, top right); a note, not a failure. Keep the out folder in scratch, not in the repo. A healthy run's summary has
    `0 script errors` and `0 families with problems` (then the run time) and exits 0. It tests the working copy:
    say so when `app/assets` holds uncommitted edits.
-3. **Look at them.** The pictures from step 2, and for the upright set the boards: `design/pads/tall/render.mjs`
+3. **Look at them.** `reach.mjs` first (where things land, in mm), then the pad lab for the families it flags, then
+   the pictures from step 2, and for the upright set the boards: `design/pads/tall/render.mjs`
    always overwrites `design/pads/tall/shots/`; for a review that must not write there, copy `render.mjs`,
    `board.html` and `sheet.html` to scratch and run the copy (the pages are self-contained). Board pictures older
    than `sheet.html` are stale. A family's sheet: search the `data-shot` blocks in `sheet.html`. For a full review
@@ -151,6 +188,11 @@ argument starts with `/`). A review of a few families runs each tool once per fa
    can check: `design/untested.md`.
 
 ## Traps already paid for
+
+- **The app's sideways bar folds away.** Over the picture (`touchpad.html`, not `solid`) the bar slides up 4 s after
+  it was last needed and leaves a purple line at the top left (`#grip`); a touch on the line brings it back; a new
+  message puts a dot on it. It never folds while the game menu or the chat is open. Pictures of the `app` set taken
+  in the first 4 s show the bar.
 
 - **Faces must send what the core reads.** The 0.17 audit found eight wrong: Atari 2600 without Reset / Select,
   5200 fire swapped, ColecoVision keypad, Spectrum fire, WonderSwan's Y pad, Virtual Boy's right D-pad, the NGP

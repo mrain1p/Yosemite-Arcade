@@ -58,6 +58,13 @@ body.wide:not(.solid) #menu { width: 36px; padding: 0; }
 body.wide:not(.solid) #menu .w, body.wide:not(.solid) #stat, body.wide:not(.solid) #bar .grow { display: none; }
 body.wide:not(.solid) #menu, body.wide:not(.solid) #hide, body.wide:not(.solid) #talk { background: rgba(23,19,31,.62); }
 body.wide:not(.solid) #bar .bdg { box-shadow: none; }
+/* over the game the bar folds away into a purple line (fold()): a tap or a pull on the line brings it back */
+body.wide:not(.solid) #bar { transition: transform .18s ease-out, opacity .18s ease-out; }
+body.wide:not(.solid).fold #bar { transform: translateY(-120%); opacity: 0; pointer-events: none; }
+#grip { display: none; position: absolute; left: 6px; top: 0; width: 72px; height: 30px; border: 0; padding: 0; margin: 0; background: transparent; }
+body.wide:not(.solid).fold:not(.menu) #grip { display: block; }
+#grip::before { content: ""; position: absolute; left: 14px; right: 14px; top: 6px; height: 5px; border-radius: 3px; background: #B13BFF; box-shadow: 0 0 0 1px rgba(12,10,16,.55), 0 1px 6px rgba(177,59,255,.55); }
+#grip.new::after { content: ""; position: absolute; right: 6px; top: 2px; width: 10px; height: 10px; border-radius: 5px; background: #9205F2; box-shadow: 0 0 0 2px rgba(12,10,16,.7); }
 
 /* ---- chat: a sheet in the face's place; the game keeps running ---- */
 #chat { position: absolute; left: 0; right: 0; top: 48px; bottom: 0; display: none; flex-direction: column; background: #17131F; border-top: 1px solid #2A2435; box-sizing: border-box; touch-action: pan-y; color: #F5F3F8; }
@@ -108,6 +115,7 @@ body.wide.kbd #quick, body.wide.kbd #to { display: none; }
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5.500M6 11l6-6 6 6"/></symbol>
 </svg>
 <div id="pad"><div id="stage"></div>
+  <button id="grip" aria-label="Show the bar"></button>
   <div id="bar"><button id="menu" aria-label="Menu"></button><span id="talk" hidden><button id="chatBtn" aria-label="Chat" hidden></button><button id="mic" aria-label="Microphone" hidden></button><button id="cam" aria-label="Camera" hidden></button><button id="touch" aria-label="Touch" hidden></button></span><span class="grow"></span><span id="stat" hidden><span id="name"></span><span id="clk"></span></span><button id="hide" aria-label="Hide controller" hidden><svg><use href="#i-down"/></svg></button></div>
   <div id="chat"><div id="to"></div><div id="lines"></div>
     <form id="say"><input id="text" maxlength="300" autocomplete="off" placeholder="Say something"><button id="send" aria-label="Send"><svg><use href="#i-send"/></svg></button></form>
@@ -127,7 +135,7 @@ body.wide.kbd #quick, body.wide.kbd #to { display: none; }
     mouseMask: function (m) { A.mb(m); }
   };
   var touch = PadTouch({ surface: $('pad'), stage: $('stage'), out: function () { return out; },
-    buzz: function (ms) { A.buzz(ms); }, skip: function (t) { return t.closest('#bar,#chat'); } });
+    buzz: function (ms) { A.buzz(ms); }, skip: function (t) { return t.closest('#bar,#chat,#grip'); } });
 
   /** Only the bar is left of this page: the game menu is open, or the app gave it the bar's height alone. */
   function barOnly() { return !!state.menu || (!!opts.tall && window.innerHeight < BAR + 20); }
@@ -139,38 +147,45 @@ body.wide.kbd #quick, body.wide.kbd #to { display: none; }
     if (barOnly()) return;
     var W = window.innerWidth, H = window.innerHeight, st = $('stage');
     if (opts.tall) {
-      // the face as drawn for a 390-wide phone, at most opts.max css px per design px; on a wider screen the right
-      // hand's pieces go to the right edge and the middle ones to the middle (the face's --tr / --tc). It fits the
-      // height the app gave this view (on an open Fold or a tablet the app has the face smaller, for the picture).
+      // the face as drawn for a 390-wide phone, at most opts.max css px per design px; on a wider screen the spare
+      // width goes between the hands, and the player's Spread (opts.spread, PadTouch.place) brings each hand's
+      // pieces a thumb's reach in from the edge. It fits the height the app gave this view (on an open Fold or a
+      // tablet the app has the face smaller, for the picture).
       // opts.lift: the player wants the face higher (a tall phone, short thumbs): that much stays empty under it
       var lift = opts.lift > 0 ? opts.lift : 0;
       var fitH = H > BAR + lift + 20 ? (H - BAR - lift + 1) / face.h : opts.max;
-      var s = Math.min(W / face.w, opts.max, fitH), tr = Math.max(0, W / s - face.w);
+      var p = PadTouch.place(face, W, { w: face.w, h: face.h, tall: true, scale: Math.min(W / face.w, opts.max, fitH), spread: opts.spread });
+      var s = p.s, wide = face.w + p.extra, ox = (W - wide * s) / 2;
       // more height than the face needs (a Fold half folded on its side: the half below the fold; the chat's sheet):
       // the bar stays at the top and the face goes to the bottom, by the hands
       var spare = H - BAR - face.h * s - lift, oy = BAR + (spare > 2 ? spare : 0);
-      st.style.width = (face.w + tr) + 'px'; st.style.height = face.h + 'px';
-      st.style.setProperty('--tr', tr + 'px'); st.style.setProperty('--tc', (tr / 2) + 'px');
-      st.style.transform = 'translate(0px,' + oy + 'px) scale(' + s + ')';
-      touch.frame(s, 0, oy, tr, tr / 2);
-      laid = { s: s, ox: 0, oy: oy, w: face.w + tr, h: face.h };
+      st.style.width = wide + 'px'; st.style.height = face.h + 'px';
+      sides(st, p.sh);
+      st.style.transform = 'translate(' + ox + 'px,' + oy + 'px) scale(' + s + ')';
+      touch.frame(s, ox, oy, p.sh);
+      laid = { s: s, ox: ox, oy: oy, w: wide, h: face.h };
     } else {
       // solid: the bar's strip on top, the face under it (nothing behind it to see through to)
-      var top = opts.solid ? BAR : 0, s2 = Math.min(W / 844, (H - top) / 390), ox = (W - 844 * s2) / 2, oy2 = top + (H - top - 390 * s2);
+      var top = opts.solid ? BAR : 0, s0 = Math.min(W / 844, (H - top) / 390);
+      var q = PadTouch.place(face, W, { w: 844, h: 390, scale: s0, spread: opts.spread }), s2 = q.s;
+      var ox2 = q.ox, oy2 = top + (H - top - 390 * s2);
       st.style.width = '844px'; st.style.height = '390px';
-      st.style.transform = 'translate(' + ox + 'px,' + oy2 + 'px) scale(' + s2 + ')';
-      touch.frame(s2, ox, oy2, 0, 0);
-      laid = { s: s2, ox: ox, oy: oy2, w: 844, h: 390 };
+      sides(st, q.sh);
+      st.style.transform = 'translate(' + ox2 + 'px,' + oy2 + 'px) scale(' + s2 + ')';
+      touch.frame(s2, ox2, oy2, q.sh);
+      laid = { s: s2, ox: ox2, oy: oy2, w: 844, h: 390 };
     }
     placed();
   }
   window.addEventListener('resize', layout);
+  /** Each hand's move (design px) for the drawing: the face's pieces add --tl / --tc / --tr to their left. */
+  function sides(st, sh) { st.style.setProperty('--tl', sh.l + 'px'); st.style.setProperty('--tc', sh.c + 'px'); st.style.setProperty('--tr', sh.r + 'px'); }
 
   /** The face or the bar has new places: the app hears where the bar ends and where a finger works the face. */
   function placed() {
     if (!face || barOnly()) return;
     // where the bar ends: sideways the app's message strip goes at the top beside it, never over it
-    if (A.bar) A.bar($('bar').getBoundingClientRect().right);
+    if (A.bar) A.bar((folded() ? $('grip') : $('bar')).getBoundingClientRect().right);
     clearTimeout(keepLater);
     keepLater = setTimeout(sayKeep, 30); // (once the face's drawings and the bar have their places)
   }
@@ -212,9 +227,37 @@ body.wide.kbd #quick, body.wide.kbd #to { display: none; }
   function svg(n) { return '<svg><use href="#i-' + n + '"/></svg>'; }
   function esc(t) { return String(t).replace(/[&<>"]/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]; }); }
   function chatOn() { return $('chat').classList.contains('on'); }
+
+  // ---- over the game the bar folds away (Michael, 2026-12-08: it covered too much of the picture) ----
+  // Sideways see-through only: FOLD_MS after it was last needed (shown, touched, a new message, the menu or chat
+  // closed) it slides up and leaves a purple line where it was; a touch on the line brings it back for as long again.
+  // Never folded while the game menu or the chat is open. A new message puts a dot on the line.
+  var FOLD_MS = 4000, foldLater = 0, lastUnread = 0;
+  function foldable() { return document.body.classList.contains('wide') && !opts.solid; }
+  function folded() { return document.body.classList.contains('fold'); }
+  function unfold() {
+    clearTimeout(foldLater);
+    var was = folded();
+    document.body.classList.remove('fold');
+    $('grip').classList.remove('new');
+    if (foldable()) foldLater = setTimeout(fold, FOLD_MS);
+    if (was) placed();
+  }
+  function fold() {
+    clearTimeout(foldLater); foldLater = 0;
+    if (!foldable() || state.menu || chatOn() || folded()) return;
+    document.body.classList.add('fold');
+    placed();
+  }
+  $('grip').addEventListener('pointerdown', function (e) { e.preventDefault(); unfold(); });
+  $('bar').addEventListener('pointerdown', unfold, true);
   /** Draws the bar from state (TP.bar) and what is open here. Only what there is something to do with is shown. */
   function drawBar() {
     var o = state, open = chatOn(), n = o.unread > 0 ? o.unread : 0;
+    if (n > lastUnread && folded()) $('grip').classList.add('new');
+    lastUnread = n;
+    if (o.menu || open || !foldable()) { clearTimeout(foldLater); foldLater = 0; document.body.classList.remove('fold'); }
+    else if (!folded() && !foldLater) foldLater = setTimeout(fold, FOLD_MS);
     document.body.classList.toggle('menu', !!o.menu);
     $('menu').className = o.menu ? 'c' : '';
     $('menu').innerHTML = svg(o.menu ? 'x' : 'menu') + '<span class="w">Menu</span>';
