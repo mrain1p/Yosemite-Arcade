@@ -64,7 +64,7 @@ public class JoinActivity extends TvActivity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         ui = new LibraryUi(this);
-        Ui.immersive(this);
+        if (Device.tv(this)) Ui.immersive(this); else Device.edges(getWindow()); // (in the hand the navigation bar stays)
         int in = ui.inset();
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Look.PAGE);

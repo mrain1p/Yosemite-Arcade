@@ -92,6 +92,9 @@ public class HomeActivity extends TvActivity {
     @Override
     public boolean turns() { return true; }
 
+    @Override
+    String backTitle() { return null; }
+
     /** The phone turned during the set-up: the same views (what is picked, the search) take the form's sizes. */
     @Override
     protected void onResize(int form, boolean newForm) {

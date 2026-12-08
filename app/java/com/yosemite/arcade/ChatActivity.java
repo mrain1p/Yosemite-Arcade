@@ -94,12 +94,15 @@ public class ChatActivity extends TvActivity {
     public boolean turns() { return true; }
 
     @Override
+    String backTitle() { return null; }
+
+    @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         if (Device.tv(this)) { finish(); return; } // (never opened on a TV: it keeps its dialogs)
         ui = new LibraryUi(this);
         in = ui.inset();
-        Ui.immersive(this);
+        if (Device.tv(this)) Ui.immersive(this); else Device.edges(getWindow()); // (in the hand the navigation bar stays)
         // the field rides on the keyboard itself (keyboardMoved): the window must not move for it
         getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
                 | android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN);

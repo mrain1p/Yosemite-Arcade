@@ -2,6 +2,20 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.24 (2026-12-07)
+
+This one is for the app on a phone held upright. A TV looks and works as before.
+
+**Back, everywhere.** Every screen under Home has a Back arrow in the top left, with the screen's name beside it. Android's own Back works with one swipe too: the bar at the bottom of the phone now stays while you browse (a game still takes the whole screen).
+
+**The tabs stay with you.** Home, Consoles, Collections and Search stay along the bottom of a console's page, its game lists and the collection lists, so the next place is one tap away.
+
+**Made for a thumb.** Text, chips, switches, the choices in Settings and the rows of every sheet are bigger and easier to hit, instead of a TV's sizes made small.
+
+**Tidier pages.** Home starts with a compact "Continue playing" and shows your rows on the first screen. A console's page has Resume, All games and the die in one line. A game's page has its cover beside its name, and Play, Trailer and Manual in one line. Settings opens on six rows that say what each one holds.
+
+**Fixed.** Sort and Filter on a list did nothing when tapped with the phone upright; they open now. A list's heading no longer sits over its first row after you turn the phone.
+
 ## 0.27.23 (2026-12-07)
 
 **Saves with their own picture.** When a game files a save as you quit, the app adds the picture from that moment to it, so the save's tile on the game page shows where you were.

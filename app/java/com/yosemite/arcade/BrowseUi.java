@@ -599,6 +599,9 @@ final class BrowseUi {
 
     /** The header moves up as the grid's first row does, and is gone once the first row has left. */
     static void follow(final GridView grid, final View header, final View slider, final int headerH0, final AbsListView.OnScrollListener more) {
+        // by finger the header is in front of the grid: a grid takes every touch on it, its empty top included, so
+        // the chips of a header behind it never heard a tap (keys reach them by focus, so a TV stays as it is)
+        if (Device.touch(grid.getContext())) header.bringToFront();
         grid.setOnScrollListener(new AbsListView.OnScrollListener() {
             @Override public void onScrollStateChanged(AbsListView v, int state) { if (more != null) more.onScrollStateChanged(v, state); }
 

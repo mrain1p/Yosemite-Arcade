@@ -99,7 +99,7 @@ final class Look {
     static int noticeBottom(Context c) { return narrow(c) ? Math.max(120, Device.tabsHeight(c) + 24) : 120; }
 
     /** The smallest tap target a narrow page shows (about 44 dp), and its text floors, in design px. */
-    static final int TAP_N = 88, BODY_N = 24, SMALL_N = 20;
+    static final int TAP_N = 88, BODY_N = 28, SMALL_N = 24, HAND_N = 80;
 
     /**
      * A text size in design px as a page shows it: the TV and wide pages keep every size; upright on a phone, text

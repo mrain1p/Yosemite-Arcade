@@ -62,7 +62,8 @@ party and in-game pictures are drawn from the app's own screens and controllers.
   so someone playing on a phone can talk and be seen without installing anything
   ([needs the phone page on your server](#the-phone-page-on-your-server)).
 - **Phone mode: play on the phone itself.** Install the app on an Android phone or tablet and it becomes
-  a handheld: every screen of the TV app, full screen and by finger. Start a streamed game and the
+  a handheld: every screen of the TV app, laid out for a thumb when you hold it upright, with Back and the
+  tabs always in reach. Start a streamed game and the
   console's controller sits under the picture when you hold the phone upright, or see-through over it
   sideways. The bar has Menu, Chat, Mic and Camera, and your friends' cameras fill the room above the
   picture. Foldables keep everything running when they open or close. A Bluetooth or clip-on controller

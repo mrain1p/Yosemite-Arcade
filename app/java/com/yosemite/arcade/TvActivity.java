@@ -28,6 +28,137 @@ public class TvActivity extends Activity implements Device.Turning {
     protected void onPostCreate(android.os.Bundle b) {
         super.onPostCreate(b);
         if (Device.touch(this) && turns()) fit();
+        backBar();
+    }
+
+    // ---- in the hand: Back is always in reach ------------------------------------------------------------------
+
+    /**
+     * In the hand: this screen keeps Android's navigation bar (Device.keepsBack), as every screen of ours does
+     * except while it holds itself sideways for a trailer playing full screen.
+     */
+    boolean keepsBack() { return !heldSideways(); }
+
+    /** The Back bar's height in design px (as tall as the library's short top row). */
+    static final int BACK_N = 112;
+
+    /**
+     * Upright on a phone: the name on this screen's Back bar, a bar along the top with a Back arrow that every screen
+     * below the tabs gets ("" for the arrow alone). null: no bar (a screen with the top row and the tabs, or one with
+     * a Back of its own). Asked again by backBar().
+     */
+    String backTitle() { return ""; }
+
+    /** True: the Back arrow alone, floating over the top of the page, which keeps the whole height (a game's page, a manual). */
+    boolean backFloats() { return false; }
+
+    private android.widget.FrameLayout backBar;
+    private android.widget.TextView backName;
+    private int backCut;
+
+    private boolean backWanted() { return Device.touch(this) && form == Device.NARROW && backTitle() != null; }
+
+    /**
+     * Upright on a phone: the library tab this screen sits under (0 Home, 1 Consoles, 2 Collections), for a screen
+     * that keeps the library's tabs along its bottom with that one lit: a tap goes to that tab. -1: no tabs here (or
+     * the screen has its own).
+     */
+    int underTab() { return -1; }
+
+    private View tabBar;
+
+    private boolean tabsWanted() { return Device.touch(this) && form == Device.NARROW && underTab() >= 0; }
+
+    /** The room the tabs kept along the bottom take from the page's height, in px (0: none). */
+    int tabRoom() { return tabsWanted() ? Math.round(LibraryUi.TABS_N * builtK) : 0; }
+
+    private void toTab(int tab) {
+        LibraryActivity.wantTab = tab;
+        startActivity(new android.content.Intent(this, LibraryActivity.class)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP));
+    }
+
+    /** The room the Back bar takes from the page's height, in px (0: none, or it floats). Device.height leaves it out. */
+    int backRoom() {
+        if (!backWanted() || backFloats()) return 0;
+        return Math.round(BACK_N * builtK) + backCut;
+    }
+
+    /**
+     * Puts the Back bar up, takes it away or renames it, as the screen stands now (its form, backTitle()). A screen
+     * calls it when its name changes (Settings going into a section).
+     */
+    void backBar() {
+        android.view.ViewGroup content = (android.view.ViewGroup) findViewById(android.R.id.content);
+        if (content == null) return;
+        int foot = tabRoom();
+        // (a screen that sets its content after this was first asked takes the bars off with it: they are put up again)
+        if (tabBar != null && tabBar.getParent() != content) tabBar = null;
+        if (backBar != null && backBar.getParent() != content) backBar = null;
+        if (foot > 0 && tabBar == null) {
+            tabBar = new LibraryUi(this).tabsBelow(underTab(), this::toTab,
+                    () -> startActivity(new android.content.Intent(this, SearchActivity.class)));
+            content.setClipToPadding(false);
+            android.widget.FrameLayout.LayoutParams tl = new android.widget.FrameLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, foot, android.view.Gravity.BOTTOM);
+            tl.bottomMargin = -foot; // in the room the content's padding leaves at the bottom
+            content.addView(tabBar, tl);
+        }
+        if (tabBar != null) {
+            tabBar.setVisibility(foot > 0 ? View.VISIBLE : View.GONE);
+            if (foot > 0) tabBar.bringToFront();
+        }
+        if (!backWanted()) {
+            if (backBar != null) backBar.setVisibility(View.GONE);
+            if (content.getPaddingTop() != 0 || content.getPaddingBottom() != foot) content.setPadding(0, 0, 0, foot);
+            return;
+        }
+        final boolean floats = backFloats();
+        int tap = Look.px(this, Look.TAP_N), left = Look.px(this, Look.edge(this) - 8), h = Look.px(this, BACK_N);
+        if (backBar == null) {
+            backCut = Device.cutTopLeft(this, left + tap);
+            backBar = new android.widget.FrameLayout(this);
+            if (!floats) {
+                backBar.setBackgroundColor(Look.PAGE);
+                backBar.setClickable(true); // a tap beside the arrow doesn't reach the page
+            }
+            android.widget.FrameLayout b = new android.widget.FrameLayout(this);
+            b.setBackground(Look.round(this, floats ? Look.CARD_85 : Look.RAISED, Look.TAP_N / 2f));
+            android.widget.ImageView arrow = new android.widget.ImageView(this);
+            arrow.setImageDrawable(Icons.draw(Icons.I.ARROW, Look.TEXT, Look.px(this, 44)));
+            arrow.setRotation(180);
+            b.addView(arrow, new android.widget.FrameLayout.LayoutParams(Look.px(this, 44), Look.px(this, 44), android.view.Gravity.CENTER));
+            b.setContentDescription("Back");
+            b.setFocusable(false); // a finger's: a controller has B, the remote Back
+            b.setOnClickListener(v -> onBackPressed());
+            android.widget.FrameLayout.LayoutParams bl = new android.widget.FrameLayout.LayoutParams(tap, tap, android.view.Gravity.BOTTOM | android.view.Gravity.LEFT);
+            bl.leftMargin = left;
+            bl.bottomMargin = (h - tap) / 2;
+            backBar.addView(b, bl);
+            backName = new android.widget.TextView(this);
+            backName.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Look.px(this, 40));
+            backName.setTextColor(Look.TEXT);
+            backName.setTypeface(Look.font(700));
+            backName.setSingleLine(true);
+            backName.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            backName.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            android.widget.FrameLayout.LayoutParams nl = new android.widget.FrameLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, h, android.view.Gravity.BOTTOM);
+            nl.leftMargin = left + tap + Look.px(this, 20);
+            nl.rightMargin = Look.px(this, Look.edge(this));
+            backBar.addView(backName, nl);
+            content.setClipToPadding(false);
+            android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(
+                    floats ? left + tap : android.view.ViewGroup.LayoutParams.MATCH_PARENT, h + backCut, android.view.Gravity.TOP | android.view.Gravity.LEFT);
+            if (!floats) lp.topMargin = -(h + backCut); // in the room the content's padding leaves at the top
+            content.addView(backBar, lp);
+        }
+        backBar.setVisibility(View.VISIBLE);
+        backBar.bringToFront();
+        String name = backTitle();
+        backName.setText(floats || name == null ? "" : name);
+        int room = backRoom();
+        if (content.getPaddingTop() != room || content.getPaddingBottom() != foot) content.setPadding(0, room, 0, foot);
     }
 
     /**
@@ -73,7 +204,7 @@ public class TvActivity extends Activity implements Device.Turning {
     }
 
     /** Upright on a phone: how tall the tabs along the bottom are, in design px (0: none). Notices keep above them. */
-    int tabsHeight() { return 0; }
+    int tabsHeight() { return tabsWanted() ? LibraryUi.TABS_N : 0; }
 
     /** The window size the screen last laid itself out for (in the hand). */
     private int seenW, seenH;
@@ -85,6 +216,14 @@ public class TvActivity extends Activity implements Device.Turning {
     @Override
     public void onConfigurationChanged(android.content.res.Configuration c) {
         super.onConfigurationChanged(c);
+        follow();
+    }
+
+    /**
+     * The window as it is now: measured again and followed. Also when the screen comes back to the front in the
+     * hand: a game or the controller screen in between took the whole display and measured that.
+     */
+    private void follow() {
         Device.resized(this);
         Device.turn(this); // a Fold closed while upright: a screen that stays sideways turns sideways again
         int was = form;
@@ -95,6 +234,7 @@ public class TvActivity extends Activity implements Device.Turning {
         if (w == seenW && h == seenH && form == was) return;
         seenW = w;
         seenH = h;
+        backBar(); // (before the screen re-arranges: the height it reads leaves the bar's room out)
         onResize(form, form != was);
         PartyCall.resized(this); // the call's floating strip, when it is up here
     }
@@ -283,6 +423,7 @@ public class TvActivity extends Activity implements Device.Turning {
     protected void onResume() {
         super.onResume();
         front = new java.lang.ref.WeakReference<>(this);
+        if (Device.touch(this)) follow(); // a game in between measured the whole display; the Fold opened or closed
         Device.turn(this); // the Fold opened or closed while another screen was in front (a TV stays sideways)
         Look.applyAccent(this);
         IdleScreen.resume(this);

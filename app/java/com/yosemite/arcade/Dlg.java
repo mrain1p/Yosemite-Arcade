@@ -536,12 +536,13 @@ final class Dlg extends Dialog {
                 boolean stack = false;
                 for (int i : order) if (labels[i] != null && pt.measureText(labels[i].toString()) > room) stack = true;
                 if (stack) bar.setOrientation(LinearLayout.VERTICAL);
+                float bh = Look.narrow(c) ? Look.HAND_N : 60; // upright on a phone: buttons a thumb can hit
                 for (int i : order) {
                     if (labels[i] == null) continue;
                     TextView b = button(d, i);
                     LinearLayout.LayoutParams bl = stack
-                            ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(60) + 2 * in)
-                            : new LinearLayout.LayoutParams(0, px(60) + 2 * in, 1);
+                            ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(bh) + 2 * in)
+                            : new LinearLayout.LayoutParams(0, px(bh) + 2 * in, 1);
                     if (bar.getChildCount() > 0) { if (stack) bl.topMargin = px(14) - 2 * in; else bl.leftMargin = px(14) - 2 * in; }
                     bar.addView(b, bl);
                     d.buttons[i] = b;
@@ -669,6 +670,7 @@ final class Dlg extends Dialog {
             r.setFocusable(true);
             r.setClickable(true);
             float h = wide ? 66 : mode == 0 ? 62 : 54;
+            if (Look.narrow(c)) h = Math.max(h, Look.HAND_N); // upright on a phone: a row a thumb can hit
             r.setMinimumHeight(px(h) + 2 * in);
             r.setPadding(px(wide ? 28 : 18) + in, px(4) + in, px(wide ? 28 : 18) + in, px(4) + in);
             r.setBackground(Look.control(c, new GradientDrawable(), round(Look.RAISED, 16), 16, Look.CARD, px(3), px(3)));

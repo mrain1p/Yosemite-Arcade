@@ -91,6 +91,9 @@ public class GameActivity extends TvActivity {
     @Override
     public boolean turns() { return true; }
 
+    @Override
+    boolean backFloats() { return true; }
+
     /** In the hand the trailer plays full screen, sideways: the page is held so while it is up (TrailerPlayer). */
     @Override
     boolean heldSideways() { return trailer != null && trailer.holdsSideways(); }
@@ -441,7 +444,6 @@ public class GameActivity extends TvActivity {
     private LinearLayout joinLine;
 
     private View hero() {
-        // upright on a phone: one column (the poster over the name, facts and buttons wrapping), as tall as it needs
         final boolean narrow = Look.narrow(this);
         int bannerH = ui.px(560); // (upright: then as tall as the column in front of it)
         FrameLayout hero = new FrameLayout(this);
@@ -458,8 +460,8 @@ public class GameActivity extends TvActivity {
         Library.picture(this, back, bg, ui.px(960), ui.px(540));
         hero.addView(back, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, bannerH));
         View side = new View(this);
-        side.setBackground(narrow ? new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, // upright: the words sit under the poster
-                new int[]{0x990C0B0F, 0xCC0C0B0F, 0xEB0C0B0F, 0xF50C0B0F})
+        side.setBackground(narrow ? new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, // upright: the words sit over all of it
+                new int[]{0xB30C0B0F, 0xCC0C0B0F, 0xEB0C0B0F, 0xF50C0B0F})
                 : new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
                 new int[]{0xF50C0B0F, 0xEB0C0B0F, 0x990C0B0F, 0x330C0B0F}));
         hero.addView(side, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, bannerH));
@@ -468,191 +470,29 @@ public class GameActivity extends TvActivity {
                 new int[]{0x000C0B0F, 0x000C0B0F, 0x990C0B0F, Look.PAGE}));
         hero.addView(fade, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, bannerH));
 
-        LinearLayout row = new LinearLayout(this);
-        int e = ui.px(ui.edge());
-        if (narrow) {
-            row.setOrientation(LinearLayout.VERTICAL);
-            row.setGravity(Gravity.CENTER_HORIZONTAL);
-            row.setPadding(e, ui.px(40), e, ui.px(16));
-        } else row.setPadding(ui.px(96), ui.px(96), ui.px(96), ui.px(16)); // the banner: 96 + 448 + 16 = 560
+        LinearLayout row = narrow ? heroUpright() : heroWide();
         row.setClipChildren(false);
         row.setClipToPadding(false);
-
-        // the box art (the stand-in with its name when RomM has no picture or it can't be loaded)
-        FrameLayout poster = new FrameLayout(this);
-        poster.setBackground(ui.round(LibraryUi.CHIP, 18));
-        poster.setClipToOutline(true);
-        poster.setOutlineProvider(ui.outline(18));
-        poster.setElevation(ui.px(14));
-        ImageView posterArt = new ImageView(this);
-        posterArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        poster.addView(posterArt, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        int pw = ui.px(narrow ? 300 : 320), ph = ui.px(narrow ? 420 : 448);
-        row.addView(poster, new LinearLayout.LayoutParams(pw, ph));
-        Covers.into(this, posterArt, Library.Game.from(rom), poster, pw, ph, 0);
-
-        LinearLayout info = new LinearLayout(this);
-        info.setOrientation(LinearLayout.VERTICAL);
-        info.setClipChildren(false);
-        info.setClipToPadding(false);
-        LinearLayout.LayoutParams il;
-        if (narrow) {
-            il = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            il.topMargin = ui.px(28);
-        } else {
-            il = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-            il.leftMargin = ui.px(56);
-        }
-        row.addView(info, il);
-
-        // CONSOLE · YEAR
-        StringBuilder eye = new StringBuilder(platformName());
-        long released = released();
-        if (released > 0) eye.append(" · ").append(utc("yyyy").format(new java.util.Date(released)));
-        // the info column: 14 between its parts, 6 more above the buttons
-        info.addView(ui.eyebrow(eye.toString()), LibraryUi.wrap());
-        String name = gameName();
-        TextView title = ui.text(name, narrow ? 48 : 72, LibraryUi.TEXT, 700); // always 72 on one line; a long name is cut
-        if (narrow) title.setMaxLines(2); // upright: 48, up to two lines
-        else title.setSingleLine(true);
-        title.setEllipsize(TextUtils.TruncateAt.END);
-        title.setLetterSpacing(-0.015f);
-        LinearLayout.LayoutParams tl = LibraryUi.wrap();
-        tl.topMargin = ui.px(14);
-        info.addView(title, tl);
-
-        // facts and scores (upright: wrapping onto more lines)
-        ViewGroup chips;
-        if (narrow) chips = new LibraryUi.FlowRow(this, ui.px(10), ui.px(10));
-        else {
-            LinearLayout cr = new LinearLayout(this);
-            cr.setGravity(Gravity.CENTER_VERTICAL);
-            chips = cr;
-        }
-        List<String> genres = meta("genres");
-        if (!genres.isEmpty()) heroChip(chips, TextUtils.join(" · ", genres.subList(0, Math.min(2, genres.size()))));
-        String players = players();
-        if (!players.isEmpty()) heroChip(chips, players);
-        String place = place();
-        if (!place.isEmpty()) heroChip(chips, place);
-        List<String> ages = ages();
-        if (!ages.isEmpty()) heroChip(chips, ages.get(0));
-        View scores = scores();
-        if (scores != null) {
-            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(38));
-            if (chips.getChildCount() > 0 && !narrow) sl.leftMargin = ui.px(16); // the chips' 10 + the board's 6 px spacer
-            chips.addView(scores, sl);
-        }
-        if (chips.getChildCount() > 0) {
-            LinearLayout.LayoutParams cl = narrow ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                    : LibraryUi.wrap();
-            cl.topMargin = ui.px(14);
-            info.addView(chips, cl);
-        }
-
-        String summary = rom.isNull("summary") ? "" : rom.optString("summary", "");
-        if (!summary.isEmpty()) {
-            TextView sm = ui.text(summary.replaceAll("\\s+", " "), 20, LibraryUi.MUTED, 400);
-            sm.setLineSpacing(0, 1.45f);
-            sm.setMaxLines(narrow ? 3 : 2);
-            sm.setEllipsize(TextUtils.TruncateAt.END);
-            LinearLayout.LayoutParams sml = new LinearLayout.LayoutParams(narrow ? ViewGroup.LayoutParams.MATCH_PARENT : ui.px(1080),
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-            sml.topMargin = ui.px(14);
-            info.addView(sm, sml);
-        }
-
-        // Play / Resume, Trailer, Manual, favorite, ··· (upright: Play across the width, the others wrapping under it)
-        ViewGroup buttons;
-        TextView play = playButton();
-        Hands.guard(play, "Play on a game's page", () -> romId); // by finger: no start from a tap aimed at what was there before
-        name(play, "play");
-        holdForMore(play);
-        if (narrow) {
-            LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, play.getLayoutParams().height);
-            pl.topMargin = ui.px(20) - in;
-            pl.leftMargin = -in;
-            pl.rightMargin = -in;
-            play.setGravity(Gravity.CENTER);
-            info.addView(play, pl);
-            buttons = new LibraryUi.FlowRow(this, ui.px(14) - 2 * in, ui.px(12) - 2 * in);
-        } else {
-            LinearLayout br = new LinearLayout(this);
-            br.setGravity(Gravity.CENTER_VERTICAL);
-            buttons = br;
-            buttons.addView(play);
-        }
-        buttons.setClipChildren(false);
-        buttons.setClipToPadding(false);
-        firstFocus = play;
-        final Library.Game asGame = Library.Game.from(rom);
-        String party = Party.canStartNow(asGame) ? "Start for the party" : Party.libraryLabel(asGame);
-        if (party != null) { // in a party: the host starts it for everyone (queueing is in ···), others suggest it
-            final boolean start = Party.canStartNow(asGame);
-            TextView t = ui.button(LibraryUi.SECONDARY, party, start ? Icons.I.PEOPLE : Icons.I.SPARKLE, LibraryUi.S_76, () -> {
-                if (start) { Party.startNow(this, asGame); return; }
-                Party.fromLibrary(this, asGame);
-                partyDone();
-            });
-            name(t, "party");
-            holdForMore(t);
-            addAction(buttons, t);
-        }
-        final String video = rom.isNull("youtube_video_id") ? "" : rom.optString("youtube_video_id", "");
-        if (!video.isEmpty()) {
-            TextView t = ui.button(LibraryUi.SECONDARY, "Trailer", Icons.I.PLAYCIRCLE, LibraryUi.S_76, this::openTrailer);
-            name(t, "trailer");
-            holdForMore(t);
-            addAction(buttons, t);
-        }
-        if (hasManual()) {
-            TextView t = ui.button(LibraryUi.SECONDARY, "Manual", Icons.I.BOOK, LibraryUi.S_76, this::openManual);
-            name(t, "manual");
-            holdForMore(t);
-            addAction(buttons, t);
-        }
-        { // a new account has no Favorites collection yet: the first heart makes it
-            ImageView heart = new ImageView(this);
-            heart.setImageDrawable(favorite ? Icons.drawFilled(Icons.I.HEART, Look.RED, ui.px(26)) : Icons.draw(Icons.I.HEART, LibraryUi.TEXT, ui.px(26)));
-            heart.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            heart.setBackground(Look.control(this, ui.round(Look.RAISED, LibraryUi.PILL), LibraryUi.PILL));
-            Look.noShadow(heart);
-            ui.lift(heart);
-            heart.setContentDescription(favorite ? "Remove from favorites" : "Add to favorites");
-            ui.clickable(heart, this::toggleFavorite);
-            name(heart, "favorite");
-            holdForMore(heart);
-            int hs = ui.px(76) + 2 * in, hp = (hs - ui.px(26)) / 2; // icons have no size of their own: the padding sets it
-            heart.setPadding(hp, hp, hp, hp);
-            heart.setLayoutParams(new LinearLayout.LayoutParams(hs, hs));
-            addAction(buttons, heart);
-        }
-        TextView more = ui.moreButton("···", this::openMore);
-        more.setContentDescription("More");
-        name(more, "more");
-        addAction(buttons, more);
-        LinearLayout.LayoutParams bl = narrow ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                : LibraryUi.wrap();
-        bl.topMargin = ui.px(narrow ? 12 : 20) - in;
-        bl.leftMargin = -in;
-        if (narrow) bl.rightMargin = -in;
-        info.addView(buttons, bl);
-
-        // who can join, in plain words (upright: the words over the switch or Join)
-        joinLine = new LinearLayout(this);
-        joinLine.setGravity(Gravity.CENTER_VERTICAL);
-        if (narrow) joinLine.setOrientation(LinearLayout.VERTICAL);
-        joinLine.setClipChildren(false);
-        joinLine.setClipToPadding(false);
-        joinLine.setMinimumHeight(ui.px(52) + 2 * in); // the board's line is 52 high, its 46 controls centred
-        LinearLayout.LayoutParams jl = narrow ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                : LibraryUi.wrap();
-        jl.topMargin = ui.px(14) - 2 * in;
-        info.addView(joinLine, jl);
-        fillJoin();
-
         hero.addView(row, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        if (narrow) { // the backdrop follows the column's height (a picture told to fill would take its own size instead)
+        if (narrow) {
+            // the heart and ··· at the top right, level with the Back arrow at the top left
+            LinearLayout corner = new LinearLayout(this);
+            corner.setClipChildren(false);
+            corner.setClipToPadding(false);
+            int tap = ui.px(Look.TAP_N);
+            corner.addView(heart(Look.TAP_N, Look.CARD_85), new LinearLayout.LayoutParams(tap + 2 * in, tap + 2 * in));
+            TextView more = ui.moreButton("···", this::openMore);
+            more.setBackground(Look.control(this, ui.round(Look.CARD_85, LibraryUi.PILL), LibraryUi.PILL));
+            more.setContentDescription("More");
+            name(more, "more");
+            LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(tap + 2 * in, tap + 2 * in);
+            ml.leftMargin = ui.px(12) - 2 * in;
+            corner.addView(more, ml);
+            FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+            cl.topMargin = (ui.px(BACK_N) - tap) / 2 - in;
+            cl.rightMargin = ui.px(ui.edge() - 8) - in;
+            hero.addView(corner, cl);
+            // the backdrop follows the column's height (a picture told to fill would take its own size instead)
             final View[] layers = {back, side, fade};
             row.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
                 int rh = b - t;
@@ -665,6 +505,321 @@ public class GameActivity extends TvActivity {
         hero.setTag("hero");
         if (Device.touch(this)) Look.mark(hero, "hero"); // a place a turn comes back to
         return hero;
+    }
+
+    /** The box art (the stand-in with its name when RomM has no picture or it can't be loaded). */
+    private FrameLayout poster(int pw, int ph) {
+        FrameLayout poster = new FrameLayout(this);
+        poster.setBackground(ui.round(LibraryUi.CHIP, 18));
+        poster.setClipToOutline(true);
+        poster.setOutlineProvider(ui.outline(18));
+        poster.setElevation(ui.px(14));
+        ImageView posterArt = new ImageView(this);
+        posterArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        poster.addView(posterArt, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        poster.setLayoutParams(new LinearLayout.LayoutParams(pw, ph));
+        Covers.into(this, posterArt, Library.Game.from(rom), poster, pw, ph, 0);
+        return poster;
+    }
+
+    /** "NINTENDO 64 · 1998". */
+    private String eyebrowLine() {
+        StringBuilder eye = new StringBuilder(platformName());
+        long released = released();
+        if (released > 0) eye.append(" · ").append(utc("yyyy").format(new java.util.Date(released)));
+        return eye.toString();
+    }
+
+    /** The banner's facts, shortest first: genres, players, where it is from, its age rating. */
+    private List<String> heroFacts() {
+        List<String> out = new ArrayList<>();
+        List<String> genres = meta("genres");
+        if (!genres.isEmpty()) out.add(TextUtils.join(" · ", genres.subList(0, Math.min(2, genres.size()))));
+        String players = players();
+        if (!players.isEmpty()) out.add(players);
+        String place = place();
+        if (!place.isEmpty()) out.add(place);
+        List<String> ages = ages();
+        if (!ages.isEmpty()) out.add(ages.get(0));
+        return out;
+    }
+
+    /** The heart: a new account has no Favorites collection yet, the first heart makes it. size: its circle, design px. */
+    private View heart(float size, int fill) {
+        ImageView heart = new ImageView(this);
+        heart.setImageDrawable(favorite ? Icons.drawFilled(Icons.I.HEART, Look.RED, ui.px(26)) : Icons.draw(Icons.I.HEART, LibraryUi.TEXT, ui.px(26)));
+        heart.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        heart.setBackground(Look.control(this, ui.round(fill, LibraryUi.PILL), LibraryUi.PILL));
+        Look.noShadow(heart);
+        ui.lift(heart);
+        heart.setContentDescription(favorite ? "Remove from favorites" : "Add to favorites");
+        ui.clickable(heart, this::toggleFavorite);
+        name(heart, "favorite");
+        holdForMore(heart);
+        int hs = ui.px(size) + 2 * in, hp = (hs - ui.px(26)) / 2; // icons have no size of their own: the padding sets it
+        heart.setPadding(hp, hp, hp, hp);
+        heart.setLayoutParams(new LinearLayout.LayoutParams(hs, hs));
+        return heart;
+    }
+
+    /** Start for the party / Suggest to the party, or null outside a party. */
+    private TextView partyButton() {
+        final Library.Game asGame = Library.Game.from(rom);
+        String party = Party.canStartNow(asGame) ? "Start for the party" : Party.libraryLabel(asGame);
+        if (party == null) return null;
+        // in a party: the host starts it for everyone (queueing is in ···), others suggest it
+        final boolean start = Party.canStartNow(asGame);
+        TextView t = ui.button(LibraryUi.SECONDARY, party, start ? Icons.I.PEOPLE : Icons.I.SPARKLE, LibraryUi.S_76, () -> {
+            if (start) { Party.startNow(this, asGame); return; }
+            Party.fromLibrary(this, asGame);
+            partyDone();
+        });
+        name(t, "party");
+        holdForMore(t);
+        return t;
+    }
+
+    private String trailerId() { return rom.isNull("youtube_video_id") ? "" : rom.optString("youtube_video_id", ""); }
+
+    /** The banner on a TV and sideways: the poster, and beside it the name, facts, summary, the buttons and who can join. */
+    private LinearLayout heroWide() {
+        LinearLayout row = new LinearLayout(this);
+        row.setPadding(ui.px(96), ui.px(96), ui.px(96), ui.px(16)); // the banner: 96 + 448 + 16 = 560
+        row.addView(poster(ui.px(320), ui.px(448)));
+
+        LinearLayout info = new LinearLayout(this);
+        info.setOrientation(LinearLayout.VERTICAL);
+        info.setClipChildren(false);
+        info.setClipToPadding(false);
+        LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        il.leftMargin = ui.px(56);
+        row.addView(info, il);
+
+        // the info column: 14 between its parts, 6 more above the buttons
+        info.addView(ui.eyebrow(eyebrowLine()), LibraryUi.wrap());
+        TextView title = ui.text(gameName(), 72, LibraryUi.TEXT, 700); // always 72 on one line; a long name is cut
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        title.setLetterSpacing(-0.015f);
+        LinearLayout.LayoutParams tl = LibraryUi.wrap();
+        tl.topMargin = ui.px(14);
+        info.addView(title, tl);
+
+        // facts and scores
+        LinearLayout chips = new LinearLayout(this);
+        chips.setGravity(Gravity.CENTER_VERTICAL);
+        for (String f : heroFacts()) heroChip(chips, f);
+        View scores = scores();
+        if (scores != null) {
+            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(38));
+            if (chips.getChildCount() > 0) sl.leftMargin = ui.px(16); // the chips' 10 + the board's 6 px spacer
+            chips.addView(scores, sl);
+        }
+        if (chips.getChildCount() > 0) {
+            LinearLayout.LayoutParams cl = LibraryUi.wrap();
+            cl.topMargin = ui.px(14);
+            info.addView(chips, cl);
+        }
+
+        String summary = rom.isNull("summary") ? "" : rom.optString("summary", "");
+        if (!summary.isEmpty()) {
+            TextView sm = ui.text(summary.replaceAll("\\s+", " "), 20, LibraryUi.MUTED, 400);
+            sm.setLineSpacing(0, 1.45f);
+            sm.setMaxLines(2);
+            sm.setEllipsize(TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams sml = new LinearLayout.LayoutParams(ui.px(1080), ViewGroup.LayoutParams.WRAP_CONTENT);
+            sml.topMargin = ui.px(14);
+            info.addView(sm, sml);
+        }
+
+        // Play / Resume, Trailer, Manual, favorite, ···
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setGravity(Gravity.CENTER_VERTICAL);
+        buttons.setClipChildren(false);
+        buttons.setClipToPadding(false);
+        TextView play = playButton();
+        Hands.guard(play, "Play on a game's page", () -> romId); // by finger: no start from a tap aimed at what was there before
+        name(play, "play");
+        holdForMore(play);
+        buttons.addView(play);
+        firstFocus = play;
+        TextView party = partyButton();
+        if (party != null) addAction(buttons, party);
+        if (!trailerId().isEmpty()) {
+            TextView t = ui.button(LibraryUi.SECONDARY, "Trailer", Icons.I.PLAYCIRCLE, LibraryUi.S_76, this::openTrailer);
+            name(t, "trailer");
+            holdForMore(t);
+            addAction(buttons, t);
+        }
+        if (hasManual()) {
+            TextView t = ui.button(LibraryUi.SECONDARY, "Manual", Icons.I.BOOK, LibraryUi.S_76, this::openManual);
+            name(t, "manual");
+            holdForMore(t);
+            addAction(buttons, t);
+        }
+        addAction(buttons, heart(76, Look.RAISED));
+        TextView more = ui.moreButton("···", this::openMore);
+        more.setContentDescription("More");
+        name(more, "more");
+        addAction(buttons, more);
+        LinearLayout.LayoutParams bl = LibraryUi.wrap();
+        bl.topMargin = ui.px(20) - in;
+        bl.leftMargin = -in;
+        info.addView(buttons, bl);
+
+        // who can join, in plain words
+        joinLine = new LinearLayout(this);
+        joinLine.setGravity(Gravity.CENTER_VERTICAL);
+        joinLine.setClipChildren(false);
+        joinLine.setClipToPadding(false);
+        joinLine.setMinimumHeight(ui.px(52) + 2 * in); // the board's line is 52 high, its 46 controls centred
+        LinearLayout.LayoutParams jl = LibraryUi.wrap();
+        jl.topMargin = ui.px(14) - 2 * in;
+        info.addView(joinLine, jl);
+        fillJoin();
+        return row;
+    }
+
+    /**
+     * The banner upright on a phone, under the floating Back arrow: the poster small with the name and facts beside
+     * it; one line of actions (Play as wide as is left, Trailer and Manual small beside it); who can join as a row
+     * with its switch; then the summary, three lines until it is tapped. The heart and ··· sit at the top right.
+     */
+    private LinearLayout heroUpright() {
+        int e = ui.px(ui.edge());
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(e, ui.px(BACK_N), e, ui.px(16));
+
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setClipChildren(false);
+        top.setClipToPadding(false);
+        // the poster: 344 tall, and a box wider than it is tall (a cartridge, a Switch case laid flat) less tall, so
+        // that it stays no wider than 300 and the name beside it keeps its room
+        int ph = ui.px(344);
+        Library.Game me = Library.Game.from(rom);
+        if (Covers.natural(this)) {
+            float shape = Covers.clamp(Covers.of(me.cover, me.platform));
+            if (ph * shape > ui.px(300)) ph = Math.round(ui.px(300) / shape);
+        }
+        top.addView(poster(ui.px(240), ph));
+        LinearLayout info = new LinearLayout(this);
+        info.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        il.leftMargin = ui.px(28);
+        top.addView(info, il);
+        long released = released(); // (the console's short name: its full one takes three lines beside the poster)
+        info.addView(ui.eyebrow(HomeTiles.join(" · ", BrowseUi.shortName(slug(), platformName()),
+                released > 0 ? utc("yyyy").format(new java.util.Date(released)) : "")), LibraryUi.wrap());
+        TextView title = ui.text(gameName(), 40, LibraryUi.TEXT, 700);
+        title.setMaxLines(3);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tl.topMargin = ui.px(10);
+        info.addView(title, tl);
+        List<String> facts = heroFacts();
+        if (!facts.isEmpty()) {
+            TextView f = ui.text(TextUtils.join("\n", facts.subList(0, Math.min(3, facts.size()))), 22, Look.SOFT, 400);
+            f.setMaxLines(3);
+            f.setEllipsize(TextUtils.TruncateAt.END);
+            f.setLineSpacing(0, 1.2f);
+            LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            fl.topMargin = ui.px(10);
+            info.addView(f, fl);
+        }
+        col.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        View scores = scores();
+        if (scores != null) { // (its own line: with every score it is as wide as the page)
+            android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+            hs.setHorizontalScrollBarEnabled(false);
+            hs.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            hs.addView(scores, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(44)));
+            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            sl.topMargin = ui.px(20);
+            col.addView(hs, sl);
+        }
+
+        // one line: Play, and beside it Trailer and Manual, each an icon over its word
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setGravity(Gravity.CENTER_VERTICAL);
+        buttons.setClipChildren(false);
+        buttons.setClipToPadding(false);
+        TextView play = playButton();
+        Hands.guard(play, "Play on a game's page", () -> romId); // by finger: no start from a tap aimed at what was there before
+        name(play, "play");
+        holdForMore(play);
+        play.setGravity(Gravity.CENTER_VERTICAL);
+        buttons.addView(play);
+        firstFocus = play;
+        boolean beside = false;
+        if (!trailerId().isEmpty()) {
+            View t = ui.stackButton(Icons.I.PLAYCIRCLE, "Trailer", this::openTrailer);
+            name(t, "trailer");
+            ((LinearLayout.LayoutParams) t.getLayoutParams()).leftMargin = ui.px(12) - 2 * in;
+            buttons.addView(t);
+            beside = true;
+        }
+        if (hasManual()) {
+            View t = ui.stackButton(Icons.I.BOOK, "Manual", this::openManual);
+            name(t, "manual");
+            ((LinearLayout.LayoutParams) t.getLayoutParams()).leftMargin = ui.px(12) - 2 * in;
+            buttons.addView(t);
+            beside = true;
+        }
+        LinearLayout.LayoutParams pl = (LinearLayout.LayoutParams) play.getLayoutParams();
+        if (beside) { pl.width = 0; pl.weight = 1; } // alone it is as wide as its words, not the page
+        else play.setMinWidth(ui.px(380));
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bl.topMargin = ui.px(24) - in;
+        bl.leftMargin = bl.rightMargin = -in;
+        col.addView(buttons, bl);
+        TextView party = partyButton();
+        if (party != null) {
+            LinearLayout.LayoutParams ql = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, party.getLayoutParams().height);
+            ql.topMargin = ui.px(12) - 2 * in;
+            ql.leftMargin = ql.rightMargin = -in;
+            party.setGravity(Gravity.CENTER);
+            col.addView(party, ql);
+        }
+
+        // who can join: the words, and the switch or Join
+        joinLine = new LinearLayout(this);
+        joinLine.setOrientation(LinearLayout.VERTICAL);
+        joinLine.setClipChildren(false);
+        joinLine.setClipToPadding(false);
+        LinearLayout.LayoutParams jl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        jl.topMargin = ui.px(16) - 2 * in;
+        jl.leftMargin = jl.rightMargin = -in;
+        col.addView(joinLine, jl);
+        fillJoin();
+
+        String summary = rom.isNull("summary") ? "" : rom.optString("summary", "");
+        if (!summary.isEmpty()) {
+            final TextView sm = ui.text(summary.replaceAll("\\s+", " "), 20, LibraryUi.MUTED, 400);
+            sm.setLineSpacing(0, 1.4f);
+            sm.setMaxLines(3);
+            sm.setEllipsize(TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams sml = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            sml.topMargin = ui.px(20);
+            col.addView(sm, sml);
+            final TextView all = ui.text("More", 20, Look.LAVENDER, 700);
+            all.setPadding(0, ui.px(10), ui.px(40), ui.px(10));
+            all.setVisibility(View.GONE);
+            col.addView(all, LibraryUi.wrap());
+            View.OnClickListener open = v -> {
+                boolean cut = sm.getMaxLines() <= 3;
+                sm.setMaxLines(cut ? 200 : 3);
+                all.setText(cut ? "Less" : "More");
+            };
+            sm.setOnClickListener(open);
+            all.setOnClickListener(open);
+            sm.post(() -> { // "More" only when three lines cut it
+                android.text.Layout l = sm.getLayout();
+                if (l != null && l.getLineCount() > 0 && l.getEllipsisCount(l.getLineCount() - 1) > 0) all.setVisibility(View.VISIBLE);
+            });
+        }
+        return col;
     }
 
     /** The game's name as its tile shows it (RomM's name can be null: then the file's name, cleaned up). */
@@ -806,8 +961,15 @@ public class GameActivity extends TvActivity {
             go = () -> Toasts.show(this, howLine(), Toasts.INFO, 3500);
         }
         TextView b = ui.button(role, label, st || tv ? Icons.I.PLAY : Icons.I.LOCK, LibraryUi.S_76, go);
-        if (sub != null) ui.buttonSuffix(b, "· " + sub);
+        playWords(b, label, sub);
         return b;
+    }
+
+    /** Play's words: what it starts from beside the word, or (upright on a phone) under it. */
+    private void playWords(TextView b, String label, String sub) {
+        if (Look.narrow(this)) { ui.buttonUnder(b, label, sub); return; }
+        b.setText(label);
+        if (sub != null) ui.buttonSuffix(b, "· " + sub);
     }
 
     /** Why a game whose file is gone can't start (the stream's own words for it, StreamActivity.missingText). */
@@ -883,9 +1045,9 @@ public class GameActivity extends TvActivity {
         if (!(v instanceof TextView) || rom == null || !streamed() || rom.optBoolean("missing_from_fs")) return;
         TextView play = (TextView) v;
         String[] w = streamWords();
-        if (play.getText().toString().equals(w[0] + "  · " + w[1])) return;
-        play.setText(w[0]);
-        ui.buttonSuffix(play, "· " + w[1]);
+        String now = play.getText().toString();
+        if (now.equals(w[0] + "  · " + w[1]) || now.equals(w[0] + '\n' + w[1])) return;
+        playWords(play, w[0], w[1]); // (upright on a phone the second words sit under the first)
     }
 
     /** The line under the buttons: who can join, the Others can join switch, Join / Ask someone playing it now. */
@@ -916,8 +1078,23 @@ public class GameActivity extends TvActivity {
             text = playing.host + " is playing this right now on your server." + (canJoin ? " There is a seat for you." : "");
             dot = Look.GREEN;
         }
-        // upright the line is a column: the dot and the words (wrapping), then the switch or Join under them
+        // upright the line is a column: the dot and the words (wrapping), then Join under them; your own setting is
+        // one row, the words and its switch
         boolean narrow = joinLine.getOrientation() == LinearLayout.VERTICAL;
+        if (narrow && st && !canJoin && !canAsk && playing == null) {
+            final String say = text.substring(0, 1).toUpperCase(Locale.ROOT) + text.substring(1);
+            View r = ui.toggleRow("Others can join", say, open, on -> {
+                store.setPlayWithOthers(on);
+                Toasts.show(this, on ? "Others on your server can join the games you start" : "Closed: others can't join the games you start",
+                        on ? Toasts.OK : Toasts.INFO);
+                joinLine.postDelayed(() -> { if (!isFinishing()) keepFocus(this::fillJoin); }, 260); // after the switch's slide
+            });
+            name(r, "others");
+            LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rl.topMargin = ui.px(12); // a little air under the buttons
+            joinLine.addView(r, rl);
+            return;
+        }
         LinearLayout words = joinLine;
         if (narrow) {
             words = new LinearLayout(this);
@@ -1505,7 +1682,8 @@ public class GameActivity extends TvActivity {
         playedHead.addView(label("You and this game"));
         fillPlayed();
         card.addView(playedHead);
-        ViewGroup mine = narrow ? new LibraryUi.FlowRow(this, ui.px(10) - 2 * in, ui.px(10) - 2 * in) : new LinearLayout(this);
+        LinearLayout mine = new LinearLayout(this); // upright: one row each, its value and a chevron at the right
+        if (narrow) mine.setOrientation(LinearLayout.VERTICAL);
         mine.setClipChildren(false);
         mine.setClipToPadding(false);
         mine.addView(setting("Status", STATUS_LABELS[statusIndex()], "status", () -> pick("Status", STATUS_LABELS, statusIndex(), i -> {
@@ -1531,9 +1709,11 @@ public class GameActivity extends TvActivity {
         })));
         int n = inCollections();
         addChip(mine, setting("Collections", n == 0 ? "Add" : n == 1 ? "1 collection" : n + " collections", "collections", this::pickCollections));
-        LinearLayout.LayoutParams ml = LibraryUi.wrap();
+        LinearLayout.LayoutParams ml = narrow ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                : LibraryUi.wrap();
         ml.topMargin = ui.px(12) - in;
         ml.leftMargin = -in;
+        if (narrow) ml.rightMargin = -in;
         card.addView(mine, ml);
         divider(card, 22, 28);
 
@@ -1743,6 +1923,13 @@ public class GameActivity extends TvActivity {
 
     /** "Status  Now playing": a chip that opens the choice. */
     private View setting(String label, String value, String key, Runnable click) {
+        if (Look.narrow(this)) {
+            View r = ui.valueRow(label, null, value, click);
+            r.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            holdForMore(r);
+            name(r, key);
+            return r;
+        }
         TextView t = ui.chipI(null, "", LibraryUi.C_46, click);
         ui.chipLabel(t, label, value);
         holdForMore(t);
