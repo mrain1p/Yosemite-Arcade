@@ -94,6 +94,12 @@ public class GameActivity extends TvActivity {
     @Override
     boolean backFloats() { return true; }
 
+    /** Upright on a phone the tabs stay under a game's page, the one it was opened from lit. */
+    @Override
+    int underTab() { return under; }
+
+    private final int under = place;
+
     /** In the hand the trailer plays full screen, sideways: the page is held so while it is up (TrailerPlayer). */
     @Override
     boolean heldSideways() { return trailer != null && trailer.holdsSideways(); }

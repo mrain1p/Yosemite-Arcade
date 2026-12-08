@@ -116,7 +116,9 @@ public class GamesActivity extends TvActivity {
 
     /** A console's page and its grids sit under Consoles; any other list under the tab it was opened from. */
     @Override
-    int underTab() { return rowsView || platformId > 0 || shapeSlug != null ? 1 : LibraryActivity.lastTab(); }
+    int underTab() { return rowsView || platformId > 0 || shapeSlug != null ? 1 : under; }
+
+    private final int under = place; // (the tab it was opened from)
 
     /**
      * The phone turned: the page re-arranges what it has. A console's page moves its billboard about and its rows'
@@ -1151,6 +1153,7 @@ public class GamesActivity extends TvActivity {
         gl.leftMargin = e - in;
         gl.rightMargin = narrow ? ui.px(36 + 52 + 12) : 0; // upright: room for the letter slider at the right
         gridView.setLayoutParams(gl);
+        slider.hand(narrow);
         if (gridView instanceof BrowseUi.AutoGrid) {
             BrowseUi.AutoGrid ag = (BrowseUi.AutoGrid) gridView;
             if (narrow) ag.fill(Device.coverFamily(gridShape), in, this::gridTile); // (wide boxes: two to a line)

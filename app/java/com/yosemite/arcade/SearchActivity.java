@@ -151,6 +151,7 @@ public class SearchActivity extends TvActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        place = 3;
         if (recent != null) showRecent();
     }
 
@@ -184,8 +185,10 @@ public class SearchActivity extends TvActivity {
         LibraryUi.Bar bar = new LibraryUi.Bar();
         bar.tabs = LibraryActivity.TABS;
         bar.open = 3;
-        bar.pick = i -> { LibraryActivity.wantTab = i; finish(); };
         boolean touch = Device.touch(this);
+        // (in the hand Search can sit on a page that kept the tabs: a tab closes that page too)
+        bar.pick = i -> { if (touch) { toTab(i); return; } LibraryActivity.wantTab = i; finish(); };
+        if (touch) bar.together = () -> { LibraryUi.toTogether(this); finish(); }; // tab to tab: this one closes
         bar.search = touch ? this::typeNow : () -> { }; // (by finger the open Search tab puts the keyboard up)
         bar.settings = () -> startActivity(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_BACK, SettingsActivity.backFrom(this)));
         if (touch) { // a phone or tablet: the upright row along the top, the tabs along the bottom (shown upright)

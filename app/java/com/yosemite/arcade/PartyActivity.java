@@ -231,7 +231,7 @@ public class PartyActivity extends TvActivity {
     public boolean turns() { return true; }
 
     @Override
-    String backTitle() { return null; }
+    String backTitle() { return Party.hosting ? "Your party" : Party.host + "’s party"; }
 
     /** The phone turned (or the window changed size upright): the page again for its form, cameras following. */
     @Override
@@ -280,12 +280,12 @@ public class PartyActivity extends TvActivity {
         head.measure(View.MeasureSpec.makeMeasureSpec(headW, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         FrameLayout.LayoutParams hl = new FrameLayout.LayoutParams(headW, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
         hl.leftMargin = ui.px(e);
-        hl.topMargin = ui.px(28);
+        hl.topMargin = ui.px(TOP_N);
         page.addView(head, hl);
         compact = keyboard > 0;
         float[] t = Device.partyTiles(dw, e, GAP, compact);
         tilesX = e;
-        tilesY = 28 + head.getMeasuredHeight() / k + 20;
+        tilesY = TOP_N + head.getMeasuredHeight() / k + 20;
         tileW = t[0];
         tileH = t[1];
         tileStage = t[2];
@@ -298,6 +298,8 @@ public class PartyActivity extends TvActivity {
         mid = new android.widget.ScrollView(this);
         mid.setVerticalScrollBarEnabled(false);
         mid.setClipToPadding(false);
+        mid.setOutlineProvider(android.view.ViewOutlineProvider.BOUNDS); // (the page doesn't clip its children: what is
+        mid.setClipToOutline(true);                                      //  scrolled away must not draw over the people)
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setClipChildren(false);
@@ -329,7 +331,11 @@ public class PartyActivity extends TvActivity {
         final android.widget.ScrollView m = mid;
         m.post(() -> { if (atEnd) m.fullScroll(View.FOCUS_DOWN); else m.scrollTo(0, midY); }); // reading the chat's end: stays there
         page.post(this::sendCards);
+        backBar(); // (the host changed: the name on it)
     }
+
+    /** Upright, the header starts this far under the Back bar (design px). */
+    private static final int TOP_N = 8;
 
     /** The bar and the middle sit above the keyboard. */
     private void placeBottom() {
@@ -362,12 +368,7 @@ public class PartyActivity extends TvActivity {
         head.setClipToPadding(false);
         int n = Party.members.size();
         head.addView(ui.eyebrow("Party  ·  " + (n <= 4 ? n + " of 4 here" : n + " here") + (Party.open ? "  ·  open" : "  ·  invited people only")));
-        TextView h1 = ui.text(Party.hosting ? "Your party" : Party.host + "’s party", 40, Look.TEXT, 700);
-        h1.setSingleLine(true);
-        h1.setEllipsize(TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams tl = LibraryUi.wrap();
-        tl.topMargin = ui.px(8);
-        head.addView(h1, tl);
+        // (the party's name is on the Back bar above)
         boolean on = Hangout.on();
         String roles = Party.hosting ? "You’re the host: you pick the game and start it for everyone. Anyone can suggest one."
                 : Party.host + " is the host: picks the game and starts it for everyone. You can suggest one.";

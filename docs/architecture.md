@@ -69,7 +69,11 @@ These are the invariants. A change that breaks one is wrong even when it works.
     fixed size on the glass in the hand (`Device.kFor`: density x `Device.HAND_DP`), the same held either way, and
     one of two forms (`Look.form`): NARROW upright on a phone (the window's own width, about 820 design px; side
     margin `Look.edge` 40, tap targets `Look.TAP_N`, text floors `Look.text`), WIDE otherwise (1920 design px,
-    shown scaled to the window). A TV is always WIDE. Upright, every grid and line of tiles is counted by one rule,
+    shown scaled to the window). A TV is always WIDE. A window that is tall as well as wide takes NARROW too
+    (`Device.formFor(width, height)`: at least `TALL_FROM` high and under `FULL_WIDTH` across): an open folding
+    phone, a tablet held upright. The TV's layout there was 1920 squeezed into 700 to 850 dp; the upright layouts
+    fill the width with more tiles to a line. A phone held sideways is wide but short and keeps the TV's layout.
+    A dialog still goes by its width alone (`formFor(width)`): a sheet on a phone, a card on a Fold. Upright, every grid and line of tiles is counted by one rule,
     `Device.grid`, from a few tile families (`Device.COVER` three to a line on a phone, `WIDE_COVER` two for a console
     whose boxes are wide, `CARD` two, `WIDE_CARD` one): the tiles share the line and never overlap, and a grid by
     finger (`BrowseUi.AutoGrid.fill`) has its owner build its cells at the width it worked out. Never a TV tile's width
@@ -136,11 +140,16 @@ These are the invariants. A change that breaks one is wrong even when it works.
   browsing screen (`Device.keepsBack`, `Ui.browsing`; `Device.measure` takes its room off the page), so Back is one
   swipe or tap; a Back bar along the top carries the arrow and the screen's name (`backTitle()`: "" an arrow
   only, null none, as on the library's tabs; `backFloats()`: the arrow alone over the page's art, a game page, a
-  manual); and the library's tabs stay along the bottom of the lists under them (`underTab()`: the tab lit, -1
+  manual); and the tabs stay along the bottom of the lists and game pages under them (`underTab()`: the tab lit, -1
   none; `LibraryUi.tabsBelow`). `backBar()` puts both up and takes their room from the page (`backRoom`, `tabRoom`,
   which `Device.height` subtracts); a screen calls it again when its name changes. A name on the Back bar is not
-  repeated in the page's header. Sideways only the navigation bar stays (the TV's layout has its own top row); on
-  a TV none of this exists. In a list the header is in front of its
+  repeated in the page's header. The tabs are five upright: Home, Consoles, Collections, Together and Search
+  (`LibraryUi.tabsFor`). Together is Play together (the party you are in, when you are in one,
+  `LibraryUi.toTogether`); its icon carries how many play or are in your party, green while that is not zero
+  (`TopBar.live`, fed by `setTogether`), so the short top row has no people icon. A page remembers the tab it was
+  opened from (`TvActivity.place`) and keeps that one lit. Search and Together replace each other instead of
+  piling up (each closes when the other opens by its tab). Sideways the navigation bar stays and a Back arrow sits
+  in the page's top left corner, in the TV layout's own margin (`sideBackWanted`); on a TV none of this exists. In a list the header is in front of its
   grid by finger (`BrowseUi.follow`): a grid takes every touch on it, so the chips of a header behind it never
   heard a tap; and the first row is seated under the header again when the header's height changes
   (`placeUnderHeader`).

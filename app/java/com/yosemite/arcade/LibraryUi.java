@@ -1455,7 +1455,7 @@ final class LibraryUi {
 
     interface TabPick { void pick(int i); }
 
-    /** What the top bar shows and does. open: -1 none (Play together, Party), 0..2 the tabs, 3 Search. */
+    /** What the top bar shows and does. open: -1 none (Party), 0..2 the tabs, 3 Search, 4 Play together. */
     static final class Bar {
         String[] tabs;
         int open = -1;
@@ -1677,8 +1677,8 @@ final class LibraryUi {
 
     /**
      * The top bar of a screen that turns, in both its forms. wide: the bar above (on a TV the only one, built as
-     * always). On a phone or tablet also compact (a short top row: the logo, Play together with its count, Settings
-     * with the update dot, who's playing) and tabs (Home, Consoles, Collections and Search along the bottom, in
+     * always). On a phone or tablet also compact (a short top row: the logo, Settings
+     * with the update dot, who's playing) and tabs (Home, Consoles, Collections, Together with its count and Search along the bottom, in
      * reach of a thumb), shown instead of wide while the screen is upright (setForm). The screen puts wide and
      * compact at its top and tabs at its bottom; none is built again on a turn, so the counts stay live.
      */
@@ -1691,6 +1691,10 @@ final class LibraryUi {
         private final Icons.Icon[] icons;
         private final int count;
         private int form = Device.WIDE, open = -1;
+        /** Play together's tab: its cell, the count on its icon, and how many play or are in your party (0: quiet). */
+        private TextView badge;
+        private View cell;
+        private int live;
 
         private TopBar(View wide, TextView[] wideTabs, LinearLayout compact, LinearLayout tabs, ImageView[] tabIcons,
                        TextView[] tabLabels, Icons.Icon[] icons, int count) {
@@ -1714,18 +1718,31 @@ final class LibraryUi {
             tabs.setVisibility(n ? View.VISIBLE : View.GONE);
         }
 
-        /** The open tab in both sets: 0.. the tabs, 3 Search, -1 none. */
+        /** The open tab in both sets: 0.. the tabs, 3 Search, 4 Play together (along the bottom only), -1 none. */
         void open(int i) {
             open = i;
             for (int t = 0; t < wideTabs.length; t++) if (wideTabs[t] != null) styleTab(wideTabs[t], t == i);
             if (tabIcons == null) return;
             for (int t = 0; t < tabIcons.length; t++) {
-                boolean on = t < count ? t == i : i == 3;
-                int color = on ? Look.LAVENDER : MUTED;
+                boolean people = t == count;
+                boolean on = t < count ? t == i : people ? i == 4 : i == 3;
+                // Play together is green while someone plays or you are in a party (the open tab stays lavender)
+                int color = on ? Look.LAVENDER : people && live > 0 ? GREEN : MUTED;
                 tabIcons[t].setImageDrawable(Icons.draw(icons[t], color, px(40)));
                 tabLabels[t].setTextColor(color);
                 tabLabels[t].setTypeface(Look.font(on ? 700 : 500));
             }
+            if (badge != null) {
+                badge.setText(String.valueOf(live));
+                badge.setVisibility(live > 0 ? View.VISIBLE : View.GONE);
+            }
+        }
+
+        /** How many play on the server, or are in your party: Play together's tab shows it. says: for a screen reader. */
+        void live(int n, String says) {
+            live = n;
+            if (cell != null) cell.setContentDescription(says);
+            open(open);
         }
 
         /** Room the bar takes at the top of the page, in px. */
@@ -1759,14 +1776,9 @@ final class LibraryUi {
         logo.setFocusable(false);
         row.addView(logo, new LinearLayout.LayoutParams(px(60), px(60)));
         row.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));
-        final Runnable together = b.together != null ? b.together
-                : () -> a.startActivity(Party.in() ? Party.screen(a) : new android.content.Intent(a, TogetherActivity.class));
-        compactTogether = iconButton(Icons.I.PEOPLE, "", together);
-        big(compactTogether);
-        row.addView(compactTogether);
+        // (Play together is a tab along the bottom, with its count: tabsFor)
         FrameLayout gear = iconButton(Icons.I.GEAR, "", b.settings);
         big(gear);
-        ((LinearLayout.LayoutParams) gear.getLayoutParams()).leftMargin = px(16) - 2 * in;
         setDot(gear, updateLabel != null);
         row.addView(gear);
         Profiles.Profile who = Profiles.active(a);
@@ -1790,8 +1802,8 @@ final class LibraryUi {
     }
 
     /**
-     * The library's tabs along the bottom for a screen below them (a console's page, a grid, a list of collections):
-     * the same four, `open` lit; a tap goes to that tab of the library (TvActivity.underTab).
+     * The library's tabs along the bottom for a screen below them (a console's page, a grid, a list of collections,
+     * a game's page): the same five, `open` lit; a tap goes to that tab of the library (TvActivity.underTab).
      */
     LinearLayout tabsBelow(int open, TabPick pick, Runnable search) {
         Bar b = new Bar();
@@ -1803,11 +1815,20 @@ final class LibraryUi {
         return t.tabs;
     }
 
+    /** Play together from anywhere: the party you are in, else its screen. */
+    static void toTogether(Activity a) {
+        a.startActivity(Party.in() ? Party.screen(a) : new android.content.Intent(a, TogetherActivity.class)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)); // (the one already open, not a second)
+    }
+
+    /** How many play or are in your party, as any bar last heard it: a bar made later starts from it. */
+    private static int liveSeen;
+
     /** The tabs along the bottom (upright on a phone): an icon over its name, in reach of the thumb. */
     private TopBar tabsFor(final Bar b, View wide, TextView[] wideTabs, LinearLayout row) {
         LinearLayout tabs = new LinearLayout(a);
         tabs.setGravity(Gravity.CENTER_VERTICAL);
-        tabs.setPadding(px(16), Math.max(1, px(1)), px(16), 0);
+        tabs.setPadding(px(8), Math.max(1, px(1)), px(8), 0);
         GradientDrawable line = new GradientDrawable();
         line.setColor(Look.HBAR_LINE);
         GradientDrawable body = new GradientDrawable();
@@ -1816,37 +1837,66 @@ final class LibraryUi {
         bg.setLayerInset(1, 0, Math.max(1, px(1)), 0, 0);
         tabs.setBackground(bg);
         tabs.setClickable(true); // a tap between the tabs doesn't reach the page under them
-        int count = b.tabs == null ? 0 : b.tabs.length, n = count + (b.search != null ? 1 : 0);
+        // the library's tabs, then Play together (its count on it), then Search
+        final Runnable together = b.together != null ? b.together : () -> toTogether(a);
+        int count = b.tabs == null ? 0 : b.tabs.length, n = count + 1 + (b.search != null ? 1 : 0);
         ImageView[] tabIcons = new ImageView[n];
         TextView[] tabLabels = new TextView[n];
         Icons.Icon[] icons = new Icons.Icon[n];
+        TextView badge = null;
         for (int i = 0; i < n; i++) {
             final int idx = i;
-            boolean search = i == count;
-            icons[i] = search ? Icons.I.SEARCH : i < TAB_ICONS.length ? TAB_ICONS[i] : Icons.I.HOME;
+            boolean people = i == count, search = i == count + 1;
+            icons[i] = search ? Icons.I.SEARCH : people ? Icons.I.PEOPLE : i < TAB_ICONS.length ? TAB_ICONS[i] : Icons.I.HOME;
             LinearLayout cell = new LinearLayout(a);
             cell.setOrientation(LinearLayout.VERTICAL);
             cell.setGravity(Gravity.CENTER);
             cell.setBackground(Look.control(a, round(0x00000000, 20), 20));
             Look.noShadow(cell);
             ImageView iv = new ImageView(a);
-            cell.addView(iv, new LinearLayout.LayoutParams(px(40), px(40)));
-            TextView label = text(search ? "Search" : b.tabs[i], 20, MUTED, 500);
+            if (people) { // the count of who plays (or is in your party) sits on the icon's corner
+                FrameLayout holder = new FrameLayout(a);
+                holder.setClipChildren(false);
+                holder.addView(iv, new FrameLayout.LayoutParams(px(40), px(40), Gravity.CENTER));
+                int ring = px(3);
+                badge = text("", 13, Look.GREEN_TEXT, 700);
+                badge.setGravity(Gravity.CENTER);
+                badge.setSingleLine(true);
+                LayerDrawable bb = new LayerDrawable(new Drawable[]{round(Look.PAGE, 16), round(GREEN, 13)});
+                bb.setLayerInset(1, ring, ring, ring, ring);
+                badge.setBackground(bb);
+                badge.setPadding(px(6) + ring, 0, px(6) + ring, 0);
+                badge.setMinWidth(px(26) + 2 * ring);
+                badge.setVisibility(View.GONE);
+                FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(26) + 2 * ring, Gravity.TOP | Gravity.END);
+                bl.topMargin = -px(8);
+                holder.addView(badge, bl);
+                cell.setClipChildren(false);
+                cell.addView(holder, new LinearLayout.LayoutParams(px(84), px(40)));
+            } else cell.addView(iv, new LinearLayout.LayoutParams(px(40), px(40)));
+            // (15: the smallest text there is in the hand, so five names fit a narrow phone)
+            TextView label = text(search ? "Search" : people ? "Together" : b.tabs[i], 15, MUTED, 500);
             label.setSingleLine(true);
             LinearLayout.LayoutParams ll = wrap();
             ll.topMargin = px(6);
             cell.addView(label, ll);
-            clickable(cell, search ? b.search : () -> { if (b.pick != null) b.pick.pick(idx); });
+            clickable(cell, search ? b.search : people ? together : () -> { if (b.pick != null) b.pick.pick(idx); });
             if (search) cell.setTag("search");
+            if (people) cell.setTag("together");
             tabs.addView(cell, new LinearLayout.LayoutParams(0, Math.max(px(Look.TAP_N), px(TABS_N) - px(8)), 1));
             tabIcons[i] = iv;
             tabLabels[i] = label;
         }
-        return new TopBar(wide, wideTabs, row, tabs, tabIcons, tabLabels, icons, count);
+        TopBar t = new TopBar(wide, wideTabs, row, tabs, tabIcons, tabLabels, icons, count);
+        t.badge = badge;
+        t.cell = tabs.getChildAt(count);
+        t.live = liveSeen;
+        bottomTabs = t;
+        return t;
     }
 
-    /** Play together on the short top row (upright on a phone), or null. */
-    private FrameLayout compactTogether;
+    /** The tabs along the bottom this was last asked for (upright on a phone), or null: Play together's count lands there. */
+    private TopBar bottomTabs;
 
     /** An icon button at the upright row's size: Look.HAND_N showing (40 dp), the same as the face beside it. */
     private void big(FrameLayout f) {
@@ -1913,9 +1963,11 @@ final class LibraryUi {
     /** The count on the top bar's Play together chip, when the list changed while the bar is up (also re-reads Visible / Open). */
     void setTogether(int playing) {
         togetherCount = playing;
-        if (togetherChip == null) return;
         boolean party = Party.in();
         boolean green = playing > 0 || party;
+        liveSeen = green ? (party ? Party.members.size() : playing) : 0;
+        if (bottomTabs != null) bottomTabs.live(liveSeen, togetherLabel(playing)); // upright: the tab along the bottom
+        if (togetherChip == null) return;
         togetherText.setText(party ? (Party.hosting ? "Your party" : "Party") : "Play together");
         togetherBubble.setText(String.valueOf(party ? Party.members.size() : playing));
         int color = green ? GREEN : TEXT;
@@ -1933,20 +1985,6 @@ final class LibraryUi {
         togetherBubble.setVisibility(green ? View.VISIBLE : View.GONE);
         togetherChip.setPadding(px(16) + inset(), 0, px(green || !you.isEmpty() ? 10 : 16) + inset(), 0);
         togetherChip.setBackground(Look.control(a, round(green ? Look.GREEN_BG : 0x00000000, PILL), PILL));
-        if (compactTogether != null) { // the short row upright: the people icon, green with its count when it's live
-            ((ImageView) compactTogether.getChildAt(0)).setImageDrawable(Icons.draw(Icons.I.PEOPLE, color));
-            compactTogether.setBackground(Look.control(a, round(green ? Look.GREEN_BG : Look.RAISED, PILL), PILL));
-            setBadge(compactTogether, green ? (party ? Party.members.size() : playing) : 0);
-            IconButton ib = (IconButton) compactTogether;
-            if (ib.badge != null) {
-                int ring = px(3);
-                LayerDrawable bg = new LayerDrawable(new Drawable[]{round(Look.PAGE, 14), round(GREEN, 11)});
-                bg.setLayerInset(1, ring, ring, ring, ring);
-                ib.badge.setBackground(bg);
-                ib.badge.setTextColor(Look.GREEN_TEXT);
-            }
-            compactTogether.setContentDescription(togetherLabel(playing) + (you.isEmpty() ? "" : " · " + you));
-        }
     }
 
     /** The open tab's section of the pill is filled; the others are plain words on it. */

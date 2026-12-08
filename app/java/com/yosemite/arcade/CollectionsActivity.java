@@ -241,6 +241,7 @@ public class CollectionsActivity extends TvActivity {
         gl.leftMargin = e - in;
         gl.rightMargin = narrow ? ui.px(36 + 52 + 12) : 0; // upright: room for the letter slider at the right
         grid.setLayoutParams(gl);
+        slider.hand(narrow);
         if (sortSeg != null) for (int i = 0; i < sortSeg.getChildCount(); i++) sortSeg.getChildAt(i).setNextFocusDownId(grid.getId());
     }
 

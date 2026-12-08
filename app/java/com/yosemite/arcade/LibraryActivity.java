@@ -248,6 +248,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             render(false);
         }
         ui.setTogether(ui.togetherCount); // (a party may have started or ended meanwhile)
+        place = lastTab();
         if (wantTab >= 0 && wantTab < TABS.length && tabViews[0] != null) {
             int t = wantTab;
             if (t != tab) showTab(t);
@@ -439,6 +440,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         }
         tab = i;
         shownTab = i;
+        place = i;
         bar.open(i);
         showHints();
         render(false);

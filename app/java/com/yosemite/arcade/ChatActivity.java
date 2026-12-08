@@ -80,6 +80,7 @@ public class ChatActivity extends TvActivity {
     private HorizontalScrollView quick;
     private TextView offLine, webLine, title, sub, endLine, newMsg;
     private FrameLayout backKey;
+    private TextView listEyebrow, listName; // the list's own name: upright the Back bar says it
     private FrameLayout face;
     private EditText field;
     private int keyboard;   // how high the keyboard stands, in this screen's own px (0: down)
@@ -94,7 +95,7 @@ public class ChatActivity extends TvActivity {
     public boolean turns() { return true; }
 
     @Override
-    String backTitle() { return null; }
+    String backTitle() { return ui != null && key != null && Look.narrow(this) ? null : "Messages"; } // (a conversation upright has its own Back, to the list)
 
     @Override
     protected void onCreate(Bundle b) {
@@ -210,12 +211,13 @@ public class ChatActivity extends TvActivity {
         listPane.setOrientation(LinearLayout.VERTICAL);
         listPane.setClipChildren(false);
         listPane.setClipToPadding(false);
-        listPane.addView(ui.eyebrow("Play together"));
+        listEyebrow = ui.eyebrow("Play together");
+        listPane.addView(listEyebrow);
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setClipChildren(false);
-        TextView h1 = ui.text("Messages", 48, Look.TEXT, 700);
-        row.addView(h1, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        listName = ui.text("Messages", 48, Look.TEXT, 700);
+        row.addView(listName, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         newMsg = ui.button(LibraryUi.SECONDARY, "New message", Icons.I.PLUS, LibraryUi.S_64, this::pickPerson);
         row.addView(newMsg);
         LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -278,10 +280,10 @@ public class ChatActivity extends TvActivity {
         talkHead.setGravity(Gravity.CENTER_VERTICAL);
         talkHead.setClipChildren(false);
         ImageView chev = new ImageView(this);
-        chev.setImageDrawable(Icons.draw(Icons.I.CHEV, Look.TEXT, ui.px(32)));
-        chev.setScaleX(-1); // (the chevron points right: turned, it points back)
+        chev.setImageDrawable(Icons.draw(Icons.I.ARROW, Look.TEXT, ui.px(44)));
+        chev.setRotation(180); // (the same arrow as every screen's Back bar)
         backKey = new FrameLayout(this);
-        backKey.addView(chev, new FrameLayout.LayoutParams(ui.px(32), ui.px(32), Gravity.CENTER));
+        backKey.addView(chev, new FrameLayout.LayoutParams(ui.px(44), ui.px(44), Gravity.CENTER));
         backKey.setBackground(Look.control(this, ui.round(Look.RAISED, LibraryUi.PILL), LibraryUi.PILL));
         backKey.setContentDescription("Back to messages");
         Look.noShadow(backKey);
@@ -383,7 +385,10 @@ public class ChatActivity extends TvActivity {
         boolean narrow = Look.narrow(this);
         int e = ui.px(ui.edge());
         body.setOrientation(LinearLayout.HORIZONTAL);
-        body.setPadding(e, ui.px(narrow ? 40 : 56), e, ui.px(narrow ? 12 : 24) + keyboard);
+        body.setPadding(e, ui.px(!narrow ? 56 : key == null ? 8 : 40), e, ui.px(narrow ? 12 : 24) + keyboard);
+        listEyebrow.setVisibility(narrow ? View.GONE : View.VISIBLE);
+        listName.setVisibility(narrow ? View.GONE : View.VISIBLE);
+        backBar();
         if (narrow) {
             listPane.setVisibility(key == null ? View.VISIBLE : View.GONE);
             talkPane.setVisibility(key == null ? View.GONE : View.VISIBLE);

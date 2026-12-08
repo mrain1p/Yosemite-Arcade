@@ -90,6 +90,9 @@ tiles. Bands (People are playing, Random pick) line their items up with the page
 - **Invites live in Players & invites**: On this TV (On this phone / tablet in the hand), On your server, Elsewhere.
 - **Invite means "into what I am doing now"**: in a game, into the game; otherwise into the party, which the first
   invite creates. Play together has three cards by where the other person is: On this TV, People, Messages.
+  Upright on a phone it is a tab ("Together") and reads top down by what is live: what waits for you, who is
+  playing, then the three cards as short rows (People, Messages, On this phone), who is on, open parties, Host a
+  game, and your own switches last.
 - **Dialogs** are the app's own card (`Dlg`), open on the safe choice ("Stay in the party", "Cancel"), and a
   form opens without the keyboard; OK on a field brings it up.
 - **Notices come to you**: a corner card (bottom right) with "Hold OK to ..." for anything about other

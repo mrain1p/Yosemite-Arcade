@@ -2,6 +2,22 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.27 (2026-12-08)
+
+More for the app on a phone. A TV looks and works as before.
+
+**Play together is a tab.** Along the bottom, next to Search, with a green number when people on your server are playing. Its page reads top to bottom on a phone: your invites, who is playing, People, Messages and the players here in three short rows that say what is in them, then games to host.
+
+**The tabs stay on a game's page too.** The place you came from stays lit, and any other is one tap away.
+
+**Letters you can hit.** In a list sorted by name, the A to Z strip runs down most of the screen and shows the letter large beside your thumb as you slide.
+
+**Back when the phone is on its side.** A Back arrow sits in the top left corner there too.
+
+**An open Fold or a tablet held upright** gets the phone's layouts with more tiles a line, instead of the TV's screen made small.
+
+**Party and Messages** have the same Back arrow as every other screen. In a party, the chat no longer slides over the people when you scroll it.
+
 ## 0.27.26 (2026-12-08)
 
 Mostly for playing on a phone or tablet with the app.
