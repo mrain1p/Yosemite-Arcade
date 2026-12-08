@@ -58,6 +58,7 @@ Pairing.java | "the TV."
 Pairing.java | "the TV's own settings instead."
 PartyActivity.java | " has no mic or camera. Phones and TVs with one show their picture here."
 PartyActivity.java | "’s TV"
+PartyService.java | "OK"
 phone.html | 'TV'
 PictureWait.java | "the TV's"
 PlayingWatch.java | "Hold OK to "
