@@ -157,10 +157,7 @@ final class Overlays {
             q.setContentDescription("A code to scan with a phone");
             int pad = Look.px(a, 8);
             q.setPadding(pad, pad, pad, pad);
-            GradientDrawable white = new GradientDrawable();
-            white.setColor(0xFFFFFFFF);
-            white.setCornerRadius(Look.px(a, 10));
-            q.setBackground(white);
+            q.setBackground(ui.round(Look.WHITE, 10)); // as every QR's backing (PlayMenu.qrCard)
             c.addView(q, new LinearLayout.LayoutParams(Look.px(a, 150), Look.px(a, 150)));
         } else {
             c.setPadding(Look.px(a, 24), Look.px(a, 16), Look.px(a, 24), Look.px(a, 16));
