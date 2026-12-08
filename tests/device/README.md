@@ -194,7 +194,7 @@ What none of these can tell you: how a pad feels under a thumb, touch on a real 
 
 Messages, invites and parties travel through one shared room on the server (a RomM netplay room, the "hangout"). These two join that room without being an app. Both need `ROMM_URL` and `ARCADE_TOKEN_FILE`, and at least one real device with the website sign-in that has opened the room. Both carry the room's name as a constant that must match `Hangout.NAME` in the app.
 
-**[`listener.mjs`](listener.mjs)** sits in the room silently and prints everything that reaches it. Messages are addressed to named people, so while two devices write to each other it should see nothing but the notes meant for everyone (`here`, `party-open`, `party-closed`, `game-over`). Anything else is a leak. It proves what a third member receives, not what the two devices show.
+**[`listener.mjs`](listener.mjs)** sits in the room silently and prints everything that reaches it. Messages are addressed to named people, so while two devices write to each other it should see nothing but the notes meant for everyone: in the room only a newcomer's first `here`, and privately (sent to each connection, the listener's too) `here` beacons, `party-open`, `party-closed` and `game-over`. Anything else is a leak. It proves what a third member receives, not what the two devices show.
 
 ```
 ROMM_URL=http://<romm address> ARCADE_TOKEN_FILE=<token file> node tests/device/listener.mjs 180
@@ -204,6 +204,12 @@ ROMM_URL=http://<romm address> ARCADE_TOKEN_FILE=<token file> node tests/device/
 
 ```
 ROMM_URL=http://<romm address> ARCADE_TOKEN_FILE=<token file> node tests/device/fakeold.mjs 180 Oldie old
+```
+
+**[`partydoor.mjs`](partydoor.mjs)** is a made-up person who was never invited. Start a party on a device and set it to Open; the script learns its id, then asks you to make it invite-only, knocks, and writes in its chat. It ends with `PARTYDOOR OK` when the host said no (`party-refused`) and never listed it.
+
+```
+ROMM_URL=http://<romm address> ARCADE_TOKEN_FILE=<token file> node tests/device/partydoor.mjs Mallory
 ```
 
 **[`twodevices.mjs`](twodevices.mjs)** is one made-up person on two devices against a real party: one joins, the other stays out and answers the way an idle device does. It ends with `TWODEVICES OK` or says what dropped the person. Start a party and set it to Open on a device first.

@@ -141,6 +141,10 @@ final class SelkiesSocket {
     private static final class Marked { final String text; final Sent then; Marked(String t, Sent s) { text = t; then = s; } }
 
     /** A binary message (voice / camera frames). Dropped when the connection is backed up: live media can't wait. */
+    /** Called from this socket's own reader: a listener told this can tell which socket spoke (one replaced by a
+     *  reconnect may still deliver a last message). */
+    boolean speaking() { return Thread.currentThread() == reader; }
+
     /** Connected and not closed (before the handshake, and once closed, binary messages may be refused). */
     boolean isOpen() { return open && !closed; }
 

@@ -2,6 +2,24 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.30 (2026-12-08)
+
+Fixes for playing together, from the same review. Everything works as before for people you invite.
+
+**"Invited people only" means it.** A party set to invited people only now turns away anyone who wasn't invited, including people who saw it while it was open. The people you invite, the people anyone in the party invites, and the people who just played the party's game with you still get in. Someone turned away is told why.
+
+**Only people in a party can write in its chat.** Lines from anyone else no longer show up in a party's chat or its notifications.
+
+**An invite comes from the person who sent it.** A game invite always names its real sender, so nobody else can end your game or leave an invite card that never goes away.
+
+**A message that didn't arrive says so.** On a phone, a message to someone whose connection just dropped used to show as sent. Now it goes back to "Waiting for …" and goes out by itself when they are back.
+
+**A party you can't reach lets you go.** Joining a party whose host never answers ends after 20 seconds instead of leaving you in a party that isn't there.
+
+**No stuck party notification.** A "Party" notification can no longer stay behind after the party is over.
+
+**Party chat says when it can't send.** While the connection to the others is coming back, a line or an invite says it wasn't sent instead of vanishing.
+
 ## 0.27.29 (2026-12-08)
 
 **"Preferred version" now does something.** Settings, Home & library: when a game comes in several regions, its tile opens the one you prefer (USA, Europe, Japan or World). A copy you already played stays, so your saves stay with you. Demos and betas are never picked for you.

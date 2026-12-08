@@ -78,6 +78,7 @@ function device(label) {
     if (ev !== 'webrtc-signal' || !m.offer || m.offer.arcade !== 1) return;
     const o = m.offer;
     if (o.type === 'here') return;
+    if (o.type === 'party-open') { if (!party) { party = { pid: o.pid, host: o.from }; log('open party of ' + o.from + ' found'); } return; }
     log(label + ' got ' + o.type + (o.members ? ' members=' + JSON.stringify(o.members) : ''));
     if (o.type === 'party-state') d.lastState = o;
     if (d.on) d.on(o);

@@ -54,5 +54,6 @@ final class Who {
         TogetherData.forget();
         PlayingWatch.forget();
         SearchFilters.forget();
+        Outbox.whoChanged(); // (the next person's waiting messages go when their people are on)
     }
 }

@@ -118,6 +118,20 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         boolean streamed; // a streamed game (RomM's activity says so): its host could open it to others
         long since;       // when their game started (RomM's activity; 0: not known)
         String key() { return host + '|' + romId + '|' + platform + '|' + container + '|' + joinable; }
+
+        /** A game someone invited us into: its host is who sent the invite (RomM names them), never a name written
+         *  in it (rule 11; review 2026-12-08 TG-D3, TG-C5: four copies of this read the host from the message). */
+        static Playing fromInvite(String from, org.json.JSONObject m) {
+            Playing p = new Playing();
+            p.host = from;
+            p.game = m.optString("rom_name");
+            p.romId = m.optInt("rom_id");
+            p.platform = m.optString("platform");
+            p.container = m.optString("container");
+            p.joinable = true;
+            p.streamed = true;
+            return p;
+        }
     }
 
     static volatile String debugPlaying; // test hook, set by HomeActivity in debug mode only

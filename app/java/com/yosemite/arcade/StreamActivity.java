@@ -1789,6 +1789,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     /** AUTH_SUCCESS / ROLE_UPDATE {role, slot}: which gamepad slots this connection may drive. */
     private void seats(String json) {
+        // the seat is this connection's: a message from one a reconnect replaced (before or while it is posted) is
+        // not given to the next one's input (SP-D7, rule 10)
+        final SelkiesSocket from = socket;
+        if (from == null || !from.speaking()) return;
         try {
             JSONObject o = new JSONObject(json);
             int[] allowed;
@@ -1810,7 +1814,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             final int[] a = allowed;
             main.post(() -> {
                 StreamInput in = input;
-                if (in == null) return;
+                if (in == null || socket != from) return;
                 in.setAllowed(a);
                 in.onPadsChanged(pads);
                 if (a != null) {
@@ -2848,6 +2852,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         // the host tells the room before it goes (the guests' apps leave at once instead of taking it for a lost
         // connection; the server's own session_ended comes only once the game is saved), and which party is its own
         if (!joined && party.room != null) party.room.sayEnding(endingWord());
+        // whoever played the party's game with us may follow us into it, invited or not (Party.mayJoin)
+        if (!joined && !inviteMode && Party.in()) Party.allow(party.met());
         final SaveShot shot = saveShot(); // (the game's last picture, for the in-game save this end files)
         teardown();
         final StreamSession s = session;

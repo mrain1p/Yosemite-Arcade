@@ -42,13 +42,18 @@ These are the invariants. A change that breaks one is wrong even when it works.
     (`CLIENT_FRAME_ACK`, `LOST_FRAME`, `DECODE_PACE`, the picture size: SETTINGS' `initialClientWidth` / `Height` and
     `r,`, the absolute mouse `m,`) and only uses the gamepad index of
     the seat it was given.
-11. **Private things are sent privately.** In the hangout only `here` and `party-open` are broadcast;
-    `game-over` and `party-closed` go to each connection privately (`Hangout.sendEach`); messages, invites and
-    party state go to named connections. Receiving follows the same rule: any other kind that arrives as a
-    broadcast is dropped (`Hangout.broadcastKind`), and every message counts under the name RomM lists for its
-    sender's connection, never one written in it (`Hangout.senderName`; a broadcast from a connection RomM
-    doesn't list is dropped, a `here` waits for the list). A message a phone kept for someone who was away
-    (`Outbox`) is an ordinary private `msg`, with `wid` (the same if it is sent twice) and `wrote`.
+11. **Private things are sent privately.** Every hangout kind has one row in `Kinds`: whether it may come
+    through the room, whether it waits for a screen, who may send it, and whether its `host` is its sender.
+    Only a newcomer's first `here` is broadcast; beacons, `party-open`, `party-closed` and `game-over` go to
+    each connection privately (`Hangout.sendEach`); messages, invites and party state go to named connections.
+    Receiving follows the same rule: a kind not in `Kinds` is dropped, a non-room kind that arrives as a
+    broadcast is dropped, and every message counts under the name RomM lists for its sender's connection, never
+    one written in it (`Hangout.senderName`; a broadcast from a connection RomM doesn't list is dropped, a `here`
+    waits for the list). `Party.message` checks each party kind's sender once (`Kinds.partySenderOk`): an
+    invite-only party takes only people on the host's invited list (`Party.allow`, `mayJoin`), and refuses the
+    rest (`party-refused`). A chat message that goes at once asks for a `got` receipt when the other side gives
+    them, and waits in `Outbox` if none comes; a kept message is an ordinary private `msg`, with `wid` (the same
+    if it is sent twice: shown once) and `wrote`.
     A person can be on several devices: a party knows its people by connection (`Party.at`, `hostKey`), so
     what a device outside the party answers never counts for the one inside. A party trusts one connection per
     person once known: another one under the same name takes over only when the known one is gone
@@ -371,7 +376,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
 
 ### Playing together
 - `PlayingWatch` (who is playing; the corner card), `Presence` (RomM activity, notifications, live socket).
-- `Hangout` (a RomM netplay room used as the message bus between devices), `Messages`.
+- `Hangout` (a RomM netplay room used as the message bus between devices), `Kinds` (every message kind it carries, one
+  row each: room or private, waits or not, who may send it), `Messages`.
 - `Party`, `PartyActivity`, `PartyService` (keeps a party alive in the background; on a phone or tablet it also
   holds the running game, "Playing <game>", so it can wait while the player steps away; or the controller screen's
   seat, whose notification brings back `PadActivity`; the screen that held last owns it, `KeeperOwner`, and only

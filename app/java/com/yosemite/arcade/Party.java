@@ -160,7 +160,7 @@ final class Party {
     static void create(Context c) {
         hook(c);
         reset();
-        id = "p" + Long.toString(System.currentTimeMillis(), 36);
+        id = "p" + Lan.secret(8); // (not guessable: an invite-only party's id is not a way in either, TG-D1)
         host = Hangout.me();
         hosting = true;
         members.add(host);
@@ -236,8 +236,7 @@ final class Party {
             JSONObject m = new JSONObject().put("pid", id).put("host", host).put("count", members.size());
             if (next != null) m.put("next", next.optString("rom_name"));
             if (game != null) m.put("playing", game.optString("rom_name"));
-            Hangout.send("party-open", m, (List<String>) null); // to the room, for apps that only read it there,
-            Hangout.sendEach("party-open", m);                  // and privately, which is the copy this version believes
+            Hangout.sendEach("party-open", m); // privately to each: RomM names us as its host (Kinds)
         } catch (Exception ignored) { }
         MAIN.postDelayed(AD, 60_000);
     }
@@ -257,6 +256,17 @@ final class Party {
             out.add(0, p);
         }
         return out;
+    }
+
+    /**
+     * Joining another party from an offer (an invite card, Play together, an open party): already in that one, its
+     * screen; in another, the person is asked first (a host's leaving ends it for everyone). join does the joining.
+     */
+    static void switchTo(Activity a, String pid, String partyHost, Runnable join) {
+        if (pid != null && pid.equals(id)) { a.startActivity(screen(a)); return; }
+        if (!in()) { join.run(); return; }
+        Dlg.confirm(a, hosting ? "End your party and join " + partyHost + "’s?" : "Leave your party and join " + partyHost + "’s?",
+                null, "Stay", "Join", false, () -> { leave(); join.run(); });
     }
 
     /** Join an open party (no invite needed). */
@@ -300,6 +310,8 @@ final class Party {
 
     private static void reset() {
         synced = false;
+        invited.clear();
+        MAIN.removeCallbacks(NO_ANSWER);
         touched = false;
         id = null;
         host = "";
@@ -334,11 +346,47 @@ final class Party {
     static void invite(List<String> names) {
         if (id == null || names.isEmpty()) return;
         touched = true;
+        if (!Hangout.on()) { toast("Not sent: reconnecting to the others. Try again in a moment."); return; } // (SA-D2)
+        allow(names); // (before the invite: the host knows them by the time they say yes)
         try { to(names, "party-invite", new JSONObject().put("host", host)); } catch (Exception ignored) { } // anyone in it may invite
+    }
+
+    // ---- who may come in -------------------------------------------------------------------------
+    // An open party takes anyone; an invite-only one takes the people invited (by anyone in it), the people who
+    // played the party's game with us, and members back after a drop. The host keeps the list: a member who invites
+    // tells the host (party-invited), and the host says no to anyone else (party-refused). Review 2026-12-08, TG-D1.
+
+    /** Host: lower-case names that may join while the party is invite-only. */
+    private static final Set<String> invited = new HashSet<>();
+    private static final int MAX_INVITED = 64;
+
+    /** These people may join (an invite, or a game played together). A member tells the host. Main thread. */
+    static void allow(java.util.Collection<String> names) {
+        if (id == null || names == null || names.isEmpty()) return;
+        if (hosting) { for (String n : names) admit(n); return; }
+        try { to(host, "party-invited", new JSONObject().put("names", new JSONArray(names))); } catch (Exception ignored) { }
+    }
+
+    private static void admit(String n) {
+        if (n == null || n.trim().isEmpty() || n.length() > 64 || invited.size() >= MAX_INVITED) return;
+        invited.add(n.trim().toLowerCase(java.util.Locale.ROOT));
+    }
+
+    /** Host: may this person (not in the party) join it now? */
+    static boolean mayJoin(String n) {
+        if (open) return true;
+        String k = n.toLowerCase(java.util.Locale.ROOT);
+        if (invited.contains(k)) return true;
+        for (String d : dropped.keySet()) if (d.equalsIgnoreCase(n)) return true; // (back after a drop)
+        return false;
     }
 
     static void say(String text) {
         if (id == null || text.isEmpty()) return;
+        if (!Hangout.on() && !others().isEmpty()) { // a moment between connections: it would go nowhere (SA-D2)
+            toast("Not sent: reconnecting to the others. Try again in a moment.");
+            return;
+        }
         touched = true;
         addChat(Hangout.me(), text);
         Phones.partyChat(Hangout.me(), text);
@@ -612,7 +660,24 @@ final class Party {
             }
             return true;
         }
+        // who may send each kind (Kinds): a member, our host, or someone the party is open to
+        if (!Kinds.partySenderOk(type, has(from), !hosting && from.equalsIgnoreCase(host), hosting && mayJoin(from))) {
+            if ("party-join".equals(type) && hosting) {
+                try { Hangout.send("party-refused", new JSONObject().put("pid", pid), from); } catch (Exception ignored) { }
+                if (app != null) DebugLog.add(app, DebugLog.EVENT, "Party: said no to a join (not invited)");
+            }
+            return true;
+        }
         switch (type) {
+            case "party-invited": // a member invited people: they may come in
+                if (!hosting) return true;
+                JSONArray ns = m.optJSONArray("names");
+                for (int i = 0; ns != null && i < ns.length() && i < 16; i++) admit(ns.optString(i));
+                return true; // (nothing to redraw)
+            case "party-refused":
+                if (hosting || !hostSays(m.optString("fromKey"))) return true;
+                endedBy("You can't join " + host + "'s party: it's for invited people only");
+                return true;
             case "party-join": {
                 if (!hosting) return true;
                 String fk = m.optString("fromKey"), k = from.toLowerCase(java.util.Locale.ROOT);
@@ -662,7 +727,7 @@ final class Party {
                 break;
             }
             case "party-chat": {
-                String by = m.optString("by"); // written on a phone that is a controller on their TV
+                String by = phoneOf(from, m.optString("by")); // written on a phone that is a controller on their TV
                 String in = m.optString("in"); // written by someone in the host's game who isn't in the party
                 String who = !by.trim().isEmpty() ? phoneName(by) : !in.trim().isEmpty() && from.equalsIgnoreCase(host) ? clip(in) : from;
                 shout(who, m.optString("text"));
@@ -671,7 +736,9 @@ final class Party {
             }
             case "party-call": { // someone's voice / camera call switched on or off
                 boolean on = m.optBoolean("on");
-                if (!has(from)) return true; // only the people in this party
+                // only the device each member is in the party from (another of theirs, or a copied name, gets no call)
+                String theirs = at.get(from.toLowerCase(java.util.Locale.ROOT));
+                if (theirs != null && !theirs.isEmpty() && !theirs.equals(m.optString("fromKey"))) return true;
                 PartyCall.heard(m.optString("fromKey"), from, on);
                 if (on && m.optBoolean("ask") && PartyCall.active()) { // they just came: we're on too
                     try { to(from, "party-call", new JSONObject().put("on", true).put("ask", false)); } catch (Exception ignored) { }
@@ -734,7 +801,8 @@ final class Party {
     // that is in it. So the host knows each member by the connection they joined from, and a member knows the
     // host's connection; both say again when their own connection changes (a reconnect gets a new one).
 
-    private static final java.util.Map<String, String> at = new java.util.HashMap<>();    // host: member -> their connection in the party
+    // member -> their connection in the party (the host's own list; a member's copy comes with each party-state)
+    private static final java.util.Map<String, String> at = new java.util.HashMap<>();
     private static final java.util.Map<String, String> doubt = new java.util.HashMap<>(); // host: member -> a connection that said "not in it"
     private static String hostKey = ""; // a member: the host's connection ("" until the invite or first party-state names it)
     private static String endFrom = ""; // a member: a party-end that came before the host's connection was known
@@ -764,6 +832,22 @@ final class Party {
         if (hosting || id == null || mine.isEmpty() || mine.equals(asKey)) return;
         asKey = mine;
         to(host, "party-join", null);
+        if (!synced) { MAIN.removeCallbacks(NO_ANSWER); MAIN.postDelayed(NO_ANSWER, ANSWER_MS); }
+    }
+
+    /** A first join the host never answered (no party, a host who isn't hosting it, a lost message): we don't sit
+     *  in a party that isn't there (TG-D8). A host who is gone altogether is people()'s, after its usual wait. */
+    private static final long ANSWER_MS = 20_000;
+    private static final Runnable NO_ANSWER = () -> {
+        if (id == null || hosting || synced || !Hangout.online(host)) return;
+        endedBy("No answer from " + host + "'s party");
+    };
+
+    /** The phone name a party line says it was written on, when it is one of that member's phones; else "". */
+    private static String phoneOf(String member, String by) {
+        if (by == null || by.trim().isEmpty()) return "";
+        for (String p : phonesOf(member)) if (p.equalsIgnoreCase(by.trim())) return by.trim();
+        return "";
     }
 
     /** Host: is this "left the party" from the device that is in it? stray: an answer to our party-state. */
@@ -884,6 +968,12 @@ final class Party {
                 hostSeats.add(s.length() > 24 ? s.substring(0, 24) : s);
             }
         } else if (hostPlays) hostSeats.add(""); // (a host on an older version)
+        at.clear(); // (a member: everyone's connection in the party, as the host knows it)
+        JSONObject ks = m.optJSONObject("keys");
+        if (ks != null) for (java.util.Iterator<String> it = ks.keys(); it.hasNext() && at.size() < 16; ) {
+            String k = it.next();
+            if (has(k)) at.put(k.toLowerCase(java.util.Locale.ROOT), ks.optString(k));
+        }
         phones.clear();
         JSONObject ph = m.optJSONObject("phones");
         if (ph != null) for (java.util.Iterator<String> it = ph.keys(); it.hasNext(); ) {
@@ -947,6 +1037,11 @@ final class Party {
             if (next != null) m.put("next", next);
             if (game != null) m.put("game", game);
             if (!suggested.isEmpty()) m.put("suggested", new JSONArray(suggested));
+            // each member's connection, ours too: a call goes only to the device that is in the party (RM-D2)
+            JSONObject ks = new JSONObject();
+            for (java.util.Map.Entry<String, String> e : at.entrySet()) if (has(e.getKey())) ks.put(e.getKey(), e.getValue());
+            if (!asKey.isEmpty()) ks.put(meKey, asKey);
+            m.put("keys", ks);
             to(others(), "party-state", m);
         } catch (Exception ignored) { }
         advertise(); // (an open party's listing follows: who's in, the game)

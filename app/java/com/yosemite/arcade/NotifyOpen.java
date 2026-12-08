@@ -99,14 +99,7 @@ public class NotifyOpen extends Activity {
             case "invite": {
                 if (m == null || base == null) return false;
                 Hangout.take(m.optString("id")); // (no corner card for it after the game)
-                LibraryActivity.Playing p = new LibraryActivity.Playing();
-                p.host = m.optString("host", from);
-                p.game = m.optString("rom_name");
-                p.romId = m.optInt("rom_id");
-                p.platform = m.optString("platform");
-                p.container = m.optString("container");
-                p.joinable = true;
-                p.streamed = true;
+                LibraryActivity.Playing p = LibraryActivity.Playing.fromInvite(from, m);
                 if (p.romId <= 0) return false;
                 DebugLog.add(this, DebugLog.EVENT, "Join from a notification: " + p.host + "'s game " + p.romId);
                 PlayingWatch.join(this, p, base);

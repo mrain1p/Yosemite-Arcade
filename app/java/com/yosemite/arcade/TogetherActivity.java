@@ -915,9 +915,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
                 if (!on) { write(who, false); return; }
                 // the host's connection from its own invite, while it is still here (an old one: the first party-state names it)
                 Runnable join = () -> { Party.join(this, e.pid, host, Hangout.alive(e.hostKey) ? e.hostKey : ""); startActivity(Party.screen(this)); };
-                if (!Party.in()) { join.run(); return; }
-                Dlg.confirm(this, Party.hosting ? "End your party and join " + host + "’s?" : "Leave your party and join " + host + "’s?",
-                        null, "Stay", "Join", false, () -> { Party.leave(); join.run(); });
+                Party.switchTo(this, e.pid, host, join);
             };
         } else {
             head = "“" + e.text + "”";
@@ -1214,9 +1212,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
                 Toasts.person(this, "Joining " + host + "’s party", host, Look.face(host));
                 startActivity(Party.screen(this));
             };
-            if (!Party.in()) { join.run(); return; }
-            Dlg.confirm(this, Party.hosting ? "End your party and join " + host + "’s?" : "Leave your party and join " + host + "’s?",
-                    null, "Stay", "Join", false, join);
+            Party.switchTo(this, p.optString("pid"), host, join);
         };
         TogetherUi.Card c = TogetherUi.card(ui, 560, 120, 20, TogetherUi.cardFace(ui, 20), go);
         LinearLayout r = new LinearLayout(this);
