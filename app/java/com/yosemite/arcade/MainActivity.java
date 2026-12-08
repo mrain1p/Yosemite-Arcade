@@ -388,8 +388,34 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         Uri cur = Uri.parse(currentUrl == null ? "" : currentUrl);
         boolean onServer = cur.getHost() != null && (sameHost(cur, server.local) || sameHost(cur, server.remote));
         String path = cur.getPath() == null ? "" : cur.getPath();
-        // leaving RomM's sign-in for the provider, or already on the provider's pages
-        return !onServer || isSignedOutPage(path) || path.startsWith("/api/");
+        String host = u.getHost().toLowerCase(java.util.Locale.ROOT);
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (onServer) {
+            // leaving RomM's sign-in for the provider: the trip starts here
+            if (!isSignedOutPage(path) && !path.startsWith("/api/")) return false;
+            awayAt = now;
+            awayHosts.clear();
+            awayHosts.add(host);
+            return true;
+        }
+        // already on the provider's pages: it may send you on (another host of its own, a second factor), but
+        // not anywhere for any length of time. A sign-in is a few pages on a few hosts within minutes.
+        if (!awayAllowed(now - awayAt, awayHosts.size(), awayHosts.contains(host))) {
+            DebugLog.add(this, DebugLog.EVENT, "Single sign-on: not opened, outside the sign-in's few pages: " + host);
+            return false;
+        }
+        awayHosts.add(host);
+        return true;
+    }
+
+    private long awayAt;
+    private final java.util.Set<String> awayHosts = new java.util.HashSet<>();
+    static final long AWAY_MS = 15 * 60_000L;
+    static final int AWAY_HOSTS = 6;
+
+    /** Whether a page off the server may open during a single sign-on: within its time, on a host already visited or one of its few. */
+    static boolean awayAllowed(long sinceMs, int hosts, boolean knownHost) {
+        return sinceMs >= 0 && sinceMs < AWAY_MS && (knownHost || hosts < AWAY_HOSTS);
     }
 
     /**
