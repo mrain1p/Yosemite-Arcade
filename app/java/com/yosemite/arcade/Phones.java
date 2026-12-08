@@ -28,6 +28,19 @@ final class Phones {
     /** Told (on the main thread) when a phone joins, leaves or changes seat: the Players screen redraws. */
     static volatile Runnable onChange;
 
+    /**
+     * Told (on the main thread) when the phone page's address changes (stopped, or started with a new code: the
+     * 3-hour change, Settings' new code): a screen that shows the code by itself draws it again (MainActivity's game).
+     */
+    static volatile Runnable onNewCode;
+
+    private static void newCode() {
+        MAIN.post(() -> {
+            Runnable r = onNewCode;
+            if (r != null) r.run();
+        });
+    }
+
     /** A game moved its players between seats: each phone hears the player number it has now. */
     static void seatsChanged() {
         PhoneHub h = hub;
@@ -95,7 +108,7 @@ final class Phones {
         hub = new PhoneHub(c.getApplicationContext(), RELAY);
         url = hub.start();
         if (url == null) hub = null;
-        else { idleSoon(); DebugLog.add(c, DebugLog.EVENT, "Phone page started for the app (phones join any time)"); }
+        else { idleSoon(); DebugLog.add(c, DebugLog.EVENT, "Phone page started for the app (phones join any time)"); newCode(); }
         return url;
     }
 
@@ -149,7 +162,7 @@ final class Phones {
     }
 
     static synchronized void stop() {
-        if (hub != null) hub.stop();
+        if (hub != null) { hub.stop(); newCode(); }
         hub = null;
         url = null;
     }
