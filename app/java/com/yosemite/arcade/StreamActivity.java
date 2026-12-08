@@ -280,7 +280,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     /** Allow, in front again: the same as the menu's "Let them in" (a closed game saves and opens to others). */
     private void allowFromNotification(String name) {
-        if (ending || !playing || isFinishing()) return;
+        if (!phase().inGame() || isFinishing()) return;
         String asked = null;
         for (String n : asking) if (n.equalsIgnoreCase(name)) asked = n;
         if (asked == null) return; // answered meanwhile (the menu, Not now) or no longer waiting
@@ -1891,7 +1891,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             case "ask":
                 // not ours to open (or another game: one of my other devices runs the one asked for): they hear "not
                 // now", unless that other device is in the hangout to answer itself (Hangout.deliver)
-                if (joined || inviteMode || !playing || ending || m.optInt("rom_id") != romId) return false;
+                if (joined || inviteMode || !phase().inGame() || m.optInt("rom_id") != romId) return false;
                 if (opennessUnknown) { // gone back into a game another device started: its joining can't be changed here
                     answer(from, false, "can't open this game to others right now");
                     DebugLog.add(this, DebugLog.EVENT, who + " asks to join (started on another device)");
@@ -4201,7 +4201,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     /** The game menu on its Party tab (an ask to join is answered there). */
     private void toPartyTab() {
-        if (ending || !playing) return;
+        if (!phase().inGame()) return;
         if (panel == null) openMenu(); // (it opens on Party for an ask, or a fresh message)
         else menuTab(1, false);
     }
@@ -4221,7 +4221,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         @Override public boolean chatOpen() { return touchPad != null && touchPad.chatOpen(); }
         @Override public void openChat() {
             // the bar's chat (the menu closes first); with the controller hidden, the game menu's Party tab
-            if (ending || !playing) return;
+            if (!phase().inGame()) return;
             if (touchPad == null || !touchPad.shown()) { toPartyTab(); return; }
             if (panel != null) closeMenu();
             main.post(() -> { if (touchPad != null && !ending) touchPad.openChat(); });
@@ -4526,7 +4526,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private void tapOnGame() {
         if (panel != null) closeMenu();
         else if (touchPad != null && touchPad.chatOpen()) touchPad.closeChat();
-        else if (touchPad != null && playing && !ending) touchPad.show();
+        else if (touchPad != null && phase().inGame()) touchPad.show();
     }
 
     /** Back in the menu: leave a sub-view, else close it. */
@@ -5127,7 +5127,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      */
     void nobodyNote() {
         StreamInput in = input;
-        boolean show = Device.tv(this) && playing && !ending && panel == null && !emuMenuOpen
+        boolean show = Device.tv(this) && phase().inGame() && panel == null && !emuMenuOpen
                 && launch.getVisibility() != View.VISIBLE && in != null && in.seated() && in.seats() > 0
                 && !in.anyPlayers() && party.guestHeld.isEmpty() && !PlayingWatch.cardsOn(this);
         if (!show) { if (nobodyNote != null) nobodyNote.setVisibility(View.GONE); return; }

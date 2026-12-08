@@ -36,4 +36,14 @@ public class AStreamIsInOnePhase {
         T.no(StreamPhase.ENDING.live(), "ending");
         T.no(StreamPhase.ENDED_BY_SERVER.live(), "ended by RomM");
     }
+
+    public static void testWhatCountsAsBeingInTheGame() {
+        T.yes(StreamPhase.PLAYING.inGame(), "playing");
+        T.yes(StreamPhase.AWAY.inGame(), "stepped away, the game still runs");
+        T.no(StreamPhase.STARTING.inGame(), "no picture yet");
+        T.no(StreamPhase.WAITING_FOR_SPOT.inGame(), "waiting for the console");
+        T.no(StreamPhase.PROBLEM.inGame(), "a problem page is over the picture");
+        T.no(StreamPhase.ENDED_BY_SERVER.inGame(), "RomM ended it");
+        T.no(StreamPhase.ENDING.inGame(), "leaving");
+    }
 }

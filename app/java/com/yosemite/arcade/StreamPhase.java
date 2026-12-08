@@ -37,6 +37,9 @@ enum StreamPhase {
     /** Whether the game is the player's to end from here: a save and quit, or a release, has something to act on. */
     boolean live() { return this == PLAYING || this == AWAY || this == STARTING || this == WAITING_FOR_SPOT || this == PROBLEM; }
 
+    /** Whether the game's picture is up and the player is in it: nothing in the way (a problem page, the waiting page), nothing over. */
+    boolean inGame() { return this == PLAYING || this == AWAY; }
+
     /** As the event log writes it. */
     String word() { return name().toLowerCase(java.util.Locale.ROOT).replace('_', ' '); }
 }
