@@ -362,7 +362,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
 ### Players, controllers and phones
 - **The TV remote is never a player.** It works menus (the app's screens, the game menu, RetroArch's menu) and holds
   no seat; no screen lists it as a player or counts it. The first controller or phone here is player 1, so "Add player
-  N" is the seat the joiner gets. With nobody here a TV's game screen says so (`StreamActivity.nobodyNote`) and the
+  N" is the seat the joiner gets. With nobody here a TV's game screen says so with the phone code in the bottom right
+  (`StreamActivity.nobodyNote`, `MainActivity.nobodyNote`, `Overlays.nobodyCard`; it steps aside while a corner card is
+  up in that corner, `PlayingWatch.cardsOn` / `Corner`) and the
   remote's D-pad and OK quietly move the TV's own seat until anyone plays. A phone or tablet's own touch controls are
   a player ("You · this phone"); they are not the remote.
 - `PadBridge`: controllers to a standard gamepad state, four sticky seats, per-controller options. Player 1 first: the first controller or phone takes player 1 while nobody has it and no switched-on controller remembered there can take it back (`keptForController`); after that seats are sticky.

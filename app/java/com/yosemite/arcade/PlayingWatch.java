@@ -424,6 +424,26 @@ final class PlayingWatch {
 
     private static boolean cardUp() { return cardView != null && cardView.getParent() != null; }
 
+    /**
+     * A screen with something of its own in the cards' corner (a game's phone code, Overlays.nobodyCard): told when a
+     * card comes or goes on it, so it steps aside while one is up (cardsOn). Main thread.
+     */
+    interface Corner { void cornerChanged(); }
+
+    /** A corner card (a message, an invite, someone playing...) is on this screen now. */
+    static boolean cardsOn(Activity a) {
+        View root = a.getWindow().getDecorView();
+        if (cardView != null && cardView.getParent() == root) return true;
+        for (View o : older) if (o.getParent() == root) return true;
+        return false;
+    }
+
+    private static void cornerChanged(View card) {
+        if (!(card.getContext() instanceof Corner)) return;
+        final Corner s = (Corner) card.getContext();
+        MAIN.post(s::cornerChanged);
+    }
+
     private static void hideCard() {
         MAIN.removeCallbacks(hide);
         MAIN.removeCallbacks(holdFired);
@@ -752,6 +772,7 @@ final class PlayingWatch {
         c.setAlpha(0f);
         c.setTranslationY(30 * k);
         root.addView(c, lp);
+        cornerChanged(c);
         c.animate().alpha(1f).translationY(0).setDuration(220).start();
         fill.animate().scaleX(0f).setDuration(ms).setInterpolator(new android.view.animation.LinearInterpolator()).start();
         cardView = c;
@@ -773,7 +794,7 @@ final class PlayingWatch {
     private static void drop(View v) {
         GAME_OF.remove(v);
         if (v.getTag() instanceof Runnable) MAIN.removeCallbacks((Runnable) v.getTag());
-        if (v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
+        if (v.getParent() instanceof ViewGroup) { ((ViewGroup) v.getParent()).removeView(v); cornerChanged(v); }
     }
 
     /** Puts the older cards above the newest one (or in its place when it has gone), right edges in line. */
