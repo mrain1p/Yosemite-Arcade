@@ -1,5 +1,5 @@
 # Runs the app's checks on every push and pull request: the version matches in both places, the app compiles,
-# no unguarded use of an Android API newer than 7.1, the sound library compiles, and the plain logic tests pass.
+# no unguarded use of an Android API newer than 7.0, the sound library compiles, and the plain logic tests pass.
 # The same checks tests\precommit.ps1 runs on the owner's machine, so a change made anywhere else (a phone, a
 # cloud session, a pull request) is checked too. It builds no APK: only the owner's machine holds the signing key.
 name: check
@@ -20,7 +20,7 @@ jobs:
           java-version: '17'
       - name: Android SDK parts
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0" "platforms;android-34" "platforms;android-25" > /dev/null
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0" "platforms;android-34" "platforms;android-24" > /dev/null
           echo "ANDROID_BT=$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_ENV"
           echo "ANDROID_NDK=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
       - name: Libraries

@@ -39,7 +39,7 @@ function Test-Staged($top) {
     }
 
     $failed = @()
-    foreach ($check in 'version', 'check', 'api25', 'unit/run') {
+    foreach ($check in 'version', 'check', 'api24', 'unit/run') {
         $script = Join-Path $snap "tests\$check.ps1"   # the committed copy of each check: a broken check is caught too
         if (-not (Test-Path $script)) { $failed += "tests\$check.ps1 is missing from the commit."; continue }
         $out = & powershell -NoProfile -ExecutionPolicy Bypass -File $script -Repo $snap 2>&1 | ForEach-Object { "$_" }

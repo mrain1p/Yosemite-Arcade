@@ -7,7 +7,7 @@
 #
 # Before building it refuses when: the version was already released or its versionCode is not above every
 # released one (tests\version.ps1 -Release), the app doesn't compile (tests\check.ps1), it uses an Android
-# API newer than 7.1 without a guard (tests\api25.ps1), a plain logic test fails (tests\unit\run.ps1), or
+# API newer than 7.0 without a guard (tests\api24.ps1), a plain logic test fails (tests\unit\run.ps1), or
 # CHANGELOG.md has no section for this version. After building it refuses when the APK is not signed with the
 # key every released copy carries, or has no native sound library.
 param([string]$Notes = "")
@@ -59,7 +59,7 @@ if ($head -ne $main) {
 $checks = @(
     @('tests\version.ps1', '-Release'),
     @('tests\check.ps1'),
-    @('tests\api25.ps1'),
+    @('tests\api24.ps1'),
     @('tests\unit\run.ps1')
 )
 foreach ($c in $checks) {

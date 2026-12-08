@@ -52,7 +52,7 @@ will come back with a counter-observation and be right.
 | Messages and parties unavailable | No device with the website sign-in has opened the hangout; token-only devices can join but not open it. |
 | Friend's device shows nothing for several seconds | Token-only device: no live socket, it polls. |
 | A blank cover that never loads | A stored picture that doesn't decode (it is dropped and refetched) or a `?ts=` value with a raw space. |
-| App crashes only on the Fire TV | An API newer than Android 7.1. `tests\api25.ps1`. |
+| App crashes only on the Fire TV | An API newer than Android 7.0. `tests\api24.ps1`. |
 | App freezes on quitting a stream | A lock held across `MediaCodec.stop()`. Read `dumpsys dropbox --print data_app_anr`. |
 | The party dropped someone after they pressed Home | The cached-app freezer; the party service must be running. |
 
