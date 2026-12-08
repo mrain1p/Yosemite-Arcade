@@ -225,9 +225,11 @@ final class Updates {
     static String verify(android.content.Context c, java.io.File apk, String checksumUrl) {
         try {
             android.content.pm.PackageManager pm = c.getPackageManager();
-            int flags = android.os.Build.VERSION.SDK_INT >= 28
-                    ? android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
-                    : android.content.pm.PackageManager.GET_SIGNATURES;
+            // Both on Android 9+: for a file that isn't installed, Android 9 and 10 fill in only the old
+            // "signatures" and leave signingInfo empty, so asking for the new one alone finds no signer
+            // there and every update would be refused. signers() reads whichever one came back.
+            int flags = android.content.pm.PackageManager.GET_SIGNATURES
+                    | (android.os.Build.VERSION.SDK_INT >= 28 ? android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES : 0);
             android.content.pm.PackageInfo got = pm.getPackageArchiveInfo(apk.getPath(), flags);
             if (got == null) return "The download isn't a valid app.";
             if (!c.getPackageName().equals(got.packageName)) return "The download isn't Yosemite Arcade.";
