@@ -90,6 +90,8 @@ final class ExtraSeat implements SelkiesSocket.Listener {
         });
     }
 
+    private final Runnable again = this::connect;
+
     private void connect() {
         if (stopped) return;
         Uri u = Uri.parse(origin);
@@ -115,6 +117,23 @@ final class ExtraSeat implements SelkiesSocket.Listener {
     void send(String m, SelkiesSocket.Sent then) {
         SelkiesSocket s = socket;
         if (s != null) s.sendText(m, then);
+    }
+
+    /**
+     * A new connection for this seat now. The main stream's connection was lost and is being made again: whatever
+     * cut it cut this one too, and this one can't tell by itself (a seat that only sends hears nothing for
+     * minutes on a quiet game, so silence is no sign here).
+     */
+    void reconnect() {
+        if (stopped) return;
+        SelkiesSocket s = socket;
+        if (s == null) return; // (not connected a first time yet: that is still on its way)
+        main.removeCallbacks(again); // (a retry already waiting)
+        socket = null;
+        s.close();
+        index = -1;
+        owner.seatChanged(this);
+        main.post(again);
     }
 
     void stop() {
@@ -154,6 +173,6 @@ final class ExtraSeat implements SelkiesSocket.Listener {
         index = -1;
         owner.seatChanged(this);
         long wait = Math.min(15_000, 1000L << Math.min(retries++, 4));
-        main.postDelayed(this::connect, wait);
+        main.postDelayed(again, wait);
     }
 }

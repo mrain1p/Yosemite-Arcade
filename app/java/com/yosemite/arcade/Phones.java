@@ -78,6 +78,7 @@ final class Phones {
     private static final Runnable IDLE = () -> {
         Context c = app;
         if (c == null || !running() || !players().isEmpty()) return;
+        if (game != null) { idleSoon(); return; } // a game is on: its menu and invite show this code, it stays till the game ends
         DebugLog.add(c, DebugLog.EVENT, "Phone page: no phone for 3 hours, new controller code");
         restart(c);
         final Runnable r = onChange;
