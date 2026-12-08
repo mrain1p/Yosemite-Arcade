@@ -3494,7 +3494,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             m.note("Saving, discs and opening to others are " + owner + ". "
                     + (seat > 0 ? "Your pad is player " + seat + "." : input != null && input.seats() == 0
                     ? "You're watching until " + whose + " gives you a seat."
-                    : "You have a player seat." + (Device.tv(this) ? " " + NOBODY_NOTE + "." : "")));
+                    : "You have a player seat." + (Device.tv(this) ? " " + nobodyWords() + "." : "")));
             m.whiteButton(Party.in() ? "Leave…" : "Leave " + owner + " game", () -> leaveAsk(owner));
             m.hints("OK", "Choose", "LB RB", "Game / Party", "Back", "Resume");
         } else {
@@ -4822,8 +4822,15 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         nobodyNote(); // (every second with the stats tick, and when the menu opens or closes)
     }
 
-    /** What a TV's game screen and a guest's menu say while nobody plays here: the remote is no player. */
-    static final String NOBODY_NOTE = "To play, connect a controller or scan the menu's code with a phone";
+    /**
+     * A guest's menu on a TV (its Game tab) with a seat and nobody playing here: the remote is no player. The game screen
+     * itself shows the code card (nobodyNote), in the same words; the Party tab's code is named only when it shows one.
+     */
+    private String nobodyWords() {
+        return party.phoneLink() != null ? "To play, scan the Party tab's code with a phone, or connect a controller"
+                : "To play, connect a controller";
+    }
+
     private LinearLayout nobodyNote;
     private boolean nobodyProbing;
 
