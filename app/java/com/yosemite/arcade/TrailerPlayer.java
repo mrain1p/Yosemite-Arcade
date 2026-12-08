@@ -305,7 +305,7 @@ final class TrailerPlayer {
         if (!ready && shownError == 0 && !noteForLoad && video != null && SystemClock.uptimeMillis() - opened > LOAD_MS) {
             DebugLog.add(a, DebugLog.EVENT, "Trailer: the player wasn't ready after " + LOAD_MS / 1000 + " s");
             noteForLoad = true;
-            showNoteText("The trailer didn't load. Check the connection and try again.");
+            showNoteText("The trailer hasn't loaded yet. Check the connection.");
         }
     }
 
@@ -675,10 +675,12 @@ final class TrailerPlayer {
     /** Where the focus goes first on the controls: Play, or Close while a note says the video won't play (or load). */
     private View home() { return note != null && note.getVisibility() == View.VISIBLE ? closeButton : playButton; }
 
+    /** The load note goes (the video came after all): the focus the note put on Close goes back to Play, so OK pauses. */
     private void hideNote() {
         noteForLoad = false;
         note.setVisibility(View.GONE);
         if (hand) { showColumns(true); place(); }
+        if (closeButton.isFocused()) playButton.requestFocus();
     }
 
     // ---- leaving -------------------------------------------------------------------------------------------
