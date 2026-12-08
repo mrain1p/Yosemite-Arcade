@@ -86,18 +86,20 @@ final class SavePictureUpload {
             try {
                 run(app, base, rom, claimedAt, emulator, startSave, who, jpeg);
             } catch (RuntimeException e) {
-                say(app, "not added (" + e.getClass().getSimpleName() + ")");
+                if (jpeg != null) say(app, "not added (" + e.getClass().getSimpleName() + ")");
             }
         }, "arcade-save-picture").start();
     }
 
     private static void run(Context app, String base, int rom, String claimedAt, String emulator, int startSave, int who, byte[] jpeg) {
+        // with no picture StreamActivity.afterEnd has said why already: one line an end, so these stops say nothing
+        final boolean pic = jpeg != null;
         long claimed = StreamScreens.isoTime(claimedAt);
-        if (base == null || rom <= 0 || claimed <= 0) { say(app, "not added (the game's claim isn't known)"); return; }
+        if (base == null || rom <= 0 || claimed <= 0) { if (pic) say(app, "not added (the game's claim isn't known)"); return; }
         JSONObject meJson = RommApi.json(base + "/api/users/me");
         int me = meJson == null ? 0 : meJson.optInt("id");
-        if (me <= 0) { say(app, "not added (RomM didn't say who is signed in)"); return; }
-        if (who > 0 && who != me) { say(app, "not added (someone else is signed in now)"); return; }
+        if (me <= 0) { if (pic) say(app, "not added (RomM didn't say who is signed in)"); return; }
+        if (who > 0 && who != me) { if (pic) say(app, "not added (someone else is signed in now)"); return; }
 
         List<SavePicture.Save> saves = null;
         SavePicture.Save filed = null;
