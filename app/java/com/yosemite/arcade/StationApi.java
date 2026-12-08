@@ -72,7 +72,7 @@ final class StationApi {
 
     /**
      * A seat of its own with an invite (GET <station>/api/session/context?invite=, no sign-in): its token and who it is.
-     * 401 a dead invite, 409 the game is over, 429 full. ExtraSeat.open and StreamActivity.prepareInvite make the same call.
+     * 401 a dead invite, 409 the game is over, 429 full, 0 no answer. The one place this is asked (extra seats, a friend's link, pads).
      */
     static Seat seat(String streamOrigin, String station, String invite) {
         int code = 0;
