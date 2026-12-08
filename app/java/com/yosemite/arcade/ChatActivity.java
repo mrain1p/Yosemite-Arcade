@@ -228,8 +228,7 @@ public class ChatActivity extends TvActivity {
         offLine = note("Notifications are off: new messages don't show while Yosemite Arcade is closed. Tap to turn them on.", this::notificationSettings);
         listPane.addView(offLine, noteParams());
         // a code sign-in can't reach the other devices: RomM's website sign-in turns messages on
-        webLine = note("Messages need RomM's website sign-in. Sign in once with your username and password.", () ->
-                startActivity(new Intent(this, SignInActivity.class).putExtra(SignInActivity.EXTRA_BACK, "Messages")));
+        webLine = note("Messages need RomM's website sign-in. Sign in once with your username and password.", this::signIn);
         listPane.addView(webLine, noteParams());
 
         listScroll = new ScrollView(this);
@@ -659,7 +658,7 @@ public class ChatActivity extends TvActivity {
         if (Hangout.needsWebSignIn()) {
             sub.setText("Needs RomM's website sign-in  ·  Sign in");
             sub.setTextColor(Look.AMBER);
-            ui.clickable(sub, () -> startActivity(new Intent(this, SignInActivity.class).putExtra(SignInActivity.EXTRA_BACK, "Messages")));
+            ui.clickable(sub, this::signIn);
         } else if (!Hangout.on()) {
             sub.setText("Connecting…  ·  what you write waits until then");
             sub.setTextColor(Look.MUTED);
@@ -796,6 +795,12 @@ public class ChatActivity extends TvActivity {
     }
 
     /** Android's notification settings for this app (its own page on Android 8+, the app's details before). */
+    /** The sign-in screen (a party is asked about first: a sign-in can be someone else's, architecture rule 12). */
+    private void signIn() {
+        Party.askFirst(this, "Signing in as someone else", "sign in",
+                () -> startActivity(new Intent(this, SignInActivity.class).putExtra(SignInActivity.EXTRA_BACK, "Messages")));
+    }
+
     private void notificationSettings() {
         Intent i;
         if (Build.VERSION.SDK_INT >= 26) {

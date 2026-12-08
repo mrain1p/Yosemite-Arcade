@@ -55,6 +55,12 @@ These are the invariants. A change that breaks one is wrong even when it works.
     (`Party.takesOver`). That name is still the one the device chose; real proof waits on RomM (romm#5850).
 12. **Changing who you are asks first.** Profile switch, sign-out, sign-in as someone else, server switch and
     reset all go through `Party.askFirst`, because they end or leave a running party.
+    **And one place does the changing.** `Who.server(...)` makes a server the one in use and `Who.person(...)`
+    marks another person (or nobody) on it. Both forget what the app keeps in memory by game id, by person or by
+    server (`Who.forgetKept`: Home's facts, Play together, the "playing now" cards, favourites, Search's consoles,
+    the server card, the kept name) and move the hangout. Nothing else calls `Store.setActive` or
+    `Hangout.server` / `whoChanged`. A new cache keyed by game id or by person is added to `forgetKept`. Only a
+    profile switch and Reset start a new process (`Profiles.restart`).
 13. **One look.** Colours, sizes and type come from `Look`; sizes are design pixels at 1920 wide, scaled
     (`Look.k`, from `Device.width`). Only a TV is 1080 design px tall: a page takes the height there is, and
     layout never reads the display's own size (`Device.width` / `Device.height` instead). The game screen held

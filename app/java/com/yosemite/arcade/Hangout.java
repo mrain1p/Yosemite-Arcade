@@ -145,6 +145,7 @@ final class Hangout {
                 JSONObject u = Library.json(b + "/api/users/me");
                 if (u != null && RommApi.str(u, "username").equalsIgnoreCase(me)) return;
             }
+            Presence.forgetMe(); // (else the room is come back to under the name kept of the last person)
             stop();
             me = "";
             MAIN.post(waiting::clear); // messages kept for the last person are theirs

@@ -139,6 +139,10 @@ final class Profiles {
      */
     static void sync(Context c, Store.Server s, String base) {
         if (s == null || base == null) return;
+        // the sign-in RomM is asked with: its answer names this sign-in's person, and is filed under no other
+        final long epoch = Auth.whoEpoch();
+        final String askedToken = new Store(c).token(s.id);
+        final String askedCookies = cookiesNow(s).toString();
         JSONObject me = Library.json(base + "/api/users/me");
         if (me == null) return;
         String name = RommApi.str(me, "username");
@@ -146,31 +150,40 @@ final class Profiles {
         if (name == null || name.isEmpty()) return;
         boolean someoneElse;
         synchronized (LOCK) {
+            String token = new Store(c).token(s.id);
+            JSONObject cookies = cookiesNow(s);
+            // a profile switch, "Add someone" or a sign-out came in between: the sign-in on the device is not the one
+            // that was asked with any more, so this answer is about nobody here now (the next screen asks again)
+            if (epoch != Auth.whoEpoch() || !same(askedToken, token) || !askedCookies.equals(cookies.toString())) return;
             List<Profile> l = list(c, s.id);
             String was = activeId(c, s.id);
             Profile f = find(l, uid, name);
-            if (f == null) {
+            boolean isNew = f == null;
+            if (isNew) {
                 f = new Profile();
                 f.id = UUID.randomUUID().toString();
-                f.prefs = prefsNow(c); // the first profile keeps the TV's settings; an added one starts with defaults
+                if (l.isEmpty()) f.prefs = prefsNow(c); // the first profile keeps the TV's settings; an added one starts with defaults
                 l.add(f);
             }
+            if (was != null && !was.equals(f.id)) {
+                // someone else than the profile in use (a sign-in as another person from Settings): the settings in
+                // place are the last person's. They go back to that profile, and this person's own come in.
+                for (Profile o : l) if (o.id.equals(was)) o.prefs = prefsNow(c);
+                putPrefs(c, f.prefs);
+            } else if (was == null && !isNew) putPrefs(c, f.prefs); // back after a sign-out, which put the defaults in place
             String known = Presence.knownMe();
             someoneElse = known != null && !known.equalsIgnoreCase(name);
             f.name = name;
             f.userId = uid;
-            f.token = new Store(c).token(s.id);
-            f.cookies = cookiesNow(s);
+            if (token != null || cookies.length() > 0) { f.token = token; f.cookies = cookies; } // (never an empty sign-in over a kept one)
             f.used = System.currentTimeMillis();
             write(c, s.id, l, f.id);
         }
         if (someoneElse) {
             // signed in as someone else without the picker (Settings): forget what the app knew of the last person;
             // the last person's party can't carry on as the new one (Settings asked before the sign-in opened)
-            Presence.forgetMe();
             MAIN.post(() -> { if (Party.in()) Party.leave(); });
-            QuickActions.forget();
-            Hangout.whoChanged(false); // the hangout carries a name: come back as this person
+            Who.person(false); // (the hangout carries a name: come back as this person)
         }
     }
 
@@ -181,6 +194,8 @@ final class Profiles {
     }
 
     /** Keeps the active person's sign-in and settings as they are now (before switching away or adding someone). */
+    private static boolean same(String a, String b) { return a == null ? b == null : a.equals(b); }
+
     private static void keepCurrent(Context c, Store.Server s) {
         synchronized (LOCK) {
             String id = activeId(c, s.id);
@@ -349,6 +364,15 @@ final class Profiles {
             List<Profile> rest = new ArrayList<>();
             for (Profile f : list(c, s.id)) if (!f.id.equals(id)) rest.add(f); else { ChatStore.forget(c, s.id, f.name); Outbox.forget(c, s.id, f.name); } // (their chats on a phone go too)
             write(c, s.id, rest, null);
+            putPrefs(c, null); // their inbox, searches and visibility are not the next person's
+        }
+    }
+
+    /** A server was removed from this device: its people, their sign-ins and (on a phone) their chats go with it. */
+    static void forgetServer(Context c, String serverId) {
+        synchronized (LOCK) {
+            for (Profile f : list(c, serverId)) { ChatStore.forget(c, serverId, f.name); Outbox.forget(c, serverId, f.name); }
+            p(c).edit().remove(key(serverId)).commit();
         }
     }
 

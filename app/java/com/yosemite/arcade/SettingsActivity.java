@@ -560,12 +560,9 @@ public class SettingsActivity extends TvActivity {
                         + "The sign-in screen opens next.", "Cancel", "Sign out", true, () -> {
                     if (Party.in()) Party.leave();
                     Auth.signOut(this); // RomM's web sign-in and this TV's code sign-in
-                    Presence.forgetMe();
-                    QuickActions.forget();
-                    Hangout.whoChanged(true); // out of the hangout too: it carries that person's name
+                    Who.person(true); // out of the hangout too: it carries that person's name
                     Profiles.forgetActive(this); // and that person's profile on this TV
                     store.touch(); // the website view reloads on return
-                    SettingsKit.forget(); // the server card asks who is signed in again
                     Toasts.show(this, "Signed out", Toasts.OK);
                     startActivity(new Intent(this, SignInActivity.class));
                 }))));
@@ -623,11 +620,8 @@ public class SettingsActivity extends TvActivity {
     /** Switches this TV to another of its servers (a party on the last one can't come along). */
     private void useServer(Store.Server s) {
         if (Party.in()) Party.leave();
-        store.setActive(s.id);
-        Auth.load(this); // that server's own code sign-in, before the card asks who is signed in
-        SettingsKit.forget();
+        Who.server(this, store, s.id); // (that server's own code sign-in, before the card asks who is signed in)
         Store.Server act = store.active();
-        Hangout.server(act == null ? null : Library.known(act)); // the hangout is that server's
         signInSeen = act == null ? "" : act.id + "|" + store.token(act.id);
         Toasts.show(this, "Using " + s.displayName() + " · " + Device.say(this, "OK again to edit it", "Tap again to edit it"), Toasts.OK);
         renderBody("srv_" + s.id, false);
@@ -755,16 +749,22 @@ public class SettingsActivity extends TvActivity {
 
     private void reset() {
         if (Party.in()) Party.leave();
+        Who.person(true); // (out of the hangout, which carries the last person's name)
         store.resetAll();
         ChatStore.forgetAll(this); // (a phone's chat history; nothing on a TV)
         Outbox.forgetAll(this);    // (and its messages that wait)
+        // what else the app wrote down about this library and what was done here
+        getSharedPreferences("game_counts", MODE_PRIVATE).edit().clear().commit();
+        getSharedPreferences("setup_tips", MODE_PRIVATE).edit().clear().commit();
+        DebugLog.clear(this);
+        ImageCache.shared(this).clear();
+        CoreCache.shared(this).clear();
         CookieManager.getInstance().removeAllCookies(null);
         CookieManager.getInstance().flush();
         WebStorage.getInstance().deleteAllData();
-        Intent i = new Intent(this, MainActivity.class);
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-        startActivity(i);
-        finish();
+        // in a new process, as a profile switch does: nothing kept in memory outlives the reset. With no server
+        // left the library opens the first-run setup.
+        Profiles.restart(this);
     }
 
     // ---- Home & library --------------------------------------------------------------------------------------

@@ -242,6 +242,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         // another server was chosen in Settings: its library, not the old one's games under the new name
         Store.Server act = store.active();
         if (data != null && act != null && !act.id.equals(data.serverId)) {
+            HomeFeed.forgetAll(); // (Who.server did already: once more for a library that sat under the switch)
             data = null;
             last = null;
             loadedAt = 0;
@@ -2246,7 +2247,8 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         data = null;
         last = null;
         render(false);
-        if (!askedSignIn) { askedSignIn = true; startActivity(new Intent(this, SignInActivity.class)); }
+        // (not by itself over a party: the page's own Sign in button asks about the party first)
+        if (!askedSignIn && !Party.in()) { askedSignIn = true; startActivity(new Intent(this, SignInActivity.class)); }
     }
 
     private void signInBox() {
@@ -2259,7 +2261,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         LinearLayout.LayoutParams tl = LibraryUi.wrap();
         tl.topMargin = ui.px(14);
         box.addView(t, tl);
-        TextView go = ui.button(LibraryUi.PRIMARY, "Sign in", null, LibraryUi.S_64, () -> startActivity(new Intent(this, SignInActivity.class)));
+        TextView go = ui.button(LibraryUi.PRIMARY, "Sign in", null, LibraryUi.S_64, () -> Party.askFirst(this, "Signing in as someone else", "sign in", () -> startActivity(new Intent(this, SignInActivity.class))));
         LinearLayout.LayoutParams gl = (LinearLayout.LayoutParams) go.getLayoutParams();
         gl.topMargin = ui.px(30) - ui.inset();
         box.addView(go, gl);

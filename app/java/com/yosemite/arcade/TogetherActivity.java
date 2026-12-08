@@ -814,7 +814,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
     /** RomM opens the rooms our messages and parties use only for its website sign-in, not a code sign-in. */
     private View signIn() {
         boolean narrow = Look.narrow(this); // upright on a phone: across the width, as tall as its words
-        TogetherUi.Card c = TogetherUi.card(ui, narrow ? 0 : RIGHT_W, narrow ? 0 : 110, 20, TogetherUi.cardFace(ui, 20), () -> startActivity(new Intent(this, SignInActivity.class).putExtra(SignInActivity.EXTRA_BACK, "Play together")));
+        TogetherUi.Card c = TogetherUi.card(ui, narrow ? 0 : RIGHT_W, narrow ? 0 : 110, 20, TogetherUi.cardFace(ui, 20), () -> Party.askFirst(this, "Signing in as someone else", "sign in", () -> startActivity(new Intent(this, SignInActivity.class).putExtra(SignInActivity.EXTRA_BACK, "Play together"))));
         View stripe = new View(this);
         stripe.setBackgroundColor(Look.AMBER);
         c.inner.addView(stripe, new FrameLayout.LayoutParams(ui.px(5), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START));

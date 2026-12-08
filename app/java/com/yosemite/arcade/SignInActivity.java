@@ -571,8 +571,7 @@ public class SignInActivity extends TvActivity {
                 if (who != null) setStatus("Signed in as " + who + " · opening your library", Look.GREEN);
                 Toasts.show(this, who != null ? "Signed in as " + who : "Signed in", Toasts.OK);
                 // a password sign-in brings RomM's web sign-in: messages and parties can start now
-                QuickActions.forget();
-                Hangout.whoChanged(false); // the hangout carries a name (and a password sign-in can open one now)
+                Who.person(false); // the hangout carries a name (and a password sign-in can open one now)
                 if (token == null) PlayingWatch.now();
                 main.postDelayed(() -> {
                     if (setup) { setResult(RESULT_OK); finish(); return; }
