@@ -2,6 +2,34 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.28 (2026-12-08)
+
+Fixes from a review of the whole app. Nothing new to learn; several things now do what they say.
+
+**"Pick a save or start fresh" asks.** On a game's page it used to start like Play, straight into the newest save state. Now it opens the start screen with your saves and Start fresh.
+
+**Resume respects "Always ask" and a newer memory card.** On GameCube, Wii and PS2 a save made inside the game after your last save state is offered again, and with "Always ask" the page's Resume asks too.
+
+**A save is not thrown away after a shaky connection.** When Save and quit got no answer and then a "no", the app used to free the console at once, which could cut off a save still being written. Now it waits and tells you it could not confirm the save.
+
+**Search's tabs work from Play together on a TV.** Picking Home, Consoles or Collections (or LB / RB) in a Search opened from Play together now opens the library.
+
+**Updates install on Android 9 and 10.** Those devices refused every in-app update with "isn't signed by the same developer". This release is the last one they need to install by hand.
+
+**Switching server or person starts clean.** After switching to another server, or signing in as someone else from Settings, Home, Play together and Search no longer show the last one's games, name, inbox or recent searches. Removing a server removes every sign-in kept for it, and Reset clears everything and starts the app anew.
+
+**Phones and controllers.** Phone sign-in no longer stays on the code when the phone dropped off at the last moment. The controller code does not change in the middle of a game. A controller whose seat a phone took for a moment is back on its own seat next time. Players 2 to 4 on the same TV work again after the connection dropped and came back.
+
+**Sound on Fire TV** comes back by itself when the output is lost mid-game (a receiver switching, an HDMI re-sync) instead of staying silent until you quit.
+
+**Opening or closing a game to others** no longer starts it again from an older save when the save failed: it says so and goes back to the game's page.
+
+**The party call** closes the microphone when you switch it off while the camera is still starting.
+
+**"You have the newest version"** is no longer shown after a check that could not reach GitHub.
+
+**Three settings are gone.** "Yosemite Arcade's own stream player: Off" (streamed games always use the app's own player; RomM's website stays for in-browser games and Open in RomM), the "keep a game running" time that only RomM's web stream player used, and "Keep the page in the background", which never did anything.
+
 ## 0.27.27 (2026-12-08)
 
 More for the app on a phone. A TV looks and works as before.
