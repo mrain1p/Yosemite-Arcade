@@ -556,12 +556,6 @@ final class PlayingWatch {
         show(a, eyebrow, who, null, art ? romId : 0, art ? base : null, new String[]{name, slug}, title, sub, hint, more, ms, action, false, game);
     }
 
-    /** The board's look for a game (PLAYING NOW, INVITE): its box art with the person's small avatar on the corner. */
-    static void cardWithArt(Activity a, String eyebrow, String who, android.graphics.drawable.Drawable art, String title, String sub,
-                            String hint, String more, long ms, Runnable action) {
-        show(a, eyebrow, who, art, 0, null, title, sub, hint, more, ms, action, false);
-    }
-
     /** line: a party chat line (the next line may replace it; it never pushes an offer away). */
     private static void show(final Activity a, final String eyebrow, final String who, final android.graphics.drawable.Drawable art,
                              final int artRom, final String artBase, final String title, final String sub, final String hint, final String more, final long ms,
@@ -854,7 +848,7 @@ final class PlayingWatch {
         }
         if (front != a || !cardUp() || cardAction == null || TrailerPlayer.isUp(a)) { heldAt = 0; return false; } // (hidden under a trailer: OK is the trailer's)
         if (e.getAction() == android.view.KeyEvent.ACTION_DOWN) {
-            if (e.getRepeatCount() == 0) { heldAt = e.getEventTime(); MAIN.removeCallbacks(holdFired); MAIN.postDelayed(holdFired, 600); }
+            if (e.getRepeatCount() == 0) { heldAt = e.getEventTime(); MAIN.removeCallbacks(holdFired); MAIN.postDelayed(holdFired, Look.HOLD_MS); }
             // the system's own "this is a long press" (remotes that repeat the key say it this way)
             else if (heldAt > 0 && (e.getFlags() & android.view.KeyEvent.FLAG_LONG_PRESS) != 0) { MAIN.removeCallbacks(holdFired); holdFired.run(); }
             return true; // held back: a long OK must not also open what is under the cursor

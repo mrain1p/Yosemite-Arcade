@@ -57,7 +57,6 @@ final class Store {
     }
     /** Background grace for a stream, minutes; 0 = never end it automatically. */
     static final int[] GRACE = {1, 3, 10, 30, 0};
-    static final String[] GRACE_NAMES = {"1 minute", "3 minutes", "10 minutes", "30 minutes", "Never"};
 
     private static final String PREFS = "arcade";
     private final SharedPreferences p;
@@ -199,7 +198,6 @@ final class Store {
     void setStillPlayingMinutes(int m) { p.edit().putInt("stillPlayingMin", m).apply(); }
 
     int graceMinutes() { return p.getInt("graceMin", 3); }
-    void setGraceMinutes(int m) { p.edit().putInt("graceMin", m).apply(); }
 
     boolean rumble() { return p.getBoolean("rumble", true); }
     void setRumble(boolean on) { p.edit().putBoolean("rumble", on).apply(); }
@@ -227,8 +225,6 @@ final class Store {
     String updateFound() { return p.getString("updateFound", ""); }
     void setUpdateFound(String v) { p.edit().putString("updateFound", v == null ? "" : v).apply(); }
 
-    boolean nativeStreams() { return p.getBoolean("nativeStreams", true); }
-    void setNativeStreams(boolean on) { p.edit().putBoolean("nativeStreams", on).apply(); }
 
     /** Stream picture pacing: smooth (one frame per screen refresh) or lowest latency (newest frame at once). */
     /** Names of the stream server's settings seen last time (to notice when the server gains features). */

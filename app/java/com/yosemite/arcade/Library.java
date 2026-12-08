@@ -284,21 +284,6 @@ final class Library {
     }
 
     /**
-     * games(), minus tiles that are just another version of one already listed (RomM's grouping sometimes
-     * returns two versions of a game as two groups). For short lists: rows, search results.
-     */
-    static List<Game> gamesOnce(String url) {
-        List<Game> all = games(url), out = new ArrayList<>();
-        Set<Integer> covered = new HashSet<>();
-        for (Game g : all) {
-            if (covered.contains(g.id)) continue;
-            out.add(g);
-            for (int id : g.others) covered.add(id);
-        }
-        return out;
-    }
-
-    /**
      * A list with each game once: a second copy of the same game on the same console (another disc, region or
      * revision you also played) is left out. For rows like Recently played, where RomM can't fold copies itself.
      */
@@ -354,7 +339,6 @@ final class Library {
         String b;
         b = base;
         if (s == null || b == null) { openRoute(a, "/rom/" + romId); return; }
-        if (!store.nativeStreams()) { openRoute(a, "/rom/" + romId + "/stream"); return; }
         Intent i = streamIntent(a, s, romId, b);
         DebugLog.add(a, DebugLog.EVENT, "Library: stream game " + romId + (stateId > 0 ? " from state " + stateId : "")
                 + (i.getStringExtra(StreamActivity.EXTRA_DIRECT) != null ? " (home route)" : "") + from(a));
@@ -369,7 +353,7 @@ final class Library {
     static void playStreamSave(Activity a, Store store, int romId, int saveId) {
         Store.Server s = store.active();
         String b = base;
-        if (s == null || b == null || !store.nativeStreams()) { playStream(a, store, romId, 0); return; }
+        if (s == null || b == null) { playStream(a, store, romId, 0); return; }
         Intent i = streamIntent(a, s, romId, b);
         DebugLog.add(a, DebugLog.EVENT, "Library: stream game " + romId + " with in-game save " + saveId + from(a));
         i.putExtra(StreamActivity.EXTRA_SAVE, saveId);
@@ -380,7 +364,7 @@ final class Library {
     static void pickStream(Activity a, Store store, int romId) {
         Store.Server s = store.active();
         String b = base;
-        if (s == null || b == null || !store.nativeStreams()) { playStream(a, store, romId, 0); return; }
+        if (s == null || b == null) { playStream(a, store, romId, 0); return; }
         Intent i = streamIntent(a, s, romId, b);
         DebugLog.add(a, DebugLog.EVENT, "Library: stream game " + romId + ", asking where to start" + from(a));
         i.putExtra(StreamActivity.EXTRA_PICK, true);
@@ -391,7 +375,7 @@ final class Library {
     static void playStreamDisc(Activity a, Store store, int romId, int fileId) {
         Store.Server s = store.active();
         String b = base;
-        if (s == null || b == null || !store.nativeStreams()) { playStream(a, store, romId, 0); return; }
+        if (s == null || b == null) { playStream(a, store, romId, 0); return; }
         Intent i = streamIntent(a, s, romId, b);
         DebugLog.add(a, DebugLog.EVENT, "Library: stream game " + romId + " on disc file " + fileId + from(a));
         i.putExtra(StreamActivity.EXTRA_DISC, fileId);

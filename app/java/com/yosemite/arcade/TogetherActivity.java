@@ -1360,7 +1360,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
     private void host(Library.Game g) {
         Store.Server s = store.active();
         String b = base != null ? base : s == null ? null : Library.known(s);
-        if (s == null || b == null || !store.nativeStreams() || !Library.isStreamed(g.platform)) { Library.openPage(this, g.id); return; }
+        if (s == null || b == null || !Library.isStreamed(g.platform)) { Library.openPage(this, g.id); return; }
         DebugLog.add(this, DebugLog.EVENT, "Play together: host game " + g.id + " open to others");
         startActivity(Library.streamIntent(this, s, g.id, b).putExtra(StreamActivity.EXTRA_OPEN, true));
     }

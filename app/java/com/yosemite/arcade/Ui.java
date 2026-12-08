@@ -25,8 +25,6 @@ final class Ui {
     static int ACCENT = Look.ACCENT; // follows the accent colour setting (Look.applyAccent)
     static final int TEXT = Look.TEXT;
     static final int MUTED = Look.MUTED;
-    static final int OK = Look.GREEN;
-    static final int BAD = Look.RED;
 
     private Ui() { }
 

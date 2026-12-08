@@ -415,14 +415,6 @@ final class TogetherData {
         if (r != null) r.run();
     }
 
-    /** How many arrived since Play together was last looked at. */
-    static int unseen(Context c) {
-        long seen = prefs(c).getLong(SEEN, 0);
-        int n = 0;
-        for (Entry e : inbox(c)) if (e.at > seen) n++;
-        return n;
-    }
-
     static boolean isNew(Context c, Entry e) { return e.at > prefs(c).getLong(SEEN, 0); }
 
     static void markSeen(Context c) { prefs(c).edit().putLong(SEEN, System.currentTimeMillis()).apply(); }

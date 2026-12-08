@@ -41,9 +41,6 @@ final class Dlg extends Dialog {
 
     private static final List<Dlg> SHOWING = new ArrayList<>();
 
-    /** The newest dialog on screen, or null. */
-    static Dlg top() { return topFor(null); }
-
     /**
      * The newest dialog on screen over this screen (null: over any of ours), or null. A dialog left open on a screen
      * further back doesn't count, and one whose screen was closed under it (Android removes its window without
@@ -349,6 +346,8 @@ final class Dlg extends Dialog {
 
         Dlg show() {
             Dlg d = create();
+            // (asked for from a background answer after the screen closed: a window can't be shown on it any more)
+            if (c instanceof Activity && (((Activity) c).isFinishing() || ((Activity) c).isDestroyed())) return d;
             d.show();
             return d;
         }

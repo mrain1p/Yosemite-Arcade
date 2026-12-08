@@ -827,20 +827,6 @@ final class PlayMenu extends FrameLayout {
 
         private LinearLayout personRow(String name, String value) { return PlayMenu.this.personRow(name, value); }
 
-        /** An empty seat: dashed circle with its number. */
-        void emptySeat(int number, String value) {
-            LinearLayout r = personRow("Empty seat", value);
-            TextView t = ui.text(String.valueOf(number), 17, Look.MUTED, 700);
-            t.setGravity(Gravity.CENTER);
-            GradientDrawable g = new GradientDrawable();
-            g.setShape(GradientDrawable.OVAL);
-            g.setColor(0);
-            g.setStroke(Math.max(1, px(2)), Look.FAINT, px(5), px(4));
-            t.setBackground(g);
-            r.addView(t, 0, new LinearLayout.LayoutParams(px(40), px(40)));
-            list.addView(r);
-        }
-
         void note(String s) {
             TextView t = PlayMenu.this.note(s, 16, Look.DIM);
             t.setPadding(px(25), px(4), px(25), px(10));

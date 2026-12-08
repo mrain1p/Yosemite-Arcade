@@ -1040,7 +1040,6 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
             pendingRebuild = true;
         });
         p.toggle("Performance mode", store.perf(), on -> { store.setPerf(on); pendingRebuild = true; });
-        p.toggle("Stream stats", store.stats(), on -> { store.setStats(on); applyStats(); });
         p.note("Layout and performance apply when this closes" + (isGameUrl(currentUrl) ? " and the game ends." : "."));
         p.button("All settings", () -> { closePanel(); goSettings(); });
         p.show();
@@ -1479,14 +1478,6 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         web.evaluateJavascript("window.__arcadeStreamDo?__arcadeStreamDo('" + action + "'):'none'", r -> {
             if (r != null && r.contains("none")) Overlays.notice(this, root, "That isn't available in this game right now.");
             else if (message != null) Overlays.notice(this, root, message);
-        });
-    }
-
-    private void streamVolume(String dir) {
-        if (web == null) return;
-        web.evaluateJavascript("window.__arcadeStreamDo?__arcadeStreamDo('" + dir + "'):'none'", r -> {
-            String v = r == null ? "" : r.replace("\"", "");
-            Overlays.notice(this, root, v.equals("none") ? "Volume isn't available." : "Volume " + v + "%");
         });
     }
 
@@ -2120,7 +2111,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         String path = u.getPath() == null ? "/" : u.getPath();
         String prevPath = previous.isEmpty() ? null : Uri.parse(previous).getPath();
         java.util.regex.Matcher gs = GAME_STREAM_PATH.matcher(path);
-        if (ours && store.nativeStreams() && gs.matches()) {
+        if (ours && gs.matches()) { // a streamed game is always played by the app's own player (StreamActivity)
             startNativeStream(Integer.parseInt(gs.group(1)));
             return;
         }

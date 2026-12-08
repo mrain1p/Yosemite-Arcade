@@ -38,9 +38,8 @@ import java.util.List;
  */
 final class StreamScreens {
     // the redesign's palette (Look)
-    static final int BG = Look.PAGE, CARD = Look.CARD, CHIP = Look.RAISED, KEY = Look.KEY, TEXT = Look.TEXT,
-            SOFT = Look.SOFT, MUTED = Look.MUTED, DIM = Look.DIM, EYEBROW = Look.LAVENDER, OK = Look.GREEN,
-            RING_OFF = Look.DEEP, WARN_BG = Look.AMBER_BG, WARN = Look.AMBER;
+    static final int BG = Look.PAGE, CARD = Look.CARD, KEY = Look.KEY, TEXT = Look.TEXT,
+            SOFT = Look.SOFT, MUTED = Look.MUTED, DIM = Look.DIM, EYEBROW = Look.LAVENDER, OK = Look.GREEN;
     // the boards' dark purple surfaces over the blurred art
     private static final int STEPS_CARD = 0xE6170B26, PROBLEM_CARD = 0xF2150C22, CHIP_BG = 0xCC23143A,
             PILL_BG = 0xD1120420, PICK_CARD = 0xFF1A1026, BAR_TRACK = 0xFF2A1F3A, STAT_KEY = 0xFFB7A8D1;

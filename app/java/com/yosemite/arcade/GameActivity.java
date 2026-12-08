@@ -2803,15 +2803,6 @@ public class GameActivity extends TvActivity {
         return false;
     }
 
-    /**
-     * Up / Down by rows as they look on screen: the nearest row that way, and in it the item closest sideways.
-     * Android's own search prefers whatever lies straight below, however far away.
-     */
-    static boolean stepRow(ViewGroup content, View from, boolean down) {
-        View best = stepTarget(content, from, down);
-        return best != null && best.requestFocus();
-    }
-
     static View stepTarget(ViewGroup content, View from, boolean down) {
         Rect a = new Rect(), r = new Rect();
         from.getDrawingRect(a);

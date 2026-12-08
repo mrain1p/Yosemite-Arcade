@@ -256,11 +256,6 @@ final class UiPrefs {
     static int gridSort(Context c) { return choice(c, "gridSort", GSORT_NAME, 3); }
     /** Stores {@link #gridSort}. */
     static void setGridSort(Context c, int v) { put(c, "gridSort", v); }
-    /** Grid sort value for a RomM order_by ("name", "last_played", "created_at"); GSORT_NAME when unknown. */
-    static int gridSortOf(String orderBy) {
-        int i = Arrays.asList(GSORT_ORDER_BY).indexOf(orderBy);
-        return i < 0 ? GSORT_NAME : i;
-    }
 
     /** Games grid filter values: all, favorites, multiplayer, 1 player. */
     static final int GFILTER_ALL = 0, GFILTER_FAVORITES = 1, GFILTER_MULTI = 2, GFILTER_SOLO = 3;
@@ -292,17 +287,4 @@ final class UiPrefs {
     }
 
     // ---- RomM website ---------------------------------------------------------------------------
-
-    /** Keep-the-page choices in minutes (0 = never keep it). */
-    static final int[] KEEP_PAGE_MINUTES = {0, 5, 15, 60};
-    /** Names of the keep-the-page choices, same order as KEEP_PAGE_MINUTES. */
-    static final String[] KEEP_PAGE_NAMES = {"Never", "5 min", "15 min", "1 hour"};
-    /** Minutes the RomM website view stays loaded after you leave it: 0 (never), 5, 15 (default, as on the board) or 60. */
-    static int keepPageMinutes(Context c) {
-        int v = p(c).getInt("keepPageMin", 15);
-        for (int m : KEEP_PAGE_MINUTES) if (m == v) return v;
-        return 15;
-    }
-    /** Stores {@link #keepPageMinutes}. */
-    static void setKeepPageMinutes(Context c, int minutes) { put(c, "keepPageMin", minutes); }
 }

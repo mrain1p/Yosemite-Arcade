@@ -330,93 +330,11 @@ final class LibraryUi {
         return t;
     }
 
-    /** Home's console row: short, wide shortcuts (picture left, name and count right), so the row reads apart from the game covers. */
-    View consoleCompact(String slug, String name, int count, boolean streamed, Runnable open) {
-        LinearLayout t = new LinearLayout(a);
-        t.setGravity(Gravity.CENTER_VERTICAL);
-        t.setBackground(round(CARD, 20));
-        t.setForeground(ring(20));
-        t.setPadding(px(14), px(10), px(18), px(10));
-        ImageView art = new ImageView(a);
-        art.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        Library.picture(a, art, Library.consoleArt(slug), px(84), px(72));
-        t.addView(art, new LinearLayout.LayoutParams(px(84), px(72)));
-        LinearLayout lines = new LinearLayout(a);
-        lines.setOrientation(LinearLayout.VERTICAL);
-        TextView n = line(name, 18, TEXT, true);
-        lines.addView(n, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(games(count) + " · ");
-        int st = sb.length();
-        sb.append(streamed ? "Streamed" : "On " + Device.here(a));
-        sb.setSpan(new android.text.style.ForegroundColorSpan(streamed ? EYEBROW : GREEN), st, sb.length(), 0);
-        TextView c = text("", 14, MUTED, false);
-        c.setText(sb);
-        c.setSingleLine(true);
-        LinearLayout.LayoutParams cl = wrap();
-        cl.topMargin = px(4);
-        lines.addView(c, cl);
-        LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        ll.leftMargin = px(12);
-        t.addView(lines, ll);
-        clickable(t, open);
-        lift(t);
-        t.setLayoutParams(new ViewGroup.MarginLayoutParams(px(300), px(104)));
-        return t;
-    }
-
     static String games(int n) {
         return String.format(java.util.Locale.US, "%,d game%s", n, n == 1 ? "" : "s");
     }
 
     // ---- collection tile: a fan of three covers, name, games ------------------------------------
-
-    View collection(String name, int count, java.util.List<String> covers, Runnable open) {
-        FrameLayout t = new FrameLayout(a);
-        t.setBackground(round(CARD, 24));
-        t.setForeground(ring(24));
-        t.setClipChildren(true);
-        t.setClipToOutline(true);
-        t.setOutlineProvider(outline(24));
-        int n = Math.min(3, covers.size());
-        float[][] pos = n == 3 ? new float[][]{{-58, -8}, {58, 8}, {0, 0}} : n == 2 ? new float[][]{{-36, -6}, {36, 6}} : new float[][]{{0, 0}};
-        int[] order = n == 3 ? new int[]{0, 1, 2} : n == 2 ? new int[]{0, 1} : new int[]{0};
-        for (int i = 0; i < n; i++) {
-            int j = order[i];
-            ImageView iv = new ImageView(a);
-            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            iv.setClipToOutline(true);
-            iv.setOutlineProvider(outline(10));
-            iv.setElevation(px(i == n - 1 ? 8 : 4));
-            Library.cover(a, iv, covers.get(j), px(116), px(160));
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(px(116), px(160), Gravity.CENTER_HORIZONTAL);
-            lp.topMargin = px(16);
-            t.addView(iv, lp);
-            iv.setTranslationX(px(pos[i][0]));
-            iv.setRotation(pos[i][1]);
-        }
-        View shade = new View(a);
-        shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x000C0B0F, 0xF20C0B0F}));
-        shade.setElevation(px(9));
-        t.addView(shade, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(110), Gravity.BOTTOM));
-        LinearLayout lines = new LinearLayout(a);
-        lines.setOrientation(LinearLayout.VERTICAL);
-        lines.setElevation(px(10));
-        lines.addView(line(name, 21, TEXT, true));
-        TextView c = text(games(count), 15, MUTED, false);
-        LinearLayout.LayoutParams cl = wrap();
-        cl.topMargin = px(6);
-        lines.addView(c, cl);
-        FrameLayout.LayoutParams ll = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
-        ll.leftMargin = px(22);
-        ll.rightMargin = px(18);
-        ll.bottomMargin = px(18);
-        t.addView(lines, ll);
-        clickable(t, open);
-        lift(t);
-        t.setLayoutParams(new ViewGroup.MarginLayoutParams(px(300), px(250)));
-        return t;
-    }
 
     // ---- View all tile ---------------------------------------------------------------------------
 
@@ -710,28 +628,6 @@ final class LibraryUi {
         t.setTextColor(color);
         t.setTypeface(Look.font(weight));
         for (Drawable d : t.getCompoundDrawables()) if (d != null) d.setColorFilter(tintFilter(color));
-    }
-
-    /** The old chip (icon path strings): screens move to chipI() in their own step. */
-    TextView chip(String icon, String label, Runnable click) {
-        TextView t = text(label, 18, SOFT, false);
-        t.setSingleLine(true); // a chip is one line: a long label is cut with an ellipsis, never wrapped out of its pill
-        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        if (icon != null) {
-            Drawable d = Icons.line(icon, SOFT, 2f);
-            d.setBounds(0, 0, px(22), px(22));
-            t.setCompoundDrawables(d, null, null, null);
-            t.setCompoundDrawablePadding(px(10));
-        }
-        t.setGravity(Gravity.CENTER_VERTICAL);
-        // the same visible pill as before the 7 px focus inset (it was 6): 40 high, text 14 from its edges
-        int in = inset();
-        t.setPadding(px(14) + in, 0, px(14) + in, 0);
-        t.setBackground(pill(CARD, KEY, 24));
-        t.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(hand(40)) + 2 * in));
-        clickable(t, click);
-        lift(t);
-        return t;
     }
 
     /** Sort / filter chip: white when chosen. */
@@ -1351,14 +1247,6 @@ final class LibraryUi {
         return t;
     }
 
-    /** A menu's section head: 17/700 caps DIM. */
-    TextView menuHead(String s) {
-        TextView t = text(s, 17, DIM, 700);
-        Look.caps(t, .14f);
-        t.setPadding(px(18), px(18), px(18), px(6));
-        return t;
-    }
-
     /** A person's initial in a circle. border: 3 (dark ring, .ava), 4 (card ring, over art) or 0. */
     TextView avatar(String name, int color, float size, float initial, float border) {
         return avatar(name, color, size, initial, border, border == 3 ? Look.PAGE_DARK_TEXT : CARD);
@@ -1372,37 +1260,6 @@ final class LibraryUi {
         if (border > 0) g.setStroke(px(border), borderColor);
         t.setBackground(g);
         t.setLayoutParams(new LinearLayout.LayoutParams(px(size), px(size)));
-        return t;
-    }
-
-    /** An empty seat: dashed circle with its number. party: with the 3 px card ring of the party's avatar row. */
-    TextView emptySeat(int number, boolean party) {
-        TextView t = text(String.valueOf(number), 34, MUTED, 700);
-        t.setGravity(Gravity.CENTER);
-        GradientDrawable g = new GradientDrawable();
-        g.setShape(GradientDrawable.OVAL);
-        g.setColor(0);
-        g.setStroke(px(2), Look.FAINT, px(6), px(6));
-        if (party) {
-            LayerDrawable l = new LayerDrawable(new Drawable[]{Look.oval(CARD), g});
-            l.setLayerInset(1, px(3), px(3), px(3), px(3));
-            t.setBackground(l);
-            t.setLayoutParams(new LinearLayout.LayoutParams(px(98), px(98)));
-        } else {
-            t.setBackground(g);
-            t.setLayoutParams(new LinearLayout.LayoutParams(px(92), px(92)));
-        }
-        return t;
-    }
-
-    /** "P2" in the seat's colour. seat: 1-4. */
-    TextView seatChip(String label, int seat) {
-        TextView t = text(label, 19, Look.WHITE, 800);
-        t.setGravity(Gravity.CENTER);
-        t.setSingleLine(true);
-        t.setPadding(px(14), 0, px(14), 0);
-        t.setBackground(round(Look.SEATS[Math.max(0, Math.min(3, seat - 1))], 14));
-        t.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(40)));
         return t;
     }
 
