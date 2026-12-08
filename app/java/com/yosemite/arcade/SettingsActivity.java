@@ -943,32 +943,13 @@ public class SettingsActivity extends TvActivity {
         Store.Server active = store.active();
         if (active != null) SettingsKit.refresh(this, active, () -> { if (section == SERVER || section == STREAMING || section == ABOUT) renderBody(focusedKey(), false); });
 
-        final LibraryUi.OnOff[] own = new LibraryUi.OnOff[1];
-        LinearLayout ownCard = kit.card(28, 30, () -> {
-            boolean now = !own[0].isOn();
-            own[0].show(now, true);
-            store.setNativeStreams(now);
-        });
-        ownCard.setOrientation(LinearLayout.HORIZONTAL);
-        ownCard.setGravity(Gravity.CENTER_VERTICAL);
-        ownCard.addView(kit.iconTile(Icons.I.STREAM, 96, 48));
-        LinearLayout ot = kit.titled("Yosemite Arcade's own stream player", 26, "Less delay, sound in step with the picture and a smoother picture than "
-                + "RomM's web player. Off: streamed games open in RomM's own web player instead.", 18, 6);
-        LinearLayout.LayoutParams otl = SettingsKit.weight();
-        otl.leftMargin = kit.px(28);
-        ownCard.addView(ot, otl);
-        own[0] = (LibraryUi.OnOff) ui.onOff("On", "Off", store.nativeStreams());
-        LinearLayout.LayoutParams ool = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, kit.px(34));
-        ool.leftMargin = kit.px(24);
-        ownCard.addView(own[0], ool);
-        kit.add(col, key("own", ownCard), true);
-        startKey = "own";
 
         boolean visible = !store.hidden(), open = store.playWithOthers();
         SpannableStringBuilder v = new SpannableStringBuilder();
         span(v, visible ? "Visible" : "Hidden", visible ? Look.GREEN : Look.MUTED);
         span(v, "  ·  ", Look.FAINT);
         span(v, "Others can join: " + (open ? "Open" : "Closed"), open ? Look.GREEN : Look.MUTED);
+        startKey = "together";
         kit.add(col, key("together", kit.link("Play together", "Visibility and who can join your games are set there, on your profile card",
                 v, 84, () -> startActivity(new Intent(this, TogetherActivity.class)))), true);
 
@@ -1121,20 +1102,6 @@ public class SettingsActivity extends TvActivity {
                 key("music", musicRow),
                 gameSound,
                 key("pads", kit.tog("Controllers in the website", "Yosemite Arcade's bridge: in-browser games and RomM's player", store.bridge(), 80, store::setBridge))), true);
-
-        int keepAt = 2;
-        for (int i = 0; i < UiPrefs.KEEP_PAGE_MINUTES.length; i++) if (UiPrefs.KEEP_PAGE_MINUTES[i] == UiPrefs.keepPageMinutes(this)) keepAt = i;
-        LinearLayout keep = ui.seg(UiPrefs.KEEP_PAGE_NAMES, keepAt, i -> UiPrefs.setKeepPageMinutes(this, UiPrefs.KEEP_PAGE_MINUTES[i]));
-        keySeg("bg", keep);
-        kit.add(col, kit.sideCard("Keep the page in the background", "So coming back is instant", keep), false);
-
-        if (!store.nativeStreams()) { // only matters with RomM's own stream player
-            String[] grace = {"1 min", "3 min", "10 min", "30 min", "Never"};
-            LinearLayout g = ui.seg(grace, Store.indexOf(Store.GRACE, store.graceMinutes(), 1), i -> store.setGraceMinutes(Store.GRACE[i]));
-            keySeg("grace", g);
-            kit.add(col, kit.sideCard("RomM's stream player: keep a game running", "Leave the app mid-game and RomM saves and frees the "
-                    + "server after this long", g), false);
-        }
     }
 
     private void editMusic() {

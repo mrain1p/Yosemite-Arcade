@@ -103,8 +103,6 @@ final class AudioEngine {
         if (t != null) t.setVolume(gainQ8 / 256f);
     }
 
-    int volume() { return gainQ8 * 100 / 256; }
-
     /** One Selkies audio message (data[0] == 0x01). Called on the network thread: copies what it keeps. */
     void offer(byte[] data, int len) {
         long now = System.nanoTime();

@@ -527,8 +527,6 @@ final class VideoPipe {
         if (firstShown.compareAndSet(false, true)) listener.onFirstFrame(width, height);
     }
 
-    String pacing() { return paced ? "smooth" : "lowest latency"; }
-
     // ---- decoder ------------------------------------------------------------------------------
 
     private boolean openCodec(int w, int h, int codecId) {

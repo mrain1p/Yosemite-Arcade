@@ -43,7 +43,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         VideoPipe.Listener, Device.LongSide, Device.Turning, PhoneNotes.Owner, PlayingWatch.Corner {
 
     static final String EXTRA_ROM = "rom", EXTRA_API = "api", EXTRA_STREAM = "streamOrigin",
-            EXTRA_DIRECT = "directHost", EXTRA_NAME = "name",
+            EXTRA_DIRECT = "directHost",
             EXTRA_STATE = "state", // a save state picked on the game page: start from it, no picker
             EXTRA_SAVE = "save",   // an in-game save picked on the game page: start with it, no picker
             EXTRA_DISC = "disc",   // a disc picked on the game page (RomM file id): start on it, no save state

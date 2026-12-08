@@ -107,8 +107,6 @@ final class PageAudio {
         return true;
     }
 
-    boolean playing() { return out != 0; }
-
     /** "sound 62 ms, 3 dropouts" for the event log, or null when nothing played. */
     String summary() {
         if (out == 0 || chunks == 0) return null;

@@ -235,10 +235,4 @@ final class TogetherUi {
         return t;
     }
 
-    /** A vertical gap. */
-    static View gap(LibraryUi ui, float h) {
-        View v = new View(ui.a);
-        v.setLayoutParams(new LinearLayout.LayoutParams(1, ui.px(h)));
-        return v;
-    }
 }
