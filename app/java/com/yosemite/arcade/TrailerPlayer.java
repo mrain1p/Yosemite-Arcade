@@ -637,13 +637,13 @@ final class TrailerPlayer {
 
     /**
      * What a YouTube player error means for the player, in plain words. 101 and 150: the owner allows it only on
-     * YouTube; 100: gone or private; 2: not a video id; 5: the player can't play it on this device; 153: YouTube
+     * YouTube, or (150 too) the video was taken down, which the code alone doesn't tell apart; 100: gone or private; 2: not a video id; 5: the player can't play it on this device; 153: YouTube
      * didn't accept where the player is. Says what happened only: the player closes it (Close, Back), nothing sends
      * them out to YouTube.
      */
     static String errorWords(int code, String here) {
         switch (code) {
-            case 101: case 150: return "This video's owner doesn't let it play outside YouTube.";
+            case 101: case 150: return "YouTube won't play this video here. It may be gone, or only allowed on YouTube.";
             case 100: return "This video isn't on YouTube any more, or it's private.";
             case 2: return "This trailer's link doesn't lead to a video.";
             case 5: return "This video can't play on " + here + ".";
