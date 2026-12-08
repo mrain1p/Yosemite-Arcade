@@ -23,6 +23,8 @@ if ($name -ne $bi) {
     exit 1
 }
 if ($Release) {
+    # the tags are made on GitHub (gh release create), so the local list is behind until fetched
+    & git -C $Repo fetch --quiet --tags origin 2>$null
     $tags = @(& git -C $Repo tag --list 'v*')
     if ($tags -contains "v$name") { Write-Host "VERSION FAILED: tag v$name already exists. Bump versionCode, versionName and BuildInfo.VERSION."; exit 1 }
     $top = 0; $topTag = ''

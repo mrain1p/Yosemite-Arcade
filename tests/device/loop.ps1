@@ -3,7 +3,7 @@
 #   .\tests\device\loop.ps1 connect     (re)connect DevTools on localhost:9222 (needs Debug mode on in the app)
 #   .\tests\device\loop.ps1 shot NAME   screenshot to tests\device\shots\NAME.png (git-ignored)
 #   .\tests\device\loop.ps1 keys K1 K2  remote keys, e.g. DPAD_DOWN DPAD_CENTER BACK (300 ms apart)
-#   .\tests\device\loop.ps1 log         the app's own event log (debug-signed builds only) + recent WebView errors
+#   .\tests\device\loop.ps1 log         the app's own event log (Debug mode on) + recent WebView errors
 # Set ADB_SERIAL to pick a device when more than one is connected (e.g. the TV over Wi-Fi).
 param([Parameter(Position = 0)][string]$cmd = 'connect', [Parameter(Position = 1, ValueFromRemainingArguments)][string[]]$rest)
 $ErrorActionPreference = 'Stop'
@@ -27,7 +27,9 @@ function Connect {
 switch ($cmd) {
     'install' {
         & "$repo\build.ps1" | Select-String -Pattern '^\[|OK ->|failed' | ForEach-Object { Write-Host $_ }
-        Adb install -r "$repo\YosemiteArcade.apk" | Out-Null
+        # (a native program's failure doesn't stop the script by itself: without this the old build is tested)
+        $said = & { $ErrorActionPreference = 'Continue'; Adb install -r "$repo\YosemiteArcade.apk" 2>&1 | ForEach-Object { "$_" } }
+        if ($LASTEXITCODE -or ($said -match 'Failure|INSTALL_FAILED')) { throw "install failed: $($said -join ' ')" }
         Adb shell am force-stop $pkg
         # MainActivity isn't exported: launch like the TV's home screen does (straight into RomM by
         # default); if the Yosemite Arcade home stays up instead, press its Play
@@ -64,7 +66,8 @@ switch ($cmd) {
         }
     }
     'log' {
-        Adb shell run-as $pkg cat files/debug-log.txt 2>$null
+        # where DebugLog writes it (run-as needs a debuggable app, which the build never makes)
+        Adb shell cat "/sdcard/Android/data/$pkg/files/debug-log.txt"
         Adb logcat -d -t 200 -s chromium:E AndroidRuntime:E
     }
     default { Write-Host "unknown command $cmd" }

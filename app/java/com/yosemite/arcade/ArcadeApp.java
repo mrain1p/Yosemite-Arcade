@@ -4,7 +4,8 @@ import android.app.Application;
 import android.os.StrictMode;
 
 /**
- * The first code the process runs. Its only job: while Debug mode is on, have Android write the app's own
+ * The first code the process runs. It has the app's own crashes and freezes written to the event log (CrashLog),
+ * and, while Debug mode is on, has Android write the app's own
  * bad habits to the log, so a test session finds them before a player does: a network call on the main
  * thread (the screen freezes while it waits), a stream or socket that is never closed, a screen that is
  * still held in memory after it closed (a leak, and this TV is 32-bit).
@@ -17,6 +18,7 @@ public final class ArcadeApp extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        CrashLog.install(this); // first: a crash anywhere after this is in the event log
         try { strict(new Store(this).debug()); } catch (Exception ignored) { }
         handHeld();
         Versions.region = UiPrefs.preferredRegionName(this);

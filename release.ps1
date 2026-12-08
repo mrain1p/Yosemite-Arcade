@@ -38,6 +38,24 @@ function Test-ReleaseApk($apk) {
     return $null
 }
 
+# A release is built from the folder and tagged on GitHub, so the two must be the same commit: nothing changed or
+# added under app\ that isn't committed, and that commit already on GitHub's main. (Before this check, 12 tags sat
+# one commit early and their APKs weren't built from the source at their tag.)
+$dirty = @(& git status --porcelain --untracked-files=no) + @(& git status --porcelain --untracked-files=all -- app | Where-Object { $_ -like '`?`?*' })
+if ($dirty.Count) {
+    Write-Error ("Not released: the folder has changes that aren't committed, and they would be built into the APK:`n" +
+                 ($dirty -join "`n") + "`nCommit them (or set them aside) first.")
+    exit 1
+}
+& git fetch --quiet --tags origin
+if ($LASTEXITCODE) { Write-Error "Not released: can't reach GitHub (git fetch failed)."; exit 1 }
+$head = (& git rev-parse HEAD).Trim()
+$main = (& git rev-parse origin/main).Trim()
+if ($head -ne $main) {
+    Write-Error "Not released: this commit ($($head.Substring(0,7))) isn't GitHub's main ($($main.Substring(0,7))). Push it, or pull, first."
+    exit 1
+}
+
 $checks = @(
     @('tests\version.ps1', '-Release'),
     @('tests\check.ps1'),
@@ -87,7 +105,8 @@ $Notes += "`n`nSHA-256 of YosemiteArcade.apk: ``$hash``"
 # passes to programs, which broke notes like: pick "Use RomM's stream player".
 $notesFile = Join-Path $env:TEMP "arcadetv-release-notes.md"
 [IO.File]::WriteAllText($notesFile, $Notes, (New-Object Text.UTF8Encoding $false))
-gh release create $tag YosemiteArcade.apk YosemiteArcade.apk.sha256 --title "Yosemite Arcade $version" --notes-file $notesFile
+# --target: the tag goes on the commit that was built, not wherever GitHub's main is by then
+gh release create $tag YosemiteArcade.apk YosemiteArcade.apk.sha256 --target $head --title "Yosemite Arcade $version" --notes-file $notesFile
 $code = $LASTEXITCODE
 Remove-Item $notesFile -ErrorAction SilentlyContinue
 if ($code -ne 0) { Write-Error "gh release create failed"; exit 1 }

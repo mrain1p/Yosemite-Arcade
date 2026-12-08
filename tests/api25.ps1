@@ -7,8 +7,9 @@
 #   powershell -ExecutionPolicy Bypass -File tests\api25.ps1 -Update    # accept the current list as known
 #
 # Every use of a newer API shows up here as a compile error. The ones that are safe (behind an SDK_INT check)
-# are listed in tests\api25-known.txt, one per line, without line numbers so edits elsewhere in a file don't
-# disturb them. A use that is NOT in that file fails the check: either guard it with
+# are listed in tests\api25-known.txt, one line per USE (a key repeats once for each use), without line numbers
+# so edits elsewhere in a file don't disturb them. A key found more often than it is listed fails the check, so a
+# second unguarded use of something already known in that file is caught too. Either guard it with
 # `if (Build.VERSION.SDK_INT >= ...)` and run with -Update, or use an older API.
 # Needs: sdkmanager "platforms;android-25"
 param([string]$Repo = '', [switch]$Update)
@@ -44,7 +45,8 @@ foreach ($l in $lines) {
 }
 if ($cur) { $found.Add($cur) }
 foreach ($f in $found) { $f.key = (@($f.file, $f.msg, $f.sym, $f.loc) -join ' | ') }
-$keys = $found | ForEach-Object { $_.key } | Sort-Object -Unique
+# every use, repeats kept (case-sensitive, as check.sh's LC_ALL=C)
+$keys = @($found | ForEach-Object { $_.key } | Sort-Object -CaseSensitive)
 
 if ($Update) {
     $head = @('# Uses of Android APIs newer than 7.1 (API 25) that are known to be safe: each sits behind an SDK_INT check',
@@ -56,11 +58,20 @@ if ($Update) {
 }
 $known = @()
 if (Test-Path $knownFile) { $known = Get-Content $knownFile -Encoding UTF8 | Where-Object { $_ -and -not $_.StartsWith('#') } }
-$new = $found | Where-Object { $known -notcontains $_.key }
-$gone = $known | Where-Object { $keys -notcontains $_ }
-if ($gone) { Write-Host "API25 note: $(@($gone).Count) known uses are no longer in the code (run with -Update to prune)." }
-if ($new) {
-    Write-Host "API25 FAILED: $(@($new).Count) use(s) of an API newer than Android 7.1 that are not known to be guarded:"
+# Counted per key, case-sensitively (as check.sh's comm): three uses known and four found is one new use.
+function Get-KeyCounts($list) {
+    $n = New-Object 'System.Collections.Generic.Dictionary[string,int]' ([StringComparer]::Ordinal)
+    foreach ($k in $list) { if ($n.ContainsKey($k)) { $n[$k]++ } else { $n[$k] = 1 } }
+    return ,$n
+}
+$haveN = Get-KeyCounts $keys
+$knownN = Get-KeyCounts $known
+$grown = @($haveN.Keys | Where-Object { $haveN[$_] -gt $(if ($knownN.ContainsKey($_)) { $knownN[$_] } else { 0 }) })
+$new = @($found | Where-Object { $grown -ccontains $_.key }) # every use of a key that grew: the new one is among them
+$gone = @($knownN.Keys | Where-Object { $knownN[$_] -gt $(if ($haveN.ContainsKey($_)) { $haveN[$_] } else { 0 }) })
+if ($gone.Count) { Write-Host "API25 note: $($gone.Count) known kind(s) are used less often than listed (run with -Update to prune)." }
+if ($new.Count) {
+    Write-Host "API25 FAILED: more uses of an API newer than Android 7.1 than are known to be guarded ($($grown.Count) kind(s); every use of each is listed, the new one among them):"
     $new | Sort-Object { $_.file }, { [int]$_.line } | ForEach-Object { Write-Host ("  {0}:{1}  {2}  {3}  {4}" -f $_.file, $_.line, $_.msg, $_.sym, $_.loc) }
     Write-Host 'Guard each with an SDK_INT check (then tests\api25.ps1 -Update), or use an older API.'
     exit 1
