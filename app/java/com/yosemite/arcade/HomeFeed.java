@@ -178,6 +178,9 @@ final class HomeFeed {
 
     private static final Map<Integer, Detail> DETAIL = new ConcurrentHashMap<>();
 
+    /** Another server or another person (Who): what is kept by game id here was theirs. */
+    static void forgetAll() { DETAIL.clear(); LAST_PLAYED.clear(); MISSED.clear(); RESUMES.clear(); PLAYED.clear(); }
+
     static Detail cachedDetail(int id) { return DETAIL.get(id); }
 
     private static final Map<Integer, Long> LAST_PLAYED = new ConcurrentHashMap<>();

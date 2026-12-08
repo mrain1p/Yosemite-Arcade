@@ -529,7 +529,7 @@ final class Store {
     void touch() { bump(); }
     private void bump() { p.edit().putInt("rev", revision() + 1).apply(); }
 
-    void resetAll() { p.edit().clear().apply(); }
+    void resetAll() { p.edit().clear().commit(); } // (commit: Reset ends this process right after)
 
     static int indexOf(int[] arr, int v, int fallback) {
         for (int i = 0; i < arr.length; i++) if (arr[i] == v) return i;

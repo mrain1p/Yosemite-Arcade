@@ -660,7 +660,7 @@ public class ServersActivity extends TvActivity {
             Store.Server known = store.byAddress(ok.base);
             if (known == null && hOk && aOk) known = store.byAddress(a.base);
             if (known != null) {
-                store.setActive(known.id);
+                Who.server(this, store, known.id);
                 Toasts.show(this, known.displayName() + " is already on " + Device.here(this) + ": using it", Toasts.OK);
                 done();
                 return;
@@ -673,7 +673,7 @@ public class ServersActivity extends TvActivity {
                             if (hOk && same.local == null) same.local = h.base;
                             if (aOk && same.remote == null) same.remote = a.base;
                             store.save(same);
-                            store.setActive(same.id);
+                            Who.server(this, store, same.id);
                             Toasts.show(this, "Saved " + same.displayName(), Toasts.OK);
                             done();
                         })
@@ -696,8 +696,9 @@ public class ServersActivity extends TvActivity {
         if (any != null) s.fingerprint = any.fingerprint;
         store.save(s);
         SettingsKit.forget();
+        if (target != null) Auth.load(this); // (an edit of the server in use: its addresses are what the token goes to)
         boolean miss = h != null && !h.ok() || a != null && !a.ok();
-        if (target == null || store.active() == null) store.setActive(s.id);
+        if (target == null || store.active() == null) Who.server(this, store, s.id);
         if (miss) {
             String which = h != null && !h.ok() ? "home" : "away";
             Toasts.show(this, "Saved " + s.displayName() + ". The " + which + " address didn’t answer: Yosemite Arcade tries it again later", Toasts.WARN);
@@ -726,15 +727,13 @@ public class ServersActivity extends TvActivity {
         Dlg.confirm(this, "Remove this server?", "Yosemite Arcade forgets its addresses and your sign-in there.",
                 "Cancel", "Remove", true, () -> {
                     if (inUse && Party.in()) Party.leave();
-                    store.setToken(s.id, null); // "your sign-in there": this TV's code sign-in for it
+                    store.setToken(s.id, null); // "your sign-in there": this TV's code sign-in for it,
+                    Auth.dropWeb(s);                 // RomM's website sign-in on its addresses,
+                    Profiles.forgetServer(this, s.id); // and the sign-ins kept for each person who used it here
                     store.remove(s.id);
                     SettingsKit.forget();
                     if (store.active() == null && !store.servers().isEmpty()) store.setActive(store.servers().get(0).id);
-                    if (inUse) { // the hangout was that server's
-                        Auth.load(this);
-                        Store.Server act = store.active();
-                        Hangout.server(act == null ? null : Library.known(act));
-                    }
+                    if (inUse) Who.server(this, store, null); // (the hangout and what was kept were that server's)
                     Toasts.show(this, s.displayName() + " removed from " + Device.here(this), Toasts.OK);
                     setResult(store.active() == null ? RESULT_CANCELED : RESULT_OK);
                     finish();
@@ -789,7 +788,7 @@ public class ServersActivity extends TvActivity {
         Store.Server known = store.byAddress(p.base);
         if (known != null) {
             discovery.cancel();
-            store.setActive(known.id);
+            Who.server(this, store, known.id);
             Toasts.show(this, "Using " + known.displayName(), Toasts.OK);
             done();
             return;

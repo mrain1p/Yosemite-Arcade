@@ -44,6 +44,9 @@ final class PlayingWatch {
         ask();
     }
     private static final Set<String> told = new HashSet<>(); // people + games already shown on a card: once each
+
+    /** Another server or another person (Who): what was told and asked was theirs. On the main thread. */
+    static void forget() { told.clear(); lastKeys = ""; shownNotes.clear(); asked.clear(); first = true; askedAt = 0; }
     private static boolean first = true;                     // the first answer after the app starts
     private static Activity front;
     private static Listener listener;

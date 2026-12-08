@@ -787,7 +787,7 @@ public class HomeActivity extends TvActivity {
         }
         if (picked.saved != null) {
             // a server this TV already knows: use it (the library asks for a sign-in when it needs one)
-            store.setActive(picked.saved.id);
+            Who.server(this, store, picked.saved.id);
             go();
             return;
         }
@@ -844,7 +844,7 @@ public class HomeActivity extends TvActivity {
     private void use(Store.Server s) {
         if (discovery != null) discovery.cancel();
         scanning = false; // (a cancelled search never says it's done)
-        store.setActive(s.id);
+        Who.server(this, store, s.id);
         startActivityForResult(new Intent(this, SignInActivity.class).putExtra(SignInActivity.EXTRA_SETUP, true), REQ_SIGNIN);
     }
 }

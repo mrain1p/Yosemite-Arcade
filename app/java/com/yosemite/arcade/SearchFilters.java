@@ -41,6 +41,8 @@ final class SearchFilters {
     /** How long the kept values and consoles are taken as they are: after that they are read again (a console added on the server). */
     private static final long FRESH_MS = 5 * 60_000L;
     private static volatile long valuesAt, platformsAt;
+    /** Another server or another person (Who): read again at the next search. */
+    static void forget() { valuesAt = 0; platformsAt = 0; valuesLoaded = false; synchronized (PLATFORM_IDS) { PLATFORM_IDS.clear(); platformsBase = null; libraryTotal = 0; } }
     private static boolean fresh(long at) { long age = android.os.SystemClock.elapsedRealtime() - at; return age >= 0 && age < FRESH_MS; }
 
     /** RomM's genre / region / player-count values (/api/roms/filters). Not on the main thread. */

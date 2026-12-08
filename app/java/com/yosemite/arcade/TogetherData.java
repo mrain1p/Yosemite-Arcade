@@ -26,6 +26,13 @@ final class TogetherData {
     // ---- box art of what people play (RomM's activity list has only names) -----------------------------
 
     static final Map<Integer, Library.Game> GAMES = new ConcurrentHashMap<>();
+
+    /** Another server or another person (Who): the games, the times and the friends kept here were theirs. On the main thread. */
+    static void forget() {
+        GAMES.clear(); asking.clear(); MISSED.clear(); MAXP.clear(); SINCE.clear();
+        FRIENDS.forget(); RECENT.forget();
+        myName = ""; myRole = "";
+    }
     private static final Set<Integer> asking = java.util.Collections.newSetFromMap(new ConcurrentHashMap<Integer, Boolean>());
     /** rom id -> when RomM last couldn't answer for it (deleted, timed out, server away); asked again after MISSED_MS. */
     private static final Map<Integer, Long> MISSED = new ConcurrentHashMap<>();
@@ -276,6 +283,9 @@ final class TogetherData {
         private final List<Runnable> waiting = new ArrayList<>();
 
         Slow(boolean recent) { this.recent = recent; }
+
+        /** (an answer still on its way lands after this: it is at most one lookup old and is asked for again on the next want) */
+        void forget() { games = null; failed = false; at = 0; }
 
         boolean asking() { return asking; }
 

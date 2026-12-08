@@ -183,6 +183,9 @@ final class Auth {
      * Who is signed in is being changed (a profile switch puts another person's token and cookies in place): write
      * runs under the lock ensureToken stores under, so a token it approved for the person before is never kept after.
      */
+    /** Goes up each time who is signed in is changed (whoChanges): the same number before and after means the same person's sign-in. */
+    static long whoEpoch() { synchronized (WHO) { return whoEpoch; } }
+
     static void whoChanges(Runnable write) {
         synchronized (WHO) {
             whoEpoch++;
