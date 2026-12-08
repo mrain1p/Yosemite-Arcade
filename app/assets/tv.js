@@ -971,7 +971,8 @@
       if (r.ok) {
         var next = new URLSearchParams(location.search).get('next') || '/';
         // replace: the sign-in page must not stay in the back history
-        location.replace(next.charAt(0) === '/' ? next : '/');
+        // (a path on this server only: "//other.example" and "/\\other.example" are other sites)
+        location.replace(/^\/(?![\/\\])/.test(next) ? next : '/');
       }
     }).catch(function () { window.__arcadeLoginResult = 'error:network'; });
     return 'started';
