@@ -31,6 +31,8 @@ $BuildTools = Get-BuildToolsIn $Sdk
 $AndroidJar = "$Sdk\platforms\android-34\android.jar"
 
 $Libs = Join-Path $Repo 'libs'
+# A staged snapshot (tests\precommit.ps1) is no checkout: it says where libs\ is
+if ($env:ARCADE_LIBS -and -not (Test-Path "$Libs\*.jar")) { $Libs = $env:ARCADE_LIBS }
 if (-not (Test-Path "$Libs\*.jar")) {
     # A worktree: the shared .git folder sits in the main checkout, and so does libs\.
     $common = (& git -C $Repo rev-parse --path-format=absolute --git-common-dir 2>$null)

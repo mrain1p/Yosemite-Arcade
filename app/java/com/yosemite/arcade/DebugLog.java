@@ -141,16 +141,32 @@ final class DebugLog {
         WRITER.schedule(DebugLog::writeNow, 500, java.util.concurrent.TimeUnit.MILLISECONDS);
     }
 
+    /** Writes the log now, on this thread: the app is about to end (a crash), and the 500 ms wait wouldn't come. */
+    static void flushNow() {
+        synchronized (DebugLog.class) { if (lines == null || file == null) return; }
+        writeNow();
+    }
+
     private static void writeNow() {
-        String text;
-        File f, s;
-        synchronized (DebugLog.class) {
-            writeQueued = false;
-            text = android.text.TextUtils.join("\n", lines); // (String.join is Android 8+)
-            f = file;
-            s = shared;
+        // One write at a time (the writer thread and a crash's flushNow), each taking the lines as they are when its
+        // turn comes: an older copy can never land after a newer one and drop the crash line. (Lock order: WRITING,
+        // then DebugLog.class; nothing holds DebugLog.class while waiting for WRITING.)
+        synchronized (WRITING) {
+            String text;
+            File f, s;
+            synchronized (DebugLog.class) {
+                writeQueued = false;
+                text = android.text.TextUtils.join("\n", lines); // (String.join is Android 8+)
+                f = file;
+                s = shared;
+            }
+            write(text.getBytes(StandardCharsets.UTF_8), f, s);
         }
-        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static final Object WRITING = new Object();
+
+    private static void write(byte[] bytes, File f, File s) {
         // write beside it, then swap: a kill mid-write leaves the old file whole
         File tmp = new File(f.getPath() + ".tmp");
         try (FileOutputStream o = new FileOutputStream(tmp)) {

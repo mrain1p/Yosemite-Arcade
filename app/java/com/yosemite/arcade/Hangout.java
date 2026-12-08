@@ -495,7 +495,24 @@ final class Hangout {
             if ("users-updated".equals(ev)) players(a.optJSONObject(1));
             else if ("data-message".equals(ev)) incoming(a.opt(1), false);
             else if ("webrtc-signal".equals(ev)) signalIn(a.optJSONObject(1));
-        } catch (Exception ignored) { }
+        } catch (Exception e) {
+            // a message that couldn't be read, or a bug in handling it: the event log says so (once per kind of
+            // failure, so a flood of the same one doesn't bury the log), instead of the message just vanishing
+            String why = e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage());
+            // only the event's name (its body can hold a chat line)
+            int comma = t.indexOf(',');
+            String kind = t.startsWith("42") && comma > 2 ? t.substring(2, Math.min(comma, 40)) + "]" : t.substring(0, Math.min(t.length(), 2));
+            synchronized (DROPPED) { if (!DROPPED.add(e.getClass().getName() + "|" + firstFrame(e))) return; }
+            log("Hangout: dropped a message it couldn't handle (" + why + ", at " + firstFrame(e) + ") " + kind);
+        }
+    }
+
+    /** The failures already written to the event log, by exception and place (one line each per run). */
+    private static final Set<String> DROPPED = new java.util.HashSet<>();
+
+    private static String firstFrame(Throwable e) {
+        StackTraceElement[] st = e.getStackTrace();
+        return st.length == 0 ? "?" : st[0].getClassName().replace("com.yosemite.arcade.", "") + "." + st[0].getMethodName() + ":" + st[0].getLineNumber();
     }
 
     private static void emit(String event, JSONObject data, Ack ack) {

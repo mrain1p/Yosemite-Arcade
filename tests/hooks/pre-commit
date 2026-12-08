@@ -1,0 +1,4 @@
+#!/bin/sh
+# git's own commit check, for every commit from any tool: runs tests/precommit.ps1 on the staged snapshot when the
+# commit touches app/ or tests/. Wired once per checkout: git config core.hooksPath tests/hooks
+exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(git rev-parse --show-toplevel)/tests/precommit.ps1" -GitHook

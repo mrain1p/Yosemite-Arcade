@@ -1,17 +1,75 @@
-# Runs before every `git commit` Claude makes (wired up in .claude\settings.json as a PreToolUse hook).
-# When the commit touches app\, it runs the version check, the compile check, the old-Android check and the
-# plain logic tests, and refuses the commit when one fails, saying which and why. A commit that leaves app\
-# alone passes straight through.
+# The commit check: when a commit touches app\ or tests\, the version check, the compile check, the old-Android
+# check and the plain logic tests run on EXACTLY what is being committed (the staged snapshot, copied out with
+# git checkout-index), and the commit is refused when one fails, saying which and why. Unstaged edits (another
+# session's, a half-done change) neither pass nor block it.
 #
-# Reads the hook's JSON from stdin ({"cwd": ..., "tool_input": {"command": ...}}). To try it by hand:
-#   '{"cwd":"<checkout>","tool_input":{"command":"git commit -m x"}}' | powershell -ExecutionPolicy Bypass -File tests\precommit.ps1
-# Prints nothing and exits 0 to let the commit through; prints a "deny" answer to stop it.
+# Called two ways, one script:
+#   - by git itself, for every commit and merge from any tool (tests\hooks\pre-commit and pre-merge-commit, wired
+#     with `git config core.hooksPath tests/hooks`):  precommit.ps1 -GitHook   (exit 1 refuses)
+#   - by Claude's hook before a `git commit` it runs (.claude\settings.json), reading the hook's JSON from stdin:
+#     prints a "deny" answer to stop the commit, nothing to let it through. To try it by hand:
+#     '{"cwd":"<checkout>","tool_input":{"command":"git commit -m x"}}' | powershell -ExecutionPolicy Bypass -File tests\precommit.ps1
+# A snapshot that passed is remembered by its tree id (.git\arcade-checked), so the second caller doesn't run the
+# checks again on the same commit.
+param([switch]$GitHook)
 $ErrorActionPreference = 'Continue'
-try { [Console]::InputEncoding = New-Object Text.UTF8Encoding $false; [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch { }
+try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch { }
+
+# The checks on the index of the checkout at $top. Returns the failures (empty: the commit may go).
+function Test-Staged($top) {
+    $touched = @(& git -C $top diff --cached --name-only -- app tests)
+    if (-not $touched) { return @() }
+    $tree = (& git -C $top write-tree 2>$null)
+    $gitDir = (& git -C $top rev-parse --absolute-git-dir 2>$null)
+    $mark = if ($gitDir) { Join-Path $gitDir 'arcade-checked' } else { $null }
+    if ($tree -and $mark -and (Test-Path $mark) -and (Get-Content $mark -Raw).Trim() -eq $tree) { return @() }
+
+    # The staged snapshot, in a folder of its own (the same one each time, so the unit tests' compile cache keys on it).
+    $key = [BitConverter]::ToString((New-Object Security.Cryptography.SHA1Managed).ComputeHash([Text.Encoding]::UTF8.GetBytes($top.ToLower()))).Replace('-', '').Substring(0, 10)
+    $snap = Join-Path $env:TEMP "arcade-commit-$key"
+    Remove-Item -Recurse -Force $snap -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force $snap | Out-Null
+    & git -C $top checkout-index -a -f "--prefix=$($snap -replace '\\', '/')/"
+    if ($LASTEXITCODE) { return @("Couldn't copy out the staged files (git checkout-index failed).") }
+    # libs\ is git-ignored: the snapshot takes it from this checkout, or from the main one for a worktree
+    $env:ARCADE_LIBS = Join-Path $top 'libs'
+    if (-not (Test-Path "$env:ARCADE_LIBS\*.jar")) {
+        $common = (& git -C $top rev-parse --path-format=absolute --git-common-dir 2>$null)
+        if ($common) { $env:ARCADE_LIBS = Join-Path (Split-Path $common -Parent) 'libs' }
+    }
+
+    $failed = @()
+    foreach ($check in 'version', 'check', 'api25', 'unit/run') {
+        $script = Join-Path $snap "tests\$check.ps1"   # the committed copy of each check: a broken check is caught too
+        if (-not (Test-Path $script)) { $failed += "tests\$check.ps1 is missing from the commit."; continue }
+        $out = & powershell -NoProfile -ExecutionPolicy Bypass -File $script -Repo $snap 2>&1 | ForEach-Object { "$_" }
+        if ($LASTEXITCODE) {
+            $tail = ($out | Where-Object { $_ -notmatch '^Note: ' } | Select-Object -Last 40) -join "`n"
+            $failed += "tests\$check.ps1 failed:`n$tail"
+        }
+    }
+    Remove-Item -Recurse -Force $snap -ErrorAction SilentlyContinue
+    if (-not $failed -and $tree -and $mark) { [IO.File]::WriteAllText($mark, $tree) }
+    return $failed
+}
+
+if ($GitHook) {
+    $top = (& git rev-parse --show-toplevel 2>$null)
+    if (-not $top -or -not (Test-Path (Join-Path $top 'app\AndroidManifest.xml'))) { exit 0 }
+    $failed = @(Test-Staged $top)
+    if (-not $failed) { exit 0 }
+    Write-Host "Commit stopped: it touches app\ or tests\ and a check failed. Fix it and commit again.`n"
+    Write-Host ($failed -join "`n`n")
+    exit 1
+}
+
+# ---- Claude's hook -----------------------------------------------------------------------------------------
+try { [Console]::InputEncoding = New-Object Text.UTF8Encoding $false } catch { }
 $raw = [Console]::In.ReadToEnd()
-try { $in = $raw | ConvertFrom-Json } catch { exit 0 }
+try { $in = $raw | ConvertFrom-Json } catch { exit 0 }   # (git's own hook still checks the commit)
 $cmd = [string]$in.tool_input.command
-if ($cmd -notmatch '\bgit\b[^|;&]*\bcommit\b') { exit 0 }
+# `git commit` itself, with git's own options before it (-C <dir>, -c <k=v>); not `git log --grep commit`
+if ($cmd -notmatch '\bgit((\s+-[Cc]\s+("[^"]*"|''[^'']*''|\S+))|\s+--\S+)*\s+commit\b') { exit 0 }
 
 # Which checkout is being committed: `git -C <path>`, else a leading `cd <path>`, else where the command runs.
 $dir = [string]$in.cwd
@@ -23,26 +81,19 @@ $top = (& git -C $dir rev-parse --show-toplevel 2>$null)
 if (-not $top) { exit 0 }
 if (-not (Test-Path (Join-Path $top 'app\AndroidManifest.xml'))) { exit 0 }   # not this app's repo
 
-# Does this commit touch app\? Staged files count; so do unstaged ones when the same command stages them.
-$touched = @(& git -C $top diff --cached --name-only -- app)
-if (-not $touched -and $cmd -match '\bgit\b[^|;&]*\badd\b|\bcommit\b[^|;&]*\s-[a-zA-Z]*a') {
-    $touched = @(& git -C $top status --porcelain -- app)
+# The same command stages files (git add ... && git commit, commit -a): the index isn't final yet, so git's own
+# hook checks it at commit time instead.
+if ($cmd -match '\bgit\b[^|;&]*\badd\b|\bcommit\b[^|;&]*\s-[a-zA-Z]*a') {
+    if ((& git -C $top config --get core.hooksPath) -eq 'tests/hooks') { exit 0 }
+    $reason = "Commit stopped: git's own commit check isn't set up in this checkout, and this command stages files " +
+              "and commits in one go, so nothing would check what it commits. Run once: git config core.hooksPath tests/hooks"
+    @{ hookSpecificOutput = @{ hookEventName = 'PreToolUse'; permissionDecision = 'deny'; permissionDecisionReason = $reason } } | ConvertTo-Json -Compress -Depth 5
+    exit 0
 }
-if (-not $touched) { exit 0 }
 
-# The checkout's own scripts when it has them (a worktree made before they existed doesn't), else these.
-$scripts = Join-Path $top 'tests'
-if (-not (Test-Path (Join-Path $scripts 'api25.ps1'))) { $scripts = $PSScriptRoot }
-$failed = @()
-foreach ($check in 'version', 'check', 'api25', 'unit/run') {
-    $out = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scripts "$check.ps1") -Repo $top 2>&1 | ForEach-Object { "$_" }
-    if ($LASTEXITCODE) {
-        $tail = ($out | Where-Object { $_ -notmatch '^Note: ' } | Select-Object -Last 40) -join "`n"
-        $failed += "tests\$check.ps1 failed:`n$tail"
-    }
-}
+$failed = @(Test-Staged $top)
 if (-not $failed) { exit 0 }
-$reason = "Commit stopped: this commit touches app\ and a check failed. Fix it and commit again.`n`n" + ($failed -join "`n`n")
+$reason = "Commit stopped: this commit touches app\ or tests\ and a check failed. Fix it and commit again.`n`n" + ($failed -join "`n`n")
 @{ hookSpecificOutput = @{ hookEventName = 'PreToolUse'; permissionDecision = 'deny'; permissionDecisionReason = $reason }
    systemMessage = 'Commit stopped: a check on the app failed.' } | ConvertTo-Json -Compress -Depth 5
 exit 0

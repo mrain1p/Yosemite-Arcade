@@ -1,0 +1,3 @@
+#!/bin/sh
+# A merge commit (a worktree branch into main) gets the same check as any other commit.
+exec "$(git rev-parse --show-toplevel)/tests/hooks/pre-commit"

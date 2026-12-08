@@ -83,7 +83,12 @@ $G = 'https://dl.google.com/dl/android/maven2'
 $M = 'https://repo1.maven.org/maven2'
 function Get-Dep($url, $file) {
     $out = Join-Path $libs $file
-    if (-not (Test-Path $out)) { Write-Host "  downloading $file"; Invoke-WebRequest $url -OutFile $out -UseBasicParsing }
+    if (-not (Test-Path $out)) {
+        # to a .part name first: an interrupted download must not be taken for the library next time
+        Write-Host "  downloading $file"
+        Invoke-WebRequest $url -OutFile "$out.part" -UseBasicParsing
+        Move-Item -Force "$out.part" $out
+    }
     return $out
 }
 function Get-AarClasses($url, $name) {
@@ -116,13 +121,21 @@ $ksPass = $env:ARCADETV_KEYSTORE_PASS
 $passFile = Join-Path $root '.keystore-pass'
 if (-not $ksPass -and (Test-Path $passFile)) { $ksPass = (Get-Content $passFile -Raw).Trim() }
 if (-not $ksPass) { throw 'No keystore password: set ARCADETV_KEYSTORE_PASS or create .keystore-pass' }
-$env:ARCADETV_KEYSTORE_PASS = $ksPass   # tools read it from the environment, never the command line
+# The signers read it from the environment, never the command line, and only while they run: .\build.ps1 runs in
+# the caller's shell, and a password left there would reach every program started from it later.
+$callerPass = $env:ARCADETV_KEYSTORE_PASS
+function Invoke-Signer([scriptblock]$run) {
+    $env:ARCADETV_KEYSTORE_PASS = $ksPass
+    try { & $run } finally { $env:ARCADETV_KEYSTORE_PASS = $callerPass }
+}
 
 # ---- build -----------------------------------------------------------------------------
 # Every step below checks its exit code. Windows PowerShell 5.1 turns a tool's stderr notes (javac's
 # "deprecated API", d8's warnings) into errors when output is redirected, so don't let those stop the build.
 $ErrorActionPreference = 'Continue'
 Remove-Item $build -Recurse -Force -ErrorAction SilentlyContinue
+# a file held open (OneDrive, a virus scan) leaves old classes behind, and they would be packed into the app
+if (Test-Path "$build\obj") { throw "Couldn't empty $build (a file in it is in use?): close what holds it and build again." }
 New-Item -ItemType Directory -Force "$build\gen", "$build\obj", "$build\dex" | Out-Null
 
 Write-Host "`n[1/6] aapt2 compile"
@@ -158,6 +171,7 @@ if ($LASTEXITCODE) { throw 'javac failed' }
 Write-Host '[4/6] d8'
 # one jar of app classes keeps the d8 command line short
 & $jar cf "$build\app-classes.jar" -C "$build\obj" .
+if ($LASTEXITCODE) { throw 'packing the classes failed' }
 & $d8 --release --min-api 24 --lib $androidJar --classpath $annotation --classpath $jspecify `
     --output "$build\dex" "$build\app-classes.jar" @runtimeLibs
 if ($LASTEXITCODE) { throw 'd8 failed' }
@@ -210,11 +224,14 @@ if ($Bundle) {
     if ($LASTEXITCODE) { throw 'bundletool validate failed' }
 
     Write-Host '[6/6] sign (jarsigner)'
-    & $jarsigner -keystore $ksPath -storepass:env ARCADETV_KEYSTORE_PASS -keypass:env ARCADETV_KEYSTORE_PASS `
-        -digestalg SHA-256 -sigalg SHA256withRSA $out arcadetv | Out-Null
+    Invoke-Signer {
+        & $jarsigner -keystore $ksPath -storepass:env ARCADETV_KEYSTORE_PASS -keypass:env ARCADETV_KEYSTORE_PASS `
+            -digestalg SHA-256 -sigalg SHA256withRSA $out arcadetv | Out-Null
+    }
     if ($LASTEXITCODE) { throw 'jarsigner failed' }
-    & $jarsigner -verify $out | Out-Null
-    if ($LASTEXITCODE) { throw 'bundle verify failed' }
+    # jarsigner -verify exits 0 on an unsigned file too: only "jar verified." says it is signed
+    $verified = & $jarsigner -verify $out 2>&1 | ForEach-Object { "$_" }
+    if ($LASTEXITCODE -or -not ($verified -match 'jar verified\.')) { throw "bundle verify failed: $($verified -join ' ')" }
     Write-Host "OK -> $out"
     return
 }
@@ -235,7 +252,7 @@ if ($LASTEXITCODE) { throw 'zipalign failed' }
 
 Write-Host '[6/6] sign'
 $out = Join-Path $root $(if ($Store) { 'YosemiteArcade-store.apk' } else { 'YosemiteArcade.apk' })
-& $apksigner sign --ks $ksPath --ks-pass env:ARCADETV_KEYSTORE_PASS --ks-key-alias arcadetv --out $out "$build\aligned.apk"
+Invoke-Signer { & $apksigner sign --ks $ksPath --ks-pass env:ARCADETV_KEYSTORE_PASS --ks-key-alias arcadetv --out $out "$build\aligned.apk" }
 if ($LASTEXITCODE) { throw 'apksigner failed' }
 & $apksigner verify $out
 if ($LASTEXITCODE) { throw 'apk verify failed' }

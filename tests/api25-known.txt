@@ -5,16 +5,30 @@ AudioEngine.java | cannot find symbol | variable PERFORMANCE_MODE_LOW_LATENCY | 
 ChatActivity.java | cannot find symbol | variable ACTION_APP_NOTIFICATION_SETTINGS | class Settings
 ChatActivity.java | cannot find symbol | variable EXTRA_APP_PACKAGE | class Settings
 ControllerTestActivity.java | cannot find symbol | method setDefaultFocusHighlightEnabled(boolean) | variable col of type LinearLayout
+CrashLog.java | cannot find symbol | class ApplicationExitInfo | package android.app
+CrashLog.java | cannot find symbol | class ApplicationExitInfo | package android.app
+CrashLog.java | cannot find symbol | class ApplicationExitInfo | package android.app
+CrashLog.java | cannot find symbol | class ApplicationExitInfo | package android.app
+CrashLog.java | cannot find symbol | method getHistoricalProcessExitReasons(String,int,int) | variable am of type ActivityManager
+CrashLog.java | package android.app.ApplicationExitInfo does not exist |  | 
+CrashLog.java | package android.app.ApplicationExitInfo does not exist |  | 
+CrashLog.java | package android.app.ApplicationExitInfo does not exist |  | 
+CrashLog.java | package android.app.ApplicationExitInfo does not exist |  | 
+CrashLog.java | package android.app.ApplicationExitInfo does not exist |  | 
 Device.java | cannot find symbol | class DisplayCutout | package android.view
 Device.java | cannot find symbol | class Insets | package android.graphics
 Device.java | cannot find symbol | class WindowMetrics | package android.view
 Device.java | cannot find symbol | method getCurrentWindowMetrics() | interface WindowManager
 Device.java | cannot find symbol | method getCutout() | class Display
 Device.java | cannot find symbol | variable LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES | class LayoutParams
+Device.java | cannot find symbol | variable LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES | class LayoutParams
 Device.java | cannot find symbol | variable layoutInDisplayCutoutMode | variable lp of type LayoutParams
+Device.java | cannot find symbol | variable layoutInDisplayCutoutMode | variable lp of type LayoutParams
+Device.java | cannot find symbol | variable Type | class WindowInsets
 Device.java | cannot find symbol | variable Type | class WindowInsets
 DeviceCheckActivity.java | cannot find symbol | method isHardwareAccelerated() | variable ci of type MediaCodecInfo
 DeviceCheckActivity.java | cannot find symbol | method setDefaultFocusHighlightEnabled(boolean) | variable sv of type ScrollView
+DeviceCheckActivity.java | cannot find symbol | variable SOC_MODEL | class Build
 DeviceCheckActivity.java | cannot find symbol | variable SOC_MODEL | class Build
 IdleScreen.java | cannot find symbol | class RenderEffect | package android.graphics
 LibraryActivity.java | cannot find symbol | class RenderEffect | package android.graphics
@@ -26,18 +40,26 @@ MainActivity.java | cannot find symbol | class RenderProcessGoneDetail |
 MainActivity.java | cannot find symbol | class RenderProcessGoneDetail | package android.webkit
 MainActivity.java | method does not override or implement a method from a supertype |  | 
 Notify.java | cannot find symbol | class NotificationChannel | class Notify
+Notify.java | cannot find symbol | class NotificationChannel | class Notify
+Notify.java | cannot find symbol | class NotificationChannel | class Notify
+Notify.java | cannot find symbol | class NotificationChannel | class Notify
 Notify.java | cannot find symbol | class NotificationChannel | package android.app
+Notify.java | cannot find symbol | method getNotificationChannel(String) | variable nm of type NotificationManager
+Notify.java | cannot find symbol | method getNotificationChannel(String) | variable nm of type NotificationManager
+Notify.java | cannot find symbol | method getNotificationChannel(String) | variable nm of type NotificationManager
 Notify.java | cannot find symbol | method getNotificationChannel(String) | variable nm of type NotificationManager
 Notify.java | cannot find symbol | method setGroupConversation(boolean) | variable st of type MessagingStyle
 Notify.java | cannot find symbol | method setTimeoutAfter(long) | variable b of type Builder
 Notify.java | cannot find symbol | variable FLAG_MUTABLE | class PendingIntent
 Notify.java | cannot find symbol | variable GROUP_ALERT_SUMMARY | class Notification
 Notify.java | constructor Builder in class Builder cannot be applied to given types; |  | 
+Notify.java | constructor Builder in class Builder cannot be applied to given types; |  | 
 PadBridge.java | cannot find symbol | class BatteryState | package android.hardware
 PadBridge.java | cannot find symbol | class VibrationEffect | package android.os
 PadBridge.java | cannot find symbol | method getBatteryState() | variable dev of type InputDevice
 PadBridge.java | cannot find symbol | method hasAmplitudeControl() | variable v of type Vibrator
 PadBridge.java | cannot find symbol | method isExternal() | variable dev of type InputDevice
+PadBridge.java | cannot find symbol | variable VibrationEffect | class PadBridge
 PadBridge.java | cannot find symbol | variable VibrationEffect | class PadBridge
 PartyCall.java | incompatible types: View cannot be converted to FrameLayout |  | 
 PartyService.java | cannot find symbol | class NotificationChannel | class PartyService
@@ -58,8 +80,10 @@ StreamActivity.java | cannot find symbol | variable FRAME_RATE_COMPATIBILITY_FIX
 StreamActivity.java | incompatible types: int cannot be converted to MotionEvent |  | 
 StreamScreens.java | cannot find symbol | class RenderEffect | package android.graphics
 StreamTouchPad.java | cannot find symbol | class VibrationEffect | package android.os
+StreamTouchPad.java | cannot find symbol | class VibrationEffect | package android.os
 StreamTouchPad.java | cannot find symbol | method hasAmplitudeControl() | variable v of type Vibrator
 TogetherUi.java | cannot find symbol | class RenderEffect | package android.graphics
+TouchFace.java | cannot find symbol | class VibrationEffect | package android.os
 TouchFace.java | cannot find symbol | class VibrationEffect | package android.os
 TrailerPlayer.java | cannot find symbol | class DisplayCutout | package android.view
 TrailerPlayer.java | cannot find symbol | method getDisplayCutout() | class WindowInsets
@@ -67,6 +91,9 @@ TrailerPlayer.java | cannot find symbol | method setDefaultFocusHighlightEnabled
 TrailerPlayer.java | cannot find symbol | method setDefaultFocusHighlightEnabled(boolean) | variable layer of type FrameLayout
 Ui.java | cannot find symbol | variable WIFI_MODE_FULL_LOW_LATENCY | class WifiManager
 Updates.java | cannot find symbol | variable GET_SIGNING_CERTIFICATES | class PackageManager
+Updates.java | cannot find symbol | variable signingInfo | variable p of type PackageInfo
+Updates.java | cannot find symbol | variable signingInfo | variable p of type PackageInfo
+Updates.java | cannot find symbol | variable signingInfo | variable p of type PackageInfo
 Updates.java | cannot find symbol | variable signingInfo | variable p of type PackageInfo
 VideoPipe.java | cannot find symbol | method isSoftwareOnly() | variable i of type MediaCodecInfo
 VideoPipe.java | cannot find symbol | variable FEATURE_LowLatency | class CodecCapabilities

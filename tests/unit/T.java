@@ -81,8 +81,10 @@ public final class T {
             Class<?> c = Class.forName("com.yosemite.arcade." + cn, false, T.class.getClassLoader());
             List<Method> tests = new ArrayList<>();
             for (Method m : c.getDeclaredMethods()) {
-                if (m.getName().startsWith("test") && Modifier.isStatic(m.getModifiers()) && Modifier.isPublic(m.getModifiers())
-                        && m.getParameterCount() == 0) tests.add(m);
+                if (!m.getName().startsWith("test") || m.isSynthetic()) continue;
+                if (Modifier.isStatic(m.getModifiers()) && Modifier.isPublic(m.getModifiers()) && m.getParameterCount() == 0) tests.add(m);
+                // a test that can't run would pass silently: say so (a helper taking arguments is fine)
+                else if (m.getParameterCount() == 0) failed.add(cn + "." + m.getName() + ": named as a test, but not public static, so it never runs");
             }
             if (tests.isEmpty()) continue;
             tests.sort((a, b) -> a.getName().compareTo(b.getName()));

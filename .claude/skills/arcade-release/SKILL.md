@@ -19,12 +19,13 @@ So a release is the APK, its `.sha256`, and notes people will read on their TV.
 3. **Write the `CHANGELOG.md` entry** at the top (see below). `release.ps1` publishes that entry as the notes.
 4. **Verify on a device** (`arcade-verify`). Report what you saw.
 5. **Commit.** Subject style: `0.26.9: players are labelled with the seat they really have in the game` —
-   version, then the effect in plain words. The commit hook runs the compile, old-Android and version checks.
-6. **`.\release.ps1`**: builds, writes the SHA-256, creates release `v<version>` with both files.
-   It refuses when the release already exists or the version check fails.
-7. **Push** `main` and the tag. Push `main` **before** step 6: GitHub puts the tag on the pushed head of
-   `main`, so with `main` not pushed 0.27.0's tag landed one commit early and had to be moved. Afterwards
-   `git fetch --tags` and check the tag sits on the release commit.
+   version, then the effect in plain words. The commit check (git's own hook, `tests\hooks`) runs the version,
+   compile, old-Android and unit checks on exactly what is staged.
+6. **Push `main`**, then **`.\release.ps1`**: builds, writes the SHA-256, creates release `v<version>` with
+   both files, tagged on the commit it built. It refuses when the folder has uncommitted changes (they would be
+   built into an APK its tag doesn't contain: another session's unfinished files, say), when this commit isn't
+   GitHub's `main` yet, when the release already exists, or when a check fails.
+7. `git fetch --tags`: the tag was made on GitHub.
 8. **Write it down:** a new section at the top of `design/history.md` (what changed, how it was verified,
    what was not), and every "not tested" item into `design/untested.md`.
 
