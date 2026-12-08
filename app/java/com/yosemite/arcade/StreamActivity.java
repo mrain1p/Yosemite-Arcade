@@ -114,6 +114,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     /** The game's stream seat path on streamOrigin ("/streaming", "/streaming2", ...): from RomM's host / the invite. */
     volatile String station = "/streaming";
     volatile boolean playing, ending;
+    /** The phase the game was in when its end began (for the event log's summary). */
+    private volatile StreamPhase phaseBefore = StreamPhase.STARTING;
     /** A game of yours that was still running (the app closed during it, or another device started it), gone back into. */
     volatile boolean reattached;
     /** A heartbeat said RomM ended this session (the console is free): ending it here calls RomM no more. */
@@ -1703,31 +1705,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         station = StreamSession.station(inviteLink);
         String inv = u.getQueryParameter("invite");
         step(0, null);
-        java.net.HttpURLConnection c = null;
-        int code = 0;
-        String body = null;
-        try {
-            c = (java.net.HttpURLConnection) new java.net.URL(streamOrigin + station + "/api/session/context?invite="
-                    + java.net.URLEncoder.encode(inv == null ? "" : inv, "UTF-8")).openConnection();
-            c.setConnectTimeout(8000);
-            c.setReadTimeout(15000);
-            code = c.getResponseCode();
-            java.io.InputStream in = code < 400 ? c.getInputStream() : c.getErrorStream();
-            if (in != null) {
-                java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
-                byte[] buf = new byte[4096];
-                int n;
-                while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
-                body = o.toString("UTF-8");
-            }
-        } catch (Exception e) {
-            code = 0;
-        } finally {
-            if (c != null) c.disconnect();
-        }
-        JSONObject o = null;
-        try { if (code == 200 && body != null) o = new JSONObject(body); } catch (Exception ignored) { }
-        String t = o == null ? "" : str(o, "userToken");
+        final StationApi.Seat seat = StationApi.seat(streamOrigin, station, inv == null ? "" : inv);
+        final int code = seat.code;
+        final String t = seat.userToken;
         if (t.isEmpty()) {
             final String why = code == 0 ? "Yosemite Arcade couldn't reach your friend's server. Check the link and " + Device.here(this) + "'s internet."
                     : code == 409 ? "Your friend's game isn't running any more. Ask them to start it and send a new link."
@@ -1741,13 +1721,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         joined = true;
         token = t;
         roomUserToken = t;
-        gameName = str(o, "gameName");
-        session.emulator = str(o, "emulator");
-        final String host = str(o, "controllerName");
+        gameName = seat.gameName;
+        session.emulator = seat.emulator;
+        final String host = seat.controllerName;
         inviteHost = host;
-        invitePublicId = str(o, "userPublicId");
+        invitePublicId = seat.userPublicId;
         inviteName = guestName();
-        final boolean watching = "readonly".equals(str(o, "userPermission"));
+        final boolean watching = "readonly".equals(seat.userPermission);
         inviteWatching = watching;
         DebugLog.add(this, DebugLog.EVENT, "Join a friend's game: seated in " + gameName + " (" + host + "'s game"
                 + (watching ? ", watching" : "") + "), named " + (inviteName.isEmpty() ? "by the stream server (we have no name)" : inviteName));
@@ -2083,6 +2063,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private void restartJoinable(final boolean open) {
         if (ending || joined || inviteMode || session.claimedAt == null || !session.liveStates) return;
         closeMenu();
+        phaseBefore = phase();
         ending = true;
         logSummary(open ? "Reopening for others, saved" : "Closing to others, saved");
         if (!open && openToOthers) { // the people who joined leave at once (else they retry a while)
@@ -2591,7 +2572,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 // (the dialog waits a moment for that answer, so a game that ended shows no "Connection lost")
                 if (playing && asks) main.postDelayed(() -> { if (reconnects == attempt && !hostOver && !overElsewhere) showLost(attempt); }, HOST_ASK_MS);
                 else if (playing) showLost(reconnects); // over the game: "Trying again by itself 2 of 3"
-                else if (!launch.showingProblem()) { // (a problem on screen stays: this step would wipe it)
+                else if (phase() != StreamPhase.PROBLEM) { // (a problem on screen stays: this step would wipe it)
                     launch.setVisibility(View.VISIBLE);
                     launch.step(2, "Connection lost, reconnecting…");
                 }
@@ -2852,6 +2833,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      */
     private void endSession(boolean saveAsked, String why) {
         if (ending) return;
+        phaseBefore = phase();
         ending = true;
         endedAway = awayAt != 0; // (before stopWaiting clears it)
         stopWaiting();
@@ -3406,7 +3388,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     }
 
     private void fail(String heading, String message, boolean offerWeb, boolean test) {
-        if (isFinishing() || ending) return; // (on the way out: nothing to try again from here)
+        if (isFinishing() || phase() == StreamPhase.ENDING) return; // (on the way out: nothing to try again from here)
         DebugLog.add(this, DebugLog.ERROR, "Native stream: " + heading + ": " + message);
         if (playing) { endSession(false, "Error: " + message); playing = false; }
         if (picker != null) { root.removeView(picker); picker = null; }
@@ -5223,10 +5205,15 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     }
 
     /** One line in the app's event log per session: how it went (for checking stability from logs). */
+    /** Where this game is, as one word: the one reading of the flags (StreamPhase.of). Ask this, not a combination of them. */
+    StreamPhase phase() {
+        return StreamPhase.of(ending, serverEnded, launch != null && launch.showingProblem(), awayAt != 0, spotWaiting, playing);
+    }
+
     private void logSummary(String how) {
         if (startedAt == 0 || summary.length() > 0) return;
         long secs = (System.currentTimeMillis() - startedAt) / 1000;
-        summary.append("Native stream ended (").append(how).append(") after ").append(secs).append(" s: ")
+        summary.append("Native stream ended (").append(how).append(", was ").append(phaseBefore.word()).append(") after ").append(secs).append(" s: ")
                 .append(video.framesReleased).append("/").append(video.framesIn).append(" frames to the screen (")
                 .append(video.framesShown).append(" reported shown), ")
                 .append(video.framesDropped).append(" dropped, ")

@@ -52,22 +52,9 @@ final class ExtraSeat implements SelkiesSocket.Listener {
         String inv = link == null ? null : Uri.parse(link).getQueryParameter("invite");
         if (inv == null || inv.isEmpty()) { owner.seatFailed(this, "no invite"); return; }
         station = StreamSession.station(link); // the invite is on the game's own stream seat
-        int code = 0;
-        String body = null;
-        java.net.HttpURLConnection c = null;
-        try {
-            c = (java.net.HttpURLConnection) new java.net.URL(origin + station + "/api/session/context?invite="
-                    + java.net.URLEncoder.encode(inv, "UTF-8")).openConnection();
-            c.setConnectTimeout(8000);
-            c.setReadTimeout(15000);
-            code = c.getResponseCode();
-            if (code == 200) body = Romm.read(c.getInputStream());
-        } catch (Exception ignored) {
-        } finally {
-            if (c != null) c.disconnect();
-        }
-        String t = "";
-        try { if (body != null) t = RommApi.str(new JSONObject(body), "userToken"); } catch (Exception ignored) { }
+        StationApi.Seat seat = StationApi.seat(origin, station, inv);
+        int code = seat.code;
+        String t = seat.userToken;
         if (t.isEmpty()) { owner.seatFailed(this, code == 429 ? "the game is full" : "the server said no (" + code + ")"); return; }
         if (stopped) return;
         token = t;
