@@ -58,6 +58,19 @@ final class Pairing {
         return ad != null;
     }
 
+    /**
+     * The device's own screen for pairing a controller, for where in-app pairing isn't possible. Leaves the app.
+     * A Google TV has no Bluetooth settings screen to open by that name (seen on the Google TV Streamer, Android 14):
+     * its "pair accessory" screen answers to Android TV's own action. False: this device opened neither.
+     */
+    static boolean systemScreen(Activity a) {
+        String[] actions = {android.provider.Settings.ACTION_BLUETOOTH_SETTINGS, "com.google.android.intent.action.CONNECT_INPUT"};
+        for (String action : actions) {
+            try { a.startActivity(new Intent(action)); return true; } catch (Exception ignored) { }
+        }
+        return false;
+    }
+
     /** fallback: what to do where in-app pairing isn't possible (old Android, Bluetooth off, permission refused). */
     static void start(Activity a, Runnable fallback) {
         if (!here(a)) { fallback.run(); return; }

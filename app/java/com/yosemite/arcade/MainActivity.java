@@ -264,6 +264,12 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
     }
 
     @Override
+    public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        Pairing.onPermission(this, code, results); // "Pair a new controller" in an in-browser game's menu
+    }
+
+    @Override
     protected void onDestroy() {
         main.removeCallbacksAndMessages(null); // nothing queued (leave, recycle, park, hints) runs on a dead screen
         pageAudio.pause();
@@ -1376,9 +1382,17 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         p.hints("Back", "Players & invites");
         if (url != null) p.add(m.qrCentred(Ui.qr(url, 520), "A phone on the same Wi-Fi gets a touch pad for this console.",
                 () -> PlayMenu.bigQr(this, "Scan to join on a phone", url)));
-        p.note(Device.tv(this) ? "A controller this TV hasn't met yet needs pairing first, in the TV's Bluetooth settings (Players & controllers › Pair)."
-                : "A controller " + Device.here(this) + " hasn't met yet needs pairing first, in its Bluetooth settings (Players & controllers › Pair).");
-        p.row(Icons.I.PLAY, "Back to the game", null, false, LibraryUi.ROW_PLAIN, this::closeAll);
+        final boolean here = Pairing.here(this);
+        p.note(here ? "A controller " + Device.here(this) + " hasn't met yet needs pairing first. You stay in the game."
+                : "A controller " + Device.here(this) + " hasn't met yet needs pairing first, in "
+                + (Device.tv(this) ? "the TV's" : "its") + " Bluetooth settings.");
+        // (as in a stream's menu, StreamParty.waitForController; an in-browser game is not closed by leaving the screen)
+        p.row(Icons.I.PAD, "Pair a new controller", here ? null : "opens settings", false, LibraryUi.ROW_PLAIN, () ->
+                Pairing.start(this, () -> {
+                    if (!Pairing.systemScreen(this)) Overlays.notice(this, root, Device.hereCap(this) + " has no Bluetooth settings screen");
+                }));
+        // the first focus, not Pair: a new controller's first press must not start a search
+        p.first = p.row(Icons.I.PLAY, "Back to the game", null, false, LibraryUi.ROW_PLAIN, this::closeAll).view;
         m.push(p);
     }
 
