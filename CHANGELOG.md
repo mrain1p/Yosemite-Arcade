@@ -2,6 +2,18 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.23 (2026-12-07)
+
+**Saves with their own picture.** When a game files a save as you quit, the app adds the picture from that moment to it, so the save's tile on the game page shows where you were.
+
+**Every in-game save on the game page.** Games whose saves the server keeps as plain save files (most older consoles) now list them under Your in-game saves, newest first, and you can start from an older one. Empty memory cards don't count: a game with nothing saved in it says Play. Tidy up clears old copies nobody needs. The page shows a save the game just filed a few seconds after you're back, and Resume goes straight in instead of asking where to start when only old, empty copies are newer.
+
+**Trailers.** On a Fire TV the video now shows in the card, not only its sound. The video's picture shows the moment a trailer opens. Press Up from the trailer's buttons for a time line: Left and Right pick a time, holding speeds up, OK plays from there. Trailers stay in the app: a video YouTube won't play here says so, with Close.
+
+**Nobody playing yet?** A game on a TV with no controller and no phone shows the code to scan in the bottom-right corner, so a phone can join without opening the menu. It steps aside while a message or invite card is up.
+
+**Small fixes.** The start screen's count of other save states matches the tiles under it. A guest's game menu says "the host" when it doesn't know the host's name.
+
 ## 0.27.22 (2026-12-07)
 
 **Sharp from the first second.** A game you start opens at the picture quality your last game reached on the same network, instead of starting soft and sharpening over its first seconds.
