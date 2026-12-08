@@ -2,6 +2,20 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.26 (2026-12-08)
+
+Mostly for playing on a phone or tablet with the app.
+
+**A tidier controller bar.** The bar above the on-screen controller shows your seat in its colour and the time, with Menu, Chat, Mic and Camera beside them. Chat is there only when there is someone to talk to. The bar stays in place on top of the game menu.
+
+**Chat that doesn't push the game around.** Chat opens as a sheet where the controller was and is already the right height for the keyboard, so the picture stays put when you start typing.
+
+**Controller comfort.** In the game menu, under Controller: sit the controller higher on the screen, choose how strongly a press buzzes, and how see-through it is over the game when the phone is on its side.
+
+**No free spot? Wait for one.** When every console on your server is busy, the app says so plainly and can wait for a free one and start your game by itself.
+
+**Which side is down.** When the server can't be reached, the app now tells you whether this device is offline or the server isn't answering, and offers the connection test.
+
 ## 0.27.25 (2026-12-07)
 
 **Are you still playing?** A game of yours that nobody has touched for 10 minutes asks, and with no answer saves and closes two minutes later, so a console left running is free for others again and your place is kept. Any press answers it. The next screen tells you it happened. It is never asked while someone else is in your game. Settings, Streaming & picture has the choice: 10 minutes, 30 minutes, 1 hour or Never.

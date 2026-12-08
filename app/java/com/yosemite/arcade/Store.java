@@ -498,6 +498,20 @@ final class Store {
      */
     boolean gameTouch(String fam) { return p.getBoolean("gameTouch." + fam, false); }
     void setGameTouch(String fam, boolean on) { p.edit().putBoolean("gameTouch." + fam, on).apply(); }
+    /**
+     * The on-screen controller's comfort on this device (TouchFace.LIFT_DP, BUZZ_NAMES, SEE): how high the upright
+     * face sits (0 as drawn, 1, 2 higher), how strongly a press buzzes (0 off, 1 light, 2 strong) and how see-through
+     * the sideways face is over the game (0 faint, 1 normal, 2 solid). As before when nothing was chosen.
+     */
+    int padLift() { return Math.max(0, Math.min(2, p.getInt("padLift", 0))); }
+    void setPadLift(int i) { p.edit().putInt("padLift", i).apply(); }
+    int padBuzz() { return Math.max(0, Math.min(2, p.getInt("padBuzz", 1))); }
+    void setPadBuzz(int i) { p.edit().putInt("padBuzz", i).apply(); }
+    int padSee() { return Math.max(0, Math.min(2, p.getInt("padSee", 1))); }
+    void setPadSee(int i) { p.edit().putInt("padSee", i).apply(); }
+    /** The on-screen keyboard's height on this device, in dp, as last seen (the chat's quick pad is as tall); 0 = not seen yet. */
+    int padKeyboard() { return p.getInt("padKeyboard", 0); }
+    void setPadKeyboard(int dp) { p.edit().putInt("padKeyboard", dp).apply(); }
 
     /** Debug mode: computer inspection of the TV's WebView + presses/page changes in the log. */
     boolean debug() { return p.getBoolean("debug", false); }

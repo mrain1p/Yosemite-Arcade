@@ -14,7 +14,7 @@
 //   app   the app held sideways: touchpad.html opened from disk with a stand-in for the app's ArcadePad bridge,
 //         loaded with TP.load(pad_<F>.html, pad_<F>.json, {tall: false}) as StreamTouchPad.load does, at 915x412
 //         (a 20:9 phone). The small bar sits top left over the face, so a control under it is reported.
-//   tall  the app held upright: the same, with pad_<F>_tall.* and {tall: true}, in a window 44 + h * scale tall, at
+//   tall  the app held upright: the same, with pad_<F>_tall.* and {tall: true}, in a window 48 + h * scale tall, at
 //         390 and 820 wide (scale min(width / 390, 1.12)).
 //   solid the controller-only screen (TouchFace with {solid: true, hide: false}): sideways at 915x412 the face is
 //         drawn whole under a full-width bar strip (nothing may sit under it), and upright at 390 and 820 as tall.
@@ -56,7 +56,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-const HUB_PORT = 8767, CDP_PORT = 9339, MAX = 1.12, BAR = 44, NEAR = 6, APP_W = 915, APP_H = 412;
+const HUB_PORT = 8767, CDP_PORT = 9339, MAX = 1.12, BAR = 48, NEAR = 6, APP_W = 915, APP_H = 412;
 const USAGE = 'usage: node tests/device/faces.mjs <assets dir> <out dir> [--family F] [--set wide|app|tall|solid|both|all] [--shots]';
 const SETS = { wide: ['wide'], app: ['app'], tall: ['tall'], solid: ['solid'], both: ['wide', 'tall'], all: ['wide', 'app', 'tall', 'solid'] };
 const argv = process.argv.slice(2), pos = [];
@@ -346,13 +346,14 @@ async function runFace(map, skip, W, H) {
   return res;
 }
 
-// touchpad.html as StreamTouchPad.load: TP.load(<html as a string>, <the json as it is>, {tall, max, name, mic, cam}),
+// touchpad.html as StreamTouchPad.load: TP.load(<html as a string>, <the json as it is>, {tall, max}), then the fullest bar
+// (TP.bar: the player, the time, Chat with a count, Mic, Camera),
 // plus {solid: true, hide: false} for the controller-only screen (solid).
 async function touchpad(tp, W, H, html, json, tall, shotName, solid) {
   await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: true });
   await send('Page.navigate', { url: tp });
   if (!await until(`document.readyState === 'complete' && !!window.TP`, 10000)) return { ok: 0, total: JSON.parse(json).controls.length, bad: ['touchpad.html never got ready'], pos: {} };
-  await ev(`window.__m = ${json}; TP.load(${JSON.stringify(html)}, window.__m, ${JSON.stringify(Object.assign({ tall, max: MAX, name: 'Player 1', mic: true, cam: true }, solid ? { solid: true, hide: false } : {}))}); 1`);
+  await ev(`window.__m = ${json}; TP.load(${JSON.stringify(html)}, window.__m, ${JSON.stringify(Object.assign({ tall, max: MAX }, solid ? { solid: true, hide: false } : {}))}); TP.bar({ name: 'Player 1', short: 'P1', seat: '#9205F2', clock: '9:41', chat: true, unread: 2, mic: true, cam: true, micOn: true, camOn: false }); 1`);
   await sleep(150);
   if (shots) await shot(shotName);
   const map = await ev('JSON.stringify(window.__m)').then(JSON.parse);

@@ -40,7 +40,9 @@ final class StreamSession {
 
     // ---- before the claim -------------------------------------------------------------------
 
-    JSONObject rom() { RommApi.Reply r = call("GET", "/api/roms/" + romId, null); return r.ok() ? r.json() : null; }
+    JSONObject rom() { RommApi.Reply r = call("GET", "/api/roms/" + romId, null); romCode = r.code; return r.ok() ? r.json() : null; }
+    /** What RomM answered rom() with (0: no answer at all). */
+    volatile int romCode;
 
     /** The system's stream options before claiming (label, states, save picker), from RomM's stream config. */
     void loadConfig(String platformSlug) {

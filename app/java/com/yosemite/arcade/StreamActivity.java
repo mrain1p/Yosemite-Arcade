@@ -355,6 +355,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     protected void onStart() {
         super.onStart();
         stopped = false;
+        testing = false;
         if (awayAt != 0 && !ending) comeBack();
     }
 
@@ -368,6 +369,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         // (still loading: nothing to save yet, and a save now could replace the last one; just free the console)
         // A phone or tablet whose game the game keeper holds: the game waits 5 minutes for you instead.
         if (!isFinishing() && !ending) {
+            if (testing && !playing) return; // the problem page's Connection test is over it: Back comes back to the page
             if (Device.touch(this) && playing && awayAt == 0 && PartyService.holdsGame(this)) { goAway(); return; }
             endSession(playing, "Left the app");
             finish();
@@ -737,7 +739,15 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private void prepare() {
         JSONObject rom = runnableCopy(session.rom());
         romJson = rom;
-        if (rom == null) { main.post(() -> fail("Can't reach your server", "Yosemite Arcade couldn't reach your RomM server.", true)); return; }
+        if (rom == null) {
+            final int code = session.romCode;
+            if (code == 0) main.post(this::unreachable); // no answer at all: this device is offline, or the server is
+            else main.post(() -> fail("RomM didn't open this game", code == 401 || code == 403
+                    ? "Your sign-in wasn't accepted (" + code + "). Sign in again (Settings › Server & sign-in), then try again."
+                    : code == 404 ? "RomM no longer has this game. It may have been removed or scanned again."
+                    : "RomM answered with an error (" + code + "). Try again in a moment.", false));
+            return;
+        }
         gameName = str(rom, "name");
         if (gameName.isEmpty()) gameName = str(rom, "fs_name_no_ext");
         if (gameName.isEmpty()) gameName = "Game";
@@ -1063,6 +1073,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      */
     private void showRunning(final Running g) {
         if (isFinishing() || ending) return;
+        spotWaiting = false; // (found while waiting for a free spot: a game of our own has its own page)
         boolean party = getIntent().getBooleanExtra(EXTRA_PARTY, false);
         int[] cs = Lockout.choices(g.same, g.here, party, g.romId > 0);
         boolean goBack = cs[0] == Lockout.GO_BACK || cs.length > 1 && cs[1] == Lockout.GO_BACK;
@@ -1428,7 +1439,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             JSONObject b = r.json();
             JSONObject d = b.optJSONObject("detail") != null ? b.optJSONObject("detail") : b;
             String other = str(d, "rom_name"), heldAt = str(d, "claimed_at"), why = str(d, "message");
-            DebugLog.add(this, DebugLog.EVENT, "Native stream: console busy (409): " + why + (other.isEmpty() ? "" : " (" + other + ")"));
+            // (said once: while waiting for a free spot the same answer comes every few seconds)
+            if (!spotWaiting) DebugLog.add(this, DebugLog.EVENT, "Native stream: console busy (409): " + why + (other.isEmpty() ? "" : " (" + other + ")"));
             if (!d.optBoolean("draining") && !heldAt.isEmpty()) {
                 if (Lockout.isEnding(heldAt)) { stillSaving(); return; } // a game of ours being saved and quit right now: not one to offer back
                 // only a game RomM's status calls ours is offered back (never another player's, admin or not).
@@ -1445,12 +1457,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 stillStarting();
                 return;
             }
-            long since = StreamScreens.isoTime(heldAt);
-            String msg = d.optBoolean("draining") ? "The last game on it is still shutting down. Try again in a moment."
-                    : (other.isEmpty() ? "Someone else is playing on it." : other + " has been playing on it"
-                    + (since > 0 ? " since " + lower(StreamScreens.when(since)) : "") + ".")
-                    + " Try again in a bit, or pick another game.";
-            main.post(() -> problem("The " + (platformName.isEmpty() ? "game" : platformName) + " console is in use", msg, true));
+            // someone else's game holds every console that runs this one: said without who or what (their business)
+            final boolean draining = d.optBoolean("draining");
+            // (no memory-card answer carried along: the spot that frees up may hold another card, asked about then.
+            // Each look is a claim of its own: its own wait for a console that is still letting a game go)
+            final Runnable again = () -> { freeingSince = 0; claim(stateId, saveId, null); };
+            main.post(() -> noSpot(draining, again));
             return;
         }
         if (r.code == 428) { // RomM found a memory card on the console: keep it or start with a fresh one
@@ -1487,11 +1499,27 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             main.post(() -> fail("Signed out of RomM", "Sign in again (Settings › Server & sign-in), then try again.", false));
             return;
         }
+        if (r.code == 0) { main.post(this::unreachable); return; } // no answer at all: this device is offline, or the server is
         if (!r.ok()) {
             main.post(() -> fail("The game didn't start", "RomM couldn't start the game (" + r.code + " " + shortBody(r.body) + ").", true));
             return;
         }
         if (ending) { session.release(); return; } // Back while the claim was on its way: free the console
+        if (spotStopped) { // the waiting was stopped while this look was on its way: nobody asked for the spot any more
+            session.release();
+            DebugLog.add(this, DebugLog.EVENT, "Native stream: a spot came free after the waiting was stopped, given back");
+            return;
+        }
+        if (spotWaiting) { // waited for a free spot, and here it is: the loading page again, the start goes on
+            spotWaiting = false;
+            DebugLog.add(this, DebugLog.EVENT, "Native stream: a spot is free after " + (android.os.SystemClock.elapsedRealtime() - spotWaitFrom) / 1000 + " s of waiting");
+            main.post(() -> {
+                if (isFinishing() || ending) return;
+                launch.step(0, null);
+                UiSounds.popup(this, true);
+                Overlays.notice(this, root, "A spot is free: starting " + (gameName.isEmpty() ? "your game" : gameName));
+            });
+        }
         DebugLog.add(this, DebugLog.EVENT, "Native stream: claimed " + session.platform + " (" + session.label + ") for " + gameName
                 + " in container " + session.container + " at " + session.claimedAt
                 + (session.startDisc > 0 ? " on disc " + discNumber(session.startDisc) : "")
@@ -3261,7 +3289,112 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     }
 
     /** A problem on the launch screen (also mid-game: the stream stops and the screen comes back). */
-    private void fail(String heading, String message, boolean offerWeb) {
+    private void fail(String heading, String message, boolean offerWeb) { fail(heading, message, offerWeb, false); }
+
+    /**
+     * RomM wasn't reached at all (the game's page, the start itself): which side is down (Reach), and with a network
+     * here the connection test, which shows where it stops.
+     */
+    private void unreachable() {
+        boolean off = Reach.offline(this);
+        fail(Reach.heading(off, Device.hereCap(this)), Reach.message(off, Device.here(this), Device.hereCap(this)), true, !off);
+    }
+
+    // ---- no free spot: every console that runs this game is being played ---------------------------
+
+    /** Waiting for a free spot looks again this often, for at most this long. */
+    private static final long SPOT_EVERY_MS = 10_000, SPOT_WAIT_MS = 30 * 60_000L;
+    /** "Wait for a free spot" is on: the start is asked again by itself until a spot is free (read on the work thread too). */
+    private volatile boolean spotWaiting;
+    private volatile long spotWaitFrom; // when the waiting began (elapsedRealtime ms)
+    private Runnable spotAgain;         // the start to ask again (main thread; it runs on the work thread)
+    private Runnable spotPosted;        // the look that waits on the work thread now, or null (main thread)
+    /**
+     * The waiting was stopped (Stop waiting, the app went behind, half an hour passed) and nothing was started since:
+     * a look still on its way that gets a spot gives it back (claim).
+     */
+    private volatile boolean spotStopped;
+
+    /**
+     * RomM answered the start with "busy" and the game on it isn't ours: no free spot. Nothing is wrong and nobody is
+     * named (who plays what is their business): the page says a spot frees up when someone quits, and offers to wait
+     * for one. again: the same start, for the work thread. While waiting it is asked every SPOT_EVERY_MS; each "still
+     * busy" comes back here. Nothing is claimed meanwhile, so Back leaves nothing behind; a look that gets a spot
+     * after Stop waiting gives it back at once (claim); a game of our own found on the way still gets its own page.
+     * Main thread.
+     */
+    private void noSpot(boolean draining, Runnable again) {
+        if (isFinishing() || ending) return;
+        spotAgain = again;
+        if (spotWaiting) {
+            boolean over = android.os.SystemClock.elapsedRealtime() - spotWaitFrom >= SPOT_WAIT_MS;
+            if (inFront && !over) { // still none: look again soon
+                if (!launch.showingProblem()) showWaiting(); // (a question on the way took the page: it is back)
+                lookLater();
+                return;
+            }
+            spotWaiting = false; // the app went behind, or half an hour passed: the page with the choices again
+            spotStopped = true;
+            DebugLog.add(this, DebugLog.EVENT, "Native stream: stopped waiting for a free spot (" + (over ? "30 minutes" : "the app is behind") + ")");
+        }
+        String what = platformName.isEmpty() ? "this game" : platformName + " games";
+        java.util.List<String> labels = new java.util.ArrayList<>();
+        java.util.List<Runnable> actions = new java.util.ArrayList<>();
+        labels.add("Wait for a free spot");
+        actions.add(this::waitForSpot);
+        labels.add("Pick another game");
+        actions.add(this::pickAnother);
+        if (romJson != null && Library.worksOnThisTv(str(romJson, "platform_slug"))) {
+            labels.add("Play on " + Device.here(this) + " instead");
+            actions.add(this::playOnTvInstead);
+        }
+        labels.add("Back");
+        actions.add(this::leave);
+        launch.setVisibility(View.VISIBLE);
+        statsShown();
+        launch.showProblem("No free spot right now", draining
+                        ? "A game that just ended is still shutting down on your server. A spot frees up in a moment."
+                        : "Everything on your server that runs " + what + " is being played. Nothing is wrong: a spot frees up when someone quits.",
+                labels.toArray(new String[0]), actions.toArray(new Runnable[0]));
+    }
+
+    /** "Wait for a free spot": the page says it is waiting, and the start is asked again until it goes through. */
+    private void waitForSpot() {
+        if (spotAgain == null || ending || isFinishing()) return;
+        spotWaiting = true;
+        spotStopped = false;
+        spotWaitFrom = android.os.SystemClock.elapsedRealtime();
+        DebugLog.add(this, DebugLog.EVENT, "Native stream: waiting for a free spot");
+        showWaiting();
+        lookLater();
+    }
+
+    private void showWaiting() {
+        launch.setVisibility(View.VISIBLE);
+        launch.showProblem("Waiting for a free spot", (gameName.isEmpty() ? "Your game" : gameName) + " starts by itself as soon as one frees up. "
+                        + "Looking again every few seconds, for up to 30 minutes, while this page is open.",
+                new String[]{"Stop waiting", "Pick another game"},
+                new Runnable[]{() -> {
+                    spotWaiting = false;
+                    spotStopped = true;
+                    if (spotPosted != null) work.removeCallbacks(spotPosted);
+                    spotPosted = null;
+                    DebugLog.add(this, DebugLog.EVENT, "Native stream: stopped waiting for a free spot (Stop waiting)");
+                    if (spotAgain != null) noSpot(false, spotAgain);
+                }, this::pickAnother});
+    }
+
+    /** The next look for a free spot, SPOT_EVERY_MS from now, on the work thread. Main thread. */
+    private void lookLater() {
+        final Runnable again = spotAgain;
+        if (spotPosted != null) work.removeCallbacks(spotPosted);
+        spotPosted = () -> {
+            if (spotWaiting && !ending) again.run(); // (not when it was stopped meanwhile)
+        };
+        work.postDelayed(spotPosted, SPOT_EVERY_MS);
+    }
+
+    private void fail(String heading, String message, boolean offerWeb, boolean test) {
         if (isFinishing()) return;
         DebugLog.add(this, DebugLog.ERROR, "Native stream: " + heading + ": " + message);
         if (playing) { endSession(false, "Error: " + message); playing = false; }
@@ -3269,20 +3402,32 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         closeMenu();
         dismissLost();
         dismissIdle();
+        spotWaiting = false;
         // your own game on your server: also another game, or this one on the TV when it plays here
-        problem(heading, message, !joined && !inviteMode && romJson != null);
+        problem(heading, message, !joined && !inviteMode && romJson != null, test);
     }
 
     /**
      * The problem screen (board Problem): Try again · Pick another game (Consoles, playable ones) · Play on this TV
      * instead (when the game also runs here) · Back.
      */
-    private void problem(String heading, String message, boolean more) {
+    private void problem(String heading, String message, boolean more) { problem(heading, message, more, false); }
+
+    /** The problem page's Connection test is open over this screen (nothing is claimed or playing under it). */
+    private boolean testing;
+
+    /** test: also Connection test (the server wasn't reached, and this device has a network). */
+    private void problem(String heading, String message, boolean more, boolean test) {
         if (isFinishing()) return;
+        spotWaiting = false; // (a page of another kind took the waiting page's place)
         java.util.List<String> labels = new java.util.ArrayList<>();
         java.util.List<Runnable> actions = new java.util.ArrayList<>();
         labels.add("Try again");
         actions.add(this::retry);
+        if (test) {
+            labels.add("Connection test");
+            actions.add(() -> { testing = true; startActivity(new Intent(this, ConnectionTestActivity.class)); });
+        }
         if (more) {
             labels.add("Pick another game");
             actions.add(this::pickAnother);
@@ -3413,13 +3558,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     /**
      * Upright: the game menu sheet's height in px (StreamTouchPad.menuSheet): the controller's room, shown or hidden; on
      * a tablet up to half the screen, out of the empty room under the picture as it stands (placePicture: with the
-     * controller hidden, nothing under it). The picture at the top never moves.
+     * controller hidden, nothing under it). The picture at the top never moves. With the controller up its bar stays,
+     * on top of the sheet (StreamTouchPad.barOnly): the sheet leaves it its room, so on a phone the bar is where it was.
      */
     private int menuHeight() {
         int w = root.getWidth(), h = root.getHeight(), room = touchPad == null ? 0 : touchPad.room(w, h);
         boolean on = touchPad != null && touchPad.shown();
         float[] at = StreamTouchPad.place(w, h, topInset(), on ? room : 0, shown(on)[4]);
-        return StreamTouchPad.menuSheet(room, h, at[1] + at[3], Device.tablet(this));
+        return StreamTouchPad.menuSheet(room, h, at[1] + at[3], Device.tablet(this)) - (touchPad == null ? 0 : touchPad.barForMenu());
     }
 
     private int menuTab;       // the game menu's open tab: 0 Game, 1 Party
@@ -3492,6 +3638,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
         guestMenu = !host; // (no head of its own: one row under a head with its own name read as two things)
         soundRow = m.row(Icons.I.SLIDERS, "Picture & sound", soundSummary(), true, LibraryUi.ROW_PLAIN, this::showSound);
+        // a phone or tablet: the controller on the screen (hide or show it: its bar has no Hide upright; its comfort)
+        if (touchPad != null) m.row(Icons.I.PAD, "Controller", touchPad.shown() ? "on this screen" : "hidden", true, LibraryUi.ROW_PLAIN, this::showController);
 
         if (!host) {
             m.head("You are a guest");
@@ -3857,6 +4005,42 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         DebugLog.add(this, DebugLog.EVENT, "Cameras: " + camsSummary());
     }
 
+    /**
+     * The game menu's Controller panel (a phone or tablet): the controller on this screen hidden or back, and its
+     * comfort, kept for this device (Store.padLift, padBuzz, padSee): how high the upright face sits, how strongly a
+     * press buzzes, how see-through the sideways face is. A row's tap goes to its next choice.
+     */
+    private void showController() {
+        final PlayMenu m = panel;
+        final StreamTouchPad tp = touchPad;
+        if (m == null || tp == null) return;
+        PlayMenu.Panel p = m.panel("Controller", "The controller on this screen. Kept for " + Device.here(this) + ".");
+        p.hints("OK", "Change", "Back", "Game menu");
+        final boolean shown = tp.shown();
+        p.row(Icons.I.PAD, shown ? "Hide controller" : "Show controller", shown ? "a tap on the picture brings it back" : "",
+                false, LibraryUi.ROW_PLAIN, () -> { closeMenu(); if (shown) tp.hide(); else tp.show(); });
+        p.head("Comfort");
+        final PlayMenu.Row lift = p.row(Icons.I.PHONE, "Height", TouchFace.LIFT_NAMES[store.padLift()], false, LibraryUi.ROW_PLAIN, null);
+        lift.view.setOnClickListener(v -> {
+            store.setPadLift((store.padLift() + 1) % TouchFace.LIFT_NAMES.length);
+            lift.value.setText(TouchFace.LIFT_NAMES[store.padLift()]);
+        });
+        p.note("Held upright: higher puts the buttons further from the bottom edge, easier on a tall phone.");
+        final PlayMenu.Row buzz = p.row(Icons.I.GAUGE, "Press buzz", TouchFace.BUZZ_NAMES[store.padBuzz()], false, LibraryUi.ROW_PLAIN, null);
+        buzz.view.setOnClickListener(v -> {
+            store.setPadBuzz((store.padBuzz() + 1) % TouchFace.BUZZ_NAMES.length);
+            buzz.value.setText(TouchFace.BUZZ_NAMES[store.padBuzz()]);
+            tp.comfort(); // (and how it feels now)
+        });
+        final PlayMenu.Row see = p.row(Icons.I.PICTURE, "Over the game", TouchFace.SEE_NAMES[store.padSee()], false, LibraryUi.ROW_PLAIN, null);
+        see.view.setOnClickListener(v -> {
+            store.setPadSee((store.padSee() + 1) % TouchFace.SEE_NAMES.length);
+            see.value.setText(TouchFace.SEE_NAMES[store.padSee()]);
+        });
+        p.note("Held sideways the buttons lie over the picture: fainter shows more of the game, solid is easier to find.");
+        m.push(p);
+    }
+
     private int unmutedPct; // the volume before OK muted it
     private boolean pacedNow; // the picture pacing this stream started with (VideoPipe keeps it until the next game)
 
@@ -4093,7 +4277,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         int gap = Ui.dp(this, 8), edge = Ui.dp(this, 16), want = Ui.dp(this, 560);
         boolean stack = touchPad != null ? touchPad.stacked(w, h) : h > w || Device.nearSquare(w, h);
         if (stack) {
-            int taken = panel != null && panel.sheet() ? panel.sheetHeight() : touchPad == null ? 0 : touchPad.taken(w, h);
+            int taken = panel != null && panel.sheet() ? panel.sheetHeight() + (touchPad == null ? 0 : touchPad.barOver())
+                    : touchPad == null ? 0 : touchPad.taken(w, h);
             int foot = h - (taken > 0 ? taken + gap : Ui.dp(this, 48));
             int zone = touchPad == null ? -1 : touchPad.zoneTop();
             if (zone >= 0) foot = Math.min(foot, zone - gap); // (a finger on the lower screen is the game's)
@@ -4131,6 +4316,15 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private static String said(String from, String text) {
         return from != null && from.isEmpty() ? text : Messages.shown(text);
     }
+
+    /** Someone is there to hear or see you: a party, or others in this game. Main thread. */
+    boolean peopleHere() { return Party.in() || party != null && party.roomHasOthers(); }
+
+    /**
+     * There is someone to talk to (a phone's controller bar shows Chat then): people here, or someone who wrote and
+     * can be written back. Alone, the bar stays quiet; the menu's Party tab has the chat all the same.
+     */
+    boolean chatSomeone() { return peopleHere() || lastFrom != null && Messages.canWrite(apiOrigin); }
 
     /** Who a line goes to, here and in the menu: the party, else everyone in this game (the stream room), else whoever
      *  wrote last; null = nobody yet. */
@@ -4355,9 +4549,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         main.postDelayed(connectTask, 300);
     }
 
-    /** Phone or tablet: a tap on the game screen that no control took. The upright game menu closes; else a hidden controller comes back. */
+    /**
+     * Phone or tablet: a tap on the game screen that no control took. The upright game menu closes; else the bar's
+     * open chat; else a hidden controller comes back.
+     */
     private void tapOnGame() {
         if (panel != null) closeMenu();
+        else if (touchPad != null && touchPad.chatOpen()) touchPad.closeChat();
         else if (touchPad != null && playing && !ending) touchPad.show();
     }
 
@@ -4422,10 +4620,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         menuResized = false;
         // stacked (upright, an open Fold): the picture at the top, the controller at the bottom, the cameras between
         boolean stack = touchPad != null ? touchPad.stacked(w, h) : tall || Device.nearSquare(w, h);
-        // what lies at the bottom now: the upright game menu where the controller was (the controller hides while it
-        // is open), or the controller (0: hidden, or nothing stacked)
+        // what lies at the bottom now: the upright game menu where the controller was, the controller's bar on top of
+        // it (the face hides while the menu is open), or the controller (0: hidden, or nothing stacked)
         boolean sheet = panel != null && panel.sheet();
-        int padH = sheet ? panel.sheetHeight() : touchPad == null ? 0 : touchPad.height(w, h);
+        int padH = sheet ? panel.sheetHeight() + (touchPad == null ? 0 : touchPad.barOver()) : touchPad == null ? 0 : touchPad.height(w, h);
         // the room the picture leaves below it: the controller's when shown, also while the menu is open over where it
         // was; none when hidden, menu or not (StreamTouchPad.under). The picture never moves for the menu
         int under = !stack ? 0 : touchPad == null ? padH : StreamTouchPad.under(panel != null, touchPad.shown(), touchPad.room(w, h), padH);
@@ -4435,7 +4633,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         // others' cameras (CameraPlace): free space first (stacked, the room between the picture and what is under it;
         // sideways, the bar beside the picture), else over the picture's corner or in a strip the picture makes room
         // for (it moves only then: Others' cameras, Auto by who plays here)
-        // (typing in the chat, the chat takes the room up to the picture's foot for now: the tiles wait in the corner)
+        // (with the chat open, its sheet takes the room up to the picture's foot for now: the tiles wait in the corner)
         RoomMedia rm = party.roomMedia;
         int now = sheet || touchPad == null ? padH : touchPad.taken(w, h);
         // and never over the controller (its face lies over the whole screen sideways): CameraPlace.clearOf
@@ -4443,7 +4641,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (rm != null) at = (stack ? rm.stacked(w, h, topInset(), under, now, shape, playersHere(), keep)
                 : rm.side(w, h, at, playersHere(), keep)).picture;
         float pl = at[0], pt = at[1], pw = at[2], ph = at[3];
-        if (touchPad != null) touchPad.foot(stack ? Math.round(pt + ph) : 0); // (the chat while typing stops there)
+        if (touchPad != null) touchPad.foot(stack ? Math.round(pt + ph) : 0); // (the chat's sheet stops there)
         float fw = pw / (x1 - x0), fh = ph / (y1 - y0);                    // the whole stream picture, bars and all
         int lw = Math.round(fw), lh = Math.round(fh), ll = Math.round(pl - x0 * fw), lt = Math.round(pt - y0 * fh);
         // the DS / 3DS lower screen's touch zone follows Touch, the menu and Hide even when the picture stays put
