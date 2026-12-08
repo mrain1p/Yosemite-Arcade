@@ -950,7 +950,9 @@ final class StreamScreens {
                 LinearLayout.LayoutParams hl = LibraryUi.wrap();
                 hl.leftMargin = px(18);
                 titleRow.addView(h, hl);
-                TextView n = ui.text(totalStates + " in all", 19, DIM, 400);
+                // the other states only: the newest is the Continue card above (with more than the row holds, the
+                // number says how many there are)
+                TextView n = ui.text((totalStates - 1) + " in all", 19, DIM, 400);
                 LinearLayout.LayoutParams nl = LibraryUi.wrap();
                 nl.leftMargin = px(16);
                 titleRow.addView(n, nl);
