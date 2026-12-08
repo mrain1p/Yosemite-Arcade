@@ -203,6 +203,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         Device.turn(this); // the Fold opened or closed while another screen was in front (a TV stays sideways)
         Toasts.reattach(this); // a toast from the screen before stays up here
         inFront = true;
+        Phones.onNewCode = newCode;
         nativeRom = -1; // back from a stream: pressing Stream again right away is a new press, not a repeat
         pageAudio.resume();
         main.removeCallbacks(leaveStack);
@@ -241,6 +242,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         pauseMusic();
         pads.releaseAll(); // never leave a button "held" in the game
         inFront = false;
+        if (Phones.onNewCode == newCode) Phones.onNewCode = null;
         pageAudio.pause(); // the page pauses; its sound output opens again with the first chunk after resume
         if (web != null) web.onPause();
         super.onPause();
@@ -1657,6 +1659,9 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
     }
 
     @Override public void cornerChanged() { if (!isFinishing()) nobodyNote(); }
+
+    /** The phone page has a new code (its 3-hour change while nobody plays): the card shows the new one. */
+    private final Runnable newCode = () -> { if (!isFinishing()) nobodyNote(); };
 
     // ---- controller status badge ----------------------------------------------------
 
