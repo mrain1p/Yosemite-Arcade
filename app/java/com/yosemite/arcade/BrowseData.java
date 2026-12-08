@@ -54,7 +54,7 @@ final class BrowseData {
         if (a != null) for (int i = 0; i < a.length(); i++) {
             JSONObject o = a.optJSONObject(i);
             if (o == null) continue;
-            Library.Game g = Library.Game.from(o);
+            Library.Game g = Library.Game.listed(o, url);
             if (g.name.regionMatches(true, 0, "[BIOS]", 0, 6)) continue; // a console's system file, not a game
             p.hits.add(new Hit(g, o));
         }

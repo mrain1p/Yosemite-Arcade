@@ -1072,7 +1072,7 @@ public class SearchActivity extends TvActivity {
         if (items != null) for (int i = 0; i < items.length(); i++) {
             JSONObject o = items.optJSONObject(i);
             if (o == null) continue;
-            Library.Game g = Library.Game.from(o);
+            Library.Game g = Library.Game.listed(o, Library.GROUPED);
             if (g.name.regionMatches(true, 0, "[BIOS]", 0, 6)) continue; // a console's system file, not a game
             p.games.add(g);
         }

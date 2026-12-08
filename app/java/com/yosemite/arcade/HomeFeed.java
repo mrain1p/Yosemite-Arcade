@@ -160,7 +160,7 @@ final class HomeFeed {
         for (int i = 0; a != null && i < a.length(); i++) {
             JSONObject o = a.optJSONObject(i);
             if (o == null) continue;
-            Library.Game g = Library.Game.from(o);
+            Library.Game g = Library.Game.listed(o, url);
             if (g.name.regionMatches(true, 0, "[BIOS]", 0, 6)) continue;
             p.games.add(g);
             if (extras != null) extras.put(g.id, extra(o));
