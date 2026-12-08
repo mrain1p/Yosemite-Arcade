@@ -101,7 +101,7 @@ final class PhoneHub {
         String ip = Lan.address(context);
         if (ip == null) return null;
         try {
-            server = Lan.listen(ip);
+            server = Lan.listen();
         } catch (Exception e) {
             return null;
         }
@@ -277,6 +277,7 @@ final class PhoneHub {
         while (running) {
             final Socket s;
             try { s = server.accept(); } catch (Exception closed) { break; }
+            if (!Lan.home(s)) { try { s.close(); } catch (Exception ignored) { } continue; } // (not from the home network)
             // (one device gets at most 5 of the connections: it can't take the page away from the other phones)
             final String addr = s.getInetAddress() == null ? "" : s.getInetAddress().getHostAddress();
             java.util.concurrent.atomic.AtomicInteger n = perDevice.get(addr);

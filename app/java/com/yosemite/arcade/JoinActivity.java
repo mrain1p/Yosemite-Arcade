@@ -316,7 +316,7 @@ public class JoinActivity extends TvActivity {
             String ip = Lan.address(JoinActivity.this);
             if (ip == null) return null;
             secret = Lan.secret(12);
-            try { server = Lan.listen(ip); } catch (Exception e) { return null; }
+            try { server = Lan.listen(); } catch (Exception e) { return null; }
             running = true;
             Thread t = new Thread(this::loop, "arcade-join-inbox");
             t.setDaemon(true);
@@ -335,6 +335,7 @@ public class JoinActivity extends TvActivity {
             while (running) {
                 try {
                     final Socket s = server.accept();
+                    if (!Lan.home(s)) { try { s.close(); } catch (Exception ignored) { } continue; } // (not from the home network)
                     if (open.get() >= 8) { try { s.close(); } catch (Exception ignored) { } continue; } // one phone needs two or three
                     open.incrementAndGet();
                     // a thread each: phone browsers open spare connections that say nothing for a while,

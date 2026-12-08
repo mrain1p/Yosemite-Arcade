@@ -27,16 +27,34 @@ final class Lan {
     private Lan() { }
 
     /**
-     * A listener for the pages this device serves to phones, on the home-network address only (ip, from address):
-     * not also on a mobile-data or VPN interface, where nobody who should reach it is. When that address can't be
-     * bound (it changed this moment), on every interface as before: the secret in the link is still the key.
+     * A listener for the pages this device serves to phones. It listens on every interface, and each connection is
+     * let in or turned away by where it arrived (home): Android closes a listener bound to the Wi-Fi address alone
+     * the moment Wi-Fi blinks, and the code on the screen then leads nowhere until the app starts again (seen on a
+     * TV, 2026-12-08: a six second drop, and no phone could come back to its seat).
      */
-    static java.net.ServerSocket listen(String ip) throws java.io.IOException {
+    static java.net.ServerSocket listen() throws java.io.IOException {
+        return new java.net.ServerSocket(0);
+    }
+
+    /**
+     * Whether a connection to one of those pages arrived on the home network: not on a mobile-data or VPN
+     * interface, where nobody who should reach it is. One from this device itself counts (a test through adb).
+     */
+    static boolean home(java.net.Socket s) {
         try {
-            return new java.net.ServerSocket(0, 50, java.net.InetAddress.getByName(ip));
-        } catch (java.io.IOException e) {
-            return new java.net.ServerSocket(0);
+            InetAddress a = s.getLocalAddress();
+            if (a == null) return false;
+            if (a.isLoopbackAddress()) return arrivedAtHome(true, false, "");
+            NetworkInterface ni = NetworkInterface.getByInetAddress(a);
+            return ni != null && arrivedAtHome(false, a instanceof Inet4Address && a.isSiteLocalAddress(), ni.getName() == null ? "" : ni.getName());
+        } catch (Exception e) {
+            return false;
         }
+    }
+
+    /** home(), as plain facts: from this device itself, or on a private address of an interface phones can reach. */
+    static boolean arrivedAtHome(boolean loopback, boolean privateAddress, String interfaceName) {
+        return loopback || privateAddress && !notOnTheHomeNetwork(interfaceName);
     }
 
     static String address(Context c) {

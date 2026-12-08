@@ -36,6 +36,21 @@ public class OnlyTwoKindsOfMessageGoToEveryone {
         T.no(Hangout.takesWord(false, true), "a room word under the key of a connection that speaks privately");
     }
 
+    /**
+     * 2026-12-08, found on the first device run: 0.27.27 answers a newcomer's "here" privately, but tells a
+     * visibility change and an open party to the room only. Held to its private word, it stayed "visible" and its
+     * open party never showed on a newer device that had joined after it.
+     */
+    public static void testAnOlderAppsPrivateAnswerDoesNotSilenceItsRoomWord() {
+        T.no(Hangout.vouches(true, "0.27.27"), "the last version that told its changes to the room only");
+        T.no(Hangout.vouches(true, "0.24.0"), "an old app");
+        T.no(Hangout.vouches(true, ""), "an app that names no version");
+        T.yes(Hangout.vouches(true, Hangout.WORD_SINCE), "the first version that tells them privately");
+        T.yes(Hangout.vouches(true, BuildInfo.VERSION), "this version");
+        T.yes(Hangout.vouches(true, "0.28.0"), "a later one");
+        T.no(Hangout.vouches(false, "0.28.0"), "a room word never vouches, whatever version it names");
+    }
+
     private static Map<String, String> listed() {
         Map<String, String> m = new HashMap<>();
         m.put("alice#k1", "Alice");
