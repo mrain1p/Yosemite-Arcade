@@ -559,8 +559,7 @@ final class StreamParty {
                 Pairing.start(a, () -> Dlg.confirm(a, "Save and pair a controller?", "The game saves and closes, then "
                         + (Device.tv(a) ? "the TV's" : Device.here(a) + "'s") + " Bluetooth settings open. Start the game again once the controller is paired.", "Cancel", "Save and pair", false, () -> {
                     // leaving the screen saves and quits (StreamActivity.onStop)
-                    try { a.startActivity(new android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)); }
-                    catch (Exception e) { Overlays.notice(a, a.root, Device.hereCap(a) + " has no Bluetooth settings screen"); }
+                    if (!Pairing.systemScreen(a)) Overlays.notice(a, a.root, Device.hereCap(a) + " has no Bluetooth settings screen");
                 })));
         m.push(p);
     }

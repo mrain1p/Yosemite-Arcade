@@ -541,8 +541,7 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
     /** Here in the app where Android allows it (12 and later); else the TV's own Bluetooth settings. */
     private void pairController() {
         Pairing.start(a, () -> {
-            try { a.startActivity(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)); }
-            catch (Exception e) { Toasts.show(a, Device.tv(a) ? "Pair it in the TV's own settings: Remotes & accessories" : "Pair it in " + Device.here(a) + "'s Bluetooth settings", Toasts.WARN); }
+            if (!Pairing.systemScreen(a)) { Toasts.show(a,Device.tv(a) ? "Pair it in the TV's own settings: Remotes & accessories" : "Pair it in " + Device.here(a) + "'s Bluetooth settings", Toasts.WARN); }
         });
     }
 
