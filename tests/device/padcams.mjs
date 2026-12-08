@@ -146,7 +146,9 @@ const CHECK = `JSON.stringify((function () {
   });
   var on = box.classList.contains('on') && getComputedStyle(box).display !== 'none';
   if (!on) shown = [];
-  var T = window.__T;
+  var T = window.__T, cs = getComputedStyle(st);
+  // the page's Spread moved each hand (PadTouch.place): the same move for this check's own touch map
+  T.frame(1, 0, 0, { l: parseFloat(cs.getPropertyValue('--tl')) || 0, c: parseFloat(cs.getPropertyValue('--tc')) || 0, r: parseFloat(cs.getPropertyValue('--tr')) || 0 });
   var drawn = [].filter.call(st.querySelectorAll('*'), function (e) { return !e.closest('.stagebg,.deco'); }).map(function (e) { return e.getBoundingClientRect(); })
     .filter(function (r) { return r.width && r.height && r.width * r.height <= sr.width * sr.height / 4; });
   var over = function (a, r) { return Math.min(a.r, r.right) - Math.max(a.l, r.left) > 0.5 && Math.min(a.b, r.bottom) - Math.max(a.t, r.top) > 0.5; };

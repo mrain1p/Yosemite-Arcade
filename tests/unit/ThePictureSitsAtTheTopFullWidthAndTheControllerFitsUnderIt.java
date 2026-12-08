@@ -51,24 +51,28 @@ public class ThePictureSitsAtTheTopFullWidthAndTheControllerFitsUnderIt {
         }
     }
 
-    public static void testAShortPhoneKeepsItsControllerAndThePictureGivesWay() {
-        // 16:9 phones (the older Android 7 ones): the screen is short for its width, so a full-width picture would
-        // squeeze the controller (Amiga's face to 0.8 on a 720 x 1280 phone). A window under TouchFace.PHONE_DP keeps
-        // the phone's size; the picture narrows instead. (A phone's half of a split screen keeps it too.)
-        T.eq(Math.min(1080 / 2.625f / 390f, TouchFace.MAX), TouchFace.stackedScale(2.625f, 1080, 1170, 0, 272, SQUARE), "split screen: a phone's size");
-        int[][] wins = {{720, 1280}, {1080, 1920}};
-        float[] dens = {2f, 2.625f};
+    public static void testAShortPhoneShrinksItsControllerALittleBeforeThePictureGivesWay() {
+        // 16:9 phones (the older Android 7 ones) and split screens: short for their width. The controller gives up to
+        // TouchFace.PHONE_GIVE of its size so the picture keeps the full width (Michael, 2026-12-08: a picture
+        // narrower than the screen is to be avoided); only past that does the picture narrow.
+        int[][] wins = {{720, 1280}, {1080, 1920}, {1080, 1170}};
+        float[] dens = {2f, 2.625f, 2.625f};
         for (int i = 0; i < wins.length; i++) for (int f : FACES) for (float shape : new float[]{WIDE, SQUARE}) {
             int w = wins[i][0], h = wins[i][1];
-            float d = dens[i], hi = Math.min(w / d / 390f, TouchFace.MAX);
+            float d = dens[i], hi = Math.min(w / d / 390f, TouchFace.MAX), s = TouchFace.stackedScale(d, w, h, 0, f, shape);
             String what = w + "x" + h + " at " + d + ", face " + f + ", shape " + shape;
-            T.eq(hi, TouchFace.stackedScale(d, w, h, 0, f, shape), what + ": the controller as drawn for its width");
+            T.yes(s <= hi + 1e-4f && s >= hi * TouchFace.PHONE_GIVE - 1e-4f, what + ": between the drawn size and PHONE_GIVE of it: " + s);
+            if (h < 1280) continue; // (a split screen's half is shorter than the tallest faces: nothing fits whole there)
             float[] r = lay(d, w, h, 0, f, shape);
             sane(r, w, h, 0, what);
+            if (s > hi * TouchFace.PHONE_GIVE + 1e-3f) T.yes(Math.abs(r[2] - w) < .01f, what + ": the face gave way, so the picture is full width: " + r[2]);
         }
-        // the 720 x 1280 phone, Amiga's face and a 4:3 game: the picture is narrower than the screen, right on the controller
-        float[] r = lay(2f, 720, 1280, 0, 460, SQUARE);
-        T.yes(r[2] < 720 && Math.abs(r[5]) < .01f, "the picture gives way: " + r[2]);
+        // a 16:9 game on a 1080 x 1920 phone with a NES face: full width, the face as drawn
+        float[] r = lay(2.625f, 1080, 1920, 0, 272, WIDE);
+        T.yes(Math.abs(r[2] - 1080) < .01f, "a 16:9 game takes the full width: " + r[2]);
+        // the 720 x 1280 phone, Amiga's face and a 4:3 game: even at PHONE_GIVE the picture is narrower, right on the controller
+        r = lay(2f, 720, 1280, 0, 460, SQUARE);
+        T.yes(r[2] < 720 && Math.abs(r[5]) < .01f, "the picture gives way last: " + r[2]);
     }
 
     public static void testAnOpenFoldUprightGivesThePictureTheFullWidth() {

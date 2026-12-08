@@ -472,9 +472,12 @@ These are the invariants. A change that breaks one is wrong even when it works.
   tap anywhere on the game brings it back (`StreamActivity.tapOnGame`); Back, or a tap on the game, closes an open
   chat (`TouchFace.chatOpen`, `closeChat`) before anything else. The face's size comes from the window alone (`TouchFace.stackedScale`: never a
   "tablet" setting): as on a phone of that width at most (`TouchFace.MAX`); on a window `TouchFace.PHONE_DP` wide or
-  more (an open Fold, a tablet) smaller where that would leave the picture narrower than the screen, never below
-  `TouchFace.MIN`, where the picture gives way instead; a phone keeps its size and the picture gives way where the
-  screen is short (a 16:9 phone); `touchpad.html` fits the face to the height it is given. The picture never moves or changes size for the menu
+  smaller where that would leave the picture narrower than the screen: on a phone down to `TouchFace.PHONE_GIVE` of
+  its size, on a window `TouchFace.PHONE_DP` wide or more (an open Fold, a tablet) down to `TouchFace.MIN`; only past
+  that does the picture give way (a 16:9 phone with a tall face). `touchpad.html` fits the face to the height it is
+  given; where each hand's pieces sit across the width is the player's Spread (`PadTouch.place` in `pad_touch.js`,
+  one rule for every face and every page: skill `arcade-pads`). Sideways over the picture the bar folds into a
+  purple line after a few seconds (`touchpad.html` `fold`). The picture never moves or changes size for the menu
   (`StreamTouchPad.under`: it keeps the controller's room under it; with the controller hidden, none, and the menu
   lies over the picture's foot where that reaches so far). Hide keeps it at the top, larger where the controller was
   at `TouchFace.MIN` and the picture had given way (a DS shows both screens). Sideways on a phone the

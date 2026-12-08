@@ -35,6 +35,8 @@ final class TouchFace {
     static final int[] LIFT_DP = {0, 24, 48};
     static final String[] LIFT_NAMES = {"Low", "Middle", "High"}, BUZZ_NAMES = {"Off", "Light", "Strong"}, SEE_NAMES = {"Faint", "Normal", "Solid"};
     static final float[] SEE = {.3f, .5f, .8f};
+    /** Spread (Store.padSpread): each hand's buttons as drawn, a thumb's reach in from the edge, or closer (pad_touch.js). */
+    static final String[] SPREAD_NAMES = {"Wide", "Auto", "Close"};
     /** The keyboard's height in dp before this device showed its own (Store.padKeyboard keeps the real one). */
     static final int KEYBOARD_DP = 290;
 
@@ -289,25 +291,28 @@ final class TouchFace {
     static final float MIN = 0.8f;
 
     /**
-     * A window narrower than this (dp) is a phone's (upright, or a phone's half of a split screen): its face keeps a
-     * phone's size and the picture gives way where the screen is short (a 16:9 phone, split screen). Only from this
-     * width (an open Fold, a tablet) does the face shrink for a full-width picture.
+     * A window narrower than this (dp) is a phone's (upright, or a phone's half of a split screen): its face shrinks
+     * for a full-width picture only down to PHONE_GIVE of a phone's size, then the picture gives way (a 16:9 phone,
+     * split screen). From this width (an open Fold, a tablet) the face may shrink down to MIN.
      */
     static final int PHONE_DP = 600;
+    /** On a phone the face gives up at most this much of its size (0.88: a 44 button stays about 38 dp) before the picture narrows. */
+    static final float PHONE_GIVE = 0.88f;
 
     /**
      * The face's scale (screen dp per design px) under the picture, on a window w x h px at density d whose top px
      * are kept clear (the camera cut-out), the picture of shape (its width over its height) at the top: as on a phone
-     * of this width (drawn for 390 dp, at most MAX). A window PHONE_DP wide or more (an open Fold, a tablet) has it
-     * smaller where that leaves the picture less than the full width (the face fits the room under a full-width
-     * picture), never below MIN. Only the window's numbers count, the same every time for the same window and game:
-     * no "is it a tablet" setting, no share of the height. On a phone it is uprightHeight's size, as it always was.
+     * of this width (drawn for 390 dp, at most MAX), smaller where that leaves the picture less than the full width
+     * (the face fits the room under a full-width picture): on a phone never below PHONE_GIVE of that size, on a
+     * wider window (PHONE_DP) never below MIN. A picture narrower than the screen is the last resort. Only the
+     * window's numbers count, the same every time for the same window and game: no "is it a tablet" setting.
      */
     static float stackedScale(float d, int w, int h, int top, int faceH, float shape) {
         float hi = Math.min(w / d / 390f, MAX);
-        if (faceH <= 0 || shape <= 0 || w / d < PHONE_DP) return hi;
+        if (faceH <= 0 || shape <= 0) return hi;
         float fit = ((h - top - w / shape) / d - BAR_DP) / faceH; // what a full-width picture leaves
-        return Math.max(Math.min(MIN, hi), Math.min(hi, fit));
+        float lo = w / d < PHONE_DP ? hi * PHONE_GIVE : Math.min(MIN, hi);
+        return Math.max(lo, Math.min(hi, fit));
     }
 
     /** The bar and the face under the picture (stackedScale), in px (rounded down: a full-width picture still fits). */

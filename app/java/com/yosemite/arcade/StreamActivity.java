@@ -3977,8 +3977,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     /**
      * The game menu's Controller panel (a phone or tablet): the controller on this screen hidden or back, and its
-     * comfort, kept for this device (Store.padLift, padBuzz, padSee): how high the upright face sits, how strongly a
-     * press buzzes, how see-through the sideways face is. A row's tap goes to its next choice.
+     * comfort, kept for this device (Store.padLift, padSpread, padBuzz, padSee): how high the upright face sits, how far
+     * in from the edges its buttons sit, how strongly a press buzzes, how see-through the sideways face is. A row's tap goes to its next choice.
      */
     private void showController() {
         final PlayMenu m = panel;
@@ -3996,6 +3996,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             lift.value.setText(TouchFace.LIFT_NAMES[store.padLift()]);
         });
         p.note("Held upright: higher puts the buttons further from the bottom edge, easier on a tall phone.");
+        final PlayMenu.Row spread = p.row(Icons.I.PAD, "Spread", TouchFace.SPREAD_NAMES[store.padSpread()], false, LibraryUi.ROW_PLAIN, null);
+        spread.view.setOnClickListener(v -> {
+            store.setPadSpread((store.padSpread() + 1) % TouchFace.SPREAD_NAMES.length);
+            spread.value.setText(TouchFace.SPREAD_NAMES[store.padSpread()]);
+        });
+        p.note("Where the buttons sit across the screen: wide at the edges, auto a thumb's reach in, close nearer the middle.");
         final PlayMenu.Row buzz = p.row(Icons.I.GAUGE, "Press buzz", TouchFace.BUZZ_NAMES[store.padBuzz()], false, LibraryUi.ROW_PLAIN, null);
         buzz.view.setOnClickListener(v -> {
             store.setPadBuzz((store.padBuzz() + 1) % TouchFace.BUZZ_NAMES.length);
