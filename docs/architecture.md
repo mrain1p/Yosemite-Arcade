@@ -258,6 +258,13 @@ These are the invariants. A change that breaks one is wrong even when it works.
   (`SaveVersions.picturedCopy`: deleting a save drops its picture, and the copies later quits file of the same save
   get none). A bare save's tile shows its own picture, never a state's, and starts the game with it (the claim's
   `save_id`) only where the console takes a picked save (`supports_save_picker`).
+- `IdleWatch` (plain Java): "Are you still playing?". A game of your own that nobody touched for
+  `Store.stillPlayingMinutes` (10 by default, 0 = never) asks, and `StreamActivity.stillPlaying` saves and quits it
+  (the menu's own Save and quit) when nobody answers in two minutes. Input is `StreamInput.usedAt` (a press that
+  went to the game: `IdleWatch.played`, so not a release, the keep-alive, a controller coming or going, or a resting
+  stick's wobble) and the screen's own keys and touches. Time counts only for the host's game, in front, with
+  nobody else in it. The close is told on the next screen by a dialog that stays (`PartyService.gameClosedIdle`),
+  not a toast: the player was away when it happened.
 - `SelkiesSocket`: the websocket client. `FrameAck` (plain Java): the host's frame acks in the web client's four
   fields, sent from their own thread (`StreamActivity.ackTick`). `VideoPipe`: hardware decode and frame pacing (H.264 is
   what the app asks the seat for; the pipe opens the decoder for whatever codec a keyframe's header names, `mimeOf`). `QueueWait`

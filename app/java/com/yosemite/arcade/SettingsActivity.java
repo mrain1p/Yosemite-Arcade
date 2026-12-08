@@ -714,6 +714,40 @@ public class SettingsActivity extends TvActivity {
         return v;
     }
 
+    /**
+     * "Are you still playing?": how long a game may go untouched before it asks (IdleWatch). On by default; Never
+     * needs a second yes, and falls back to the choice before when that is not given. Debug mode adds 1 minute.
+     */
+    private void stillPlayingCard(SettingsKit.Col col) {
+        final boolean debug = store.debug();
+        final int[] minutes = new int[IdleWatch.MINUTES.length + (debug ? 1 : 0)];
+        final String[] names = new String[minutes.length];
+        if (debug) { minutes[0] = 1; names[0] = "1 min (test)"; }
+        System.arraycopy(IdleWatch.MINUTES, 0, minutes, debug ? 1 : 0, IdleWatch.MINUTES.length);
+        System.arraycopy(IdleWatch.NAMES, 0, names, debug ? 1 : 0, IdleWatch.NAMES.length);
+        int at = Store.indexOf(minutes, store.stillPlayingMinutes(), debug ? 1 : 0);
+        final int[] was = {at};
+        final LinearLayout[] seg = new LinearLayout[1];
+        seg[0] = ui.seg(names, at, i -> {
+            if (i == was[0]) return;
+            if (minutes[i] != 0) { was[0] = i; store.setStillPlayingMinutes(minutes[i]); return; }
+            final int back = was[0];
+            // (child i of a seg is option i: pressing the old one puts the choice back)
+            final Runnable undo = () -> { View old = seg[0].getChildAt(back); if (old != null) old.performClick(); };
+            Ui.dialog(this, "Never ask?")
+                    .setMessage("A game left running keeps its console busy until someone closes it: nobody else on your "
+                            + "server can play there meanwhile, also after " + (Device.tv(this) ? "the TV" : Device.here(this)) + " is switched off.")
+                    .setPositiveButton("Keep asking", (d, w) -> undo.run())
+                    .setNegativeButton("Never ask", (d, w) -> { was[0] = i; store.setStillPlayingMinutes(0); })
+                    .setOnCancelListener(d -> undo.run())
+                    .setPrimaryFirst(true)
+                    .show();
+        });
+        keySeg("stillplaying", seg[0]);
+        kit.add(col, kit.sideCard("Are you still playing?", "A game nobody has touched for this long asks, then saves and closes two minutes "
+                + "later. Not asked while someone else is in your game.", seg[0]), false);
+    }
+
     /** Names a segmented control's options "<prefix>_<n>" so a rebuild can return focus there. */
     private void keySeg(String prefix, LinearLayout seg) {
         for (int i = 0; i < seg.getChildCount(); i++) key(prefix + "_" + i, seg.getChildAt(i));
@@ -974,6 +1008,8 @@ public class SettingsActivity extends TvActivity {
         keySeg("resume", resume);
         kit.add(col, kit.sideCard("When you press Resume", "Straight in: the newest save state, and the start screen only "
                 + "when there's a choice (a newer in-game save). Always ask: pick a save state, an in-game save or a fresh start each time.", resume), false);
+
+        stillPlayingCard(col);
 
         LinearLayout stats = ui.seg(new String[]{"Off", "Simple", "Detailed"}, Math.max(0, Math.min(2, store.statsLevel())), i -> store.setStatsLevel(i));
         keySeg("stats", stats);

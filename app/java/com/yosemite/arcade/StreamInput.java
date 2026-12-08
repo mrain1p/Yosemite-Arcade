@@ -31,6 +31,8 @@ final class StreamInput implements PadBridge.Direct {
     private final boolean[] external = new boolean[PadBridge.SLOTS]; // slots held by phones (PhoneHub)
     private final long[][] extDownAt = new long[PadBridge.SLOTS][BUTTONS];
     volatile long messages, lastSendNanos;
+    /** When a player last pressed something that went to the game (elapsedRealtime ms; IdleWatch.played): for "Are you still playing?". */
+    volatile long usedAt;
     /** The stream's gamepad indexes the server lets this connection drive (its seats); null = all. */
     private int[] allowed;
     /** Stream index per local slot (-1 = no seat for it). Identity when every index is ours. */
@@ -566,6 +568,7 @@ final class StreamInput implements PadBridge.Direct {
     synchronized boolean seated() { return seated; }
 
     private void send(String m) {
+        if (IdleWatch.played(m)) usedAt = android.os.SystemClock.elapsedRealtime(); // (someone pressed something)
         if (!seated && m.startsWith("js,")) return; // before our seat is known (see seated)
         int[] mp = map;
         ExtraSeat[] vp = via;
