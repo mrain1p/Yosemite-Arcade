@@ -23,6 +23,17 @@ public class AServerErrorIsNotARefusedSave {
         T.no(StreamSession.again(409), "409");
     }
 
+    public static void testARefusalAfterNoAnswerIsNotFollowedByARelease() {
+        T.no(StreamSession.releaseAfter(false, false, true), "try 1 unanswered, try 2 a 409 or 404: try 1 may be saving still");
+        T.yes(StreamSession.releaseAfter(false, false, false), "refused at the first try: at least free the console");
+    }
+
+    public static void testSavedButNotFreedIsReleased() {
+        T.yes(StreamSession.releaseAfter(true, false, false), "saved, console still held");
+        T.yes(StreamSession.releaseAfter(true, false, true), "the same after a try with no answer: the save is in");
+        T.no(StreamSession.releaseAfter(true, true, false), "saved and freed: nothing more to ask");
+    }
+
     public static void testAGoodAnswerIsNotAskedAgain() {
         T.no(StreamSession.again(200), "200");
         T.no(StreamSession.again(204), "204");

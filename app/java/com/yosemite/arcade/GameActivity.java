@@ -162,9 +162,13 @@ public class GameActivity extends TvActivity {
 
     // ---- data ---------------------------------------------------------------------------------------
 
+    /** A refresh is on its way (back from playing, a save filed): the save states on the page may be old ones. */
+    private boolean refreshing;
+
     private void load(final boolean first) {
         final Store.Server s = store.active();
         final int want = romId;
+        if (!first) refreshing = true;
         Library.WORK.execute(() -> {
             final GameData d = GameData.load(s, want, first);
             runOnUiThread(() -> {
@@ -188,6 +192,7 @@ public class GameActivity extends TvActivity {
                 myCollections.addAll(d.mine);
                 pickableStates.clear();
                 pickableStates.addAll(d.states);
+                refreshing = false;
                 if (first) { similar.clear(); similar.addAll(d.similar); }
                 loadedOnce = true;
                 if (!first && trailer != null && trailer.showing()) pendingRender = true; // not under a playing trailer
@@ -955,7 +960,9 @@ public class GameActivity extends TvActivity {
             String[] w = streamWords();
             label = w[0];
             sub = w[1];
-            go = () -> Library.playStream(this, store, romId, resumeState()); // (as the words say when pressed)
+            // (as the words say when pressed; during a refresh the stream picks: the newest state here may be the
+            // one from before the game just played)
+            go = () -> Library.playStream(this, store, romId, refreshing ? 0 : resumeState());
         } else if (tv) {
             label = "Play on " + Device.here(this);
             sub = Device.tv(this) ? "runs on this TV" : "in RomM's browser player";
@@ -1000,16 +1007,24 @@ public class GameActivity extends TvActivity {
     private String[] streamWords() {
         JSONObject newest = pickableStates.isEmpty() ? null : pickableStates.get(0);
         if (newest == null) return new String[]{startWord(), "streams from " + Store.Server.inSentence(store.active())};
-        return resumeState() != 0 ? new String[]{"Resume", "from " + friendly(GameData.when(newest), false)}
+        // (a console whose in-game saves the page can't read: the stream nearly always goes straight in)
+        return resumeState() != 0 || !store.resumeAsks() && !pageReadsSaves()
+                ? new String[]{"Resume", "from " + friendly(GameData.when(newest), false)}
                 : new String[]{"Resume", "pick where to start"};
     }
 
-    /** The save state Resume goes straight into, 0: the start screen (no state, or an in-game save newer than it). */
+    /** Whether the page itself can tell that an in-game save is newer than the save state (else only the stream can). */
+    private boolean pageReadsSaves() { return data != null && data.savePicker; }
+
+    /**
+     * The save state Resume goes straight into, 0: the stream decides. 0 with no state, with an in-game save newer
+     * than it, with "Always ask" (the start screen is the stream's), and on a console whose saves this page can't
+     * compare (GameCube, Wii, PS2: only the stream sees a memory card written after the state).
+     */
     private int resumeState() {
         JSONObject newest = pickableStates.isEmpty() ? null : pickableStates.get(0);
-        if (newest == null) return 0;
-        long saveAt = data != null && data.savePicker ? offeredSave(newest) : 0;
-        return saveAt <= GameData.when(newest) + 120_000L ? newest.optInt("id") : 0;
+        if (newest == null || store.resumeAsks() || !pageReadsSaves()) return 0;
+        return offeredSave(newest) <= GameData.when(newest) + 120_000L ? newest.optInt("id") : 0;
     }
 
     /**
@@ -1213,10 +1228,9 @@ public class GameActivity extends TvActivity {
                     SaveArchives.anyArchive(saves) || SaveArchives.anyBare(saves), saveInfo)) {
                 labels.add("Pick a save or start fresh"); icons.add(Icons.I.LOAD); // one line in the 560 card
                 notes.add(pickableStates.isEmpty() ? null : pickableStates.size() + (pickableStates.size() == 1 ? " save state" : " save states"));
-                runs.add(() -> Library.playStream(this, store, romId, 0));
+                runs.add(() -> Library.pickStream(this, store, romId));
             }
-            // "Start fresh" (board) needs the stream screen to take a "no save" start: until StreamActivity has
-            // one, the start screen above offers it (a row here would only open that same screen)
+            // (no "Start fresh" row of its own: the start screen above offers it)
             final List<JSONObject> discs = GameData.discs(rom);
             if (discs.size() > 1 && Discs.startsOnAnyDisc(slug())) {
                 labels.add("Start on another disc"); icons.add(Icons.I.DISC); notes.add(discs.size() + " discs");

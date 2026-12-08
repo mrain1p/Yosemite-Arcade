@@ -260,6 +260,7 @@ final class StreamSession {
         boolean saved;        // RomM stored the game's state
         boolean held;         // the console may still be claimed: no answer to the release either, or a 404 its status doesn't call over
         boolean over;         // RomM ended the claim: it answered the end, or a 404 its status calls over too
+        boolean unconfirmed;  // the save was refused only after a try with no answer: it may have been made, nothing was released
         boolean overBefore;   // that 404: it was over before this end reached it (saved and quit elsewhere, or ended by RomM)
     }
 
@@ -290,38 +291,52 @@ final class StreamSession {
 
     private static final long[] AGAIN_MS = {3000, 6000, 10_000};
 
-    private RommApi.Reply insist(boolean save) {
+    /** Asks until there is a real answer (or the tries run out). unanswered[0], when given: an earlier try got none. */
+    private RommApi.Reply insist(boolean save, boolean[] unanswered) {
         RommApi.Reply r;
         for (int i = 0; ; i++) {
             r = save ? saveAndExit(true) : release();
             if (!again(r.code) || i >= AGAIN_MS.length) return r;
+            if (unanswered != null) unanswered[0] = true;
             try { Thread.sleep(AGAIN_MS[i]); } catch (InterruptedException e) { return r; }
         }
     }
 
     /**
+     * Whether a release follows the answer to a save and exit. After a good answer: when RomM saved but didn't free
+     * the console. After a refusal (4xx): only when it answered the first try. A refusal that follows a try with no
+     * answer may only mean that first try is still saving, or has finished (409, 404): a release then could throw
+     * that save away (architecture rule 8), so there is none.
+     */
+    static boolean releaseAfter(boolean ok, boolean released, boolean unanswered) {
+        return ok ? !released : !unanswered;
+    }
+
+    /**
      * Ends the game on the server (blocking, up to a minute when the server is in trouble). save: save and exit;
      * a save that got no answer or a server error is asked for again and never followed by a release, which would
-     * throw away a save still being written (architecture rule 8). Only a real refusal (4xx), or RomM saying it
-     * saved but didn't free the console, is followed by a release. Without save: a release, asked again until it
+     * throw away a save still being written (architecture rule 8). Only a real refusal (4xx) to the first try, or
+     * RomM saying it saved but didn't free the console, is followed by a release (releaseAfter). Without save: a release, asked again until it
      * is answered. A last answer of 404 (no game of yours by this claim) is over only when RomM's status calls it
      * over too; else the game may still run (held), and nothing says it ended.
      */
     End end(boolean save) {
         End e = new End();
-        e.reply = insist(save);
+        boolean[] unanswered = {false};
+        e.reply = insist(save, unanswered);
         RommApi.Reply last = e.reply;
         if (save && !again(last.code)) {
-            boolean free = true;
+            boolean released = true;
             if (last.ok()) {
                 JSONObject o = last.json();
                 e.saved = o.optBoolean("saved", true);
-                free = o.optBoolean("released", true);
-            } else free = false; // RomM refused the save: at least free the console
-            if (!free) last = insist(false);
+                released = o.optBoolean("released", true);
+            }
+            if (releaseAfter(last.ok(), released, unanswered[0])) last = insist(false, null); // (refused: at least free the console)
+            else if (!last.ok()) e.unconfirmed = true;
         }
         int own = last.code == 404 ? ownSession(platform, claimedAt).state : Lockout.NO_ANSWER;
-        e.held = heldAfter(last.code, own);
+        e.held = heldAfter(last.code, own) || e.unconfirmed && last.code != 404; // (a 404 is settled by the status)
         e.over = endedBy(last.code, own);
         e.overBefore = overBefore(last.code, own);
         return e;

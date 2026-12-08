@@ -48,9 +48,12 @@ window.callMedia = function (mic, cam) {
 window.callEnd = function () { Object.keys(peers).forEach(hang); window.callMedia(false, false); };
 
 // ---- our microphone and camera -------------------------------------------------------------------------
-var busy = false;
+// One pass at a time. A change that arrives while a pass waits for the camera or the microphone (mic switched off,
+// the call ended) is done in a pass of its own right after: else the microphone that pass opened would stay open.
+var busy = false, again = false;
 async function media() {
-  if (busy) return; busy = true;
+  if (busy) { again = true; return; }
+  busy = true;
   try {
     if (wantMic && !audioTrack) {
       try {
@@ -70,6 +73,7 @@ async function media() {
     Object.keys(peers).forEach(function (k) { tracks(peers[k]); tell(peers[k]); });
   } finally {
     busy = false;
+    if (again) { again = false; media(); }
   }
 }
 

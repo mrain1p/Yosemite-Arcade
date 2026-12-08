@@ -1416,7 +1416,7 @@ public class SettingsActivity extends TvActivity {
         setUpdStatus("Checking…");
         new Thread(() -> {
             Updates.Result r = Updates.check();
-            store.setLastUpdateCheck(System.currentTimeMillis());
+            if (r.error == null) store.setLastUpdateCheck(System.currentTimeMillis()); // (a check that failed is not a check)
             runOnUiThread(() -> {
                 checking = false;
                 if (r.error != null) {

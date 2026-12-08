@@ -186,8 +186,9 @@ public class SearchActivity extends TvActivity {
         bar.tabs = LibraryActivity.TABS;
         bar.open = 3;
         boolean touch = Device.touch(this);
-        // (in the hand Search can sit on a page that kept the tabs: a tab closes that page too)
-        bar.pick = i -> { if (touch) { toTab(i); return; } LibraryActivity.wantTab = i; finish(); };
+        // (Search can sit on a page other than the library, Play together or one that kept the tabs: a tab
+        // closes that page too, so the library is what shows)
+        bar.pick = this::toTab;
         if (touch) bar.together = () -> { LibraryUi.toTogether(this); finish(); }; // tab to tab: this one closes
         bar.search = touch ? this::typeNow : () -> { }; // (by finger the open Search tab puts the keyboard up)
         bar.settings = () -> startActivity(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_BACK, SettingsActivity.backFrom(this)));
@@ -1631,8 +1632,7 @@ public class SearchActivity extends TvActivity {
             // Search is the last stop of the library's LB / RB bar: either one goes back to the tabs
             if (k == KeyEvent.KEYCODE_BUTTON_L1 || k == KeyEvent.KEYCODE_BUTTON_R1) {
                 // LB steps back to Collections, RB wraps round to Home
-                LibraryActivity.wantTab = k == KeyEvent.KEYCODE_BUTTON_L1 ? LibraryActivity.TABS.length - 1 : 0;
-                finish();
+                toTab(k == KeyEvent.KEYCODE_BUTTON_L1 ? LibraryActivity.TABS.length - 1 : 0); // (closes what Search sat on too)
                 return true;
             }
             if (k == KeyEvent.KEYCODE_BUTTON_X) {
