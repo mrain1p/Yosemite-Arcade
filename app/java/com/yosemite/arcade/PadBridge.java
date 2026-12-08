@@ -517,7 +517,9 @@ final class PadBridge {
         p.name = name;
         p.fresh = true;
         pads[slot] = p;
-        if (slots != null) slots.remember(desc, slot, name);
+        // remembered: a first seat, its own seat again, or player 1 taken on purpose. Not a seat it only got because
+        // a phone or a guest sat in its own for a moment: next time it is back where it belongs.
+        if (slots != null && (was < 0 || rejoined || playerOne)) slots.remember(desc, slot, name);
         if (slots != null) p.opts = slots.options(desc);
         listener.onPlayerJoined(slot, name, rejoined);
         return p;

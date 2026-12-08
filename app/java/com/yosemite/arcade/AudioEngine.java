@@ -274,7 +274,12 @@ final class AudioEngine {
                 skip(chunk);
             }
             int w = t.write(buf, 0, chunk * CH); // blocks while the AudioTrack is full
-            if (w < 0) break;
+            if (w < 0) {
+                // the output died under us (HDMI re-sync, a receiver switching): open a new one, as the AAudio path
+                // does. Not when closeOutput stopped this thread itself.
+                if (writer == Thread.currentThread()) reopen = true;
+                break;
+            }
             trackWritten += w / CH;
         }
     }

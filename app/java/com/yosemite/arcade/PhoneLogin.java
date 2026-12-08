@@ -177,9 +177,13 @@ final class PhoneLogin {
             tooMany = !"ok".equals(result) && attempts >= MAX_ATTEMPTS;
         }
         if ("ok".equals(result)) {
-            respond(out, 200, page("Signed in", "<p class=ok>&#10003; Your " + kind() + " is signed in to RomM.</p><p>You can close this page.</p>"));
-            stop();
-            handler.onSignedIn();
+            // (the sign-in is done whether or not the phone is still there to read the answer)
+            try {
+                respond(out, 200, page("Signed in", "<p class=ok>&#10003; Your " + kind() + " is signed in to RomM.</p><p>You can close this page.</p>"));
+            } finally {
+                stop();
+                handler.onSignedIn();
+            }
         } else if (tooMany) {
             respond(out, 200, page("Too many attempts", "<p>Too many attempts. Use the code on the " + kind() + " to start again.</p>"));
             expire(false);

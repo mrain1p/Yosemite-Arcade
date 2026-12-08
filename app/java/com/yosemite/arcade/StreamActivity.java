@@ -2123,6 +2123,16 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 if (!open) again.removeExtra(EXTRA_LET_IN);
                 if (dropsRoom) again.putExtra(EXTRA_RESEAT, true); else again.removeExtra(EXTRA_RESEAT);
                 if (isFinishing() || stopped) { finish(); return; } // they left meanwhile (Home): saved, and it stays quit
+                if (StreamSession.saveMayBeLost(true, saved, e.overBefore)) {
+                    // not saved: starting again would quietly begin from an older save. Say so and leave the choice
+                    // of where to start to the player, on the game's page.
+                    final String what = r.ok() ? "The emulator didn't confirm the save."
+                            : StreamSession.again(r.code) || e.unconfirmed ? "The server didn't confirm the save."
+                            : "RomM couldn't save the game (" + r.code + ").";
+                    Toasts.show(getApplicationContext(), what + " Your latest progress may not be stored. The game was not started again.", Toasts.WARN, 6000);
+                    finish();
+                    return;
+                }
                 restarting = true;
                 finish();
                 startActivity(again);
@@ -2282,6 +2292,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         input.onSeats = () -> { main.post(Phones::seatsChanged); main.post(this::playersChanged); }; // phones show the player number the game gives them
         // the host's TV: players beyond our one seat get seats of their own (kept across a reconnect)
         if (!joined) input.setSeatMaker(seatMaker, before == null ? null : before.extraSeats());
+        if (!joined && before != null) for (ExtraSeat x : before.extraSeats()) x.reconnect(); // (the same drop took theirs)
         input.setGuestP1(party.guestHeld.contains(1));
         if (party.hub != null) for (java.util.Map.Entry<Integer, String> e : party.hub.players().entrySet()) {
             input.externalConnect(e.getKey(), e.getValue()); // phone players keep their places after a reconnect
@@ -2589,7 +2600,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 // (the dialog waits a moment for that answer, so a game that ended shows no "Connection lost")
                 if (playing && asks) main.postDelayed(() -> { if (reconnects == attempt && !hostOver && !overElsewhere) showLost(attempt); }, HOST_ASK_MS);
                 else if (playing) showLost(reconnects); // over the game: "Trying again by itself 2 of 3"
-                else {
+                else if (!launch.showingProblem()) { // (a problem on screen stays: this step would wipe it)
                     launch.setVisibility(View.VISIBLE);
                     launch.step(2, "Connection lost, reconnecting…");
                 }
@@ -3396,7 +3407,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     }
 
     private void fail(String heading, String message, boolean offerWeb, boolean test) {
-        if (isFinishing()) return;
+        if (isFinishing() || ending) return; // (on the way out: nothing to try again from here)
         DebugLog.add(this, DebugLog.ERROR, "Native stream: " + heading + ": " + message);
         if (playing) { endSession(false, "Error: " + message); playing = false; }
         if (picker != null) { root.removeView(picker); picker = null; }
