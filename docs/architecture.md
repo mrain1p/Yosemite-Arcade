@@ -171,6 +171,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `GamesActivity` (a console, a collection or any filter as rows or a grid), `BrowseUi`, `BrowseData`,
   `CollectionsActivity`, `GameCounts` (games per console, not files; a console's page asks first, on threads of its
   own, and once with the library's round: `OneAsk`, plain Java).
+- `Versions` (which copy of a grouped game a tile opens: Settings, "Preferred version". Only lists asked with
+  `Library.GROUPED` go through it, by `Library.Game.listed`; `Game.from` shows a file as it is).
 - `SearchActivity`, `SearchFilters`.
 - `GameActivity`, `GameData` (the game page; `GameData.shots` decides its Screenshots: RomM's, the title screen,
   then your own gallery ones, never a save-state thumbnail; a save or state tile with no picture of its own, here and on

@@ -148,7 +148,7 @@ final class UiPrefs {
     /** Which copy of a game with several regions is the tile: REGION_* (default REGION_USA, as on the board). */
     static int preferredRegion(Context c) { return choice(c, "prefRegion", REGION_USA, 5); }
     /** Stores {@link #preferredRegion}. */
-    static void setPreferredRegion(Context c, int v) { put(c, "prefRegion", v); }
+    static void setPreferredRegion(Context c, int v) { put(c, "prefRegion", v); Versions.region = preferredRegionName(c); }
     /** The preferred region word ("USA", "Europe", "Japan", "World"), or null when Off. */
     static String preferredRegionName(Context c) {
         int v = preferredRegion(c);

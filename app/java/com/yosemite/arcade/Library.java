@@ -206,6 +206,18 @@ final class Library {
         boolean disks;           // the "versions" are the game's disks (floppy and CD games come as several files)
         String marks = "";       // region flags and languages, as on RomM's covers
 
+        /** An entry of a games list: of a grouped one (Library.GROUPED in its address), the copy of the preferred region (Versions). */
+        static Game listed(JSONObject o, String url) {
+            Game g = from(o);
+            JSONObject v = url != null && url.contains(GROUPED) ? Versions.pick(o, Versions.region) : null;
+            if (v == null) return g;
+            for (int i = 0; i < g.others.length; i++) if (g.others[i] == v.optInt("id")) g.others[i] = g.id;
+            g.id = v.optInt("id");
+            if (!RommApi.str(v, "name").isEmpty()) g.name = RommApi.str(v, "name");
+            g.marks = marks(new JSONArray().put(Versions.region), null); // (its languages aren't in the list: the flag alone)
+            return g;
+        }
+
         static Game from(JSONObject o) {
             Game g = new Game();
             g.id = o.optInt("id");
@@ -228,7 +240,7 @@ final class Library {
                 for (int i = 0; i < g.others.length; i++) {
                     JSONObject s = sib.optJSONObject(i);
                     g.others[i] = s == null ? 0 : s.optInt("id");
-                    if (s != null && s.optString("fs_name_no_ext").matches("(?i).*[(](disk|disc|side|tape) ?[0-9a-z]+.*")) g.disks = true;
+                    if (s != null && s.optString("fs_name_no_ext").matches(Versions.DISK)) g.disks = true;
                 }
             }
             g.marks = marks(o.optJSONArray("regions"), o.optJSONArray("languages"));
@@ -305,7 +317,7 @@ final class Library {
         if (a != null) for (int i = 0; i < a.length(); i++) {
             JSONObject o = a.optJSONObject(i);
             if (o == null) continue;
-            Game g = Game.from(o);
+            Game g = Game.listed(o, url);
             if (g.name.regionMatches(true, 0, "[BIOS]", 0, 6)) continue; // a console's system file, not a game
             out.add(g);
         }

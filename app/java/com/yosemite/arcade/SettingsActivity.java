@@ -847,7 +847,7 @@ public class SettingsActivity extends TvActivity {
         kit.add(right, langCard, false);
         LinearLayout reg = ui.seg(UiPrefs.REGION_NAMES, UiPrefs.preferredRegion(this), i -> UiPrefs.setPreferredRegion(this, i));
         keySeg("reg", reg);
-        kit.add(right, kit.stackCard("Preferred version", "When a game comes in several regions, this one is shown first. Off: RomM's own pick", reg), false);
+        kit.add(right, kit.stackCard("Preferred version", "When a game comes in several regions, its tile opens this one. One you already played stays. Off: RomM's own pick", reg), false);
         LinearLayout bd = ui.seg(UiPrefs.BACKDROP_NAMES, UiPrefs.homeBackdrop(this), i -> UiPrefs.setHomeBackdrop(this, i));
         keySeg("bd", bd);
         kit.add(right, kit.stackCard("Backdrop on Home", "Artwork behind the top of Home", bd), false);

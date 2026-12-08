@@ -19,6 +19,7 @@ public final class ArcadeApp extends Application {
         super.onCreate();
         try { strict(new Store(this).debug()); } catch (Exception ignored) { }
         handHeld();
+        Versions.region = UiPrefs.preferredRegionName(this);
     }
 
     /** A phone or tablet: notifications follow which of our screens is up, none are left for someone else (a profile

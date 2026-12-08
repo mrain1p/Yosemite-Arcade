@@ -1241,6 +1241,11 @@ public class GameActivity extends TvActivity {
             labels.add("Play on " + Device.here(this) + " instead"); icons.add(Icons.here(this)); notes.add("nothing streamed"); // one line in the 560 card
             runs.add(() -> Library.playOnTv(this, romId));
         }
+        final JSONArray sib = rom.optJSONArray("sibling_roms");
+        if (sib != null && sib.length() > 0 && GameData.discs(rom).size() <= 1) {
+            labels.add("Other versions"); icons.add(Icons.I.DISC); notes.add((sib.length() + 1) + " of this game");
+            runs.add(this::pickVersion);
+        }
         labels.add("Add to a collection"); icons.add(Icons.I.BOOKMARKS);
         int n = inCollections();
         notes.add(n == 0 ? null : "in " + n + " of yours");
@@ -2164,6 +2169,34 @@ public class GameActivity extends TvActivity {
     }
 
     // ---- other versions -------------------------------------------------------------------------------
+
+    /** The ··· menu's "Other versions": every copy of this game by region and size; picking one opens its page. */
+    private void pickVersion() {
+        final List<JSONObject> all = new ArrayList<>();
+        all.add(rom);
+        if (versionDetails != null) all.addAll(versionDetails);
+        else {
+            JSONArray sib = rom.optJSONArray("sibling_roms");
+            for (int i = 0; sib != null && i < sib.length(); i++) if (sib.optJSONObject(i) != null) all.add(sib.optJSONObject(i));
+        }
+        String[] labels = new String[all.size()], notes = new String[all.size()];
+        Icons.Icon[] icons = new Icons.Icon[all.size()];
+        for (int i = 0; i < all.size(); i++) {
+            JSONObject o = all.get(i);
+            List<String> regions = strings(o.optJSONArray("regions"));
+            String file = RommApi.str(o, "fs_name_no_ext");
+            labels[i] = regions.isEmpty() ? file.isEmpty() ? RommApi.str(o, "name") : file : TextUtils.join(", ", regions);
+            String size = size(o.optLong("fs_size_bytes"));
+            notes[i] = i == 0 ? "this one" : !regions.isEmpty() && !file.isEmpty() ? file : size.isEmpty() ? null : size;
+            icons[i] = Icons.I.DISC;
+        }
+        Ui.dialog(this, "Other versions").setSubtitle("The same game in other regions and files. Each keeps its own saves.")
+                .setItems(labels, icons, (d, w) -> {
+                    int id = all.get(w).optInt("id");
+                    if (w > 0 && id > 0) startActivity(new Intent(this, GameActivity.class).putExtra(EXTRA_ROM, id));
+                })
+                .setItemNotes(notes).show();
+    }
 
     private LinearLayout versionsItems;
 

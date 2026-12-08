@@ -1329,7 +1329,7 @@ public class GamesActivity extends TvActivity {
             org.json.JSONArray items = r.optJSONArray("items");
             if (items != null) for (int i = 0; i < items.length(); i++) {
                 JSONObject o = items.optJSONObject(i);
-                if (o != null) got.add(Library.Game.from(o));
+                if (o != null) got.add(Library.Game.listed(o, Library.GROUPED)); // (the grid is always grouped: query())
             }
             final int total = r.optInt("total", got.size());
             final JSONObject idx = r.optJSONObject("char_index");
