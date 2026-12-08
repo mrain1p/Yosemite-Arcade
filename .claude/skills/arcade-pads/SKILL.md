@@ -191,7 +191,11 @@ argument starts with `/`). A review of a few families runs each tool once per fa
 
 - **The app's sideways bar folds away.** Over the picture (`touchpad.html`, not `solid`) the bar slides up 4 s after
   it was last needed and leaves a purple line at the top left (`#grip`); a touch on the line brings it back; a new
-  message puts a dot on it. It never folds while the game menu or the chat is open. Pictures of the `app` set taken
+  message puts a dot on it. It never folds while the game menu or the chat is open. Folding tells the app nothing:
+  the page keeps saying the bar's own right edge (`A.bar`) and does not lay out again. Paid for: reporting the line's
+  edge moved the app's message strip (`StreamActivity.noteSlot`) left over the L shoulder, which then lost every
+  touch, and re-laying out at the fold dropped a press under way (fingers.mjs, GBA L, 2026-12-08).
+  `fingers.mjs` waits `FINGERS_SETTLE` ms (default 3500) after turning the screen: 9000 presses after the fold. Pictures of the `app` set taken
   in the first 4 s show the bar.
 
 - **Faces must send what the core reads.** The 0.17 audit found eight wrong: Atari 2600 without Reset / Select,

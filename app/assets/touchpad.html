@@ -185,7 +185,8 @@ body.wide.kbd #quick, body.wide.kbd #to { display: none; }
   function placed() {
     if (!face || barOnly()) return;
     // where the bar ends: sideways the app's message strip goes at the top beside it, never over it
-    if (A.bar) A.bar((folded() ? $('grip') : $('bar')).getBoundingClientRect().right);
+    // (the bar's place, folded or not: folding never moves the app's message strip, which would then lie over the face)
+    if (A.bar) A.bar($('bar').getBoundingClientRect().right);
     clearTimeout(keepLater);
     keepLater = setTimeout(sayKeep, 30); // (once the face's drawings and the bar have their places)
   }
@@ -231,23 +232,21 @@ body.wide.kbd #quick, body.wide.kbd #to { display: none; }
   // ---- over the game the bar folds away (Michael, 2026-12-08: it covered too much of the picture) ----
   // Sideways see-through only: FOLD_MS after it was last needed (shown, touched, a new message, the menu or chat
   // closed) it slides up and leaves a purple line where it was; a touch on the line brings it back for as long again.
-  // Never folded while the game menu or the chat is open. A new message puts a dot on the line.
+  // Never folded while the game menu or the chat is open. A new message puts a dot on the line. Folding tells the
+  // app nothing (the bar keeps its place in what the page says): a press under way is never disturbed by it.
   var FOLD_MS = 4000, foldLater = 0, lastUnread = 0;
   function foldable() { return document.body.classList.contains('wide') && !opts.solid; }
   function folded() { return document.body.classList.contains('fold'); }
   function unfold() {
     clearTimeout(foldLater);
-    var was = folded();
     document.body.classList.remove('fold');
     $('grip').classList.remove('new');
     if (foldable()) foldLater = setTimeout(fold, FOLD_MS);
-    if (was) placed();
   }
   function fold() {
     clearTimeout(foldLater); foldLater = 0;
     if (!foldable() || state.menu || chatOn() || folded()) return;
     document.body.classList.add('fold');
-    placed();
   }
   $('grip').addEventListener('pointerdown', function (e) { e.preventDefault(); unfold(); });
   $('bar').addEventListener('pointerdown', unfold, true);

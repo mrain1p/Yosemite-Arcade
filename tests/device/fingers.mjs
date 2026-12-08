@@ -160,12 +160,14 @@ function seen(lines, from, to, rs) {
 async function side(which) {
   adb('shell', 'settings', 'put', 'system', 'accelerometer_rotation', '0');
   adb('shell', 'settings', 'put', 'system', 'user_rotation', which === 'tall' ? '0' : '1');
-  await sleep(3500);
+  await sleep(+(process.env.FINGERS_SETTLE || 3500));
   const p = await page();
   try {
-    for (let i = 0; i < 20 && (await p.ev('document.body.className')) !== which; i++) await sleep(500);
+    // (the page's way up is a class on body; sideways the bar's fold adds "fold" beside it)
+    const isIt = `document.body.classList.contains(${JSON.stringify(which)})`;
+    for (let i = 0; i < 20 && !(await p.ev(isIt)); i++) await sleep(500);
     const cls = await p.ev('document.body.className');
-    if (cls !== which) return { side: which, bad: 1, lines: [`the controller page is "${cls}", not ${which}: is the controller shown?`] };
+    if (!(await p.ev(isIt))) return { side: which, bad: 1, lines: [`the controller page is "${cls}", not ${which}: is the controller shown?`] };
     const map = JSON.parse(readFileSync(join(ASSETS, `pad_${FAM}${which === 'tall' ? '_tall' : ''}.json`), 'utf8'));
     await p.ev('window.__m = ' + JSON.stringify(map) + '; 1');
     const at = JSON.parse(await p.ev(WHERE));
