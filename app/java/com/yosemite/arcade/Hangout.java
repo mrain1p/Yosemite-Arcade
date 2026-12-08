@@ -744,7 +744,16 @@ final class Hangout {
     /** A "here" beacon (hangout thread). Its name is the one RomM lists for that connection; a connection RomM
      *  doesn't list yet adds no name of its own making (users-updated may come after it: then it counts). */
     private static void hereFrom(String k, JSONObject m) {
-        if (heard.size() > 300 && !heard.containsKey(k)) return;
+        if (heard.size() > 300 && !heard.containsKey(k)) {
+            // connections that left or went quiet make room first (every reconnect of every device is a new one):
+            // else, after 300 of them, nobody new would ever count as here
+            final long now = System.currentTimeMillis();
+            for (Iterator<Map.Entry<String, Long>> it = heard.entrySet().iterator(); it.hasNext(); ) {
+                Map.Entry<String, Long> e = it.next();
+                if (now - e.getValue() > GONE_MS || !inRoom.containsKey(e.getKey())) it.remove();
+            }
+            if (heard.size() > 300) return;
+        }
         final String from = senderName(false, "here", k, inRoom);
         if (from == null) {
             unlistedHere.remove(k);

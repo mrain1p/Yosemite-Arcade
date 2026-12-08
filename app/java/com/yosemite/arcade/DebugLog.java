@@ -36,9 +36,9 @@ final class DebugLog {
 
     /** A secret in an address (a stream page's room token, a sign-in code): its value never reaches the log. */
     private static final java.util.regex.Pattern SECRET =
-            java.util.regex.Pattern.compile("(?i)\\b((?:access_|refresh_)?token|code|ticket)=[^&\\s#\"']+");
+            java.util.regex.Pattern.compile("(?i)\\b((?:access_|refresh_)?token|code|ticket|invite|state|password|secret)=[^&\\s#\"']+");
 
-    /** The line with every token=, code= and ticket= value cut to "…" (logcat, the stored log and its shared copy). */
+    /** The line with every token=, code=, ticket=, invite=, state=, password= and secret= value cut to "…" (logcat, the stored log and its shared copy). */
     static String scrub(String s) {
         return s == null ? "" : SECRET.matcher(s).replaceAll("$1=…");
     }

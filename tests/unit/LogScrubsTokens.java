@@ -22,6 +22,11 @@ public class LogScrubsTokens {
         T.eq("Ticket=…", DebugLog.scrub("Ticket=t1"), "any letter case");
     }
 
+    public static void testAnInviteAndASignInRoundTripAreCut() {
+        T.eq("https://a.example/streaming/?invite=…&console=n64", DebugLog.scrub("https://a.example/streaming/?invite=Zm9v&console=n64"), "an invite is a seat in someone's game");
+        T.eq("/api/oauth/openid?state=…&code=…", DebugLog.scrub("/api/oauth/openid?state=abc&code=def"), "single sign-on's way back");
+    }
+
     public static void testOrdinaryLinesStayAsTheyAre() {
         String line = "Server error 502 for /api/roms/12 (status code 401 expected)";
         T.eq(line, DebugLog.scrub(line), "nothing to cut");

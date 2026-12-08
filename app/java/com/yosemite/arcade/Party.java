@@ -648,7 +648,7 @@ final class Party {
                 state();
                 break;
             case "party-ready":
-                if (!hosting) return true;
+                if (!hosting || !has(from)) return true; // (only someone in the party)
                 if (m.optBoolean("on")) ready.add(from.toLowerCase(java.util.Locale.ROOT)); else ready.remove(from.toLowerCase(java.util.Locale.ROOT));
                 state();
                 break;
