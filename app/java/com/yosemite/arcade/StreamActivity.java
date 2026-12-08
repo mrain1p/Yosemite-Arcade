@@ -2102,15 +2102,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         final String at = s.claimedAt;
         Lockout.ending(at, s.platform);
         new Thread(() -> {
-            final StreamSession.End e;
-            try {
-                e = s.end(true);
-                if (!e.held) clearNote(at);
-                if (e.over) Lockout.over(at, s.platform, gameName, System.currentTimeMillis());
-            } finally { Lockout.ended(at); }
-            final RommApi.Reply r = e.reply;
+            final StreamSession.End e = endOnServer(s, true);
             final boolean saved = e.saved;
-            if (!saved) DebugLog.add(this, DebugLog.ERROR, "Native stream: save before opening to others failed (" + r.code + ")");
+            final String notSaved = StreamSession.notSaved(true, e);
             main.post(() -> {
                 // this game only: the setting for future games (Settings > Streaming) stays as it is
                 // start from that save: whatever the first launch was told to start from no longer applies
@@ -2123,13 +2117,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 if (!open) again.removeExtra(EXTRA_LET_IN);
                 if (dropsRoom) again.putExtra(EXTRA_RESEAT, true); else again.removeExtra(EXTRA_RESEAT);
                 if (isFinishing() || stopped) { finish(); return; } // they left meanwhile (Home): saved, and it stays quit
-                if (StreamSession.saveMayBeLost(true, saved, e.overBefore)) {
+                if (notSaved != null) {
                     // not saved: starting again would quietly begin from an older save. Say so and leave the choice
                     // of where to start to the player, on the game's page.
-                    final String what = r.ok() ? "The emulator didn't confirm the save."
-                            : StreamSession.again(r.code) || e.unconfirmed ? "The server didn't confirm the save."
-                            : "RomM couldn't save the game (" + r.code + ").";
-                    Toasts.show(getApplicationContext(), what + " Your latest progress may not be stored. The game was not started again.", Toasts.WARN, 6000);
+                    Toasts.show(getApplicationContext(), notSaved + " Your latest progress may not be stored. The game was not started again.", Toasts.WARN, 6000);
                     finish();
                     return;
                 }
@@ -2887,30 +2878,38 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         final String at = s.claimedAt;
         Lockout.ending(at, s.platform);
         new Thread(() -> {
-            final StreamSession.End e;
-            try {
-                if (apiSilent) apiElsewhere(); // the save and quit has to reach RomM where it answers now
-                e = s.end(save); // (asks again when there is no answer; see there for what follows what)
-                if (!e.held) clearNote(at);
-                if (e.over) Lockout.over(at, s.platform, gameName, System.currentTimeMillis());
-            } finally { Lockout.ended(at); }
-            final RommApi.Reply r = e.reply;
-            if (StreamSession.saveMayBeLost(save, e.saved, e.overBefore)) { // whatever the reason, the player hears it
-                final String what = r.ok() ? "The emulator didn't confirm the save."
-                        : StreamSession.again(r.code) ? "The server didn't answer the save."
-                        : e.unconfirmed ? "The server didn't confirm the save."
-                        : "RomM couldn't save the game (" + r.code + ").";
-                main.post(() -> Toasts.show(getApplicationContext(), what + " Your latest progress may not be stored.", Toasts.WARN, 5000));
-                DebugLog.add(this, DebugLog.ERROR, "Native stream: not saved on quit: " + what);
-            }
-            if (e.held) DebugLog.add(this, DebugLog.ERROR, "Native stream: " + (r.code == 404 ? "RomM found no game by this claim, yet its status doesn't call it over"
-                    : "no answer to the release") + "; the console may stay held for a few minutes");
-            if (e.overBefore) DebugLog.add(this, DebugLog.EVENT, "Native stream: the game was already over on the server"
-                    + " (404, and its status calls it over: saved and quit on another device, or ended by RomM)");
-            else if (!r.ok()) DebugLog.add(this, DebugLog.ERROR, "Native stream: " + (save ? "save and quit" : "release")
-                    + " failed (" + r.code + " " + shortBody(r.body) + ")");
+            final StreamSession.End e = endOnServer(s, save);
+            final String what = StreamSession.notSaved(save, e); // whatever the reason, the player hears it
+            if (what != null) main.post(() -> Toasts.show(getApplicationContext(), what + " Your latest progress may not be stored.", Toasts.WARN, 5000));
             afterEnd(shot, s, e);
         }, "arcade-stream-end").start();
+    }
+
+    /**
+     * Ends the game on the server and keeps the notes about it right: the one place every end of a claimed game
+     * goes through (quit, save and quit, a problem, the restart that opens or closes it to others). Worker thread,
+     * after Lockout.ending(claim) on the main thread. What follows what is StreamSession.end's (rule 8).
+     */
+    private StreamSession.End endOnServer(StreamSession s, boolean save) {
+        final String at = s.claimedAt;
+        final StreamSession.End e;
+        try {
+            if (apiSilent) apiElsewhere(); // the save and quit has to reach RomM where it answers now
+            e = s.end(save); // (asks again when there is no answer)
+            if (!e.held) clearNote(at);
+            if (e.over) Lockout.over(at, s.platform, gameName, System.currentTimeMillis());
+        } finally { Lockout.ended(at); }
+        final RommApi.Reply r = e.reply;
+        final String what = StreamSession.notSaved(save, e);
+        if (what != null) DebugLog.add(this, DebugLog.ERROR, "Native stream: not saved on quit: " + what);
+        if (e.held) DebugLog.add(this, DebugLog.ERROR, "Native stream: " + (r.code == 404 ? "RomM found no game by this claim, yet its status doesn't call it over"
+                : e.unconfirmed ? "the save was refused only after a try with no answer"
+                : "no answer to the release") + "; the console may stay held for a few minutes");
+        if (e.overBefore) DebugLog.add(this, DebugLog.EVENT, "Native stream: the game was already over on the server"
+                + " (404, and its status calls it over: saved and quit on another device, or ended by RomM)");
+        else if (!r.ok()) DebugLog.add(this, DebugLog.ERROR, "Native stream: " + (save ? "save and quit" : "release")
+                + " failed (" + r.code + " " + shortBody(r.body) + ")");
+        return e;
     }
 
     private void saveAndQuit() {
