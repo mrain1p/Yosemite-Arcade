@@ -72,9 +72,12 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         ui.togetherCount = playing.size();
         LibraryUi.Bar bar = new LibraryUi.Bar();
         bar.tabs = LibraryActivity.TABS;
-        bar.open = -1;
+        bar.open = 4; // (upright on a phone it is a tab along the bottom; the bar above has no tab for it)
         bar.pick = this::toLibrary;
-        bar.search = () -> startActivity(new Intent(this, SearchActivity.class));
+        bar.search = () -> {
+            startActivity(new Intent(this, SearchActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+            if (Device.touch(this)) finish(); // tab to tab: this one closes
+        };
         bar.together = () -> {
             if (Party.in()) startActivity(Party.screen(this));
             else sc.smoothScrollTo(0, 0); // you're here already
@@ -314,13 +317,34 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         col.removeAllViews();
         ui.setTogether(playing.size());
 
-        col.addView(topRow());
-        if (Hangout.needsWebSignIn()) section(signIn(), 28);
-        inbox();
-        playingNow();
-        onArcadeTv();
-        openParties();
-        hostGame();
+        if (Look.narrow(this)) {
+            // upright on a phone: what waits for you and who is playing come first, the three cards as short rows,
+            // your own switches last (they are in Settings too)
+            if (Hangout.needsWebSignIn()) section(signIn(), 12);
+            inbox();
+            playingNow();
+            View[] cards = {friendsCard(), messageCard(), playersCard()};
+            for (int i = 0; i < cards.length; i++) {
+                LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) cards[i].getLayoutParams();
+                lp.topMargin = ui.px(i == 0 ? 28 : 14) - 2 * in;
+                col.addView(cards[i], lp);
+            }
+            onArcadeTv();
+            openParties();
+            hostGame();
+            title(Icons.I.USER, Look.LAVENDER, "You", "how others see you", 28);
+            LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            pl.setMargins(in, in, in, 0);
+            col.addView(profile(), pl);
+        } else {
+            col.addView(topRow());
+            if (Hangout.needsWebSignIn()) section(signIn(), 28);
+            inbox();
+            playingNow();
+            onArcadeTv();
+            openParties();
+            hostGame();
+        }
 
         View again = hadTag == null ? null : find(col, hadTag);
         if (again != null) again.requestFocus();
@@ -397,19 +421,6 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         LinearLayout row = new LinearLayout(this);
         row.setClipChildren(false);
         row.setClipToPadding(false);
-        if (Look.narrow(this)) { // upright on a phone: your profile across the width, then the three cards under it
-            row.setOrientation(LinearLayout.VERTICAL);
-            LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            pl.setMargins(in, in, in, 0);
-            row.addView(profile(), pl);
-            View[] cards = {playersCard(), friendsCard(), messageCard()};
-            for (int i = 0; i < cards.length; i++) {
-                LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) cards[i].getLayoutParams();
-                lp.topMargin = ui.px(20) - (i == 0 ? in : 2 * in);
-                row.addView(cards[i], lp);
-            }
-            return row;
-        }
         LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(ui.px(720), ui.px(390));
         pl.leftMargin = in;
         pl.topMargin = in;
@@ -543,9 +554,9 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
     }
 
     /** One of the four big cards: a gradient, an icon tile, a badge, the name, a line, and a live box at the bottom. */
-    private View bigCard(String tag, int from, int to, Icons.Icon icon, String badge, String name, String about, View live, Runnable click) {
-        // (upright on a phone: across the width, as tall as on the board)
-        TogetherUi.Card c = TogetherUi.card(ui, Look.narrow(this) ? 0 : 316, 390, 24, TogetherUi.gradient(ui, from, to, 24), () -> { PlayingWatch.now(); click.run(); });
+    private View bigCard(String tag, int from, int to, Icons.Icon icon, String badge, String name, String about, String brief, View live, Runnable click) {
+        if (Look.narrow(this)) return shortCard(tag, from, to, icon, badge, name, brief != null ? brief : about, click);
+        TogetherUi.Card c = TogetherUi.card(ui, 316, 390, 24, TogetherUi.gradient(ui, from, to, 24), () -> { PlayingWatch.now(); click.run(); });
         LinearLayout v = new LinearLayout(this);
         v.setOrientation(LinearLayout.VERTICAL);
         v.setPadding(ui.px(22), ui.px(22), ui.px(22), ui.px(22));
@@ -584,6 +595,54 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             bl.rightMargin = ui.px(22);
             c.inner.addView(bd, bl);
         }
+        ui.lift(c.outer, 1.02f);
+        ids.put(c.outer, tag);
+        return c.outer;
+    }
+
+    /**
+     * Upright on a phone a big card is one short row across the width: its icon, its name over what is going on
+     * there right now (line), its count, an arrow. The live box of the tall card is said in that one line.
+     */
+    private View shortCard(String tag, int from, int to, Icons.Icon icon, String badge, String name, String line, final Runnable click) {
+        TogetherUi.Card c = TogetherUi.card(ui, 0, 0, 24, TogetherUi.gradient(ui, from, to, 24), () -> { PlayingWatch.now(); click.run(); });
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(ui.px(22), ui.px(22), ui.px(18), ui.px(22));
+        ImageView ic = new ImageView(this);
+        ic.setImageDrawable(Icons.draw(icon, Look.WHITE, ui.px(30)));
+        int ip = (ui.px(60) - ui.px(30)) / 2;
+        ic.setPadding(ip, ip, ip, ip);
+        ic.setBackground(ui.round(0x29FFFFFF, 18));
+        r.addView(ic, new LinearLayout.LayoutParams(ui.px(60), ui.px(60)));
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.addView(TogetherUi.one(ui, name, 26, Look.WHITE, 700));
+        TextView l = ui.text(line, 18, 0xE6FFFFFF, 400);
+        l.setMaxLines(2);
+        l.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams ll = LibraryUi.wrap();
+        ll.topMargin = ui.px(4);
+        words.addView(l, ll);
+        LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        wl.leftMargin = ui.px(18);
+        r.addView(words, wl);
+        if (badge != null) {
+            TextView bd = ui.text(badge, 17, Look.PAGE_DARK_TEXT, 700);
+            bd.setGravity(Gravity.CENTER);
+            bd.setSingleLine(true);
+            bd.setPadding(ui.px(14), 0, ui.px(14), 0);
+            bd.setBackground(ui.round(Look.WHITE, 20));
+            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(40));
+            bl.leftMargin = ui.px(12);
+            r.addView(bd, bl);
+        }
+        ImageView chev = new ImageView(this);
+        chev.setImageDrawable(Icons.draw(Icons.I.CHEV, 0xB3FFFFFF, ui.px(24)));
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(ui.px(24), ui.px(24));
+        cl.leftMargin = ui.px(8);
+        r.addView(chev, cl);
+        c.inner.addView(r, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         ui.lift(c.outer, 1.02f);
         ids.put(c.outer, tag);
         return c.outer;
@@ -641,7 +700,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
             live.addView(t, tl);
         } else live.addView(liveText(line));
         return bigCard("party", 0xFFA01CF5, 0xFF5A0896, Icons.I.PEOPLE, Party.in() ? Party.members.size() + " in it" : null, name, about,
-                live, this::friendsMenu);
+                faces.isEmpty() ? "Nobody else is on right now" : line, live, this::friendsMenu);
     }
 
     private void friendsMenu() {
@@ -693,9 +752,16 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         for (Seats.Seat s : who) friends |= s != null && s.friend;
         // (a host with no controller or phone has no seat in the party's game, alone too: the remote is no player)
         boolean watching = Party.in() && Party.hosting && !Party.playsHere();
+        StringBuilder here = new StringBuilder(); // (the short card upright: who holds a seat, in one line)
+        for (int i = 0; i < who.length; i++) {
+            if (who[i] == null || watching) continue;
+            if (here.length() > 0) here.append("  ·  ");
+            here.append("P").append(i + 1).append(' ').append(Seats.line(this, who[i]));
+        }
         return bigCard("players", 0xFF2C64C9, 0xFF16336B, Icons.I.PAD, Seats.taken(who) + " of 4", "On " + Device.here(this),
                 watching ? "You watch · a controller or phone gets you a seat"
-                        : friends ? "Controllers and phones here, and your party" : "People in the room: controllers and phones", live,
+                        : friends ? "Controllers and phones here, and your party" : "People in the room: controllers and phones",
+                here.length() > 0 ? here.toString() : null, live,
                 () -> startActivity(new Intent(this, PlayersActivity.class).putExtra(SettingsActivity.EXTRA_BACK, "Play together")));
     }
 
@@ -729,7 +795,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         }
         if (Device.touch(this)) fresh = ChatStore.unreadTotal(this); // a phone: its chat screen's count, the same one
         return bigCard("msg", 0xFFC2457A, 0xFF6B1F44, Icons.I.SPARKLE, fresh > 0 ? fresh + " new" : null, "Messages",
-                "Write or send a quick reaction", live, () -> {
+                "Write or send a quick reaction", msgs.isEmpty() ? null : msgs.get(0).from + ": " + msgs.get(0).text, live, () -> {
                     if (Device.touch(this)) { ChatActivity.openList(this); return; } // a phone: its chat screen
                     if (base == null) { Toasts.show(this, "Still finding your server. Try again in a moment.", Toasts.INFO); return; }
                     Messages.compose(this, base, null);
@@ -1333,6 +1399,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
     @Override
     protected void onResume() {
         super.onResume();
+        place = 4;
         Hangout.watch(refresh);
         Party.openChanged = refresh;
         TogetherData.changed = refresh;

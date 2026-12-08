@@ -32,7 +32,19 @@ public class ScreensTurnWithoutChangingSize {
         T.eq(Device.NARROW, Device.formFor(1080 / k(1080, 2400)), "emulator upright, about 823");
         T.eq(Device.WIDE, Device.formFor(2400 / k(2400, 1080)), "emulator sideways, about 1828");
         T.eq(Device.NARROW, Device.formFor(904 / k(904, 2316)), "closed Fold upright, about 689");
-        T.eq(Device.WIDE, Device.formFor(1968 / k(1968, 2184)), "open Fold upright, about 1500: wide");
+        T.eq(Device.WIDE, Device.formFor(1968 / k(1968, 2184)), "open Fold upright, about 1500: wide by its width alone (a dialog there is a card)");
+    }
+
+    public static void testAWindowThatIsTallAsWellAsWideTakesTheUprightLayouts() {
+        float f = k(1968, 2184);
+        T.eq(Device.NARROW, Device.formFor(1968 / f, 2184 / f), "open Fold upright: the phone layouts, more tiles to a line");
+        T.eq(Device.NARROW, Device.formFor(2184 / f, 1968 / f), "open Fold on its side: the same");
+        float p = k(2400, 1080);
+        T.eq(Device.WIDE, Device.formFor(2400 / p, 1080 / p), "a phone held sideways is wide but short: the TV's layout");
+        T.eq(Device.NARROW, Device.formFor(1080 / p, 2400 / p), "a phone upright");
+        float t = Device.kFor(false, true, 2560, 1600, 1.5f);
+        T.eq(Device.WIDE, Device.formFor(2560 / t, 1600 / t), "a big tablet on its side holds 1920 across: the TV's layout");
+        T.eq(Device.NARROW, Device.formFor(1600 / t, 2560 / t), "the same tablet upright: the phone layouts");
     }
 
     public static void testAWideScreenIsLaidOut1920DesignPxAcross() {

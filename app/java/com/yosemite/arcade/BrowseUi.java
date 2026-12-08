@@ -732,6 +732,67 @@ final class BrowseUi {
             ui.lift(this);
         }
 
+        private boolean hand;
+        private TextView bubble;
+
+        /**
+         * Upright on a phone the strip is made for a thumb: bigger letters, a touch that reaches the screen's edge
+         * and a little to the left of the strip, and the letter under the thumb shown large beside it (bubble).
+         * Sideways and on a TV it is as drawn. Called when the list is arranged for the way the phone is held.
+         */
+        void hand(boolean narrow) {
+            hand = narrow && Device.touch(a);
+            int in = ui.inset(), l = hand ? px(12) : 0, r = hand ? px(36) - in : 0;
+            GradientDrawable face = ui.round(LibraryUi.CARD, 26);
+            face.setStroke(Math.max(1, px(1)), LibraryUi.KEY);
+            android.graphics.drawable.Drawable bg = Look.control(a, face, 26);
+            setBackground(hand ? new android.graphics.drawable.InsetDrawable(bg, l, 0, r, 0) : bg);
+            setPadding(in + l, in + px(10), in + r, in + px(10));
+            ViewGroup.LayoutParams lp = getLayoutParams();
+            if (lp instanceof FrameLayout.LayoutParams) {
+                lp.width = px(52) + 2 * in + l + r;
+                ((FrameLayout.LayoutParams) lp).rightMargin = px(36) - in - r;
+                setLayoutParams(lp);
+            }
+            if (!hand && bubble != null) bubble.setVisibility(GONE);
+            show(cur);
+        }
+
+        /**
+         * For a thumb the letters share the height there is under the header, up to 44 design px each (a TV's are
+         * 24): a tall phone gets a strip most of the way down the screen.
+         */
+        @Override protected void onMeasure(int w, int h) {
+            int each = px(24);
+            if (hand && MeasureSpec.getMode(h) != MeasureSpec.UNSPECIFIED) {
+                int room = MeasureSpec.getSize(h) - getPaddingTop() - getPaddingBottom() - px(16) - (cells.length - 1) * px(1);
+                each = Math.max(px(24), Math.min(px(44), room / cells.length));
+            }
+            for (TextView t : cells) t.getLayoutParams().height = each; // (measured right below)
+            super.onMeasure(w, h);
+        }
+
+        /** The letter under the thumb, large, left of the strip at the thumb's height (-1: away). */
+        private void bubble(int at) {
+            if (at < 0 || !hand || !(getParent() instanceof FrameLayout)) {
+                if (bubble != null) bubble.setVisibility(GONE);
+                return;
+            }
+            if (bubble == null) {
+                bubble = ui.text("", 52, Look.WHITE, 700);
+                bubble.setGravity(Gravity.CENTER);
+                bubble.setBackground(ui.round(LibraryUi.ACCENT, 32));
+                FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(px(112), px(112), Gravity.TOP | Gravity.END);
+                bl.rightMargin = getWidth() + px(4);
+                ((FrameLayout) getParent()).addView(bubble, bl);
+            }
+            bubble.setText(String.valueOf(LETTERS.charAt(at)));
+            float mid = (cells[at].getTop() + cells[at].getBottom()) / 2f;
+            bubble.setTranslationY(Math.max(0, getTop() + getTranslationY() + mid - px(56)));
+            bubble.setVisibility(VISIBLE);
+            bubble.bringToFront();
+        }
+
         /**
          * By finger: the letter under the finger (the nearest one that has games) is picked as it moves, and the
          * list follows; lifting the finger leaves the slider (as OK does).
@@ -746,12 +807,15 @@ final class BrowseUi {
                     show(at);
                     if (pick != null) pick.pick(at);
                 }
+                bubble(at >= 0 ? at : cur);
                 return true;
             }
             if (act == android.view.MotionEvent.ACTION_UP) {
+                bubble(-1);
                 if (done != null) done.run();
                 return true;
             }
+            if (act == android.view.MotionEvent.ACTION_CANCEL) bubble(-1);
             return act == android.view.MotionEvent.ACTION_CANCEL || super.onTouchEvent(e);
         }
 
@@ -786,7 +850,7 @@ final class BrowseUi {
                 boolean on = i == letter;
                 TextView t = cells[i];
                 t.setTextColor(on ? Look.WHITE : have[i] ? LibraryUi.DIM : Look.FAINT);
-                t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px(on ? 17 : 14));
+                t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px(hand ? (on ? 23 : 20) : on ? 17 : 14));
                 t.setBackground(on ? ui.round(LibraryUi.ACCENT, 16) : null);
             }
         }

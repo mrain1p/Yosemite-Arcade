@@ -59,20 +59,33 @@ public class TvActivity extends Activity implements Device.Turning {
     private boolean backWanted() { return Device.touch(this) && form == Device.NARROW && backTitle() != null; }
 
     /**
-     * Upright on a phone: the library tab this screen sits under (0 Home, 1 Consoles, 2 Collections), for a screen
-     * that keeps the library's tabs along its bottom with that one lit: a tap goes to that tab. -1: no tabs here (or
-     * the screen has its own).
+     * Upright on a phone: the tab this screen sits under (0 Home, 1 Consoles, 2 Collections, 3 Search, 4 Play
+     * together), for a screen that keeps the tabs along its bottom with that one lit: a tap goes to that tab. -1: no
+     * tabs here (or the screen has its own).
      */
     int underTab() { return -1; }
 
-    private View tabBar;
+    /**
+     * In the hand: the tab the player last stood on (as underTab counts them). A page opened from there (a game's
+     * page, a list from Home) keeps that one lit.
+     */
+    static int place;
+
+    private View tabBar, sideBack;
+
+    /**
+     * In the hand, held sideways (the wide layout): a Back arrow in the page's top left corner, in the margin the
+     * TV's layouts leave there, on every screen that has a Back bar upright. Android's own Back is there too.
+     */
+    private boolean sideBackWanted() { return Device.touch(this) && form != Device.NARROW && backTitle() != null && keepsBack(); }
 
     private boolean tabsWanted() { return Device.touch(this) && form == Device.NARROW && underTab() >= 0; }
 
     /** The room the tabs kept along the bottom take from the page's height, in px (0: none). */
     int tabRoom() { return tabsWanted() ? Math.round(LibraryUi.TABS_N * builtK) : 0; }
 
-    private void toTab(int tab) {
+    /** To a tab of the library, every screen above it closed. */
+    void toTab(int tab) {
         LibraryActivity.wantTab = tab;
         startActivity(new android.content.Intent(this, LibraryActivity.class)
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP));
@@ -97,7 +110,8 @@ public class TvActivity extends Activity implements Device.Turning {
         if (backBar != null && backBar.getParent() != content) backBar = null;
         if (foot > 0 && tabBar == null) {
             tabBar = new LibraryUi(this).tabsBelow(underTab(), this::toTab,
-                    () -> startActivity(new android.content.Intent(this, SearchActivity.class)));
+                    () -> startActivity(new android.content.Intent(this, SearchActivity.class)
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)));
             content.setClipToPadding(false);
             android.widget.FrameLayout.LayoutParams tl = new android.widget.FrameLayout.LayoutParams(
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT, foot, android.view.Gravity.BOTTOM);
@@ -107,6 +121,28 @@ public class TvActivity extends Activity implements Device.Turning {
         if (tabBar != null) {
             tabBar.setVisibility(foot > 0 ? View.VISIBLE : View.GONE);
             if (foot > 0) tabBar.bringToFront();
+        }
+        boolean side = sideBackWanted();
+        if (sideBack != null && sideBack.getParent() != content) sideBack = null;
+        if (side && sideBack == null) {
+            // (the page's own margin is 96 design px: the corner is the arrow's, the circle sits in its middle)
+            android.widget.FrameLayout corner = new android.widget.FrameLayout(this);
+            View circle = new View(this);
+            circle.setBackground(Look.round(this, Look.CARD_85, 34));
+            corner.addView(circle, new android.widget.FrameLayout.LayoutParams(Look.px(this, 68), Look.px(this, 68), android.view.Gravity.CENTER));
+            android.widget.ImageView arrow = new android.widget.ImageView(this);
+            arrow.setImageDrawable(Icons.draw(Icons.I.ARROW, Look.TEXT, Look.px(this, 36)));
+            arrow.setRotation(180);
+            corner.addView(arrow, new android.widget.FrameLayout.LayoutParams(Look.px(this, 36), Look.px(this, 36), android.view.Gravity.CENTER));
+            corner.setContentDescription("Back");
+            corner.setFocusable(false); // a finger's: a controller has B
+            corner.setOnClickListener(v -> onBackPressed());
+            content.addView(corner, new android.widget.FrameLayout.LayoutParams(Look.px(this, 96), Look.px(this, 96), android.view.Gravity.TOP | android.view.Gravity.LEFT));
+            sideBack = corner;
+        }
+        if (sideBack != null) {
+            sideBack.setVisibility(side ? View.VISIBLE : View.GONE);
+            if (side) sideBack.bringToFront();
         }
         if (!backWanted()) {
             if (backBar != null) backBar.setVisibility(View.GONE);
@@ -195,7 +231,7 @@ public class TvActivity extends Activity implements Device.Turning {
 
     private int formNow() {
         if (Device.tv(this) || !turns()) return Device.WIDE;
-        return Device.formFor(Device.windowWidth(this) / builtK);
+        return Device.formFor(Device.windowWidth(this) / builtK, Device.windowHeight(this) / builtK);
     }
 
     /** The width in px the screen lays itself out in now: the one it was built for, or for its form (Device.layoutWidth). */

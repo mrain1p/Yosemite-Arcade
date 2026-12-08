@@ -112,8 +112,23 @@ final class Device {
         return 24 + (size - 15) * 4 / 13f;
     }
 
-    /** The form for a window this many design px wide. */
+    /** The form for a window this many design px wide, whatever its height (a dialog's card or sheet). */
     static int formFor(float designWidth) { return designWidth < NARROW_BELOW ? NARROW : WIDE; }
+
+    /**
+     * A window at least this many design px high, and not yet FULL_WIDTH across, also takes the upright form: an
+     * open folding phone, a tablet held upright. The TV's layout shown there was the whole 1920 squeezed into
+     * 700 to 850 dp, everything a fifth smaller than on a phone held sideways; the upright layouts count their
+     * tiles from the width (Device.grid), so they fill it instead. A phone held sideways is wide but short, and
+     * keeps the TV's layout.
+     */
+    static final int TALL_FROM = 1100, FULL_WIDTH = 1900;
+
+    /** The form for a window this many design px wide and high: upright on a phone, and on a window that is tall too. */
+    static int formFor(float designWidth, float designHeight) {
+        if (designWidth < NARROW_BELOW) return NARROW;
+        return designHeight >= TALL_FROM && designWidth < FULL_WIDTH ? NARROW : WIDE;
+    }
 
     /**
      * The width in px a screen lays itself out in, for its form: narrow takes the window as it is; wide is always
@@ -287,7 +302,7 @@ final class Device {
         if (a instanceof TvActivity) {
             TvActivity t = (TvActivity) a;
             if (a == c || !t.turns()) return t.form();
-            return formFor(windowWidth(c) / turningK(c));
+            return formFor(windowWidth(c) / turningK(c), windowHeight(c) / turningK(c));
         }
         return WIDE;
     }
