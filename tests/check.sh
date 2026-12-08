@@ -2,11 +2,11 @@
 # The app's checks on Linux, in one script: what tests\precommit.ps1 runs on Windows, for CI and for a Linux
 # checkout. No device, no server, no keystore.
 #
-#   tests/check.sh                 # version, compile, old-Android (API 25), native library, unit tests
-#   tests/check.sh --update-api25  # accept the current list of guarded newer-API uses as known
+#   tests/check.sh                 # version, compile, old-Android (API 24), native library, unit tests
+#   tests/check.sh --update-api24  # accept the current list of guarded newer-API uses as known
 #
 # Env:
-#   ANDROID_HOME  SDK with build-tools 35+, platforms;android-34 and platforms;android-25
+#   ANDROID_HOME  SDK with build-tools 35+, platforms;android-34 and platforms;android-24
 #   LIBS_DIR      the libraries, laid out as build.sh expects (default: ./libs, which tests/libs.sh fills)
 #   ANDROID_NDK   optional: the NDK (default: newest under $ANDROID_HOME/ndk)
 # Last line is "CHECKS OK" (exit 0) or "... FAILED: ..." (exit 1).
@@ -16,7 +16,7 @@ app="$root/app"
 : "${ANDROID_HOME:?set ANDROID_HOME to the Android SDK}"
 BT="${ANDROID_BT:-$(ls -d "$ANDROID_HOME"/build-tools/* 2>/dev/null | sort -V | tail -1 || true)}"
 JAR="${ANDROID_JAR:-$ANDROID_HOME/platforms/android-34/android.jar}"
-OLD="$ANDROID_HOME/platforms/android-25/android.jar"
+OLD="$ANDROID_HOME/platforms/android-24/android.jar"
 LIBS="${LIBS_DIR:-$root/libs}"
 fail() { echo "$1 FAILED: $2"; exit 1; }
 [ -x "$BT/aapt2" ] || fail CHECK "no build-tools under $ANDROID_HOME (sdkmanager \"build-tools;35.0.0\")"
@@ -43,11 +43,11 @@ javac --release 8 -nowarn -Xlint:-options -encoding UTF-8 -classpath "$JAR:$libs
   2>&1 | grep -v '^Note: ' ; [ "${PIPESTATUS[0]}" -eq 0 ] || fail CHECK "javac"
 echo "CHECK OK: the app compiles"
 
-# ---- old Android: compile against API 25; every error must be a known, guarded use -----------------
-# One line per error: "File.java | message | symbol | location" (no line numbers), as tests\api25.ps1 writes them,
+# ---- old Android: compile against API 24; every error must be a known, guarded use -----------------
+# One line per error: "File.java | message | symbol | location" (no line numbers), as tests\api24.ps1 writes them,
 # kept once per USE, not once per kind: a second use of the same thing in the same file is one more line, and fails.
-[ -f "$OLD" ] || fail API25 'platforms;android-25 is not installed (sdkmanager "platforms;android-25")'
-known="$root/tests/api25-known.txt"
+[ -f "$OLD" ] || fail API24 'platforms;android-24 is not installed (sdkmanager "platforms;android-24")'
+known="$root/tests/api24-known.txt"
 javac -source 8 -target 8 -bootclasspath "$OLD" -nowarn -Xlint:-options -Xmaxerrs 100000 -encoding UTF-8 \
   -classpath "$libs" -d "$out/old" @"$out/src.txt" > "$out/old.txt" 2>&1
 awk '
@@ -60,26 +60,26 @@ awk '
   file != "" && /^[ \t]+location:[ \t]+/ { loc = $0; sub(/^[ \t]+location:[ \t]+/, "", loc); gsub(/[ \t\r]+$/, "", loc); next }
   END { flush() }' "$out/old.txt" > "$out/found.tsv"
 cut -f1 "$out/found.tsv" | LC_ALL=C sort > "$out/keys.txt"
-if [ "${1:-}" = "--update-api25" ]; then
-  { echo '# Uses of Android APIs newer than 7.1 (API 25) that are known to be safe: each sits behind an SDK_INT check'
-    echo '# or is a callback old Android never calls. Written by tests\api25.ps1 -Update; review every new line'
+if [ "${1:-}" = "--update-api24" ]; then
+  { echo '# Uses of Android APIs newer than 7.0 (API 24) that are known to be safe: each sits behind an SDK_INT check'
+    echo '# or is a callback old Android never calls. Written by tests\api24.ps1 -Update; review every new line'
     echo '# before accepting it. Format: File | compiler message | symbol | location'
     cat "$out/keys.txt"; } > "$known"
-  echo "API25: wrote $(wc -l < "$out/keys.txt") known uses to tests/api25-known.txt"; exit 0
+  echo "API24: wrote $(wc -l < "$out/keys.txt") known uses to tests/api24-known.txt"; exit 0
 fi
 grep -v '^#' "$known" 2>/dev/null | tr -d '\r' | grep -v '^$' | LC_ALL=C sort > "$out/known.txt"
 # (comm on lists that keep repeats compares counts: three uses known, four found -> one new)
 LC_ALL=C comm -23 "$out/keys.txt" "$out/known.txt" > "$out/new.txt"
 gone="$(LC_ALL=C comm -13 "$out/keys.txt" "$out/known.txt" | wc -l)"
-[ "$gone" -eq 0 ] || echo "API25 note: $gone known uses are no longer in the code (run with --update-api25 to prune)."
+[ "$gone" -eq 0 ] || echo "API24 note: $gone known uses are no longer in the code (run with --update-api24 to prune)."
 if [ -s "$out/new.txt" ]; then
-  echo "API25 FAILED: $(wc -l < "$out/new.txt") use(s) of an API newer than Android 7.1 that are not known to be guarded:"
+  echo "API24 FAILED: $(wc -l < "$out/new.txt") use(s) of an API newer than Android 7.0 that are not known to be guarded:"
   # (every use of a key that grew is listed: the new one is among them)
   LC_ALL=C sort -u "$out/new.txt" | while IFS= read -r k; do grep -F "$k"$'\t' "$out/found.tsv" | awk -F'\t' '{ print "  " $2 "  " $1 }'; done
-  echo 'Guard each with an SDK_INT check (then tests/check.sh --update-api25), or use an older API.'
+  echo 'Guard each with an SDK_INT check (then tests/check.sh --update-api24), or use an older API.'
   exit 1
 fi
-echo "API25 OK ($(wc -l < "$out/keys.txt") known guarded uses)"
+echo "API24 OK ($(wc -l < "$out/keys.txt") known guarded uses)"
 
 # ---- native sound library: compiles for both ARM kinds with warnings as errors (skipped without an NDK) --
 NDK="${ANDROID_NDK:-$(ls -d "$ANDROID_HOME"/ndk/* 2>/dev/null | sort -V | tail -1 || true)}"

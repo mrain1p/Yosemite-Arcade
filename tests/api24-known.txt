@@ -1,5 +1,5 @@
-# Uses of Android APIs newer than 7.1 (API 25) that are known to be safe: each sits behind an SDK_INT check
-# or is a callback old Android never calls. Written by tests\api25.ps1 -Update; review every new line
+# Uses of Android APIs newer than 7.0 (API 24) that are known to be safe: each sits behind an SDK_INT check
+# or is a callback old Android never calls. Written by tests\api24.ps1 -Update; review every new line
 # before accepting it. Format: File | compiler message | symbol | location
 AudioEngine.java | cannot find symbol | variable PERFORMANCE_MODE_LOW_LATENCY | class AudioTrack
 ChatActivity.java | cannot find symbol | variable ACTION_APP_NOTIFICATION_SETTINGS | class Settings

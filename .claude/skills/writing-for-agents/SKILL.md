@@ -103,7 +103,7 @@ things that exist:
   version (`app/AndroidManifest.xml`), the class list, `git log`, `tests/device/README.md`,
   a script's own header. What the skills cache is what no file confesses: the reason behind
   a choice, and the trap that has already cost a session.
-- **The checks are documents too.** `tests/api25-known.txt` and the unit tests pin decisions
+- **The checks are documents too.** `tests/api24-known.txt` and the unit tests pin decisions
   with their reasons. One whose reason has gone stale is sediment: prune it in the same
   commit that changes the behaviour.
 - **Commit messages and `design/history.md` are the long form.** The reasoning goes there,

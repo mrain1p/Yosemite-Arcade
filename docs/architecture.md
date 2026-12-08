@@ -26,7 +26,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
 3. **One address decision.** `Library.choose(server)` is the home-or-away ladder; `Library.streamIntent` is the
    one place a stream route is worked out. Don't work either out a second time.
 4. **Old Android is real.** `minSdk` is 24 (Android 7.0) and a Fire TV on Android 7.1 (API 25) is in use. Anything newer than
-   API 25 sits behind an `SDK_INT` check. `tests/api25.ps1` enforces this on commit.
+   API 24 sits behind an `SDK_INT` check. `tests/api24.ps1` enforces this on commit.
 5. **The version lives in two places** that move together: `app/AndroidManifest.xml` (`versionCode`,
    `versionName`) and `BuildInfo.VERSION`. A `versionCode` is never reused.
 6. **The signing key never changes.** A different key means every installed copy must be uninstalled.
