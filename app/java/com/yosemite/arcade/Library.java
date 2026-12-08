@@ -376,6 +376,17 @@ final class Library {
         a.startActivity(i);
     }
 
+    /** A stream that shows its start screen whatever the Resume setting says ("Pick a save or start fresh"). */
+    static void pickStream(Activity a, Store store, int romId) {
+        Store.Server s = store.active();
+        String b = base;
+        if (s == null || b == null || !store.nativeStreams()) { playStream(a, store, romId, 0); return; }
+        Intent i = streamIntent(a, s, romId, b);
+        DebugLog.add(a, DebugLog.EVENT, "Library: stream game " + romId + ", asking where to start" + from(a));
+        i.putExtra(StreamActivity.EXTRA_PICK, true);
+        a.startActivity(i);
+    }
+
     /** A stream that starts on one disc of a multi-disc game (picked on the game page), without a save state. */
     static void playStreamDisc(Activity a, Store store, int romId, int fileId) {
         Store.Server s = store.active();

@@ -2887,6 +2887,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (StreamSession.saveMayBeLost(save, e.saved, e.overBefore)) { // whatever the reason, the player hears it
                 final String what = r.ok() ? "The emulator didn't confirm the save."
                         : StreamSession.again(r.code) ? "The server didn't answer the save."
+                        : e.unconfirmed ? "The server didn't confirm the save."
                         : "RomM couldn't save the game (" + r.code + ").";
                 main.post(() -> Toasts.show(getApplicationContext(), what + " Your latest progress may not be stored.", Toasts.WARN, 5000));
                 DebugLog.add(this, DebugLog.ERROR, "Native stream: not saved on quit: " + what);
@@ -3443,22 +3444,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         launch.showProblem(heading, message, labels.toArray(new String[0]), actions.toArray(new Runnable[0]));
     }
 
-    /** The library's Consoles, showing the ones that play (nothing claimed stays behind). */
+    /** The library's Consoles, with the filter the player chose there (nothing claimed stays behind). */
     private void pickAnother() {
         endSession(false, "Pick another game");
-        // this time only: the filter the player chose on Consoles stays theirs (the library applies this once
-        // when it opens Consoles and sets it back to -1)
-        if (UiPrefs.consoleFilter(this) == UiPrefs.CSHOW_ALL) wantConsoleFilter = UiPrefs.CSHOW_PLAYABLE;
         LibraryActivity.wantTab = 1;
         startActivity(new Intent(this, LibraryActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
         finish();
     }
-
-    /**
-     * A Consoles filter (UiPrefs.CSHOW_*) for the library's next opening of the Consoles tab only, -1 = none.
-     * Set by the problem screen's "Pick another game"; LibraryActivity reads it once and resets it.
-     */
-    static int wantConsoleFilter = -1;
 
     /** RomM's in-browser player on this TV, for a game that plays both ways. */
     private void playOnTvInstead() {

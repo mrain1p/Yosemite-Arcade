@@ -519,6 +519,9 @@ final class Store {
 
     long lastUpdateCheck() { return p.getLong("updCheck", 0); }
     void setLastUpdateCheck(long t) { p.edit().putLong("updCheck", t).apply(); }
+    /** Not before this time does the app look for an update by itself again (a look that got no answer). */
+    long updateRetryAt() { return p.getLong("updRetryAt", 0); }
+    void setUpdateRetryAt(long t) { p.edit().putLong("updRetryAt", t).apply(); }
 
     /** Bumped on any change the player must rebuild for. */
     int revision() { return p.getInt("rev", 0); }

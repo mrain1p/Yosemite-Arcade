@@ -38,12 +38,17 @@ final class SearchFilters {
     private static volatile List<String> genres = Collections.emptyList(), regions = Collections.emptyList(),
             playerCounts = Collections.emptyList();
     private static volatile boolean valuesLoaded;
+    /** How long the kept values and consoles are taken as they are: after that they are read again (a console added on the server). */
+    private static final long FRESH_MS = 5 * 60_000L;
+    private static volatile long valuesAt, platformsAt;
+    private static boolean fresh(long at) { long age = android.os.SystemClock.elapsedRealtime() - at; return age >= 0 && age < FRESH_MS; }
 
     /** RomM's genre / region / player-count values (/api/roms/filters). Not on the main thread. */
     static void loadValues(String base) {
-        if (base == null || (valuesLoaded && base.equals(valuesBase))) return;
+        if (base == null || (valuesLoaded && base.equals(valuesBase) && fresh(valuesAt))) return;
         JSONObject o = Library.json(base + "/api/roms/filters");
-        if (o == null) return;
+        if (o == null) return; // (no answer: what was read before stays)
+        valuesAt = android.os.SystemClock.elapsedRealtime();
         genres = names(o.opt("genres"));
         regions = names(o.opt("regions"));
         playerCounts = names(o.opt("player_counts"));
@@ -82,7 +87,8 @@ final class SearchFilters {
     /** Console slug -> RomM id, from the library's data or /api/platforms. Not on the main thread. */
     static Map<String, Integer> platforms(String base) {
         synchronized (PLATFORM_IDS) {
-            if (base != null && base.equals(platformsBase) && !PLATFORM_IDS.isEmpty()) return new HashMap<>(PLATFORM_IDS);
+            boolean kept = base != null && base.equals(platformsBase) && !PLATFORM_IDS.isEmpty();
+            if (kept && fresh(platformsAt)) return new HashMap<>(PLATFORM_IDS);
             Map<String, Integer> got = new HashMap<>();
             int total = 0;
             LibraryActivity.Data d = LibraryActivity.lastData();
@@ -102,7 +108,8 @@ final class SearchFilters {
                 PLATFORM_IDS.putAll(got);
                 platformsBase = base;
                 libraryTotal = total;
-            }
+                platformsAt = android.os.SystemClock.elapsedRealtime();
+            } else if (kept) return new HashMap<>(PLATFORM_IDS); // (no answer: what was read before stays)
             return got;
         }
     }

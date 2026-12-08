@@ -55,14 +55,14 @@ final class Updates {
         }
         if (!store.updateFound().isEmpty() && compare(store.updateFound(), BuildInfo.VERSION) <= 0) store.setUpdateFound(""); // installed since
         tidy(a);
-        if (System.currentTimeMillis() - store.lastUpdateCheck() < CHECK_EVERY_MS) return;
-        store.setLastUpdateCheck(System.currentTimeMillis()); // also keeps two screens from both asking
+        long now = System.currentTimeMillis();
+        if (now - store.lastUpdateCheck() < CHECK_EVERY_MS || now < store.updateRetryAt()) return;
+        // (the time of the next try, not of a check: "last checked" only ever names a check that got an answer)
+        store.setUpdateRetryAt(now + 2 * 60 * 60 * 1000L); // also keeps two screens from both asking
         new Thread(() -> {
             Result r = check();
-            if (r.error != null) { // offline or GitHub unreachable: no message, ask again in two hours
-                store.setLastUpdateCheck(System.currentTimeMillis() - CHECK_EVERY_MS + 2 * 60 * 60 * 1000L);
-                return;
-            }
+            if (r.error != null) return; // offline or GitHub unreachable: no message, ask again in two hours
+            store.setLastUpdateCheck(System.currentTimeMillis());
             String was = store.updateFound();
             store.setUpdateFound(r.newer ? r.latest : "");
             if (r.newer && !r.latest.equals(was) && found != null) a.runOnUiThread(found);
