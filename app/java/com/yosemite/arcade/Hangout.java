@@ -242,8 +242,26 @@ final class Hangout {
 
     /** Our Visibility changed: tell everyone now. */
     static void visibilityChanged() {
-        thread().post(() -> { if (room != null) here(false); });
+        thread().post(() -> { if (room != null) { here(false); herePrivately(); } });
     }
+
+    /** Our "here" to each connection privately: the copy the others believe once they know us (takesWord). */
+    private static void herePrivately() {
+        try { sendEach("here", new JSONObject().put("ask", false).put("hidden", isHidden()).put("v", BuildInfo.VERSION)); } catch (Exception ignored) { }
+    }
+
+    // A message to the whole room carries no sender from RomM, only the connection key written in it, and every
+    // member can read every key. So what a room message says about a person (hidden, their app's version, an open
+    // party) counts only until that connection has spoken to us privately once, where RomM names the sender: from
+    // then on only its private word counts. Two apps of this version do that within a second of meeting (each
+    // answers the other's first "here" privately). An older app never speaks privately first and is taken at its
+    // room word, as before.
+    private static final Set<String> vouched = new java.util.HashSet<>(); // connections that told us "here" privately
+    private static final Set<String> told = new java.util.HashSet<>();    // connections we told privately
+
+    /** Whether what a message says about its sender is believed: a private one always, a room one only from a
+     *  connection that never spoke to us privately. */
+    static boolean takesWord(boolean direct, boolean vouched) { return direct || !vouched; }
 
     /**
      * Sends a message of this type to these people (null: everyone in the hangout). False when we aren't in the
@@ -350,6 +368,8 @@ final class Hangout {
         work.removeCallbacks(beacon);
         inRoom.clear();
         heard.clear();
+        vouched.clear();
+        told.clear();
         unlistedHere.clear();
         SelkiesSocket s = sock;
         sock = null;
@@ -379,6 +399,8 @@ final class Hangout {
         unlisted = false;
         acks.clear();
         inRoom.clear();
+        vouched.clear(); // (we come back as a new connection: everyone meets again)
+        told.clear();
         unlistedHere.clear();
         setPeople(new ArrayList<>());
         work.removeCallbacks(recheck);
@@ -589,7 +611,7 @@ final class Hangout {
         }
         keysByName = byName;
         // beacons heard before RomM listed their connection count now (under the name RomM lists)
-        for (String k : new ArrayList<>(unlistedHere.keySet())) if (inRoom.containsKey(k)) hereFrom(k, unlistedHere.remove(k));
+        for (String k : new ArrayList<>(unlistedHere.keySet())) if (inRoom.containsKey(k)) hereFrom(k, unlistedHere.remove(k), false);
         present();
         if (newKeys) MAIN.post(() -> { for (Runnable r : watchers) r.run(); }); // (also when only a connection changed)
     }
@@ -729,7 +751,8 @@ final class Hangout {
         cut(m, "host", 64);
         cut(m, "platform", 64);
         cut(m, "container", 120);
-        if ("here".equals(type)) { hereFrom(k, m); return; }
+        if ("here".equals(type)) { hereFrom(k, m, direct); return; }
+        if (!takesWord(direct, vouched.contains(k))) return; // (party-open in the room under a key that speaks privately)
         // the name RomM lists for the sending connection, never the one written in the message (a room message
         // carries no sender from RomM: its fromKey must at least be a connection RomM lists, under that name)
         final String from = senderName(direct, type, k, inRoom);
@@ -743,7 +766,7 @@ final class Hangout {
 
     /** A "here" beacon (hangout thread). Its name is the one RomM lists for that connection; a connection RomM
      *  doesn't list yet adds no name of its own making (users-updated may come after it: then it counts). */
-    private static void hereFrom(String k, JSONObject m) {
+    private static void hereFrom(String k, JSONObject m, boolean direct) {
         if (heard.size() > 300 && !heard.containsKey(k)) {
             // connections that left or went quiet make room first (every reconnect of every device is a new one):
             // else, after 300 of them, nobody new would ever count as here
@@ -763,9 +786,14 @@ final class Hangout {
         }
         boolean fresh = !heard.containsKey(k);
         heard.put(k, System.currentTimeMillis());
-        heardHidden(from, m.optBoolean("hidden"));
-        versions.put(from.toLowerCase(java.util.Locale.ROOT), m.optString("v", m.has("hidden") ? "0.24.0" : "")); // 0.24.0 sent "hidden" but no "v"
-        if (m.optBoolean("ask") && fresh) try { send("here", new JSONObject().put("ask", false).put("hidden", isHidden()).put("v", BuildInfo.VERSION), from); } catch (Exception ignored) { }
+        if (takesWord(direct, vouched.contains(k))) {
+            heardHidden(from, m.optBoolean("hidden"));
+            versions.put(from.toLowerCase(java.util.Locale.ROOT), m.optString("v", m.has("hidden") ? "0.24.0" : "")); // 0.24.0 sent "hidden" but no "v"
+        }
+        if (direct) vouched.add(k);
+        // answered privately once per connection: to a newcomer's question, and to anyone's first private word
+        // (so both sides know each other after one round)
+        if ((m.optBoolean("ask") && fresh || direct) && told.add(k)) try { send("here", new JSONObject().put("ask", false).put("hidden", isHidden()).put("v", BuildInfo.VERSION), from); } catch (Exception ignored) { }
         present();
     }
 

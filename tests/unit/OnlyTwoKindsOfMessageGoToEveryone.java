@@ -28,6 +28,14 @@ public class OnlyTwoKindsOfMessageGoToEveryone {
         for (String t : new String[]{"msg", "invite", "ask", "answer", ""}) T.no(Hangout.broadcastKind(t), t);
     }
 
+    /** 2026-12-08: a room message's key is only written in it, and every member can read every key. */
+    public static void testARoomWordCountsOnlyUntilThatConnectionSpokePrivately() {
+        T.yes(Hangout.takesWord(true, false), "a private word, first time");
+        T.yes(Hangout.takesWord(true, true), "a private word, again");
+        T.yes(Hangout.takesWord(false, false), "a room word from a connection that never spoke privately (an older app)");
+        T.no(Hangout.takesWord(false, true), "a room word under the key of a connection that speaks privately");
+    }
+
     private static Map<String, String> listed() {
         Map<String, String> m = new HashMap<>();
         m.put("alice#k1", "Alice");

@@ -26,6 +26,19 @@ final class Lan {
 
     private Lan() { }
 
+    /**
+     * A listener for the pages this device serves to phones, on the home-network address only (ip, from address):
+     * not also on a mobile-data or VPN interface, where nobody who should reach it is. When that address can't be
+     * bound (it changed this moment), on every interface as before: the secret in the link is still the key.
+     */
+    static java.net.ServerSocket listen(String ip) throws java.io.IOException {
+        try {
+            return new java.net.ServerSocket(0, 50, java.net.InetAddress.getByName(ip));
+        } catch (java.io.IOException e) {
+            return new java.net.ServerSocket(0);
+        }
+    }
+
     static String address(Context c) {
         String a = fromActiveNetwork(c);
         return a != null ? a : fromInterfaces();

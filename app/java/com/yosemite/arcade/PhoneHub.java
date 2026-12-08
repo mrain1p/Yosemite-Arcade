@@ -101,7 +101,7 @@ final class PhoneHub {
         String ip = Lan.address(context);
         if (ip == null) return null;
         try {
-            server = new ServerSocket(0);
+            server = Lan.listen(ip);
         } catch (Exception e) {
             return null;
         }
