@@ -226,6 +226,7 @@ public class GameActivity extends TvActivity {
             runOnUiThread(() -> {
                 if (isFinishing() || want != romId || rom == null || ask != savesAsked) return; // (a newer read is coming)
                 saveInfo = so;
+                saveInfoOf = savesKey(us);
                 savesReading = false;
                 Runnable r = refreshDraw;
                 if (r != null) { refreshDraw = null; r.run(); return; } // the refresh waited for them: drawn whole now
@@ -846,12 +847,14 @@ public class GameActivity extends TvActivity {
     /**
      * When the in-game save the start screen offers beside this save state was written (0: none). Read: the saves
      * row's first in-game save, or a newer archive that couldn't be read (as the start screen's SaveArchives.newest),
-     * none when it is the save filed with this state (the start screen's sameSave). Not read yet: the newest of
-     * RomM's saves, any (the words are told again once read, playWordsAgain).
+     * none when it is the save filed with this state (the start screen's sameSave). Not read yet, or read from a list
+     * of RomM's saves older than the page's (a refresh: RomM filed a save since; until it is read again): the newest
+     * of RomM's saves, any (the words are told again once read, playWordsAgain).
      */
     private long offeredSave(JSONObject state) {
         JSONArray saves = rom.optJSONArray("user_saves");
         SaveArchives.Overview o = saveInfo;
+        if (o != null && !savesKey(saves).equals(saveInfoOf)) o = null;
         long t = 0;
         if (o == null) {
             for (int i = 0; saves != null && i < saves.length(); i++) {
@@ -1128,6 +1131,19 @@ public class GameActivity extends TvActivity {
     private static final int READ_SAVES = 80;
     private LinearLayout savesHolder;
     private SaveArchives.Overview saveInfo;
+    /** Which of RomM's saves saveInfo was read from (savesKey), so a newer list isn't judged by an older read. */
+    private String saveInfoOf;
+
+    /** RomM's list of saves as one string: each save's id and when it was last written, sorted. */
+    private static String savesKey(JSONArray saves) {
+        List<String> each = new ArrayList<>();
+        for (int i = 0; saves != null && i < saves.length(); i++) {
+            JSONObject s = saves.optJSONObject(i);
+            if (s != null) each.add(s.optInt("id") + "@" + RommApi.str(s, "updated_at"));
+        }
+        java.util.Collections.sort(each);
+        return TextUtils.join(",", each);
+    }
 
     /**
      * The game's own saves (memory card, battery save) as RomM keeps them for streams: one tile per different save,
