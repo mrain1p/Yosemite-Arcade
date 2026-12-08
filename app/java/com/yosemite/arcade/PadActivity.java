@@ -74,7 +74,11 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     private volatile PadConn seat;
     private final PadRoute route = new PadRoute();
     private String fam = "Default", game = "", console = "";
-    private int faceH = 272, idx = -1, lift;
+    private int faceH = 272, idx = -1;
+    /** The keyboard's height on this device in px (Store.padKeyboard, a usual one before it was seen): the chat's quick pad is as tall. */
+    private int kb;
+    /** Lines not read yet (PhoneNotes): the count on the bar's Chat. */
+    private int unread;
     private boolean up, everUp, ended, resumed, held, keysSaid, keysAsked, waiting;
     private final List<String[]> lines = new ArrayList<>(); // [from, text, "1" = said here]
     private long awayAt, awayMs = AWAY_MS, lastBytes;
@@ -97,6 +101,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         }
         Device.enter(this); // upright by default, turns with the phone (as its rotation lock says), the whole display
         store = new Store(this);
+        kb = Math.round((store.padKeyboard() > 0 ? store.padKeyboard() : TouchFace.KEYBOARD_DP) * getResources().getDisplayMetrics().density);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         int s = getIntent().getIntExtra(EXTRA_AWAY_S, 0);
         if (s > 0 && store.debug()) awayMs = s * 1000L;
@@ -274,16 +279,24 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         View web = face.view();
         int faceTop = h;
         if (live) {
-            int ph = tall ? TouchFace.uprightHeight(this, w, faceH) : ViewGroup.LayoutParams.MATCH_PARENT, upBy = tall ? lift : 0;
-            ViewGroup.LayoutParams old = web.getLayoutParams();
-            if (!(old instanceof FrameLayout.LayoutParams) || old.height != ph || ((FrameLayout.LayoutParams) old).bottomMargin != upBy) {
-                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ph, Gravity.BOTTOM);
-                lp.bottomMargin = upBy;
-                web.setLayoutParams(lp);
+            int ph = ViewGroup.LayoutParams.MATCH_PARENT;
+            if (tall) {
+                // (a face the player wants higher: that much stays empty under it)
+                ph = TouchFace.uprightHeight(this, w, faceH) + TouchFace.liftPx(this, store.padLift());
+                // the chat is open: its sheet in the face's place and the room above it, up to the header, as tall
+                // as the keyboard needs (nothing moves for the keyboard)
+                if (face.chatOpen()) {
+                    int top = head.getVisibility() == View.VISIBLE ? head.getBottom() : 0;
+                    ph = Math.min(h, TouchFace.chatSheet(getResources().getDisplayMetrics().density, h, kb, ph, top > 0 ? h - top : 0));
+                }
             }
-            if (tall) faceTop = h - ph - upBy;
+            ViewGroup.LayoutParams old = web.getLayoutParams();
+            if (!(old instanceof FrameLayout.LayoutParams) || old.height != ph)
+                web.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ph, Gravity.BOTTOM));
+            if (tall) faceTop = h - ph;
             barTop = tall ? faceTop : -1;
             load(tall);
+            bar();
         } else face.releaseAll();
         int fv = live ? View.VISIBLE : View.GONE;
         if (web.getVisibility() != fv) web.setVisibility(fv);
@@ -302,11 +315,23 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     /** Upright with the face shown: its top (the bar's), px from the screen's top; -1 otherwise (arrange). */
     private int barTop = -1;
 
-    /** The keyboard (the chat's field) came or went: upright, the face rides on top of it. */
+    /**
+     * The keyboard came or went. Upright it slides over the chat's quick pad and nothing moves; only when it is not as
+     * tall as the quick pad was made (the first time on this device) the sheet is sized again, once, and the height
+     * kept. Sideways the chat is a panel beside the face: it ends above the keyboard, so its field stays in view.
+     */
     private void keyboard() {
-        int k = TouchFace.keyboard(root, seat != null && !ended);
-        if (k == lift) return;
-        lift = k;
+        if (root == null || face == null) return;
+        float d = getResources().getDisplayMetrics().density;
+        boolean open = face.chatOpen() && seat != null && !ended, tall = root.getHeight() > root.getWidth();
+        face.keyboardOver(open && !tall ? Math.round(Device.keyboardHeight(root) / d) : 0);
+        if (!open || !tall) return;
+        int k = TouchFace.keyboardNow(root, kb);
+        if (k == 0) return;
+        kb = k;
+        int dp = Math.round(k / d);
+        store.setPadKeyboard(dp);
+        face.keyboard(dp);
         arrange();
     }
 
@@ -319,16 +344,31 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
 
     private void load(boolean tall) {
         if (!face.ready()) return;
-        PadConn c = seat;
-        boolean direct = c != null && c.media();
         try {
-            JSONObject o = TouchFace.player(new JSONObject().put("tall", tall).put("max", TouchFace.MAX), idx + 1, "No seat yet")
-                    .put("mic", direct && LocalMedia.hasMic(this)).put("cam", direct && LocalMedia.hasCamera(this))
-                    .put("solid", true).put("hide", false);
-            if (face.load(fam, tall, o)) face.media(mineOn(false), mineOn(true));
+            face.buzz = store.padBuzz();
+            face.load(fam, tall, new JSONObject().put("tall", tall).put("max", TouchFace.MAX).put("solid", true).put("hide", false)
+                    .put("lift", tall ? TouchFace.LIFT_DP[store.padLift()] : 0));
         } catch (Exception e) {
             DebugLog.add(this, DebugLog.ERROR, "Touch controller: couldn't load " + fam + " (" + e + ")");
         }
+    }
+
+    /**
+     * What the face's bar shows now (TouchFace.bar): the player and the time, Chat with the count of lines not read
+     * yet, Mic and Camera with a seat of its own in the room (not through the TV's Wi-Fi page). Asked every second and
+     * when something changes; the page hears of it only when it differs. Main thread.
+     */
+    private void bar() {
+        PadConn c = seat;
+        if (c == null || ended || face == null || !face.ready()) return;
+        boolean direct = c.media();
+        try {
+            face.bar(TouchFace.player(new JSONObject(), idx + 1, "No seat yet")
+                    .put("clock", TouchFace.clock(this))
+                    .put("chat", true).put("unread", unread)
+                    .put("mic", direct && LocalMedia.hasMic(this)).put("cam", direct && LocalMedia.hasCamera(this))
+                    .put("micOn", mineOn(false)).put("camOn", mineOn(true)));
+        } catch (Exception ignored) { }
     }
 
     /** The header's words: the game, whose device, the seat and what is going on. Main thread. */
@@ -378,7 +418,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         @Override public int[] slot() { return noteSlot(); }
         @Override public boolean chatOpen() { return face != null && face.chatOpen(); }
         @Override public void openChat() { if (seat != null && !ended && face != null) face.openChat(); }
-        @Override public void unread(int n) { if (face != null) face.unread(n); }
+        @Override public void unread(int n) { unread = Math.max(0, n); bar(); }
     };
 
     /**
@@ -404,6 +444,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
             PadConn s = seat;
             if (s == null || ended) return;
             header();
+            bar();
             if (++ticks % 60 == 0 && store.debug()) {
                 long now = s.bytesIn(), d = now >= lastBytes ? now - lastBytes : now;
                 lastBytes = now;
@@ -651,6 +692,23 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
                 camsChanged("Fade quiet cameras: " + (!fade ? "On" : "Off"));
             });
         }
+        // comfort, kept for this phone: a tap goes to the next choice
+        final int lift = store.padLift(), buzz = store.padBuzz();
+        items.add("Controller height: " + TouchFace.LIFT_NAMES[lift]);
+        icons.add(Icons.I.PAD);
+        acts.add(() -> {
+            store.setPadLift((lift + 1) % TouchFace.LIFT_NAMES.length);
+            arrange();
+            notice("Controller height: " + TouchFace.LIFT_NAMES[store.padLift()]);
+        });
+        items.add("Press buzz: " + TouchFace.BUZZ_NAMES[buzz]);
+        icons.add(Icons.I.GAUGE);
+        acts.add(() -> {
+            store.setPadBuzz((buzz + 1) % TouchFace.BUZZ_NAMES.length);
+            face.buzz = store.padBuzz();
+            face.buzz(12); // (how it feels now)
+            notice("Press buzz: " + TouchFace.BUZZ_NAMES[store.padBuzz()]);
+        });
         items.add("Leave the game");
         icons.add(Icons.I.PLAY);
         acts.add(() -> Dlg.confirm(this, "Leave the game?", "Your player seat is given back. The game goes on on the "
@@ -700,11 +758,17 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         lines.add(new String[]{"You", t, "1"});
     }
 
-    @Override public void ready() { arrange(); }
+    @Override public void ready() {
+        face.keyboard(Math.round(kb / getResources().getDisplayMetrics().density));
+        arrange();
+    }
 
     @Override public void keepMoved() { arrange(); } // (friends' cameras keep off the face as it is laid out now)
 
-    @Override public void chatShown(boolean on) { if (notes != null) notes.chat(on); }
+    @Override public void chatShown(boolean on) {
+        if (notes != null) notes.chat(on);
+        arrange(); // the sheet's room, or the face's again
+    }
 
     // ---- mic and camera (by the TV the TV never plays this phone's voice: it would echo) -----------------------
 
@@ -718,7 +782,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
                 try { s.action(new JSONObject().put("action", kind + "_state").put("state", on ? 1 : 0)); } catch (Exception ignored) { }
                 if ("video".equals(kind)) main.post(() -> selfView(on));
                 // every way a mic or camera goes on or off (a switch, a camera that stopped): the bar shows what runs
-                main.post(() -> { if (!ended) face.media(mineOn(false), mineOn(true)); });
+                main.post(() -> { if (!ended) bar(); });
             }
             @Override public void selfChanged() { main.post(() -> selfView(mineOn(true))); }
             @Override public void stopped(String why, boolean ran) {
@@ -726,7 +790,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
                 main.post(() -> {
                     if (ended) return;
                     notice(why);
-                    face.media(mineOn(false), mineOn(true)); // the camera button says Off
+                    bar(); // the camera button says Off
                 });
             }
         });
@@ -755,7 +819,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
 
     /** Once a seat: the notice that your mic or camera is on, and how to turn it off. */
     private void mineStarted() {
-        face.media(mineOn(false), mineOn(true));
+        bar();
         String t = MediaStart.notice(mineOn(false), mineOn(true), MediaStart.BAR);
         if (t != null && notes != null) notes.notice(t, 5000, false, null, true); // (once a seat: kept until seen)
     }
@@ -787,7 +851,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         store.chose(cam, on, ok, byTheTv());
         if (on && !ok) notice(m.problem);
         else if (on) notice(cam ? "Your camera is on: the others see you" : "Your mic is on: the others hear you");
-        face.media(mineOn(false), mineOn(true));
+        bar();
         DebugLog.add(this, DebugLog.EVENT, (cam ? "Your camera " : "Your mic ") + (on && ok ? "on" : "off"));
     }
 
@@ -898,7 +962,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         if (rm != null) rm.pause(false);
         LocalMedia m = mine;
         if (mineWaits) { mineWaits = false; if (m == null && seat != null && !ended) startMine(); } // the room came in while away
-        else if (m != null && m.resume()) face.media(mineOn(false), mineOn(true));
+        else if (m != null && m.resume()) bar();
         DebugLog.add(this, DebugLog.EVENT, "Controller only: back after " + away / 1000 + " s");
     }
 

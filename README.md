@@ -68,6 +68,8 @@ party and in-game pictures are drawn from the app's own screens and controllers.
   sideways. The bar has Menu, Chat, Mic and Camera, and your friends' cameras fill the room above the
   picture. Foldables keep everything running when they open or close. A Bluetooth or clip-on controller
   works too.
+- **Comfort for the on-screen controller.** Sit it higher, pick the buzz of a press, and how see-through it
+  is over the game.
 - **Phones count as players.** A phone takes a real seat (P1 to P4), and everyone in the party sees it.
 
 ### Parties and playing together

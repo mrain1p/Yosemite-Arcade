@@ -487,7 +487,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         backdropLayer.setTranslationY(0);
         if (needSignIn) { signInBox(); return; }
         if (data == null) {
-            TextView t = ui.text(loading ? "Loading your library…" : "Can't reach your server right now · trying again", 26, Look.MUTED, 400);
+            TextView t = ui.text(loading ? "Loading your library…" : Reach.line(this), 26, Look.MUTED, 400); // (offline here, or the server doesn't answer)
             if (!loading && !keepRetry) { // a Wi-Fi blip: retry by itself, slower each time
                 body.removeCallbacks(retryLoad);
                 body.postDelayed(retryLoad, retryMs);

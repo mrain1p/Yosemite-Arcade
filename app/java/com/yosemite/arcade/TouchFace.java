@@ -25,8 +25,18 @@ import java.nio.charset.StandardCharsets;
 final class TouchFace {
     /** Upright: at most this many screen dp per design px of a face (faces are drawn for a 390 dp wide phone). */
     static final float MAX = 1.12f;
-    /** The bar over an upright face (Menu, Chat, Mic, Camera, Hide), in dp. */
-    static final int BAR_DP = 44;
+    /** The bar over an upright face (Menu; Chat, Mic, Camera, Touch; the seat and the time), in dp. */
+    static final int BAR_DP = 48;
+    /** The chat's sheet under the bar, in dp: who it goes to, the field, and the room for what was said (least, wanted). */
+    static final int CHAT_TO_DP = 26, CHAT_FIELD_DP = 52, CHAT_LINES_MIN_DP = 84, CHAT_LINES_DP = 150;
+    /** The chat's sheet never takes more of the screen's height than this (some of the picture always shows). */
+    static final float CHAT_MOST = 0.82f;
+    /** Comfort (Store.padLift, padBuzz, padSee): the upright face this many dp higher; a press's buzz; the sideways face's opacity over the game. */
+    static final int[] LIFT_DP = {0, 24, 48};
+    static final String[] LIFT_NAMES = {"Low", "Middle", "High"}, BUZZ_NAMES = {"Off", "Light", "Strong"}, SEE_NAMES = {"Faint", "Normal", "Solid"};
+    static final float[] SEE = {.3f, .5f, .8f};
+    /** The keyboard's height in dp before this device showed its own (Store.padKeyboard keeps the real one). */
+    static final int KEYBOARD_DP = 290;
 
     /**
      * Where the face's presses and its bar go. Presses (button, axis, key, mouse, mouseButtons) come on the page's own
@@ -47,9 +57,12 @@ final class TouchFace {
         void say(String text);
         /** The page is ready for a face (and again after it reloaded). */
         void ready();
-        /** The bar's Touch (shown with the option touch): the console's touch screen by finger on the picture, on or off. */
+        /** The bar's Touch (shown with the bar's touch): the console's touch screen by finger on the picture, on or off. */
         default void touch() { }
-        /** The bar's chat opened or closed (its Chat button, Back, Menu or Hide). */
+        /**
+         * The bar's chat opened or closed (its Chat button, Back, Menu or Hide). Upright it is a sheet in the face's
+         * place: the owner gives the page its room (chatSheet), or takes it back.
+         */
         default void chatShown(boolean on) { }
         /** The page laid the bar out again and its right edge moved (barRight): what sits beside it moves too. */
         default void barMoved() { }
@@ -62,7 +75,8 @@ final class TouchFace {
     private final WebView web;
     private final Handler main = new Handler(Looper.getMainLooper());
     private boolean pageReady;
-    private String loaded = "";
+    private String loaded = "", barSent = "";
+    private int overSent;
     /**
      * The latest finger down not yet matched to a press: when Android read it, when our view got it (uptime ms,
      * seenAt 0 = none). The owner reads them to measure a press's delay and sets seenAt to 0 when it used the down.
@@ -70,12 +84,17 @@ final class TouchFace {
     volatile long downAt, seenAt;
     /** Until when (uptime ms) the owner's game rumble runs: the face's press buzzes wait, so they don't cut it short. */
     volatile long rumbleUntil;
+    /** How strongly a press buzzes (Store.padBuzz: 0 off, 1 light, 2 strong); the owner sets it. */
+    volatile int buzz = 1;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     TouchFace(Activity a, boolean debug, Sink sink) {
         this.a = a;
         this.sink = sink;
         if (debug) WebView.setWebContentsDebuggingEnabled(true); // DevTools on the page (Debug mode)
+        // the chat's field never moves the window: its sheet is sized for the keyboard, which slides over the quick pad
+        // (Android 11+, where the keyboard's height is still told; older ones keep their own way)
+        if (Build.VERSION.SDK_INT >= 30) a.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
         web = new WebView(a) {
             @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
                 int act = e.getActionMasked();
@@ -106,8 +125,8 @@ final class TouchFace {
     void reload() { loaded = ""; }
 
     /**
-     * Main thread: the face of a family ("pad_" + fam, "_tall" upright) with the page's options {tall, max, name, mic,
-     * cam, solid, hide, touch, touchOn}. Nothing happens before the page is ready, or when the same face with the same options is in.
+     * Main thread: the face of a family ("pad_" + fam, "_tall" upright) with the page's options {tall, max, solid,
+     * hide, lift, see}. Nothing happens before the page is ready, or when the same face with the same options is in.
      * True when the face was put in now.
      */
     boolean load(String fam, boolean tall, JSONObject opts) {
@@ -126,9 +145,9 @@ final class TouchFace {
     }
 
     /**
-     * The bar's player in the page's options o: seat (1-based) is a chip in its seat colour that says "Player N", and
-     * "PN" when the bar is too tight for the words (the page decides; with no room even for that it leaves it out, and
-     * Hide keeps its place). seat 0: no seat, the plain words none instead (nothing when empty). Returns o.
+     * The bar's player in the bar's state o (bar): seat (1-based) is a chip in its seat colour that says "Player N", and
+     * "PN" when the bar is too tight for the words (the page decides; with no room even for that it leaves it out).
+     * seat 0: no seat, the plain words none instead (nothing when empty). Returns o.
      */
     static JSONObject player(JSONObject o, int seat, String none) throws org.json.JSONException {
         if (seat <= 0) return o.put("name", none == null ? "" : none);
@@ -136,9 +155,51 @@ final class TouchFace {
                 .put("seat", TogetherUi.hex(Look.SEATS[(seat - 1) % Look.SEATS.length]));
     }
 
-    /** Mic and camera on or off in the bar. Main thread. */
-    void media(boolean mic, boolean cam) {
-        if (pageReady) web.evaluateJavascript("TP.media(" + mic + "," + cam + ")", null);
+    /**
+     * What the bar shows now (touchpad.html, TP.bar): the player (player()), the time, whether there is anyone to talk
+     * to, unread lines, Mic and Camera and whether they are on, Touch, and whether the game menu is open (only the bar
+     * is left then). The face stays as it is. Sent only when something changed. Main thread.
+     */
+    void bar(JSONObject o) {
+        String s = o.toString();
+        if (!pageReady || s.equals(barSent)) return;
+        barSent = s;
+        web.evaluateJavascript("TP.bar(" + s + ")", null);
+    }
+
+    /** The time for the bar, as this device shows it ("9:41", "9:41 PM"). */
+    static String clock(Context c) {
+        return android.text.format.DateFormat.getTimeFormat(c).format(new java.util.Date());
+    }
+
+    /** The keyboard's height in dp: the chat's quick pad is as tall, so the keyboard covers that and nothing else. Main thread. */
+    void keyboard(int dp) {
+        if (pageReady && dp > 0) web.evaluateJavascript("TP.keyboard(" + dp + ")", null);
+    }
+
+    /**
+     * Sideways, where the chat is a panel beside the game and not a sheet: the keyboard covers this many dp at the
+     * bottom (0: none), and the panel ends above it so its field stays in view. Main thread.
+     */
+    void keyboardOver(int dp) {
+        if (!pageReady || dp == overSent) return;
+        overSent = dp;
+        web.evaluateJavascript("TP.keyboardOver(" + dp + ")", null);
+    }
+
+    /** The upright face's lift for a comfort choice (Store.padLift), in px. */
+    static int liftPx(Context c, int choice) {
+        return Math.round(LIFT_DP[Math.max(0, Math.min(LIFT_DP.length - 1, choice))] * c.getResources().getDisplayMetrics().density);
+    }
+
+    /**
+     * A press's buzz of ms as the page asks for it, as strong as the player chose (buzz): none, as asked, or longer.
+     * Not while the game's own rumble runs (it would cut it short). Any thread.
+     */
+    void buzz(int ms) {
+        int level = buzz;
+        if (level <= 0 || android.os.SystemClock.uptimeMillis() < rumbleUntil) return;
+        vibrate(a, Math.max(1, Math.min(60, level >= 2 ? ms * 2 + 8 : ms)));
     }
 
     /** The bar's chat is open (the page says so as it opens and closes). Main thread. */
@@ -156,14 +217,6 @@ final class TouchFace {
     /** Opens the chat (a tap on a message's strip). Main thread. */
     void openChat() {
         if (pageReady) web.evaluateJavascript("TP.chat(true)", null);
-    }
-
-    /** Lines not yet read, as a count on the bar's Chat button (0: none). Main thread. */
-    private int unread;
-
-    void unread(int n) {
-        unread = Math.max(0, n);
-        if (pageReady) web.evaluateJavascript("TP.unread(" + unread + ")", null);
     }
 
     /** Where the bar ends on the right (px from the view's left), as the page last laid it out; 0 before that. */
@@ -262,12 +315,34 @@ final class TouchFace {
         return (int) ((BAR_DP + faceH * stackedScale(d, w, h, top, faceH, shape)) * d);
     }
 
+    /** The bar alone, in px. */
+    static int barPx(Context c) {
+        return Math.round(BAR_DP * c.getResources().getDisplayMetrics().density);
+    }
+
     /**
-     * Upright, while the keyboard is up (the chat's field): how many px it covers at the bottom of root, so the face
-     * can sit on it; 0 when there is none (or on: false, or sideways).
+     * Upright with the chat open: the height in px of the bar and the chat's sheet on a screen h px high at density d.
+     * The sheet holds who it goes to, what was said, the field, and the quick pad, which is as tall as the keyboard
+     * (kb px) that slides over it: so nothing moves when typing starts. It stands in the controller's place (pad px,
+     * never shorter than that) and takes the empty room above it, up to the picture's foot (free: px from there to the
+     * screen's foot; 0 = not known, or nothing above to keep clear of): what was said gets CHAT_LINES_DP where that
+     * fits, at least CHAT_LINES_MIN_DP. The picture never moves for it; only where even the least doesn't fit under
+     * the picture does the sheet reach over the picture's foot, and never over more than CHAT_MOST of the screen.
      */
-    static int keyboard(View r, boolean on) {
-        return on && r.getHeight() > r.getWidth() ? Device.keyboardHeight(r) : 0;
+    static int chatSheet(float d, int h, int kb, int pad, int free) {
+        int fixed = Math.round((BAR_DP + CHAT_TO_DP + CHAT_FIELD_DP) * d) + kb;
+        int least = fixed + Math.round(CHAT_LINES_MIN_DP * d), want = fixed + Math.round(CHAT_LINES_DP * d);
+        int sheet = Math.max(least, free > 0 ? Math.min(want, free) : want);
+        return Math.min(Math.max(sheet, pad), Math.max(pad, Math.round(h * CHAT_MOST)));
+    }
+
+    /**
+     * The keyboard is up while the chat's sheet is open: its height in px when it is not the one the quick pad was
+     * sized for (known px; a few px apart is the same), else 0.
+     */
+    static int keyboardNow(View r, int known) {
+        int k = Device.keyboardHeight(r);
+        return k > 0 && Math.abs(k - known) > 6 ? k : 0;
     }
 
     // ---- assets ------------------------------------------------------------------------------------------
@@ -320,10 +395,7 @@ final class TouchFace {
         @JavascriptInterface public void k(String key, int down) { if (key != null) sink.key(key, down == 1); }
         @JavascriptInterface public void m(int dx, int dy) { sink.mouse(dx, dy); }
         @JavascriptInterface public void mb(int mask) { sink.mouseButtons(mask); }
-        @JavascriptInterface public void buzz(int ms) {
-            if (android.os.SystemClock.uptimeMillis() < rumbleUntil) return; // the game's rumble is on: a press buzz would cut it short
-            vibrate(a, Math.max(1, Math.min(60, ms)));
-        }
+        @JavascriptInterface public void buzz(int ms) { TouchFace.this.buzz(ms); }
         @JavascriptInterface public void menu() { main.post(sink::menu); }
         @JavascriptInterface public void hide() { main.post(sink::hide); }
         @JavascriptInterface public void mic() { main.post(sink::mic); }
@@ -366,10 +438,11 @@ final class TouchFace {
                 boolean was = chatOpen;
                 chatOpen = false;
                 loaded = "";
+                barSent = "";
+                overSent = 0;
                 keepSaid = ""; // (no face in the page yet: it says where its face is once one is in)
                 keep = new float[0][];
                 if (was) sink.chatShown(false); // (the page loaded again: its chat is closed)
-                if (unread > 0) web.evaluateJavascript("TP.unread(" + unread + ")", null);
                 sink.ready();
             });
         }

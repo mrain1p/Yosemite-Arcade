@@ -15,7 +15,9 @@ import org.json.JSONObject;
  * To the game it is one more phone player: it takes a free seat in StreamInput, as a phone on the TV's Wi-Fi does,
  * so seats, extra seats, the party and "who is here" need nothing new. Held upright, and either way up on a near-square
  * window (an open Fold: stacked()), the picture sits at the top, cut to the game's own shape (shape()), and the face
- * at the bottom with a small bar (Menu, Hide controller); friends' cameras take the room between. On an open Fold or a
+ * at the bottom with a small bar (bar(): Menu; Chat, Mic and Camera when someone is there; the player and the time);
+ * friends' cameras take the room between. The bar's Chat opens a sheet in the face's place, sized for the keyboard
+ * (sheet()); while the upright game menu is open the bar stays, on top of the menu's sheet (barOnly). On an open Fold or a
  * tablet the face shrinks to leave the picture the full width (TouchFace.stackedScale); half folded on its side like
  * a laptop (Hinge), the picture above the fold and the controller below it. Sideways on a phone, the sideways face
  * lies see-through over the picture. A real
@@ -48,14 +50,10 @@ final class StreamTouchPad implements TouchFace.Sink {
     private volatile int slot = -1;
     private boolean shown, started;
     private String name = "Phone";
-    /** Upright, while the keyboard is up (the chat's field): the pad's foot sits this many px higher, on the keyboard. */
-    private int lift;
-    /**
-     * The chat while typing, at least (dp): the bar (44), the panel's padding (20), one line said whole (a name and a
-     * line of text, about 46), the gap (8) and the field (38) (touchpad.html leaves out the reactions and the "To ..."
-     * line when it is this short). Only on a screen too short for that does it reach over the picture.
-     */
-    private static final int CHAT_DP = 160;
+    /** The keyboard's height on this device in px (Store.padKeyboard, a usual one before it was seen): the chat's quick pad is as tall. */
+    private int kb;
+    /** Lines not read yet (PhoneNotes): the count on the bar's Chat. */
+    private int unread;
     /** Stacked: where the game's picture ends, px from the top of the screen (placePicture); 0 = not placed yet. */
     private int foot;
     private final android.view.ViewTreeObserver.OnGlobalLayoutListener keys = this::keyboard;
@@ -73,6 +71,8 @@ final class StreamTouchPad implements TouchFace.Sink {
         hinge = Hinge.make(a, a::placePicture);
         screen = touchScreen(slug);
         touchOn = screen != null && a.store.gameTouch(fam);
+        kb = Math.round((a.store.padKeyboard() > 0 ? a.store.padKeyboard() : TouchFace.KEYBOARD_DP) * a.getResources().getDisplayMetrics().density);
+        face.buzz = a.store.padBuzz();
         if (screen != null) {
             zone = new View(a);
             zone.setVisibility(View.GONE);
@@ -90,8 +90,10 @@ final class StreamTouchPad implements TouchFace.Sink {
     void start() {
         if (started) return;
         started = true;
-        // the keyboard lies over the game screen (from Android 11 it never moves the window): the chat's field moves up onto it
+        // the keyboard lies over the game screen (from Android 11 it never moves the window), over the chat's quick
+        // pad, which is as tall: its real height is learned when it shows
         if (a.root != null) a.root.getViewTreeObserver().addOnGlobalLayoutListener(keys);
+        a.main.postDelayed(tick, 1000);
         if (a.inFront) resume();
         boolean pad = false;
         for (int s = 0; s < PadBridge.SLOTS && a.pads != null; s++) pad |= a.pads.present(s);
@@ -110,7 +112,10 @@ final class StreamTouchPad implements TouchFace.Sink {
     void openChat() { if (visible()) face.openChat(); }
 
     /** Unread lines: a count on the bar's Chat button. Main thread. */
-    void unread(int n) { face.unread(n); }
+    void unread(int n) {
+        unread = Math.max(0, n);
+        bar();
+    }
 
     /**
      * Sideways with the face shown: where the bar ends on the right, px from the screen's left; 0 when it isn't there;
@@ -151,6 +156,7 @@ final class StreamTouchPad implements TouchFace.Sink {
     @Override public void hide() {
         if (!shown) return;
         shown = false;
+        if (face.chatOpen()) face.closeChat();
         face.releaseAll();
         release();
         refresh();
@@ -198,6 +204,8 @@ final class StreamTouchPad implements TouchFace.Sink {
         letGo();
         release();
         shown = false;
+        started = false;
+        a.main.removeCallbacks(tick);
         if (a.root != null) a.root.getViewTreeObserver().removeOnGlobalLayoutListener(keys);
         face.destroy();
     }
@@ -228,33 +236,88 @@ final class StreamTouchPad implements TouchFace.Sink {
      */
     int room(int w, int h) {
         if (folded()) return h - h / 2;
-        return TouchFace.stackedHeight(a.getResources().getDisplayMetrics().density, w, h, a.topInset(), faceH, a.padShape());
+        // (a face the player wants higher: that much stays empty under it, and the face is sized for what is left)
+        int lift = lift();
+        return TouchFace.stackedHeight(a.getResources().getDisplayMetrics().density, w, h - lift, a.topInset(), faceH, a.padShape()) + lift;
+    }
+
+    /** The player's choice of a higher face (Store.padLift), in px: that much stays empty under it. */
+    private int lift() {
+        return TouchFace.liftPx(a, a.store.padLift());
+    }
+
+    /** A comfort choice changed in the game menu: the buzz at once; height and see-through with the next refresh. Main thread. */
+    void comfort() {
+        face.buzz = a.store.padBuzz();
+        face.buzz(12);
     }
 
     /**
-     * Stacked and shown: what the controller takes at the bottom right now, in px: its room, or while typing in the
-     * chat the keyboard and the chat over it, up to the picture's foot (typingHeight). Others' cameras leave it free
-     * (CameraPlace.stacked's now): typing, they wait in the corner rather than lie over the chat.
+     * Stacked and shown: what the controller takes at the bottom right now, in px: its room, or with the chat open
+     * the chat's sheet (sheet()). Others' cameras leave it free (CameraPlace.stacked's now): while the chat is open
+     * they wait in the corner rather than lie over it.
      */
     int taken(int w, int h) {
         int ph = height(w, h);
-        return ph > 0 && lift > 0 ? lift + typingHeight(ph, lift, h, foot, chatLeast()) : ph;
+        return ph > 0 && face.chatOpen() ? sheet(h, ph) : ph;
     }
 
-    private int chatLeast() { return Math.round(CHAT_DP * a.getResources().getDisplayMetrics().density); }
+    /**
+     * Stacked with the chat open: the pad's layer as tall as the chat's sheet (TouchFace.chatSheet), in px: in the
+     * controller's place (pad px) and the empty room above it, up to the picture's foot. The picture never moves for
+     * it, and the keyboard then slides over the sheet's quick pad alone.
+     */
+    private int sheet(int h, int pad) {
+        int sheet = TouchFace.chatSheet(a.getResources().getDisplayMetrics().density, h, kb, pad, foot > 0 ? h - foot : 0);
+        return Math.max(pad, Math.min(sheet, h - a.topInset()));
+    }
 
-    /** The keyboard came or went: stacked, the pad's foot rides on top of it, its top stays (refresh); the picture stays. */
+    /**
+     * The keyboard came or went. Stacked, it slides over the chat's quick pad and nothing moves; only when it is not
+     * as tall as the quick pad was made (the first time on this device, or another keyboard since) the sheet is sized
+     * again, once, and the height kept. Sideways the chat is a panel beside the game: it ends above the keyboard.
+     */
     private void keyboard() {
         View r = a.root;
         if (r == null) return;
-        int k = shown && stacked(r.getWidth(), r.getHeight()) ? Device.keyboardHeight(r) : 0;
-        if (k == lift) return;
-        lift = k;
-        a.placePicture(); // the pad (refresh) and the touch zone, which steps aside while the pad rides the keyboard
+        float d = a.getResources().getDisplayMetrics().density;
+        boolean open = visible() && face.chatOpen(), sheet = stacked(r.getWidth(), r.getHeight());
+        face.keyboardOver(open && !sheet ? Math.round(Device.keyboardHeight(r) / d) : 0);
+        if (!open || !sheet) return;
+        int k = TouchFace.keyboardNow(r, kb);
+        if (k == 0) return;
+        kb = k;
+        int dp = Math.round(k / d);
+        a.store.setPadKeyboard(dp);
+        face.keyboard(dp);
+        DebugLog.add(a, DebugLog.EVENT, "Touch controller: the keyboard is " + dp + " dp high here, the chat's quick pad follows");
+        a.placePicture();
     }
 
+    /** The game shows and the controller is up (a menu may lie over the face's place). */
+    private boolean up() {
+        return shown && a.playing && !a.ending && (a.launch == null || a.launch.getVisibility() != View.VISIBLE);
+    }
+
+    /** The face (or the chat in its place) shows: up, and no game menu. */
     private boolean visible() {
-        return shown && a.playing && !a.ending && a.panel == null && (a.launch == null || a.launch.getVisibility() != View.VISIBLE);
+        return up() && a.panel == null;
+    }
+
+    /** The upright game menu is open with the controller up: only the bar is left, on top of the menu's sheet. */
+    private boolean barOnly() {
+        PlayMenu p = a.panel;
+        return up() && p != null && p.sheet();
+    }
+
+    /** The bar on top of the open upright game menu, in px (0: no bar there). For what is placed around it. */
+    int barOver() {
+        return barOnly() ? TouchFace.barPx(a) : 0;
+    }
+
+    /** The bar that will stay on top of an upright game menu opened now, in px (0: the controller isn't up). */
+    int barForMenu() {
+        return up() ? TouchFace.barPx(a) : 0;
     }
 
     /** Where the face's view starts, px from the screen's top, as refresh last placed it (0 sideways: the whole screen). */
@@ -272,22 +335,26 @@ final class StreamTouchPad implements TouchFace.Sink {
     /** Main thread: the face that fits the way the phone is held, shown or not, and where. */
     void refresh() {
         int w = a.root.getWidth(), h = a.root.getHeight();
-        boolean on = visible() && w > 0 && h > 0;
+        boolean bar = barOnly() && w > 0 && h > 0, on = bar || visible() && w > 0 && h > 0;
         View web = face.view();
         if (on) {
-            boolean tall = stacked(w, h); // the upright face, under the picture
+            boolean tall = bar || stacked(w, h); // the upright face, under the picture
             ViewGroup.LayoutParams old = web.getLayoutParams();
-            int ph = tall ? height(w, h) : ViewGroup.LayoutParams.MATCH_PARENT, up = tall ? lift : 0;
-            // typing in the chat: the keyboard covers the controller and the chat takes the room between the picture's
-            // foot and the keyboard (typingHeight): the picture stays as it is and is never covered
-            if (up > 0) ph = typingHeight(ph, up, h, foot, chatLeast());
+            // the game menu's sheet is open: the bar alone, standing on the sheet
+            int ph = bar ? TouchFace.barPx(a) : tall ? height(w, h) : ViewGroup.LayoutParams.MATCH_PARENT, up = bar ? a.panel.sheetHeight() : 0;
+            // the chat is open: its sheet in the controller's place and the empty room above it, sized for the
+            // keyboard (sheet()): the picture stays as it is, and nothing moves when typing starts
+            if (tall && !bar && face.chatOpen()) ph = sheet(h, ph);
             if (!(old instanceof FrameLayout.LayoutParams) || old.height != ph || ((FrameLayout.LayoutParams) old).bottomMargin != up) {
                 FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ph, Gravity.BOTTOM);
                 lp.bottomMargin = up;
                 web.setLayoutParams(lp);
             }
-            viewTop = tall ? h - ph - up : 0;
+            // (under the menu the face keeps the places it had: the cameras don't move for the menu, keep())
+            if (!bar) viewTop = tall ? h - ph - up : 0;
+            else face.releaseAll(); // nothing stays held in the game under the menu
             load(tall);
+            bar();
         } else face.releaseAll();
         int v = on ? View.VISIBLE : View.GONE;
         if (web.getVisibility() != v) web.setVisibility(v);
@@ -296,20 +363,47 @@ final class StreamTouchPad implements TouchFace.Sink {
     private void load(boolean tall) {
         if (!face.ready()) return;
         try {
-            int s = slot;
-            JSONObject o = TouchFace.player(new JSONObject().put("tall", tall).put("max", TouchFace.MAX), s < 0 ? 0 : a.seatOf(s), "")
-                    .put("mic", LocalMedia.hasMic(a)).put("cam", LocalMedia.hasCamera(a))
-                    .put("touch", touchable()).put("touchOn", touchOn);
-            if (face.load(fam, tall, o)) media();
+            face.load(fam, tall, new JSONObject().put("tall", tall).put("max", TouchFace.MAX)
+                    .put("lift", tall && !folded() ? TouchFace.LIFT_DP[a.store.padLift()] : 0)
+                    .put("see", TouchFace.SEE[a.store.padSee()]));
         } catch (Exception e) {
             DebugLog.add(a, DebugLog.ERROR, "Touch controller: couldn't load " + fam + " (" + e + ")");
         }
     }
 
+    /**
+     * What the bar shows now (TouchFace.bar): the player and the time; Chat when there is someone to talk to or
+     * something was said, with the count of lines not read yet; Mic and Camera when this device has one and someone
+     * is there to hear or see (or it is on); Touch on a DS; and whether the game menu is open. Asked every second and
+     * when something changes; the page hears of it only when it differs. Main thread.
+     */
+    void bar() {
+        if (!face.ready() || !started) return;
+        try {
+            int s = slot;
+            boolean mic = a.mineOn(false), cam = a.mineOn(true), people = a.peopleHere();
+            face.bar(TouchFace.player(new JSONObject(), s < 0 ? 0 : a.seatOf(s), "")
+                    .put("clock", TouchFace.clock(a))
+                    .put("chat", a.chatSomeone() || unread > 0).put("unread", unread)
+                    .put("mic", LocalMedia.hasMic(a) && (people || mic)).put("cam", LocalMedia.hasCamera(a) && (people || cam))
+                    .put("micOn", mic).put("camOn", cam)
+                    .put("touch", touchable()).put("touchOn", touchOn).put("menu", barOnly()));
+        } catch (Exception ignored) { }
+    }
+
     /** Mic or camera went on or off (here or from the game menu): the bar shows it. Main thread. */
     void media() {
-        face.media(a.mineOn(false), a.mineOn(true));
+        bar();
     }
+
+    /** Every second while the game runs: the bar's time, and who is there. */
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            if (!started) return;
+            if (shown) bar();
+            a.main.postDelayed(this, 1000);
+        }
+    };
 
     /** A seat of our own: player 1 when no controller has it, else the first free one (as a phone gets). */
     private boolean claim() {
@@ -324,8 +418,7 @@ final class StreamTouchPad implements TouchFace.Sink {
                 slot = s;
                 in.externalConnect(s, name);
                 DebugLog.add(a, DebugLog.EVENT, "Touch controller: player " + a.seatOf(s) + " (" + fam + ")");
-                face.reload(); // the bar says the player number
-                return true;
+                return true; // (the bar says the player number: bar(), with the next refresh)
             }
         }
         return false;
@@ -363,11 +456,12 @@ final class StreamTouchPad implements TouchFace.Sink {
      * After every placing of the picture (StreamActivity.placePicture, also when the picture stays where it is): the
      * stream's whole picture is fw x fh px with its top left at left, top, the game in it of shape game (width over
      * height). The zone lies over the game's lower screen while Touch is on, the game runs, no menu or loading page is
-     * up and the pad isn't riding the keyboard; otherwise it is gone and a finger on it is let go. Main thread.
+     * up and the chat isn't open (its sheet may reach over the lower screen); otherwise it is gone and a finger on it
+     * is let go. Main thread.
      */
     void placeZone(float left, float top, float fw, float fh, float game) {
         if (zone == null) return;
-        boolean on = touchOn() && fw > 0 && fh > 0 && a.playing && !a.ending && a.panel == null && lift == 0
+        boolean on = touchOn() && fw > 0 && fh > 0 && a.playing && !a.ending && a.panel == null && !face.chatOpen()
                 && (a.launch == null || a.launch.getVisibility() != View.VISIBLE);
         if (!on) {
             letGo();
@@ -399,7 +493,7 @@ final class StreamTouchPad implements TouchFace.Sink {
             if (up != null) { a.main.removeCallbacks(up); up.run(); } // the last tap's release first
             finger = e.getPointerId(0);
             fingerAt = android.os.SystemClock.uptimeMillis();
-            if (fingerAt >= face.rumbleUntil) TouchFace.vibrate(a, 8);
+            face.buzz(8);
             send(v, e.getX(), e.getY(), true);
             return true;
         }
@@ -487,21 +581,14 @@ final class StreamTouchPad implements TouchFace.Sink {
 
     // ---- where the picture goes ---------------------------------------------------------------------------
 
-    /** Stacked: the picture's foot as just placed (px from the top), for the chat while typing. Main thread. */
-    void foot(int px) { foot = px; }
-
     /**
-     * Upright while typing in the chat, on a screen h px tall: the controller's view height in px, its foot on the
-     * keyboard (lift px). The keyboard covers the controller, and the chat takes the room between the picture's foot
-     * (px from the top; 0: not known yet, then the controller's own place, room px) and the keyboard's top: all of
-     * it, with fewer lines said where it is short, never over the picture, which never moves for the keyboard. Only
-     * where even least px (the bar and the field) don't fit there does it reach over the picture's foot, as far as
-     * they need.
+     * Stacked: the picture's foot as just placed (px from the top), for the chat's sheet. With the chat open and the
+     * foot somewhere else than the sheet was sized for, the sheet is sized again. Main thread.
      */
-    static int typingHeight(int room, int lift, int h, int foot, int least) {
-        int above = h - lift; // the keyboard's top
-        int free = foot > 0 ? above - foot : room - lift;
-        return Math.max(0, Math.min(above, Math.max(least, free)));
+    void foot(int px) {
+        if (px == foot) return;
+        foot = px;
+        if (face.chatOpen() && visible()) refresh();
     }
 
     /**
@@ -616,10 +703,16 @@ final class StreamTouchPad implements TouchFace.Sink {
         catch (Exception e) { return "{}"; }
     }
     @Override public void say(String text) { a.chatSay(text); }
-    @Override public void chatShown(boolean on) { a.chatShown(on); }
+    @Override public void chatShown(boolean on) {
+        a.chatShown(on);
+        a.placePicture(); // the sheet's room (or the face's again), and what is placed around it
+    }
     @Override public void barMoved() { a.barMoved(); }
     @Override public void keepMoved() { a.cameras(); } // (others' cameras keep off the face as it is laid out now)
-    @Override public void ready() { refresh(); }
+    @Override public void ready() {
+        face.keyboard(Math.round(kb / a.getResources().getDisplayMetrics().density));
+        refresh();
+    }
 
     // ---- the press delay --------------------------------------------------------------------------------
 

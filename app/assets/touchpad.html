@@ -3,9 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<!-- The controller on the app's own game screen, on a phone or tablet (StreamTouchPad). Upright: the small bar, then the
+<!-- The controller on the app's own game screen, on a phone or tablet (StreamTouchPad). Upright: the bar, then the
      console's upright face, under the picture. Sideways: the sideways face, see-through, over the picture.
      With the 'solid' option (a screen that is only the controller) the sideways face is drawn whole, under a bar strip.
+     The bar is quiet on purpose: Menu, then one pill for what is about other people (Chat, Mic, Camera; Touch on a DS),
+     shown only when there is someone or something there, then the player and the time. Chat opens as a sheet in
+     the face's place, its quick pad as tall as the keyboard that slides over it: nothing moves when typing starts.
+     While the game menu is open upright only the bar is left of this page, on top of the menu's sheet.
      Touches follow the same rules as the phone page (pad_touch.js); presses go to the app (ArcadePad). -->
 <style>
 html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
@@ -16,62 +20,105 @@ body.tall #pad, body.solid #pad { background: #0C0A10; }
 #stage button { pointer-events: none; transition: transform .05s, filter .05s; }
 #stage [data-c].on { transform: translateY(3px) !important; filter: brightness(.82); }
 #stage svg[data-kid].on { filter: brightness(.82) drop-shadow(0 2px 3px rgba(0,0,0,.35)) !important; }
-body.wide:not(.solid) #stage { opacity: .5; }
+body.wide:not(.solid) #stage { opacity: var(--see, .5); } /* (how see-through: the player's choice, opts.see) */
 body.wide:not(.solid) #stage .stagebg, body.wide:not(.solid) #stage .deco { display: none; } /* over the game: the buttons only, not the pad's body */
 /* printed labels (N64 Start, pill captions) were inked for the shell, which is hidden over the game: light, shadowed */
 body.wide:not(.solid) #stage span[aria-hidden="true"] { color: #F5F3F8 !important; text-shadow: 0 1px 2px rgba(0,0,0,.9), 0 0 4px rgba(0,0,0,.6); }
-#bar { position: absolute; left: 0; top: 0; right: 0; height: 44px; display: flex; align-items: center; gap: 6px; padding: 0 8px; box-sizing: border-box; }
-body.tall #bar { background: #17131F; border-top: 1px solid #2A2435; }
-body.wide #bar { left: 0; right: auto; padding: 6px 10px; height: auto; } /* the top right is the cameras' corner */
-#bar button { font: 500 14px Roboto, system-ui, sans-serif; color: #F5F3F8; background: #2A2435; border: 0; border-radius: 999px; height: 32px; padding: 0 12px; white-space: nowrap; }
-body.wide #bar button { background: rgba(42, 36, 53, .7); }
-body.wide.solid #bar { right: 0; height: 44px; padding: 0 8px; background: #17131F; border-bottom: 1px solid #2A2435; } /* nothing behind: a strip */
-body.wide.solid #bar button { background: #2A2435; }
-body.wide.solid #bar button.open { background: #4A3F5E; }
-#bar button:active { background: #3A3348; }
-#bar button.on, body.wide #bar button.on { background: #3DDC97; color: #08150F; }
-#bar button.open { background: #4A3F5E; }
-#bar button[hidden] { display: none; }
-#bar .grow { flex: 1; }
+body.menu #stage { display: none; } /* the game menu is open: only the bar is left */
+
+/* ---- the bar ---- */
+#bar { position: absolute; left: 0; top: 0; right: 0; height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 10px; box-sizing: border-box; color: #F5F3F8; }
+body.tall #bar { background: #0C0A10; border-top: 1px solid #2A2435; }
+body.wide #bar { right: auto; height: auto; padding: 6px 10px; } /* the top right is the cameras' corner */
+body.wide.solid #bar { right: 0; height: 48px; padding: 0 10px; background: #0C0A10; border-bottom: 1px solid #2A2435; } /* nothing behind: a strip */
+#bar button { font: 500 14.5px Roboto, system-ui, sans-serif; color: inherit; border: 0; margin: 0; position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; white-space: nowrap; }
+#bar button::after { content: ""; position: absolute; left: -2px; right: -2px; top: -6px; bottom: -6px; } /* a thumb's target: the strip's whole height */
+#bar button[hidden], #talk[hidden], #stat[hidden], #stat [hidden] { display: none; }
+#bar svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+#menu, #hide { height: 36px; border-radius: 18px; background: #17131F; box-shadow: inset 0 0 0 1px #3A3348; }
+#menu { padding: 0 13px 0 10px; gap: 7px; }
+#menu.c { background: rgba(177,59,255,.2); color: #C9A7FF; box-shadow: none; font-weight: 700; }
+#hide { width: 36px; padding: 0; }
+#menu:active, #hide:active { background: #2A2435; }
+#talk { display: inline-flex; align-items: center; height: 36px; padding: 2px; gap: 2px; border-radius: 18px; background: #17131F; box-shadow: inset 0 0 0 1px #3A3348; box-sizing: border-box; flex: none; }
+#talk button { height: 32px; min-width: 38px; padding: 0 8px; gap: 6px; border-radius: 16px; background: transparent; }
+#talk button:active { background: #2A2435; }
+#talk button.off { color: #7F778E; }
+#talk button.live { background: #173A2B; color: #3DDC97; }
+#talk button.c { background: rgba(177,59,255,.2); color: #C9A7FF; font-weight: 700; padding: 0 12px 0 10px; }
 /* lines said while the chat was closed: a count on Chat (the app's message strip said them, PhoneNotes) */
-#chatBtn { position: relative; }
-#chatBtn.unread::after { content: attr(data-n); position: absolute; top: -4px; right: -5px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: #B13BFF; color: #FFFFFF; font: 700 11px/18px Roboto, system-ui, sans-serif; text-align: center; }
-body.crowd #bar { gap: 4px; } /* one button more (Touch): a little tighter, so a 360 dp phone still fits them all */
-body.crowd #bar button { padding: 0 9px; }
-#bar .name { color: #ADA5BB; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-/* the seat this controller plays: a chip in its seat colour, "Player 1", or "P1" when the bar is tight (fitName) */
-#bar .name.seat { color: #FFFFFF; font-weight: 700; border-radius: 999px; height: 24px; line-height: 24px; padding: 0 8px; box-sizing: border-box; text-overflow: clip; }
-#bar .name[hidden] { display: none; }
-body.wide:not(.solid) #bar .name, body.wide:not(.solid) #bar .grow { display: none; }
-#chat { position: absolute; left: 0; right: 0; bottom: 0; display: none; flex-direction: column; background: #17131F; border-top: 1px solid #2A2435; box-sizing: border-box; padding: 10px 12px; gap: 8px; touch-action: pan-y; }
+#bar .bdg { position: absolute; top: -3px; right: -3px; min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 4px; border-radius: 8px; background: #9205F2; color: #fff; font-size: 10.5px; font-weight: 800; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px #17131F; }
+#bar .grow { flex: 1; min-width: 0; }
+/* the player and the time. The seat this controller plays is a chip in its seat colour, "Player 1", or "P1" when
+   the bar is tight; then the time gives way, then the player (fit). Nothing is ever cut short */
+#stat { display: inline-flex; align-items: center; gap: 8px; color: #ADA5BB; font-size: 13.5px; font-weight: 500; white-space: nowrap; flex: none; }
+#name.seat { color: #FFFFFF; font-weight: 700; font-size: 13px; border-radius: 999px; height: 24px; line-height: 24px; padding: 0 8px; box-sizing: border-box; }
+/* over the game: Menu as an icon, everything see-through, no player or time */
+body.wide:not(.solid) #menu { width: 36px; padding: 0; }
+body.wide:not(.solid) #menu .w, body.wide:not(.solid) #stat, body.wide:not(.solid) #bar .grow { display: none; }
+body.wide:not(.solid) #menu, body.wide:not(.solid) #hide, body.wide:not(.solid) #talk { background: rgba(23,19,31,.62); }
+body.wide:not(.solid) #bar .bdg { box-shadow: none; }
+
+/* ---- chat: a sheet in the face's place; the game keeps running ---- */
+#chat { position: absolute; left: 0; right: 0; top: 48px; bottom: 0; display: none; flex-direction: column; background: #17131F; border-top: 1px solid #2A2435; box-sizing: border-box; touch-action: pan-y; color: #F5F3F8; }
 #chat.on { display: flex; }
-#lines { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; font-size: 15px; color: #F5F3F8; }
-#lines .l { max-width: 85%; padding: 6px 10px; border-radius: 12px; background: #2A2435; align-self: flex-start; word-wrap: break-word; }
+body.wide #chat { right: auto; width: 420px; max-width: 100%; bottom: var(--over, 0px); } /* (ends above the keyboard) */
+body.wide:not(.solid) #chat { top: 52px; }
+#to { font-size: 12.5px; color: #ADA5BB; padding: 8px 14px 0; flex: none; }
+#lines { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; font-size: 14.5px; padding: 8px 12px; }
+#lines .l { flex: none; max-width: 80%; padding: 6px 11px; border-radius: 14px; background: #2A2435; align-self: flex-start; word-wrap: break-word; line-height: 1.3; }
+#lines .l:first-child { margin-top: auto; } /* few lines sit by the field, not at the top */
 #lines .l.me { align-self: flex-end; background: #4B2A72; }
-#lines .l b { display: block; font-size: 12px; color: #ADA5BB; font-weight: 500; }
-#lines .empty { color: #ADA5BB; font-size: 14px; }
-#to { font-size: 12px; color: #ADA5BB; }
-#reacts { display: flex; gap: 6px; flex-wrap: wrap; }
-#reacts button, #send { font: 500 16px Roboto, system-ui, sans-serif; color: #F5F3F8; background: #2A2435; border: 0; border-radius: 999px; height: 36px; padding: 0 12px; }
-#say { display: flex; gap: 8px; margin: 0; }
-#say input { flex: 1; min-width: 0; font: 16px Roboto, system-ui, sans-serif; color: #F5F3F8; background: #0C0A10; border: 1px solid #2A2435; border-radius: 999px; padding: 0 14px; height: 38px; outline: none; }
-#send { background: linear-gradient(#B13BFF, #7A03CF); }
-/* upright while typing the chat has only the room between the picture and the keyboard: where that is short, the
-   field and the last lines said come first (the reactions and the "To ..." line step aside) */
-@media (max-height: 260px) { body.tall #reacts, body.tall #to { display: none !important; } }
+#lines .l b { display: block; font-size: 11.5px; color: #ADA5BB; font-weight: 500; }
+#lines .empty { color: #ADA5BB; font-size: 14px; margin-top: auto; }
+#say { display: flex; gap: 8px; margin: 0; padding: 0 10px; height: 52px; align-items: center; flex: none; }
+#say input { flex: 1; min-width: 0; font: 15px Roboto, system-ui, sans-serif; color: #F5F3F8; background: #0C0A10; border: 0; box-shadow: inset 0 0 0 1px #3A3348; border-radius: 20px; padding: 0 14px; height: 40px; outline: none; }
+#say input:focus { box-shadow: inset 0 0 0 1.5px #C9A7FF; }
+#send { width: 40px; height: 40px; border-radius: 20px; border: 0; padding: 0; background: #2A2435; color: #ADA5BB; display: flex; align-items: center; justify-content: center; flex: none; }
+#send.go { background: linear-gradient(#B13BFF, #9205F2 55%, #7A03CF); color: #fff; }
+#send svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* the quick pad: as tall as the keyboard, which slides over it; one tap sends */
+#quick { height: var(--kb, 290px); box-sizing: border-box; padding: 12px; display: flex; flex-direction: column; gap: 10px; border-top: 1px solid #2A2435; overflow: hidden; flex: none; }
+#reacts { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+#reacts button { height: 48px; border-radius: 14px; border: 0; background: #2A2435; color: #F5F3F8; font: 700 22px Roboto, system-ui, sans-serif; padding: 0; }
+#phr { display: flex; flex-wrap: wrap; gap: 8px; }
+#phr button { height: 42px; padding: 0 16px; border-radius: 21px; border: 0; background: #2A2435; color: #F5F3F8; font: 500 15px Roboto, system-ui, sans-serif; }
+#reacts button:active, #phr button:active { background: #3A3348; }
+#quick .hint { color: #7F778E; font-size: 12.5px; margin-top: auto; text-align: center; }
+/* sideways: a panel on the left, as before; the reactions in one line above the field */
+body.wide #quick { height: auto; order: 3; border-top: 0; padding: 0 12px 6px; }
+body.wide #phr, body.wide #quick .hint { display: none; }
+body.wide #reacts button { height: 36px; font-size: 16px; }
+body.wide #say { order: 4; }
+/* sideways with the keyboard up there is room for little: the lines and the field are what stays above it */
+body.wide.kbd #quick, body.wide.kbd #to { display: none; }
 </style>
 </head>
 <body class="tall">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6.5 6.500l11 11M17.500 6.500l-11 11"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21"/></symbol>
+  <symbol id="i-micoff" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21M4 4l16 16"/></symbol>
+  <symbol id="i-cam" viewBox="0 0 24 24"><rect x="3" y="6.500" width="12.500" height="11" rx="2.500"/><path d="M15.500 10.500l5-3v9l-5-3"/></symbol>
+  <symbol id="i-camoff" viewBox="0 0 24 24"><rect x="3" y="6.500" width="12.500" height="11" rx="2.500"/><path d="M15.500 10.500l5-3v9l-5-3M4 4l16 16"/></symbol>
+  <symbol id="i-touch" viewBox="0 0 24 24"><path d="M9 11V5.500a1.500 1.500 0 0 1 3 0V11m0-1.500a1.500 1.500 0 0 1 3 0V11m0-.500a1.500 1.500 0 0 1 3 0V15a6 6 0 0 1-6 6h-1a6 6 0 0 1-4.700-2.300L5 15.500a1.500 1.500 0 0 1 2.300-1.900L9 15.500V11"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9.500l6 6 6-6"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5.500M6 11l6-6 6 6"/></symbol>
+</svg>
 <div id="pad"><div id="stage"></div>
-  <div id="bar"><button id="menu">Menu</button><button id="chatBtn">Chat</button><button id="mic" hidden>Mic</button><button id="cam" hidden>Camera</button><span class="grow"></span><span class="name" id="name"></span><button id="touch" hidden>Touch</button><button id="hide">Hide</button></div>
-  <div id="chat"><div id="to"></div><div id="lines"></div><div id="reacts"></div>
-    <form id="say"><input id="text" maxlength="300" autocomplete="off" placeholder="Say something"><button id="send">Send</button></form></div>
+  <div id="bar"><button id="menu" aria-label="Menu"></button><span id="talk" hidden><button id="chatBtn" aria-label="Chat" hidden></button><button id="mic" aria-label="Microphone" hidden></button><button id="cam" aria-label="Camera" hidden></button><button id="touch" aria-label="Touch" hidden></button></span><span class="grow"></span><span id="stat" hidden><span id="name"></span><span id="clk"></span></span><button id="hide" aria-label="Hide controller" hidden><svg><use href="#i-down"/></svg></button></div>
+  <div id="chat"><div id="to"></div><div id="lines"></div>
+    <form id="say"><input id="text" maxlength="300" autocomplete="off" placeholder="Say something"><button id="send" aria-label="Send"><svg><use href="#i-send"/></svg></button></form>
+    <div id="quick"><div id="reacts"></div><div id="phr"></div><div class="hint">One tap sends it</div></div></div>
 </div>
 <script src="pad_touch.js"></script>
 <script>
 (function () {
   var A = window.ArcadePad, $ = function (i) { return document.getElementById(i); };
-  var face = null, opts = null;
+  var BAR = 48; // the strip's height (TouchFace.BAR_DP)
+  var face = null, opts = {}, state = {};
   var out = {
     button: function (i, v) { A.b(i, v); },
     axis: function (i, v) { A.a(i, v); },
@@ -82,22 +129,26 @@ body.wide:not(.solid) #bar .name, body.wide:not(.solid) #bar .grow { display: no
   var touch = PadTouch({ surface: $('pad'), stage: $('stage'), out: function () { return out; },
     buzz: function (ms) { A.buzz(ms); }, skip: function (t) { return t.closest('#bar,#chat'); } });
 
+  /** Only the bar is left of this page: the game menu is open, or the app gave it the bar's height alone. */
+  function barOnly() { return !!state.menu || (!!opts.tall && window.innerHeight < BAR + 20); }
+
   function layout() {
     if (!face) return;
-    var W = window.innerWidth, H = window.innerHeight, st = $('stage'), c = $('chat');
-    c.style.top = (opts.tall || opts.solid ? 44 : 52) + 'px';
-    c.style.left = '0';
-    c.style.right = opts.tall ? '0' : 'auto';
-    c.style.width = opts.tall ? '' : Math.min(420, W) + 'px';
+    fit();
+    // (the face keeps its last places meanwhile: the app's cameras don't move for the menu)
+    if (barOnly()) return;
+    var W = window.innerWidth, H = window.innerHeight, st = $('stage');
     if (opts.tall) {
       // the face as drawn for a 390-wide phone, at most opts.max css px per design px; on a wider screen the right
       // hand's pieces go to the right edge and the middle ones to the middle (the face's --tr / --tc). It fits the
-      // height the app gave this view (on a tablet-sized window the app keeps the face to a share of the screen)
-      var bar = 44, fitH = H > bar + 20 ? (H - bar + 1) / face.h : opts.max;
+      // height the app gave this view (on an open Fold or a tablet the app has the face smaller, for the picture).
+      // opts.lift: the player wants the face higher (a tall phone, short thumbs): that much stays empty under it
+      var lift = opts.lift > 0 ? opts.lift : 0;
+      var fitH = H > BAR + lift + 20 ? (H - BAR - lift + 1) / face.h : opts.max;
       var s = Math.min(W / face.w, opts.max, fitH), tr = Math.max(0, W / s - face.w);
-      // more height than the face needs (a Fold half folded on its side: the half below the fold): the bar stays
-      // by the fold and the face goes to the bottom, by the hands
-      var spare = H - bar - face.h * s, oy = bar + (spare > 2 ? spare : 0);
+      // more height than the face needs (a Fold half folded on its side: the half below the fold; the chat's sheet):
+      // the bar stays at the top and the face goes to the bottom, by the hands
+      var spare = H - BAR - face.h * s - lift, oy = BAR + (spare > 2 ? spare : 0);
       st.style.width = (face.w + tr) + 'px'; st.style.height = face.h + 'px';
       st.style.setProperty('--tr', tr + 'px'); st.style.setProperty('--tc', (tr / 2) + 'px');
       st.style.transform = 'translate(0px,' + oy + 'px) scale(' + s + ')';
@@ -105,19 +156,24 @@ body.wide:not(.solid) #bar .name, body.wide:not(.solid) #bar .grow { display: no
       laid = { s: s, ox: 0, oy: oy, w: face.w + tr, h: face.h };
     } else {
       // solid: the bar's strip on top, the face under it (nothing behind it to see through to)
-      var top = opts.solid ? 44 : 0, s2 = Math.min(W / 844, (H - top) / 390), ox = (W - 844 * s2) / 2, oy = top + (H - top - 390 * s2);
+      var top = opts.solid ? BAR : 0, s2 = Math.min(W / 844, (H - top) / 390), ox = (W - 844 * s2) / 2, oy2 = top + (H - top - 390 * s2);
       st.style.width = '844px'; st.style.height = '390px';
-      st.style.transform = 'translate(' + ox + 'px,' + oy + 'px) scale(' + s2 + ')';
-      touch.frame(s2, ox, oy, 0, 0);
-      laid = { s: s2, ox: ox, oy: oy, w: 844, h: 390 };
+      st.style.transform = 'translate(' + ox + 'px,' + oy2 + 'px) scale(' + s2 + ')';
+      touch.frame(s2, ox, oy2, 0, 0);
+      laid = { s: s2, ox: ox, oy: oy2, w: 844, h: 390 };
     }
-    fitName();
+    placed();
+  }
+  window.addEventListener('resize', layout);
+
+  /** The face or the bar has new places: the app hears where the bar ends and where a finger works the face. */
+  function placed() {
+    if (!face || barOnly()) return;
     // where the bar ends: sideways the app's message strip goes at the top beside it, never over it
     if (A.bar) A.bar($('bar').getBoundingClientRect().right);
     clearTimeout(keepLater);
     keepLater = setTimeout(sayKeep, 30); // (once the face's drawings and the bar have their places)
   }
-  window.addEventListener('resize', layout);
 
   // ---- where a finger works the face, for the app: others' camera tiles never lie there (CameraPlace.clearOf) ----
   var laid = null, keepLater = 0;
@@ -127,7 +183,7 @@ body.wide:not(.solid) #bar .name, body.wide:not(.solid) #bar .grow { display: no
    * said to the app whenever the face is laid out (A.keep). The phone page's camera strip keeps off the same (placeCams).
    */
   function sayKeep() {
-    if (!A.keep || !face || !laid) return;
+    if (!A.keep || !face || !laid || barOnly()) return;
     var F = laid, G = 4, boxes = {}, out = [], x, y;
     for (y = 0; y <= F.h; y += G) for (x = 0; x <= F.w; x += G) {
       var c = touch.at(x, y);
@@ -152,73 +208,121 @@ body.wide:not(.solid) #bar .name, body.wide:not(.solid) #bar .grow { display: no
     A.keep(JSON.stringify(out.map(function (d) { return [Math.floor(d[0]), Math.floor(d[1]), Math.ceil(d[2]), Math.ceil(d[3])]; })));
   }
 
+  // ---- the bar ----
+  function svg(n) { return '<svg><use href="#i-' + n + '"/></svg>'; }
+  function esc(t) { return String(t).replace(/[&<>"]/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]; }); }
+  function chatOn() { return $('chat').classList.contains('on'); }
+  /** Draws the bar from state (TP.bar) and what is open here. Only what there is something to do with is shown. */
+  function drawBar() {
+    var o = state, open = chatOn(), n = o.unread > 0 ? o.unread : 0;
+    document.body.classList.toggle('menu', !!o.menu);
+    $('menu').className = o.menu ? 'c' : '';
+    $('menu').innerHTML = svg(o.menu ? 'x' : 'menu') + '<span class="w">Menu</span>';
+    var c = $('chatBtn');
+    c.hidden = !(o.chat || open || n);
+    c.className = open ? 'c' : '';
+    c.innerHTML = svg('chat') + (open ? '<span class="w">Chat</span>' : n ? '<span class="bdg">' + (n > 9 ? '9+' : n) + '</span>' : '');
+    $('mic').hidden = !o.mic; $('mic').className = o.micOn ? 'live' : 'off'; $('mic').innerHTML = svg(o.micOn ? 'mic' : 'micoff');
+    $('cam').hidden = !o.cam; $('cam').className = o.camOn ? 'live' : 'off'; $('cam').innerHTML = svg(o.camOn ? 'cam' : 'camoff');
+    $('touch').hidden = !o.touch; $('touch').className = o.touchOn ? 'c' : ''; $('touch').innerHTML = svg('touch');
+    $('talk').hidden = c.hidden && $('mic').hidden && $('cam').hidden && $('touch').hidden;
+    // Hide is on the bar only where the controller lies over the picture (sideways); upright it is a row in Menu
+    $('hide').hidden = opts.hide === false || !!opts.tall || !!opts.solid;
+    fit();
+  }
   /**
-   * The bar's player, read whole: "Player 1" where it fits beside the buttons, else "P1" (opts.short), else "P1"
-   * with the buttons a little closer together (crowd, as with Touch), else left out: never cut short, never pushing
-   * Hide off. Only the name gives way: the buttons keep their words.
+   * The bar's player and the time, read whole: "Player 1" where it fits beside the buttons, else "P1" (state.short);
+   * then the time gives way, then the player. Never cut short, never pushing a button off. Only these give way: the
+   * buttons keep their places.
    */
-  function fitName() {
-    var n = $('name'), o = opts || {}, full = o.name || '', body = document.body.classList;
-    body.toggle('crowd', !!o.touch);
+  function fit() {
+    var b = $('bar'), n = $('name'), k = $('clk'), o = state, full = o.name || '';
     n.textContent = full;
     n.hidden = !full;
     n.classList.toggle('seat', !!o.seat);
     n.style.background = o.seat || '';
     n.setAttribute('aria-label', full);
-    if (!full || !window.innerWidth) return; // (not laid out yet: the resize to come fits it)
-    var over = function () { return n.scrollWidth > n.clientWidth + 1; };
-    if (over() && o.short) n.textContent = o.short;
-    if (over() && o.short) body.add('crowd');
-    if (over()) n.hidden = true;
+    k.textContent = o.clock || '';
+    k.hidden = !o.clock;
+    $('stat').hidden = !(full || o.clock);
+    if ($('stat').hidden || !window.innerWidth) return; // (not laid out yet: the resize to come fits it)
+    // (measured against the bar's own right padding: what runs into the padding does not count as scrolled over)
+    var pad = parseFloat(getComputedStyle(b).paddingRight) || 0;
+    var over = function () {
+      var edge = b.getBoundingClientRect().right - pad + 1;
+      return Array.prototype.some.call(b.children, function (c) { var r = c.getBoundingClientRect(); return r.width > 0 && r.right > edge; });
+    };
+    if (over() && o.short && full) n.textContent = o.short;
+    if (over()) k.hidden = true;
+    if (over()) $('stat').hidden = true;
   }
 
+  var wantChat = false; // Chat was tapped on the bar over the open game menu: it opens once the menu has closed
   window.TP = {
     /**
-     * A face (its html and touch map) and how to show it: {tall, max, name, short (name when the bar is tight), seat
-     * (the player's seat colour: name is a chip), mic, cam, solid, hide (false: no Hide),
-     * touch (the console's touch screen can be touched on the picture: the Touch button), touchOn (it is on)}.
+     * A face (its html and touch map) and how to show it: {tall, max, solid, hide (false: no Hide), lift (upright:
+     * css px left empty under the face, so it sits higher), see (sideways over the game: its opacity, 0..1)}.
      */
     load: function (html, map, o) {
-      opts = o;
-      document.body.className = (o.tall ? 'tall' : 'wide') + (o.solid ? ' solid' : '') + (o.touch ? ' crowd' : '');
+      opts = o || {};
+      if (opts.see > 0) document.documentElement.style.setProperty('--see', opts.see);
+      document.body.classList.remove('tall', 'wide', 'solid');
+      document.body.classList.add(opts.tall ? 'tall' : 'wide');
+      if (opts.solid) document.body.classList.add('solid');
       face = touch.load(html.replace(/Space Grotesk, Inter, /g, 'Roboto, '), map);
       face.w = face.w || 844; face.h = face.h || 390;
-      $('mic').hidden = !o.mic; $('cam').hidden = !o.cam; $('hide').hidden = o.hide === false;
-      $('touch').hidden = !o.touch; $('touch').classList.toggle('on', !!o.touchOn);
+      drawBar();
       layout();
     },
-    /** Mic and camera on or off. */
-    media: function (mic, cam) { $('mic').classList.toggle('on', !!mic); $('cam').classList.toggle('on', !!cam); },
+    /**
+     * What the bar shows now: {name ("Player 1", or words like "No seat yet"), short ("P1": name when the bar is
+     * tight), seat (the player's seat colour: name is a chip), clock, chat (there is a conversation or someone to talk
+     * to), unread (lines not read yet: a count on Chat), mic, cam (this device has one and someone is there), micOn,
+     * camOn, touch (the console's touch screen can be touched on the picture), touchOn, menu (the game menu is open:
+     * only the bar is left of this page)}.
+     */
+    bar: function (o) {
+      var was = !!state.menu;
+      state = o || {};
+      if (state.menu && chatOn()) chatOpen(false);
+      drawBar();
+      if (was && !state.menu) layout(); // (the face again; a resize to come lays it out once more)
+      else placed();
+      if (!state.menu && wantChat) { wantChat = false; chatOpen(true); }
+    },
+    /** The keyboard's height in css px: the quick pad is as tall, so the keyboard covers it and nothing else. */
+    keyboard: function (px) { if (px > 0) document.documentElement.style.setProperty('--kb', px + 'px'); },
+    /** Sideways: the keyboard covers this many css px at the bottom (0: none); the chat's panel ends above it. */
+    keyboardOver: function (px) {
+      document.documentElement.style.setProperty('--over', (px > 0 ? px : 0) + 'px');
+      document.body.classList.toggle('kbd', px > 0);
+      var L = $('lines'); // the panel got shorter: the newest line stays the one in view
+      if (L) L.scrollTop = L.scrollHeight;
+    },
     /** The chat open or closed from the app (Back closes it first; a tap on a message's strip opens it). */
     chat: function (on) { chatOpen(!!on); },
-    /** Lines not yet read: a count on Chat (0: none). */
-    unread: function (n) {
-      var b = $('chatBtn');
-      b.setAttribute('data-n', n > 9 ? '9+' : String(n));
-      b.classList.toggle('unread', n > 0);
-    },
     releaseAll: function () { touch.releaseAll(); }
   };
-  $('menu').onclick = function () { touch.releaseAll(); chatOpen(false); A.menu(); };
+  $('menu').onclick = function () { touch.releaseAll(); wantChat = false; chatOpen(false); A.menu(); };
   $('hide').onclick = function () { touch.releaseAll(); chatOpen(false); A.hide(); };
   $('mic').onclick = function () { A.mic(); };
   $('cam').onclick = function () { A.cam(); };
   $('touch').onclick = function () { touch.releaseAll(); A.touch(); };
 
-  // ---- chat: over the controller while it is open; the game keeps running ----
-  var REACT = ['👍', '😂', '🎉', '😮', '❤️', 'GG'], poll = 0, shown = '';
-  function esc(t) { return String(t).replace(/[&<>"]/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]; }); }
+  // ---- chat ----
+  var REACT = ['👍', '😂', '🎉', '😮', '❤️', 'GG'], PHRASES = ['Nice!', 'One sec', 'Ready?', 'Wait for me', 'Again?', 'Thanks'];
+  var poll = 0, shown = '';
   function chatFill() {
     var j = null; try { j = JSON.parse(A.chat()); } catch (e) { }
     // the app couldn't read its chat just now (it answers {} then): ask again soon rather than draw an empty chat
     // that says nobody can be written to (the 1 s poll redraws only on a change)
-    if (!j || !j.lines) { if ($('chat').classList.contains('on')) setTimeout(chatFill, 250); return; }
+    if (!j || !j.lines) { if (chatOn()) setTimeout(chatFill, 250); return; }
     var key = JSON.stringify(j), lines = j.lines || [];
     if (key === shown) return;
     shown = key;
     $('to').textContent = j.to ? 'To ' + j.to : 'Messages from people on your server show here. You can write back once someone has written to you.';
     $('say').style.display = j.to ? '' : 'none';
-    $('reacts').style.display = j.to ? '' : 'none';
+    $('quick').style.display = j.to ? '' : 'none';
     var L = $('lines');
     L.innerHTML = lines.length ? lines.map(function (l) {
       return '<div class="l' + (l[2] ? ' me' : '') + '">' + (l[2] ? '' : '<b>' + esc(l[0]) + '</b>') + esc(l[1]) + '</div>';
@@ -226,24 +330,38 @@ body.wide:not(.solid) #bar .name, body.wide:not(.solid) #bar .grow { display: no
     L.scrollTop = L.scrollHeight;
   }
   function chatOpen(on) {
+    if (on === chatOn()) return;
     $('chat').classList.toggle('on', on);
-    $('chatBtn').classList.toggle('open', on);
-    if (A.chatShown) A.chatShown(!!on); // the app's Back closes an open chat before anything else
+    // the app's Back closes an open chat before anything else; upright the app gives the sheet its room
+    if (A.chatShown) A.chatShown(!!on);
     clearInterval(poll);
     if (on) { touch.releaseAll(); shown = ''; chatFill(); poll = setInterval(chatFill, 1000); }
     else $('text').blur();
+    drawBar();
+    placed();
   }
-  $('reacts').innerHTML = REACT.map(function (r) { return '<button type="button">' + r + '</button>'; }).join('');
-  Array.prototype.forEach.call($('reacts').children, function (b) { b.onclick = function () { A.say(b.textContent); setTimeout(chatFill, 300); }; });
-  $('chatBtn').onclick = function () { chatOpen(!$('chat').classList.contains('on')); };
+  function quick(id, list) {
+    $(id).innerHTML = list.map(function (r) { return '<button type="button">' + r + '</button>'; }).join('');
+    Array.prototype.forEach.call($(id).children, function (b) { b.onclick = function () { A.say(b.textContent); setTimeout(chatFill, 300); }; });
+  }
+  quick('reacts', REACT);
+  quick('phr', PHRASES);
+  $('chatBtn').onclick = function () {
+    // from the open game menu: the menu closes, and the chat takes its place once the app says it has (TP.bar)
+    if (state.menu) { wantChat = true; A.menu(); return; }
+    chatOpen(!chatOn());
+  };
+  $('text').oninput = function () { $('send').classList.toggle('go', !!$('text').value.trim()); };
   $('say').onsubmit = function (e) {
     e.preventDefault();
     var t = $('text').value.trim();
     if (!t) return;
     A.say(t);
     $('text').value = '';
+    $('send').classList.remove('go');
     setTimeout(chatFill, 300);
   };
+  drawBar();
   A.ready();
 })();
 </script>
