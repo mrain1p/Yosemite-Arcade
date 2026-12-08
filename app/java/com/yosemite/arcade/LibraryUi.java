@@ -65,6 +65,12 @@ final class LibraryUi {
     /** Upright on a phone: text sizes come up to the narrow floors (Look.text). Off while a wide bar is built there. */
     private boolean floors = true;
 
+    /**
+     * Upright on a phone a control is at least a fingertip high: Look.HAND_N showing (40 dp; with its ring's room
+     * around it the finger has 47). A TV and a wide page keep the height they were given.
+     */
+    float hand(float h) { return floors && Look.narrow(a) ? Math.max(h, Look.HAND_N) : h; }
+
     TextView text(String s, float size, int color, boolean bold) {
         TextView t = new TextView(a);
         t.setText(s);
@@ -534,6 +540,7 @@ final class LibraryUi {
         if (role == JOIN && icon == null) icon = Icons.I.PLAY;
         if (role == ASK && icon == null) icon = Icons.I.PEOPLE;
         if (role == JOIN || role == ASK) iconSize = Math.min(iconSize, 20);
+        if (floors && Look.narrow(a) && role != TERTIARY) h = h >= 72 ? 96 : hand(h); // the screen's main action: 48 dp
         switch (role) {
             case PRIMARY: color = Look.WHITE; face = new Look.PrimaryDrawable(a, px(PILL)); break;
             case TERTIARY: color = MUTED; face = new GradientDrawable(); break;
@@ -572,6 +579,56 @@ final class LibraryUi {
         b.setText(sb);
     }
 
+    /**
+     * Upright on a phone, a button that says two things: its word, and under it a smaller line (which game Resume
+     * starts). One line each; the lower one is cut with an ellipsis.
+     */
+    void buttonUnder(TextView b, String word, String small) {
+        SpannableStringBuilder sb = new SpannableStringBuilder(word);
+        if (small != null && !small.isEmpty()) {
+            sb.append("\n");
+            int st = sb.length();
+            sb.append(small);
+            int c = b.getCurrentTextColor();
+            sb.setSpan(new Look.FontSpan(Look.font(400), px(22)), st, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            sb.setSpan(new ForegroundColorSpan((c & 0x00FFFFFF) | 0xD9000000), st, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        b.setSingleLine(false);
+        b.setMaxLines(2);
+        b.setEllipsize(TextUtils.TruncateAt.END);
+        b.setText(sb);
+    }
+
+    /**
+     * Upright on a phone, a lesser action beside the screen's main button (Trailer, Manual): its icon over its word,
+     * as tall as that button and no wider than it must be.
+     */
+    TextView stackButton(Icons.Icon icon, String label, Runnable click) {
+        TextView t = text(label, 20, TEXT, 500);
+        t.setSingleLine(true);
+        t.setGravity(Gravity.CENTER_HORIZONTAL);
+        int in = inset();
+        t.setCompoundDrawables(null, Icons.draw(icon, TEXT, px(28)), null, null);
+        t.setCompoundDrawablePadding(px(4));
+        t.setPadding(px(20) + in, px(14) + in, px(20) + in, 0);
+        t.setBackground(Look.control(a, round(Look.RAISED, 28), 28));
+        Look.noShadow(t);
+        t.setMinWidth(px(132) + 2 * in);
+        t.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(96) + 2 * in));
+        clickable(t, click);
+        lift(t);
+        return t;
+    }
+
+    /** A round button with only an icon, as tall as the screen's main button beside it (upright on a phone: 96). */
+    FrameLayout roundButton(Icons.Icon icon, String says, Runnable click) {
+        FrameLayout b = iconButton(icon, "", click);
+        int in = inset(), d = px(floors && Look.narrow(a) ? 96 : 76);
+        b.setLayoutParams(new LinearLayout.LayoutParams(d + 2 * in, d + 2 * in));
+        b.setContentDescription(says);
+        return b;
+    }
+
     /** The round "···" button in an action row: 76 high, 72 wide. */
     TextView moreButton(String glyph, Runnable click) {
         TextView t = text(glyph, 30, TEXT, 700);
@@ -580,7 +637,8 @@ final class LibraryUi {
         t.setBackground(Look.control(a, round(Look.RAISED, PILL), PILL));
         Look.noShadow(t);
         int in = inset();
-        t.setLayoutParams(new LinearLayout.LayoutParams(px(72) + 2 * in, px(76) + 2 * in));
+        boolean n = floors && Look.narrow(a);
+        t.setLayoutParams(new LinearLayout.LayoutParams(px(n ? 96 : 72) + 2 * in, px(n ? 96 : 76) + 2 * in));
         clickable(t, click);
         lift(t);
         return t;
@@ -610,7 +668,7 @@ final class LibraryUi {
         }
         t.setBackground(Look.control(a, round(Look.RAISED, PILL), PILL));
         Look.noShadow(t);
-        t.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(s[0]) + 2 * in));
+        t.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(hand(s[0])) + 2 * in));
         clickable(t, click);
         lift(t);
         return t;
@@ -670,7 +728,7 @@ final class LibraryUi {
         int in = inset();
         t.setPadding(px(14) + in, 0, px(14) + in, 0);
         t.setBackground(pill(CARD, KEY, 24));
-        t.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(40) + 2 * in));
+        t.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(hand(40)) + 2 * in));
         clickable(t, click);
         lift(t);
         return t;
@@ -729,9 +787,10 @@ final class LibraryUi {
         Look.noShadow(b);
         ImageView iv = new ImageView(a);
         iv.setImageDrawable(Icons.draw(icon, TEXT));
-        b.addView(iv, new FrameLayout.LayoutParams(px(24), px(24), Gravity.CENTER));
+        boolean n = floors && Look.narrow(a);
+        b.addView(iv, new FrameLayout.LayoutParams(px(n ? 32 : 24), px(n ? 32 : 24), Gravity.CENTER));
         b.tooltip = tooltip;
-        b.setLayoutParams(new LinearLayout.LayoutParams(px(52) + 2 * in, px(52) + 2 * in));
+        b.setLayoutParams(new LinearLayout.LayoutParams(px(hand(52)) + 2 * in, px(hand(52)) + 2 * in));
         clickable(b, click);
         b.setOnFocusChangeListener((v, has) -> { if (has) showTip(b); else b.hideTip(); });
         lift(b);
@@ -838,7 +897,7 @@ final class LibraryUi {
         Drawable face = state == ROW_ON ? new Look.PrimaryDrawable(a, px(14)) : new GradientDrawable();
         r.setBackground(Look.control(a, face, 14));
         Look.noShadow(r);
-        r.setMinimumHeight(px(62) + 2 * in);
+        r.setMinimumHeight(px(hand(62)) + 2 * in);
         if (icon != null) r.addView(iconView(icon, iconColor, 26), new LinearLayout.LayoutParams(px(26), px(26)));
         TextView l = text(label, 22, color, 500);
         l.setSingleLine(true);
@@ -1013,7 +1072,7 @@ final class LibraryUi {
         track.setClipToPadding(false);
         int fill = variant == SEG_COMPACT ? Look.OROW_SEG : variant == SEG_BOX ? Look.PAGE : CARD;
         track.setBackground(sectionTrack(fill, true));
-        float h = variant == SEG_COMPACT ? 46 : 48, size = variant == SEG_COMPACT ? 18 : 19, pad = variant == SEG_COMPACT ? 18 : 22;
+        float h = hand(variant == SEG_COMPACT ? 46 : 48), size = variant == SEG_COMPACT ? 18 : 19, pad = variant == SEG_COMPACT ? 18 : 22;
         final int[] chosen = {on};
         final TextView[] views = new TextView[options.length];
         int in = inset();
@@ -1036,7 +1095,38 @@ final class LibraryUi {
             segStyle(t, i == on);
         }
         sections(track, views, false);
+        segs.put(track, Boolean.TRUE);
         return track;
+    }
+
+    private final java.util.Map<View, Boolean> segs = new java.util.WeakHashMap<>();
+
+    /**
+     * Upright on a phone: a choice pill (seg) made as wide as the room it has, when its options fit there: each the
+     * same share when the longest allows it, else each its own width plus a share of what is left. False: it is not a
+     * seg or is wider than the room (the caller lets it slide sideways instead).
+     */
+    boolean fill(View control, int room) {
+        if (!(control instanceof LinearLayout) || !segs.containsKey(control)) return false;
+        LinearLayout track = (LinearLayout) control;
+        int n = track.getChildCount(), in = inset(), widest = 0, sum = 0;
+        if (n == 0) return false;
+        for (int i = 0; i < n; i++) {
+            View c = track.getChildAt(i);
+            c.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            int w = c.getMeasuredWidth() - 2 * in; // its face: the ring's room overlaps its neighbour's
+            widest = Math.max(widest, w);
+            sum += w;
+        }
+        int faces = room - 2 * in;
+        if (sum > faces) return false;
+        boolean even = widest * n <= faces;
+        for (int i = 0; i < n; i++) {
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) track.getChildAt(i).getLayoutParams();
+            lp.width = even ? 0 : ViewGroup.LayoutParams.WRAP_CONTENT;
+            lp.weight = 1;
+        }
+        return true;
     }
 
     // ---- a pill cut into sections: tabs and choices (the top bar, the game menu, seg()) ---------------------
@@ -1661,6 +1751,8 @@ final class LibraryUi {
         row.setClipChildren(false);
         row.setClipToPadding(false);
         row.setPadding(px(40), 0, px(40) - in, 0);
+        row.setBackgroundColor(Look.PAGE); // the page scrolls under it, not through it
+        row.setClickable(true);
         ImageView logo = new ImageView(a);
         logo.setImageResource(R.drawable.logo_mark_small);
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -1679,19 +1771,40 @@ final class LibraryUi {
         row.addView(gear);
         Profiles.Profile who = Profiles.active(a);
         if (who != null) {
-            TextView face = avatar(who.name, Profiles.colour(a, who), 64, 28, 0);
+            TextView face = avatar(who.name, Profiles.colour(a, who), Look.HAND_N, 32, 0);
             FrameLayout f = new FrameLayout(a);
             f.setBackground(Look.control(a, round(0x00000000, PILL), PILL));
             Look.noShadow(f);
-            f.addView(face, new FrameLayout.LayoutParams(px(64), px(64), Gravity.CENTER));
+            f.addView(face, new FrameLayout.LayoutParams(px(Look.HAND_N), px(Look.HAND_N), Gravity.CENTER));
             clickable(f, () -> a.startActivity(new android.content.Intent(a, ProfilesActivity.class)));
-            LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(px(76) + 2 * in, px(76) + 2 * in);
+            LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(px(Look.HAND_N) + 2 * in, px(Look.HAND_N) + 2 * in);
             fl.leftMargin = px(16) - 2 * in;
             row.addView(f, fl);
         }
         setTogether(togetherCount);
 
-        // upright: the tabs along the bottom, an icon over its name, in reach of the thumb
+        TopBar t = tabsFor(b, wide, wideTabs, row);
+        t.open(b.open);
+        t.setForm(Look.form(a));
+        return t;
+    }
+
+    /**
+     * The library's tabs along the bottom for a screen below them (a console's page, a grid, a list of collections):
+     * the same four, `open` lit; a tap goes to that tab of the library (TvActivity.underTab).
+     */
+    LinearLayout tabsBelow(int open, TabPick pick, Runnable search) {
+        Bar b = new Bar();
+        b.tabs = LibraryActivity.TABS;
+        b.pick = pick;
+        b.search = search;
+        TopBar t = tabsFor(b, null, new TextView[0], null);
+        t.open(open);
+        return t.tabs;
+    }
+
+    /** The tabs along the bottom (upright on a phone): an icon over its name, in reach of the thumb. */
+    private TopBar tabsFor(final Bar b, View wide, TextView[] wideTabs, LinearLayout row) {
         LinearLayout tabs = new LinearLayout(a);
         tabs.setGravity(Gravity.CENTER_VERTICAL);
         tabs.setPadding(px(16), Math.max(1, px(1)), px(16), 0);
@@ -1729,19 +1842,16 @@ final class LibraryUi {
             tabIcons[i] = iv;
             tabLabels[i] = label;
         }
-        TopBar t = new TopBar(wide, wideTabs, row, tabs, tabIcons, tabLabels, icons, count);
-        t.open(b.open);
-        t.setForm(Look.form(a));
-        return t;
+        return new TopBar(wide, wideTabs, row, tabs, tabIcons, tabLabels, icons, count);
     }
 
     /** Play together on the short top row (upright on a phone), or null. */
     private FrameLayout compactTogether;
 
-    /** An icon button at the upright row's size: a tap target of 76 design px (about 38 dp). */
+    /** An icon button at the upright row's size: Look.HAND_N showing (40 dp), the same as the face beside it. */
     private void big(FrameLayout f) {
         int in = inset();
-        f.setLayoutParams(new LinearLayout.LayoutParams(px(76) + 2 * in, px(76) + 2 * in));
+        f.setLayoutParams(new LinearLayout.LayoutParams(px(Look.HAND_N) + 2 * in, px(Look.HAND_N) + 2 * in));
         View icon = f.getChildAt(0);
         icon.setLayoutParams(new FrameLayout.LayoutParams(px(32), px(32), Gravity.CENTER));
     }

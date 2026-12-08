@@ -80,7 +80,8 @@ public class CollectionsActivity extends TvActivity {
         head.setClipChildren(false);
         head.setClipToPadding(false);
         head.setPadding(ui.px(96), 0, ui.px(96), ui.px(30) - in);
-        head.addView(ui.eyebrow("Collections · " + kind));
+        eyebrowV = ui.eyebrow("Collections · " + kind);
+        head.addView(eyebrowV);
         titleV = ui.line("", 56, LibraryUi.TEXT, true);
         LinearLayout.LayoutParams tl = LibraryUi.wrap();
         tl.topMargin = ui.px(10);
@@ -160,6 +161,9 @@ public class CollectionsActivity extends TvActivity {
     @Override
     public boolean turns() { return true; }
 
+    @Override
+    int underTab() { return 2; }
+
     /** The phone turned: the header and the grid re-arrange, the same banner kept in view; nothing is loaded again. */
     @Override
     protected void onResize(int form, boolean newForm) {
@@ -203,13 +207,18 @@ public class CollectionsActivity extends TvActivity {
      */
     private void arrange(boolean narrow) {
         int in = ui.inset(), e = ui.px(ui.edge());
-        titleV.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(narrow ? 40 : 56));
+        eyebrowV.setVisibility(narrow ? View.GONE : View.VISIBLE);
+        titleV.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(narrow ? 26 : 56));
+        titleV.setTextColor(narrow ? LibraryUi.MUTED : LibraryUi.TEXT);
+        titleV.setTypeface(narrow ? Look.font(400) : android.graphics.Typeface.DEFAULT_BOLD);
+        ((LinearLayout.LayoutParams) titleV.getLayoutParams()).topMargin = narrow ? 0 : ui.px(10);
+        showTitle();
         int at = head.indexOfChild(controlsV);
         ViewGroup.LayoutParams cl = controlsV.getLayoutParams();
         head.removeView(controlsV);
         controlsV = narrow ? narrowControls(in) : wideControls(in);
         head.addView(controlsV, at, cl);
-        head.setPadding(e, narrow ? ui.px(24) : 0, e, ui.px(30) - in);
+        head.setPadding(e, narrow ? ui.px(8) : 0, e, ui.px(30) - in);
         FrameLayout.LayoutParams hl = (FrameLayout.LayoutParams) head.getLayoutParams();
         hl.height = narrow ? ViewGroup.LayoutParams.WRAP_CONTENT : ui.px(HEAD_H);
         head.setLayoutParams(hl);
@@ -238,7 +247,11 @@ public class CollectionsActivity extends TvActivity {
     /** By finger: the first row, the letter slider and the empty note start under the header, however tall it is. */
     private void placeUnderHeader(int headH) {
         int in = ui.inset();
+        boolean moved = grid.getPaddingTop() != headH - in;
         grid.setPadding(0, headH - in, 0, ui.px(40));
+        // a grid keeps its first row where it was drawn: at the top of the list it starts under the new header again
+        // (a turn, a header that grew), or the header would sit shifted over it
+        if (moved && grid.getFirstVisiblePosition() == 0 && grid.getChildCount() > 0) grid.post(() -> grid.setSelection(0));
         FrameLayout.LayoutParams sl = (FrameLayout.LayoutParams) slider.getLayoutParams();
         if (sl.topMargin != headH - in) { sl.topMargin = headH - in; slider.setLayoutParams(sl); }
         FrameLayout.LayoutParams el = (FrameLayout.LayoutParams) empty.getLayoutParams();
@@ -260,8 +273,20 @@ public class CollectionsActivity extends TvActivity {
         return title == null ? "collections" : title.toLowerCase(Locale.US);
     }
 
+    private View eyebrowV;
+
+    /** Upright on a phone the Back bar carries the list's name ("All series"); the header keeps the count. */
+    @Override
+    String backTitle() { return "All " + kind; }
+
     private void showTitle() {
         String n = loaded ? String.format(Locale.US, "%,d", all.size()) : null;
+        if (Look.narrow(this)) {
+            titleV.setText(n == null ? "" : n + " " + kind);
+            titleV.setVisibility(View.VISIBLE); // the line keeps its room while loading, so the header never grows over the first row
+            return;
+        }
+        titleV.setVisibility(View.VISIBLE);
         titleV.setText(bu.titleLine("All " + kind, n, null));
     }
 

@@ -67,6 +67,9 @@ public class SettingsActivity extends TvActivity {
     private FrameLayout root;
     private LinearLayout rail;
     private final LinearLayout[] railItems = new LinearLayout[IDS.length];
+    private final TextView[] railNames = new TextView[IDS.length], railWhat = new TextView[IDS.length];
+    private final View[] railChevs = new View[IDS.length];
+    private TextView railTitle;
     private SettingsKit.Scroll scroll;
     private View hints;
     private final Map<String, View> keyed = new HashMap<>();
@@ -211,6 +214,7 @@ public class SettingsActivity extends TvActivity {
         TextView title = ui.text("Settings", 44, Look.TEXT, 700);
         title.setPadding(kit.px(20), 0, kit.px(20), kit.px(24));
         rail.addView(title);
+        railTitle = title;
         int in = kit.in;
         for (int i = 0; i < IDS.length; i++) {
             final int idx = i;
@@ -218,11 +222,25 @@ public class SettingsActivity extends TvActivity {
             item.setPadding(kit.px(20) + in, 0, kit.px(20) + in, 0);
             ImageView ic = new ImageView(this);
             item.addView(ic, new LinearLayout.LayoutParams(kit.px(26), kit.px(26)));
+            LinearLayout words = kit.vcol();
             TextView t = ui.text(NAMES[i], 23, Look.MUTED, 500);
             t.setSingleLine(true);
-            LinearLayout.LayoutParams tl = LibraryUi.wrap();
+            words.addView(t);
+            // upright on a phone the list is a page of its own: each row also says what is set there, and opens (a chevron)
+            TextView what = ui.line("", 17, Look.MUTED, false);
+            LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            wl.topMargin = kit.px(4);
+            words.addView(what, wl);
+            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
             tl.leftMargin = kit.px(18);
-            item.addView(t, tl);
+            item.addView(words, tl);
+            ImageView chev = ui.iconView(Icons.I.CHEV, Look.MUTED, 24);
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(kit.px(24), kit.px(24));
+            cl.leftMargin = kit.px(12);
+            item.addView(chev, cl);
+            railNames[i] = t;
+            railWhat[i] = what;
+            railChevs[i] = chev;
             // a section opens on OK (or Right), not on focus: as the board and the library's tabs do
             ui.clickable(item, () -> { if (Look.narrow(this)) openFromList(idx); else show(idx, true); });
             ui.lift(item);
@@ -265,7 +283,8 @@ public class SettingsActivity extends TvActivity {
         int in = kit.in;
         content.setPadding(n ? 0 : kit.px(96), 0, 0, 0);
         int side = n ? kit.px(Look.edge(this) - 20) : 0;
-        rail.setPadding(side, kit.px(n ? 48 : 72), side, kit.px(36));
+        rail.setPadding(side, kit.px(n ? 20 : 72), side, kit.px(36));
+        railTitle.setVisibility(n ? View.GONE : View.VISIBLE); // (upright the Back bar says Settings)
         rail.setVisibility(!n || listShown ? View.VISIBLE : View.GONE);
         scroll.setVisibility(!n || !listShown ? View.VISIBLE : View.GONE);
         railFoot.setVisibility(n || Device.touch(this) ? View.GONE : View.VISIBLE); // LB RB: no shoulder buttons by finger
@@ -274,13 +293,41 @@ public class SettingsActivity extends TvActivity {
         rail.setLayoutParams(rl);
         for (LinearLayout item : railItems) {
             LinearLayout.LayoutParams il = (LinearLayout.LayoutParams) item.getLayoutParams();
-            il.height = kit.px(n ? Math.max(72, Look.TAP_N) : 72) + 2 * in;
+            il.height = kit.px(n ? 144 : 72) + 2 * in;
             item.setLayoutParams(il);
         }
+        for (int i = 0; i < IDS.length; i++) {
+            railWhat[i].setVisibility(n ? View.VISIBLE : View.GONE);
+            railChevs[i].setVisibility(n ? View.VISIBLE : View.GONE);
+            if (n) railWhat[i].setText(whatIsSet(i));
+            railNames[i].setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, kit.px(n ? 30 : 23));
+            ViewGroup.LayoutParams icl = railItems[i].getChildAt(0).getLayoutParams();
+            icl.width = icl.height = kit.px(n ? 40 : 26);
+        }
+        backBar(); // its name: Settings, or the open section's
         LinearLayout.LayoutParams sl = (LinearLayout.LayoutParams) scroll.getLayoutParams();
         sl.leftMargin = n ? 0 : kit.px(64);
         scroll.setLayoutParams(sl);
         styleRail(); // upright the list marks a section only once one was picked
+    }
+
+    /** Upright on a phone the Back bar names where you are: Settings (the list), or the section that is open. */
+    @Override
+    String backTitle() { return listShown ? "Settings" : NAMES[section]; }
+
+    /** The list's line under a section's name: what is set there now, or what it holds. */
+    private String whatIsSet(int s) {
+        switch (s) {
+            case SERVER: { Store.Server act = store.active(); return act == null ? "No server yet" : act.inSentence().equals("your server") ? "Your server and sign-in" : act.name.trim(); }
+            case HOME: return "Rows, covers and colours";
+            case PLAYERS: return "Seats, controllers and phones";
+            case STREAMING: return store.playWithOthers() ? "Others can join your games" : "Closed: nobody can join your games";
+            case WEB: return "How the website view looks";
+            default: {
+                boolean update = !store.updateFound().isEmpty() && Updates.compare(store.updateFound(), BuildInfo.VERSION) > 0;
+                return "Version " + BuildInfo.VERSION + (update ? " \u00B7 " + store.updateFound() + " is ready" : "");
+            }
+        }
     }
 
     /** Upright: a section was picked in the list; it opens across the page. */
@@ -305,14 +352,17 @@ public class SettingsActivity extends TvActivity {
     private void styleRail() {
         for (int i = 0; i < railItems.length; i++) {
             LinearLayout item = railItems[i];
-            boolean on = i == section && (picked || !Look.narrow(this)); // (a TV is never narrow: as before)
-            Drawable face = on ? ui.round(Look.CARD, 16) : new GradientDrawable();
-            item.setBackground(Look.control(this, face, 16));
+            boolean n = Look.narrow(this);
+            boolean on = i == section && (picked || !n); // (a TV is never narrow: as before)
+            // upright each row is a card of its own (a list to tap); beside a section only the open one is filled
+            Drawable face = on || n ? ui.round(Look.CARD, n ? 24 : 16) : new GradientDrawable();
+            item.setBackground(Look.control(this, face, n ? 24 : 16));
             // a background swapped on a shown view fades in from nothing and that fade never runs (the view doesn't
             // know the new drawable yet when it starts): show the current state at once
             item.getBackground().jumpToCurrentState();
             ((ImageView) item.getChildAt(0)).setImageDrawable(Icons.draw(ICONS[i], on ? Look.LAVENDER : Look.DIM));
-            ((TextView) item.getChildAt(1)).setTextColor(on ? Look.TEXT : Look.MUTED);
+            railNames[i].setTextColor(on || n ? Look.TEXT : Look.MUTED);
+            railNames[i].setTypeface(Look.font(n ? 700 : 500));
         }
     }
 
@@ -340,6 +390,7 @@ public class SettingsActivity extends TvActivity {
         if (section == PLAYERS) players.leave();
         section = s;
         styleRail();
+        backBar();
         scroll.scrollTo(0, 0);
         renderBody(null, focusIt);
         if (section == PLAYERS && pageShown()) players.start();
@@ -380,27 +431,20 @@ public class SettingsActivity extends TvActivity {
         SettingsKit.Col col = kit.column(22);
         boolean n = Look.narrow(this);
         int edge = Look.edge(this);
-        if (n) col.v.setPadding(kit.px(edge), kit.px(32), kit.px(edge), kit.px(90));
+        if (n) col.v.setPadding(kit.px(edge), kit.px(12), kit.px(edge), kit.px(90));
         else col.v.setPadding(0, kit.px(72), kit.px(96), kit.px(90));
         LinearLayout head = kit.vcol();
-        if (n && !openedOnSection) {
-            // upright the list of sections is a page of its own: the way back to it, where a phone has its back arrow
-            TextView up = ui.text("‹  Settings", 22, Look.LAVENDER, 700);
-            up.setGravity(Gravity.CENTER_VERTICAL);
-            up.setMinHeight(kit.px(Look.TAP_N));
-            up.setOnClickListener(x -> showList());
-            head.addView(up, LibraryUi.wrap());
-        }
-        head.addView(ui.text(NAMES[section], n ? 40 : 48, Look.TEXT, 700));
+        // (upright on a phone the Back bar carries the section's name, and Back goes to the list of sections)
+        if (!n) head.addView(ui.text(NAMES[section], 48, Look.TEXT, 700));
         String intro = intro(section);
         if (!intro.isEmpty()) {
             TextView t = ui.text(intro, 22, Look.MUTED, 400);
             t.setMaxWidth(kit.px(n ? Look.dw(this) - 2 * edge : 1000));
             LinearLayout.LayoutParams tl = LibraryUi.wrap();
-            tl.topMargin = kit.px(8);
+            tl.topMargin = n ? 0 : kit.px(8);
             head.addView(t, tl);
         }
-        kit.add(col, head, false);
+        if (head.getChildCount() > 0) kit.add(col, head, false);
         switch (section) {
             case SERVER: buildServer(col); break;
             case HOME: buildHome(col); break;

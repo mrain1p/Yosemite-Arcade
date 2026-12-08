@@ -753,18 +753,27 @@ final class HomeTiles {
         right.addView(n, nl);
         // two lines like the board's wrapping text, so long console names ("Nintendo Entertainment System") aren't cut
         TextView s = ui.text(join("  ·  ", g.platformName, how(g.platform)), 17, Look.MUTED, 400);
-        s.setMaxLines(2);
+        boolean hand = Device.touch(a);
+        s.setMaxLines(hand ? 1 : 2);
         s.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams sl = lp(MATCH, WRAP);
         sl.topMargin = px(6);
         right.addView(s, sl);
-        LinearLayout hint = new LinearLayout(a);
-        hint.setGravity(Gravity.CENTER_VERTICAL);
-        hint.addView(ui.key("Y", 32, 16));
-        hint.addView(ui.text("another one", 16, Look.MUTED, 400));
-        LinearLayout.LayoutParams hl = LibraryUi.wrap();
-        hl.topMargin = px(14);
-        right.addView(hint, hl);
+        if (hand) { // by finger there is no Y: a chip to tap rolls another one
+            TextView again = ui.chipI(Icons.I.DICE, "Another one", LibraryUi.C_46, another);
+            LinearLayout.LayoutParams al = (LinearLayout.LayoutParams) again.getLayoutParams();
+            al.topMargin = px(8) - ui.inset();
+            al.leftMargin = -ui.inset();
+            right.addView(again, al);
+        } else {
+            LinearLayout hint = new LinearLayout(a);
+            hint.setGravity(Gravity.CENTER_VERTICAL);
+            hint.addView(ui.key("Y", 32, 16));
+            hint.addView(ui.text("another one", 16, Look.MUTED, 400));
+            LinearLayout.LayoutParams hl = LibraryUi.wrap();
+            hl.topMargin = px(14);
+            right.addView(hint, hl);
+        }
         LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(0, WRAP, 1);
         rl.leftMargin = px(20);
         t.addView(right, rl);

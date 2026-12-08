@@ -81,7 +81,7 @@ public class PartyActivity extends TvActivity {
         }
         ui = new LibraryUi(this);
         in = ui.inset();
-        Ui.immersive(this);
+        if (Device.tv(this)) Ui.immersive(this); else Device.edges(getWindow()); // (in the hand the navigation bar stays)
         root = new FrameLayout(this);
         root.setBackgroundColor(Look.PAGE);
         setContentView(root);
@@ -229,6 +229,9 @@ public class PartyActivity extends TvActivity {
     /** On a phone the party turns: upright it is the one screen laid out anew (renderNarrow). */
     @Override
     public boolean turns() { return true; }
+
+    @Override
+    String backTitle() { return null; }
 
     /** The phone turned (or the window changed size upright): the page again for its form, cameras following. */
     @Override

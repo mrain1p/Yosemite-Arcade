@@ -73,6 +73,12 @@ These are the invariants. A change that breaks one is wrong even when it works.
     whose boxes are wide, `CARD` two, `WIDE_CARD` one): the tiles share the line and never overlap, and a grid by
     finger (`BrowseUi.AutoGrid.fill`) has its owner build its cells at the width it worked out. Never a TV tile's width
     as the narrowest a phone allows.
+    Upright on a phone a TV size is never shown as it is. Text has a floor (`Device.handText`: 24 design px for the
+    smallest, 28 for body, nothing shrinks), every control is at least `Look.HAND_N` (80) high through
+    `LibraryUi.hand` (chips, icon buttons, menu rows, choice pills, dialog rows and buttons), a screen's main button
+    is 96, and a choice pill takes the card's width (`LibraryUi.fill`). Buttons that belong together share one
+    line (`LibraryUi.buttonUnder`: a second line of words inside the button; `stackButton`: an icon over a word;
+    `roundButton`), not a line each. A new control goes through these, never a bare TV height.
     One primary (purple) action per screen; green means live people; red means something is lost; focus is
     a white ring.
 14. **Assets are flat.** aapt2 on Windows stores asset sub-folders with backslashes and Android can't open
@@ -125,6 +131,18 @@ These are the invariants. A change that breaks one is wrong even when it works.
   the form it is in, `onResize` when the window changes, `fit` (a wide screen scaled to the window),
   `afterHandsOff` (late data waits for the finger to lift), and one more frame once Android has brought the window in
   (`onEnterAnimationComplete`: frames drawn while it came in, a screen turned while behind another, can stay cut off).
+  Getting around upright on a phone is the base's job, not each screen's: Android's navigation bar stays on every
+  browsing screen (`Device.keepsBack`, `Ui.browsing`; `Device.measure` takes its room off the page), so Back is one
+  swipe or tap; a Back bar along the top carries the arrow and the screen's name (`backTitle()`: "" an arrow
+  only, null none, as on the library's tabs; `backFloats()`: the arrow alone over the page's art, a game page, a
+  manual); and the library's tabs stay along the bottom of the lists under them (`underTab()`: the tab lit, -1
+  none; `LibraryUi.tabsBelow`). `backBar()` puts both up and takes their room from the page (`backRoom`, `tabRoom`,
+  which `Device.height` subtracts); a screen calls it again when its name changes. A name on the Back bar is not
+  repeated in the page's header. Sideways only the navigation bar stays (the TV's layout has its own top row); on
+  a TV none of this exists. In a list the header is in front of its
+  grid by finger (`BrowseUi.follow`): a grid takes every touch on it, so the chips of a header behind it never
+  heard a tap; and the first row is seated under the header again when the header's height changes
+  (`placeUnderHeader`).
 - `Hands`: by finger nothing moves under a hand: the quiet time after a lift (`quietIn`) and the start guard
   (`guard`: a control that starts a game ignores a touch until it has stood still `GRACE_MS`).
 - `RestartActivity`: runs in its own process to kill and restart the app after a profile switch.

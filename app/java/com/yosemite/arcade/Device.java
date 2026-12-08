@@ -106,10 +106,10 @@ final class Device {
         return Math.max(density * HAND_DP, Math.max(w, h) / 1920f);
     }
 
-    /** Upright on a phone: a text size from 15 to 24 design px comes up between 20 and 24, in the same order (Look.text). */
+    /** Upright on a phone: a text size from 15 up to 28 design px comes up between 24 and 28 (12 to 14 dp), in the same order (Look.text). */
     static float handText(float size) {
-        if (size < 15 || size >= 24) return size;
-        return 20 + (size - 15) * 4 / 9f;
+        if (size < 15 || size >= 28) return size;
+        return 24 + (size - 15) * 4 / 13f;
     }
 
     /** The form for a window this many design px wide. */
@@ -207,7 +207,9 @@ final class Device {
     static int height(Context c) {
         TvActivity t = built(c);
         int b = t != null ? t.layoutWidth() : 0, ww = windowWidth(c);
-        return b > 0 && b != ww ? Math.round(windowHeight(c) * (float) b / ww) : windowHeight(c);
+        // (upright on a phone, a screen's Back bar along the top and the tabs it keeps along the bottom are not the
+        // page's room: TvActivity.backRoom, tabRoom)
+        return b > 0 && b != ww ? Math.round(windowHeight(c) * (float) b / ww) : windowHeight(c) - (t != null ? t.backRoom() + t.tabRoom() : 0);
     }
 
     /**
@@ -331,6 +333,19 @@ final class Device {
         return Math.round(t);
     }
 
+    /**
+     * Upright on a phone: how far down a camera cut-out in the top left corner reaches, in px (0: none there, or
+     * Android before 10, which only says so once the window is up). The Back bar's arrow starts below it.
+     */
+    static int cutTopLeft(Activity a, int reach) {
+        if (Build.VERSION.SDK_INT < 29) return 0;
+        android.view.DisplayCutout cut = a.getWindowManager().getDefaultDisplay().getCutout();
+        if (cut == null) return 0;
+        int down = 0;
+        for (Rect r : cut.getBoundingRects()) if (r.left < reach && r.top <= 0) down = Math.max(down, r.bottom);
+        return down;
+    }
+
     /** Our window's width in real px. */
     static int windowWidth(Context c) {
         return tv(c) || w == 0 ? c.getResources().getDisplayMetrics().widthPixels : w;
@@ -425,9 +440,21 @@ final class Device {
     }
 
     /**
+     * In the hand: the window c belongs to keeps Android's navigation bar (Back, Home), as every screen for browsing
+     * does (TvActivity.keepsBack) and a dialog over one. A game, the controller screen, a trailer playing full screen
+     * and RomM's website take the whole display. Never on a TV.
+     */
+    static boolean keepsBack(Context c) {
+        if (tv(c)) return false;
+        Activity a = c instanceof Activity ? (Activity) c : activity(c);
+        return a instanceof TvActivity && ((TvActivity) a).keepsBack();
+    }
+
+    /**
      * In the hand, a window of ours takes the whole display: no status or gesture bar (a swipe from the edge
      * shows them for a moment), and the side with the camera cut-out is used too. Pages keep a margin wider
      * than a cut-out is deep. Called again when a window gets the focus back: the bars return with the keyboard.
+     * A screen for browsing keeps the navigation bar (keepsBack, Ui.browsing): Back is always in reach there.
      */
     static void edges(Window win) {
         if (win == null || tv(win.getContext())) return;
@@ -438,7 +465,7 @@ final class Device {
                 win.setAttributes(lp);
             }
         }
-        Ui.immersive(win);
+        if (keepsBack(win.getContext())) Ui.browsing(win); else Ui.immersive(win);
     }
 
     /**
@@ -457,17 +484,25 @@ final class Device {
     static boolean measure(Activity a) {
         if (tv(a)) return false;
         int nw, nh;
+        boolean bar = keepsBack(a); // the navigation bar stays: the window's content ends where that bar begins
         if (Build.VERSION.SDK_INT >= 30) {
-            Rect b = a.getWindowManager().getCurrentWindowMetrics().getBounds();
+            android.view.WindowMetrics wm = a.getWindowManager().getCurrentWindowMetrics();
+            Rect b = wm.getBounds();
             nw = b.width();
             nh = b.height();
+            if (bar && !a.isInMultiWindowMode()) {
+                android.graphics.Insets in = wm.getWindowInsets().getInsetsIgnoringVisibility(android.view.WindowInsets.Type.navigationBars());
+                nw -= in.left + in.right;
+                nh -= in.bottom;
+            }
         } else if (a.isInMultiWindowMode()) {
             DisplayMetrics m = a.getResources().getDisplayMetrics();
             nw = m.widthPixels;
             nh = m.heightPixels;
         } else {
             Point p = new Point();
-            a.getWindowManager().getDefaultDisplay().getRealSize(p);
+            if (bar) a.getWindowManager().getDefaultDisplay().getSize(p); // (the display without its navigation bar)
+            else a.getWindowManager().getDefaultDisplay().getRealSize(p);
             nw = p.x;
             nh = p.y;
         }

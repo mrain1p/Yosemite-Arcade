@@ -312,6 +312,19 @@ final class Ui {
     }
 
     /**
+     * In the hand, a screen for browsing (Device.keepsBack): the whole display at the top as immersive() gives it, but
+     * Android's navigation bar stays, in the page's colour, so Back and Home are always there. The window's content
+     * ends above that bar (Device.measure counts it out).
+     */
+    @SuppressWarnings("deprecation")
+    static void browsing(android.view.Window w) {
+        w.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+        w.setNavigationBarColor(Look.PAGE);
+        w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+    }
+
+    /**
      * Wi-Fi low-latency mode while a game streams (the radio stops napping between packets). Pass the lock
      * you hold (or null) and whether you want it; returns the lock to keep (null when released).
      */

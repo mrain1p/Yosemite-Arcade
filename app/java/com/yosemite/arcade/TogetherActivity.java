@@ -58,7 +58,7 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
         store = new Store(this);
         ui = new LibraryUi(this);
         in = ui.inset();
-        Ui.immersive(this);
+        if (Device.tv(this)) Ui.immersive(this); else Device.edges(getWindow()); // (in the hand the navigation bar stays)
 
         LibraryActivity.Data d = LibraryActivity.lastData();
         if (d != null) { playing.addAll(d.playing); base = d.base; asked = true; }
@@ -142,6 +142,9 @@ public class TogetherActivity extends TvActivity implements PlayingWatch.Listene
     /** On a phone Play together turns: upright, the short top row, the tabs along the bottom and one column of cards. */
     @Override
     public boolean turns() { return true; }
+
+    @Override
+    String backTitle() { return null; }
 
     @Override
     int tabsHeight() { return topBar != null && topBar.bottomH() > 0 ? LibraryUi.TABS_N : 0; }

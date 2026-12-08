@@ -131,6 +131,9 @@ public class SearchActivity extends TvActivity {
     public boolean turns() { return true; }
 
     @Override
+    String backTitle() { return null; }
+
+    @Override
     int tabsHeight() { return bar != null && bar.bottomH() > 0 ? LibraryUi.TABS_N : 0; }
 
     /**

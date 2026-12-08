@@ -239,7 +239,7 @@ final class SettingsKit {
      * no room beside the text: the control goes under it (stackCard), and slides sideways when it is wider than the page.
      */
     LinearLayout sideCard(String t, String s, View control) {
-        if (Look.narrow(a)) return stackCard(t, s, control == null ? null : sliding(control));
+        if (Look.narrow(a)) return stackCard(t, s, control, true);
         LinearLayout card = card(28, 30, null);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
@@ -253,13 +253,22 @@ final class SettingsKit {
     }
 
     /** A plain card: title and sub-line, the control under them (Home & library's cards). */
-    LinearLayout stackCard(String t, String s, View control) {
+    LinearLayout stackCard(String t, String s, View control) { return stackCard(t, s, control, false); }
+
+    private LinearLayout stackCard(String t, String s, View control, boolean slide) {
         LinearLayout card = card(22, 26, null);
         card.addView(titled(t, 22, s, 17, 4));
         if (control != null) {
             LinearLayout.LayoutParams l = LibraryUi.wrap();
             l.topMargin = px(14) - in;
             l.leftMargin = -in;
+            if (Look.narrow(a)) {
+                // upright: a choice pill as wide as the card when its options fit (easy to hit), else it slides sideways
+                if (ui.fill(control, px(Look.dw(a) - 2 * Look.edge(a) - 2 * 26) + 2 * in)) {
+                    l.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                    l.rightMargin = -in;
+                } else if (slide) control = sliding(control);
+            }
             card.addView(control, l);
         }
         return card;

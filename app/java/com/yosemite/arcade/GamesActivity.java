@@ -110,6 +110,14 @@ public class GamesActivity extends TvActivity {
     @Override
     public boolean turns() { return true; }
 
+    /** Upright on a phone the Back bar carries the name: the console's, or the list's. */
+    @Override
+    String backTitle() { return rowsView ? title : shownTitle(); }
+
+    /** A console's page and its grids sit under Consoles; any other list under the tab it was opened from. */
+    @Override
+    int underTab() { return rowsView || platformId > 0 || shapeSlug != null ? 1 : LibraryActivity.lastTab(); }
+
     /**
      * The phone turned: the page re-arranges what it has. A console's page moves its billboard about and its rows'
      * margins; a grid re-counts its columns and swaps its Sort / Filter controls, the same game kept in view. Nothing
@@ -133,7 +141,8 @@ public class GamesActivity extends TvActivity {
     private void setCount(int c) {
         count = c;
         allBtn.setText("All games");
-        ui.buttonSuffix(allBtn, "· " + String.format(Locale.US, "%,d", count));
+        // (upright on a phone the number is beside the art, and the button has no room for it)
+        if (count > 0 && !Look.narrow(this)) ui.buttonSuffix(allBtn, "· " + String.format(Locale.US, "%,d", count));
     }
 
     private String baseOrNull() {
@@ -205,49 +214,65 @@ public class GamesActivity extends TvActivity {
     }
 
     private FrameLayout heroView, heroArt;
-    private LinearLayout heroRow, heroInfo;
+    private LinearLayout heroRow, heroInfo, heroCol;
+    private TextView randomBtn;
+    private View randomRound;
     private ImageView heroPic;
     private TextView heroName;
 
     /**
-     * The console's page for the way the phone is held (touch only; nothing is built again): upright, the art over
-     * the name, the facts wrapping as chips, the buttons one under the other across the width, the rows at the
-     * narrow edge; sideways, the TV's layout.
+     * The console's page for the way the phone is held (touch only; nothing is built again). Upright: its name is on
+     * the Back bar, so the banner is short: the art small beside the numbers, a line about how its games play, then
+     * one line of buttons (Resume, All games, the die), and the rows at the narrow edge. Sideways, the TV's layout.
      */
     private void arrangeConsole(boolean narrow) {
         int in = ui.inset(), e = ui.px(ui.edge());
         ViewGroup.LayoutParams hl = heroView.getLayoutParams();
         hl.height = narrow ? ViewGroup.LayoutParams.WRAP_CONTENT : ui.px(500);
         heroView.setLayoutParams(hl);
-        heroRow.setOrientation(narrow ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-        heroRow.setGravity(narrow ? Gravity.CENTER_HORIZONTAL : Gravity.NO_GRAVITY);
-        heroRow.setPadding(e, ui.px(narrow ? 40 : 96), e, narrow ? ui.px(32) : 0);
-        heroArt.setLayoutParams(new LinearLayout.LayoutParams(ui.px(narrow ? 240 : 340), ui.px(narrow ? 240 : 340)));
-        heroPic.setLayoutParams(new FrameLayout.LayoutParams(ui.px(narrow ? 190 : 270), ui.px(narrow ? 190 : 270), Gravity.CENTER));
-        LinearLayout.LayoutParams il = narrow ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                : new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        if (narrow) il.topMargin = ui.px(28); else il.leftMargin = ui.px(56);
+        heroCol.setPadding(0, 0, 0, narrow ? ui.px(28) - in : 0);
+        heroRow.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                narrow ? ViewGroup.LayoutParams.WRAP_CONTENT : ViewGroup.LayoutParams.MATCH_PARENT));
+        heroRow.setGravity(narrow ? Gravity.CENTER_VERTICAL : Gravity.NO_GRAVITY);
+        heroRow.setPadding(e, ui.px(narrow ? 16 : 96), e, 0);
+        heroArt.setLayoutParams(new LinearLayout.LayoutParams(ui.px(narrow ? 144 : 340), ui.px(narrow ? 144 : 340)));
+        heroPic.setLayoutParams(new FrameLayout.LayoutParams(ui.px(narrow ? 112 : 270), ui.px(narrow ? 112 : 270), Gravity.CENTER));
+        LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        il.leftMargin = ui.px(narrow ? 28 : 56);
         heroInfo.setLayoutParams(il);
-        heroName.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(narrow ? 48 : 72));
-        heroName.setSingleLine(!narrow);
-        if (narrow) heroName.setMaxLines(2);
+        heroInfo.setPadding(0, narrow ? 0 : ui.px(6), 0, 0);
+        heroName.setVisibility(narrow ? View.GONE : View.VISIBLE);
         descV.setSingleLine(!narrow);
         if (narrow) descV.setMaxLines(3);
-        // the facts: one pill sideways; upright each part its own chip, wrapping onto more lines
+        // the facts: one pill sideways; upright two plain lines beside the art
         int at = heroInfo.indexOfChild(strip);
         if (narrow != strip instanceof LibraryUi.FlowRow && at >= 0) {
-            LinearLayout.LayoutParams sl = (LinearLayout.LayoutParams) strip.getLayoutParams();
             heroInfo.removeViewAt(at);
-            strip = narrow ? new LibraryUi.FlowRow(this, ui.px(10), ui.px(10)) : stripPill();
+            strip = narrow ? new LibraryUi.FlowRow(this, ui.px(10), ui.px(8)) : stripPill();
             LinearLayout.LayoutParams nl = narrow ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                     : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(40));
-            nl.topMargin = sl.topMargin;
+            nl.topMargin = ui.px(narrow ? 10 : 16);
             heroInfo.addView(strip, at, nl);
             fillStrip();
         }
-        LinearLayout.LayoutParams bl = (LinearLayout.LayoutParams) heroButtons.getLayoutParams();
-        bl.width = narrow ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT;
-        bl.rightMargin = narrow ? -in : 0;
+        // the line about the console and the buttons: under the name sideways, under the whole banner upright
+        ViewGroup to = narrow ? heroCol : heroInfo;
+        if (descV.getParent() != to) {
+            ((ViewGroup) descV.getParent()).removeView(descV);
+            ((ViewGroup) heroButtons.getParent()).removeView(heroButtons);
+            to.addView(descV);
+            to.addView(heroButtons);
+        }
+        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(narrow ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        dl.topMargin = ui.px(narrow ? 20 : 16);
+        dl.leftMargin = dl.rightMargin = narrow ? e : 0;
+        descV.setLayoutParams(dl);
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(narrow ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        bl.topMargin = ui.px(narrow ? 20 : 24) - in;
+        bl.leftMargin = narrow ? e - in : -in;
+        bl.rightMargin = narrow ? e - in : 0;
         heroButtons.setLayoutParams(bl);
         arrangeButtons();
         for (LinearLayout s : new LinearLayout[]{slotCont, slotGenres, slotTop, slotMulti, slotFav, slotRecent, slotNever}) {
@@ -255,20 +280,50 @@ public class GamesActivity extends TvActivity {
         }
     }
 
-    /** The billboard's buttons: side by side, or (upright) one under the other across the width. */
+    /**
+     * The billboard's buttons, in one line either way. Upright: Resume takes the room that is left and says its game
+     * under its word, All games beside it, the die alone at the end.
+     */
     private void arrangeButtons() {
         if (!Device.touch(this)) return;
         boolean narrow = Look.narrow(this);
         int in = ui.inset();
-        heroButtons.setOrientation(narrow ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        if (randomRound != null) {
+            randomRound.setVisibility(narrow ? View.VISIBLE : View.GONE);
+            randomBtn.setVisibility(narrow ? View.GONE : View.VISIBLE);
+        }
+        View wide = resumeBtn != null ? resumeBtn : allBtn; // the one that takes the room left over, upright
+        boolean first = true;
         for (int i = 0; i < heroButtons.getChildCount(); i++) {
             View b = heroButtons.getChildAt(i);
             LinearLayout.LayoutParams l = (LinearLayout.LayoutParams) b.getLayoutParams();
-            l.width = narrow ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT;
-            l.leftMargin = narrow || i == 0 ? 0 : ui.px(14) - 2 * in;
-            l.topMargin = narrow && i > 0 ? ui.px(12) - 2 * in : 0;
+            if (b != randomRound) {
+                l.width = narrow && b == wide ? 0 : ViewGroup.LayoutParams.WRAP_CONTENT;
+                l.weight = narrow && b == wide ? 1 : 0;
+            }
+            l.leftMargin = first ? 0 : ui.px(narrow ? 12 : 14) - 2 * in;
+            l.topMargin = 0;
             b.setLayoutParams(l);
-            if (b instanceof TextView) ((TextView) b).setGravity(narrow ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
+            if (b.getVisibility() != View.GONE) first = false;
+        }
+        allBtn.setGravity(narrow ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
+        setCount(count);
+        resumeLabel();
+    }
+
+    /** Resume's words for the way the phone is held: its game beside the word, or (upright) under it. */
+    private void resumeLabel() {
+        if (resumeBtn == null || resumeGame == null) return;
+        TextView b = (TextView) resumeBtn;
+        String word = HomeFeed.startWord(resumeGame.id);
+        if (Look.narrow(this)) {
+            b.setMaxWidth(Integer.MAX_VALUE);
+            ui.buttonUnder(b, word, resumeGame.name);
+        } else {
+            b.setSingleLine(true);
+            b.setMaxWidth(ui.px(620));
+            b.setText(word);
+            ui.buttonSuffix(b, "\u00B7 " + resumeGame.name);
         }
     }
 
@@ -367,6 +422,12 @@ public class GamesActivity extends TvActivity {
         LinearLayout.LayoutParams rl = (LinearLayout.LayoutParams) random.getLayoutParams();
         rl.leftMargin = ui.px(14) - 2 * in;
         heroButtons.addView(random);
+        randomBtn = random;
+        if (Device.touch(this)) { // upright on a phone: the die alone, round, at the end of the one line of buttons
+            randomRound = ui.roundButton(Icons.I.DICE, "Random game", () -> randomGame(platformQuery()));
+            randomRound.setVisibility(View.GONE);
+            heroButtons.addView(randomRound);
+        }
         LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         bl.topMargin = ui.px(16 + 8) - in;
         bl.leftMargin = -in;
@@ -375,7 +436,12 @@ public class GamesActivity extends TvActivity {
         LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
         il.leftMargin = ui.px(56);
         row.addView(info, il);
-        hero.addView(row, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        heroCol = new LinearLayout(this);
+        heroCol.setOrientation(LinearLayout.VERTICAL);
+        heroCol.setClipChildren(false);
+        heroCol.setClipToPadding(false);
+        heroCol.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        hero.addView(heroCol, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         return hero;
     }
 
@@ -400,6 +466,26 @@ public class GamesActivity extends TvActivity {
     /** "2,266 games | 31 played | 146 h playing time | Streams from your server with Dolphin". */
     private void fillStrip() {
         strip.removeAllViews();
+        if (strip instanceof LibraryUi.FlowRow) { // upright on a phone: the numbers on a line, how it plays under it
+            StringBuilder n = new StringBuilder(String.format(Locale.US, "%,d %s", count, count == 1 ? "game" : "games"));
+            if (playedCount >= 0) n.append(" \u00B7 ").append(String.format(Locale.US, "%,d", playedCount)).append(" played");
+            if (hoursPlayed > 0) n.append(" \u00B7 ").append(hoursPlayed < 1 ? "<1 h" : Math.round(hoursPlayed) + " h");
+            strip.addView(ui.text(n.toString(), 26, LibraryUi.TEXT, 700), new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            String how = null;
+            if (Library.isStreamed(slug) || (streamed && !Library.streamsKnown())) {
+                String emu = Library.emulator(slug);
+                how = "Streams from " + Store.Server.inSentence(store.active()) + (emu.isEmpty() ? "" : " with " + emu);
+            } else if (Library.worksOnThisTv(slug)) how = "Plays on " + Device.here(this);
+            else if (Library.streamsKnown()) how = "Can't play here yet";
+            if (how != null) {
+                TextView h = ui.text(how, 22, LibraryUi.MUTED, 400);
+                h.setMaxLines(2);
+                h.setEllipsize(TextUtils.TruncateAt.END);
+                strip.addView(h, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+            return;
+        }
         stripPart(null, 0, String.format(Locale.US, "%,d", count), count == 1 ? "game" : "games");
         if (playedCount >= 0) stripPart(Icons.I.PAD, Look.GREEN, String.format(Locale.US, "%,d", playedCount), "played");
         if (hoursPlayed > 0) stripPart(Icons.I.CLOCK, Look.LAVENDER, hoursPlayed < 1 ? "<1 h" : Math.round(hoursPlayed) + " h", "playing time");
@@ -691,17 +777,15 @@ public class GamesActivity extends TvActivity {
         resumeGame = g;
         startWordFor(g);
         if (resumeBtn != null) {
-            ((TextView) resumeBtn).setText(HomeFeed.startWord(g.id));
-            ui.buttonSuffix((TextView) resumeBtn, "· " + g.name);
+            resumeLabel();
             return;
         }
         int in = ui.inset();
         TextView b = ui.button(LibraryUi.PRIMARY, HomeFeed.startWord(g.id), Icons.I.PLAY, LibraryUi.S_76,
                 () -> { if (resumeGame != null) Library.play(this, store, resumeGame); });
         Hands.guard(b, "Resume on a console's page", () -> resumeGame == null ? 0 : resumeGame.id); // by finger: it arrives late, in front of All games
-        ui.buttonSuffix(b, "· " + g.name);
-        b.setMaxWidth(ui.px(620));
         resumeBtn = b;
+        resumeLabel();
         heroButtons.addView(b, 0);
         ((LinearLayout.LayoutParams) allBtn.getLayoutParams()).leftMargin = ui.px(14) - 2 * in;
         allBtn.requestLayout();
@@ -720,8 +804,7 @@ public class GamesActivity extends TvActivity {
             if (was.equals(HomeFeed.startWord(g.id))) return;
             runOnUiThread(() -> afterHandsOff(null, () -> {
                 if (gone() || resumeGame != g || resumeBtn == null) return;
-                ((TextView) resumeBtn).setText(HomeFeed.startWord(g.id));
-                ui.buttonSuffix((TextView) resumeBtn, "· " + g.name);
+                resumeLabel();
             }));
         });
     }
@@ -884,7 +967,8 @@ public class GamesActivity extends TvActivity {
         head.setClipChildren(false);
         head.setClipToPadding(false);
         head.setPadding(ui.px(96), 0, ui.px(96), ui.px(30) - in);
-        head.addView(ui.eyebrow("Games"));
+        gridEyebrow = ui.eyebrow("Games");
+        head.addView(gridEyebrow);
         titleV = ui.line("", 56, LibraryUi.TEXT, true);
         LinearLayout.LayoutParams tl = LibraryUi.wrap();
         tl.topMargin = ui.px(10);
@@ -977,7 +1061,7 @@ public class GamesActivity extends TvActivity {
     }
 
     private LinearLayout gridHead;
-    private View controlsV;
+    private View controlsV, gridEyebrow;
     private TextView randomChip;
 
     /** Sort and Filter with every option showing, and Random game (on a TV, and a phone held sideways). */
@@ -1043,10 +1127,14 @@ public class GamesActivity extends TvActivity {
      */
     private void arrangeGrid(boolean narrow) {
         int in = ui.inset(), e = ui.px(ui.edge());
-        titleV.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(narrow ? 40 : 56));
-        // upright the title wraps (a long console name) with the count on a line of its own; sideways one line, as on a TV
+        // upright the list's name is on the Back bar: the header keeps only how many there are; sideways the TV's title
+        gridEyebrow.setVisibility(narrow ? View.GONE : View.VISIBLE);
+        titleV.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(narrow ? 26 : 56));
+        titleV.setTextColor(narrow ? LibraryUi.MUTED : LibraryUi.TEXT);
+        titleV.setTypeface(narrow ? Look.font(400) : android.graphics.Typeface.DEFAULT_BOLD);
+        ((LinearLayout.LayoutParams) titleV.getLayoutParams()).topMargin = narrow ? 0 : ui.px(10);
         titleV.setSingleLine(!narrow);
-        if (narrow) titleV.setMaxLines(3);
+        if (narrow) titleV.setMaxLines(2);
         titleV.setEllipsize(TextUtils.TruncateAt.END);
         showTitle(titleCount);
         int at = gridHead.indexOfChild(controlsV);
@@ -1054,7 +1142,7 @@ public class GamesActivity extends TvActivity {
         gridHead.removeView(controlsV);
         controlsV = narrow ? narrowControls(in) : wideControls(in);
         gridHead.addView(controlsV, at, cl);
-        gridHead.setPadding(e, narrow ? ui.px(24) : 0, e, ui.px(30) - in);
+        gridHead.setPadding(e, narrow ? ui.px(8) : 0, e, ui.px(30) - in);
         FrameLayout.LayoutParams hl = (FrameLayout.LayoutParams) gridHead.getLayoutParams();
         hl.height = narrow ? ViewGroup.LayoutParams.WRAP_CONTENT : ui.px(300);
         gridHead.setLayoutParams(hl);
@@ -1086,7 +1174,11 @@ public class GamesActivity extends TvActivity {
     /** By finger: the grid's first row, the letter slider and the empty note start under the header, however tall it is. */
     private void placeUnderHeader(int headH) {
         int in = ui.inset();
+        boolean moved = gridView.getPaddingTop() != headH - in;
         gridView.setPadding(0, headH - in, 0, ui.px(40));
+        // a grid keeps its first row where it was drawn: at the top of the list it starts under the new header again
+        // (a turn, a header that grew), or the header would sit shifted over it
+        if (moved && gridView.getFirstVisiblePosition() == 0 && gridView.getChildCount() > 0) gridView.post(() -> gridView.setSelection(0));
         FrameLayout.LayoutParams sl = (FrameLayout.LayoutParams) slider.getLayoutParams();
         if (sl.topMargin != headH - in) { sl.topMargin = headH - in; slider.setLayoutParams(sl); }
         FrameLayout.LayoutParams el = (FrameLayout.LayoutParams) empty.getLayoutParams();
@@ -1129,8 +1221,15 @@ public class GamesActivity extends TvActivity {
         String note = filterIdx == UiPrefs.GFILTER_FAVORITES ? "  · showing your favorites"
                 : filterIdx == UiPrefs.GFILTER_MULTI ? "  · showing multiplayer games"
                 : filterIdx == UiPrefs.GFILTER_SOLO ? "  · showing 1-player games" : null;
-        // upright on a phone the count goes on its own line under the title ("Amstrad CPC · all games" / "1,964 games")
-        titleV.setText(bu.titleLine(shownTitle(), countText, note, Look.narrow(this)));
+        if (Look.narrow(this)) { // upright on a phone: the name on the Back bar, the count (and what the Filter shows) here
+            String line = (countText == null ? "" : countText) + (note == null ? "" : countText == null ? note.replace("  · ", "") : note);
+            titleV.setText(line);
+            titleV.setVisibility(View.VISIBLE); // the line keeps its room while loading, so the header never grows over the first row
+            backBar();
+            return;
+        }
+        titleV.setVisibility(View.VISIBLE);
+        titleV.setText(bu.titleLine(shownTitle(), countText, note));
     }
 
     /** The count the title shows now ("1,964 games"), so a turn can lay the title out again. */

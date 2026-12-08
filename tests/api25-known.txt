@@ -5,7 +5,11 @@ AudioEngine.java | cannot find symbol | variable PERFORMANCE_MODE_LOW_LATENCY | 
 ChatActivity.java | cannot find symbol | variable ACTION_APP_NOTIFICATION_SETTINGS | class Settings
 ChatActivity.java | cannot find symbol | variable EXTRA_APP_PACKAGE | class Settings
 ControllerTestActivity.java | cannot find symbol | method setDefaultFocusHighlightEnabled(boolean) | variable col of type LinearLayout
+Device.java | cannot find symbol | class DisplayCutout | package android.view
+Device.java | cannot find symbol | class Insets | package android.graphics
+Device.java | cannot find symbol | class WindowMetrics | package android.view
 Device.java | cannot find symbol | method getCurrentWindowMetrics() | interface WindowManager
+Device.java | cannot find symbol | method getCutout() | class Display
 Device.java | cannot find symbol | variable LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES | class LayoutParams
 Device.java | cannot find symbol | variable layoutInDisplayCutoutMode | variable lp of type LayoutParams
 Device.java | cannot find symbol | variable Type | class WindowInsets

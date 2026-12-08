@@ -71,6 +71,9 @@ public class ManualActivity extends TvActivity {
     public boolean turns() { return true; }
 
     @Override
+    boolean backFloats() { return true; }
+
+    @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         ui = new LibraryUi(this);
