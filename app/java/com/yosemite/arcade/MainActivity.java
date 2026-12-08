@@ -1901,7 +1901,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
             return;
         }
         if (path == null) path = "/";
-        if (isSignedOutPage(path)) { confirmLeaveRomm(); return; }
+        if (isSignedOutPage(path)) { confirmLeaveRomm(false); return; }
         android.webkit.WebBackForwardList list = web.copyBackForwardList();
         int i = list.getCurrentIndex();
         // never back into a sign-in page or a game (that would start the game again)
@@ -1914,7 +1914,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
             web.evaluateJavascript("window.__arcadeGo?__arcadeGo('home'):'none'", null);
             return;
         }
-        confirmLeaveRomm();
+        confirmLeaveRomm(true);
     }
 
     /** True on a page that isn't on the server's own addresses (a single sign-on provider's). */
@@ -1952,9 +1952,10 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
                 || path.startsWith("/reset-password");
     }
 
-    private void confirmLeaveRomm() {
+    /** signedIn: false on RomM's sign-in pages (nothing is signed in there to stay so). */
+    private void confirmLeaveRomm(boolean signedIn) {
         Ui.dialog(this, "Back to your library?")
-                .setMessage("The RomM website stays open and signed in.")
+                .setMessage(signedIn ? "The RomM website stays open and signed in." : "The RomM website stays open.")
                 .setPositiveButton("Your library", (d, w) -> goHome())
                 .setNegativeButton("Stay in RomM", null)
                 .show();
