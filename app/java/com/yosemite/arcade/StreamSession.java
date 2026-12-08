@@ -278,6 +278,23 @@ final class StreamSession {
         return save && !saved && !overBefore;
     }
 
+    /**
+     * What to tell the player after an end that asked for a save: null when it was saved (or was over before), else
+     * the reason in a sentence. The one wording for every end (StreamActivity.endOnServer's callers).
+     */
+    static String notSaved(boolean save, End e) {
+        if (!saveMayBeLost(save, e.saved, e.overBefore)) return null;
+        int code = e.reply == null ? 0 : e.reply.code;
+        return notSavedWords(e.reply != null && e.reply.ok(), code, e.unconfirmed);
+    }
+
+    static String notSavedWords(boolean ok, int code, boolean unconfirmed) {
+        return ok ? "The emulator didn't confirm the save."
+                : again(code) ? "The server didn't answer the save."
+                : unconfirmed ? "The server didn't confirm the save."
+                : "RomM couldn't save the game (" + code + ").";
+    }
+
     /** The end's last call found no game of yours (404) and RomM's status calls it over: it was over already. */
     static boolean overBefore(int lastCode, int ownState) { return lastCode == 404 && ownState == Lockout.ENDED; }
 

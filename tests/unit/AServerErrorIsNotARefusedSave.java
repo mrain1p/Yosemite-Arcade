@@ -34,6 +34,14 @@ public class AServerErrorIsNotARefusedSave {
         T.no(StreamSession.releaseAfter(true, true, false), "saved and freed: nothing more to ask");
     }
 
+    public static void testThePlayerHearsWhyItWasNotSaved() {
+        T.eq("The emulator didn't confirm the save.", StreamSession.notSavedWords(true, 200, false), "answered, not saved");
+        T.eq("The server didn't answer the save.", StreamSession.notSavedWords(false, 0, false), "no answer");
+        T.eq("The server didn't answer the save.", StreamSession.notSavedWords(false, 502, true), "server trouble to the end");
+        T.eq("The server didn't confirm the save.", StreamSession.notSavedWords(false, 409, true), "refused only after a try with no answer");
+        T.eq("RomM couldn't save the game (409).", StreamSession.notSavedWords(false, 409, false), "refused at once");
+    }
+
     public static void testAGoodAnswerIsNotAskedAgain() {
         T.no(StreamSession.again(200), "200");
         T.no(StreamSession.again(204), "204");
