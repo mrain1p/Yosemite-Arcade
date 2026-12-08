@@ -2,6 +2,12 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.29 (2026-12-08)
+
+**"Preferred version" now does something.** Settings, Home & library: when a game comes in several regions, its tile opens the one you prefer (USA, Europe, Japan or World). A copy you already played stays, so your saves stay with you. Demos and betas are never picked for you.
+
+**Pick a version from a game's menu.** On a game's page, ··· now has "Other versions": every copy of the game by region and file. Picking one opens its page. Tiles still show "2 versions" when there is more than one.
+
 ## 0.27.28 (2026-12-08)
 
 Fixes from a review of the whole app. Nothing new to learn; several things now do what they say.
