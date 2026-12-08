@@ -1211,29 +1211,15 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         boolean known = rom > 0 && rom == menuRom;
         String platform = known ? menuPlatform : null;
         long now = System.currentTimeMillis();
-        String played = menuGameAt > 0 ? joinWords(StreamScreens.duration(now - menuGameAt) + partOfDay(now),
+        String played = menuGameAt > 0 ? StreamScreens.joinWords(StreamScreens.duration(now - menuGameAt) + StreamScreens.partOfDay(now),
                 menuSavedAt > 0 ? "saved " + StreamScreens.clock(menuSavedAt) : null) : null;
         m.header(player ? "Game on " + Device.here(this) : "Streamed in RomM's player",
                 known && menuName != null && !menuName.isEmpty() ? menuName : "Game menu",
-                joinWords(BrowseUi.plainConsoleName(platform), player ? "EmulatorJS" : "RomM's own stream player"),
+                StreamScreens.joinWords(BrowseUi.plainConsoleName(platform), player ? "EmulatorJS" : "RomM's own stream player"),
                 // as drawn: "1 h 12 min tonight · saved 8:40 PM" (games on this TV also say they're paused)
                 played == null ? (player ? "Paused while this menu is open" : "The game keeps running")
                         : played + (player ? " · paused" : ""));
         if (known) m.setCover(menuCover, menuName, menuSlug, menuPlatform);
-    }
-
-    /** " tonight" / " today": "1 h 12 min tonight". */
-    private static String partOfDay(long now) {
-        java.util.Calendar c = java.util.Calendar.getInstance();
-        c.setTimeInMillis(now);
-        int h = c.get(java.util.Calendar.HOUR_OF_DAY);
-        return h >= 18 || h < 4 ? " tonight" : " today";
-    }
-
-    private static String joinWords(String... parts) {
-        StringBuilder b = new StringBuilder();
-        for (String p : parts) if (p != null && !p.isEmpty()) { if (b.length() > 0) b.append(" · "); b.append(p); }
-        return b.toString();
     }
 
     private String soundSummary(JSONObject c) {

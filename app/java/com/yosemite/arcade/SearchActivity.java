@@ -1133,7 +1133,7 @@ public class SearchActivity extends TvActivity {
             if (all.raw >= all.total) whole = true;
             if (whole) {
                 // every match is here: count what's shown (other versions folded, system files left out)
-                List<Library.Game> once = once(all.games);
+                List<Library.Game> once = Library.once(all.games);
                 all.games.clear();
                 all.games.addAll(once);
                 all.total = once.size();
@@ -1188,18 +1188,6 @@ public class SearchActivity extends TvActivity {
         return out;
     }
 
-    /** These games without tiles that are only another version of one before them. */
-    private static List<Library.Game> once(List<Library.Game> games) {
-        List<Library.Game> out = new ArrayList<>();
-        Set<Integer> seen = new HashSet<>();
-        for (Library.Game g : games) {
-            if (seen.contains(g.id)) continue;
-            out.add(g);
-            seen.add(g.id);
-            for (int id : g.others) seen.add(id);
-        }
-        return out;
-    }
 
     /**
      * More matches than one page: ask RomM how many each console holds (the biggest 8, plus the picked one). The

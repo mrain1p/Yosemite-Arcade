@@ -200,4 +200,11 @@ final class Romm {
         if (base == null) return "";
         return base.replaceFirst("^https?://", "");
     }
+
+    /** RomM's version as the server cards show it: "4.2" of "4.2.1" (as it is when it doesn't start that way; "" for none). */
+    static String shortVersion(String v) {
+        if (v == null || v.isEmpty()) return "";
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(\\d+\\.\\d+)").matcher(v);
+        return m.find() ? m.group(1) : v;
+    }
 }

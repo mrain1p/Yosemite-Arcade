@@ -360,6 +360,19 @@ final class Library {
         a.startActivity(i);
     }
 
+    /** These games without tiles that are only another version of one before them (the one fold for a plain list). */
+    static List<Game> once(List<Game> games) {
+        List<Game> out = new ArrayList<>();
+        java.util.Set<Integer> seen = new java.util.HashSet<>();
+        for (Game g : games) {
+            if (seen.contains(g.id)) continue;
+            out.add(g);
+            seen.add(g.id);
+            for (int id : g.others) seen.add(id);
+        }
+        return out;
+    }
+
     /** A stream that shows its start screen whatever the Resume setting says ("Pick a save or start fresh"). */
     static void pickStream(Activity a, Store store, int romId) {
         Store.Server s = store.active();
