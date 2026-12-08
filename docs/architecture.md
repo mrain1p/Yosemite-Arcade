@@ -177,7 +177,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
   YouTube's own buttons never come up). While it is up no key of ours reaches the page behind it
   (`TrailerPlayer.controlKey`), and one trailer at a time. A video YouTube refuses says so in plain words
   (`errorWords`), on a TV out of full screen back in the card (the video follows its slot whenever the card is laid
-  out again), with the focus on Close so OK closes it. Nothing sends the player out of the app to YouTube (no Open
+  out again), with the focus on Close so OK closes it; the controls that work the video go, only Close is left. A
+  slow one's "hasn't loaded yet" note goes if the video comes after all, and the focus back to Play. Nothing sends the player out of the app to YouTube (no Open
   in YouTube, no link out): a video that can't play here says so and is closed.
 
 ### Streaming (the native player)

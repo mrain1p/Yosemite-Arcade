@@ -111,6 +111,8 @@ final class TrailerPlayer {
 
     // both
     private View playButton, closeButton;
+    /** Play, back and ahead 10 s, and Full screen: they go when YouTube refuses the video (nothing to play). */
+    private final java.util.List<View> videoControls = new java.util.ArrayList<>();
     private ImageView playIcon;
     private TextView time, note;
     private boolean playing, ready;
@@ -174,6 +176,7 @@ final class TrailerPlayer {
         web = player();
         frame.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
+        videoControls.clear();
         if (hand) buildHand();
         else buildCard();
 
@@ -392,11 +395,12 @@ final class TrailerPlayer {
         row.setClipToPadding(false);
         playButton = round(Icons.I.PLAY, null, "Play", 64, this::toggle);
         row.addView(playButton);
-        row.addView(spaced(round(Icons.I.BACK, "10", "Back 10 seconds", 64, () -> seek(-10)), 6, 0));
-        row.addView(spaced(round(Icons.I.AHEAD, "10", "Ahead 10 seconds", 64, () -> seek(10)), 6, 0));
+        row.addView(videoControl(spaced(round(Icons.I.BACK, "10", "Back 10 seconds", 64, () -> seek(-10)), 6, 0)));
+        row.addView(videoControl(spaced(round(Icons.I.AHEAD, "10", "Ahead 10 seconds", 64, () -> seek(10)), 6, 0)));
         row.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));
         fullButton = ui.button(LibraryUi.SECONDARY, "Full screen", Icons.I.FULL, LibraryUi.S_64, this::toggleFull);
-        row.addView(fullButton);
+        row.addView(videoControl(fullButton));
+        videoControl(playButton);
         closeButton = ui.button(LibraryUi.SECONDARY, "Close", Icons.I.CLOSE, LibraryUi.S_64, this::close);
         row.addView(spaced(closeButton, 6, 0));
         LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -416,6 +420,9 @@ final class TrailerPlayer {
         // height, and the centred card moves while the slot stays where it is inside it
         card.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> place());
     }
+
+    /** A control that works the video (videoControls). */
+    private View videoControl(View v) { videoControls.add(v); return v; }
 
     /** A control with room before it (left, top in design px), keeping its own size. */
     private View spaced(View v, float left, float top) {
@@ -484,10 +491,10 @@ final class TrailerPlayer {
 
         rightCol = column();
         rightCol.addView(new View(a), new LinearLayout.LayoutParams(1, 0, 1));
-        rightCol.addView(round(Icons.I.BACK, "10", "Back 10 seconds", 96, () -> seek(-10)));
+        rightCol.addView(videoControl(round(Icons.I.BACK, "10", "Back 10 seconds", 96, () -> seek(-10))));
         playButton = round(Icons.I.PLAY, null, "Play", 96, this::toggle);
-        rightCol.addView(spaced(playButton, 0, 16));
-        rightCol.addView(spaced(round(Icons.I.AHEAD, "10", "Ahead 10 seconds", 96, () -> seek(10)), 0, 16));
+        rightCol.addView(videoControl(spaced(playButton, 0, 16)));
+        rightCol.addView(videoControl(spaced(round(Icons.I.AHEAD, "10", "Ahead 10 seconds", 96, () -> seek(10)), 0, 16)));
         rightCol.addView(new View(a), new LinearLayout.LayoutParams(1, 0, 1));
 
         layer.addView(leftCol, new FrameLayout.LayoutParams(ui.px(COL), ViewGroup.LayoutParams.MATCH_PARENT));
@@ -655,6 +662,7 @@ final class TrailerPlayer {
         shownError = code;
         noteForLoad = false;
         showNoteText(errorWords(code, Device.here(a)));
+        for (View v : videoControls) v.setVisibility(View.GONE); // only Close is left (the focus is on it)
     }
 
     private void showNoteText(String s) {
