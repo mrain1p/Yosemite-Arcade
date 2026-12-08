@@ -347,7 +347,7 @@ final class TogetherData {
         /** The invite's game as a joinable entry. */
         LibraryActivity.Playing playing() {
             LibraryActivity.Playing p = new LibraryActivity.Playing();
-            p.host = host.isEmpty() ? from : host;
+            p.host = from; // (a game invite's host is who sent it)
             p.game = game;
             p.romId = romId;
             p.platform = platform;

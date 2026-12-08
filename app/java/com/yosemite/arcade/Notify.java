@@ -424,7 +424,7 @@ final class Notify {
         if (type == null) return null;
         switch (type) {
             case "msg": return "msg:" + low(from);
-            case "invite": return "inv:" + low(m == null ? from : m.optString("host", from)) + ":" + (m == null ? 0 : m.optInt("rom_id"));
+            case "invite": return "inv:" + low(from) + ":" + (m == null ? 0 : m.optInt("rom_id")); // (its host is its sender)
             case "party-invite": return "pinv:" + (m == null ? "" : m.optString("pid"));
             case "answer": return "ans:" + low(from);
             default: return null;
@@ -539,7 +539,7 @@ final class Notify {
                 e.romId = m.optInt("rom_id");
                 e.platform = m.optString("platform");
                 e.container = m.optString("container");
-                e.host = m.optString("host", from);
+                e.host = from; // (a game invite's host is its sender, Kinds)
                 return e;
             case "party-invite":
                 e.kind = "party";

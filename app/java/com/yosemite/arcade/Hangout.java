@@ -29,9 +29,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
  *     sign-in for that) but anyone with the password can join, so the password travels in the name;
  *   - the first TV that finds no hangout opens one; the oldest one wins when two were opened at once;
  *   - a message for named people goes only to their connections: RomM relays a "webrtc-signal" to one socket of
- *     the room and to nobody else (its netplay uses it to set up WebRTC), and our message rides in it. Only the
- *     "here" beacon (who is around, hidden or not) and open parties go to everyone (a "data-message"); game-over
- *     and party-closed go to each connection privately (sendEach).
+ *     the room and to nobody else (its netplay uses it to set up WebRTC), and our message rides in it. Only a
+ *     newcomer's first "here" goes to everyone (a "data-message"); the others answer it privately, and beacons,
+ *     open parties, game-over and party-closed go to each connection privately (sendEach). Kinds lists them all.
  * A message counts under the name RomM lists for the connection it came from, never one written in it. That name
  * is still what the sending TV chose when it joined (RomM lets each connection pick its player name): a party
  * trusts one connection per person once it knows it (Party.at, hostKey). Real proof waits on RomM (romm#5850).
@@ -217,6 +217,39 @@ final class Hangout {
     // message (private delivery came with 0.24.0; older TVs say "here" without a version and never see it).
     static final String PRIVATE_SINCE = "0.24.0";
     private static final Map<String, String> versions = new java.util.concurrent.ConcurrentHashMap<>(); // name -> "v" ("" = none)
+    // What each connection last said about itself (TG-D9): one person on a TV and a phone can differ. A name is hidden
+    // only when all its connections are, and its version is the oldest of them (what they can all read).
+    private static final Map<String, Boolean> hiddenAt = new java.util.concurrent.ConcurrentHashMap<>(); // key -> hidden
+    private static final Map<String, String> versionAt = new java.util.concurrent.ConcurrentHashMap<>(); // key -> "v"
+    /** Connections whose beacon comes privately: a room "here" under one of them keeps nothing alive (TG-D10). */
+    private static final Set<String> beatsPrivately = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
+    /** Connections that say "got" to a message that asks for it (Outbox waits for it, TG-D5). */
+    private static final Set<String> receiptsFrom = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
+
+    /** Every connection of theirs that is here says "got": a message to them that gets none did not arrive. */
+    static boolean receipts(String name) {
+        boolean any = false;
+        for (String k : keysOf(name)) {
+            if (!alive(k)) continue;
+            if (!receiptsFrom.contains(k)) return false;
+            any = true;
+        }
+        return any;
+    }
+
+    /** A person is hidden only when every connection of theirs says so. */
+    static boolean allHidden(java.util.Collection<Boolean> words) {
+        if (words.isEmpty()) return false;
+        for (Boolean b : words) if (b == null || !b) return false;
+        return true;
+    }
+
+    /** The oldest of these versions ("" when there are none). */
+    static String oldest(java.util.Collection<String> vs) {
+        String o = null;
+        for (String v : vs) if (v != null && (o == null || older(v, o))) o = v;
+        return o == null ? "" : o;
+    }
 
     /** We heard from this person's Yosemite Arcade and it's too old to get addressed messages. */
     static boolean tooOld(String name) {
@@ -242,12 +275,14 @@ final class Hangout {
 
     /** Our Visibility changed: tell everyone now. */
     static void visibilityChanged() {
-        thread().post(() -> { if (room != null) { here(false); herePrivately(); } });
+        thread().post(() -> { if (room != null) here(false); });
     }
 
-    /** Our "here" to each connection privately: the copy the others believe once they know us (takesWord). */
-    private static void herePrivately() {
-        try { sendEach("here", new JSONObject().put("ask", false).put("hidden", isHidden()).put("v", BuildInfo.VERSION)); } catch (Exception ignored) { }
+    /** Our "here": whether we ask the others to answer, whether we are hidden, our version, and "beats": our beacon
+     *  comes privately to each connection (so a room "here" under our connection is not ours, TG-D10); "got": we say
+     *  "got" to a message that asks (Outbox, TG-D5). */
+    private static JSONObject hereBody(boolean ask) throws org.json.JSONException {
+        return new JSONObject().put("ask", ask).put("hidden", isHidden()).put("v", BuildInfo.VERSION).put("beats", true).put("got", true);
     }
 
     // A message to the whole room carries no sender from RomM, only the connection key written in it, and every
@@ -272,7 +307,8 @@ final class Hangout {
 
     /**
      * Sends a message of this type to these people (null: everyone in the hangout). False when we aren't in the
-     * hangout (nothing sent). Any thread.
+     * hangout (nothing sent). True means handed to the hangout, not that it arrived: a chat message that must arrive
+     * goes through Outbox.sendNow, which waits for its "got" (TG-C7). Any thread.
      */
     static boolean send(String type, JSONObject body, List<String> to) { return send(type, body, to, false); }
 
@@ -378,6 +414,10 @@ final class Hangout {
         vouched.clear();
         told.clear();
         unlistedHere.clear();
+        hiddenAt.clear();
+        versionAt.clear();
+        beatsPrivately.clear();
+        receiptsFrom.clear();
         SelkiesSocket s = sock;
         sock = null;
         if (s != null) s.close();
@@ -409,6 +449,10 @@ final class Hangout {
         vouched.clear(); // (we come back as a new connection: everyone meets again)
         told.clear();
         unlistedHere.clear();
+        hiddenAt.clear();
+        versionAt.clear();
+        beatsPrivately.clear();
+        receiptsFrom.clear();
         setPeople(new ArrayList<>());
         work.removeCallbacks(recheck);
         work.removeCallbacks(beacon);
@@ -509,6 +553,17 @@ final class Hangout {
 
     /** The failures already written to the event log, by exception and place (one line each per run). */
     private static final Set<String> DROPPED = new java.util.HashSet<>();
+
+    /** A message dropped on purpose, said in the event log once per reason (a newer app's kind, a made-up one). */
+    private static void dropOnce(String why) {
+        synchronized (DROPPED) { if (DROPPED.size() > 60 || !DROPPED.add(why)) return; }
+        log("Hangout: dropped a message: " + why);
+    }
+
+    private static String clip(String s, int max) {
+        String t = s.replaceAll("[^A-Za-z0-9_-]", "?");
+        return t.length() > max ? t.substring(0, max) : t;
+    }
 
     private static String firstFrame(Throwable e) {
         StackTraceElement[] st = e.getStackTrace();
@@ -634,6 +689,10 @@ final class Hangout {
             ks.add(e.getKey());
         }
         keysByName = byName;
+        hiddenAt.keySet().retainAll(inRoom.keySet()); // (words of connections RomM no longer lists)
+        versionAt.keySet().retainAll(inRoom.keySet());
+        beatsPrivately.retainAll(inRoom.keySet());
+        receiptsFrom.retainAll(inRoom.keySet());
         // beacons heard before RomM listed their connection count now (under the name RomM lists)
         for (String k : new ArrayList<>(unlistedHere.keySet())) if (inRoom.containsKey(k)) hereFrom(k, unlistedHere.remove(k), false);
         present();
@@ -717,7 +776,9 @@ final class Hangout {
     }
 
     private static void here(boolean ask) {
-        try { send("here", new JSONObject().put("ask", ask).put("hidden", isHidden()).put("v", BuildInfo.VERSION), (List<String>) null); } catch (Exception ignored) { }
+        // the first word goes to the room: nobody knows our connection yet, and everyone answers it privately. After
+        // that each connection hears it privately, where RomM names us (a room copy could be anyone's, TG-D10).
+        try { if (ask) send("here", hereBody(true), (List<String>) null); else sendEach("here", hereBody(false)); } catch (Exception ignored) { }
         work.removeCallbacks(beacon);
         work.postDelayed(beacon, HERE_MS);
     }
@@ -735,13 +796,6 @@ final class Hangout {
         MAIN.post(() -> { for (Runnable r : watchers) r.run(); });
     }
 
-    /** The only kinds that are sent to everyone (architecture rule 11); any other kind counts only when it came
-     *  privately, where RomM says which connection sent it. game-over and party-closed go to each connection
-     *  privately (sendEach), so a copied name in the message alone can't end someone's game or party listing. */
-    static boolean broadcastKind(String type) {
-        return "here".equals(type) || "party-open".equals(type);
-    }
-
     /**
      * The name a message counts as coming from, or null when it doesn't count (yet). Always the name RomM lists for
      * the sender's connection (listed: key -> name), never the one written in the message. direct: it came
@@ -749,7 +803,7 @@ final class Hangout {
      * only from a connection RomM lists ("here" from one not listed yet waits for RomM's list).
      */
     static String senderName(boolean direct, String type, String fromKey, Map<String, String> listed) {
-        if (!direct && !broadcastKind(type)) return null;
+        if (!direct && !Kinds.room(type)) return null;
         String n = fromKey == null ? null : listed.get(fromKey);
         return n == null || n.isEmpty() ? null : n;
     }
@@ -759,7 +813,9 @@ final class Hangout {
         if (!(o instanceof JSONObject)) return;
         final JSONObject m = (JSONObject) o;
         if (m.optInt("arcade") != 1 || key.equals(m.optString("fromKey"))) return;
-        if (!direct && !broadcastKind(m.optString("type"))) return;
+        final Kinds.Kind kind = Kinds.of(m.optString("type"));
+        if (kind == null) { dropOnce("a kind we don't know: " + clip(m.optString("type"), 24)); return; }
+        if (!direct && !kind.room) return; // (Kinds: only "here" goes to the room)
         String id = m.optString("id");
         if (!seen.add(id)) return;
         if (seen.size() > 300) { Iterator<String> it = seen.iterator(); it.next(); it.remove(); }
@@ -776,12 +832,15 @@ final class Hangout {
         cut(m, "platform", 64);
         cut(m, "container", 120);
         if ("here".equals(type)) { hereFrom(k, m, direct); return; }
-        if (!takesWord(direct, vouched.contains(k))) return; // (party-open in the room under a key that speaks privately)
+        if (!takesWord(direct, vouched.contains(k))) return;
         // the name RomM lists for the sending connection, never the one written in the message (a room message
         // carries no sender from RomM: its fromKey must at least be a connection RomM lists, under that name)
         final String from = senderName(direct, type, k, inRoom);
         if (from == null) return;
-        try { m.put("from", from); } catch (Exception e) { return; }
+        try {
+            m.put("from", from);
+            if (kind.hostIsSender) m.put("host", from); // (an invite's host is who sent it, never a name written in it)
+        } catch (Exception e) { return; }
         MAIN.post(() -> deliver(type, from, m));
     }
 
@@ -809,15 +868,28 @@ final class Hangout {
             return;
         }
         boolean fresh = !heard.containsKey(k);
-        heard.put(k, System.currentTimeMillis());
+        if (direct && m.optBoolean("beats")) beatsPrivately.add(k);
+        if (direct && m.optBoolean("got")) receiptsFrom.add(k);
+        // a room "here" under a connection that beacons privately is someone else's copy: it keeps nothing alive
+        if (direct || !beatsPrivately.contains(k)) heard.put(k, System.currentTimeMillis());
         if (takesWord(direct, vouched.contains(k))) {
-            heardHidden(from, m.optBoolean("hidden"));
-            versions.put(from.toLowerCase(java.util.Locale.ROOT), m.optString("v", m.has("hidden") ? "0.24.0" : "")); // 0.24.0 sent "hidden" but no "v"
+            hiddenAt.put(k, m.optBoolean("hidden"));
+            versionAt.put(k, m.optString("v", m.has("hidden") ? "0.24.0" : "")); // 0.24.0 sent "hidden" but no "v"
+            List<Boolean> hs = new ArrayList<>();
+            List<String> vs = new ArrayList<>();
+            for (String c : keysOf(from)) {
+                Boolean h = hiddenAt.get(c);
+                if (h != null) hs.add(h);
+                String v = versionAt.get(c);
+                if (v != null) vs.add(v);
+            }
+            heardHidden(from, allHidden(hs));
+            versions.put(from.toLowerCase(java.util.Locale.ROOT), oldest(vs));
         }
         if (vouches(direct, m.optString("v"))) vouched.add(k);
         // answered privately once per connection: to a newcomer's question, and to anyone's first private word
         // (so both sides know each other after one round)
-        if ((m.optBoolean("ask") && fresh || direct) && told.add(k)) try { send("here", new JSONObject().put("ask", false).put("hidden", isHidden()).put("v", BuildInfo.VERSION), from); } catch (Exception ignored) { }
+        if ((m.optBoolean("ask") && fresh || direct) && told.add(k)) try { send("here", hereBody(false), from); } catch (Exception ignored) { }
         present();
     }
 
@@ -828,10 +900,19 @@ final class Hangout {
         if (v.length() > max) try { m.put(field, v.substring(0, max)); } catch (Exception ignored) { }
     }
 
+    private static final Set<String> heardWids = new LinkedHashSet<>(); // main thread
+
     private static void deliver(String type, String from, JSONObject m) {
         // a phone keeps every message in its chat history, wherever it ends up (a card, a game, the waiting list)
         // (one that waited on the sender's phone carries when it was written, and the same wid if it ever came twice)
-        if ("msg".equals(type)) ChatStore.heard(app, from, m.optString("text"), m.optString("wid", "h:" + m.optString("id")), m.optLong("wrote", System.currentTimeMillis()));
+        if ("got".equals(type)) { Outbox.got(m.optString("wid")); return; }
+        if ("msg".equals(type)) {
+            String wid = m.optString("wid");
+            if (m.optBoolean("ack") && !wid.isEmpty()) try { send("got", new JSONObject().put("wid", wid), from); } catch (Exception ignored) { }
+            if (!wid.isEmpty() && !heardWids.add(wid)) return; // again, as its receipt was lost: shown once
+            if (heardWids.size() > 200) { Iterator<String> it = heardWids.iterator(); it.next(); it.remove(); }
+            ChatStore.heard(app, from, m.optString("text"), wid.isEmpty() ? "h:" + m.optString("id") : wid, m.optLong("wrote", System.currentTimeMillis()));
+        }
         if ("game-over".equals(type)) Notify.gameOver(app, from, m.optInt("rom_id")); // (a phone: the invite to it goes)
         for (Listener l : listeners) if (l.message(type, from, m)) return;
         if ("ask".equals(type)) { // nobody here is hosting a game they could open: say so at once
@@ -845,7 +926,7 @@ final class Hangout {
             } catch (Exception ignored) { }
             return;
         }
-        if ("game-over".equals(type) || "game-moved".equals(type) || "game-ended".equals(type) || type.startsWith("party-") && !"party-invite".equals(type)) return; // only means something right away
+        if (!Kinds.keeps(type)) return; // only means something right away (Kinds)
         waiting.add(new Object[]{type, from, m, System.currentTimeMillis()});
         while (waiting.size() > 10) waiting.remove(0);
         Notify.waiting(app); // a phone with none of our screens up: an Android notification, a moment later

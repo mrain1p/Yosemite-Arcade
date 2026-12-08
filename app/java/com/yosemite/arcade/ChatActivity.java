@@ -709,12 +709,7 @@ public class ChatActivity extends TvActivity {
             Toasts.show(this, Messages.needsUpdate(one), Toasts.INFO, 3500);
             return;
         }
-        boolean sent = false;
-        if (Hangout.online(n)) {
-            try { sent = Hangout.send("msg", new JSONObject().put("text", text), n); } catch (Exception ignored) { }
-        }
-        if (sent) ChatStore.said(this, n, text, "");
-        else Outbox.add(this, n, text); // (goes by itself when they are on)
+        boolean sent = Outbox.sendNow(this, n, text); // (else it waits, and goes by itself when they are on)
         DebugLog.add(this, DebugLog.EVENT, sent ? "Chat: a message sent" : "Chat: a message kept until they are on");
         toEnd();
     }

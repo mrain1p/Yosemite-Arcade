@@ -57,6 +57,7 @@ public class PartyService extends Service {
             // service asked for with startForegroundService is stopped before it showed its notification. It stops
             // itself there, since the party is over.
             if (!starting) app.stopService(i);
+            cancelNote(app); // (one posted while the service wasn't running has no owner to take it away)
             return;
         }
         try {
@@ -209,8 +210,17 @@ public class PartyService extends Service {
 
     private static int pendingFlags() { return Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0; }
 
+    /** The service is running in the foreground: it owns the notification, so changing its words is safe. Posted
+     *  while it isn't (its start was refused), an ongoing notification would stay until a reboot (TG-D6). */
+    private static volatile boolean running;
+
+    private static void cancelNote(Context c) {
+        NotificationManager nm = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE);
+        if (nm != null) try { nm.cancel(ID); } catch (Exception ignored) { }
+    }
+
     private static void renotify(Context c) {
-        if (!needed()) return;
+        if (!needed() || !running) return;
         NotificationManager nm = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE);
         if (nm != null) try { nm.notify(ID, build(c.getApplicationContext())); } catch (Exception ignored) { }
     }
@@ -235,8 +245,10 @@ public class PartyService extends Service {
             else startForeground(ID, n);
             if (!needed()) { stopForeground(true); stopSelf(); return START_NOT_STICKY; }
             holding = game != null;
+            running = true;
         } catch (Exception e) {
             holding = false;
+            running = false;
             DebugLog.add(this, DebugLog.EVENT, (game != null ? "Game keeper" : "Party") + ": couldn't keep Yosemite Arcade running in the background (" + e.getClass().getSimpleName() + ")");
             stopSelf();
         }
@@ -244,7 +256,13 @@ public class PartyService extends Service {
     }
 
     @Override
-    public void onDestroy() { starting = false; holding = false; super.onDestroy(); }
+    public void onDestroy() {
+        starting = false;
+        holding = false;
+        running = false;
+        cancelNote(this);
+        super.onDestroy();
+    }
 
     /**
      * The party screen was left while still in the party (Back to another screen of ours, a game, Home), not for

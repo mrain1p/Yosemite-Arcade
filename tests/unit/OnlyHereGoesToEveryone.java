@@ -4,28 +4,31 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Architecture rule 11: in the hangout only "here" and "party-open" are sent to the whole room. Everything else,
+ * Architecture rule 11: in the hangout only "here" is sent to the whole room (Kinds). Everything else, party-open,
  * game-over and party-closed included, counts only when it came privately, where RomM says which connection sent
  * it; and a message always counts under the name RomM lists for that connection, never one written in it.
  * Review 2026-12-04 (X1, X3): party messages sent to the room under someone else's name were taken as real.
  * 2026-12-06: game-over and party-closed still came from the room, so a copied name could end a joined game.
+ * Review 2026-12-08: party-open's room copy was only for apps before 0.27.28 (no shims for old versions); an open
+ * party's id went to the whole room with it.
  */
-public class OnlyTwoKindsOfMessageGoToEveryone {
-    public static void testTheTwoRoomKinds() {
-        for (String t : new String[]{"here", "party-open"}) T.yes(Hangout.broadcastKind(t), t);
+public class OnlyHereGoesToEveryone {
+    public static void testHereIsTheOneRoomKind() {
+        T.yes(Kinds.room("here"), "here");
+        for (Kinds.Kind k : Kinds.all().values()) T.eq("here".equals(k.name), k.room, k.name);
     }
 
-    public static void testGameOverAndPartyClosedAreNotTakenFromTheRoom() {
-        for (String t : new String[]{"game-over", "party-closed"}) T.no(Hangout.broadcastKind(t), t);
+    public static void testGameOverAndPartyListingsAreNotTakenFromTheRoom() {
+        for (String t : new String[]{"game-over", "party-closed", "party-open"}) T.no(Kinds.room(t), t);
     }
 
     public static void testPartyMessagesAreNotTakenFromTheRoom() {
         for (String t : new String[]{"party-state", "party-end", "party-leave", "party-join", "party-call", "party-chat", "party-invite"})
-            T.no(Hangout.broadcastKind(t), t);
+            T.no(Kinds.room(t), t);
     }
 
     public static void testMessagesAndInvitesAreNotTakenFromTheRoom() {
-        for (String t : new String[]{"msg", "invite", "ask", "answer", ""}) T.no(Hangout.broadcastKind(t), t);
+        for (String t : new String[]{"msg", "invite", "ask", "answer", ""}) T.no(Kinds.room(t), t);
     }
 
     /** 2026-12-08: a room message's key is only written in it, and every member can read every key. */
@@ -59,16 +62,17 @@ public class OnlyTwoKindsOfMessageGoToEveryone {
     }
 
     public static void testARoomMessageCountsUnderTheListedName() {
-        T.eq("Alice", Hangout.senderName(false, "party-open", "alice#k1", listed()), "listed connection");
+        T.eq("Alice", Hangout.senderName(false, "here", "alice#k1", listed()), "listed connection");
     }
 
     public static void testARoomMessageFromAnUnlistedConnectionIsDropped() {
-        T.eq(null, Hangout.senderName(false, "party-open", "mallory#k9", listed()), "not on RomM's list");
+        T.eq(null, Hangout.senderName(false, "here", "mallory#k9", listed()), "not on RomM's list");
         T.eq(null, Hangout.senderName(false, "here", "mallory#k9", listed()), "a beacon waits for RomM's list");
-        T.eq(null, Hangout.senderName(false, "party-open", "", listed()), "no connection at all");
+        T.eq(null, Hangout.senderName(false, "here", "", listed()), "no connection at all");
     }
 
-    public static void testABroadcastPartyClosedIsDroppedEvenFromAListedConnection() {
+    public static void testARoomPartyListingIsDroppedEvenFromAListedConnection() {
+        T.eq(null, Hangout.senderName(false, "party-open", "alice#k1", listed()), "room party-open");
         T.eq(null, Hangout.senderName(false, "party-closed", "alice#k1", listed()), "room party-closed");
         T.eq(null, Hangout.senderName(false, "game-over", "alice#k1", listed()), "room game-over");
     }

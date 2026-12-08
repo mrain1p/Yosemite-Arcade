@@ -120,14 +120,7 @@ final class PlayingWatch {
                 return true;
             }
             case "invite": {
-                final LibraryActivity.Playing p = new LibraryActivity.Playing();
-                p.host = m.optString("host", from);
-                p.game = m.optString("rom_name");
-                p.romId = m.optInt("rom_id");
-                p.platform = m.optString("platform");
-                p.container = m.optString("container");
-                p.joinable = true;
-                p.streamed = true;
+                final LibraryActivity.Playing p = LibraryActivity.Playing.fromInvite(from, m);
                 told.add(p.key());
                 if (m.optBoolean("auto") && askedFor(from, p.romId)) { // we asked, they said yes: straight in
                     asked.remove(from.toLowerCase(java.util.Locale.ROOT));
@@ -173,11 +166,7 @@ final class PlayingWatch {
                         Party.join(a, pid, partyHost, partyHost.equalsIgnoreCase(from) ? m.optString("fromKey") : "");
                         a.startActivity(Party.screen(a));
                     };
-                    if (!Party.in()) { join.run(); return; }
-                    if (pid.equals(Party.id)) { a.startActivity(Party.screen(a)); return; }
-                    // already in a party: asked first, as Play together asks (a host's party would end for everyone)
-                    Dlg.confirm(a, Party.hosting ? "End your party and join " + partyHost + "’s?" : "Leave your party and join " + partyHost + "’s?",
-                            null, "Stay", "Join", false, () -> { Party.leave(); join.run(); });
+                    Party.switchTo(a, pid, partyHost, join);
                 });
                 return true;
             }
@@ -305,13 +294,7 @@ final class PlayingWatch {
             final org.json.JSONObject inv = data == null ? null : data.optJSONObject("arcade_tv");
             long age = System.currentTimeMillis() - StreamScreens.isoTime(RommApi.str(n, "created_at"));
             if (inv != null && "invite".equals(inv.optString("type")) && inv.optInt("rom_id") > 0 && age < 30 * 60_000L) {
-                final LibraryActivity.Playing p = new LibraryActivity.Playing();
-                p.host = inv.optString("host", from);
-                p.game = inv.optString("rom_name");
-                p.romId = inv.optInt("rom_id");
-                p.platform = inv.optString("platform");
-                p.container = inv.optString("container");
-                p.joinable = true;
+                final LibraryActivity.Playing p = LibraryActivity.Playing.fromInvite(from, inv);
                 told.add(p.key()); // this card is the news about that game
                 TogetherData.Entry e = new TogetherData.Entry();
                 e.kind = "invite";

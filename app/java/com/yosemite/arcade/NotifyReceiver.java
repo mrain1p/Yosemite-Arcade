@@ -43,17 +43,11 @@ public class NotifyReceiver extends BroadcastReceiver {
             Notify.message(c, name, null, Messages.needsUpdate(java.util.Collections.singletonList(name)), true);
             return;
         }
-        boolean sent = false;
-        if (Hangout.online(name)) { // they just wrote: their Yosemite Arcade is open
-            try { sent = Hangout.send("msg", new JSONObject().put("text", text), name); } catch (Exception ignored) { }
-        }
-        if (!sent) { // kept until both are on (Outbox): it goes by itself
-            Outbox.add(c, name, text);
+        if (!Outbox.sendNow(c, name, text)) { // kept until both are on: it goes by itself
             ChatStore.read(c, ChatLog.personKey(name));
             Notify.message(c, name, null, "Goes to " + name + " when you're both on.", true);
             return;
         }
-        ChatStore.said(c, name, text, "");
         ChatStore.read(c, ChatLog.personKey(name));
         // what of theirs still waited is answered now: no corner card for it later, and it is in the inbox
         for (JSONObject x : Hangout.takeFrom("msg", name)) TogetherData.record(c, Notify.entry("msg", name, x));
