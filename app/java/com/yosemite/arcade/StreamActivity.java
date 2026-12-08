@@ -40,7 +40,7 @@ import java.nio.charset.StandardCharsets;
  * If the native player can't start, it says why (Try again / Back); RomM's web player is only used when the setting is off.
  */
 public class StreamActivity extends Activity implements PadBridge.Listener, SelkiesSocket.Listener,
-        VideoPipe.Listener, Device.LongSide, Device.Turning, PhoneNotes.Owner {
+        VideoPipe.Listener, Device.LongSide, Device.Turning, PhoneNotes.Owner, PlayingWatch.Corner {
 
     static final String EXTRA_ROM = "rom", EXTRA_API = "api", EXTRA_STREAM = "streamOrigin",
             EXTRA_DIRECT = "directHost", EXTRA_NAME = "name",
@@ -4830,15 +4830,15 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     /**
      * A TV with nobody playing here (no controller, no phone, no extra seat; the remote is no player) shows the phone
      * code in the bottom right (Overlays.nobodyCard), so a phone scans it without the menu: quiet, never focused, gone
-     * behind a menu and as soon as anyone plays here. Not while a guest on the https page holds a seat (a watch
-     * party), and not when this TV has no seat to play on. The code is the menu's own (party.phoneLink); until its
+     * behind a menu or a corner card (a message, an invite: the same corner) and as soon as anyone plays here. Not
+     * while a guest on the https page holds a seat (a watch party), and not when this TV has no seat to play on. The code is the menu's own (party.phoneLink); until its
      * check has run once, the words alone. Main thread.
      */
     void nobodyNote() {
         StreamInput in = input;
         boolean show = Device.tv(this) && playing && !ending && panel == null && !emuMenuOpen
                 && launch.getVisibility() != View.VISIBLE && in != null && in.seated() && in.seats() > 0
-                && !in.anyPlayers() && party.guestHeld.isEmpty();
+                && !in.anyPlayers() && party.guestHeld.isEmpty() && !PlayingWatch.cardsOn(this);
         if (!show) { if (nobodyNote != null) nobodyNote.setVisibility(View.GONE); return; }
         if (!party.phoneProbed && !nobodyProbing) { // the menu's code needs the phone-page check: once, off the main thread
             nobodyProbing = true;
@@ -4848,6 +4848,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         nobodyNote = Overlays.nobodyCard(this, root, root.indexOfChild(launch), nobodyNote, party.phoneLink());
         nobodyNote.setVisibility(View.VISIBLE);
     }
+
+    @Override public void cornerChanged() { if (!isFinishing()) nobodyNote(); }
 
     private long sFramesNew;
     private volatile Boolean wired;

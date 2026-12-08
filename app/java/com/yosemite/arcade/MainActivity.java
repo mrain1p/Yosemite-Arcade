@@ -68,7 +68,7 @@ import java.util.regex.Pattern;
  *  - phone sign-in on RomM's login screen (PhoneLogin),
  *  - a connection banner when the server can't be reached, and update checks.
  */
-public class MainActivity extends Activity implements PadBridge.Listener {
+public class MainActivity extends Activity implements PadBridge.Listener, PlayingWatch.Corner {
 
     private static final long LONG_PRESS_MS = 450;
     private static final Pattern STREAM_PATH = Pattern.compile("^/(rom/\\d+/stream|stream/|streaming/).*");
@@ -1643,17 +1643,20 @@ public class MainActivity extends Activity implements PadBridge.Listener {
     /**
      * A TV in an in-browser game with nobody playing (no controller, no phone; the remote is no player) shows the
      * phone code in the bottom right, as a streamed game does (StreamActivity.nobodyNote): quiet, never focused, gone behind a
-     * menu or the error card and as soon as anyone plays. Main thread.
+     * menu, the error card or a corner card (a message, an invite: the same corner) and as soon as anyone plays. Main thread.
      */
     private void nobodyNote() {
         boolean show = Device.tv(this) && root != null && isPlayerUrl(currentUrl) && !menuOpen() && banner == null
-                && !hasController(); // (a phone in an in-browser game is a pad here too: PadBridge.addPhone)
+                && !hasController() // (a phone in an in-browser game is a pad here too: PadBridge.addPhone)
+                && !PlayingWatch.cardsOn(this);
         if (!show) { if (nobodyNote != null) nobodyNote.setVisibility(View.GONE); return; }
         // the menu's own phone code (Players & invites), seating phones in this game as that does
         nobodyNote = Overlays.nobodyCard(this, root, root.getChildCount(), nobodyNote, phones().start());
         nobodyNote.setVisibility(View.VISIBLE);
         nobodyNote.bringToFront(); // over the full-screen game (customView)
     }
+
+    @Override public void cornerChanged() { if (!isFinishing()) nobodyNote(); }
 
     // ---- controller status badge ----------------------------------------------------
 

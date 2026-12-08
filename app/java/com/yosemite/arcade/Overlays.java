@@ -127,7 +127,9 @@ final class Overlays {
      * What a TV's game says while nobody plays here (the remote is no player): a quiet card in the bottom right with the
      * phone code itself, "Scan to play" and "or connect a controller", so a phone scans it without opening the menu.
      * link null (no code yet, or none reachable): the words alone. Never focused. Built once and redrawn only when the
-     * link changes; the caller shows, hides and keeps it. index: where in root it goes (under a loading screen and menu).
+     * link changes; the caller shows, hides and keeps it, and hides it while a corner card (a message, an invite) is up
+     * in the same corner (PlayingWatch.cardsOn). It sits on the line toasts and those cards share (Look.noticeBottom).
+     * index: where in root it goes (under a loading screen and menu).
      */
     static LinearLayout nobodyCard(Activity a, FrameLayout root, int index, LinearLayout existing, String link) {
         String was = existing == null ? null : (String) existing.getTag();
@@ -143,7 +145,7 @@ final class Overlays {
             c.setBackground(bg);
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
-            lp.setMargins(0, 0, Look.px(a, 48), Look.px(a, 40));
+            lp.setMargins(0, 0, Look.px(a, 48), Look.px(a, Look.noticeBottom(a)));
             root.addView(c, Math.max(0, Math.min(index, root.getChildCount())), lp);
         }
         c.removeAllViews();
