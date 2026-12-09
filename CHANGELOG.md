@@ -2,6 +2,16 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.49 (2026-12-09)
+
+**Nothing is cut off at the TV's edges.** Many TVs zoom the picture in a little and trim the edges. Everything you read or press on a TV (the top bar, the key hints, the corner cards, camera tiles in a game, the scan card, the game menu) now keeps clear of the edges. The game picture and backgrounds still fill the screen. Phones are unchanged.
+
+**A friend's phone gets its controller when joining your game.** A phone that joined a game sometimes showed only the picture and no buttons, and said every seat was taken. It now waits for the seat the host's app gives it, says "You're player 1", and the controller comes up.
+
+**"No free spot" says what is playing.** When every seat of a console is busy, the page now names the game holding it, and who plays it when RomM says so: "Playing now: Pitfall! (Dad)".
+
+**Screen readers name the icon buttons.** Settings, Players & controllers, More, Close and the other icon-only buttons now have names.
+
 ## 0.27.48 (2026-12-09)
 
 **The "Scan to play" code is bigger.** The code on the TV's card now fills its white square instead of sitting in a wide white border, so a phone reads it more easily from the sofa. The card is the same size.
