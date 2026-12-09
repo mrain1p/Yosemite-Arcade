@@ -3,8 +3,8 @@ package com.yosemite.arcade;
 /**
  * The game screen's numbers, one per StreamActivity: the stats overlay each second, Debug mode's log of what arrives
  * in a start's first two minutes, and the one line in the app's event log when the game ends (how it went, for
- * checking stability from logs). It owns its counters; the picture, the sound and the start rate it reads from the
- * activity. Main thread unless said.
+ * checking stability from logs). It owns its counters, the server's bitrate and the start rate (openRate); the
+ * picture and the sound it reads from the activity. Main thread unless said.
  */
 final class StreamStats {
     private final StreamActivity a;
@@ -26,6 +26,19 @@ final class StreamStats {
     /** A phone or tablet on mobile data (the stats say so; a TV never is). */
     volatile boolean cellular;
 
+    // ---- the server's side (network thread): the bitrate it steers to, the start rate, a poor connection ----
+    /** The video bitrate the server steers this display to ("CC_RATE <kbps>"), for the end line: the last and the lowest. */
+    private volatile int rateLast, rateLowest, rateHighest;
+    /**
+     * The start rate (StartRate): what this game's first connection named as ccStartKbps (-1: not connected yet,
+     * 0: nothing), and the kind of network the rate is kept for (null: a guest keeps none).
+     */
+    private volatile int rateOpened = -1;
+    private volatile String rateKind;
+    /** The server found the connection poor ("CONNECTION poor"): how many times it turned so, and whether it is now. */
+    private volatile int poorTurns;
+    private volatile boolean poorNow;
+
     // ---- Debug mode: what arrives in a start's first two minutes ----
     // Measured before anything acts on it: a game stuck on the emulator's own loading screen (Eden's "Launching...")
     // against a slow start, a quiet still title screen and a long black one. Logged, never shown or acted on.
@@ -42,6 +55,40 @@ final class StreamStats {
     StreamStats(StreamActivity a, boolean fastSoundSeen) {
         this.a = a;
         this.fastSoundSeen = fastSoundSeen;
+    }
+
+    /**
+     * The host's connection opens (each one, any thread): the rate the last game reached on this kind of network (a
+     * reconnect: this game's own), for SETTINGS' ccStartKbps, so the picture is sharp from its first second (StartRate).
+     * kbps: the rate asked for. 0: none to name.
+     */
+    int openRate(int kbps) {
+        readNetwork();
+        rateKind = StartRate.kind(wired, cellular, Library.atHome());
+        int open = StartRate.open(rateHighest, a.store.startRateKbps(rateKind), a.store.startRateAt(rateKind),
+                System.currentTimeMillis(), kbps);
+        if (rateOpened < 0) rateOpened = open;
+        return open;
+    }
+
+    /** "CC_RATE <kbps>" (network thread): the seat's congestion control moved the bitrate. Only remembered for the log. */
+    void rate(String kbps) {
+        int k;
+        try { k = Math.round(Float.parseFloat(kbps.trim())); } catch (Exception e) { return; }
+        if (k <= 0) return;
+        rateLast = k;
+        if (rateLowest == 0 || k < rateLowest) rateLowest = k;
+        if (k > rateHighest) rateHighest = k;
+    }
+
+    /** "CONNECTION ok|poor" (network thread): the web client shows it as a mark over the picture; we log it. */
+    void path(String state) {
+        boolean poor = "poor".equals(state);
+        if (poor == poorNow) return;
+        poorNow = poor;
+        if (poor) poorTurns++;
+        DebugLog.add(a, DebugLog.NETWORK, poor ? "Native stream: the server finds the connection poor"
+                : "Native stream: the server finds the connection ok again");
     }
 
     /** A keyframe was asked for, and why (any thread). */
@@ -194,10 +241,10 @@ final class StreamStats {
                 .append(video.flushes).append(" caught up at a keyframe, ").append(video.inputWaits).append(" waited for the decoder (it holds ")
                 .append(video.decoderHolds()).append("), ")
                 .append(video.pacedSeconds == 0 ? "never paced" : "paced " + video.pacedSeconds + " s (lowest " + video.lowestPace + " fps)")
-                .append(a.rateLast == 0 ? ", no bitrate from the server" : ", server bitrate last " + a.rateLast + " kbps (lowest " + a.rateLowest
-                        + (a.rateOpened > 0 ? ", opened at " + a.rateOpened : "") + ")")
+                .append(rateLast == 0 ? ", no bitrate from the server" : ", server bitrate last " + rateLast + " kbps (lowest " + rateLowest
+                        + (rateOpened > 0 ? ", opened at " + rateOpened : "") + ")")
                 .append(", picture ").append(secs > 0 ? video.bytesIn * 8 / 1000 / secs : 0).append(" kbps avg")
-                .append(a.poorTurns == 0 ? "" : ", connection poor " + a.poorTurns + "x").append(", decode avg ")
+                .append(poorTurns == 0 ? "" : ", connection poor " + poorTurns + "x").append(", decode avg ")
                 .append(video.decodeCount == 0 ? 0 : video.decodeUsSum / video.decodeCount / 1000).append(" ms; sound ")
                 .append(soundCount == 0 ? "?" : (soundSum / soundCount) + " ms avg, " + worstSoundMs + " ms worst")
                 .append(", ").append(audio.underruns()).append(" underruns")
@@ -218,8 +265,8 @@ final class StreamStats {
         if (away > 0) summary.append("; away ").append(away / 1000).append(" s (not in the counts)");
         DebugLog.add(a, DebugLog.EVENT, summary.toString());
         // the next game on this kind of network opens where this one got to
-        int keep = StartRate.keep(a.rateHighest, secs);
-        String kind = a.rateKind;
+        int keep = StartRate.keep(rateHighest, secs);
+        String kind = rateKind;
         if (keep > 0 && kind != null) a.store.setStartRate(kind, keep, System.currentTimeMillis());
         // (time away stops and restarts the sound: its gaps say nothing about the Wi-Fi or the sound settings)
         if (away == 0) SetupTips.afterStream(a, secs, audio.outputMs, audio.underruns(), video.framesIn, video.framesDropped,

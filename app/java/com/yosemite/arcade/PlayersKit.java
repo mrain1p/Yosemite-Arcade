@@ -106,4 +106,9 @@ final class PlayersKit {
         h.backToGame();
         return true;
     }
+
+    /** The controller on seat `seat` (1-based) went: says so over the game; the seat stays its own. */
+    void left(int seat) {
+        h.notice("Player " + seat + " disconnected  ·  their spot is kept");
+    }
 }

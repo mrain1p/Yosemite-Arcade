@@ -49,7 +49,7 @@ final class StreamEndCard {
 
     /** The host's party as it said with its word ({pid, its host}), or, without one, its open party if listed; else null. */
     private String[] hostParty() {
-        JSONObject w = (JSONObject) a.gameEnd.hostWord();
+        JSONObject w = a.gameOver.hostWord();
         String pid = w == null ? "" : w.optString("pid"), by = w == null ? "" : w.optString("party_host");
         if (a.role().byInvite()) return null; // (a party on a friend's server is not one to join from here)
         if (!pid.isEmpty() && !by.isEmpty()) return new String[]{pid, by};
@@ -63,7 +63,7 @@ final class StreamEndCard {
      * (then finish).
      */
     boolean show(final PlayedWith.Card c) {
-        if (c == null || a.isFinishing() || a.stepAway.endedAway()) return false;
+        if (c == null || !Ui.alive(a) || a.stepAway.endedAway()) return false;
         if (dlg != null) return true; // (one up already: a Save and quit here as the word came that another device did)
         if (a.launch != null) a.launch.backdrop();
         final boolean[] chose = {false};
@@ -180,7 +180,7 @@ final class StreamEndCard {
     private void afterDialogs() {
         a.main.postDelayed(new Runnable() {
             @Override public void run() {
-                if (a.isFinishing()) return;
+                if (!Ui.alive(a)) return;
                 if (Dlg.topFor(a) != null) { a.main.postDelayed(this, 400); return; }
                 a.finish();
             }

@@ -93,6 +93,9 @@ final class PageGameMenu {
         return kit.joined(seat, name, rejoined, PlayMenu.Kind.ADD_PLAYER);
     }
 
+    /** The controller on seat `seat` (1-based) went: said over the game (PlayersKit.left). */
+    void left(int seat) { kit.left(seat); }
+
     /** EmulatorJS's own settings button in its menu bar (shown ones only), or null. By textContent: while its menu
      *  is open the button's label is hidden, so innerText is "" and Back couldn't find the button to close it. */
     private static final String EMU_MENU_JS = "(function(){var l=document.querySelectorAll('.ejs_menu_bar .ejs_menu_button, .ejs_menu_bar button');"

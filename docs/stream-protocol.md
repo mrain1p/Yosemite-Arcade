@@ -261,7 +261,7 @@ go through this table again then.
   that goes back into the game takes the earlier numbers too (`RoomLink.keep`) and the phones' markers
   (`RoomLink.seed`), and sends its menu frame once per number.
 - `session_ended` on the room socket: the host quit (the phone page and the app's controller screen end there, and a
-  guest's game screen: `StreamActivity.hostGameOver`). The seat sends it only once the game's exit has run (its save
+  guest's game screen: `StreamGameOver.hostOver`). The seat sends it only once the game's exit has run (its save
   included), after which it closes every room socket; so the host also says so itself first (`0x54`, below).
   Just before it, the seat writes into the room's chat itself: `chat_message` with `sender: "Broker"`, no
   `senderPublicId` and a `messageId` starting `broker-`: to everyone "Session ended. Dumped N save file(s), B bytes;

@@ -31,7 +31,7 @@ final class StreamSpotWait {
      * EVERY_MS; each "still busy" comes back here. A game of our own found on the way still gets its own page.
      */
     void none(boolean draining, Runnable again) {
-        if (a.isFinishing() || a.game.ending()) return;
+        if (!Ui.alive(a) || a.game.ending()) return;
         this.again = again;
         if (a.game.waitingForSpot()) {
             boolean over = android.os.SystemClock.elapsedRealtime() - from >= WAIT_MS;
@@ -79,7 +79,7 @@ final class StreamSpotWait {
             a.game.stopWaiting();
             DebugLog.add(a, DebugLog.EVENT, "Native stream: a spot is free after " + (android.os.SystemClock.elapsedRealtime() - from) / 1000 + " s of waiting");
             a.main.post(() -> {
-                if (a.isFinishing() || a.game.ending()) return;
+                if (!Ui.alive(a) || a.game.ending()) return;
                 a.launch.step(0, null);
                 UiSounds.popup(a, true);
                 Overlays.notice(a, a.root, "A spot is free: starting " + (a.gameName.isEmpty() ? "your game" : a.gameName));
@@ -90,7 +90,7 @@ final class StreamSpotWait {
 
     /** "Wait for a free spot": the page says it is waiting, and the start is asked again until it goes through. */
     private void start() {
-        if (again == null || a.game.ending() || a.isFinishing()) return;
+        if (again == null || a.game.ending() || !Ui.alive(a)) return;
         a.game.waitForSpot();
         stopped = false;
         from = android.os.SystemClock.elapsedRealtime();

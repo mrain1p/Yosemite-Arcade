@@ -7,8 +7,8 @@ package com.yosemite.arcade;
  *  - your own game: a heartbeat's 404 or an ask after a drop (RomM calls it over), and my other device's word that it
  *    saved and quit it ("game-ended"), which comes a moment after RomM already calls it over.
  * Each was its own flag with its own wait (hostOver, overElsewhere, savedElsewhere, overAsking...), and the orderings
- * between them took a dozen fixes in one day (review 2026-12-08, SM-K2). This decides; StreamActivity shows and
- * finishes. Plain Java, main thread only.
+ * between them took a dozen fixes in one day (review 2026-12-08, SM-K2). This decides, and keeps the one end that
+ * waits for its word (waitWith); StreamGameOver shows it and finishes. Plain Java, main thread only.
  */
 final class GameEnd {
 
@@ -33,6 +33,7 @@ final class GameEnd {
     private long askedAt;
     private boolean hostSaid; // a guest: the host's app said it ended the game (not only the server)
     private Object hostWord;  // a guest: what the host said with its FRAME_END (its party), or null
+    private Runnable later;   // the end waiting a moment for the word that says how (posted by the caller), or null
 
     State state() { return state; }
 
@@ -71,8 +72,21 @@ final class GameEnd {
         return waiting;
     }
 
-    /** The wait ran out (or the word ended it): the end goes on. */
-    void waited() { waiting = false; }
+    /** The wait ran out (or the word ended it): the end goes on, and nothing waits any more. */
+    void waited() { waiting = false; later = null; }
+
+    /** The end that now waits a moment for the word (the caller posts it too): at most one, kept until taken. */
+    void waitWith(Runnable end) { later = end; }
+
+    /**
+     * The waiting end, taken back: the word came (hostOver's NOW: run it now; savedOnAnother: drop it, the word says
+     * what happened). Null when none waits; a second take gets null, so it runs or is dropped once.
+     */
+    Runnable takeWaiting() {
+        Runnable r = later;
+        later = null;
+        return r;
+    }
 
     // ---- your own game -------------------------------------------------------------------------------------------
 
