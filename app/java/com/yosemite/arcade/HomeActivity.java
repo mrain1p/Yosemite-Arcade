@@ -277,7 +277,7 @@ public class HomeActivity extends TvActivity {
         col.setGravity(Gravity.CENTER_HORIZONTAL);
         col.setClipChildren(false);
         col.setClipToPadding(false);
-        col.setPadding(t.px(96), t.px(44), t.px(96), t.px(40));
+        col.setPadding(t.px(96), t.px(Look.safeY(this, 44)), t.px(96), t.px(Look.safeY(this, 40))); // (a TV: its safe area)
         setupCol = col;
         sv.addView(col, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 

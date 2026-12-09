@@ -1022,7 +1022,8 @@ public class PartyActivity extends TvActivity {
     // ---- chat ----------------------------------------------------------------------------------------
 
     private void chat() {
-        float x = LEFT_X, y = TOP_Y + 2 * TILE_H + 2 * GAP, w = 2 * TILE_W + GAP, h = 990 - y;
+        // down to just above the hints bar (a TV: its keys keep to the safe area, LibraryUi.contentHeight)
+        float x = LEFT_X, y = TOP_Y + 2 * TILE_H + 2 * GAP, w = 2 * TILE_W + GAP, h = (Device.tv(this) ? 1080 - Look.HINTS_H - 5 : 990) - y;
         View box = new View(this);
         box.setBackground(TogetherUi.cardFace(ui, 22));
         TogetherUi.put(ui, page, box, x, y, w, h, false);
@@ -1032,7 +1033,8 @@ public class PartyActivity extends TvActivity {
         List<String[]> all = Party.chat;
         if (all.isEmpty()) lines.addView(ui.text("Nothing said yet. Say hi!", 18, Look.DIM, 400));
         long now = System.currentTimeMillis();
-        for (int i = Math.max(0, all.size() - 3); i < all.size(); i++) {
+        int most = Math.max(1, Math.min(3, (int) ((h - 18 - 124 - 6 + 9) / 31))); // the lines (22, 9 apart) above the quick lines
+        for (int i = Math.max(0, all.size() - most); i < all.size(); i++) {
             TextView l = TogetherUi.one(ui, "", 18, Look.TEXT, 400);
             l.setText(chatLine(all.get(i), now));
             LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(22));

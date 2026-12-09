@@ -102,6 +102,13 @@ These are the invariants. A change that breaks one is wrong even when it works.
     TV height.
     One primary (purple) action per screen; green means live people; red means something is lost; focus is a white
     ring.
+    **A TV keeps to its safe area.** Many TVs zoom the picture (overscan) and cut its edges, so on a TV everything that
+    must be seen or pressed stays `Look.SAFE_X` (96) design px from the sides and `Look.SAFE_Y` (54) from the top and
+    bottom: text, buttons, rows, the top bar, the hints bar's keys (`Look.HINTS_H`), corner cards, toasts, the scan card,
+    camera tiles (`CameraPlace.onTv`), the game menu, corner dialogs, the stream's stats. A margin from an edge is
+    `Look.safeX` / `safeY` (the TV's floor on a TV only; phones and tablets keep their own). Backgrounds, backdrops, the
+    game's picture and full-bleed art still fill the screen; a row that scrolls sideways may run past it, its focused
+    item inside. Check: `TvScreensKeepEverythingInsideTheSafeArea`.
     **Nothing moves under a finger.** Late data that moves a page (a row, a count, Resume, a game's saves) goes
     through `TvActivity.afterHandsOff`: by finger it is drawn once no finger is down and `Hands.QUIET_MS` after the
     last lift, and a redraw keeps the place (`Look.anchor` / `restore`), never jumping to the first item. A section

@@ -384,7 +384,7 @@ public class ChatActivity extends TvActivity {
         boolean narrow = Look.narrow(this);
         int e = ui.px(ui.edge());
         body.setOrientation(LinearLayout.HORIZONTAL);
-        body.setPadding(e, ui.px(!narrow ? 56 : key == null ? 8 : 40), e, ui.px(narrow ? 12 : 24) + keyboard);
+        body.setPadding(e, ui.px(!narrow ? 56 : key == null ? 8 : 40), e, ui.px(narrow ? 12 : Look.safeY(this, 24)) + keyboard);
         listEyebrow.setVisibility(narrow ? View.GONE : View.VISIBLE);
         listName.setVisibility(narrow ? View.GONE : View.VISIBLE);
         backBar();
@@ -433,7 +433,7 @@ public class ChatActivity extends TvActivity {
         if (k == keyboard) return;
         boolean up = k > keyboard;
         keyboard = k;
-        body.setPadding(body.getPaddingLeft(), body.getPaddingTop(), body.getPaddingRight(), ui.px(Look.narrow(this) ? 12 : 24) + keyboard);
+        body.setPadding(body.getPaddingLeft(), body.getPaddingTop(), body.getPaddingRight(), ui.px(Look.narrow(this) ? 12 : Look.safeY(this, 24)) + keyboard);
         if (up) toEnd();
     }
 

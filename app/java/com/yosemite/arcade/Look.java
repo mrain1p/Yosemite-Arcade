@@ -64,7 +64,24 @@ final class Look {
     static final int FOCUS_MS = 120, SCROLL_MS = 180, HOLD_MS = 600;
     static final float FOCUS_SCALE = 1.03f;
     static final float DIM_ROW = .40f, DIM_TILE = .45f;
-    static final int SCROLL_TOP = 150, SCROLL_BOTTOM = 980; // the focused row stays inside these (design px)
+    /**
+     * The TV-safe area (overscan). Many TVs zoom the picture a little and lose its edges, so on a TV everything that
+     * must be seen or pressed (text, buttons, rows, bars, corner cards, toasts, camera tiles, the game menu, dialogs, the
+     * stream's stats) keeps SAFE_X design px from the left and right and SAFE_Y from the top and bottom: Google's TV
+     * guidance, 5% of 1920 x 1080. Backgrounds, backdrops, the game's picture and full-bleed art still fill the screen; a
+     * row that scrolls sideways may run past it, its focused item inside (scrollIntoView). Phones and tablets keep their
+     * own insets: safeX / safeY give a TV's floor only on a TV.
+     */
+    static final int SAFE_X = 96, SAFE_Y = 54;
+    /** A TV page's hints bar (the keys along the bottom): its keys end on the safe area's bottom line. */
+    static final int HINTS_H = SAFE_Y + 62;
+    static final int SCROLL_TOP = 150, SCROLL_BOTTOM = 1080 - HINTS_H - 14; // the focused row stays inside these (design px)
+
+    /** m design px from the left or right edge, at least SAFE_X on a TV. */
+    static int safeX(Context c, float m) { return Math.round(Device.tv(c) ? Math.max(m, SAFE_X) : m); }
+
+    /** m design px from the top or bottom edge, at least SAFE_Y on a TV. */
+    static int safeY(Context c, float m) { return Math.round(Device.tv(c) ? Math.max(m, SAFE_Y) : m); }
 
     /**
      * One design px in real px. The one size rule: screens are drawn 1920 design px wide, so this is the width
@@ -95,8 +112,13 @@ final class Look {
     /** The page's side margin in design px: 96 wide (the TV's), 40 upright on a phone. */
     static int edge(Context c) { return narrow(c) ? 40 : 96; }
 
-    /** How far a notice (a toast, a corner card) sits above the bottom, in design px: 120, and above the bottom tabs upright. */
-    static int noticeBottom(Context c) { return narrow(c) ? Math.max(120, Device.tabsHeight(c) + 24) : 120; }
+    /**
+     * How far a notice (a toast, a corner card) sits above the bottom, in design px: 120; on a TV above its hints bar
+     * (HINTS_H), upright above the bottom tabs.
+     */
+    static int noticeBottom(Context c) {
+        return narrow(c) ? Math.max(120, Device.tabsHeight(c) + 24) : Device.tv(c) ? Math.max(120, HINTS_H + 24) : 120;
+    }
 
     /** The smallest tap target a narrow page shows (about 44 dp), and its text floors, in design px. */
     static final int TAP_N = 88, BODY_N = 28, HAND_N = 80;
@@ -176,8 +198,8 @@ final class Look {
         return r.top;
     }
 
-    /** The line a focused row's bottom stays above, in real px: 980 of a TV's 1080, the same distance from the bottom anywhere else. */
-    static int scrollBottom(Context c) { return Device.tv(c) ? px(c, SCROLL_BOTTOM) : Device.height(c) - px(c, 1080 - SCROLL_BOTTOM); }
+    /** The line a focused row's bottom stays above, in real px: SCROLL_BOTTOM of a TV's 1080 (above the hints bar), 100 from the bottom anywhere else. */
+    static int scrollBottom(Context c) { return Device.tv(c) ? px(c, SCROLL_BOTTOM) : Device.height(c) - px(c, 100); }
 
     static int px(Context c, float v) { return Math.round(v * k(c)); }
 
@@ -355,7 +377,7 @@ final class Look {
         }
     }
 
-    /** Scrolls so the focused view's top stays >= 150 px from the screen top and its bottom <= 980. */
+    /** Scrolls so the focused view's top stays >= SCROLL_TOP px from the screen top and its bottom above scrollBottom. */
     static void scrollIntoView(View sv, View v) {
         if (sv == null || v == null || !(sv instanceof ScrollView || sv instanceof HorizontalScrollView)) return;
         if (((android.view.ViewGroup) sv).getChildCount() == 0) return;

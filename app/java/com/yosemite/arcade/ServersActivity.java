@@ -324,7 +324,7 @@ public class ServersActivity extends TvActivity {
         int at = root.indexOfChild(hints);
         if (at >= 0) root.removeViewAt(at);
         hints = ui.hints(pairs);
-        root.addView(hints, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, kit.px(85), Gravity.BOTTOM));
+        root.addView(hints, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, kit.px(Look.HINTS_H), Gravity.BOTTOM));
     }
 
     // ---- fields ----------------------------------------------------------------------------------------------

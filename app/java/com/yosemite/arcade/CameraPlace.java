@@ -22,6 +22,7 @@ package com.yosemite.arcade;
  * ported to the other.
  *
  * On a phone or tablet's game screen this is one part of GameLayout's plan (stackedPicture, then stackedTiles, there).
+ * On a TV every tile stays inside the TV-safe area (onTv; Look.SAFE_X, SAFE_Y): an overscanned TV cuts what lies nearer.
  *
  * Tiles get smaller as more people show: all of them together never take more room than two tiles at full size
  * (256 x 192 design px). Your own picture, "You", is the smallest and the last, and shows only while someone else is
@@ -42,6 +43,27 @@ final class CameraPlace {
 
     /** A friend's tile at full size, the gap between tiles and around them, the corner's margins (design px). */
     static final float TILE_W = 256, TILE_H = 192, GAP = 14, TOP = 28, RIGHT = 32;
+
+    /**
+     * How far the tiles keep from the screen's edges, design px: right and top (the corner's margins), bottom (where a
+     * column ends), bar (how much of the free bar beside the picture, at the screen's edge, is no room for them).
+     */
+    static final class Edges {
+        final float right, top, bottom, bar;
+
+        Edges(float right, float top, float bottom, float bar) {
+            this.right = right;
+            this.top = top;
+            this.bottom = bottom;
+            this.bar = bar;
+        }
+    }
+
+    /** A phone held sideways: the corner's own margins, a gap at the bottom, the bar beside the picture all of it. */
+    static final Edges HAND = new Edges(RIGHT, TOP, GAP, 0);
+    /** A TV: its safe area on every side (Look.SAFE_X, SAFE_Y; an overscanned TV cuts what lies nearer), the bar's too. */
+    static final Edges TV = new Edges(Look.SAFE_X, Look.SAFE_Y, Look.SAFE_Y, Look.SAFE_X);
+
     /** "You" beside a friend's tile. */
     static final float SELF = 0.6f;
     /** Free space that only fits tiles smaller than this (of full size) is no room for them. */
@@ -181,7 +203,7 @@ final class CameraPlace {
             if (clear >= MIN) return row(out, where, 0, foot, w, bottom - strip - foot, k, friends, self, clear);
         }
         if (where != CORNER && fit >= MIN) return row(out, where, 0, foot, w, bottom - foot, k, friends, self, fit);
-        return corner(out, w, h, top, k, friends, self, f0);
+        return corner(out, w, h, top, k, friends, self, f0, HAND);
     }
 
     /**
@@ -198,34 +220,44 @@ final class CameraPlace {
      * clear of it is no strip: the picture stays as it was and the tiles go where clearOf finds room.
      */
     static Plan side(int w, int h, float[] game, float k, int friends, boolean self, boolean overGame, float[][] keep) {
-        Plan p = sideOnly(w, h, game, k, friends, self, overGame);
+        Plan p = sideOnly(w, h, game, k, friends, self, overGame, HAND);
         Plan q = clearOf(p, keep, w, h, 0, k, friends, self);
         if (q != p && p.where == IN_STRIP && q.where != IN_STRIP) {
-            Plan over = sideOnly(w, h, game, k, friends, self, true);
+            Plan over = sideOnly(w, h, game, k, friends, self, true, HAND);
             q = clearOf(over, keep, w, h, 0, k, friends, self);
             q.picture = game;
         }
         return q;
     }
 
-    private static Plan sideOnly(int w, int h, float[] game, float k, int friends, boolean self, boolean overGame) {
+    /**
+     * A TV: as side (nothing on its screen takes a finger), every tile inside the TV-safe area (TV): the bar beside a
+     * 4:3 picture up to the safe line, the corner and the strip that far in from the right and the top, a column ending
+     * that far above the bottom. The picture itself still fills the screen (a strip only shrinks it, as before).
+     */
+    static Plan onTv(int w, int h, float[] game, float k, int friends, boolean self, boolean overGame) {
+        return sideOnly(w, h, game, k, friends, self, overGame, TV);
+    }
+
+    private static Plan sideOnly(int w, int h, float[] game, float k, int friends, boolean self, boolean overGame, Edges e) {
         Plan out = new Plan();
         out.picture = game;
         if (friends + (self ? 1 : 0) == 0) return out;
         float f0 = size(friends, self), g = GAP * k;
-        float fc = Math.min(f0, columnFit(h, k, friends, self));
-        float bar = w - (game[0] + game[2]);
-        float ff = Math.min(fc, (bar - 2 * g) / (TILE_W * k));
-        if (ff >= MIN) return column(out, FREE, game[0] + game[2] + bar / 2, k, friends, self, ff, true);
+        float fc = Math.min(f0, columnFit(h, k, friends, self, e));
+        // the free bar beside the picture, up to the screen's edge (a TV: its safe line, room enough on that side)
+        float bar = w - e.bar * k - (game[0] + game[2]), outer = e.bar > 0 ? 0 : g, room = bar - g - outer;
+        float ff = Math.min(fc, room / (TILE_W * k));
+        if (ff >= MIN) return column(out, FREE, game[0] + game[2] + g + room / 2, e.top * k, k, friends, self, ff, true);
         if (!overGame) {
-            float col = fc * TILE_W * k + g + RIGHT * k;
+            float col = fc * TILE_W * k + g + e.right * k;
             float aspect = game[2] / game[3];
             float gw = Math.min(game[2], w - col), gh = gw / aspect;
             if (gh > h) { gh = h; gw = gh * aspect; }
             out.picture = new float[]{(w - col - gw) / 2, (h - gh) / 2, gw, gh};
-            return column(out, IN_STRIP, w - RIGHT * k, k, friends, self, fc, false);
+            return column(out, IN_STRIP, w - e.right * k, e.top * k, k, friends, self, fc, false);
         }
-        return corner(out, w, h, 0, k, friends, self, fc);
+        return corner(out, w, h, 0, k, friends, self, fc, e);
     }
 
     /**
@@ -243,7 +275,7 @@ final class CameraPlace {
         float f0 = size(friends, self);
         float fit = b == null ? 0 : rowFit(b[2], b[3], k, friends, self, f0);
         if (fit >= MIN) return clearOf(row(out, FREE, b[0], b[1], b[2], b[3], k, friends, self, fit), keep, w, h, 0, k, friends, self);
-        corner(out, w, h, 0, k, friends, self, Math.min(f0, columnFit(h, k, friends, self)));
+        corner(out, w, h, 0, k, friends, self, Math.min(f0, columnFit(h, k, friends, self)), HAND);
         out.where = FREE; // nothing under it to see through to: solid
         return clearOf(out, keep, w, h, 0, k, friends, self);
     }
@@ -338,10 +370,8 @@ final class CameraPlace {
         float[] pic = p.picture;
         boolean over = pic != null && bestX < pic[0] + pic[2] && bestX + bw > pic[0] && bestY < pic[1] + pic[3] && bestY + bh > pic[1];
         int where = over ? CORNER : p.where == CORNER ? FREE : p.where;
-        if (best == 0) {
-            column(q, where, bestX + bw, k, fr, sf, f, false);
-            for (int i = 0; i < q.y.length; i++) q.y[i] += bestY - TOP * k;
-        } else row(q, where, bestX, bestY, bw, bh, k, fr, sf, f);
+        if (best == 0) column(q, where, bestX + bw, bestY, k, fr, sf, f, false);
+        else row(q, where, bestX, bestY, bw, bh, k, fr, sf, f);
         return q;
     }
 
@@ -358,10 +388,13 @@ final class CameraPlace {
         return Math.max(0, Math.min(f0, Math.min(byH, byW)));
     }
 
-    /** The largest scale at which the tiles fit in a column down a screen h px high from the corner's top. */
-    static float columnFit(float h, float k, int friends, boolean self) {
+    /** The largest scale at which the tiles fit in a column down a screen h px high from the corner's top (a phone's). */
+    static float columnFit(float h, float k, int friends, boolean self) { return columnFit(h, k, friends, self, HAND); }
+
+    /** The same, keeping e's margins at the top and bottom. */
+    static float columnFit(float h, float k, int friends, boolean self, Edges e) {
         int n = friends + (self ? 1 : 0);
-        float room = h - TOP * k - (n - 1) * GAP * k - GAP * k;
+        float room = h - e.top * k - (n - 1) * GAP * k - e.bottom * k;
         return n == 0 ? 1f : Math.max(0.1f, Math.min(1f, room / (units(friends, self) * TILE_H * k)));
     }
 
@@ -382,12 +415,11 @@ final class CameraPlace {
         return p;
     }
 
-    /** A column of tiles at scale f from the corner's top: centred on x (centre) or ending at x (its right edge). */
-    private static Plan column(Plan p, int where, float x, float k, int friends, boolean self, float f, boolean centre) {
+    /** A column of tiles at scale f from y px down: centred on x (centre) or ending at x (its right edge). */
+    private static Plan column(Plan p, int where, float x, float y, float k, int friends, boolean self, float f, boolean centre) {
         int n = friends + (self ? 1 : 0);
         p.where = where;
         p.x = new float[n]; p.y = new float[n]; p.s = new float[n];
-        float y = TOP * k;
         for (int i = 0; i < n; i++) {
             float s = i < friends ? f : f * SELF, tw = s * TILE_W * k;
             p.s[i] = s;
@@ -398,11 +430,9 @@ final class CameraPlace {
         return p;
     }
 
-    /** The top-right corner over the picture, a column at f (shrunk to end on the screen), see-through. */
-    private static Plan corner(Plan p, int w, int h, int top, float k, int friends, boolean self, float f) {
-        float fc = Math.min(f, columnFit(h - top, k, friends, self));
-        column(p, CORNER, w - RIGHT * k, k, friends, self, fc, false);
-        for (int i = 0; i < p.y.length; i++) p.y[i] += top;
-        return p;
+    /** The top-right corner over the picture below top px, e's margins in, a column at f (shrunk to end on the screen), see-through. */
+    private static Plan corner(Plan p, int w, int h, int top, float k, int friends, boolean self, float f, Edges e) {
+        float fc = Math.min(f, columnFit(h - top, k, friends, self, e));
+        return column(p, CORNER, w - e.right * k, top + e.top * k, k, friends, self, fc, false);
     }
 }

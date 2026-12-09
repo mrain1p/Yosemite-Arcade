@@ -24,7 +24,14 @@ Code home: `Look` (tokens), `LibraryUi`, `Ui`, `Dlg`, `Toasts`, `SettingsKit`.
 ## Surfaces and text
 
 Near-neutral dark: page `#0C0A10`, card `#17131F`, raised `#2A2435`. Text `#F5F3F8`, muted `#ADA5BB`.
-Nothing smaller than 17 design px. The accent follows the user's accent setting (`Look.applyAccent`); take
+Nothing smaller than 17 design px.
+
+**Margins on a TV: the safe area.** TVs that overscan cut the picture's edges, and adb screenshots never show it:
+judge by distance. Anything seen or pressed keeps 96 design px from the sides and 54 from the top and bottom
+(`Look.SAFE_X` / `SAFE_Y`); a new margin from an edge is `Look.safeX` / `safeY`, never a smaller literal. Only
+backgrounds, art and the game's picture run to the edge; a sideways row may scroll past it. The hints bar is
+`Look.HINTS_H` high so its keys end on that line. Check a screen with `uiautomator dump`: no node with text or focus
+nearer the edge than that. The accent follows the user's accent setting (`Look.applyAccent`); take
 colours from `Look`, never as literals.
 
 ## Colour means something

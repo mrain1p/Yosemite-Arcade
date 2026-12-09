@@ -544,7 +544,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         float k = StreamScreens.scale(this);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
-        lp.setMargins(Math.round(32 * k), Math.round(28 * k), 0, 0);
+        lp.setMargins(Math.round(Look.safeX(this, 32) * k), Math.round(Look.safeY(this, 28) * k), 0, 0); // (a TV: its safe area)
         root.addView(statsView, lp);
         statsView.setLevel(store.statsLevel());
         statsView.setAlpha(0f); // not over the loading screen (its own status pill sits there): the tick shows it
@@ -3876,7 +3876,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         if (rm == null || w <= 0 || h <= 0) return;
         float[] g = GameLayout.gameIn(StreamTouchPad.shape(consoleSlug(), false)[0], w / (float) h);
         float[] game = {g[0] * w, g[1] * h, (g[2] - g[0]) * w, (g[3] - g[1]) * h};
-        float[] p = rm.side(w, h, game, playersHere(), null).picture; // (no controller on a TV's screen)
+        float[] p = rm.onTv(w, h, game, playersHere()).picture; // (no controller on a TV's screen; the tiles inside its safe area)
         // the stream's whole picture that puts the game where the plan says: scaled with it, the game's offset kept
         float q = p[2] / game[2];
         int lw = Math.round(w * q), lh = Math.round(h * q), ll = Math.round(p[0] - game[0] * q), lt = Math.round(p[1] - game[1] * q);
