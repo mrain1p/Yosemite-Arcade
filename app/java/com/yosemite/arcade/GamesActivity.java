@@ -496,12 +496,8 @@ public class GamesActivity extends TvActivity {
     }
 
     private void stripPart(Icons.Icon icon, int color, String bold, String label) {
-        ViewGroup strip = this.strip;
-        if (strip instanceof FlowRow) { // upright on a phone: each part its own chip, kept whole when the line wraps
-            LinearLayout piece = stripPill();
-            strip.addView(piece, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(40)));
-            strip = piece;
-        } else if (strip.getChildCount() > 0) {
+        // the wide strip only: upright on a phone, fillStrip writes the numbers as one line instead
+        if (strip.getChildCount() > 0) {
             View sep = new View(this);
             sep.setBackgroundColor(0x29FFFFFF);
             LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(Math.max(1, ui.px(1)), ui.px(22));
@@ -813,7 +809,7 @@ public class GamesActivity extends TvActivity {
             final Library.Game g = h.g;
             String t = "score".equals(tag) ? BrowseUi.scoreTag(h.o) : "players".equals(tag) ? BrowseUi.playersTag(h.o)
                     : "added".equals(tag) ? BrowseUi.addedTag(h.o) : "played".equals(tag) ? BrowseUi.playedTag(g.lastPlayed) : null;
-            bu.add(items, bu.rowCover(g, t, true, () -> Library.openPage(this, g.id), () -> Library.play(this, store, g)));
+            bu.add(items, bu.rowCover(g, t, true, () -> Library.openPage(this, g.id)));
         }
         if (allCount >= 0 && all != null) bu.add(items, bu.allTile(allCount > 0 ? String.format(Locale.US, "%,d", allCount) : null, all));
         slot.setPadding(ui.px(ui.edge()), 0, ui.px(ui.edge()), ui.px(34));
@@ -1365,7 +1361,7 @@ public class GamesActivity extends TvActivity {
             }
             return true;
         }
-        if (k == KeyEvent.KEYCODE_BUTTON_Y) { // play now
+        if (k == KeyEvent.KEYCODE_BUTTON_Y) { // favorite (the grid's game, or the focused cover's quick button)
             if (e.getAction() == KeyEvent.ACTION_UP) {
                 View f = getCurrentFocus();
                 if (f == gridView && adapter != null) {

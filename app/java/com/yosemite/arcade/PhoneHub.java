@@ -270,7 +270,10 @@ final class PhoneHub {
     private void loop() {
         while (running) {
             final Socket s;
-            try { s = server.accept(); } catch (Exception closed) { break; }
+            try { s = server.accept(); } catch (Exception closed) {
+                if (running) DebugLog.add(context, DebugLog.ERROR, "Phone page: stopped taking connections (" + closed + ")");
+                break;
+            }
             if (!Lan.home(s)) { try { s.close(); } catch (Exception ignored) { } continue; } // (not from the home network)
             // (one device gets at most 5 of the connections: it can't take the page away from the other phones)
             final String addr = s.getInetAddress() == null ? "" : s.getInetAddress().getHostAddress();

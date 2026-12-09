@@ -14,8 +14,8 @@ import java.util.UUID;
 /**
  * Everything the app remembers: saved servers (each with an optional home and
  * away address) and the user's settings. One place, so every screen reads and
- * writes the same values. "revision" bumps on any change the player must
- * react to, so it can rebuild only when needed.
+ * writes the same values. "revision" bumps on any change the website view
+ * (MainActivity) must react to, so it rebuilds its page only when needed.
  */
 final class Store {
 
@@ -82,7 +82,9 @@ final class Store {
                 s.lastUsed = o.optLong("used", 0);
                 if (s.anyAddress() != null) out.add(s);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception e) {
+            Auth.note(DebugLog.ERROR, "The saved servers could not be read (" + e.getClass().getSimpleName() + ")");
+        }
         return out;
     }
 
@@ -203,8 +205,6 @@ final class Store {
     boolean rumble() { return p.getBoolean("rumble", true); }
     void setRumble(boolean on) { p.edit().putBoolean("rumble", on).apply(); }
 
-    /** Streams play in Yosemite Arcade's own player (StreamActivity); off = RomM's web player. */
-    /** In-browser games' sound through Yosemite Arcade's own low-delay output (instead of the web view's). */
     /**
      * Visibility: hidden = this TV appears offline to the other Yosemite Arcade devices (not in "On Yosemite Arcade now"; they leave our
      * games out, streams included) and RomM's page doesn't announce in-browser games. RomM's own website still lists
@@ -220,6 +220,7 @@ final class Store {
     Set<String> hiddenPeople() { return new java.util.HashSet<>(p.getStringSet("hiddenPeople." + p.getString("active", ""), new java.util.HashSet<String>())); }
     void setHiddenPeople(Set<String> names) { p.edit().putStringSet("hiddenPeople." + p.getString("active", ""), new java.util.HashSet<>(names)).apply(); }
 
+    /** In-browser games' sound through Yosemite Arcade's own low-delay output (instead of the web view's). */
     boolean nativeGameSound() { return p.getBoolean("nativeGameSound", true); }
     void setNativeGameSound(boolean on) { p.edit().putBoolean("nativeGameSound", on).apply(); touch(); }
 
@@ -228,7 +229,6 @@ final class Store {
     void setUpdateFound(String v) { p.edit().putString("updateFound", v == null ? "" : v).apply(); }
 
 
-    /** Stream picture pacing: smooth (one frame per screen refresh) or lowest latency (newest frame at once). */
     /** Names of the stream server's settings seen last time on the server in use (to notice when it gains features). */
     String streamServerSettings() { return p.getString("streamServerSettings." + p.getString("active", ""), ""); }
     void setStreamServerSettings(String names) { p.edit().putString("streamServerSettings." + p.getString("active", ""), names).apply(); }
@@ -310,7 +310,7 @@ final class Store {
     void setStatsLevel(int l) { p.edit().putInt("statsLevel", l).apply(); }
 
     /** Friends' voices (1) and cameras (2) from the stream room, played on this device (bits; default both). */
-    int roomMedia() { return p.getInt("roomMedia", 3); }
+    int roomMedia() { int m = p.getInt("roomMedia", 3); return m >= 0 && m <= 3 ? m : 3; }
     void setRoomMedia(int m) { p.edit().putInt("roomMedia", m).apply(); }
     /** Others' cameras on this device where there is no free space beside the game: CameraPlace.AUTO, OVER or STRIP. */
     int camLayout() { int v = p.getInt("camLayout", CameraPlace.AUTO); return v >= 0 && v < CameraPlace.LAYOUT_NAMES.length ? v : CameraPlace.AUTO; }
@@ -457,8 +457,10 @@ final class Store {
     int pictureCacheMb() { return p.getInt("picCacheMb", 1000); }
     void setPictureCacheMb(int mb) { p.edit().putInt("picCacheMb", mb).apply(); }
 
-    /** Skip the Yosemite Arcade home screen and open RomM straight away on launch. */
-    /** This TV's own RomM token for a server (from "sign in with a code"), or null. */
+    /**
+     * This TV's own RomM token for a server, or null: from "sign in with a code", or the one it approved itself with
+     * its web sign-in (Auth.ensureToken).
+     */
     String token(String serverId) { return p.getString("token_" + serverId, null); }
     /** Only Auth.replace writes it (rule 2). commit: a profile switch or sign-out ends this process soon after. */
     void setToken(String serverId, String token) {
@@ -544,9 +546,9 @@ final class Store {
     long updateRetryAt() { return p.getLong("updRetryAt", 0); }
     void setUpdateRetryAt(long t) { p.edit().putLong("updRetryAt", t).apply(); }
 
-    /** Bumped on any change the player must rebuild for. */
+    /** Bumped on any change the website view must rebuild its page for. */
     int revision() { return p.getInt("rev", 0); }
-    /** Ask the player to reload (e.g. after signing out). */
+    /** Asks the website view to rebuild its page when it next comes back (e.g. after signing out). */
     void touch() { bump(); }
     private void bump() { p.edit().putInt("rev", revision() + 1).apply(); }
 

@@ -41,8 +41,6 @@ public class SignInActivity extends TvActivity {
     static final String EXTRA_SETUP = "setup";
     /** What Back goes back to, for the hints bar ("Server & sign-in" from Settings); "Not now" when not given. */
     static final String EXTRA_BACK = "back";
-    /** Open on the code (e.g. from a screen that can't use the phone page). */
-    static final String EXTRA_CODE = "code";
     static final int RESULT_WEB = RESULT_FIRST_USER + 1;
 
     private Store store;
@@ -98,7 +96,6 @@ public class SignInActivity extends TvActivity {
             content.addView(sv, ToolsUi.fill());
             sv.addView(sect, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         } else content.addView(sect, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        final boolean wantCode = getIntent().getBooleanExtra(EXTRA_CODE, false);
         final Store.Server s = store.active();
         // what the server allows decides the first screen; the code is the fallback for everything
         Work.NET.execute(() -> {
@@ -107,8 +104,8 @@ public class SignInActivity extends TvActivity {
             runOnUiThread(() -> {
                 if (!alive()) return;
                 if (p != null && p.isRomm) { passwords = p.passwordLogin; oidc = p.oidc; }
-                if (!wantCode && passwords && Device.touch(this)) { showTyping(); return; } // typing first on a phone
-                if (!wantCode && passwords && showPhone()) return;
+                if (passwords && Device.touch(this)) { showTyping(); return; } // typing first on a phone
+                if (passwords && showPhone()) return;
                 showCode();
             });
         });
