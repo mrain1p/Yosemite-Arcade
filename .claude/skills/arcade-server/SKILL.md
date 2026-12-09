@@ -147,12 +147,23 @@ and AppRun edit are not needed and not redone.
   `.nro` only. Before the import, `design/library/switch_nsz.sh` (its header has the `docker run` line) turns each
   back into its exact original `.nsp` in a throwaway container from the seat image, with seat 1's `prod.keys`
   mounted read-only; nothing is installed on the NAS or a seat. Never mount the library at `/lib` in that
-  container (it hides the image's libraries: "exec /usr/bin/bash: no such file or directory"). `switch_import.sh`
-  reports any `.nsz` left. Downloads also bring things that are not for the library: translation mods
+  container (it hides the image's libraries: "exec /usr/bin/bash: no such file or directory"). **Never run `nsz`
+  with `-w` / `--overwrite` (or `--rm-old-version`) on a folder that holds other files:** it deletes every file
+  whose name carries the same `[<id>][v<n>]` tag as the one it writes, language packs named with the game's id
+  included (2026-12-09 it deleted Hogwarts Legacy's game and three packs; no recycle bin). The script writes each
+  file into its own empty folder, then moves it. Eden v0.2.1 itself refuses an `.nsz` ("missing a Program-type
+  NCA"). `switch_import.sh` reports any `.nsz` left. Downloads also bring things that are not for the library: translation mods
   (`atmosphere/` folders plus an older update; Eden ignores both), a game's art book / soundtrack app (its own
   `...000` id), PC tools, music. Move those to `/volume1/Game Library/_removed-switch-<date>/`. A "collection"
   folder of separate games (SEGA AGES) gets one folder per game; before keeping a game, check its title id is
-  not already in the library under another name.
+  not already in the library under another name. Before any step that can remove or overwrite, list the batch's
+  files; afterwards compare the list with the library and the holding folder.
+- Covers: the app's tiles crop every cover to fill them, so an eShop icon (square, ~300 px, often LaunchBox) or a
+  3:4 IGDB cover looks wrong on a Switch tile (box is 1:1.62). Download-only games have no box on ScreenScraper.
+  Order used 2026-12-09: ScreenScraper `box-2D` (raw `ss_service.search_games`, since RomM's own name search
+  drops many), else a SteamGridDB 600x900 grid, else the IGDB cover; stored through
+  `fs_resource_handler.get_cover(..., overwrite=True)` and `url_cover` / `path_cover_*`. Back up the cover folders
+  first. An UPDATE rescan of such an entry can bring the old cover back.
 - Renaming a game's folder after RomM saw it leaves the old file name as the title, and no rescan replaces it
   (RomM keeps a stored name that is no longer a placeholder of the current file name). Set its `name` to the new
   `fs_name_no_tags`, then refresh that entry: `scan_platforms([platform], get_enabled_metadata_sources(),
