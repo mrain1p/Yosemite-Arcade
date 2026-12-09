@@ -1348,6 +1348,7 @@ public class SearchActivity extends TvActivity {
             setTitle("Nothing matches “" + q + "”" + (on != null ? " on " + on : ""), TextUtils.join(" · ", parts));
             body.setText(filters.playable
                     ? "Playable here is on, so games that can't play here are hidden. Filters can switch it off."
+                    : filters.players == 1 ? "Try fewer letters, or Players: Any. Games with no player count only show with Any."
                     : filters.count() > 0 ? "Try fewer letters, or clear the filters." : "Try fewer letters or another spelling.");
             body.setVisibility(View.VISIBLE);
             return;

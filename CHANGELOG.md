@@ -2,6 +2,10 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.44 (2026-12-09)
+
+**The 1-player filter says what it really shows.** Newer RomM servers leave a game's player count empty when nobody knows it, and those games can't show up under 1 player. The Games screen now says "showing games RomM lists as 1 player", and when that list or a 1-player search comes up empty, it tells you the games with no player count are under All (or Players: Any in Search).
+
 ## 0.27.43 (2026-12-09)
 
 **The Yosemite Arcade menu on the RomM website has the game menu's look.** Hold Back (or Select on a controller) on the website: the menu now opens down the left side like the in-game menu, with icons and what each choice is set to now ("Large · Performance on"). Quick settings opens beside it, and Back steps back to the menu. The choices are the same as before.

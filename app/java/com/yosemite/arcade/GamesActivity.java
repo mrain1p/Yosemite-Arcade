@@ -1093,7 +1093,7 @@ public class GamesActivity extends TvActivity {
         titleCount = countText;
         String note = filterIdx == UiPrefs.GFILTER_FAVORITES ? "  · showing your favorites"
                 : filterIdx == UiPrefs.GFILTER_MULTI ? "  · showing multiplayer games"
-                : filterIdx == UiPrefs.GFILTER_SOLO ? "  · showing 1-player games" : null;
+                : filterIdx == UiPrefs.GFILTER_SOLO ? "  · showing games RomM lists as 1 player" : null;
         if (Look.narrow(this)) { // upright on a phone: the name on the Back bar, the count (and what the Filter shows) here
             String line = (countText == null ? "" : countText) + (note == null ? "" : countText == null ? note.replace("  · ", "") : note);
             lg.title.setText(line);
@@ -1222,6 +1222,9 @@ public class GamesActivity extends TvActivity {
                     buildLetters(idx);
                     lg.empty.setText(filterIdx == UiPrefs.GFILTER_FAVORITES ? "No favorites here yet. Open a game and pick the heart."
                             : filterIdx == UiPrefs.GFILTER_MULTI ? "RomM doesn't list any multiplayer games here."
+                            // RomM 5.5.2+ leaves a game's count empty when no source knows it, and its player filter
+                            // can't ask for those: they only show under All
+                            : filterIdx == UiPrefs.GFILTER_SOLO ? "RomM doesn't list any 1-player games here. Games with no player count are under All."
                             : "No games here.");
                     lg.empty.setVisibility(total == 0 ? View.VISIBLE : View.GONE);
                 }
