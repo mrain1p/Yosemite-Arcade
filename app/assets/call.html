@@ -13,12 +13,29 @@
   .t.me video { transform: scaleX(-1); }
   .t span { position: absolute; left: 12px; bottom: 9px; color: #F5F3F8; font: 600 18px sans-serif;
             text-shadow: 0 1px 4px #000; max-width: 230px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* the party screen (callCards): each picture inside its member card, with the camera pill, avatar and mic badge */
+  body.cards #tiles { left: 0; top: 0; right: auto; width: 100%; height: 100%; display: block; padding: 0; }
+  body.cards .t { position: absolute; box-shadow: none; border-radius: 22px 22px 0 0; transition: none; }
+  body.cards .t span { display: none; }
+  body.cards .t.talk { box-shadow: none; }
+  body.cards .t.talk::after { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+                              border: 4px solid #3DDC97; border-bottom: 0; border-radius: 22px 22px 0 0; }
+  .cp, .ca, .cm { display: none; }
+  body.cards .cp { display: flex; position: absolute; left: 12px; top: 12px; height: 28px; padding: 0 10px; border-radius: 14px;
+                   background: rgba(12,10,16,.6); color: #F5F3F8; font: 700 14px sans-serif; align-items: center; }
+  .cp i { width: 8px; height: 8px; border-radius: 4px; background: #FF5C7A; display: block; margin-right: 6px; }
+  body.cards .ca { display: flex; position: absolute; left: 12px; bottom: 12px; width: 44px; height: 44px; border-radius: 50%;
+                   box-sizing: border-box; border: 3px solid #18151D; color: #fff; font: 700 20px sans-serif;
+                   align-items: center; justify-content: center; }
+  body.cards .cm { display: flex; position: absolute; right: 12px; top: 12px; width: 36px; height: 36px; border-radius: 50%;
+                   background: rgba(12,10,16,.6); align-items: center; justify-content: center; }
+  body.cards .cm.on { background: #3DDC97; }
 </style></head>
 <body><div id="tiles"></div>
 <script>
 'use strict';
 var me = '', ice = [], peers = {}, audioTrack = null, videoTrack = null, wantMic = false, wantCam = false;
-var actx = null;
+var actx = null, muted = [];
 function log(s) { try { ArcadeCall.log(String(s)); } catch (e) { } }
 function send(key, m) { try { ArcadeCall.send(key, JSON.stringify(m)); } catch (e) { } }
 function tilesChanged() { try { ArcadeCall.tiles(document.querySelectorAll('.t').length); } catch (e) { } }
@@ -46,6 +63,13 @@ window.callMedia = function (mic, cam) {
 };
 
 window.callEnd = function () { Object.keys(peers).forEach(hang); window.callMedia(false, false); };
+
+// people you muted for yourself in this party (lower-case names): their voice stays off on this device
+window.callMuted = function (list) { muted = list || []; };
+
+// the party screen lays the pictures into its member cards (lower-case name, '@me' for this device ->
+// {x, y, w, h, c: avatar colour, i: initial, m: mic on}); null: back to the floating tiles of the other screens
+window.callCards = function (layout) { cards = layout; placeCards(); };
 
 // ---- our microphone and camera -------------------------------------------------------------------------
 // One pass at a time. A change that arrives while a pass waits for the camera or the microphone (mic switched off,
@@ -91,7 +115,7 @@ function tracks(o) {
 // ---- calls -----------------------------------------------------------------------------------------------
 function connect(key, name, offerer) {
   var pc = new RTCPeerConnection({ iceServers: ice });
-  var o = { pc: pc, key: key, name: name, offerer: offerer, stream: null, tile: null, timer: 0, an: null };
+  var o = { pc: pc, key: key, name: name, offerer: offerer, timer: 0, an: null, talk: false };
   peers[key] = o;
   pc.onicecandidate = function (e) { if (e.candidate) send(key, { kind: 'cand', c: e.candidate.toJSON() }); };
   pc.ontrack = function (e) {
@@ -204,22 +228,85 @@ function drop(id) {
   if (t) { t.remove(); tilesChanged(); }
 }
 
-// a green ring while someone talks
-function talking(o, track) {
+// how loud a track is now (its peak, 0-128), measured where it is asked
+function meter(track) {
   try {
     if (!actx) actx = new AudioContext();
     var src = actx.createMediaStreamSource(new MediaStream([track]));
     var an = actx.createAnalyser(); an.fftSize = 512;
     src.connect(an);
     var buf = new Uint8Array(an.fftSize);
-    if (o.an) clearInterval(o.an.iv);
-    o.an = { iv: setInterval(function () {
+    return { tr: track, peak: function () {
       an.getByteTimeDomainData(buf);
-      var peak = 0;
-      for (var i = 0; i < buf.length; i++) peak = Math.max(peak, Math.abs(buf[i] - 128));
-      var t = document.getElementById('t-' + o.key);
-      if (t) t.classList.toggle('talk', peak > 10);
-    }, 150) };
-  } catch (e) { }
+      var p = 0;
+      for (var i = 0; i < buf.length; i++) p = Math.max(p, Math.abs(buf[i] - 128));
+      return p;
+    } };
+  } catch (e) { return { tr: track, peak: function () { return 0; } }; }
 }
+
+// a green ring while someone talks (o.talk: reported to the app too)
+function talking(o, track) {
+  var m = meter(track);
+  if (o.an) clearInterval(o.an.iv);
+  o.an = { iv: setInterval(function () {
+    o.talk = m.peak() > 10;
+    var t = document.getElementById('t-' + o.key);
+    if (t) t.classList.toggle('talk', o.talk);
+  }, 150) };
+}
+
+// ---- the party screen's cards ------------------------------------------------------------------------------
+var cards = null;
+var MIC = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+  + '<path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1 -6 0v-5a3 3 0 0 1 3 -3zM5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+
+// whose card a tile goes in: '@me', or the lower-case name of the peer it shows
+function cardName(t) {
+  var id = t.id.slice(2);
+  if (id === 'me') return '@me';
+  var o = peers[id];
+  return o && o.name ? String(o.name).toLowerCase() : '';
+}
+
+function placeCards() {
+  document.body.classList.toggle('cards', !!cards);
+  document.querySelectorAll('.t').forEach(function (t) {
+    if (!cards) { t.style.left = t.style.top = t.style.width = t.style.height = t.style.display = ''; return; }
+    var c = cards[cardName(t)];
+    if (!c) { t.style.display = 'none'; return; }
+    t.style.display = '';
+    t.style.left = c.x + 'px'; t.style.top = c.y + 'px'; t.style.width = c.w + 'px'; t.style.height = c.h + 'px';
+    var p = t.querySelector('.cp');
+    if (!p) { p = document.createElement('div'); p.className = 'cp'; p.innerHTML = '<i></i>Camera'; t.appendChild(p); }
+    var a = t.querySelector('.ca');
+    if (!a) { a = document.createElement('div'); a.className = 'ca'; t.appendChild(a); }
+    a.textContent = c.i || '';
+    a.style.background = c.c || '#463E55';
+    var m = t.querySelector('.cm');
+    if (!m) { m = document.createElement('div'); m.className = 'cm'; m.innerHTML = MIC; t.appendChild(m); }
+    m.classList.toggle('on', !!c.m);
+    m.firstChild.setAttribute('stroke', c.m ? '#06251A' : '#ADA5BB');
+  });
+}
+new MutationObserver(placeCards).observe(document.getElementById('tiles'), { childList: true });
+
+// ---- who is heard, seen and talking: to the app (ArcadeCall.people) when it changes, looked at every 300 ms ----
+var meMeter = null, lastPeople = '';
+setInterval(function () {
+  var out = [];
+  Object.keys(peers).forEach(function (k) {
+    var o = peers[k];
+    if (o.audio) o.audio.muted = muted.indexOf(String(o.name || '').toLowerCase()) >= 0;
+    var tr = o.audio && o.audio.srcObject ? o.audio.srcObject.getAudioTracks()[0] : null;
+    var mic = !!(tr && tr.readyState === 'live' && !tr.muted) && o.mic !== false;
+    out.push({ n: String(o.name || ''), mic: mic, cam: !!document.getElementById('t-' + k), talk: mic && !!o.talk });
+  });
+  if (audioTrack && (!meMeter || meMeter.tr !== audioTrack)) meMeter = meter(audioTrack);
+  var me = document.getElementById('t-me'), mt = !!audioTrack && meMeter.peak() > 10;
+  if (me) me.classList.toggle('talk', mt);
+  out.push({ n: '@me', mic: !!audioTrack, cam: !!me, talk: mt });
+  var s = JSON.stringify(out);
+  if (s !== lastPeople) { lastPeople = s; try { ArcadeCall.people(s); } catch (e) { } }
+}, 300);
 </script></body></html>

@@ -90,9 +90,8 @@ final class PartyCall {
 
     private static void layoutCards() {
         if (!pageReady) return;
-        js(SCRIPT);
-        js("window.__arcCards(" + (cardMode() ? cards.toString() : "null") + ")");
-        js("window.__arcMuted=" + new JSONArray(muted));
+        js("window.callCards(" + (cardMode() ? cards.toString() : "null") + ")");
+        js("window.callMuted(" + new JSONArray(muted) + ")");
     }
 
     /** People you muted for yourself in this party (lower-case names): their voice stays off on this device. */
@@ -103,51 +102,8 @@ final class PartyCall {
     static void mute(String name, boolean m) {
         if (name == null) return;
         if (m) muted.add(name.toLowerCase(java.util.Locale.ROOT)); else muted.remove(name.toLowerCase(java.util.Locale.ROOT));
-        js("window.__arcMuted=" + new JSONArray(muted));
+        js("window.callMuted(" + new JSONArray(muted) + ")");
     }
-
-    /** Lays the call page's tiles into the cards, adds the camera pill, avatar and mic badge, and reports who is
-     *  heard and talking (ArcadeCall.people) every 300 ms. */
-    private static final String SCRIPT = "(function(){if(window.__arcCards)return;"
-            + "var MIC='<svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">"
-            + "<path d=\"M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1 -6 0v-5a3 3 0 0 1 3 -3zM5 11a7 7 0 0 0 14 0M12 18v3\"/></svg>';"
-            + "var st=document.createElement('style');st.textContent="
-            + "'body.cards #tiles{left:0;top:0;right:auto;width:100%;height:100%;display:block;padding:0}"
-            + "body.cards .t{position:absolute;box-shadow:none;border-radius:22px 22px 0 0;transition:none}"
-            + "body.cards .t span{display:none}body.cards .t.talk{box-shadow:none}"
-            + "body.cards .t.talk::after{content:\"\";position:absolute;left:0;top:0;right:0;bottom:0;border:4px solid #3DDC97;border-bottom:0;border-radius:22px 22px 0 0}"
-            + ".cp,.ca,.cm{display:none}"
-            + "body.cards .cp{display:flex;position:absolute;left:12px;top:12px;height:28px;padding:0 10px;border-radius:14px;background:rgba(12,10,16,.6);color:#F5F3F8;font:700 14px sans-serif;align-items:center}"
-            + ".cp i{width:8px;height:8px;border-radius:4px;background:#FF5C7A;display:block;margin-right:6px}"
-            + "body.cards .ca{display:flex;position:absolute;left:12px;bottom:12px;width:44px;height:44px;border-radius:50%;box-sizing:border-box;border:3px solid #18151D;color:#fff;font:700 20px sans-serif;align-items:center;justify-content:center}"
-            + "body.cards .cm{display:flex;position:absolute;right:12px;top:12px;width:36px;height:36px;border-radius:50%;background:rgba(12,10,16,.6);align-items:center;justify-content:center}"
-            + "body.cards .cm.on{background:#3DDC97}';"
-            + "document.head.appendChild(st);var L=null;"
-            + "function nm(t){var id=t.id.slice(2);if(id==='me')return '@me';var o=peers[id];return o&&o.name?String(o.name).toLowerCase():'';}"
-            + "function apply(){document.body.classList.toggle('cards',!!L);document.querySelectorAll('.t').forEach(function(t){"
-            + "if(!L){t.style.left=t.style.top=t.style.width=t.style.height=t.style.display='';return;}"
-            + "var c=L[nm(t)];if(!c){t.style.display='none';return;}"
-            + "t.style.display='';t.style.left=c.x+'px';t.style.top=c.y+'px';t.style.width=c.w+'px';t.style.height=c.h+'px';"
-            + "var p=t.querySelector('.cp');if(!p){p=document.createElement('div');p.className='cp';p.innerHTML='<i></i>Camera';t.appendChild(p);}"
-            + "var a=t.querySelector('.ca');if(!a){a=document.createElement('div');a.className='ca';t.appendChild(a);}a.textContent=c.i||'';a.style.background=c.c||'#463E55';"
-            + "var m=t.querySelector('.cm');if(!m){m=document.createElement('div');m.className='cm';m.innerHTML=MIC;t.appendChild(m);}"
-            + "m.classList.toggle('on',!!c.m);m.firstChild.setAttribute('stroke',c.m?'#06251A':'#ADA5BB');});}"
-            + "window.__arcCards=function(x){L=x;apply();};"
-            + "new MutationObserver(apply).observe(document.getElementById('tiles'),{childList:true});"
-            + "var an={},last='';"
-            + "function level(id,tr){if(!tr)return 0;try{var x=an[id];if(!x||x.tr!==tr){if(!actx)actx=new AudioContext();"
-            + "var s=actx.createMediaStreamSource(new MediaStream([tr]));var y=actx.createAnalyser();y.fftSize=512;s.connect(y);"
-            + "x=an[id]={tr:tr,an:y,buf:new Uint8Array(512)};}x.an.getByteTimeDomainData(x.buf);var pk=0;"
-            + "for(var i=0;i<x.buf.length;i++)pk=Math.max(pk,Math.abs(x.buf[i]-128));return pk;}catch(e){return 0;}}"
-            + "setInterval(function(){var out=[],mu=window.__arcMuted||[];Object.keys(peers).forEach(function(k){var o=peers[k];"
-            + "if(o.audio)o.audio.muted=mu.indexOf(String(o.name||'').toLowerCase())>=0;"
-            + "var tr=o.audio&&o.audio.srcObject?o.audio.srcObject.getAudioTracks()[0]:null;"
-            + "var mic=!!(tr&&tr.readyState==='live'&&!tr.muted)&&o.mic!==false;var t=document.getElementById('t-'+k);"
-            + "var talk=mic&&(t?t.classList.contains('talk'):level(k,tr)>10);"
-            + "out.push({n:String(o.name||''),mic:mic,cam:!!t,talk:talk});});"
-            + "var me=document.getElementById('t-me');var mt=!!audioTrack&&level('me',audioTrack)>10;if(me)me.classList.toggle('talk',mt);"
-            + "out.push({n:'@me',mic:!!audioTrack,cam:!!me,talk:mt});"
-            + "var s=JSON.stringify(out);if(s!==last){last=s;try{ArcadeCall.people(s);}catch(e){}}},300);})()";
 
     // ---- from the screens and the party ------------------------------------------------------------
 
@@ -266,9 +222,9 @@ final class PartyCall {
         js("window.callSignal(" + JSONObject.quote(key) + "," + JSONObject.quote(name) + "," + data + ")");
     };
 
-    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     private static final Runnable PEOPLE = () -> { if (active) peers(); }; // someone came or went in the hangout
 
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     private static void ensure(Activity a) {
         Hangout.signals = SIGNALS;
         Hangout.watch(PEOPLE);
@@ -434,16 +390,16 @@ final class PartyCall {
      * The call's camera waits while a game's camera is still open or closing (LocalMedia.cameraBusy): back from a
      * party's game the call starts at once, while that game's camera closes on its own thread (6-13 s on an
      * emulator), and a camera opened during that close never sent a picture; a camera that failed so was saved as
-     * off on a TV. The same gate as between two games' cameras, the same cap (CameraSteps.GATE_CAP_MS), then it opens
+     * off on a TV. The same gate as between two games' cameras, the same cap (CameraState.GATE_CAP_MS), then it opens
      * all the same. True: it waits (media() is called again shortly). Main thread.
      */
     private static boolean camWaits(Activity a) {
         if (!LocalMedia.cameraBusy()) return false;
         long now = android.os.SystemClock.uptimeMillis();
         if (camWaitSince == 0) camWaitSince = now;
-        if (CameraSteps.gate(true, now - camWaitSince) != CameraSteps.WAIT) {
+        if (CameraState.gate(true, now - camWaitSince) != CameraState.WAIT) {
             DebugLog.add(a, DebugLog.EVENT, "Party call: the game's camera still isn't closed after "
-                    + CameraSteps.GATE_CAP_MS / 1000 + " s; opening anyway");
+                    + CameraState.GATE_CAP_MS / 1000 + " s; opening anyway");
             return false;
         }
         MAIN.removeCallbacks(mediaAgain);
