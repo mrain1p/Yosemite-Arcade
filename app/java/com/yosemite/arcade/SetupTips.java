@@ -24,10 +24,9 @@ final class SetupTips {
         long now = System.currentTimeMillis();
         if (now - p.getLong("last", 0) < DAY_MS) return;
         boolean rough = underruns > 3 || (framesIn > 0 && framesDropped * 50 > framesIn); // > 2 % of frames
-        boolean fire = c.getPackageManager().hasSystemFeature("amazon.hardware.fire_tv");
+        boolean fire = DeviceCheckActivity.isFireTv(c);
         String key = null, text = null;
-        int mhz = wifiMhz(c);
-        if (mhz > 0 && mhz < 3000 && p.getInt("wifi", 0) < (rough ? 3 : 1)) {
+        if (NetState.now(c).slowWifi() && p.getInt("wifi", 0) < (rough ? 3 : 1)) {
             key = "wifi";
             text = Device.tv(c) ? "This TV is on 2.4 GHz Wi-Fi, which stalls streams now and then. A 5 GHz network or a network cable "
                     + "makes games smoother."
@@ -68,19 +67,6 @@ final class SetupTips {
         if (t == null) return;
         pending = null;
         Toasts.show(a, t, Toasts.INFO, 12_000);
-    }
-
-    /** The Wi-Fi band in MHz when the active network is Wi-Fi, else 0 (cable, unknown). */
-    @SuppressWarnings("deprecation")
-    private static int wifiMhz(Context c) {
-        try {
-            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE);
-            android.net.NetworkCapabilities nc = cm == null ? null : cm.getNetworkCapabilities(cm.getActiveNetwork());
-            if (nc == null || !nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)) return 0;
-            android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) c.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
-            android.net.wifi.WifiInfo wi = wm == null ? null : wm.getConnectionInfo();
-            return wi == null ? 0 : Math.max(0, wi.getFrequency());
-        } catch (Exception e) { return 0; }
     }
 
     /** True unless the box is set to never encode its sound for surround (Fire TV: Surround Sound › PCM). */

@@ -18,23 +18,42 @@ import android.widget.TextView;
 import org.json.JSONObject;
 
 /**
- * Building blocks of the Settings screens (boards Settings*, ServerEdit): cards, toggle and link rows, a column that
- * keeps the boards' gaps while focusable controls carry their 7 px ring room, a scroll view that leaves scrolling to
- * Look.scrollIntoView, and the small server check the server card and the streaming page show.
+ * Building blocks of the Settings screens (boards Settings*, ServerEdit): cards, the rows a page is made of (toggle,
+ * link, a choice, a switch that opens a dialog, a fixed row), a column that keeps the boards' gaps while focusable
+ * controls carry their 7 px ring room, a scroll view that leaves scrolling to Look.scrollIntoView. A page builds its
+ * rows here, never by hand; a row given a key is remembered under it (Keys), so a rebuild puts focus back there.
  */
 final class SettingsKit {
+
+    /** Where a screen remembers its focusable views by name (SettingsActivity.key). */
+    interface Keys { void key(String k, View v); }
 
     final Activity a;
     final LibraryUi ui;
     final int in; // the ring room around a focusable control
+    private final Keys keys;
 
-    SettingsKit(Activity a) {
+    SettingsKit(Activity a) { this(a, null); }
+
+    SettingsKit(Activity a, Keys keys) {
         this.a = a;
+        this.keys = keys;
         ui = new LibraryUi(a);
         in = ui.inset();
     }
 
     int px(float v) { return ui.px(v); }
+
+    /** Remembers v under k (a screen without Keys remembers nothing). */
+    <T extends View> T key(String k, T v) {
+        if (keys != null) keys.key(k, v);
+        return v;
+    }
+
+    /** Names a segmented control's options "prefix_n" so a rebuild can return focus there. */
+    void keySeg(String prefix, LinearLayout seg) {
+        for (int i = 0; i < seg.getChildCount(); i++) key(prefix + "_" + i, seg.getChildAt(i));
+    }
 
     // ---- layout --------------------------------------------------------------------------------------------
 
@@ -191,6 +210,48 @@ final class SettingsKit {
         return c;
     }
 
+    /** A card with a hairline round it, not focusable (Reset's red line, a seat's panel). */
+    LinearLayout lined(float padV, float padH, int line) {
+        LinearLayout c = card(padV, padH, null);
+        GradientDrawable g = ui.round(Look.CARD, 24);
+        g.setStroke(Math.max(1, px(1)), line);
+        c.setBackground(g);
+        return c;
+    }
+
+    /**
+     * A card's words, then its control (a focusable button; null: none yet): in a line sideways, the words taking the
+     * room and the control at the card's right end; one under the other upright, where there is no room beside them.
+     */
+    void lineUp(LinearLayout card, View words, View control, float beside, float under) {
+        boolean n = Look.narrow(a);
+        card.setOrientation(n ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        card.setGravity(n ? Gravity.START : Gravity.CENTER_VERTICAL);
+        card.addView(words, n ? LibraryUi.wrap() : weight());
+        if (control == null) return;
+        LinearLayout.LayoutParams l = follows(control, beside, under);
+        if (!n) l.rightMargin = -in;
+        card.addView(control, l);
+    }
+
+    /** Where a focusable control that follows its words sits: `beside` them sideways, `under` them upright. */
+    LinearLayout.LayoutParams follows(View control, float beside, float under) {
+        ViewGroup.LayoutParams p = control.getLayoutParams();
+        LinearLayout.LayoutParams l = p instanceof LinearLayout.LayoutParams ? (LinearLayout.LayoutParams) p : LibraryUi.wrap();
+        if (Look.narrow(a)) { l.leftMargin = -in; l.topMargin = px(under) - in; }
+        else l.leftMargin = px(beside);
+        return l;
+    }
+
+    /** A row of buttons under the rest of a panel. */
+    void buttonsUnder(LinearLayout panel, View... buttons) {
+        LinearLayout acts = controls(12, buttons);
+        LinearLayout.LayoutParams l = LibraryUi.wrap();
+        l.topMargin = px(16) - in;
+        l.leftMargin = -in;
+        panel.addView(acts, l);
+    }
+
     /** A card with a coloured stripe down its left edge (update ready, "when you press Save"). */
     Drawable striped(int stripe, float stripeW, float radius) {
         GradientDrawable edge = ui.round(stripe, radius);
@@ -209,6 +270,21 @@ final class SettingsKit {
         f.addView(iv, new FrameLayout.LayoutParams(px(iconSize), px(iconSize), Gravity.CENTER));
         f.setLayoutParams(new LinearLayout.LayoutParams(px(size), px(size)));
         return f;
+    }
+
+    /** A card that opens something (no server yet, the website): the icon tile, a title and its line, a chevron. */
+    LinearLayout opensCard(Icons.Icon icon, String title, float tSize, String sub, float sSize, float subTop, Runnable click) {
+        LinearLayout c = card(28, 30, click);
+        c.setOrientation(LinearLayout.HORIZONTAL);
+        c.setGravity(Gravity.CENTER_VERTICAL);
+        c.addView(iconTile(icon, 96, 48));
+        LinearLayout.LayoutParams tl = weight();
+        tl.leftMargin = px(28);
+        c.addView(titled(title, tSize, sub, sSize, subTop), tl);
+        ImageView chev = ui.iconView(Icons.I.CHEV, Look.MUTED, 32);
+        ((LinearLayout.LayoutParams) chev.getLayoutParams()).leftMargin = px(16);
+        c.addView(chev);
+        return c;
     }
 
     TextView title(String s, float size) {
@@ -308,21 +384,100 @@ final class SettingsKit {
         return c;
     }
 
-    /** A toggle row (.tog): label (+ sub-line), the switch with On / Off at the right; OK flips it, then tells l. */
-    LinearLayout tog(String label, String sub, boolean on, float h, final Ui.ToggleListener l) {
+    /** A row with the switch and its On / Off at the right: an icon (may be null), label (+ sub-line). */
+    private LinearLayout switchRow(Icons.Icon icon, String label, String sub, float h, View sw, boolean oneLine) {
         LinearLayout r = rowBase(h, 20, 20, 16, Look.CARD);
-        r.addView(labels(label, 21, 500, sub, 17), weight());
-        final LibraryUi.OnOff sw = (LibraryUi.OnOff) ui.onOff("On", "Off", on);
+        if (icon != null) r.addView(ui.iconView(icon, Look.DIM, 22));
+        LinearLayout words = labels(label, 21, 500, sub, 17);
+        if (oneLine) {
+            TextView t = (TextView) words.getChildAt(0);
+            t.setSingleLine(true);
+            t.setEllipsize(TextUtils.TruncateAt.END);
+        }
+        LinearLayout.LayoutParams wl = weight();
+        if (icon != null) wl.leftMargin = px(16);
+        r.addView(words, wl);
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(34));
         sl.leftMargin = px(16);
         r.addView(sw, sl);
-        ui.clickable(r, () -> {
-            boolean now = !sw.isOn();
-            sw.show(now, true);
-            if (l != null) l.onToggle(now);
-        });
+        return r;
+    }
+
+    private static void flip(LibraryUi.OnOff sw, Ui.ToggleListener l) {
+        boolean now = !sw.isOn();
+        sw.show(now, true);
+        if (l != null) l.onToggle(now);
+    }
+
+    /** A toggle row (.tog): label (+ sub-line), the switch with On / Off at the right; OK flips it, then tells l. */
+    LinearLayout tog(String label, String sub, boolean on, float h, final Ui.ToggleListener l) {
+        final LibraryUi.OnOff sw = (LibraryUi.OnOff) ui.onOff("On", "Off", on);
+        LinearLayout r = switchRow(null, label, sub, h, sw, false);
+        ui.clickable(r, () -> flip(sw, l));
         ui.lift(r);
         return r;
+    }
+
+    /**
+     * A toggle row's look whose OK opens something instead of flipping it (a dialog that sets it: Background music,
+     * a row of Home), its name on one line.
+     */
+    LinearLayout switchLink(Icons.Icon icon, String label, String sub, boolean on, float h, Runnable click) {
+        LinearLayout r = switchRow(icon, label, sub, h, ui.onOff("On", "Off", on), true);
+        ui.clickable(r, click);
+        ui.lift(r);
+        return r;
+    }
+
+    /** The switch on its own, as an option row's control (Rumble): focusable, OK flips it, then tells l. */
+    View switchButton(boolean on, final Ui.ToggleListener l) {
+        FrameLayout f = new FrameLayout(a);
+        f.setBackground(Look.control(a, ui.round(0, 22), 22));
+        Look.noShadow(f);
+        f.setPadding(px(10) + in, px(6) + in, px(10) + in, px(6) + in);
+        final LibraryUi.OnOff sw = (LibraryUi.OnOff) ui.onOff("On", "Off", on);
+        f.addView(sw, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(34)));
+        ui.clickable(f, () -> flip(sw, l));
+        ui.lift(f);
+        return f;
+    }
+
+    /** A row nothing here changes (Home's "always first" rows): outlined, muted, with its rule at the right. */
+    LinearLayout fixedRow(Icons.Icon icon, String label, String value, float h) {
+        LinearLayout r = hrow();
+        GradientDrawable b = ui.round(0, 16);
+        b.setStroke(Math.max(1, px(1)), Look.RAISED);
+        r.setBackground(b);
+        r.setPadding(px(20), 0, px(20), 0);
+        r.setMinimumHeight(px(h));
+        r.addView(ui.iconView(icon, Look.MUTED, 22));
+        TextView t = ui.text(label, 21, Look.MUTED, 500);
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams tl = weight();
+        tl.leftMargin = px(16);
+        r.addView(t, tl);
+        r.addView(ui.text(value, 17, Look.DIM, 400));
+        return r;
+    }
+
+    /**
+     * A setting with a few choices (a seg): a plain card with its title and sub-line, the choices beside them (under
+     * them upright). The choices are keyed "key_0", "key_1"...; pick hears the one chosen.
+     */
+    LinearLayout choice(String key, String title, String sub, String[] names, int at, Ui.ChoiceListener pick) {
+        return sideCard(title, sub, choices(key, names, at, pick));
+    }
+
+    /** choice(), with the choices always under the words (Home & library's narrow cards). */
+    LinearLayout choiceUnder(String key, String title, String sub, String[] names, int at, Ui.ChoiceListener pick) {
+        return stackCard(title, sub, choices(key, names, at, pick));
+    }
+
+    private LinearLayout choices(String key, String[] names, int at, Ui.ChoiceListener pick) {
+        LinearLayout seg = ui.seg(names, at, pick);
+        keySeg(key, seg);
+        return seg;
     }
 
     /** A row that opens something: label (+ sub-line), a value and a chevron at the right. */
@@ -475,85 +630,7 @@ final class SettingsKit {
         return false;
     }
 
-    // ---- what the server card says -------------------------------------------------------------------------
-
-    /** The last check of the active server: how quickly each address answers, who is signed in, what's there. */
-    static final class ServerStatus {
-        String serverId;
-        long checkedAt;
-        int homeMs = -1, awayMs = -1;   // -1: didn't answer (or not set)
-        String version = "";
-        String user, role;              // null: not signed in (or unknown)
-        boolean meKnown;
-        int consoles = -1, games = -1;
-        boolean running;
-    }
-
-    private static volatile ServerStatus last;
-
-    /** A server was edited or removed: the next look asks again. */
-    static void forget() {
-        last = null;
-    }
-
-    static ServerStatus status(Store.Server s) {
-        ServerStatus st = last;
-        return st != null && s != null && s.id.equals(st.serverId) ? st : null;
-    }
-
-    // who hears when a check ends: always the screen that asked last (a check started by a screen that has since
-    // closed still reaches the one showing now)
-    private static volatile java.lang.ref.WeakReference<Activity> doneAt;
-    private static volatile Runnable doneRun;
-
-    /** Checks the server again in the background (at most every 20 s); done runs on the main thread. */
-    static void refresh(final Activity a, final Store.Server s, final Runnable done) {
-        if (s == null) return;
-        doneAt = new java.lang.ref.WeakReference<>(a);
-        doneRun = done;
-        ServerStatus had = status(s);
-        if (had != null && (had.running || System.currentTimeMillis() - had.checkedAt < 20_000)) return;
-        final ServerStatus st = new ServerStatus();
-        st.serverId = s.id;
-        st.running = true;
-        if (had != null) { // keep showing the last numbers while asking again
-            st.homeMs = had.homeMs; st.awayMs = had.awayMs; st.version = had.version; st.user = had.user; st.role = had.role;
-            st.meKnown = had.meKnown; st.consoles = had.consoles; st.games = had.games; st.checkedAt = had.checkedAt;
-        }
-        last = st;
-        BG.execute(() -> {
-            try {
-                String[] version = {""};
-                int home = s.local == null ? -1 : timed(s.local, version);
-                int away = s.remote == null ? -1 : timed(s.remote, version);
-                st.homeMs = home;
-                st.awayMs = away;
-                if (!version[0].isEmpty()) st.version = version[0];
-                String base = home >= 0 || away >= 0 ? Library.base(s) : null;
-                if (base != null) {
-                    RommApi.Reply me = RommApi.get(base + "/api/users/me");
-                    st.meKnown = me.code > 0;
-                    JSONObject o = me.code == 200 ? me.json() : null;
-                    st.user = o == null ? null : o.optString("username", null);
-                    st.role = o == null ? null : o.optString("role", null);
-                    JSONObject stats = Library.json(base + "/api/stats");
-                    if (stats != null) {
-                        st.consoles = stats.optInt("PLATFORMS", -1);
-                        st.games = stats.optInt("ROMS", -1);
-                    }
-                }
-            } catch (Exception ignored) {
-                // what was learned stays; the card shows the rest as unknown
-            } finally {
-                st.checkedAt = System.currentTimeMillis();
-                st.running = false; // never stuck "running": the next look can ask again
-            }
-            java.lang.ref.WeakReference<Activity> ref = doneAt;
-            final Activity to = ref == null ? null : ref.get();
-            final Runnable run = doneRun;
-            if (to != null && run != null) to.runOnUiThread(() -> { if (!to.isFinishing()) run.run(); });
-        });
-    }
+    // ---- the Settings screens' worker, and words they share ------------------------------------------------
 
     /**
      * The Settings screens' own background thread pool: their checks must not wait behind the library's slow RomM
@@ -565,68 +642,11 @@ final class SettingsKit {
         return t;
     });
 
-    /** How long the address takes to answer RomM's heartbeat (after a first call that opens the connection), or -1. */
-    static int timed(String base, String[] version) {
-        Romm.Probe p = Romm.probe(base, 3000);
-        if (!p.isRomm) return -1;
-        if (version != null && version[0].isEmpty()) version[0] = p.version;
-        long t = android.os.SystemClock.elapsedRealtime();
-        Romm.Probe q = Romm.probe(base, 3000);
-        int ms = (int) (android.os.SystemClock.elapsedRealtime() - t);
-        return q.isRomm ? Math.max(1, ms) : -1;
-    }
-
     static String time(Context c, long when) {
         return android.text.format.DateFormat.getTimeFormat(c).format(new java.util.Date(when));
     }
 
     static String count(int n) {
         return String.format(java.util.Locale.US, "%,d", n);
-    }
-
-    /** One word for this TV's network: wired, or the Wi-Fi signal. */
-    @SuppressWarnings("deprecation")
-    static String networkWord(Context c) {
-        try {
-            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE);
-            android.net.Network n = cm == null ? null : cm.getActiveNetwork();
-            android.net.NetworkCapabilities caps = n == null ? null : cm.getNetworkCapabilities(n);
-            if (caps == null) return "offline";
-            if (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)) return "wired";
-            if (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)) {
-                android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) c.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
-                android.net.wifi.WifiInfo wi = wm == null ? null : wm.getConnectionInfo();
-                if (wi == null) return "on";
-                int rssi = wi.getRssi();
-                return rssi >= -55 ? "excellent" : rssi >= -67 ? "good" : rssi >= -75 ? "fair" : "weak";
-            }
-            if (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR)) return "mobile data"; // (ST-D8)
-            return "on";
-        } catch (Exception e) {
-            return "?";
-        }
-    }
-
-    /** On mobile data now (a phone or tablet): its streams use the mobile data picture size. */
-    static boolean cellular(Context c) {
-        try {
-            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE);
-            android.net.Network n = cm == null ? null : cm.getActiveNetwork();
-            android.net.NetworkCapabilities caps = n == null ? null : cm.getNetworkCapabilities(n);
-            return caps != null && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR);
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
-    static boolean wired(Context c) {
-        try {
-            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE);
-            android.net.Network n = cm == null ? null : cm.getActiveNetwork();
-            android.net.NetworkCapabilities caps = n == null ? null : cm.getNetworkCapabilities(n);
-            return caps != null && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET);
-        } catch (Exception e) {
-            return false;
-        }
     }
 }

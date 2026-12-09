@@ -59,7 +59,7 @@ final class Who {
     static void forgetKept() {
         Presence.forgetMe();
         QuickActions.forget(); // (and the favourites)
-        SettingsKit.forget();
+        ServerCheck.forget();
         HomeFeed.forgetAll();
         TogetherData.forget();
         PlayingWatch.forget();

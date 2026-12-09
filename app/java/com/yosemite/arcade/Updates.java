@@ -53,7 +53,7 @@ final class Updates {
             if (!store.updateFound().isEmpty()) store.setUpdateFound("");
             return;
         }
-        if (!store.updateFound().isEmpty() && compare(store.updateFound(), BuildInfo.VERSION) <= 0) store.setUpdateFound(""); // installed since
+        if (!store.updateFound().isEmpty() && !newer(store.updateFound())) store.setUpdateFound(""); // installed since
         tidy(a);
         long now = System.currentTimeMillis();
         if (now - store.lastUpdateCheck() < CHECK_EVERY_MS || now < store.updateRetryAt()) return;
@@ -304,6 +304,14 @@ final class Updates {
         } finally {
             if (c != null) c.disconnect();
         }
+    }
+
+    /**
+     * A version heard of (Store.updateFound: the daily check's, or Settings'), newer than this copy: "is an update
+     * known". The one test for it (Settings, the library's and Search's Update chip, forgetting one installed since).
+     */
+    static boolean newer(String found) {
+        return found != null && !found.isEmpty() && compare(found, BuildInfo.VERSION) > 0;
     }
 
     /** Numeric compare of dotted versions: 0.10.0 > 0.9.3. */
