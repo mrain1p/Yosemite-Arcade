@@ -1,11 +1,6 @@
 package com.yosemite.arcade;
 
 import android.content.Context;
-import android.net.ConnectivityManager;
-import android.net.Network;
-import android.net.NetworkCapabilities;
-import android.net.wifi.WifiInfo;
-import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -250,7 +245,7 @@ public class ConnectionTestActivity extends TvActivity {
         t.tone(advice, ToolsUi.GOOD);
         final Store.Server s = store.active();
         // the size the next stream uses: on mobile data that is its own setting (ST-D8)
-        final boolean small = (SettingsKit.cellular(this) ? store.mobileHeight() : store.streamHeight()) == 720;
+        final boolean small = (NetState.now(this).cellular ? store.mobileHeight() : store.streamHeight()) == 720;
         new Thread(() -> {
             final List<String> urgent = new ArrayList<>(), tips = new ArrayList<>();
             // 1. how the TV is connected
@@ -366,42 +361,37 @@ public class ConnectionTestActivity extends TvActivity {
         boolean wifi, urgent;
     }
 
-    @SuppressWarnings("deprecation")
     static Net network(Context c) {
         Net n = new Net();
-        ConnectivityManager cm = (ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE);
-        Network active = cm == null ? null : cm.getActiveNetwork();
-        NetworkCapabilities caps = active == null ? null : cm.getNetworkCapabilities(active);
-        if (caps == null) {
+        NetState now = NetState.now(c);
+        if (!now.connected && !now.failed) {
             n.label = "Not connected";
             n.detail = "no network";
             n.tone = ToolsUi.BAD;
             n.advice = Device.tv(c) ? "Connect the TV to your network." : "Connect " + Device.here(c) + " to your network.";
             n.urgent = true;
-        } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) {
+        } else if (now.wired) {
             n.label = "Ethernet";
             n.detail = "wired: the best connection for streaming";
             n.tone = ToolsUi.GOOD;
-        } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+        } else if (now.wifi) {
             n.wifi = true;
-            WifiManager wm = (WifiManager) c.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
-            WifiInfo wi = wm == null ? null : wm.getConnectionInfo();
-            if (wi == null) {
+            if (!now.wifiKnown) {
                 n.label = "Wi-Fi";
                 n.detail = "signal unknown";
             } else {
-                int f = wi.getFrequency(), rssi = wi.getRssi(), link = wi.getLinkSpeed();
-                String band = f >= 5925 ? "6 GHz" : f >= 4900 ? "5 GHz" : f > 0 ? "2.4 GHz" : "";
-                String signal = rssi >= -55 ? "excellent" : rssi >= -67 ? "good" : rssi >= -75 ? "fair" : "weak";
+                int rssi = now.rssi, link = now.linkMbps;
+                String band = NetState.band(now.mhz);
+                String signal = NetState.signal(rssi);
                 n.label = band.isEmpty() ? "Wi-Fi" : "Wi-Fi " + band;
                 n.detail = "signal " + signal + " (" + rssi + " dBm)" + (link > 0 ? " · link " + link + " Mbps" : "");
-                if (f > 0 && f < 4900) {
+                if (now.slowWifi()) {
                     n.tone = ToolsUi.WARN;
                     n.urgent = true;
                     n.advice = Device.tv(c) ? "The TV is on 2.4 GHz Wi-Fi, which is slow and crowded. Use your router's 5 GHz network, or "
                             + "better, an Ethernet cable (Valve recommends wiring both the TV and the server)."
                             : Device.hereCap(c) + " is on 2.4 GHz Wi-Fi, which is slow and crowded. Use your router's 5 GHz network.";
-                } else if (rssi < -67) {
+                } else if (!NetState.steady(rssi)) {
                     n.tone = ToolsUi.WARN;
                     n.urgent = true;
                     n.advice = "Wi-Fi signal is " + signal + (Device.tv(c) ? ". Move the router or TV closer, add a mesh point, or use an "
@@ -410,7 +400,7 @@ public class ConnectionTestActivity extends TvActivity {
                     if (Device.tv(c)) n.advice = "Wi-Fi is fine, but an Ethernet cable is still the steadiest for game streams.";
                 }
             }
-        } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) {
+        } else if (now.cellular) {
             n.label = "Mobile data";
             n.detail = "streams use the mobile data picture size";
         } else {

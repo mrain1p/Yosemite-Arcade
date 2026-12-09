@@ -8,7 +8,7 @@ public final class ReleaseNotesReadAsPlainLines {
 
     private static String plain(String body) { return (String) T.priv(Updates.class, "plain", body); }
 
-    private static String[] split(String notes) { return (String[]) T.priv(SettingsActivity.class, "splitNotes", new Object[]{notes}); }
+    private static String[] split(String notes) { return (String[]) T.priv(SettingsAbout.class, "splitNotes", new Object[]{notes}); }
 
     public static void testMarkdownMarksGo() {
         T.eq("What's new\n• Phones work pop-ups\n• Players are labelled with their seat",

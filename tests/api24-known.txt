@@ -68,9 +68,7 @@ PartyService.java | cannot find symbol | method getNotificationChannel(String) |
 PartyService.java | cannot find symbol | method startForegroundService(Intent) | variable app of type Context
 PartyService.java | cannot find symbol | variable FOREGROUND_SERVICE_TYPE_SPECIAL_USE | class ServiceInfo
 PartyService.java | constructor Builder in class Builder cannot be applied to given types; |  | 
-SettingsActivity.java | cannot find symbol | method canRequestPackageInstalls() | class PackageManager
-SettingsActivity.java | cannot find symbol | method getCurrentWebViewPackage() | class WebView
-SettingsActivity.java | cannot find symbol | variable ACTION_MANAGE_UNKNOWN_APP_SOURCES | class Settings
+SettingsAbout.java | cannot find symbol | method getCurrentWebViewPackage() | class WebView
 SettingsPlayers.java | cannot find symbol | class BatteryState | package android.hardware
 SettingsPlayers.java | cannot find symbol | method getBatteryState() | variable dev of type InputDevice
 StreamActivity.java | cannot find symbol | class DisplayCutout | package android.view
@@ -90,6 +88,8 @@ TrailerPlayer.java | cannot find symbol | method getDisplayCutout() | class Wind
 TrailerPlayer.java | cannot find symbol | method setDefaultFocusHighlightEnabled(boolean) | class TrailerPlayer.Line
 TrailerPlayer.java | cannot find symbol | method setDefaultFocusHighlightEnabled(boolean) | variable layer of type FrameLayout
 Ui.java | cannot find symbol | variable WIFI_MODE_FULL_LOW_LATENCY | class WifiManager
+UpdateFlow.java | cannot find symbol | method canRequestPackageInstalls() | class PackageManager
+UpdateFlow.java | cannot find symbol | variable ACTION_MANAGE_UNKNOWN_APP_SOURCES | class Settings
 Updates.java | cannot find symbol | variable GET_SIGNING_CERTIFICATES | class PackageManager
 Updates.java | cannot find symbol | variable signingInfo | variable p of type PackageInfo
 Updates.java | cannot find symbol | variable signingInfo | variable p of type PackageInfo
