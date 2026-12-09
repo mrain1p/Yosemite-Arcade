@@ -33,7 +33,7 @@ For **Android TV, Google TV, Fire TV**, and **Android phones and tablets**.
 Yosemite Arcade is a client for a RomM server you run yourself, the way a Plex or Jellyfin app is a client
 for a media server: the library and the games are on your server, and this is the screen in front of it.
 It is a library browser and a stream player. **It is not an emulator and contains none.** It ships with no
-games, no system files, no catalogue and no store, and it cannot download anything: it starts empty and
+games, no system files, no catalogue and no store, and it keeps no games on the device: it starts empty and
 shows only what is on the server whose address you enter. An unofficial community app, not affiliated with
 the RomM project or with any console maker.
 
@@ -371,10 +371,19 @@ No Gradle: Java and the Android SDK command-line tools.
 ./build.sh           # Linux
 ```
 
-Needs JDK 17, Android SDK build-tools 35+ and `platforms;android-34`. On the first run the build downloads
-its few libraries (androidx webkit/core, zxing) from Google's and Maven Central's repositories into
-`libs/`. Signing uses a keystore you provide (`arcadetv-test.keystore` + `.keystore-pass`, both
-git-ignored).
+Needs JDK 17, Android SDK build-tools 35+ and `platforms;android-34` (and an NDK for the native sound
+library; without one the app uses Java's audio). On the first run the build downloads its few libraries
+(androidx webkit/core, zxing; listed with their SHA-256 in [libs.txt](libs.txt)) from Google's and Maven
+Central's repositories into `libs/`, and refuses a file whose checksum doesn't match. Signing uses a keystore
+you provide (`arcadetv-test.keystore` + `.keystore-pass`, both git-ignored); a build signed with another key
+can't install over a published copy. `./build.sh --unsigned` builds without a key.
+
+Checks: `tests/ci.sh` runs every check (compile, old-Android API use, unit tests, an unsigned build); GitHub
+runs it on every push. On Windows, `tests\precommit.ps1` runs the same checks before each commit.
+
+The on-screen controllers (`app/assets/pad_*.html` and `.json`) are generated, not hand-written: their
+generator isn't in this repository, so a change to a controller is best raised as an issue rather than an edit
+to those files.
 
 Releasing: `.\release.ps1` builds, writes `YosemiteArcade.apk.sha256`, and publishes a GitHub release for
 the version in `app/AndroidManifest.xml` (needs the GitHub CLI, `gh`).
@@ -389,6 +398,10 @@ GNU General Public License, version 3 (GPL 3.0). See [LICENSE](LICENSE). Copyrig
 Arcade contributors. You may use, change and share the app; a changed copy you pass on must come with its
 source under the same license. Versions up to and including 0.27.20 were published under the MIT license
 and stay under it.
+
+The app includes androidx.webkit, androidx.core and ZXing, under the Apache License 2.0: see
+[THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES). The app shows the same notices under Settings, Updates & about,
+Third-party licences.
 
 RomM is a separate project with its own license; Yosemite Arcade contains none of its code.
 

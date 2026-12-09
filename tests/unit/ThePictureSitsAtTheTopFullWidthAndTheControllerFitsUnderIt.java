@@ -53,7 +53,7 @@ public class ThePictureSitsAtTheTopFullWidthAndTheControllerFitsUnderIt {
 
     public static void testAShortPhoneShrinksItsControllerALittleBeforeThePictureGivesWay() {
         // 16:9 phones (the older Android 7 ones) and split screens: short for their width. The controller gives up to
-        // TouchFace.PHONE_GIVE of its size so the picture keeps the full width (Michael, 2026-12-08: a picture
+        // TouchFace.PHONE_GIVE of its size so the picture keeps the full width (the owner, 2026-12-08: a picture
         // narrower than the screen is to be avoided); only past that does the picture narrow.
         int[][] wins = {{720, 1280}, {1080, 1920}, {1080, 1170}};
         float[] dens = {2f, 2.625f, 2.625f};

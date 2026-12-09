@@ -7,9 +7,11 @@ powershell -ExecutionPolicy Bypass -File tests\unit\run.ps1 [-Repo <checkout>] [
 ```
 
 The last line is `unit tests: N passed` (exit 0) or `UNIT TESTS FAILED: ...` (exit 1).
-About 6-10 s when nothing under `app\` changed (the compiled app is kept in `%TEMP%` and reused), 10-30 s
-after an app change. `-Fresh` compiles the app again; `-Repo` tests another checkout's app with these tests.
-Tools and `libs\` are found by `tests\_env.ps1`, the same way as for the other checks.
+About 6-10 s when nothing under `app\` changed (the compiled app is kept in `%TEMP%` and reused, shared with
+`tests\check.ps1`), 10-30 s after an app change. `-Fresh` compiles the app again; `-Repo` tests another checkout's app
+with these tests. Tools and `libs\` are found by `tests\_env.ps1`, and the app is compiled by `tests\_compile.ps1`,
+exactly as the build compiles it (`--release 8`, the libraries in `libs.txt`). On Linux and in CI, `tests/ci.sh` runs
+the same tests.
 
 ## House style
 
@@ -43,8 +45,8 @@ what is wrong. It is shown on every run without failing it, and reported once it
 
 ## Suspected app bugs (in `T.KNOWN_FAILING`)
 
-- `StreamInput.remap()`: a phone joining on a lower number than a phone already playing sends its join for a
-  gamepad before the other phone's leave for that same gamepad.
+None today. (The last two, a phone joining on a lower number and day labels across a clock change, were fixed in
+0.27.1 and their tests pass.)
 
 ## Needs a small extraction
 
@@ -58,7 +60,7 @@ Logic worth testing that can't be reached from the PC today.
 | `SaveArchives.readCard` | zip-directory reading sits behind HTTP (tested through `Web`) | split out `(tail bytes) -> card` |
 | `SearchActivity.wordByWord` | the "every word is in the name" loop is inline after a fetch | `matchesEveryWord(name, query)` |
 | `PhoneHub.Client.message` | phone message reading needs a socket | static `parse(text)` |
-| `Phones` (`RELAY.claimSlot`), `StreamParty.phoneHost.claimSlot` | seat choice needs sockets, `Context`, `InputDevice` | static `lobbySeat(taken, pads, prefer, next)` |
+| `StreamParty.phoneHost.claimSlot` | seat choice needs sockets, `Context`, `InputDevice` (the lobby's `Phones` relay is tested: `TheRemoteIsNeverAPlayer`, `APhoneThatComesBackAsksForItsOwnSeat`) | static `lobbySeat(taken, pads, prefer, next)` |
 | `SelkiesSocket.writeFrame / readLoop` | WebSocket framing needs a socket and `android.os.Process` | static `encode` / `decode` |
 | `Party` state changes | `org.json` and `Hangout` throughout | a plain state class under the JSON reading |
 | `Hangout.tooOld` | reads a private map filled from the server | pass the versions in |
@@ -66,7 +68,7 @@ Logic worth testing that can't be reached from the PC today.
 | `Profiles.colour` | needs a `Context` | static `colourOf(name)` |
 | Controller side of `StreamInput`'s seat mapping | `InputDevice` (phones cover the same `seatMap`; the remote goes through `remoteKey`) | the pad's source passed as ints |
 | `PadBridge` option bits, dead zone | inside `InputDevice` handling | static helpers |
-| `HomeFeed.calendarDaysAgo` (used by `HomeFeed`, `BrowseUi.addedTag`, `StreamScreens.when`), `TogetherData.ago` | read the clock themselves (tests set the zone and count back from now) | pass `now` and the zone in |
+| `TogetherData.ago` | reads the clock itself (`HomeFeed.calendarDaysAgo` is tested by setting the zone and counting back from now: `DaysAgoAreCalendarDays`) | pass `now` and the zone in |
 | `Updates.plain`, `SettingsAbout.splitNotes`, `SearchActivity.plain / rank` | private (tested by reflection) | make package-private |
 | `StreamSession.station`, `PageRoutes` | `android.net.Uri` (tested through the stand-in) | `java.net.URI` would drop the stand-in |
 

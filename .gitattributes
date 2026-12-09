@@ -1,0 +1,5 @@
+# The on-screen controllers ("faces": app/assets/pad_<console>.html / .json, the _tall upright ones and
+# pad_index.json) are generated, not written by hand: a change to one is made in the generator and the files are
+# written again. GitHub folds them away in diffs. (pad_touch.js, phone.html and touchpad.html are hand-written.)
+app/assets/pad_*.html linguist-generated=true
+app/assets/pad_*.json linguist-generated=true

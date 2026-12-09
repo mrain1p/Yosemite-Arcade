@@ -8,25 +8,25 @@ package com.yosemite.arcade;
 public class AGameSavedAndQuitElsewhereLetsGoHere {
 
     public static void testTheScreenHoldingThatClaimHeedsMe() {
-        T.yes(Lockout.aboutMyGame(false, "2026-12-06T10:00:00", "2026-12-06T10:00:00", "michael", "Michael"),
+        T.yes(Lockout.aboutMyGame(false, "2026-12-06T10:00:00", "2026-12-06T10:00:00", "dana", "Dana"),
                 "my own name, my own claim: let go");
     }
 
     public static void testAnotherClaimIsNotThisGame() {
-        T.no(Lockout.aboutMyGame(false, "2026-12-06T10:00:00", "2026-12-06T10:05:00", "michael", "michael"),
+        T.no(Lockout.aboutMyGame(false, "2026-12-06T10:00:00", "2026-12-06T10:05:00", "dana", "dana"),
                 "a game started after it: never ended by a word about the old one");
-        T.no(Lockout.aboutMyGame(false, null, "2026-12-06T10:00:00", "michael", "michael"), "nothing claimed here");
-        T.no(Lockout.aboutMyGame(false, "2026-12-06T10:00:00", "", "michael", "michael"), "no claim named");
+        T.no(Lockout.aboutMyGame(false, null, "2026-12-06T10:00:00", "dana", "dana"), "nothing claimed here");
+        T.no(Lockout.aboutMyGame(false, "2026-12-06T10:00:00", "", "dana", "dana"), "no claim named");
     }
 
     public static void testOnlyMyOwnNameCounts() {
-        T.no(Lockout.aboutMyGame(false, "2026-12-06T10:00:00", "2026-12-06T10:00:00", "sam", "michael"), "someone else can't end my game");
+        T.no(Lockout.aboutMyGame(false, "2026-12-06T10:00:00", "2026-12-06T10:00:00", "sam", "dana"), "someone else can't end my game");
         T.no(Lockout.aboutMyGame(false, "2026-12-06T10:00:00", "2026-12-06T10:00:00", "", ""), "not in the hangout yet: nobody is me");
-        T.no(Lockout.aboutMyGame(false, "2026-12-06T10:00:00", "2026-12-06T10:00:00", "michael", null), "no name yet");
+        T.no(Lockout.aboutMyGame(false, "2026-12-06T10:00:00", "2026-12-06T10:00:00", "dana", null), "no name yet");
     }
 
     public static void testAGuestNeverHeedsIt() {
-        T.no(Lockout.aboutMyGame(true, "2026-12-06T10:00:00", "2026-12-06T10:00:00", "michael", "michael"),
+        T.no(Lockout.aboutMyGame(true, "2026-12-06T10:00:00", "2026-12-06T10:00:00", "dana", "dana"),
                 "a joined player's game is the host's: the host's game-over ends it");
     }
 

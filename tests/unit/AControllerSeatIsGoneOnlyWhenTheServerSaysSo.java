@@ -9,7 +9,7 @@ package com.yosemite.arcade;
 public final class AControllerSeatIsGoneOnlyWhenTheServerSaysSo {
 
     private static StationApi.Seat seat(int code, String token, String permission) {
-        return new StationApi.Seat(code, token, "pub1", "Super Mario Bros. 3", "michael", permission, "nes");
+        return new StationApi.Seat(code, token, "pub1", "Super Mario Bros. 3", "dana", permission, "nes");
     }
 
     public static void testOnlyARealRefusalMeansTheSeatIsGone() {

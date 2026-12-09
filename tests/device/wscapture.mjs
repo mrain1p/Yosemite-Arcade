@@ -1,5 +1,7 @@
 // Protocol capture: record what the Selkies web player sends and receives on its websocket for N seconds
 // (text messages in full, binary messages counted by type with sizes). Reference for the native player.
+// REFERENCE ONLY: the app no longer hands games to RomM's web player, so this describes a path the app doesn't take.
+// It says nothing about the native player (that reports its own numbers in the event log and the stats overlay).
 // Same setup as cdp.mjs (debug mode on, DevTools socket on 9222), while a stream runs.
 //   node tests/device/wscapture.mjs 20 > capture.json
 const secs = Number(process.argv[2] || 20), port = Number(process.argv[3] || 9222);

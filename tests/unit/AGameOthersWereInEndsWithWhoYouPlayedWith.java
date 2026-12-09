@@ -5,7 +5,7 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Michael (2026-12-07): "the game close should have an option to message or invite to party". When a game other
+ * The owner (2026-12-07): "the game close should have an option to message or invite to party". When a game other
  * People were in ends, a short card says who you played with and offers Back (first), a party with them and a
  * message. A guest sees it after "<host> ended the game", the host after Save and quit / Quit without saving. In the
  * party's own game nobody in that party gets one (everyone goes back to the party screen together); a guest who isn't
@@ -18,9 +18,9 @@ public class AGameOthersWereInEndsWithWhoYouPlayedWith {
     private static final List<String> NO_PARTY = l();
 
     public static void testSomeoneInThePartysGameGetsNoCard() {
-        T.eq(null, PlayedWith.decide(false, null, true, true, l("Sam", "Alex"), l("Michael", "Sam", "Alex"), false, false, true),
+        T.eq(null, PlayedWith.decide(false, null, true, true, l("Sam", "Alex"), l("Dana", "Sam", "Alex"), false, false, true),
                 "the party's host: everyone goes back to the party screen together");
-        T.eq(null, PlayedWith.decide(true, "Michael", true, true, l("Michael", "Alex"), l("Michael", "Sam", "Alex"), true, true, true),
+        T.eq(null, PlayedWith.decide(true, "Dana", true, true, l("Dana", "Alex"), l("Dana", "Sam", "Alex"), true, true, true),
                 "a member who joined the party's game: back to the party, no card");
     }
 
@@ -43,10 +43,10 @@ public class AGameOthersWereInEndsWithWhoYouPlayedWith {
     }
 
     public static void testNoPartyButtonWhenAlreadyInAPartyWithAllOfThem() {
-        PlayedWith.Card c = PlayedWith.decide(false, null, true, false, l("sam", "Alex"), l("Michael", "Sam", "Alex"), false, false, true);
+        PlayedWith.Card c = PlayedWith.decide(false, null, true, false, l("sam", "Alex"), l("Dana", "Sam", "Alex"), false, false, true);
         T.eq(PlayedWith.NO_PARTY, c.party, "already together (names compared without case)");
         T.eq("Message the group", c.message, "a message still");
-        PlayedWith.Card some = PlayedWith.decide(false, null, true, false, l("Sam", "Jo"), l("Michael", "Sam"), false, false, true);
+        PlayedWith.Card some = PlayedWith.decide(false, null, true, false, l("Sam", "Jo"), l("Dana", "Sam"), false, false, true);
         T.eq(PlayedWith.STAY, some.party, "Jo isn't in it: Stay together invites them");
     }
 
@@ -103,9 +103,9 @@ public class AGameOthersWereInEndsWithWhoYouPlayedWith {
 
     public static void testOnlyPeopleOnceAndNeverMe() {
         PlayedWith.IsPerson onServer = n -> !n.equalsIgnoreCase("Robin");
-        T.eq(l("Sam", "Alex"), PlayedWith.people(l("Sam", "michael", "Robin", "sam", "Alex", " ", null), "Michael", onServer),
+        T.eq(l("Sam", "Alex"), PlayedWith.people(l("Sam", "dana", "Robin", "sam", "Alex", " ", null), "Dana", onServer),
                 "me, a friend from elsewhere, a second Sam and blanks are left out");
-        T.eq(l(), PlayedWith.people(null, "Michael", onServer), "nothing seen");
+        T.eq(l(), PlayedWith.people(null, "Dana", onServer), "nothing seen");
     }
 
     public static void testNamesReadAsASentence() {
