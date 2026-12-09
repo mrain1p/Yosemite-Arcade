@@ -289,6 +289,10 @@ final class StreamParty {
      * is asked for again a few times, 10 s apart; meanwhile phones get the TV's own page. Not on the main thread.
      */
     private void makePhonePage(final int tries) {
+        if (a.guest()) { // a guest's token makes no invites (four refusals 10 s apart, seen on 0.27.33): its own page
+            DebugLog.add(a, DebugLog.EVENT, "Phone page: a guest's phones use the TV's own page");
+            return;
+        }
         String path = phonePath;
         String play = inviteParam(inviteLink("participant")), watch = inviteParam(inviteLink("readonly"));
         if (play == null) {

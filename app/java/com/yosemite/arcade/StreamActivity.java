@@ -2721,7 +2721,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      * This screen is in someone else's game (joined from RomM, or in by an invite link): it claims nothing, saves
      * nothing and ends nothing on the server (rule 10). The one way to ask; the host is !guest().
      */
-    private boolean guest() { return joined || inviteMode; }
+    boolean guest() { return joined || inviteMode; }
 
     // ---- VideoPipe.Listener ---------------------------------------------------------------------
 
