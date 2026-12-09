@@ -696,6 +696,7 @@ final class StreamTouchPad implements TouchFace.Sink {
             // with the seat's top/bottom border on (2026-12-06) the game is drawn 1316 of the 1920 wide
             case "sg1000": return new float[]{1316 / 1080f, 0f, 1f};
             case "ps3": case "ps4": case "switch": case "wii": case "wiiu": case "xbox360": case "psp":
+            case "psvita": // Vita3K draws the 960x544 screen full height (2026-12-09)
             case "": return new float[]{16 / 9f, 0f, 1f};
             default: return new float[]{4 / 3f, 0f, 1f};
         }

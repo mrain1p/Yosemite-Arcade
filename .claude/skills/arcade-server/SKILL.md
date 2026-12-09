@@ -52,6 +52,7 @@ These survive a restart but **not a re-create or an image update**. After either
 | same file | `sg1000` core options: `genesis_plus_gx_overscan` `"top/bottom"` | a score on the picture's first line sat flush with the screen edge |
 | broker package `emulators/azahar.py` | launch line `-f` (fullscreen) instead of `-w` | Azahar's menu bar and title bar showed above the 3DS picture; with `-f` and Azahar's Esc / F11 keys emptied (config folder) it stays fullscreen through resizes |
 | `/usr/bin/eden` (real binary at `/usr/bin/eden.real`) | `design/server/eden-launch-wrapper.sh`: sets Eden's external content folder to the launched game's own folder, then starts Eden | with the whole library there, Eden decoded every update/DLC file before each start: 2+ minutes of black screen. Not covered by `seat_redo_all.py`: install by hand (`seat-changes.md` 5) |
+| broker package `emulators/vita3k.py` + two lines in `emulators/__init__.py` | our own PS Vita launcher, `design/server/vita3k.py`; Vita3K itself, its `libs/` folder and the firmware sit in the config folder (`design/server/vita3k_setup.sh`) | the image has no Vita launcher. Not covered by `seat_redo_all.py`: install with `vita3k_install_launcher.sh` (`seat-changes.md` 6). Vita3K must start through the seat's loader with `APPDIR` set: its AppImage loader drops the seat's input interposer (pads dead) and without `APPDIR` the picture is black |
 
 After an image update, redo every row above in one go: `design/server/seat_redo_all.py` (run inside each
 seat, `dry` then `go`; edits keys in the new image's own file, never copies an old file over it), restart every
@@ -142,6 +143,16 @@ and AppRun edit are not needed and not redone.
   entry whose folder the import renamed at the new name (`fs_name`, `fs_name_no_tags`, `fs_name_no_ext`, `name`)
   instead of letting a rescan add a duplicate. Over ssh, stop a run by pid: `pkill -f <script>` matches its own
   ssh shell.
+- `.nsz` (compressed `.nsp`) never starts on a seat: the broker's Eden launcher takes `.xci` / `.nsp` / `.nca` /
+  `.nro` only. Before the import, `design/library/switch_nsz.sh` (its header has the `docker run` line) turns each
+  back into its exact original `.nsp` in a throwaway container from the seat image, with seat 1's `prod.keys`
+  mounted read-only; nothing is installed on the NAS or a seat. Never mount the library at `/lib` in that
+  container (it hides the image's libraries: "exec /usr/bin/bash: no such file or directory"). `switch_import.sh`
+  reports any `.nsz` left. Downloads also bring things that are not for the library: translation mods
+  (`atmosphere/` folders plus an older update; Eden ignores both), a game's art book / soundtrack app (its own
+  `...000` id), PC tools, music. Move those to `/volume1/Game Library/_removed-switch-<date>/`. A "collection"
+  folder of separate games (SEGA AGES) gets one folder per game; before keeping a game, check its title id is
+  not already in the library under another name.
 - Renaming a game's folder after RomM saw it leaves the old file name as the title, and no rescan replaces it
   (RomM keeps a stored name that is no longer a placeholder of the current file name). Set its `name` to the new
   `fs_name_no_tags`, then refresh that entry: `scan_platforms([platform], get_enabled_metadata_sources(),
