@@ -64,11 +64,22 @@
     };
   }
 
+  // RomM's loop is told by its name in the call's stack. A RomM that renamed it would get the controllers in a game
+  // again with no sign: 15 s into a game with no call from it, the event log says so once (tv.js's self-check, WL-C4).
+  var rommLoopSeen = false, gameSince = 0, loopTold = false;
   function getGamepads() {
     // While an in-browser game runs the controllers are the game's: RomM's own gamepad loop (useGamepad, which
     // opens its account menu on Start and leaves the page on B) gets none; EmulatorJS still gets them all.
     var ejs = window.EJS_emulator;
-    if (ejs && ejs.started && (new Error().stack || '').indexOf('useGamepad') >= 0) return [null, null, null, null];
+    if (ejs && ejs.started) {
+      if ((new Error().stack || '').indexOf('useGamepad') >= 0) { rommLoopSeen = true; return [null, null, null, null]; }
+      if (!gameSince) gameSince = Date.now();
+      else if (!rommLoopSeen && !loopTold && window.top === window && Date.now() - gameSince > 15000) {
+        loopTold = true;
+        console.log("[arcade] Page layer: RomM's own gamepad loop (useGamepad) wasn't seen in 15 s of a game: if RomM's"
+          + ' menus react to the controller during a game, it was renamed (RomM changed?)');
+      }
+    }
     var out = [];
     for (var i = 0; i < SLOTS; i++) out.push(snapshots[i]);
     return out;
