@@ -627,6 +627,20 @@ final class BrowseUi {
             requestLayout();
         }
 
+        /**
+         * A list page's grid for the way the phone is held (by finger an AutoGrid; a TV's GridView is left as it
+         * is): upright, tiles of family fill each line (fill); sideways, the column width it was made with, the
+         * gaps stretched, and wide sets the owner's cells back to their TV size.
+         */
+        static void hold(GridView g, boolean narrow, int[] family, int ring, Sizing s, Runnable wide) {
+            if (!(g instanceof AutoGrid)) return;
+            AutoGrid ag = (AutoGrid) g;
+            if (narrow) { ag.fill(family, ring, s); return; }
+            ag.fill(null, 0, null);
+            g.setStretchMode(STRETCH_SPACING);
+            wide.run();
+        }
+
         @Override protected void onMeasure(int w, int h) {
             int inner = MeasureSpec.getSize(w) - getPaddingLeft() - getPaddingRight();
             if (MeasureSpec.getMode(w) != MeasureSpec.UNSPECIFIED && inner > 0) {

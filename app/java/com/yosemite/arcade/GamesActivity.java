@@ -1054,17 +1054,11 @@ public class GamesActivity extends TvActivity {
         if (narrow) lg.title.setMaxLines(2);
         lg.title.setEllipsize(TextUtils.TruncateAt.END);
         showTitle(titleCount);
-        if (gridView instanceof BrowseUi.AutoGrid) {
-            BrowseUi.AutoGrid ag = (BrowseUi.AutoGrid) gridView;
-            if (narrow) ag.fill(Device.coverFamily(gridShape), in, this::gridTile); // (wide boxes: two to a line)
-            else {
-                ag.fill(null, 0, null);
-                gridView.setStretchMode(GridView.STRETCH_SPACING);
-                coverW = wideCoverW;
-                coverH = ui.px(BrowseUi.CH);
-                adapter.notifyDataSetChanged();
-            }
-        }
+        BrowseUi.AutoGrid.hold(gridView, narrow, Device.coverFamily(gridShape), in, this::gridTile, () -> { // (wide boxes: two to a line)
+            coverW = wideCoverW;
+            coverH = ui.px(BrowseUi.CH);
+            adapter.notifyDataSetChanged();
+        });
         if (!narrow) lg.downInto(sortSeg, filterSeg, randomChip);
         upFromGrid();
     }
