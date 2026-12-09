@@ -17,11 +17,12 @@ import org.json.JSONObject;
  * window (an open Fold: stacked()), the picture sits at the top, cut to the game's own shape (shape()), and the face
  * at the bottom with a small bar (bar(): Menu; Chat, Mic and Camera when someone is there; the player and the time);
  * friends' cameras take the room between. The bar's Chat opens a sheet in the face's place, sized for the keyboard
- * (sheet()); while the upright game menu is open the bar stays, on top of the menu's sheet (barOnly). On an open Fold or a
- * tablet the face shrinks to leave the picture the full width (TouchFace.stackedScale); half folded on its side like
- * a laptop (Hinge), the picture above the fold and the controller below it. Sideways on a phone, the sideways face
- * lies see-through over the picture. A real
- * controller pressed hides it and gives its seat back; a tap on the picture brings it back.
+ * (GameLayout.chatSheet); while the upright game menu is open the bar stays, on top of the menu's sheet (barOnly). On
+ * an open Fold or a tablet the face shrinks to leave the picture the full width (TouchFace.stackedScale); half folded
+ * on its side like a laptop (Hinge), the picture above the fold and the controller below it. Sideways on a phone, the
+ * sideways face lies see-through over the picture. Where all of it goes is the game screen's one plan (GameLayout):
+ * this class says what it is (layoutIn) and puts its view and the touch zone where the plan says (apply, placeZone).
+ * A real controller pressed hides it and gives its seat back; a tap on the picture brings it back.
  *
  * DS and 3DS: the bar's Touch (off by default, kept per console family) shows both screens upright too and lays a
  * see-through zone over the lower screen on the picture: a finger there is the seat's mouse at that point (touchScreen,
@@ -55,8 +56,6 @@ final class StreamTouchPad implements TouchFace.Sink {
     private int kb;
     /** Lines not read yet (PhoneNotes): the count on the bar's Chat. */
     private int unread;
-    /** Stacked: where the game's picture ends, px from the top of the screen (placePicture); 0 = not placed yet. */
-    private int foot;
     private final android.view.ViewTreeObserver.OnGlobalLayoutListener keys = this::keyboard;
     /** A press counts for the delay only when it comes this soon after its finger down (a slide onto a button doesn't). */
     private static final long MATCH_MS = 250;
@@ -128,13 +127,6 @@ final class StreamTouchPad implements TouchFace.Sink {
         if (r == null || !visible() || stacked(r.getWidth(), r.getHeight())) return 0;
         int right = face.barRight();
         return right > 0 ? right : -1;
-    }
-
-    /** The DS / 3DS lower screen's touch zone on the picture: its top, px from the screen's top; -1 when it isn't there. */
-    int zoneTop() {
-        if (zone == null || zone.getVisibility() != View.VISIBLE) return -1;
-        ViewGroup.LayoutParams lp = zone.getLayoutParams();
-        return lp instanceof FrameLayout.LayoutParams ? ((FrameLayout.LayoutParams) lp).topMargin : -1;
     }
 
     /** The game ran and the controller came up once (or a real controller stood in for it): shown() is the truth since. */
@@ -212,12 +204,9 @@ final class StreamTouchPad implements TouchFace.Sink {
         face.destroy();
     }
 
-    /**
-     * The face goes under the picture (the upright face) rather than see-through over it: upright, and either way up
-     * on a near-square window (an open Fold), where sideways would leave the picture too little room beside it.
-     */
+    /** The face goes under the picture (the upright face) rather than see-through over it (GameLayout.stacked). */
     boolean stacked(int w, int h) {
-        return h > w || Device.nearSquare(w, h) || folded();
+        return GameLayout.stacked(w, h, folded());
     }
 
     /** Half folded on its side like a laptop (Hinge): the controller takes the half below the fold. */
@@ -225,14 +214,9 @@ final class StreamTouchPad implements TouchFace.Sink {
         return hinge != null && hinge.flat();
     }
 
-    /** Stacked and shown: the room the bar and the face take at the bottom, in px (0 when nothing is under the picture). */
-    int height(int w, int h) {
-        return visible() && stacked(w, h) ? room(w, h) : 0;
-    }
-
     /**
      * Stacked: the room the bar and the face take at the bottom when shown, in px, shown or not (also the upright game
-     * menu's height): sized for the game's picture at the top, full width (TouchFace.stackedScale; the cut-out's
+     * menu's height, GameLayout.menuSheet): sized for the game's picture at the top, full width (TouchFace.stackedScale; the cut-out's
      * depth and the picture's shape from the game screen). Half folded (Hinge): the half below the fold, the picture
      * above it (the face fits the half and sits at its bottom).
      */
@@ -252,26 +236,6 @@ final class StreamTouchPad implements TouchFace.Sink {
     void comfort() {
         face.buzz = a.store.padBuzz();
         face.buzz(12);
-    }
-
-    /**
-     * Stacked and shown: what the controller takes at the bottom right now, in px: its room, or with the chat open
-     * the chat's sheet (sheet()). Others' cameras leave it free (CameraPlace.stacked's now): while the chat is open
-     * they wait in the corner rather than lie over it.
-     */
-    int taken(int w, int h) {
-        int ph = height(w, h);
-        return ph > 0 && face.chatOpen() ? sheet(h, ph) : ph;
-    }
-
-    /**
-     * Stacked with the chat open: the pad's layer as tall as the chat's sheet (TouchFace.chatSheet), in px: in the
-     * controller's place (pad px) and the empty room above it, up to the picture's foot. The picture never moves for
-     * it, and the keyboard then slides over the sheet's quick pad alone.
-     */
-    private int sheet(int h, int pad) {
-        int sheet = TouchFace.chatSheet(a.getResources().getDisplayMetrics().density, h, kb, pad, foot > 0 ? h - foot : 0);
-        return Math.max(pad, Math.min(sheet, h - a.topInset()));
     }
 
     /**
@@ -296,7 +260,7 @@ final class StreamTouchPad implements TouchFace.Sink {
         a.placePicture();
     }
 
-    /** The game shows and the controller is up (a menu may lie over the face's place). */
+    /** The game shows and the controller is up (a menu may lie over the face's place; GameLayout counts it from In.live). */
     private boolean up() {
         return shown && a.game.ran() && !a.game.ending() && (a.launch == null || a.launch.getVisibility() != View.VISIBLE);
     }
@@ -312,54 +276,53 @@ final class StreamTouchPad implements TouchFace.Sink {
         return up() && p != null && p.sheet();
     }
 
-    /** The bar on top of the open upright game menu, in px (0: no bar there). For what is placed around it. */
-    int barOver() {
-        return barOnly() ? TouchFace.barPx(a) : 0;
-    }
-
-    /** The bar that will stay on top of an upright game menu opened now, in px (0: the controller isn't up). */
-    int barForMenu() {
-        return up() ? TouchFace.barPx(a) : 0;
-    }
-
-    /** Where the face's view starts, px from the screen's top, as refresh last placed it (0 sideways: the whole screen). */
+    /** Where the face's view starts, px from the screen's top, as apply last placed it (0 sideways: the whole screen). */
     private int viewTop;
 
-    /**
-     * Where a finger works the controller, px on the game screen (TouchFace.keep): others' camera tiles keep off it
-     * (CameraPlace.clearOf). Also while the game menu lies over it (its places stay the same, so opening the menu never
-     * moves the tiles or the picture); null while the controller is hidden. Main thread.
-     */
-    float[][] keep() {
-        return shown && started ? face.keep(0, viewTop) : null;
-    }
+    /** Main thread: the face that fits the way the phone is held, shown or not, and where (the game screen's plan as it is now). */
+    void refresh() { apply(a.layout()); }
 
-    /** Main thread: the face that fits the way the phone is held, shown or not, and where. */
-    void refresh() {
-        int w = a.root.getWidth(), h = a.root.getHeight();
-        boolean bar = barOnly() && w > 0 && h > 0, on = bar || visible() && w > 0 && h > 0;
+    /**
+     * The game screen's plan (GameLayout; null before the screen has a size): the face shown or not, the upright one
+     * under the picture or the sideways one over it, at the plan's height. Upright with the chat open that is the chat's
+     * sheet, sized for the keyboard, so the picture stays as it is and nothing moves when typing starts; under the open
+     * upright game menu, the bar alone, standing on the sheet. Main thread.
+     */
+    void apply(GameLayout.Plan p) {
+        boolean on = p != null && p.face;
         View web = face.view();
         if (on) {
-            boolean tall = bar || stacked(w, h); // the upright face, under the picture
             ViewGroup.LayoutParams old = web.getLayoutParams();
-            // the game menu's sheet is open: the bar alone, standing on the sheet
-            int ph = bar ? TouchFace.barPx(a) : tall ? height(w, h) : ViewGroup.LayoutParams.MATCH_PARENT, up = bar ? a.panel.sheetHeight() : 0;
-            // the chat is open: its sheet in the controller's place and the empty room above it, sized for the
-            // keyboard (sheet()): the picture stays as it is, and nothing moves when typing starts
-            if (tall && !bar && face.chatOpen()) ph = sheet(h, ph);
+            int ph = p.faceHeight < 0 ? ViewGroup.LayoutParams.MATCH_PARENT : p.faceHeight, up = p.faceBelow;
             if (!(old instanceof FrameLayout.LayoutParams) || old.height != ph || ((FrameLayout.LayoutParams) old).bottomMargin != up) {
                 FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ph, Gravity.BOTTOM);
                 lp.bottomMargin = up;
                 web.setLayoutParams(lp);
             }
-            // (under the menu the face keeps the places it had: the cameras don't move for the menu, keep())
-            if (!bar) viewTop = tall ? h - ph - up : 0;
+            // (under the menu the face keeps the places it had: the cameras don't move for the menu, In.keepTop)
+            if (!p.barOnly) viewTop = p.faceTop;
             else face.releaseAll(); // nothing stays held in the game under the menu
-            load(tall);
+            load(p.tall);
             bar();
         } else face.releaseAll();
         int v = on ? View.VISIBLE : View.GONE;
         if (web.getVisibility() != v) web.setVisibility(v);
+    }
+
+    /** What the controller adds to the game screen's layout (GameLayout.In) for a w x h px window. Main thread. */
+    void layoutIn(GameLayout.In in, int w, int h) {
+        in.pad = true;
+        in.shown = shown;
+        in.folded = folded();
+        in.room = room(w, h);
+        in.chat = chatOpen();
+        in.kb = kb;
+        in.barRight = barRight();
+        // where a finger works the face (TouchFace.keep): others' camera tiles keep off it (CameraPlace.clearOf), also
+        // while the game menu lies over it; none while hidden. GameLayout counts it from where the view is now
+        in.keep = shown && started ? face.keep(0, 0) : null;
+        in.keepTop = viewTop;
+        in.touchScreen = screen;
     }
 
     private void load(boolean tall) {
@@ -458,25 +421,20 @@ final class StreamTouchPad implements TouchFace.Sink {
 
     /**
      * After every placing of the picture (StreamActivity.placePicture, also when the picture stays where it is): the
-     * stream's whole picture is fw x fh px with its top left at left, top, the game in it of shape game (width over
-     * height). The zone lies over the game's lower screen while Touch is on, the game runs, no menu or loading page is
-     * up and the chat isn't open (its sheet may reach over the lower screen); otherwise it is gone and a finger on it
-     * is let go. Main thread.
+     * zone where the plan puts it, {left, top, width, height} px over the game's lower screen, with game the game inside
+     * the stream's picture (GameLayout.gameIn). The plan has it while Touch is on, the game runs, no menu or loading
+     * page is up and the chat isn't open (its sheet may reach over the lower screen); otherwise (null) it is gone and a
+     * finger on it is let go. Main thread.
      */
-    void placeZone(float left, float top, float fw, float fh, float game) {
+    void placeZone(int[] at, float[] game) {
         if (zone == null) return;
-        boolean on = touchOn() && fw > 0 && fh > 0 && a.game.ran() && !a.game.ending() && a.panel == null && !face.chatOpen()
-                && (a.launch == null || a.launch.getVisibility() != View.VISIBLE);
-        if (!on) {
+        if (at == null || game == null) {
             letGo();
             if (zone.getVisibility() != View.GONE) zone.setVisibility(View.GONE);
             return;
         }
-        float[] g = gameIn(game, fw / fh);
-        zoneGame = g;
-        float gw = g[2] - g[0], gh = g[3] - g[1];
-        int l = Math.round(left + (g[0] + screen[0] * gw) * fw), t = Math.round(top + (g[1] + screen[1] * gh) * fh);
-        int w = Math.round(left + (g[0] + screen[2] * gw) * fw) - l, h = Math.round(top + (g[1] + screen[3] * gh) * fh) - t;
+        zoneGame = game;
+        int l = at[0], t = at[1], w = at[2], h = at[3];
         ViewGroup.LayoutParams old = zone.getLayoutParams();
         if (!(old instanceof FrameLayout.LayoutParams) || old.width != w || old.height != h
                 || ((FrameLayout.LayoutParams) old).leftMargin != l || ((FrameLayout.LayoutParams) old).topMargin != t) {
@@ -563,16 +521,7 @@ final class StreamTouchPad implements TouchFace.Sink {
     }
 
     /**
-     * The game inside the stream's picture {left, top, right, bottom} (0..1): a game of shape game (width over height)
-     * drawn as large as it fits, in the middle of a picture of shape picture (as placePicture lays it out).
-     */
-    static float[] gameIn(float game, float picture) {
-        float cw = game < picture ? game / picture : 1f, ch = game > picture ? picture / game : 1f;
-        return new float[]{(1 - cw) / 2, (1 - ch) / 2, (1 + cw) / 2, (1 + ch) / 2};
-    }
-
-    /**
-     * A finger at u, v (0..1, kept inside) on the touch screen scr of the game (gameIn) → the point in the seat's
+     * A finger at u, v (0..1, kept inside) on the touch screen scr of the game (GameLayout.gameIn) → the point in the seat's
      * display of dw x dh px, the absolute mouse's own pixels: {x, y}.
      */
     static int[] desk(float u, float v, float[] game, float[] scr, int dw, int dh) {
@@ -583,79 +532,16 @@ final class StreamTouchPad implements TouchFace.Sink {
         return new int[]{Math.max(0, Math.min(dw - 1, Math.round(sx * dw))), Math.max(0, Math.min(dh - 1, Math.round(sy * dh)))};
     }
 
-    // ---- where the picture goes ---------------------------------------------------------------------------
-
-    /**
-     * Stacked: the picture's foot as just placed (px from the top), for the chat's sheet. With the chat open and the
-     * foot somewhere else than the sheet was sized for, the sheet is sized again. Main thread.
-     */
-    void foot(int px) {
-        if (px == foot) return;
-        foot = px;
-        if (face.chatOpen() && visible()) refresh();
-    }
-
-    /**
-     * Upright on a screen h px tall: the game menu sheet's height in px. The picture sits at the top, its foot at
-     * below px, and never moves for the menu. On a phone the sheet is exactly the controller's own room (room(): the
-     * bar and the face), in its place; what doesn't fit scrolls inside the sheet. On a tablet the face stops growing
-     * (TouchFace.MAX) while the screen doesn't, so its room can be a quarter of the height, a list of two rows: there the
-     * sheet takes up to half the screen, but only out of the empty room between the picture and the controller, never
-     * over the picture. Before there is a controller to measure (padRoom 0), a bit over half of the screen (the picture
-     * is then placed above it).
-     */
-    static int menuSheet(int padRoom, int h, float below, boolean tablet) {
-        if (padRoom <= 0) return Math.round(h * .55f);
-        int s = Math.min(padRoom, h);
-        if (!tablet) return s;
-        int free = (int) Math.floor(h - below); // from the picture's foot to the bottom of the screen
-        return Math.max(s, Math.min(h / 2, free));
-    }
-
-    /**
-     * Stacked (upright, an open Fold): the game's picture at the top of a w x h px screen, below its top px (the camera
-     * cut-out), with padH px at the bottom taken (the controller, or the game menu sheet in its place; 0 for none), the
-     * picture of shape (its width over its height): {left, top, width, height} in px. As wide as the screen unless that
-     * is too tall for the room between; then as tall as that room, in the middle across. What is left between the
-     * picture and the controller is the cameras' (or black).
-     */
-    static float[] place(int w, int h, int top, int padH, float shape) {
-        float room = Math.max(0, h - top - padH), pw = w, ph = w / shape;
-        if (ph > room) { ph = room; pw = ph * shape; }
-        return new float[]{(w - pw) / 2, top, pw, ph};
-    }
-
-    /**
-     * Stacked: the px the picture leaves under it (place's padH). menu: a game menu is open (over where the controller
-     * was); shown: the controller is shown (not hidden); room: its room (room()); now: what the controller takes now
-     * (height(): its room, or 0 hidden). With a menu open the picture keeps what it had without: the controller's room
-     * when shown, nothing when hidden (the menu then lies over the picture's foot where that reaches so far). So
-     * opening or closing the menu never moves the picture or changes its size.
-     */
-    static int under(boolean menu, boolean shown, int room, int now) {
-        return menu ? (shown ? room : 0) : now;
-    }
-
-    /**
-     * Nothing under the picture (sideways on a phone or tablet, the face see-through over it): the picture as large as
-     * the w x h px screen allows, in its middle: {left, top, width, height} in px.
-     */
-    static float[] middle(int w, int h, float shape) {
-        float pw = w, ph = w / shape;
-        if (ph > h) { ph = h; pw = ph * shape; }
-        return new float[]{(w - pw) / 2, (h - ph) / 2, pw, ph};
-    }
-
     /**
      * The picture's shape as the page hears it (its "pic" option: the face's hands keep to the bars beside a picture
-     * of this shape, drawn as middle() draws it): to three places, so a frame's rounding never loads the face again;
+     * of this shape, drawn as GameLayout.middle draws it): to three places, so a frame's rounding never loads the face again;
      * 0 (no picture to keep off) for one not known yet.
      */
     static double picShape(float shape) {
         return shape > 0.1f && shape < 10f ? Math.round(shape * 1000) / 1000.0 : 0;
     }
 
-    /** The game picture's shape sideways (both screens of a DS, nothing cut): what middle() draws, as wide over tall. */
+    /** The game picture's shape sideways (both screens of a DS, nothing cut): what GameLayout.middle draws, as wide over tall. */
     static float sideways(String slug) {
         float[] s = shape(slug, false);
         return s[0] / (s[2] - s[1]);

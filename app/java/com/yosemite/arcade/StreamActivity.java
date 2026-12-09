@@ -3191,16 +3191,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     }
 
     /**
-     * Upright: the game menu sheet's height in px (StreamTouchPad.menuSheet): the controller's room, shown or hidden; on
-     * a tablet up to half the screen, out of the empty room under the picture as it stands (placePicture: with the
-     * controller hidden, nothing under it). The picture at the top never moves. With the controller up its bar stays,
-     * on top of the sheet (StreamTouchPad.barOnly): the sheet leaves it its room, so on a phone the bar is where it was.
+     * Upright: the game menu sheet's height in px (GameLayout.menuHeight): the controller's room, shown or hidden; on
+     * a tablet up to half the screen, out of the empty room under the picture as it stands. The picture at the top
+     * never moves. With the controller up its bar stays, on top of the sheet: the sheet leaves it its room.
      */
     private int menuHeight() {
-        int w = root.getWidth(), h = root.getHeight(), room = touchPad == null ? 0 : touchPad.room(w, h);
-        boolean on = touchPad != null && touchPad.shown();
-        float[] at = StreamTouchPad.place(w, h, topInset(), on ? room : 0, shown(on)[4]);
-        return StreamTouchPad.menuSheet(room, h, at[1] + at[3], Device.tablet(this)) - (touchPad == null ? 0 : touchPad.barForMenu());
+        return GameLayout.menuHeight(layoutIn(root.getWidth(), root.getHeight()));
     }
 
     private int menuTab;       // the game menu's open tab: 0 Game, 1 Party
@@ -3670,36 +3666,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     };
 
     /**
-     * Where the message strip goes now (PhoneNotes.Host.slot). Stacked (upright, an open Fold): just above what lies
-     * at the bottom (the controller's bar, the game menu's sheet; with neither, near the screen's foot), under the
-     * picture, and above a DS's lower screen while it is touched by finger. Sideways: at the top in the middle, beside
-     * the bar and clear of others' cameras (no face has a button that high). None while a dialog is up, or while the
-     * menu's sidebar lies over the game sideways (its Party tab has the lines). Main thread.
+     * Where the message strip goes now (PhoneNotes.Host.slot): where the game screen's plan puts it (GameLayout: above
+     * what lies at the bottom upright, at the top beside the bar sideways). None while a dialog is up. Main thread.
      */
     private int[] noteSlot() {
         if (root == null || isFinishing() || Dlg.topFor(this) != null) return null;
-        int w = root.getWidth(), h = root.getHeight();
-        if (w <= 0 || h <= 0) return null;
-        int gap = Ui.dp(this, 8), edge = Ui.dp(this, 16), want = Ui.dp(this, 560);
-        boolean stack = touchPad != null ? touchPad.stacked(w, h) : h > w || Device.nearSquare(w, h);
-        if (stack) {
-            int taken = panel != null && panel.sheet() ? panel.sheetHeight() + (touchPad == null ? 0 : touchPad.barOver())
-                    : touchPad == null ? 0 : touchPad.taken(w, h);
-            int foot = h - (taken > 0 ? taken + gap : Ui.dp(this, 48));
-            int zone = touchPad == null ? -1 : touchPad.zoneTop();
-            if (zone >= 0) foot = Math.min(foot, zone - gap); // (a finger on the lower screen is the game's)
-            int[] x = NoteQueue.across(w, edge, w - edge, want);
-            return new int[]{x[0], x[1], foot, PhoneNotes.BOTTOM};
-        }
-        if (panel != null) return null;
-        int top = topInset() + gap, from = edge, to = w - edge;
-        int bar = touchPad == null ? 0 : touchPad.barRight();
-        if (bar < 0) return null; // the bar is there, but not yet where (TouchFace.Sink.barMoved places it again)
-        if (bar > 0) from = Math.max(from, bar + gap);
-        RoomMedia rm = party.roomMedia;
-        if (rm != null) to = Math.min(to, Math.round(rm.leftOfTiles(top, top + Ui.dp(this, 36))) - gap);
-        int[] x = NoteQueue.across(w, from, to, want);
-        return x[1] < Ui.dp(this, 120) ? null : new int[]{x[0], x[1], top, PhoneNotes.TOP};
+        GameLayout.Plan p = layout();
+        return p == null ? null : p.note;
     }
 
     // ---- the chat on a phone's controller bar (StreamTouchPad) ----
@@ -3999,17 +3972,20 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     }
 
     /**
-     * Phone or tablet (a TV keeps the whole screen, as always): the picture cut to the game's own shape
-     * (StreamTouchPad.shape: the black bars beside a 4:3 game are not shown upright); stacked, at the top below the
-     * camera cut-out, as wide as the screen where the controller's room allows (StreamTouchPad.place), the cameras
-     * under it; sideways on a phone in the middle, the face over it. The screen is free to turn while the game runs.
-     * Runs after every layout of the screen and every new configuration; changes only what is different.
+     * Phone or tablet (a TV keeps the whole screen, as always): everything on the game screen where its one plan puts it
+     * (GameLayout.plan, from layoutIn): the picture cut to the game's own shape (StreamTouchPad.shape: the black bars
+     * beside a 4:3 game are not shown upright); stacked, at the top below the camera cut-out, as wide as the screen
+     * where the controller's room allows, the cameras under it; sideways on a phone in the middle, the face over it.
+     * The controller's view, others' cameras, a DS's touch zone and the message strip follow the same plan. The screen
+     * is free to turn while the game runs. Runs after every layout of the screen and every new configuration; changes
+     * only what is different.
      */
     void placePicture() {
         if (!Device.touch(this) || root == null || surfaceView == null) return;
         int w = root.getWidth(), h = root.getHeight();
         if (w <= 0 || h <= 0) return;
-        if (touchPad != null) touchPad.refresh();
+        GameLayout.Plan plan = GameLayout.plan(layoutIn(w, h));
+        if (touchPad != null) touchPad.apply(plan);
         Device.turn(this); // free to turn (turns()); asks only when something else changed it
         boolean tall = h > w;
         formPages(w, tall);
@@ -4018,34 +3994,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         // a Fold opened or closed with the menu open, the same way up: made again for the new window's size
         if (menuResized && panel != null && panel.isOpen() && !game.ending()) { main.post(this::reopenMenu); return; }
         menuResized = false;
-        // stacked (upright, an open Fold): the picture at the top, the controller at the bottom, the cameras between
-        boolean stack = touchPad != null ? touchPad.stacked(w, h) : tall || Device.nearSquare(w, h);
-        // what lies at the bottom now: the upright game menu where the controller was, the controller's bar on top of
-        // it (the face hides while the menu is open), or the controller (0: hidden, or nothing stacked)
-        boolean sheet = panel != null && panel.sheet();
-        int padH = sheet ? panel.sheetHeight() + (touchPad == null ? 0 : touchPad.barOver()) : touchPad == null ? 0 : touchPad.height(w, h);
-        // the room the picture leaves below it: the controller's when shown, also while the menu is open over where it
-        // was; none when hidden, menu or not (StreamTouchPad.under). The picture never moves for the menu
-        int under = !stack ? 0 : touchPad == null ? padH : StreamTouchPad.under(panel != null, touchPad.shown(), touchPad.room(w, h), padH);
-        float[] s = shown(under > 0);
-        float x0 = s[0], y0 = s[1], x1 = s[2], y1 = s[3], shape = s[4], c = s[5];
-        float[] at = stack ? StreamTouchPad.place(w, h, topInset(), under, shape) : StreamTouchPad.middle(w, h, shape);
-        // others' cameras (CameraPlace): free space first (stacked, the room between the picture and what is under it;
-        // sideways, the bar beside the picture), else over the picture's corner or in a strip the picture makes room
-        // for (it moves only then: Others' cameras, Auto by who plays here)
-        // (with the chat open, its sheet takes the room up to the picture's foot for now: the tiles wait in the corner)
         RoomMedia rm = party.roomMedia;
-        int now = sheet || touchPad == null ? padH : touchPad.taken(w, h);
-        // and never over the controller (its face lies over the whole screen sideways): CameraPlace.clearOf
-        float[][] keep = touchPad == null ? null : touchPad.keep();
-        if (rm != null) at = (stack ? rm.stacked(w, h, topInset(), under, now, shape, playersHere(), keep)
-                : rm.side(w, h, at, playersHere(), keep)).picture;
-        float pl = at[0], pt = at[1], pw = at[2], ph = at[3];
-        if (touchPad != null) touchPad.foot(stack ? Math.round(pt + ph) : 0); // (the chat's sheet stops there)
-        float fw = pw / (x1 - x0), fh = ph / (y1 - y0);                    // the whole stream picture, bars and all
-        int lw = Math.round(fw), lh = Math.round(fh), ll = Math.round(pl - x0 * fw), lt = Math.round(pt - y0 * fh);
+        if (rm != null && plan.tiles != null) rm.apply(plan.tiles);
         // the DS / 3DS lower screen's touch zone follows Touch, the menu and Hide even when the picture stays put
-        if (touchPad != null) touchPad.placeZone(pl - x0 * fw, pt - y0 * fh, fw, fh, c);
+        if (touchPad != null) touchPad.placeZone(plan.zone, plan.zoneGame);
         if (notes != null) notes.place(); // the message strip beside what moved
         // the decoder draws at the stream's own size and the display scales that to the view: a picture that moves
         // or changes size (the phone turned) never waits for the decoder to catch up with a new buffer size
@@ -4054,6 +4006,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             fixedH = videoH;
             surfaceView.getHolder().setFixedSize(videoW, videoH);
         }
+        int ll = plan.surface[0], lt = plan.surface[1], lw = plan.surface[2], lh = plan.surface[3];
         ViewGroup.LayoutParams old = surfaceView.getLayoutParams();
         if (old instanceof FrameLayout.LayoutParams) {
             FrameLayout.LayoutParams o = (FrameLayout.LayoutParams) old;
@@ -4063,6 +4016,45 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         lp.leftMargin = ll;
         lp.topMargin = lt;
         surfaceView.setLayoutParams(lp);
+    }
+
+    /**
+     * The game screen's plan as it is now (GameLayout), for what places itself between placings (the controller's view,
+     * the message strip); null before the screen has a size. Main thread.
+     */
+    GameLayout.Plan layout() {
+        if (root == null) return null;
+        int w = root.getWidth(), h = root.getHeight();
+        return w > 0 && h > 0 ? GameLayout.plan(layoutIn(w, h)) : null;
+    }
+
+    /** What the game screen is now, for its one plan (GameLayout.In), on a w x h px window. Main thread. */
+    private GameLayout.In layoutIn(int w, int h) {
+        GameLayout.In in = new GameLayout.In();
+        in.w = w;
+        in.h = h;
+        in.top = topInset();
+        in.d = getResources().getDisplayMetrics().density;
+        in.tablet = Device.tablet(this);
+        in.live = game.ran() && !game.ending() && (launch == null || launch.getVisibility() != View.VISIBLE);
+        StreamTouchPad tp = touchPad;
+        in.touchOn = tp != null && tp.touchOn();
+        in.partUnder = shown(true);
+        in.partAlone = shown(false);
+        PlayMenu m = panel;
+        in.menu = m != null;
+        in.menuSheet = m != null && m.sheet();
+        in.sheetH = in.menuSheet ? m.sheetHeight() : 0;
+        if (tp != null) tp.layoutIn(in, w, h);
+        RoomMedia rm = party.roomMedia;
+        if (rm != null) {
+            in.cameras = true;
+            in.k = rm.k();
+            in.friends = rm.friends();
+            in.self = rm.selfShown();
+            in.overGame = rm.overGame(playersHere());
+        }
+        return in;
     }
 
     /**
@@ -4129,7 +4121,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         RoomMedia rm = party.roomMedia;
         int w = root.getWidth(), h = root.getHeight();
         if (rm == null || w <= 0 || h <= 0) return;
-        float[] g = StreamTouchPad.gameIn(StreamTouchPad.shape(consoleSlug(), false)[0], w / (float) h);
+        float[] g = GameLayout.gameIn(StreamTouchPad.shape(consoleSlug(), false)[0], w / (float) h);
         float[] game = {g[0] * w, g[1] * h, (g[2] - g[0]) * w, (g[3] - g[1]) * h};
         float[] p = rm.side(w, h, game, playersHere(), null).picture; // (no controller on a TV's screen)
         // the stream's whole picture that puts the game where the plan says: scaled with it, the game's offset kept
