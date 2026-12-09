@@ -639,7 +639,7 @@ final class StreamParty {
     }
 
     /** The stream server's session context: our token for its own calls (invites, menu), our role, the emulator. */
-    RoomLink room;
+    volatile RoomLink room; // (written on the main thread, read by the work thread: writeNote -> roomMarks)
 
     /** What the phones in the room said they want (RoomLink.marks), for the game's claim note; null before the room. */
     JSONObject roomMarks() { RoomLink r = room; return r == null ? null : r.marks(); }
