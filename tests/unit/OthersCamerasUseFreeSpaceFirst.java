@@ -110,12 +110,12 @@ public final class OthersCamerasUseFreeSpaceFirst {
         CameraPlace.Plan open = CameraPlace.stacked(1080, 2400, 80, under, 2000, 16f / 9, k, 2, false, false);
         T.eq(closed.picture, open.picture, "the menu over the controller's place leaves the picture");
         CameraPlace.Plan over = CameraPlace.stacked(1080, 2400, 80, under, 2000, 16f / 9, k, 2, false, true);
-        T.eq(StreamTouchPad.place(1080, 2400, 80, under, 16f / 9), over.picture, "over the game: the picture as placed");
+        T.eq(GameLayout.place(1080, 2400, 80, under, 16f / 9), over.picture, "over the game: the picture as placed");
     }
 
     public static void testTypingInTheChatTheTilesLeaveItsRoom() {
         // a 4:3 game upright with room under it; typing, the chat takes everything from the picture's foot down
-        // (StreamTouchPad.taken): the tiles wait in the corner over the picture rather than lie over the chat
+        // (GameLayout.chatSheet): the tiles wait in the corner over the picture rather than lie over the chat
         float k = 1f;
         int under = 1000;
         CameraPlace.Plan free = CameraPlace.stacked(1080, 2400, 80, under, under, 4f / 3, k, 1, false, true);

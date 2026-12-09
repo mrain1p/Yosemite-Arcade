@@ -1363,6 +1363,9 @@
   // spot nearest the middle that no touch on the face reaches (pad_touch.js's own rules: touch.at), and no drawing,
   // label, the bar or a note showing covers. Short of room for every picture, yours gives way first, then the last friends'; with
   // room for none, none shows. Upright the face is hidden ("turn sideways"): one row along the bottom.
+  // The app's own game screen keeps the same rule in words by another method (CameraPlace.clearOf: spots beside each
+  // control, top-most then right-most, beside a game picture). They differ on purpose, each tuned to its own screen;
+  // neither is to be ported to the other.
   var camGrid = null;
   // the face in cells of 4 face px, 1 where a tile may not go, summed (a rectangle's count in four lookups); kept
   // until the face or the window changes

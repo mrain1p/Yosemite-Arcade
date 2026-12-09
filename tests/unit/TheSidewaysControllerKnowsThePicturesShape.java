@@ -1,7 +1,7 @@
 package com.yosemite.arcade;
 
 /**
- * Sideways on a phone the game's picture is drawn as large as it fits, in the middle (StreamTouchPad.middle), and the
+ * Sideways on a phone the game's picture is drawn as large as it fits, in the middle (GameLayout.middle), and the
  * face lies over the whole screen. The page hears the picture's shape (its "pic" option) so each hand keeps to the
  * black bar beside it (pad_touch.js offPicture; measured for every face by tests/pads/reach.mjs). The shape it hears is
  * the one middle() is given sideways: a DS shows both screens, so its picture is taller than wide; the shape is rounded

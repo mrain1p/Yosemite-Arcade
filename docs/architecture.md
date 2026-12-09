@@ -279,9 +279,12 @@ These are the invariants. A change that breaks one is wrong even when it works.
   never chat, `fromServer`), `RoomMedia` (others' voices and cameras, decoded off the room socket's reader; a tile's
   decoder made on a thread of its own and made again if it failed, `TileDecode`; your own "You" tile only while
   someone else is in the game). Contracts:
-  - **Where the tiles go** is `CameraPlace`'s (plain Java; applied by `RoomMedia.stacked`, `side`, `box`, placed
-    again by `RoomMedia.Host.cameras`). A tile never lies over the on-screen controller (`TouchFace.keep`,
-    `CameraPlace.clearOf`, as the phone page's `placeCams`). Free space first; else the setting Others' cameras
+  - **Where the tiles go** is `CameraPlace`'s (plain Java; on a phone or tablet's game screen part of `GameLayout`'s
+    plan, `stackedPicture` then `stackedTiles`, put there by `RoomMedia.apply`; a TV's `RoomMedia.side`, the
+    controller screen's `box`; placed again by `RoomMedia.Host.cameras`). A tile never lies over the on-screen
+    controller (`TouchFace.keep`, `CameraPlace.clearOf`). The phone page keeps that rule by a method of its own
+    (`placeCams`, free cells searched from the middle); the two differ on purpose and neither is ported to the other.
+    Free space first; else the setting Others' cameras
     (`Store`, per device): over the game (fading while quiet, `CameraPlace.talking`), in a strip, or Auto (a strip
     from two players here: `StreamInput.playersHere`, `RoomLink.Events.seatedHere`, `StreamActivity.playersChanged`).
     Opening the game menu never moves the picture.
@@ -359,20 +362,30 @@ These are the invariants. A change that breaks one is wrong even when it works.
   `TouchFace.player`). Chat upright is a sheet in the face's place, as tall as the keyboard
   (`TouchFace.chatSheet`, `Store.padKeyboard`), so nothing moves when typing starts; sideways it ends above the
   keyboard (`TouchFace.keyboardOver`). Comfort per device: `Store.padLift`, `padBuzz`, `padSee`.
+- **A phone or tablet's game screen is laid out by one plan,** `GameLayout.plan` (plain Java): from plain values
+  (`GameLayout.In`, filled by `StreamActivity.layoutIn`: the window, the cut-out, stacked or sideways, the
+  controller's room, shown or hidden, the menu and its sheet, the chat and the keyboard, the cameras and the setting,
+  Touch) it returns every place at once (`GameLayout.Plan`: the picture and the stream's view behind it, the
+  controller's view, its bar on the menu, the chat's sheet, the camera tiles, the message strip's slot, a DS's touch
+  zone). The views only apply it (`StreamActivity.placePicture`, `StreamTouchPad.apply` / `placeZone`,
+  `RoomMedia.apply`, `PhoneNotes.Host.slot`); none works out a place of its own, and something new on that screen gets
+  its place from the plan. **Nothing there moves for something else:** the picture never moves for the menu or the
+  chat (the menu keeps the room the picture had, `GameLayout.under`; the chat's sheet is sized from the picture's
+  foot, `GameLayout.chatSheet`), the upright menu is the controller's room (`GameLayout.menuSheet` /
+  `menuHeight`; the bar alone stays on top, `barOnly`; made again on a turn, `StreamActivity.reopenMenu`), the tiles
+  wait in the corner while the menu or the chat takes their room and leave the strip its band (`GameLayout.noteBand`), and the
+  strip never lies over the controller, a touched lower screen or a tile. Each past "X no longer moves Y" fix is a
+  test: `NothingOnAPhonesGameScreenMovesForSomethingElse`.
 - `StreamTouchPad`: the game's controller on a phone or tablet (one more phone player for `StreamInput`) and the
-  picture's shape (`shape()`). Upright and on a near-square window (`stacked()`) the picture sits at the top, full
-  width (`StreamActivity.topInset`, `StreamTouchPad.place`), the face at the bottom, others' cameras between
-  (`CameraPlace.stacked`). **The picture never moves for the menu or the chat:** the game menu upright sits in the
-  controller's place, exactly as tall (`StreamTouchPad.menuSheet`, `StreamTouchPad.under`; the bar alone stays on
-  top, `barOnly`, `StreamActivity.menuHeight`; made again on a turn, `StreamActivity.reopenMenu`), and the chat is a
-  sheet there too (`StreamTouchPad.sheet`, cameras waiting meanwhile, `StreamTouchPad.taken`). The face's size
-  comes from the window alone (`TouchFace.stackedScale`, `TouchFace.MAX`, `PHONE_DP`, `PHONE_GIVE`, `MIN`).
-  Sideways the picture is in the middle (`StreamTouchPad.middle`) with the face over it, each hand kept off the
-  picture (`StreamTouchPad.sideways`, `pad_touch.js` `offPicture`, `tuck`). Half folded like a laptop (`Hinge`) the
-  controller takes the half below the fold. DS and 3DS: Touch (`Store.gameTouch`) lays a zone over the lower screen
-  that is the seat's absolute mouse (`touchScreen()`, `desk()`, `StreamInput.pointerAt`). A tap on the game brings a
-  hidden controller back (`StreamActivity.tapOnGame`); Back closes an open chat first (`TouchFace.chatOpen`,
-  `closeChat`).
+  picture's shape (`shape()`); what it adds to the plan is `layoutIn`. Upright and on a near-square window
+  (`GameLayout.stacked`) the picture sits at the top, full width (`StreamActivity.topInset`, `GameLayout.place`), the
+  face at the bottom, others' cameras between. The face's size comes from the window alone (`room()`,
+  `TouchFace.stackedScale`, `TouchFace.MAX`, `PHONE_DP`, `PHONE_GIVE`, `MIN`). Sideways the picture is in the middle
+  (`GameLayout.middle`) with the face over it, each hand kept off the picture (`StreamTouchPad.sideways`,
+  `pad_touch.js` `offPicture`, `tuck`). Half folded like a laptop (`Hinge`) the controller takes the half below the
+  fold. DS and 3DS: Touch (`Store.gameTouch`) lays a zone over the lower screen that is the seat's absolute mouse
+  (`touchScreen()`, `desk()`, `StreamInput.pointerAt`). A tap on the game brings a hidden controller back
+  (`StreamActivity.tapOnGame`); Back closes an open chat first (`TouchFace.chatOpen`, `closeChat`).
 - Controller only (a phone as the controller of a game on a TV): `PadLink` reads the TV's code or a pasted link;
   `PadSeat` takes a seat of its own on the stream server (`StationApi.seat`); `QrScanner` reads the code with the
   back camera and closes it before handing on. `PadActivity` is the screen: a plain `Activity`, closed at once on a
@@ -384,7 +397,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
   `HomeActivity --es padlink '<code>'`.
 - Notes on a phone's game and controller screens (`StreamActivity`, `PadActivity`, each a `PhoneNotes.Owner`)
   **never lie over the controller, its bar or the keyboard**: one at a time in a see-through strip (`PhoneNotes`)
-  in free room the screen names (`slot()`, `PhoneNotes.band`, `TouchFace.Sink.barMoved`, `RoomMedia.leftOfTiles`,
+  in free room the screen names (`slot()`; on the game screen `GameLayout`'s plan, `TouchFace.Sink.barMoved`,
   `NoteQueue.across`). Every way in leads there: `Overlays.notice`, any toast (`Toasts.place`), the game's chat lines
   (`StreamActivity.lineIn`) and its message and party cards (`StreamActivity.card`; a TV keeps its corner cards,
   `PlayingWatch.gameCard`). `NoteQueue` (plain Java) decides the order: a spoken line before any notice; one
