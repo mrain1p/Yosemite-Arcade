@@ -2,6 +2,10 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.40 (2026-12-09)
+
+**A PS Vita controller.** PS Vita games now get their own on-screen controller in the Vita's look, sideways and upright: the D-pad and the PlayStation buttons, two sticks, L and R, Select and Start.
+
 ## 0.27.39 (2026-12-09)
 
 **PlayStation Vita games.** On a server whose stream seats run Vita games, they now get the PlayStation controller on your phone (both sticks, L and R, Select and Start) and fill the screen wide instead of sitting in a square picture.
