@@ -61,7 +61,7 @@ final class StreamAway {
             final String n = allowPending;
             allowPending = null;
             a.main.post(() -> a.allowFromNotification(n));
-        } else if (card && !a.asking.isEmpty() && !a.ending) {
+        } else if (card && !a.asking.isEmpty() && !a.game.ending()) {
             String who = a.asking.get(0);
             a.card("ASK TO JOIN", who, who + " asks to join", a.openToOthers ? "Others can join your game" : "Your game is closed to others",
                     "Open the game menu to let them in", 12_000);
@@ -70,7 +70,7 @@ final class StreamAway {
 
     /** On screen again (onStart): back in time. */
     void started() {
-        if (at != 0 && !a.ending) comeBack();
+        if (at != 0 && !a.game.ending()) comeBack();
     }
 
     /**
@@ -78,7 +78,7 @@ final class StreamAway {
      * True when it waits; false: the game ends as on a TV.
      */
     boolean left() {
-        if (!(Device.touch(a) && a.playing && at == 0 && PartyService.holdsGame(a))) return false;
+        if (!(Device.touch(a) && a.game.ran() && at == 0 && PartyService.holdsGame(a))) return false;
         go();
         return true;
     }
@@ -113,7 +113,7 @@ final class StreamAway {
      * on, as in comeBack), so it never slows or stops for them.
      */
     void roomChanged() {
-        if (at == 0 || watching || a.ending) return;
+        if (at == 0 || watching || a.game.ending()) return;
         if (!StreamPicture.keepWhileAway(a.guest(), a.openToOthers, a.partyGame, a.opennessUnknown, a.party.roomHasOthers())) return;
         watching = true;
         a.reconnectNow("Native stream: someone joined while away, the picture keeps coming");
@@ -125,7 +125,7 @@ final class StreamAway {
      * as the screen comes to the front. Phones and tablets.
      */
     void keepGame() {
-        if (!a.inFront || !Device.touch(a) || !a.playing || a.ending || at != 0 || PartyService.holdsGame(a)) return;
+        if (!a.inFront || !Device.touch(a) || !a.game.ran() || a.game.ending() || at != 0 || PartyService.holdsGame(a)) return;
         PartyService.holdGame(a, a.gameName);
         PartyService.onSwiped = swiped;
     }
@@ -151,10 +151,10 @@ final class StreamAway {
     /** Away for the whole wait: save and quit (a guest leaves), as leaving did before the wait existed. */
     private final Runnable over = new Runnable() {
         @Override public void run() {
-            if (at == 0 || a.ending) return;
+            if (at == 0 || a.game.ending()) return;
             boolean guest = a.guest();
             String host = a.getIntent().getStringExtra(StreamActivity.EXTRA_JOIN_HOST);
-            a.endSession(a.playing, "Away " + PartyService.AWAY_SAYS);
+            a.endSession(a.game.ran(), "Away " + PartyService.AWAY_SAYS);
             releaseLock();
             a.finish();
             PartyService.gameEnded(a, !guest ? "Saved and quit " + a.gameName + " after " + PartyService.AWAY_SAYS + " away"
@@ -165,8 +165,8 @@ final class StreamAway {
     /** Swiped away from Recents while the game waited: save and quit now (Android may not close this screen itself). */
     final Runnable swiped = new Runnable() {
         @Override public void run() {
-            if (a.ending || a.isDestroyed()) return;
-            a.endSession(a.playing, "Swiped away");
+            if (a.game.ending() || a.isDestroyed()) return;
+            a.endSession(a.game.ran(), "Swiped away");
             releaseLock();
             a.finish();
         }

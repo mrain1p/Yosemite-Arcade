@@ -1,12 +1,10 @@
 package com.yosemite.arcade;
 
 /**
- * Where a streamed game is, as one word. The stream player (StreamActivity) keeps this in a handful of flags
- * written in different places (ending, playing, serverEnded, spotWaiting, the problem page, the away watch);
- * this is the one reading of them, in the order that decides when two are set at once. New code asks
- * StreamActivity.phase() instead of combining flags itself, and the event log names the phase with each
- * summary. The flags are still what is written: each one that moves in here is one less place to get the
- * combination wrong.
+ * Where a streamed game is, as one word. GamePhase writes it (each move named for what happened) and
+ * StreamActivity.phase() reads it, with the problem page and stepping away as their owners keep them; of() decides
+ * when two hold at once. New code asks StreamActivity.phase() instead of combining questions itself, and the event log
+ * names the phase with each summary.
  */
 enum StreamPhase {
     /** Before the first picture: claiming the console, connecting, the start screen. */
@@ -33,9 +31,6 @@ enum StreamPhase {
         if (spotWaiting) return WAITING_FOR_SPOT;
         return playing ? PLAYING : STARTING;
     }
-
-    /** Whether the game is the player's to end from here: a save and quit, or a release, has something to act on. */
-    boolean live() { return this == PLAYING || this == AWAY || this == STARTING || this == WAITING_FOR_SPOT || this == PROBLEM; }
 
     /** Whether the game's picture is up and the player is in it: nothing in the way (a problem page, the waiting page), nothing over. */
     boolean inGame() { return this == PLAYING || this == AWAY; }

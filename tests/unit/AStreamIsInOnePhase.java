@@ -30,13 +30,6 @@ public class AStreamIsInOnePhase {
         T.eq(StreamPhase.STARTING, StreamPhase.of(false, false, false, true, false, false), "stepped away before it ran");
     }
 
-    public static void testWhatCanStillBeEnded() {
-        T.yes(StreamPhase.PLAYING.live(), "playing");
-        T.yes(StreamPhase.PROBLEM.live(), "a problem page may still hold the console");
-        T.no(StreamPhase.ENDING.live(), "ending");
-        T.no(StreamPhase.ENDED_BY_SERVER.live(), "ended by RomM");
-    }
-
     public static void testWhatCountsAsBeingInTheGame() {
         T.yes(StreamPhase.PLAYING.inGame(), "playing");
         T.yes(StreamPhase.AWAY.inGame(), "stepped away, the game still runs");

@@ -29,7 +29,7 @@ final class StreamIdle {
 
     /** Every second while the game runs (the stats tick). */
     void tick() {
-        if (!a.playing) return;
+        if (!a.game.ran()) return;
         long now = android.os.SystemClock.elapsedRealtime();
         if (idle == null) idle = new IdleWatch(a.store.stillPlayingMinutes() * 60_000L, now);
         StreamInput in = a.input;
@@ -60,7 +60,7 @@ final class StreamIdle {
 
     /** The question over the game: Keep playing first and focused (OK, A, Back and a tap beside it all keep playing). */
     private void ask() {
-        if (a.isFinishing() || a.ending) return;
+        if (a.isFinishing() || a.game.ending()) return;
         dismiss();
         a.closeMenu();
         // the dialog takes the keys from here: nothing may stay held in the game (its key-ups go to the dialog)

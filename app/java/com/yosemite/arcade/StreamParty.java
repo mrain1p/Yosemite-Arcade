@@ -89,7 +89,7 @@ final class StreamParty {
     boolean roomHasOthers() {
         RoomLink r = room;
         if (r == null) return false;
-        if (a.joined || a.inviteMode) return true; // a guest is always with its host (the room's list leaves the host out)
+        if (a.guest()) return true; // a guest is always with its host (the room's list leaves the host out)
         return !r.people().isEmpty();
     }
 
@@ -125,7 +125,7 @@ final class StreamParty {
     private final Runnable menuBeat = new Runnable() {
         @Override public void run() {
             RoomLink r = room;
-            if (r == null || a.ending) return;
+            if (r == null || a.game.ending()) return;
             PhoneHub.Host h = phoneHost;
             boolean open = phonePage != null && h != null && h.menu() != null;
             long now = android.os.SystemClock.uptimeMillis();
@@ -201,7 +201,7 @@ final class StreamParty {
             @Override public byte[] cover() { return a.coverBytes(); }
             @Override public android.app.Activity menu() {
                 if (!a.inFront) return TvActivity.front(); // one of our screens over the game (Players & controllers)
-                return a.panel != null || !a.playing ? a : null;
+                return a.panel != null || !a.game.ran() ? a : null;
             }
             @Override public void home() { a.main.post(a::homePressed); }
             @Override public void releaseSlot(int slot, String name) {
@@ -210,7 +210,7 @@ final class StreamParty {
                     if (a.input != null) a.input.externalGone(slot);
                     a.playersChanged();
                     DebugLog.add(a, DebugLog.EVENT, "Phone player " + seat + " left: " + name);
-                    if (!a.ending) Overlays.notice(a, a.root, name + " left (player " + seat + ")");
+                    if (!a.game.ending()) Overlays.notice(a, a.root, name + " left (player " + seat + ")");
                 });
             }
             @Override public void input(int slot, boolean button, int index, float value) {
@@ -283,7 +283,7 @@ final class StreamParty {
         String path = phonePath;
         String play = inviteParam(inviteLink("participant")), watch = inviteParam(inviteLink("readonly"));
         if (play == null) {
-            if (tries < 3) a.main.postDelayed(() -> { if (!a.ending) Library.WORK.execute(() -> makePhonePage(tries + 1)); }, 10_000);
+            if (tries < 3) a.main.postDelayed(() -> { if (!a.game.ending()) Library.WORK.execute(() -> makePhonePage(tries + 1)); }, 10_000);
             else DebugLog.add(a, DebugLog.EVENT, "Phone page: no invite from the stream server, phones use the TV's own page");
             return;
         }
@@ -658,7 +658,7 @@ final class StreamParty {
     }
 
     private void roomContext(final int ask) {
-        if (ask != roomAsk || a.ending || room != null) return;
+        if (ask != roomAsk || a.game.ending() || room != null) return;
         String r = roomCall("GET", a.station + "/api/session/context", null);
         JSONObject got = null;
         try { if (r != null) got = new JSONObject(r); } catch (Exception ignored) { }
@@ -667,7 +667,7 @@ final class StreamParty {
             int n = roomTries++;
             if (n == ROOM_AGAIN_MS.length) {
                 DebugLog.add(a, DebugLog.NETWORK, "Stream room: the stream server doesn't answer; still trying");
-                a.main.post(() -> { if (!a.ending) Overlays.notice(a, a.root, "Still setting up extra players and invites for this game…"); });
+                a.main.post(() -> { if (!a.game.ending()) Overlays.notice(a, a.root, "Still setting up extra players and invites for this game…"); });
             }
             a.work.postDelayed(() -> roomContext(ask), n < ROOM_AGAIN_MS.length ? ROOM_AGAIN_MS[n] : 30_000);
             return;
@@ -681,9 +681,9 @@ final class StreamParty {
             final String rt = a.roomUserToken;
             // a guest's own line in the room (one in by an invite link: the seat the link gave, when the context has none)
             final String ctxId = RommApi.str(o, "userPublicId");
-            final String myPublicId = ctxId.isEmpty() && a.inviteMode ? a.invitePublicId : ctxId;
+            final String myPublicId = ctxId.isEmpty() && a.role().byInvite() ? a.invitePublicId : ctxId;
             a.main.post(() -> {
-                if (a.ending || room != null) return;
+                if (a.game.ending() || room != null) return;
                 // the tiles are the game's: under its loading screen (a lone name over the steps before), over the controller
                 int under = a.launch == null ? -1 : a.root.indexOfChild(a.launch);
                 roomMedia = new RoomMedia(a, a.root, under, StreamScreens.scale(a), a.store.roomMedia(), a::cameras);
@@ -699,13 +699,13 @@ final class StreamParty {
                     @Override public void onChat(String from, String text) {
                         // a TV in the party's game as a guest: the host's TV brings the room's lines into the party,
                         // which reaches us (and our phones) already
-                        if (a.joined && a.partyGame && Party.in()) return;
+                        if (a.guest() && a.partyGame && Party.in()) return;
                         if (!a.bridgesParty() || Party.has(from)) a.lineIn(from, text); // (else its party card)
                         rememberChat(from, text);
                         a.heard(from, text);
                         if (hub != null && !a.bridgesParty()) hub.broadcastChat(from, text); // (else as a party line, Phones.partyChat)
                     }
-                    @Override public boolean isHost() { return !a.joined; }
+                    @Override public boolean isHost() { return !a.guest(); }
                     @Override public boolean padHasKeys() { return StreamParty.this.padHasKeys(); }
                     @Override public java.util.Set<Integer> localSlots() {
                         // the stream slots this TV plays: our seat while a controller or phone is here (else a phone
@@ -721,8 +721,8 @@ final class StreamParty {
                         a.main.post(a::peopleChanged);
                     }
                     // a guest: the host ends the game (its word as it quits), or the server ended it
-                    @Override public void hostEnds(JSONObject word) { if (a.joined) a.hostGameOver("its word in the room", word, true); }
-                    @Override public void sessionEnded() { if (a.joined) a.hostGameOver("the room says the game ended", null, false); }
+                    @Override public void hostEnds(JSONObject word) { if (a.guest()) a.hostGameOver("its word in the room", word, true); }
+                    @Override public void sessionEnded() { if (a.guest()) a.hostGameOver("the room says the game ended", null, false); }
                     @Override public void seatedHere(java.util.Set<Integer> slots) {
                         // phones by this TV on seats of their own play on this screen too (Auto's cameras); our own
                         // extra seats are counted already, with the controllers they carry
@@ -746,7 +746,7 @@ final class StreamParty {
                         if (m != null) m.announce();
                         // in by an invite link the stream server knows no name for us (it makes one up, "User-402"):
                         // say ours, as the phone page and a phone as a controller do; again on every reconnect
-                        if (a.inviteMode) {
+                        if (a.role().byInvite()) {
                             String n = a.inviteName; // (read from RomM before we connected: a cold start knows none yet)
                             RoomLink r = room;
                             if (r != null && n != null && !n.isEmpty()) {
@@ -768,7 +768,7 @@ final class StreamParty {
                         a.main.post(a::roomChangedWhileAway); // a host away alone: the picture keeps coming for them
                     }
                 });
-                if (a.joined) room.me(myPublicId); // (a host is the controller line)
+                if (a.guest()) room.me(myPublicId); // (a host is the controller line)
                 room.seed(a.keptMarks); // gone back in: what the phones here said before the app closed
                 room.start();
                 a.main.postDelayed(menuBeat, 250);

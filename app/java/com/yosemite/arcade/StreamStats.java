@@ -186,7 +186,7 @@ final class StreamStats {
         VideoPipe video = a.video;
         AudioEngine audio = a.audio;
         long secs = (System.currentTimeMillis() - a.startedAt) / 1000;
-        summary.append("Native stream ended (").append(how).append(", was ").append(a.phaseBefore.word()).append(") after ").append(secs).append(" s: ")
+        summary.append("Native stream ended (").append(how).append(", was ").append(a.game.before().word()).append(") after ").append(secs).append(" s: ")
                 .append(video.framesReleased).append("/").append(video.framesIn).append(" frames to the screen (")
                 .append(video.framesShown).append(" reported shown), ")
                 .append(video.framesDropped).append(" dropped, ")
