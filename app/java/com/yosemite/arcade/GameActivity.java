@@ -255,7 +255,7 @@ public class GameActivity extends TvActivity {
         Library.WORK.execute(() -> {
             final List<JSONObject> v = sib == null ? null : sib.length() == 0 ? new ArrayList<>() : GameData.versions(b, sib, 8);
             final LibraryActivity.Playing p = st ? GameData.playing(b, want) : null;
-            final long ms = GameData.playTime(b, want);
+            final long ms = PlaySessions.ofGame(b, want);
             runOnUiThread(() -> {
                 if (isFinishing() || want != romId || rom == null) return;
                 if (v != null) versionDetails = v;
@@ -550,21 +550,21 @@ public class GameActivity extends TvActivity {
     /** "NINTENDO 64 · 1998". */
     private String eyebrowLine() {
         StringBuilder eye = new StringBuilder(platformName());
-        long released = released();
-        if (released > 0) eye.append(" · ").append(utc("yyyy").format(new java.util.Date(released)));
+        long released = GameFacts.released(rom);
+        if (released > 0) eye.append(" · ").append(GameFacts.utc("yyyy").format(new java.util.Date(released)));
         return eye.toString();
     }
 
     /** The banner's facts, shortest first: genres, players, where it is from, its age rating. */
     private List<String> heroFacts() {
         List<String> out = new ArrayList<>();
-        List<String> genres = meta("genres");
+        List<String> genres = GameFacts.meta(rom, "genres");
         if (!genres.isEmpty()) out.add(TextUtils.join(" · ", genres.subList(0, Math.min(2, genres.size()))));
-        String players = players();
+        String players = GameFacts.players(rom);
         if (!players.isEmpty()) out.add(players);
-        String place = place();
+        String place = GameFacts.place(rom, UiPrefs.coverLanguage(this));
         if (!place.isEmpty()) out.add(place);
-        List<String> ages = ages();
+        List<String> ages = GameFacts.ages(rom);
         if (!ages.isEmpty()) out.add(ages.get(0));
         return out;
     }
@@ -734,9 +734,9 @@ public class GameActivity extends TvActivity {
         LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
         il.leftMargin = ui.px(28);
         top.addView(info, il);
-        long released = released(); // (the console's short name: its full one takes three lines beside the poster)
+        long released = GameFacts.released(rom); // (the console's short name: its full one takes three lines beside the poster)
         info.addView(ui.eyebrow(HomeTiles.join(" · ", BrowseUi.shortName(slug(), platformName()),
-                released > 0 ? utc("yyyy").format(new java.util.Date(released)) : "")), LibraryUi.wrap());
+                released > 0 ? GameFacts.utc("yyyy").format(new java.util.Date(released)) : "")), LibraryUi.wrap());
         TextView title = ui.text(gameName(), 40, LibraryUi.TEXT, 700);
         title.setMaxLines(3);
         title.setEllipsize(TextUtils.TruncateAt.END);
@@ -859,7 +859,7 @@ public class GameActivity extends TvActivity {
     private void addAction(ViewGroup row, View v) {
         ViewGroup.LayoutParams p = v.getLayoutParams();
         LinearLayout.LayoutParams l = p instanceof LinearLayout.LayoutParams ? (LinearLayout.LayoutParams) p : LibraryUi.wrap();
-        l.leftMargin = row instanceof LibraryUi.FlowRow ? 0 : ui.px(14) - 2 * in; // a wrapping row keeps its own gaps
+        l.leftMargin = row instanceof FlowRow ? 0 : ui.px(14) - 2 * in; // a wrapping row keeps its own gaps
         row.addView(v, l);
     }
 
@@ -882,7 +882,7 @@ public class GameActivity extends TvActivity {
         t.setPadding(ui.px(14), 0, ui.px(14), 0);
         t.setBackground(chipFace());
         LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(38));
-        if (row.getChildCount() > 0 && !(row instanceof LibraryUi.FlowRow)) l.leftMargin = ui.px(10);
+        if (row.getChildCount() > 0 && !(row instanceof FlowRow)) l.leftMargin = ui.px(10);
         row.addView(t, l);
     }
 
@@ -893,7 +893,7 @@ public class GameActivity extends TvActivity {
         p.setPadding(ui.px(4), 0, ui.px(16), 0);
         p.setBackground(chipFace());
         JSONObject igdb = rom.optJSONObject("igdb_metadata");
-        double igdbRating = igdb == null ? 0 : parse(igdb.optString("total_rating"));
+        double igdbRating = igdb == null ? 0 : GameFacts.number(igdb.optString("total_rating"));
         if (igdbRating > 0) {
             TextView n = ui.text(String.valueOf(Math.round(igdbRating)), 17, Look.GREEN_TEXT, 700);
             n.setGravity(Gravity.CENTER);
@@ -916,14 +916,14 @@ public class GameActivity extends TvActivity {
         if (story > 0 || all > 0) {
             scoreDivider(p);
             p.addView(ui.iconView(Icons.I.CLOCK, Look.LAVENDER, 18));
-            if (story > 0) scoreText(p, hours(story), "story", 7);
+            if (story > 0) scoreText(p, GameFacts.hours(story), "story", 7);
             if (story > 0 && all > 0) {
                 TextView dot = ui.text("·", 18, Look.FAINT, 400);
                 LinearLayout.LayoutParams dl = LibraryUi.wrap();
                 dl.leftMargin = ui.px(7);
                 p.addView(dot, dl);
             }
-            if (all > 0) scoreText(p, hours(all), "for 100%", 7);
+            if (all > 0) scoreText(p, GameFacts.hours(all), "for 100%", 7);
         }
         if (p.getChildCount() == 0) return null;
         if (igdbRating <= 0) p.setPadding(ui.px(16), 0, ui.px(16), 0); // the green score sits close to the edge, text doesn't
@@ -1023,7 +1023,7 @@ public class GameActivity extends TvActivity {
         if (newest == null) return new String[]{startWord(), "streams from " + Store.Server.inSentence(store.active())};
         // (a console whose in-game saves the page can't read: the stream nearly always goes straight in)
         return resumeState() != 0 || !store.resumeAsks() && !pageReadsSaves()
-                ? new String[]{"Resume", "from " + friendly(GameData.when(newest), false)}
+                ? new String[]{"Resume", "from " + GameFacts.friendly(GameData.when(newest), false)}
                 : new String[]{"Resume", "pick where to start"};
     }
 
@@ -1091,8 +1091,8 @@ public class GameActivity extends TvActivity {
         joinLine.removeAllViews();
         boolean st = streamed();
         boolean open = store.playWithOthers();
-        String players = players();
-        boolean multi = maxPlayers() > 1;
+        String players = GameFacts.players(rom);
+        boolean multi = GameFacts.maxPlayers(rom) > 1;
         String text;
         int dot;
         if (st) {
@@ -1333,7 +1333,7 @@ public class GameActivity extends TvActivity {
             Hands.guard(box, "a save state", () -> id); // (a newer one may take this tile's place)
             holdForMore(box);
             name(box, "state" + id);
-            LinearLayout col = tile(box, friendly(GameData.when(st), true), slotName(st), 326, false);
+            LinearLayout col = tile(box, GameFacts.friendly(GameData.when(st), true), slotName(st), 326, false);
             add(items, col, 24);
         }
         page.addView(sec);
@@ -1390,7 +1390,7 @@ public class GameActivity extends TvActivity {
             holdForMore(box);
             name(box, "save" + id);
             String second = v.state != null ? "Goes with a save state" : v.copies > 1 ? "In-game save · " + v.copies + " copies" : "In-game save";
-            add(items, tile(box, friendly(v.time, true), second, 326, false), 24);
+            add(items, tile(box, GameFacts.friendly(v.time, true), second, 326, false), 24);
         }
         if (!o.spare.isEmpty()) {
             FrameLayout box = picture(326, 184, null);
@@ -1758,28 +1758,28 @@ public class GameActivity extends TvActivity {
 
         // the facts: each value opens the games that share it
         List<View> cells = new ArrayList<>();
-        facet(cells, "Genres", meta("genres"), "genres", "Genre");
-        facet(cells, "Franchise", meta("franchises"), "franchises", "Franchise");
-        facet(cells, "Series", meta("collections"), "collections", "Series");
-        List<String> devs = meta("developers");
+        facet(cells, "Genres", GameFacts.meta(rom, "genres"), "genres", "Genre");
+        facet(cells, "Franchise", GameFacts.meta(rom, "franchises"), "franchises", "Franchise");
+        facet(cells, "Series", GameFacts.meta(rom, "collections"), "collections", "Series");
+        List<String> devs = GameFacts.meta(rom, "developers");
         if (!devs.isEmpty()) facet(cells, "Made by", devs, "developers", "Made by");
-        else facet(cells, "Made by", meta("companies"), "companies", "Made by");
-        facet(cells, "Published by", meta("publishers"), "publishers", "Published by");
-        String players = players();
-        List<String> modes = meta("game_modes");
+        else facet(cells, "Made by", GameFacts.meta(rom, "companies"), "companies", "Made by");
+        facet(cells, "Published by", GameFacts.meta(rom, "publishers"), "publishers", "Published by");
+        String players = GameFacts.players(rom);
+        List<String> modes = GameFacts.meta(rom, "game_modes");
         if (!players.isEmpty() || !modes.isEmpty()) {
-            String pc = playerCount();
+            String pc = GameFacts.playerCount(rom);
             String rest = TextUtils.join(", ", modes);
             View v = players.isEmpty() ? plain(rest)
                     : pc.isEmpty() ? plain(players + (rest.isEmpty() ? "" : " · " + rest))
                     : chipsPlus(chips(one(players), x -> "player_counts=" + Library.enc(pc), "Players"), rest);
             cells.add(cell("Players", v));
         }
-        long released = released();
+        long released = GameFacts.released(rom);
         // RomM has no filter for one release year (only released_before_year), so the year is plain text here
-        if (released > 0) cells.add(cell("Released", plain(utc("MMMM d, yyyy").format(new java.util.Date(released)))));
-        List<String> regions = strings(rom.optJSONArray("regions"));
-        List<String> langs = strings(rom.optJSONArray("languages"));
+        if (released > 0) cells.add(cell("Released", plain(GameFacts.utc("MMMM d, yyyy").format(new java.util.Date(released)))));
+        List<String> regions = GameFacts.strings(rom.optJSONArray("regions"));
+        List<String> langs = GameFacts.strings(rom.optJSONArray("languages"));
         if (!regions.isEmpty() || !langs.isEmpty()) {
             // the first region (with the first language) opens its games; the others are listed after it
             List<String> more = new ArrayList<>();
@@ -1796,7 +1796,7 @@ public class GameActivity extends TvActivity {
             }
             cells.add(cell("Region · language", v));
         }
-        List<String> ages = ages();
+        List<String> ages = GameFacts.ages(rom);
         if (!ages.isEmpty()) cells.add(cell("Age rating", plain(TextUtils.join(" · ", ages))));
         for (int i = 0; narrow && i < cells.size(); i++) { // upright: one fact to a line
             LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1825,12 +1825,12 @@ public class GameActivity extends TvActivity {
 
         // also known as · files · added (one line, 40 apart), then how it plays
         List<String> foot = new ArrayList<>();
-        LinkedHashSet<String> aka = new LinkedHashSet<>(strings(rom.optJSONArray("alternative_names")));
+        LinkedHashSet<String> aka = new LinkedHashSet<>(GameFacts.strings(rom.optJSONArray("alternative_names")));
         JSONObject igdb = rom.optJSONObject("igdb_metadata");
-        if (igdb != null) aka.addAll(strings(igdb.optJSONArray("alternative_names")));
+        if (igdb != null) aka.addAll(GameFacts.strings(igdb.optJSONArray("alternative_names")));
         aka.remove(RommApi.str(rom, "name"));
         String akaLine = aka.isEmpty() ? "" : "Also known as " + TextUtils.join(", ", new ArrayList<>(aka).subList(0, Math.min(4, aka.size())));
-        String files = files();
+        String files = GameFacts.files(rom);
         if (!files.isEmpty()) foot.add(files);
         long added = StreamScreens.isoTime(RommApi.str(rom, "created_at"));
         if (added > 0) foot.add("Added to your library " + new java.text.SimpleDateFormat("MMM d, yyyy", Locale.US).format(new java.util.Date(added)));
@@ -1931,7 +1931,7 @@ public class GameActivity extends TvActivity {
     private void addChip(ViewGroup row, View v) {
         ViewGroup.LayoutParams p = v.getLayoutParams();
         LinearLayout.LayoutParams l = p instanceof LinearLayout.LayoutParams ? (LinearLayout.LayoutParams) p : LibraryUi.wrap();
-        l.leftMargin = row instanceof LibraryUi.FlowRow ? 0 : ui.px(10) - 2 * in; // a wrapping row keeps its own gaps
+        l.leftMargin = row instanceof FlowRow ? 0 : ui.px(10) - 2 * in; // a wrapping row keeps its own gaps
         row.addView(v, l);
     }
 
@@ -1956,7 +1956,7 @@ public class GameActivity extends TvActivity {
         }
         JSONObject u = rom.optJSONObject("rom_user");
         long last = u == null || u.isNull("last_played") ? 0 : StreamScreens.isoTime(u.optString("last_played"));
-        if (last > 0) parts.add("last " + friendly(last, false).replaceFirst(", .*$", ""));
+        if (last > 0) parts.add("last " + GameFacts.friendly(last, false).replaceFirst(", .*$", ""));
         return TextUtils.join(" · ", parts);
     }
 
@@ -2007,7 +2007,7 @@ public class GameActivity extends TvActivity {
     /** Values you can press: 46 high, 19 text, a dim chevron (the board's facet chips). */
     private View chips(List<String> values, Filter f, final String what) {
         // upright: the values wrap onto more lines
-        ViewGroup row = Look.narrow(this) ? new LibraryUi.FlowRow(this, ui.px(10) - 2 * in, ui.px(10) - 2 * in) : new LinearLayout(this);
+        ViewGroup row = Look.narrow(this) ? new FlowRow(this, ui.px(10) - 2 * in, ui.px(10) - 2 * in) : new LinearLayout(this);
         row.setClipChildren(false);
         row.setClipToPadding(false);
         for (final String v : values) {
@@ -2201,10 +2201,10 @@ public class GameActivity extends TvActivity {
         Icons.Icon[] icons = new Icons.Icon[all.size()];
         for (int i = 0; i < all.size(); i++) {
             JSONObject o = all.get(i);
-            List<String> regions = strings(o.optJSONArray("regions"));
+            List<String> regions = GameFacts.strings(o.optJSONArray("regions"));
             String file = RommApi.str(o, "fs_name_no_ext");
             labels[i] = regions.isEmpty() ? file.isEmpty() ? RommApi.str(o, "name") : file : TextUtils.join(", ", regions);
-            String size = size(o.optLong("fs_size_bytes"));
+            String size = GameFacts.size(o.optLong("fs_size_bytes"));
             notes[i] = i == 0 ? "this one" : !regions.isEmpty() && !file.isEmpty() ? file : size.isEmpty() ? null : size;
             icons[i] = Icons.I.DISC;
         }
@@ -2243,11 +2243,11 @@ public class GameActivity extends TvActivity {
             Library.Game g = Library.Game.from(o);
             g.versions = 1; // the "N versions" mark would say what this row already shows
             if (g.cover.isEmpty() && id == romId) g.cover = rom.isNull("path_cover_large") ? "" : rom.optString("path_cover_large", "");
-            List<String> regions = strings(o.optJSONArray("regions"));
-            String size = size(o.optLong("fs_size_bytes"));
+            List<String> regions = GameFacts.strings(o.optJSONArray("regions"));
+            String size = GameFacts.size(o.optLong("fs_size_bytes"));
             String first = regions.isEmpty() ? RommApi.str(o, "fs_name_no_ext") : TextUtils.join(", ", regions);
             if (!size.isEmpty()) first = first + (first.isEmpty() ? "" : " · ") + size;
-            String second = langOnly(Library.marks(o.optJSONArray("regions"), o.optJSONArray("languages")));
+            String second = Marks.page(Library.marks(o.optJSONArray("regions"), o.optJSONArray("languages")), UiPrefs.coverLanguage(this));
             boolean now = id == romId;
             Runnable open = now ? () -> { if (firstFocus != null) firstFocus.requestFocus(); }
                     : () -> startActivity(new Intent(this, GameActivity.class).putExtra(EXTRA_ROM, id));
@@ -2269,12 +2269,12 @@ public class GameActivity extends TvActivity {
         tabViews.clear();
         // {chip, filter (null: similar), hint, what the full grid is called}
         if (!similar.isEmpty()) moreTabs.add(new String[]{"Similar games", null, "RomM's similar games", "Similar games"});
-        List<String> fr = meta("franchises");
+        List<String> fr = GameFacts.meta(rom, "franchises");
         if (!fr.isEmpty()) moreTabs.add(new String[]{fr.get(0), "franchises=" + Library.enc(fr.get(0)), "the franchise", "Franchise"});
-        List<String> devs = meta("developers");
+        List<String> devs = GameFacts.meta(rom, "developers");
         if (!devs.isEmpty()) moreTabs.add(new String[]{devs.get(0), "developers=" + Library.enc(devs.get(0)), "made by", "Made by"});
         else {
-            List<String> cos = meta("companies");
+            List<String> cos = GameFacts.meta(rom, "companies");
             if (!cos.isEmpty()) moreTabs.add(new String[]{cos.get(0), "companies=" + Library.enc(cos.get(0)), "made by", "Made by"});
         }
         for (JSONObject c : myCollections) if (GameData.has(c.optJSONArray("rom_ids"), romId)) {
@@ -2403,7 +2403,7 @@ public class GameActivity extends TvActivity {
 
     private View moreCover(final Library.Game g) {
         String how = Library.isStreamed(g.platform) ? "Streamed" : Library.worksOnThisTv(g.platform) ? "On " + Device.here(this) : "";
-        String marks = langOnly(g.marks);
+        String marks = Marks.page(g.marks, UiPrefs.coverLanguage(this));
         String second = marks.isEmpty() ? how : how.isEmpty() ? marks : marks + " · " + how;
         return gameCover(g, UiPrefs.coverTitles(this) ? g.name : null, second, null, () -> Library.openPage(this, g.id),
                 () -> Library.play(this, store, g), true, "more");
@@ -2454,14 +2454,9 @@ public class GameActivity extends TvActivity {
         return ui.px(page.getChildCount() <= 1 ? 10 : 30);
     }
 
+    /** A section's icon tile: the same 44 / 24 tinted square as Home's and the library's rows. */
     private View iconTile(Icons.Icon icon, int color) {
-        ImageView iv = new ImageView(this);
-        iv.setImageDrawable(Icons.draw(icon, color, ui.px(24)));
-        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        iv.setPadding(ui.px(10), ui.px(10), ui.px(10), ui.px(10)); // 24 in 44: icons have no size of their own
-        iv.setBackground(ui.round(Look.tint(color), 14));
-        iv.setLayoutParams(new LinearLayout.LayoutParams(ui.px(44), ui.px(44)));
-        return iv;
+        return ui.iconTile(icon, color, 44, 24, 14, Look.tint(color));
     }
 
     /** The sideways row under a section's head (items laid out with the ring's room; scrolls to the screen's edges). */
@@ -2515,12 +2510,7 @@ public class GameActivity extends TvActivity {
 
     /** "Newest" / "Now": an info tag in a tile's top left corner, neutral (green is for things you act on). */
     private void tag(FrameLayout box, String s) {
-        TextView t = ui.text(s, 14, LibraryUi.TEXT, 700);
-        t.setGravity(Gravity.CENTER);
-        t.setPadding(ui.px(9), 0, ui.px(9), 0);
-        GradientDrawable g = ui.round(Look.BADGE_BG, 8); // rgba(12,10,16,.82)
-        g.setStroke(Math.max(1, ui.px(1)), Look.WHITE_14);
-        t.setBackground(g);
+        TextView t = ui.infoTag(s);
         FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.px(28), Gravity.TOP | Gravity.START);
         l.setMargins(in + ui.px(10), in + ui.px(10), 0, 0);
         box.addView(t, l);
@@ -2594,165 +2584,10 @@ public class GameActivity extends TvActivity {
         return whole;
     }
 
-    /** Flags and languages as the cover-language setting wants them. */
-    private String langOnly(String marks) {
-        int mode = UiPrefs.coverLanguage(this);
-        if (marks == null || mode == UiPrefs.LANG_OFF) return "";
-        if (mode == UiPrefs.LANG_ONLY) {
-            String s = marks.replaceAll("[\\x{1F1E6}-\\x{1F1FF}\\x{1F30D}-\\x{1F30F}]", "").trim();
-            return s.replaceFirst("^·\\s*", "").trim();
-        }
-        return marks;
-    }
-
-    // ---- facts ----------------------------------------------------------------------------------------
-
-    /** "🇺🇸 USA · EN": the first region and language. */
-    private String place() {
-        List<String> regions = strings(rom.optJSONArray("regions")), langs = strings(rom.optJSONArray("languages"));
-        if (regions.isEmpty() && langs.isEmpty()) return "";
-        String flag = regions.isEmpty() ? "" : langOnly(Library.marks(arr(regions.get(0)), null));
-        StringBuilder sb = new StringBuilder();
-        if (!regions.isEmpty()) {
-            if (!flag.isEmpty() && !flag.equalsIgnoreCase(regions.get(0)) && !flag.equalsIgnoreCase(regions.get(0).substring(0, Math.min(3, regions.get(0).length()))))
-                sb.append(flag).append(' ');
-            sb.append(regions.get(0));
-        }
-        if (!langs.isEmpty()) {
-            String l = langs.get(0);
-            sb.append(sb.length() > 0 ? " · " : "").append(l.length() > 2 ? l.substring(0, 2).toUpperCase(Locale.US) : l.toUpperCase(Locale.US));
-        }
-        return sb.toString();
-    }
-
-    private static JSONArray arr(String s) {
-        JSONArray a = new JSONArray();
-        a.put(s);
-        return a;
-    }
-
-    /** Release dates are calendar days (UTC midnight): don't shift them into the TV's time zone. */
-    private static java.text.SimpleDateFormat utc(String pattern) {
-        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat(pattern, Locale.US);
-        f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
-        return f;
-    }
-
-    private static String hours(long seconds) {
-        long h = Math.round(seconds / 3600.0);
-        return h < 1 ? "< 1 h" : h + " h";
-    }
-
-    private static double parse(String s) {
-        try { return Double.parseDouble(s); } catch (Exception e) { return 0; }
-    }
-
-    /** "tonight, 8:40 PM" / "yesterday, 11:46 PM" / "Nov 29, 11:46 PM" (capital: as a tile's first line). */
-    static String friendly(long t, boolean capital) {
-        if (t <= 0) return "";
-        Calendar now = Calendar.getInstance(), c = Calendar.getInstance();
-        c.setTimeInMillis(t);
-        String time = new java.text.SimpleDateFormat("h:mm a", Locale.US).format(new java.util.Date(t));
-        String day;
-        if (now.get(Calendar.YEAR) == c.get(Calendar.YEAR) && now.get(Calendar.DAY_OF_YEAR) == c.get(Calendar.DAY_OF_YEAR)) {
-            day = c.get(Calendar.HOUR_OF_DAY) >= 17 ? "tonight" : "today";
-        } else {
-            Calendar y = Calendar.getInstance();
-            y.add(Calendar.DAY_OF_YEAR, -1);
-            if (y.get(Calendar.YEAR) == c.get(Calendar.YEAR) && y.get(Calendar.DAY_OF_YEAR) == c.get(Calendar.DAY_OF_YEAR)) day = "yesterday";
-            else day = new java.text.SimpleDateFormat(now.get(Calendar.YEAR) == c.get(Calendar.YEAR) ? "MMM d" : "MMM d, yyyy", Locale.US)
-                    .format(new java.util.Date(t));
-        }
-        String s = day + ", " + time;
-        return capital ? Character.toUpperCase(s.charAt(0)) + s.substring(1) : s;
-    }
-
-    private List<String> meta(String key) {
-        JSONObject m = rom.optJSONObject("metadatum");
-        return new ArrayList<>(new LinkedHashSet<>(strings(m == null ? null : m.optJSONArray(key))));
-    }
-
-    private static List<String> strings(JSONArray a) {
-        List<String> out = new ArrayList<>();
-        if (a != null) for (int i = 0; i < a.length(); i++) {
-            String s = a.optString(i, "");
-            if (!s.trim().isEmpty() && !"null".equals(s)) out.add(s.trim());
-        }
-        return out;
-    }
-
     private static List<String> one(String s) {
         List<String> l = new ArrayList<>();
         l.add(s);
         return l;
-    }
-
-    private long released() {
-        JSONObject m = rom.optJSONObject("metadatum");
-        long t = m == null ? 0 : m.optLong("first_release_date");
-        if (t > 0 && t < 100_000_000_000L) t *= 1000; // seconds
-        if (t <= 0) {
-            JSONObject igdb = rom.optJSONObject("igdb_metadata");
-            t = igdb == null ? 0 : igdb.optLong("first_release_date") * 1000;
-        }
-        return t;
-    }
-
-    private String playerCount() {
-        JSONObject m = rom.optJSONObject("metadatum");
-        String pc = m == null || m.isNull("player_count") ? "" : m.optString("player_count", "");
-        return "null".equals(pc) ? "" : pc;
-    }
-
-    private int maxPlayers() {
-        JSONObject lb = rom.optJSONObject("launchbox_metadata");
-        int max = lb == null ? 0 : lb.optInt("max_players");
-        if (max > 0) return max;
-        String pc = playerCount().replaceAll("[^0-9-]", "");
-        try { return pc.contains("-") ? Integer.parseInt(pc.substring(pc.lastIndexOf('-') + 1)) : pc.isEmpty() ? 0 : Integer.parseInt(pc); }
-        catch (Exception e) { return 0; }
-    }
-
-    private String players() {
-        String pc = playerCount();
-        JSONObject lb = rom.optJSONObject("launchbox_metadata");
-        int max = lb == null ? 0 : lb.optInt("max_players");
-        if (max > 1) return "Up to " + max + " players";
-        if (max == 1 || "1".equals(pc)) return "1 player";
-        if (!pc.isEmpty()) return pc + " players";
-        return "";
-    }
-
-    private List<String> ages() {
-        List<String> out = new ArrayList<>();
-        JSONObject igdb = rom.optJSONObject("igdb_metadata");
-        JSONArray a = igdb == null ? null : igdb.optJSONArray("age_ratings");
-        if (a != null) for (int i = 0; i < a.length(); i++) {
-            JSONObject o = a.optJSONObject(i);
-            if (o == null) continue;
-            String cat = RommApi.str(o, "category"), r = RommApi.str(o, "rating");
-            if (!r.isEmpty() && (cat.equalsIgnoreCase("ESRB") || cat.equalsIgnoreCase("PEGI"))) out.add(cat.toUpperCase(Locale.US) + " " + r);
-        }
-        return out;
-    }
-
-    private static String size(long bytes) {
-        if (bytes <= 0) return "";
-        return bytes >= 1L << 30 ? String.format(Locale.US, "%.2f GB", bytes / (double) (1L << 30))
-                : String.format(Locale.US, "%d MB", Math.max(1, bytes >> 20));
-    }
-
-    /** "1 file · 1.35 GB · .rvz" */
-    private String files() {
-        List<String> out = new ArrayList<>();
-        JSONArray f = rom.optJSONArray("files");
-        int n = f == null ? 0 : f.length();
-        if (n > 0) out.add(n > 1 ? n + " files" : "1 file");
-        String s = size(rom.optLong("fs_size_bytes"));
-        if (!s.isEmpty()) out.add(s);
-        String ext = rom.isNull("fs_extension") ? "" : rom.optString("fs_extension", "");
-        if (!ext.isEmpty()) out.add("." + ext.toLowerCase(Locale.US));
-        return TextUtils.join(" · ", out);
     }
 
     // ---- focus and keys ---------------------------------------------------------------------------------

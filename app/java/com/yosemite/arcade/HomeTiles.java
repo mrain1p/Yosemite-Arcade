@@ -1,8 +1,6 @@
 package com.yosemite.arcade;
 
 import android.app.Activity;
-import android.graphics.ColorMatrix;
-import android.graphics.ColorMatrixColorFilter;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.text.SpannableStringBuilder;
@@ -136,7 +134,7 @@ final class HomeTiles {
         if (how == UiPrefs.LANG_OFF) return "";
         String l = x.langs.isEmpty() ? x.lang : x.langs;
         if (how == UiPrefs.LANG_ONLY) return l;
-        String f = HomeFeed.flag(x.region);
+        String f = Marks.flag(x.region);
         return (f + (f.isEmpty() || l.isEmpty() ? "" : " ") + l).trim();
     }
 
@@ -163,18 +161,6 @@ final class HomeTiles {
 
     static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT, MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
 
-    /** An icon in a rounded tinted square (row titles, mode / genre tiles, browse cards). */
-    View iconTile(Icons.Icon icon, int color, float size, float iconSize, float radius, int fill) {
-        ImageView v = new ImageView(a);
-        v.setImageDrawable(Icons.draw(icon, color));
-        v.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        int pad = px((size - iconSize) / 2f);
-        v.setPadding(pad, pad, pad, pad);
-        v.setBackground(ui.round(fill, radius));
-        v.setLayoutParams(lpPx(size, size));
-        return v;
-    }
-
     /** A row's title (30 px): icon tile, title, hint. */
     LinearLayout head(Icons.Icon icon, int color, String title, String hint) { return head(icon, color, title, hint, 30); }
 
@@ -182,7 +168,7 @@ final class HomeTiles {
     LinearLayout head(Icons.Icon icon, int color, String title, String hint, float size) {
         LinearLayout h = new LinearLayout(a);
         h.setGravity(Gravity.CENTER_VERTICAL);
-        h.addView(iconTile(icon, color, 44, 24, 14, Look.tint(color)));
+        h.addView(ui.iconTile(icon, color, 44, 24, 14, Look.tint(color)));
         TextView t = ui.text(title, size, Look.TEXT, 700);
         t.setSingleLine(true);
         LinearLayout.LayoutParams tl = LibraryUi.wrap();
@@ -326,15 +312,6 @@ final class HomeTiles {
         return iv;
     }
 
-    private void veil(ImageView art, boolean on) {
-        art.setAlpha(on ? .38f : 1f);
-        if (on) {
-            ColorMatrix m = new ColorMatrix();
-            m.setSaturation(.4f);
-            art.setColorFilter(new ColorMatrixColorFilter(m));
-        }
-    }
-
     // ---- covers -------------------------------------------------------------------------------------------------
 
     /**
@@ -350,8 +327,8 @@ final class HomeTiles {
         box.setBackground(ui.round(Look.RAISED, 14));
         ImageView iv = art((String) null, W, H, 14); // loaded once the tile is whole (Covers.into, below)
         box.addView(iv, new FrameLayout.LayoutParams(px(W), px(H)));
-        boolean unplayable = Library.streamsKnown() && !Library.isStreamed(g.platform) && !Library.worksOnThisTv(g.platform);
-        veil(iv, unplayable);
+        boolean unplayable = LibraryUi.unplayable(g);
+        LibraryUi.veil(iv, unplayable);
         if (leftTag != null && !leftTag.isEmpty()) box.addView(tag(leftTag, Look.TEXT), at(Gravity.TOP | Gravity.START, 10));
         if (UiPrefs.coverConsole(a) && !g.platform.isEmpty()) box.addView(consoleTag(g), at(Gravity.TOP | Gravity.END, 10));
         else if (g.versions > 1 && (leftTag == null || leftTag.isEmpty())) {
@@ -966,12 +943,12 @@ final class HomeTiles {
         if (wide) { // game mode: icon box 56 (radius 16, icon 30), 18 px gap, text beside it
             t.setGravity(Gravity.CENTER_VERTICAL);
             t.setPadding(px(22), 0, px(22), 0);
-            t.addView(iconTile(icon, iconColor, 56, 30, 16, (Look.blend(accent, Look.WHITE, .3f) & 0x00FFFFFF) | 0x33000000));
+            t.addView(ui.iconTile(icon, iconColor, 56, 30, 16, (Look.blend(accent, Look.WHITE, .3f) & 0x00FFFFFF) | 0x33000000));
         } else { // genre: icon box 44 (radius 13) over the text, both centred in the tile's height
             t.setOrientation(LinearLayout.VERTICAL);
             t.setGravity(Gravity.CENTER_VERTICAL);
             t.setPadding(px(20), 0, px(20), 0);
-            t.addView(iconTile(icon, iconColor, 44, 24, 13, (Look.blend(accent, Look.WHITE, .3f) & 0x00FFFFFF) | 0x33000000));
+            t.addView(ui.iconTile(icon, iconColor, 44, 24, 13, (Look.blend(accent, Look.WHITE, .3f) & 0x00FFFFFF) | 0x33000000));
         }
         LinearLayout lines = new LinearLayout(a);
         lines.setOrientation(LinearLayout.VERTICAL);
@@ -1031,7 +1008,7 @@ final class HomeTiles {
         bg.setStroke(Math.max(1, px(1)), Look.KEY);
         t.setBackground(bg);
         t.setPadding(px(22), 0, px(22), 0);
-        t.addView(iconTile(icon, Look.LAVENDER, 56, 28, 16, Look.RAISED));
+        t.addView(ui.iconTile(icon, Look.LAVENDER, 56, 28, 16, Look.RAISED));
         LinearLayout lines = new LinearLayout(a);
         lines.setOrientation(LinearLayout.VERTICAL);
         TextView n = line("", 22, Look.TEXT, 700);

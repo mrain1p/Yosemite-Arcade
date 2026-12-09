@@ -169,31 +169,32 @@ final class QuickActions {
     }
 
     /**
-     * New collection from the TV: a name, then RomM makes it (POST /api/collections, a form) and this game goes in.
-     * then: on the main thread once both worked.
+     * New collection from the TV, the one dialog for it (a game's quick menu, its page's Collections, the library's
+     * New collection tile): a name, then RomM makes it (POST /api/collections, a form) and this game goes in (romId 0:
+     * none, it starts empty). then: on the main thread once it all worked.
      */
     static void newCollection(final Activity a, final Store.Server s, final int romId, final Runnable then) {
+        if (s == null) return;
         final android.widget.EditText in = Ui.input(a, "Name, like Couch co-op", "");
         android.widget.LinearLayout box = Ui.dialogBox(a);
         box.addView(in);
         Ui.showForm(Ui.dialog(a, "New collection").setView(box)
                 .setPositiveButton("Make it", (d, w) -> {
                     final String name = in.getText().toString().trim();
-                    if (name.isEmpty()) return;
+                    if (name.isEmpty()) { Toasts.show(a, "Give it a name first.", Toasts.WARN); return; }
                     Library.WORK.execute(() -> {
                         String b = Library.base(s);
-                        java.util.Map<String, String> f = new java.util.LinkedHashMap<>();
-                        f.put("name", name.length() > 100 ? name.substring(0, 100) : name);
-                        f.put("description", "");
-                        RommApi.Reply r = b == null ? null : RommApi.form(b + "/api/collections", f);
+                        RommApi.Reply r = b == null ? null : HomeFeed.makeCollection(b, name);
                         JSONObject made = r != null && r.ok() ? r.json() : null;
                         int id = made == null ? 0 : made.optInt("id");
-                        RommApi.Reply add = id > 0 ? Library.send(s, "POST", "/api/collections/" + id + "/roms", "{\"rom_ids\":[" + romId + "]}") : null;
-                        final boolean ok = add != null && add.ok();
+                        RommApi.Reply add = id > 0 && romId > 0 ? Library.send(s, "POST", "/api/collections/" + id + "/roms", "{\"rom_ids\":[" + romId + "]}") : null;
+                        final boolean ok = romId > 0 ? add != null && add.ok() : r != null && r.ok();
                         final String why = r == null ? "Can't reach your server" : r.code == 409 ? "You already have a collection called " + name
-                                : id <= 0 ? "RomM didn't make it (" + r.code + ")" : "Made " + name + ", but the game didn't go in";
+                                : romId <= 0 || id <= 0 ? "RomM didn't make it (" + r.code + ")" : "Made " + name + ", but the game didn't go in";
                         a.runOnUiThread(() -> {
-                            Toasts.show(a, ok ? "Added to your new collection " + name : why, ok ? Toasts.OK : Toasts.WARN, 3500);
+                            if (romId > 0) Toasts.show(a, ok ? "Added to your new collection " + name : why, ok ? Toasts.OK : Toasts.WARN, 3500);
+                            else Toasts.show(a, ok ? "Made " + name + ". " + Device.say(a, "Add games with Hold OK on any game.", "Add games by holding any game.")
+                                    : why, ok ? Toasts.OK : Toasts.WARN, 4000);
                             if (ok) refresh(s);
                             if (ok && then != null && !a.isFinishing()) then.run();
                         });

@@ -2,8 +2,6 @@ package com.yosemite.arcade;
 
 import android.app.Activity;
 import android.graphics.Color;
-import android.graphics.ColorMatrix;
-import android.graphics.ColorMatrixColorFilter;
 import android.graphics.LinearGradient;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
@@ -141,9 +139,14 @@ final class BrowseUi {
         return name;
     }
 
+    /*
+     * A console's names, all here: plainConsoleName (titles: "GameCube · all games"), shortName (the tag on covers),
+     * chipName (Search's Console control).
+     */
+
     /**
-     * A short console name for the tag on covers ("GC", "N64"): the one table for every screen (Home, Browse,
-     * Library, the game page's chip), so a console reads the same everywhere. displayName (RomM's) is used for
+     * A short console name for the tag on covers ("GC", "N64"): one table for every cover (Home, Browse, Library,
+     * Search, the game page's chip), so a console's tag reads the same everywhere. displayName (RomM's) is used for
      * consoles the table doesn't list.
      */
     static String shortName(String slug, String displayName) {
@@ -191,50 +194,42 @@ final class BrowseUi {
         for (String[] e : k) if (!SHORT.containsKey(e[0])) SHORT.put(e[0], e[1]); // the first entry wins, as the old scan did
     }
 
+    /**
+     * A console's name on Search's Console control, as on the board ("GameCube", "Game Boy"; a word where the cover tag
+     * has letters); others: the name without its maker.
+     */
+    static String chipName(String slug, String name) {
+        String s = CHIP.get(slug);
+        if (s != null) return s;
+        if (name == null || name.isEmpty()) return slug;
+        for (String maker : new String[]{"Nintendo ", "Sega ", "Sony ", "Microsoft ", "SNK ", "NEC ", "Bandai "}) {
+            if (name.startsWith(maker) && name.length() > maker.length() + 2 && Character.isLetter(name.charAt(maker.length()))) {
+                return name.substring(maker.length());
+            }
+        }
+        return name;
+    }
+
+    private static final java.util.Map<String, String> CHIP = new java.util.HashMap<>();
+    static {
+        String[] s = {"n64", "N64", "ngc", "GameCube", "wii", "Wii", "wiiu", "Wii U", "nds", "DS", "3ds", "3DS", "n3ds", "New 3DS",
+                "gba", "GBA", "gbc", "GBC", "gb", "Game Boy", "nes", "NES", "famicom", "Famicom", "snes", "SNES", "sfam", "Super Famicom",
+                "psx", "PS1", "ps2", "PS2", "ps3", "PS3", "psp", "PSP", "psvita", "Vita", "switch", "Switch", "virtualboy", "Virtual Boy",
+                "genesis", "Genesis", "genesis-slash-megadrive", "Genesis", "megadrive", "Mega Drive", "sms", "Master System",
+                "gamegear", "Game Gear", "segacd", "Sega CD", "sega32", "32X", "saturn", "Saturn", "dc", "Dreamcast",
+                "xbox", "Xbox", "xbox360", "Xbox 360", "arcade", "Arcade", "neogeoaes", "Neo Geo", "tg16", "TurboGrafx-16",
+                "turbografx16--1", "TurboGrafx-16", "atari2600", "Atari 2600", "c64", "C64", "amiga", "Amiga", "dos", "DOS"};
+        for (int i = 0; i + 1 < s.length; i += 2) CHIP.put(s[i], s[i + 1]);
+    }
+
     // ---- the line under a cover ---------------------------------------------------------------------
 
     /** "🇺🇸 EN · Streamed": first region flag, first language (+ how many more), how it plays. Settings decide the first part. */
     static String metaLine(Activity a, Library.Game g) {
-        int mode = UiPrefs.coverLanguage(a);
-        String flag = "", lang = "";
-        if (g.marks != null && !g.marks.isEmpty() && mode != UiPrefs.LANG_OFF) {
-            String[] p = g.marks.split(" · ", 2);
-            String f = null, l = null;
-            if (p.length == 2) { f = p[0]; l = p[1]; }
-            else if (isLanguages(p[0])) l = p[0]; // Library.marks: regions first, then " · " and the languages
-            else f = p[0];
-            if (f != null && !f.trim().isEmpty()) flag = f.trim().split(" ")[0];
-            if (l != null && !l.trim().isEmpty()) {
-                String[] ls = l.trim().split(" ");
-                int n = 0, extra = 0;
-                for (String s : ls) {
-                    if (s.startsWith("+")) { try { extra += Integer.parseInt(s.substring(1)); } catch (NumberFormatException ignored) { } }
-                    else if (!s.isEmpty()) n++;
-                }
-                lang = ls[0].toUpperCase(Locale.ROOT) + (n - 1 + extra > 0 ? " +" + (n - 1 + extra) : "");
-            }
-        }
-        StringBuilder sb = new StringBuilder();
-        if (mode == UiPrefs.LANG_FLAG && !flag.isEmpty()) sb.append(flag);
-        if (!lang.isEmpty()) sb.append(sb.length() > 0 ? " " : "").append(lang);
+        StringBuilder sb = new StringBuilder(Marks.cover(g.marks, UiPrefs.coverLanguage(a)));
         String how = Library.isStreamed(g.platform) ? "Streamed" : Library.worksOnThisTv(g.platform) ? "On " + Device.here(a) : "";
         if (!how.isEmpty()) sb.append(sb.length() > 0 ? "  ·  " : "").append(how);
         return sb.toString();
-    }
-
-    /**
-     * A marks part without " · " is languages when every word is a code of up to 2 letters ("En Fr +2"); regions
-     * are flags or names cut to 3 letters ("Sca").
-     */
-    private static boolean isLanguages(String s) {
-        boolean any = false;
-        for (String w : s.trim().split(" ")) {
-            if (w.isEmpty() || w.startsWith("+")) continue;
-            for (int i = 0; i < w.length(); i++) if (Character.isSurrogate(w.charAt(i))) return false;
-            if (w.length() > 2) return false;
-            any = true;
-        }
-        return any;
     }
 
     /** "Today", "Last night", "Yesterday", "Nov 28": when you last played (tag on Continue playing covers). */
@@ -369,8 +364,7 @@ final class BrowseUi {
                 meta.setText("");
                 img.setTag(null);
                 img.setImageDrawable(null);
-                img.setAlpha(1f);
-                img.clearColorFilter();
+                LibraryUi.veil(img, false);
                 return;
             }
             title.setText(g.name);
@@ -378,37 +372,15 @@ final class BrowseUi {
             Favorites.mark(marks, Favorites.is(g));
             if (grid) Covers.same(a, img, g, cw, ch);
             else Covers.into(a, img, g, col, cw, ch, ui.inset());
-            boolean veil = !Library.isStreamed(g.platform) && !Library.worksOnThisTv(g.platform) && Library.streamsKnown();
-            img.setAlpha(veil ? .38f : 1f);
-            if (veil) {
-                ColorMatrix m = new ColorMatrix();
-                m.setSaturation(.4f);
-                img.setColorFilter(new ColorMatrixColorFilter(m));
-                GradientDrawable edge = new GradientDrawable();
-                edge.setColor(0);
-                edge.setCornerRadius(px(14));
-                edge.setStroke(Math.max(1, px(1)), LibraryUi.KEY);
-                marks.setBackground(edge);
-                TextView label = ui.text("Can't play here yet", 12.5f, Look.AMBER, true);
-                label.setSingleLine(true);
-                label.setEllipsize(TextUtils.TruncateAt.END);
-                label.setGravity(Gravity.CENTER);
-                label.setCompoundDrawables(Icons.draw(Icons.I.LOCK, Look.AMBER, px(14)), null, null, null);
-                label.setCompoundDrawablePadding(px(5));
-                label.setPadding(px(6), 0, px(6), 0);
-                label.setBackground(ui.round(Look.VEIL_LABEL, 8));
-                FrameLayout.LayoutParams ll = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(28), Gravity.BOTTOM);
-                ll.setMargins(px(8), px(8), px(8), px(8));
-                marks.addView(label, ll);
-            } else {
-                img.clearColorFilter();
-            }
+            boolean veil = LibraryUi.unplayable(g);
+            LibraryUi.veil(img, veil);
+            if (veil) ui.veilMarks(marks);
             if (tag != null) marks.addView(infoTag(tag), at(Gravity.TOP | Gravity.START));
             if (g.versions > 1) {
                 // how many versions this tile stands for: top left, or above the bottom edge when a tag is there
                 TextView v = infoTag(g.versions + (g.disks ? " disks" : " versions"));
                 FrameLayout.LayoutParams vl = at(tag != null ? Gravity.BOTTOM | Gravity.START : Gravity.TOP | Gravity.START);
-                if (tag != null && veil) vl.bottomMargin = px(8 + 28 + 6);
+                if (tag != null && veil) vl.bottomMargin = px(LibraryUi.VEIL_ROOM);
                 marks.addView(v, vl);
             }
             if (showConsole && UiPrefs.coverConsole(a) && !g.platform.isEmpty()) {
@@ -433,16 +405,11 @@ final class BrowseUi {
         }
     }
 
+    /** LibraryUi.infoTag, never across the console tag or off the cover. */
     private TextView infoTag(String s) {
-        TextView t = ui.text(s, 14, LibraryUi.TEXT, 700);
-        t.setSingleLine(true);
-        t.setGravity(Gravity.CENTER);
+        TextView t = ui.infoTag(s);
         t.setMaxWidth(px(CW - 70));
         t.setEllipsize(TextUtils.TruncateAt.END);
-        t.setPadding(px(9), 0, px(9), 0);
-        GradientDrawable g = ui.round(Look.BADGE_BG, 8);
-        g.setStroke(Math.max(1, px(1)), Look.WHITE_14);
-        t.setBackground(g);
         return t;
     }
 
@@ -503,13 +470,9 @@ final class BrowseUi {
         LinearLayout h = new LinearLayout(a);
         h.setGravity(Gravity.CENTER_VERTICAL);
         if (icon != null) {
-            ImageView iv = new ImageView(a);
-            iv.setImageDrawable(Icons.draw(icon, color));
-            iv.setPadding(px(10), px(10), px(10), px(10));
-            iv.setBackground(ui.round(Look.tint(color), 14));
-            LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(px(44), px(44));
-            il.rightMargin = px(18);
-            h.addView(iv, il);
+            ImageView iv = ui.iconTile(icon, color, 44, 24, 14, Look.tint(color));
+            ((LinearLayout.LayoutParams) iv.getLayoutParams()).rightMargin = px(18);
+            h.addView(iv);
         }
         h.addView(ui.text(title, 30, LibraryUi.TEXT, 700));
         if (hint != null && !hint.isEmpty()) {
