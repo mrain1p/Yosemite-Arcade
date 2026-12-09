@@ -3,7 +3,6 @@ package com.yosemite.arcade;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.drawable.GradientDrawable;
 import android.hardware.input.InputManager;
 import android.net.Uri;
 import android.os.Bundle;
@@ -26,8 +25,6 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import androidx.webkit.WebMessageCompat;
 import androidx.webkit.WebViewCompat;
@@ -46,9 +43,11 @@ import java.util.Set;
  * the rest of the website. The app's own screens open it on a route (EXTRA_ROUTE); it is never where the app starts.
  *
  * What it owns itself: the view's life (connecting home or away, building the view, restarting its page process
- * after a game, parking it while a native stream plays: {@link PageLife}), the page change ({@link PageChange}), the
- * keys (the remote's OK held for a game card's actions, Back through RomM, the menu chords) and the small notes over
- * the page (the hint, the badge, the nobody card). What it hands out:
+ * after a game, parking it while a native stream plays: {@link PageLife}), the page change ({@link PageChange}), Back
+ * through RomM and the menu chords. What it hands out:
+ *  - the keys of its own: {@link PageKeys} (the remote's OK held for a game card's actions, Back held or pressed,
+ *    Menu, a controller's A and B in its menus),
+ *  - the small notes over the page: {@link PageNotes} (the hint, the badge, the nobody card),
  *  - which address is the server's: {@link PageSite}, {@link PageRoutes} (routes, sign-on's trip off the server),
  *  - the page's messages: {@link PageBridge} (one table, one trust rule per kind; padshim.js in every frame),
  *  - RomM's page layer, tv.js, on the server's own origins only,
@@ -58,7 +57,6 @@ import java.util.Set;
  */
 public class MainActivity extends Activity implements PadBridge.Listener, PlayingWatch.Corner {
 
-    private static final long LONG_PRESS_MS = 450;
     /** A RomM page to open (a route such as /rom/12 or /search), asked for by Yosemite Arcade's library. */
     static final String EXTRA_ROUTE = "route";
     private String libraryPage; // the RomM page the library opened: Back there returns to the library
@@ -102,8 +100,8 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
     private Overlays.Panel panel;
     private PageGameMenu gameMenu;
     private final Runnable recycle = this::recyclePageProcess;
-    private TextView badge;
-    private boolean backLongPressed;
+    private PageNotes notes;
+    private PageKeys keys;
     /** RomM's focused element is a text field (tv.js tells us): a controller's A opens the keyboard. */
     private volatile boolean pageEditing;
     private String lastPlayers = "";
@@ -111,16 +109,8 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
     private ImageCache pictures;
     private CoreCache cores;
     private final BackgroundMusic music = new BackgroundMusic(() -> PageRoutes.isGame(currentUrl));
-    private final Runnable hideBadge = () -> { if (badge != null && !menuOpen()) badge.setVisibility(View.GONE); };
-    private FrameLayout menuHint;
-    private View menuHintBar;
-    private boolean hintDue = true;
-    private final Runnable hideMenuHint = () -> { if (menuHint != null) menuHint.setVisibility(View.GONE); };
-
-    private KeyEvent heldOk;
-    private boolean okLongFired;
-    private boolean okSentToPage;
-    private final Runnable okLongPress = this::onOkLongPress;
+    /** The phone page has a new code (its 3-hour change while nobody plays): the nobody card shows the new one. */
+    private final Runnable newCode = () -> notes.nobody();
 
     private final InputManager.InputDeviceListener deviceListener = new InputManager.InputDeviceListener() {
         @Override public void onInputDeviceAdded(int deviceId) {
@@ -155,6 +145,23 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         root.setBackgroundColor(Ui.BG);
         setContentView(root);
         pads = new PadBridge(this, store.slots());
+        notes = new PageNotes(this, root, pads, main, new PageNotes.Host() {
+            @Override public String url() { return currentUrl; }
+            @Override public boolean menuOpen() { return MainActivity.this.menuOpen(); }
+            @Override public boolean cardUp() { return banner.up(); }
+            @Override public String phoneLink() { return phones().start(); }
+        });
+        keys = new PageKeys(this, main, new PageKeys.Host() {
+            @Override public WebView web() { return web; }
+            @Override public String url() { return currentUrl; }
+            @Override public boolean fullScreen() { return customView != null; }
+            @Override public boolean menuOpen() { return MainActivity.this.menuOpen(); }
+            @Override public boolean cardUp() { return banner.up(); }
+            @Override public void menuBack() { closePanel(); }
+            @Override public void openMenu() { openContextMenu(); }
+            @Override public void settings() { goSettings(); }
+            @Override public void back() { onBackPressed(); }
+        });
         bridge = bridgeTable();
         sounds = new Sounds(this);
         pictures = ImageCache.shared(this);
@@ -165,7 +172,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
             @Override public void home() { goHome(); }
             @Override public void changed(boolean up) {
                 if (!up && web != null && customView == null) web.requestFocus();
-                nobodyNote();
+                notes.nobody();
             }
         });
         signIn = new PagePhoneSignIn(this, root, new PagePhoneSignIn.Host() {
@@ -222,8 +229,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         hideSystemUi();
         Ui.applyDisplayMode(this);
         if (web != null) web.onResume();
-        hintDue = true;
-        if (web != null && !currentUrl.isEmpty()) main.postDelayed(() -> { if (hintDue) showMenuHint(); }, 600);
+        notes.hintAgain(web != null && !currentUrl.isEmpty());
         pictures = ImageCache.shared(this); // picks up a changed size limit
         cores = CoreCache.shared(this);
         if (base() != null && !PageRoutes.isGame(currentUrl)) startMusic();
@@ -488,7 +494,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
                 tvLayerLate(view);
                 if (!mainFrameFailed) banner.hide();
                 onUrlChanged(url);
-                if (hintDue && !mainFrameFailed) showMenuHint();
+                if (!mainFrameFailed) notes.hintIfDue();
                 fixZoom();
             }
 
@@ -578,7 +584,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                 web.setVisibility(View.GONE);
                 hideSystemUi();
-                nobodyNote(); // over the full-screen game
+                notes.nobody(); // over the full-screen game
             }
 
             @Override
@@ -763,7 +769,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         customViewCallback = null;
         if (web != null) { web.setVisibility(View.VISIBLE); web.requestFocus(); }
         hideSystemUi();
-        nobodyNote();
+        notes.nobody();
     }
 
     private final PageAudio pageAudio = new PageAudio();
@@ -783,9 +789,12 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
 
     /** A phone or controller came or went: the nobody card, and an open game menu's people. Main thread. */
     private void refreshMenuPeople() {
-        nobodyNote(); // (a controller or phone came or went, menu open or not)
+        notes.nobody(); // (a controller or phone came or went, menu open or not)
         gameMenu.peopleChanged();
     }
+
+    /** A corner card came or went (PlayingWatch.Corner): the nobody card shares its corner. */
+    @Override public void cornerChanged() { notes.nobody(); }
 
     // ---- controller bridge -----------------------------------------------------------
 
@@ -825,7 +834,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
     @Override
     public void onPlayerJoined(int slot, String name, boolean rejoined) {
         main.post(() -> {
-            showBadge(4000);
+            notes.badge(4000);
             // said over the game; waiting in "Add player" for a controller: it's in, back to the game
             if (!gameMenu.joined(slot + 1, name, rejoined)) refreshMenuPeople();
         });
@@ -835,7 +844,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
     public void onPlayerLeft(int slot, String name) {
         main.post(() -> {
             Overlays.notice(this, root, "Player " + (slot + 1) + " disconnected  ·  their spot is kept");
-            showBadge(4000);
+            notes.badge(4000);
             refreshMenuPeople();
         });
     }
@@ -872,24 +881,9 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
             pads.setSuspended(menuOpen());
             if (pads.onKey(e)) return true; // controller input goes to the pages through the bridge only
         }
-        if (fromPad && (menuOpen() || cardUp || !bridgeActive) && padDrivesMenu(e)) return true;
-        if (!menuOpen() && !cardUp && isRemoteOk(e) && handleRemoteOk(e)) return true;
+        if (fromPad && (menuOpen() || cardUp || !bridgeActive) && keys.padInMenu(e)) return true;
+        if (!menuOpen() && !cardUp && keys.remoteOk(e)) return true;
         return super.dispatchKeyEvent(e);
-    }
-
-    /** In the app's own menus, A presses and B goes back; the D-pad and sticks move focus natively. */
-    private boolean padDrivesMenu(KeyEvent e) {
-        int k = e.getKeyCode();
-        if (k != KeyEvent.KEYCODE_BUTTON_A && k != KeyEvent.KEYCODE_BUTTON_B) return false;
-        if (!menuOpen() && !banner.up()) return false;
-        if (e.getAction() == KeyEvent.ACTION_UP) {
-            if (k == KeyEvent.KEYCODE_BUTTON_A) {
-                Ui.press(getCurrentFocus());
-            } else if (menuOpen()) {
-                closePanel();
-            }
-        }
-        return true;
     }
 
     @Override
@@ -917,27 +911,26 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         // A page can hold on to focus (the stream viewer keeps its own keyboard field focused), and
         // then the remote never reached the menu. While a menu is open the page can't have focus.
         if (web != null) { web.clearFocus(); web.setFocusable(false); }
-        if (menuHint != null) menuHint.setVisibility(View.GONE);
+        notes.hideHint();
         pads.setSuspended(true);
         // the game menu shows who plays in its own header: the badge there only for controllers (battery), never
         // a bare "No controllers connected" over the game (not on the board)
-        if (!gameMenu.isOpen() || hasController()) showBadge(0);
-        nobodyNote();
+        if (!gameMenu.isOpen() || notes.hasController()) notes.badge(0);
+        notes.nobody();
     }
 
     /** The menu closed: the page gets focus back, a paused game runs on, and what waited for a safe moment happens. */
     private void menuClosed() {
         if (web != null) { web.setFocusable(true); web.setFocusableInTouchMode(true); }
         pads.setSuspended(false);
-        main.removeCallbacks(hideBadge);
-        main.postDelayed(hideBadge, 300);
+        notes.badgeAfterMenu();
         if (PageRoutes.isPlayer(currentUrl) && web != null) web.evaluateJavascript("window.__arcadeGamePause&&__arcadeGamePause(false)", null);
         switch (life.settle(!PageRoutes.isGame(currentUrl))) { // (no menu now)
             case RECYCLE: main.post(recycle); break;
             case REBUILD: rebuildKeepingPage(); break;
             default: if (web != null && customView == null) web.requestFocus();
         }
-        nobodyNote();
+        notes.nobody();
     }
 
     private boolean menuOpen() { return panel != null || gameMenu.isOpen(); }
@@ -1094,120 +1087,6 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         });
     }
 
-    // ---- "hold Back" hint ----------------------------------------------------------------
-
-    private TextView hintKey(LibraryUi ui, String label) {
-        TextView k = ui.key(label);
-        ((LinearLayout.LayoutParams) k.getLayoutParams()).rightMargin = Look.px(this, 10 + 4);
-        return k;
-    }
-
-    /** Top-right reminder of how to reach the Yosemite Arcade menu: when RomM opens and when you come back. */
-    private void showMenuHint() {
-        hintDue = false;
-        if (PageRoutes.isGame(currentUrl) || menuOpen() || banner.up()) return;
-        if (menuHint != null) root.removeView(menuHint); // rebuilt: the controller part comes and goes
-        // a phone or tablet: Back is a gesture there and can't be held, so only a controller's Hold Select is told
-        // (and nothing when no controller is connected)
-        final boolean finger = Device.touch(this);
-        if (finger && !hasController()) { menuHint = null; return; }
-        // [Hold Back] Yosemite Arcade menu · [Hold Select] on a controller, with a bar that runs out with the 7 s
-        LibraryUi ui = new LibraryUi(this);
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(Look.px(this, 10), 0, Look.px(this, 20), 0);
-        // (the board: keys 38 high with 10 after them, 4 between all the parts, 19 px text)
-        if (!finger) {
-            row.addView(hintKey(ui, DeviceCheckActivity.isFireTv(this) ? "Menu ☰ / Hold Back" : "Hold Back"));
-            row.addView(ui.text("Yosemite Arcade menu", 19, Look.TEXT, 400));
-        }
-        if (hasController()) {
-            if (!finger) {
-                TextView dot = ui.text("·", 19, Look.FAINT, 400);
-                dot.setPadding(Look.px(this, 12 + 4), 0, Look.px(this, 12 + 4), 0);
-                row.addView(dot);
-            }
-            row.addView(hintKey(ui, "Hold Select"));
-            row.addView(ui.text(finger ? "on a controller: Yosemite Arcade menu" : "on a controller", 19, Look.TEXT, 400));
-        }
-        menuHint = new FrameLayout(this);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Look.CARD_92);
-        bg.setCornerRadius(Look.px(this, 16));
-        bg.setStroke(Math.max(1, Look.px(this, 1)), Look.KEY);
-        menuHint.setBackground(bg);
-        menuHint.setClipToOutline(true);
-        menuHint.addView(row, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Look.px(this, 56)));
-        menuHintBar = new View(this);
-        menuHintBar.setBackgroundColor(Look.LAVENDER);
-        menuHintBar.setPivotX(0);
-        menuHint.addView(menuHintBar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                Look.px(this, 3), Gravity.BOTTOM));
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
-        lp.setMargins(0, Look.px(this, 24), Look.px(this, 48), 0);
-        root.addView(menuHint, lp);
-        menuHintBar.setScaleX(1f);
-        menuHintBar.animate().scaleX(0f).setDuration(7000).setInterpolator(new android.view.animation.LinearInterpolator()).start();
-        menuHint.setVisibility(View.VISIBLE);
-        menuHint.bringToFront();
-        main.removeCallbacks(hideMenuHint);
-        main.postDelayed(hideMenuHint, 7000);
-    }
-
-    private boolean hasController() {
-        for (String n : pads.playerNames()) if (n != null) return true;
-        return false;
-    }
-
-    private LinearLayout nobodyNote;
-
-    /**
-     * A TV in an in-browser game with nobody playing (no controller, no phone; the remote is no player) shows the
-     * phone code in the bottom right, as a streamed game does (StreamActivity.nobodyNote): quiet, never focused, gone behind a
-     * menu, the error card or a corner card (a message, an invite: the same corner) and as soon as anyone plays. Main thread.
-     */
-    private void nobodyNote() {
-        boolean show = Device.tv(this) && root != null && PageRoutes.isPlayer(currentUrl) && !menuOpen() && !banner.up()
-                && !hasController() // (a phone in an in-browser game is a pad here too: PadBridge.addPhone)
-                && !PlayingWatch.cardsOn(this);
-        if (!show) { if (nobodyNote != null) nobodyNote.setVisibility(View.GONE); return; }
-        // the menu's own phone code (Players & invites), seating phones in this game as that does
-        nobodyNote = Overlays.nobodyCard(this, root, root.getChildCount(), nobodyNote, phones().start());
-        nobodyNote.setVisibility(View.VISIBLE);
-        nobodyNote.bringToFront(); // over the full-screen game (customView)
-    }
-
-    @Override public void cornerChanged() { if (!isFinishing()) nobodyNote(); }
-
-    /** The phone page has a new code (its 3-hour change while nobody plays): the card shows the new one. */
-    private final Runnable newCode = () -> { if (!isFinishing()) nobodyNote(); };
-
-    // ---- controller status badge ----------------------------------------------------
-
-    /** Show who's connected; durationMs 0 = until the menu closes. */
-    private void showBadge(long durationMs) {
-        String[] names = pads.playerNames();
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < names.length; i++) {
-            if (names[i] == null) continue;
-            if (sb.length() > 0) sb.append("     ");
-            sb.append("P").append(i + 1).append("  ").append(shortName(names[i]));
-            int bat = pads.battery(i);
-            if (bat >= 0) sb.append("  ").append(bat).append("%");
-        }
-        if (sb.length() == 0) sb.append("No controllers connected");
-        badge = Overlays.badge(this, root, badge, sb.toString());
-        main.removeCallbacks(hideBadge);
-        if (durationMs > 0) main.postDelayed(hideBadge, durationMs);
-    }
-
-    private static String shortName(String n) {
-        String s = n.replace("Wireless Controller", "").replace("Controller", "").trim();
-        if (s.isEmpty()) s = n;
-        return s.length() > 18 ? s.substring(0, 18) + "…" : s;
-    }
-
     // ---- background music --------------------------------------
 
     /**
@@ -1221,99 +1100,16 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         });
     }
 
-    // ---- remote OK: short press = RomM's normal Enter, long press = card actions -----
-
-    /**
-     * The remote's OK, held back to tell a long press (a game card's actions) from a short one. Not on the in-browser
-     * player's page: no card is there, and a held-back press reached the game as one of no length (down and up
-     * together, WL-D12), so the game gets OK as it is pressed.
-     */
-    private boolean isRemoteOk(KeyEvent e) {
-        int k = e.getKeyCode();
-        return (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER)
-                && web != null && customView == null && web.hasFocus()
-                && (!PageRoutes.isPlayer(currentUrl) || heldOk != null) // (the release of a press held back before the game opened)
-                && !PadBridge.isFromController(e.getDevice(), e.getSource());
-    }
-
-    private boolean handleRemoteOk(KeyEvent e) {
-        if (e.getAction() == KeyEvent.ACTION_DOWN) {
-            if (e.getRepeatCount() == 0) {
-                heldOk = KeyEvent.changeTimeRepeat(e, e.getEventTime(), 0);
-                okLongFired = false;
-                okSentToPage = false;
-                main.postDelayed(okLongPress, LONG_PRESS_MS);
-            }
-            return true;
-        }
-        if (e.getAction() == KeyEvent.ACTION_UP && heldOk != null) {
-            main.removeCallbacks(okLongPress);
-            KeyEvent down = heldOk;
-            heldOk = null;
-            if (!okLongFired) {
-                web.dispatchKeyEvent(down);
-                web.dispatchKeyEvent(e);
-            } else if (okSentToPage) {
-                web.dispatchKeyEvent(e);
-            }
-            return true;
-        }
-        return false;
-    }
-
-    private void onOkLongPress() {
-        if (heldOk == null || web == null) return;
-        okLongFired = true;
-        final KeyEvent down = heldOk;
-        web.evaluateJavascript("window.__arcadeCardActions?__arcadeCardActions():'none'", r -> {
-            if (r != null && r.contains("opened")) return;
-            okSentToPage = true;
-            if (web == null) return;
-            web.dispatchKeyEvent(down);
-            if (heldOk == null) web.dispatchKeyEvent(KeyEvent.changeAction(down, KeyEvent.ACTION_UP));
-        });
-    }
-
-    // ---- remote --------------------------------------------------------------------
-
-    /**
-     * Remote: Menu, or holding Back (Google TV remotes have no Menu button),
-     * opens the in-game menu during a game and the Yosemite Arcade menu elsewhere.
-     */
-    @Override
-    public boolean onKeyDown(int keyCode, KeyEvent e) {
-        if (keyCode == KeyEvent.KEYCODE_MENU) {
-            if (menuOpen()) closePanel(); else openContextMenu();
-            return true;
-        }
-        if (keyCode == KeyEvent.KEYCODE_SETTINGS) { goSettings(); return true; }
-        if (keyCode == KeyEvent.KEYCODE_BACK && !PadBridge.isFromController(e.getDevice(), e.getSource())) {
-            if (e.getRepeatCount() == 0) { backLongPressed = false; e.startTracking(); }
-            return true;
-        }
-        return super.onKeyDown(keyCode, e);
-    }
+    // ---- the remote and a controller's keys: PageKeys ------------------------------------
 
     @Override
-    public boolean onKeyLongPress(int keyCode, KeyEvent e) {
-        if (keyCode == KeyEvent.KEYCODE_BACK) {
-            backLongPressed = true;
-            if (menuOpen()) closePanel(); else openContextMenu();
-            return true;
-        }
-        return super.onKeyLongPress(keyCode, e);
-    }
+    public boolean onKeyDown(int keyCode, KeyEvent e) { return keys.down(keyCode, e) || super.onKeyDown(keyCode, e); }
 
     @Override
-    public boolean onKeyUp(int keyCode, KeyEvent e) {
-        if (keyCode == KeyEvent.KEYCODE_BACK && e.isTracking() && !e.isCanceled()
-                && !PadBridge.isFromController(e.getDevice(), e.getSource())) {
-            if (!backLongPressed) onBackPressed();
-            backLongPressed = false;
-            return true;
-        }
-        return super.onKeyUp(keyCode, e);
-    }
+    public boolean onKeyLongPress(int keyCode, KeyEvent e) { return keys.longPress(keyCode) || super.onKeyLongPress(keyCode, e); }
+
+    @Override
+    public boolean onKeyUp(int keyCode, KeyEvent e) { return keys.up(keyCode, e) || super.onKeyUp(keyCode, e); }
 
     private void openContextMenu() {
         if (PageRoutes.isGame(currentUrl)) gameMenu.open(); else openQuickMenu();
@@ -1517,7 +1313,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         PageSite s = site;
         PageChange c = new PageChange(previous, currentUrl, s != null && s.ours(currentUrl), libraryGame > 0,
                 s == null || s.probe == null || s.probe.passwordLogin);
-        nobodyNote(); // a player page opened or closed
+        notes.nobody(); // a player page opened or closed
         if (c.gameStarted()) gameStarted();
         if (c.toSignIn) {
             DebugLog.add(this, DebugLog.EVENT, "In-browser game: RomM's website asks to sign in first");
