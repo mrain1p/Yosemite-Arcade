@@ -40,7 +40,7 @@ final class AudioEngine {
     /** The engine stopped by itself (its output couldn't open again, or the decoder kept failing): silence until a new one. */
     volatile boolean died;
     private int errorRun; // decoder errors in a row (a good packet clears it): sporadic ones over a long game are fine
-    private Thread thread;
+    private volatile Thread thread; // started on the network thread (onOpen), stopped from the main one
     private MediaCodec decoder;
     private long out;              // NativeAudio handle, 0 when using AudioTrack. Guarded by outLock:
     private final Object outLock = new Object(); // closing it while another thread uses it is a native crash
@@ -54,7 +54,7 @@ final class AudioEngine {
     private long underrunsBefore;                // of the AAudio outputs this game closed. Under outLock
     /** The fast output is asked for again 5 s after a game opened on the slow one, then at twice the wait, up to 5 minutes. */
     static long fastRetryMs(int tries) { return Math.min(300_000L, 5_000L << Math.min(Math.max(tries, 0), 6)); }
-    private AudioTrack track;
+    private volatile AudioTrack track;
     private volatile int gainQ8 = 256;
     private volatile int targetMs = START_TARGET_MS;
     private long lastUnderruns, calmSince = System.currentTimeMillis();
@@ -65,7 +65,7 @@ final class AudioEngine {
     private long lastArrival;
     private boolean lastWasQuiet;
     private final long[] st = new long[12];
-    String output = "starting";
+    volatile String output = "starting"; // (written by the sound thread, read by the stats and the event log)
     /** The system's own delay for the AudioTrack output (mixer + HDMI), -1 when unknown or AAudio. */
     volatile int outputMs = -1;
 
@@ -388,7 +388,8 @@ final class AudioEngine {
                 targetNote = "the fast sound output is free: moved to it";
                 NativeAudio.close(old);
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) { // (the game stays on the slow output; the event log says why in debug mode)
+            targetNote = "asking for the fast sound output failed: " + t;
         } finally {
             fastTrying = false;
         }
@@ -463,14 +464,14 @@ final class AudioEngine {
             long newRuns = trackUnderruns - lastUnderruns;
             lastUnderruns = trackUnderruns;
             // a dropout costs more than a little delay, but sound far behind the picture feels sluggish: capped lower
-            // than the network's worst stalls, and back down after a calm minute
+            // than the network's worst stalls, and back down after 30 calm seconds
             if (newRuns > 0 && targetMs < TRACK_MAX_MS) {
                 targetMs = Math.min(TRACK_MAX_MS, targetMs + 20); calmSince = now;
                 targetNote = newRuns + " dropout(s): queue target " + targetMs + " ms";
             } else if (newRuns > 0) calmSince = now;
             else if (now - calmSince > 30_000 && targetMs > TRACK_MIN_MS) {
                 targetMs = Math.max(TRACK_MIN_MS, targetMs - 10); calmSince = now;
-                targetNote = "calm minute: queue target " + targetMs + " ms";
+                targetNote = "30 calm seconds: queue target " + targetMs + " ms";
             }
             int level;
             synchronized (ringLock) { level = ringLevel; }

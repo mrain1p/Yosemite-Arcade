@@ -1284,7 +1284,10 @@ final class StreamScreens {
         return min < 60 ? min + " min" : (min / 60) + " h " + (min % 60) + " min";
     }
 
-    /** RomM's UTC times ("2026-11-29T23:46:26+00:00" or without zone) to ms; 0 when unreadable. */
+    /**
+     * RomM's UTC times ("2026-11-29T23:46:26+00:00" or without zone) to ms; 0 when unreadable. A zone offset is not
+     * read: the time is taken as UTC whatever it says (RomM sends +00:00).
+     */
     static long isoTime(String iso) {
         if (iso == null || iso.length() < 19) return 0;
         try {

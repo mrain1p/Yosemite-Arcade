@@ -130,8 +130,9 @@ final class Profiles {
             o.put("list", a);
             if (active != null) o.put("active", active);
             if (addingFrom != null) o.put("addingFrom", addingFrom);
-            p(c).edit().putString(key(serverId), o.toString()).commit(); // commit: a switch ends this process soon
-        } catch (Exception ignored) { }
+            // commit: a switch ends this process soon
+            if (!p(c).edit().putString(key(serverId), o.toString()).commit()) DebugLog.add(c, DebugLog.ERROR, "Profiles: the list not written");
+        } catch (Exception e) { DebugLog.add(c, DebugLog.ERROR, "Profiles: the list not written: " + e); }
     }
 
     // ---- keeping up with who is signed in ----------------------------------------------------------------------
@@ -250,7 +251,7 @@ final class Profiles {
     private static void putPrefs(Context c, JSONObject j) {
         SharedPreferences.Editor e = p(c).edit();
         Prefs.putPerson(e, j);
-        e.commit();
+        if (!e.commit()) DebugLog.add(c, DebugLog.ERROR, "Profiles: that person's settings not written");
     }
 
     /**
