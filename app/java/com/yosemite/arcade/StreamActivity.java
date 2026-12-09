@@ -146,10 +146,18 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private long lastKeyRequest, lastBehindAsk, behindGap;
     private android.net.wifi.WifiManager.WifiLock wifiLock;
     String token;
-    /** The numbers: the stats overlay, Debug mode's start log and the summary line at the end. */
-    StreamStats stats;
+
+    // ---- the screen's parts: each holds its own state, this class wires them together ----
+    /** Phones, the stream room, invites. */
+    final StreamParty party = new StreamParty(this);
+    /** A phone's player leaving or coming back while the game waits for them (the 5-minute wait). */
+    final StreamAway stepAway = new StreamAway(this);
+    /** The game menu's settings panels: Picture & sound, Others' cameras, Controller. */
+    final StreamMenuPanels panels = new StreamMenuPanels(this);
     /** "Are you still playing?" */
     final StreamIdle idle = new StreamIdle(this);
+    /** The numbers: the stats overlay, Debug mode's start log and the summary line at the end (made in onCreate). */
+    StreamStats stats;
 
     private final InputManager.InputDeviceListener deviceListener = new InputManager.InputDeviceListener() {
         @Override public void onInputDeviceAdded(int id) {
@@ -224,7 +232,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 endSession(false, "Party game ended");
                 finish();
                 // wherever we came from: everyone meets in the party again (not over another app while away)
-                if (Party.in() && !stepAway.endedAway()) startActivity(Party.screen(this));
+                if (backToParty()) startActivity(Party.screen(this));
             });
         }
         if (inviteLink != null) {
@@ -270,17 +278,22 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     /** Allow, in front again: the same as the menu's "Let them in" (a closed game saves and opens to others). */
     void allowFromNotification(String name) {
         if (!phase().inGame() || isFinishing()) return;
-        String asked = null;
-        for (String n : asking) if (n.equalsIgnoreCase(name)) asked = n;
+        String asked = asked(name);
         if (asked == null) return; // answered meanwhile (the menu, Not now) or no longer waiting
         DebugLog.add(this, DebugLog.EVENT, "Allow from a notification: " + asked);
         letIn(asked);
     }
 
-    /** Not now on that notification (NotifyReceiver): they hear so, and the game stops waiting on them. Main thread. */
-    void notNow(String name) {
+    /** The name a "can I join?" waits under, as it was asked (the last one that matches, any case); null when none. */
+    private String asked(String name) {
         String asked = null;
         for (String n : asking) if (n.equalsIgnoreCase(name)) asked = n;
+        return asked;
+    }
+
+    /** Not now on that notification (NotifyReceiver): they hear so, and the game stops waiting on them. Main thread. */
+    void notNow(String name) {
+        String asked = asked(name);
         if (asked == null) return;
         asking.remove(asked);
         Notify.askDone(this, asked);
@@ -369,9 +382,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     // ---- a phone stepping away from its game: the 5-minute wait (StreamAway) ------------------------------
 
-    /** A phone's player leaving or coming back while the game waits for them. */
-    final StreamAway stepAway = new StreamAway(this);
-
     /** The player is away now (StreamAway). Any thread. */
     boolean away() { return stepAway.on(); }
 
@@ -414,6 +424,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         else if (mine != null && mine.resume() && touchPad != null) touchPad.media();
     }
 
+    /**
+     * A game over (or left): the party screen comes next when this device is still in a party, unless the game ended
+     * while its player was away (no screen of ours comes up over what they went to; the notification brings them back).
+     * The one test for it; each way out adds only its own reason.
+     */
+    private boolean backToParty() { return Party.in() && !stepAway.endedAway(); }
+
     @Override
     protected void onDestroy() {
         if (store == null) { super.onDestroy(); return; } // (closed in onCreate: nothing was started)
@@ -432,7 +449,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (partyGame) {
             if (Party.hosting && !joined) { // everyone in the party goes back to it, the host too (also when started from the library)
                 Party.ended();
-                if (isFinishing() && !restarting && !stepAway.endedAway() && Party.in()) startActivity(Party.screen(this));
+                if (isFinishing() && !restarting && backToParty()) startActivity(Party.screen(this));
             }
             else Party.gameScreenOut(this); // (only while it's this screen's: a Try again's new one holds them now)
         }
@@ -1800,7 +1817,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 if (!asking.contains(from)) asking.add(from);
                 DebugLog.add(this, DebugLog.EVENT, who + " asks to join");
                 if (away()) { // (a phone, the game waiting for its player): Android's notification asks them
-                    Notify.askToJoin(this, from, gameName, openToOthers, this.party.roomHasOthers()); // (this.: declared below)
+                    Notify.askToJoin(this, from, gameName, openToOthers, party.roomHasOthers());
                     return true;
                 }
                 // (an ask can reach an open game: the asker's list of joinable games lags behind its start)
@@ -3007,7 +3024,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 else Toasts.show(this, words, Toasts.INFO);
             }
             finish();
-            if (member && Party.in() && !stepAway.endedAway()) startActivity(Party.screen(this));
+            if (member && backToParty()) startActivity(Party.screen(this));
             return;
         }
         if (!showEndCard(card)) finish();
@@ -3504,8 +3521,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         return StreamTouchPad.menuSheet(room, h, at[1] + at[3], Device.tablet(this)) - (touchPad == null ? 0 : touchPad.barForMenu());
     }
 
-    /** The game menu's settings panels: Picture & sound, Others' cameras, Controller. */
-    final StreamMenuPanels panels = new StreamMenuPanels(this);
     private int menuTab;       // the game menu's open tab: 0 Game, 1 Party
     private boolean unread;    // a message came in that the Party tab hasn't shown yet
     private String lastText;   // what lastFrom wrote
@@ -3863,6 +3878,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         Messages.compose(this, apiOrigin, v);
     }
 
+    /** Android's "allow the microphone / camera?" from the Party tab's switches (LocalMedia.START_ASK: both at the start). */
+    private static final int ASK_MIC = 41, ASK_CAMERA = 42;
     private PlayMenu.Row askingFor; // the switch waiting for Android's "allow the microphone / camera?"
 
     boolean mineOn(boolean cam) {
@@ -3877,7 +3894,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         String perm = cam ? android.Manifest.permission.CAMERA : android.Manifest.permission.RECORD_AUDIO;
         if (on && !LocalMedia.allowed(this, perm)) {
             askingFor = row;
-            requestPermissions(new String[]{perm}, cam ? 42 : 41);
+            requestPermissions(new String[]{perm}, cam ? ASK_CAMERA : ASK_MIC);
             return;
         }
         setMine(cam, on, row);
@@ -4157,12 +4174,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         super.onRequestPermissionsResult(code, permissions, results);
         Pairing.onPermission(this, code, results);
         if (code == LocalMedia.START_ASK) { startAnswered(permissions, results); return; }
-        if (code != 41 && code != 42) return;
+        if (code != ASK_MIC && code != ASK_CAMERA) return;
         boolean granted = results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
         PlayMenu.Row row = askingFor;
         askingFor = null;
-        if (granted) setMine(code == 42, true, row);
-        else Overlays.notice(this, root, "Without that, the others can't " + (code == 42 ? "see" : "hear") + " you");
+        if (granted) setMine(code == ASK_CAMERA, true, row);
+        else Overlays.notice(this, root, "Without that, the others can't " + (code == ASK_CAMERA ? "see" : "hear") + " you");
     }
 
     /**
@@ -4264,8 +4281,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     }
 
     // ---- phones, the stream room, invites: StreamParty ---------------------------------------------
-
-    final StreamParty party = new StreamParty(this);
 
     /** Where RetroArch's menu changes discs (its Disc Control). */
     private static final String DISC_CONTROL = "Disc Control: Eject Disc, pick the disc in Current Disc Index, Insert Disc. Back closes the menu.";
