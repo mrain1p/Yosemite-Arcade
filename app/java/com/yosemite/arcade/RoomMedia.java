@@ -27,8 +27,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Others' voices and cameras from the stream server's room, played on the TV: voices through the TV's
- * speakers, cameras as small tiles where CameraPlace puts them (free space beside or under the game first; else over
+ * Others' voices and cameras from the stream server's room, played on this device (a TV, a phone in a game, the
+ * controller screen): voices through its speakers, cameras as small tiles where CameraPlace puts them (free space beside or under the game first; else over
  * its top-right corner, see-through, or in a strip the picture makes room for), placed by the screen (Host).
  *
  * Room media frames (Webstation): [8-byte media id][type][...]: 1 VP8 video ([9] = 1 on a keyframe, data from
@@ -111,6 +111,22 @@ final class RoomMedia {
     private final android.os.HandlerThread decoders = new android.os.HandlerThread("arcade-tile-decoders");
     private final Handler build;
 
+    /**
+     * Where friends' voices and camera pictures are decoded (decode), in the order they came: never the room socket's
+     * reader, which also carries the room's messages and answers its pings, so a slow or stuck decoder never holds
+     * those up. Ends with stop().
+     */
+    private final android.os.HandlerThread decoding = new android.os.HandlerThread("arcade-room-decode");
+    private final Handler decode;
+    /** Frames handed to the decoding thread and not decoded yet. */
+    private final java.util.concurrent.atomic.AtomicInteger queued = new java.util.concurrent.atomic.AtomicInteger();
+    /**
+     * At most this many frames wait to be decoded (about two seconds of four cameras and six voices); one more is
+     * dropped: a decoder that is stuck never piles up memory behind it.
+     */
+    static final int MAX_QUEUED = 200;
+    private volatile boolean saidBehind; // (the event log was told once)
+
     RoomMedia(Context ctx, FrameLayout root, float k, int mode, Host host) { this(ctx, root, -1, k, mode, host); }
 
     /** at: where among root's children the tiles' layer goes (under a game's loading screen), -1 on top of them all. */
@@ -125,6 +141,8 @@ final class RoomMedia {
         root.addView(layer, at, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         decoders.start();
         build = new Handler(decoders.getLooper());
+        decoding.start();
+        decode = new Handler(decoding.getLooper());
         main.postDelayed(sweep, 1000);
     }
 
@@ -306,6 +324,7 @@ final class RoomMedia {
     void stop() {
         stopped = true;
         main.removeCallbacksAndMessages(null);
+        decoding.quitSafely(); // (a frame still queued finds it stopped: it opens nothing)
         letVoicesGo();
         main.post(() -> {
             synchronized (tiles) { for (String id : tiles.keySet().toArray(new String[0])) dropTile(id); }
@@ -343,18 +362,41 @@ final class RoomMedia {
         return false;
     }
 
-    /** A media frame from the room socket (its reader thread; the buffer is reused after this returns). */
+    /**
+     * A media frame from the room socket (its reader thread; the buffer is reused after this returns): what is to be
+     * played or shown is copied and decoded on the decoding thread (decoded), never here.
+     */
     void onFrame(byte[] b, int len) {
         if (stopped || len < 10) return;
+        int type = b[8] & 0xFF;
+        boolean voice = type == 2 || type == 4;
+        if (tooBig(type, len) || paused) {
+            String id = new String(b, 0, 8, StandardCharsets.US_ASCII);
+            Person who = people.get(id);
+            if (tooBig(type, len)) tell(id, "big", nameOf(id, who) + ": a frame of " + len / 1024 + " KB dropped (too large for a camera or a voice)");
+            else if (voice && who != null) tell(id, "away", who.name + " not played while you're away");
+            return;
+        }
+        if (!voice && type != 1) return;
+        if (queued.get() >= MAX_QUEUED) {
+            if (!saidBehind) {
+                saidBehind = true;
+                DebugLog.add(ctx, DebugLog.EVENT, "Room media: decoding fell " + MAX_QUEUED + " frames behind; frames dropped until it catches up");
+            }
+            return;
+        }
+        final byte[] f = java.util.Arrays.copyOf(b, len);
+        queued.incrementAndGet();
+        if (!decode.post(() -> { queued.decrementAndGet(); decoded(f, len); })) queued.decrementAndGet(); // (stopped)
+    }
+
+    /** The decoding thread: one friend's voice bit played, or a camera picture shown (onFrame let it through). */
+    private void decoded(byte[] b, int len) {
+        if (stopped || paused) return;
         String id = new String(b, 0, 8, StandardCharsets.US_ASCII);
         Person who = people.get(id);
         int type = b[8] & 0xFF;
-        if (tooBig(type, len)) { tell(id, "big", nameOf(id, who) + ": a frame of " + len / 1024 + " KB dropped (too large for a camera or a voice)"); return; }
         boolean voice = type == 2 || type == 4;
-        if (paused) {
-            if (voice && who != null) tell(id, "away", who.name + " not played while you're away");
-            return;
-        }
         if (voice) {
             // they talk: their tile is back to its opacity at once, whether or not their voice is played here (a phone
             // by this TV, People set to Cameras, six voices already); a mic that is on but silent doesn't count
@@ -409,7 +451,7 @@ final class RoomMedia {
         // for the event log (RoomMedia.tell): what went wrong last, what happened at least once, and what was said
         volatile String problem;
         volatile boolean playing, silent, behind; // playing: sound came out of its output (VoiceFeed.playing)
-        boolean saidPlaying, saidSilent, saidBehind; // the reader thread's only
+        boolean saidPlaying, saidSilent, saidBehind; // the decoding thread's only
         private long firstSound; // when the first bit was played (0: not yet)
         private boolean sound;   // anything but zeros so far
 
@@ -518,7 +560,7 @@ final class RoomMedia {
         }
 
         /**
-         * For good: taken out of voices (stop, stepping away, People without voices, they left). The reader thread
+         * For good: taken out of voices (stop, stepping away, People without voices, they left). The decoding thread
          * may hold it already, between the map and opus / pcm: that frame now plays nothing and opens nothing, where
          * it made a decoder and a sound output no map held, never released, and played a moment of their voice.
          */
