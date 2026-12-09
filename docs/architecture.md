@@ -395,7 +395,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
   `pad_touch.js` `offPicture`, `tuck`). Half folded like a laptop (`Hinge`) the controller takes the half below the
   fold. DS and 3DS: Touch (`Store.gameTouch`) lays a zone over the lower screen that is the seat's absolute mouse
   (`touchScreen()`, `desk()`, `StreamInput.pointerAt`). A tap on the game brings a hidden controller back
-  (`StreamActivity.tapOnGame`); Back closes an open chat first (`TouchFace.chatOpen`, `closeChat`).
+  (`StreamActivity.tapOnGame`); Back closes an open chat first (`TouchFace.chatOpen`, `closeChat`). Its seat is
+  `StreamInput.slotFor`: a guest the host hasn't seated yet only watches (`WAIT`, not "every seat is in use"), and
+  the controller comes up by itself when the seat arrives (`StreamTouchPad.seatsChanged`); a guest is told its seat
+  or, after `SEAT_WAIT_MS`, that it watches (`StreamActivity.seatNotice`).
 - Controller only (a phone as the controller of a game on a TV): `PadLink` reads the TV's code or a pasted link;
   `PadSeat` takes a seat of its own on the stream server (`StationApi.seat`); `QrScanner` reads the code with the
   back camera and closes it before handing on. `PadActivity` is the screen: a plain `Activity`, closed at once on a
