@@ -1,12 +1,14 @@
-# Builds YosemiteArcade.apk on Windows without Gradle (same pipeline as build.sh and Wave TV's build.ps1):
+# Builds YosemiteArcade.apk on Windows without Gradle, step for step the same as build.sh (keep the two in step):
 #   aapt2 compile -> aapt2 link -> javac -> d8 -> zipalign -> apksigner
 #
-# Needs:
+# Needs (found by tests\_env.ps1, which says what is missing):
 #   - JDK 17+          (JAVA_HOME, or Eclipse Adoptium under C:\Program Files\Eclipse Adoptium)
-#   - Android SDK      (ANDROID_HOME / ANDROID_SDK_ROOT / C:\Android / %LOCALAPPDATA%\Android\Sdk)
+#   - Android SDK      (ANDROID_HOME / ANDROID_SDK_ROOT / %LOCALAPPDATA%\Android\Sdk / C:\Android)
 #       build-tools 35+   (34's d8 crashes on androidx.webkit 1.18:  sdkmanager "build-tools;35.0.0")
 #       platforms;android-34
-#   - Internet on first run: the androidx / zxing libraries are downloaded into .\libs (cached).
+#   - Internet on first run: the libraries in libs.txt are downloaded into .\libs and checked (tests\_libs.ps1).
+#   - Optional: an NDK (ANDROID_NDK, else the newest in the SDK) for the native sound library, app\jni\arcadeaudio.c
+#     (AAudio low-latency output for streams). Without one it's skipped and the app uses Java's AudioTrack instead.
 #
 # Signing: .\arcadetv-test.keystore with the password from ARCADETV_KEYSTORE_PASS, else .\.keystore-pass.
 # Builds must be signed with this same key to install over the copy already on the TV. Without that key the
@@ -37,36 +39,10 @@ if (-not (Test-Path $ksPath)) {
           'and .keystore-pass in unchanged from the main checkout. Never make a new key.'
 }
 
-# ---- tools ---------------------------------------------------------------------
-$jdk = $env:JAVA_HOME
-if (-not $jdk -or -not (Test-Path "$jdk\bin\javac.exe")) {
-    $jdk = Get-ChildItem 'C:\Program Files\Eclipse Adoptium' -Directory -ErrorAction SilentlyContinue |
-           Where-Object Name -match '^jdk-(1[7-9]|[2-9]\d)' | Sort-Object Name -Descending |
-           Select-Object -First 1 -ExpandProperty FullName
-}
-if (-not $jdk) { throw 'JDK 17+ not found (set JAVA_HOME)' }
-
-function VersionOf($name) { try { [version]($name -replace '-.*$', '') } catch { [version]'0.0' } }
-function BuildToolsIn($s) {
-    if (-not (Test-Path "$s\build-tools")) { return $null }
-    Get-ChildItem "$s\build-tools" -Directory |
-        Where-Object { (VersionOf $_.Name) -ge [version]'35.0.0' -and (Test-Path "$($_.FullName)\d8.bat") } |
-        Sort-Object { VersionOf $_.Name } -Descending | Select-Object -First 1 -ExpandProperty FullName
-}
-# A machine can have more than one SDK (e.g. C:\Android and Android Studio's); use the first one that has
-# BOTH build-tools 35+ and the android-34 platform, rather than the first one that merely exists.
-$candidates = @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT, "$env:LOCALAPPDATA\Android\Sdk", 'C:\Android') |
-              Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique
-$sdk = $candidates | Where-Object { (BuildToolsIn $_) -and (Test-Path "$_\platforms\android-34\android.jar") } |
-       Select-Object -First 1
-if (-not $sdk) {
-    $found = ($candidates | ForEach-Object { "  $_" }) -join "`n"
-    throw "No Android SDK has both build-tools 35+ and platforms;android-34. SDKs found:`n$found`n" +
-          'Install into one of them: sdkmanager "build-tools;35.0.0" "platforms;android-34"'
-}
-$bt = BuildToolsIn $sdk
-$androidJar = "$sdk\platforms\android-34\android.jar"
-
+# ---- tools and libraries (tests\_env.ps1, the same finder the checks use) --------------------------------
+. (Join-Path $root 'tests\_env.ps1') -Repo $root -NoLibs
+$bt = $BuildTools
+# apksigner.bat and d8.bat find java through these
 $env:JAVA_HOME = $jdk
 $env:PATH = "$jdk\bin;$env:PATH"
 $javac = "$jdk\bin\javac.exe"; $jar = "$jdk\bin\jar.exe"
@@ -77,44 +53,11 @@ Write-Host "JDK:        $jdk"
 Write-Host "SDK:        $sdk"
 Write-Host "BuildTools: $bt"
 
-# ---- libraries (downloaded once into .\libs) -----------------------------------------
-New-Item -ItemType Directory -Force $libs | Out-Null
-$G = 'https://dl.google.com/dl/android/maven2'
-$M = 'https://repo1.maven.org/maven2'
-function Get-Dep($url, $file) {
-    $out = Join-Path $libs $file
-    if (-not (Test-Path $out)) {
-        # to a .part name first: an interrupted download must not be taken for the library next time
-        Write-Host "  downloading $file"
-        Invoke-WebRequest $url -OutFile "$out.part" -UseBasicParsing
-        Move-Item -Force "$out.part" $out
-    }
-    return $out
-}
-function Get-AarClasses($url, $name) {
-    $classes = Join-Path $libs "$name.jar"
-    if (Test-Path $classes) { return $classes }
-    $aar = Get-Dep $url "$name.aar"
-    $zip = Join-Path $libs "$name.zip"; $dir = Join-Path $libs "$name-x"
-    Copy-Item $aar $zip -Force
-    Expand-Archive $zip -DestinationPath $dir -Force
-    Copy-Item (Join-Path $dir 'classes.jar') $classes
-    Remove-Item $zip; Remove-Item $dir -Recurse -Force
-    return $classes
-}
-$webkit     = Get-AarClasses "$G/androidx/webkit/webkit/1.18.0/webkit-1.18.0.aar" 'webkit-1.18.0'
-$core       = Get-AarClasses "$G/androidx/core/core/1.1.0/core-1.1.0.aar" 'core-1.1.0'
-$zxing      = Get-Dep "$M/com/google/zxing/core/3.5.3/core-3.5.3.jar" 'zxing-core-3.5.3.jar'
-$annotation = Get-Dep "$G/androidx/annotation/annotation-jvm/1.8.1/annotation-jvm-1.8.1.jar" 'annotation-1.8.1.jar'
-$jspecify   = Get-Dep "$M/org/jspecify/jspecify/1.0.0/jspecify-1.0.0.jar" 'jspecify-1.0.0.jar'
-$runtimeLibs = @($webkit, $core, $zxing)
-if ($Bundle) {
-    $bundletool = Get-ChildItem $libs -Filter 'bundletool-all-*.jar' | Sort-Object Name -Descending |
-                  Select-Object -First 1 -ExpandProperty FullName
-    if (-not $bundletool) {
-        $bundletool = Get-Dep 'https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar' 'bundletool-all-1.18.3.jar'
-    }
-}
+# downloaded once into .\libs, and every file checked against its SHA-256 in libs.txt
+$l = Get-ArcadeLibs -Repo $root -Dir $libs -Fetch -Bundle:$Bundle
+$runtimeLibs = $l.App
+$compileLibs = $l.Compile
+$bundletool = $l.Bundletool
 
 # ---- signing password ----------------------------------------------------------------
 $ksPass = $env:ARCADETV_KEYSTORE_PASS
@@ -136,7 +79,7 @@ $ErrorActionPreference = 'Continue'
 Remove-Item $build -Recurse -Force -ErrorAction SilentlyContinue
 # a file held open (OneDrive, a virus scan) leaves old classes behind, and they would be packed into the app
 if (Test-Path "$build\obj") { throw "Couldn't empty $build (a file in it is in use?): close what holds it and build again." }
-New-Item -ItemType Directory -Force "$build\gen", "$build\obj", "$build\dex" | Out-Null
+New-Item -ItemType Directory -Force "$build\gen", "$build\obj", "$build\dex", "$build\notices" | Out-Null
 
 Write-Host "`n[1/6] aapt2 compile"
 & $aapt2 compile --dir "$app\res" -o "$build\res.zip"
@@ -152,11 +95,13 @@ if ($Store) {
     [IO.File]::WriteAllText($manifest, $cut)
     Write-Host '  store build: no install permission, no self-update'
 }
+# the libraries' licences go inside the app (Settings, Updates & about, Third-party licences reads them there)
+Copy-Item (Join-Path $root 'THIRD-PARTY-NOTICES') "$build\notices\third-party-notices.txt" -ErrorAction Stop
 # a bundle carries its resources and manifest as protobuf, not in the binary form an APK uses
 $linked = if ($Bundle) { "$build\proto.apk" } else { "$build\unsigned.apk" }
 $form = @(); if ($Bundle) { $form += '--proto-format' }
 & $aapt2 link @form -o $linked -I $androidJar --manifest $manifest `
-    -R "$build\res.zip" --java "$build\gen" -A "$app\assets" --auto-add-overlay
+    -R "$build\res.zip" --java "$build\gen" -A "$app\assets" -A "$build\notices" --auto-add-overlay
 if ($LASTEXITCODE) { throw 'aapt2 link failed' }
 
 Write-Host '[3/6] javac'
@@ -164,7 +109,7 @@ Write-Host '[3/6] javac'
 $sources = Get-ChildItem "$app\java", "$build\gen" -Recurse -Filter *.java |
            ForEach-Object { '"' + ($_.FullName -replace '\\', '/') + '"' }
 Set-Content -Path "$build\sources.txt" -Value $sources -Encoding ASCII
-$cp = (@($androidJar, $annotation, $jspecify) + $runtimeLibs) -join ';'
+$cp = (@($androidJar) + $compileLibs + $runtimeLibs) -join ';'
 & $javac --release 8 -nowarn -Xlint:-options -encoding UTF-8 -classpath $cp -d "$build\obj" "@$build\sources.txt"
 if ($LASTEXITCODE) { throw 'javac failed' }
 
@@ -172,16 +117,15 @@ Write-Host '[4/6] d8'
 # one jar of app classes keeps the d8 command line short
 & $jar cf "$build\app-classes.jar" -C "$build\obj" .
 if ($LASTEXITCODE) { throw 'packing the classes failed' }
-& $d8 --release --min-api 24 --lib $androidJar --classpath $annotation --classpath $jspecify `
+$d8cp = @($compileLibs | ForEach-Object { '--classpath', $_ })
+& $d8 --release --min-api 24 --lib $androidJar @d8cp `
     --output "$build\dex" "$build\app-classes.jar" @runtimeLibs
 if ($LASTEXITCODE) { throw 'd8 failed' }
 
 Write-Host '[4b] native sound library (NDK)'
 # app\jni\arcadeaudio.c: AAudio low-latency output for streams. Built for API 26 (AAudio's first
 # release); on older Android the app can't load it and uses Java's AudioTrack instead. No NDK: skipped
-# with a warning, and the app works the same way without it.
-$ndk = Get-ChildItem "$sdk\ndk" -Directory -ErrorAction SilentlyContinue | Sort-Object { VersionOf $_.Name } -Descending |
-       Select-Object -First 1 -ExpandProperty FullName
+# with a warning, and the app works the same way without it. ($ndk: tests\_env.ps1, ANDROID_NDK or the SDK's newest)
 $nativeLibs = @()
 if ($ndk) {
     $cc = "$ndk\toolchains\llvm\prebuilt\windows-x86_64\bin"
@@ -204,13 +148,14 @@ if ($Bundle) {
     # One module, "base": the linked output laid out the way a bundle wants it.
     $stage = "$build\staging"
     New-Item -ItemType Directory -Force "$stage\manifest", "$stage\dex" | Out-Null
-    Copy-Item "$build\proto.apk" "$build\proto.zip"
-    Expand-Archive "$build\proto.zip" "$build\extracted" -Force
-    Move-Item "$build\extracted\AndroidManifest.xml" "$stage\manifest\AndroidManifest.xml"
-    Move-Item "$build\extracted\resources.pb" "$stage\resources.pb"
-    foreach ($d in 'res', 'assets') { if (Test-Path "$build\extracted\$d") { Move-Item "$build\extracted\$d" "$stage\$d" } }
-    Copy-Item "$build\dex\classes*.dex" "$stage\dex"
-    if ($nativeLibs) { Copy-Item "$build\native\lib" "$stage\lib" -Recurse }
+    # (each step stops the build when it fails: a half-staged module only shows up later as a puzzling bundletool error)
+    Copy-Item "$build\proto.apk" "$build\proto.zip" -ErrorAction Stop
+    Expand-Archive "$build\proto.zip" "$build\extracted" -Force -ErrorAction Stop
+    Move-Item "$build\extracted\AndroidManifest.xml" "$stage\manifest\AndroidManifest.xml" -ErrorAction Stop
+    Move-Item "$build\extracted\resources.pb" "$stage\resources.pb" -ErrorAction Stop
+    foreach ($d in 'res', 'assets') { if (Test-Path "$build\extracted\$d") { Move-Item "$build\extracted\$d" "$stage\$d" -ErrorAction Stop } }
+    Copy-Item "$build\dex\classes*.dex" "$stage\dex" -ErrorAction Stop
+    if ($nativeLibs) { Copy-Item "$build\native\lib" "$stage\lib" -Recurse -ErrorAction Stop }
     # jar, not Compress-Archive: bundletool wants forward slashes in the zip
     & $jar cMf "$build\base.zip" -C $stage .
     if ($LASTEXITCODE) { throw 'zipping the bundle module failed' }

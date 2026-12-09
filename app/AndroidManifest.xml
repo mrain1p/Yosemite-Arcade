@@ -182,6 +182,9 @@
         <activity android:name=".DeviceCheckActivity" android:exported="false"
             android:theme="@style/AppTheme" android:screenOrientation="fullUser"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
+        <activity android:name=".LicencesActivity" android:exported="false"
+            android:theme="@style/AppTheme" android:screenOrientation="fullUser"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
 
         <activity android:name=".ProfilesActivity" android:exported="false"
             android:theme="@style/AppTheme" android:screenOrientation="fullUser"

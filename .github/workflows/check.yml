@@ -1,7 +1,8 @@
-# Runs the app's checks on every push and pull request: the version matches in both places, the app compiles,
-# no unguarded use of an Android API newer than 7.0, the sound library compiles, and the plain logic tests pass.
-# The same checks tests\precommit.ps1 runs on the owner's machine, so a change made anywhere else (a phone, a
-# cloud session, a pull request) is checked too. It builds no APK: only the owner's machine holds the signing key.
+# Runs every check on every push and pull request (tests/ci.sh): the app compiles, no unguarded use of an Android
+# API newer than 7.0, the plain logic tests pass (the version's two places among them), and the whole build works
+# unsigned: d8, the native sound library for all four ABIs, packaging. The same checks tests\precommit.ps1 runs on
+# the owner's machine, so a change made anywhere else (a phone, a cloud session, a pull request) is checked too.
+# The APK it builds is not signed and not kept: only the owner's machine holds the signing key.
 name: check
 on:
   push:
@@ -11,7 +12,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -21,9 +22,6 @@ jobs:
       - name: Android SDK parts
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0" "platforms;android-34" "platforms;android-24" > /dev/null
-          echo "ANDROID_BT=$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_ENV"
           echo "ANDROID_NDK=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
-      - name: Libraries
-        run: bash tests/libs.sh
-      - name: Checks
-        run: bash tests/check.sh
+      - name: Checks and an unsigned build
+        run: bash tests/ci.sh

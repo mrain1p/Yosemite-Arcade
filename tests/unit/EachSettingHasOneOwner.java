@@ -16,9 +16,9 @@ public final class EachSettingHasOneOwner {
     public static void testARemovedServerTakesItsOwnKeysOnly() {
         String id = "abc";
         for (String k : new String[]{"token_abc", "profiles_abc", "hostSlot.abc", "hiddenPeople.abc",
-                "streamServerSettings.abc", "disc.abc.michael.12", "claim.abc.michael"})
+                "streamServerSettings.abc", "disc.abc.dana.12", "claim.abc.dana"})
             T.yes(Prefs.serverKey(k, id), k + " goes with the server");
-        for (String k : new String[]{"token_abcd", "profiles_abcd", "disc.abcd.michael.12", "claim.abcd.x",
+        for (String k : new String[]{"token_abcd", "profiles_abcd", "disc.abcd.dana.12", "claim.abcd.x",
                 "hiddenPeople.abcd", "servers", "active", "hidden", "debug"})
             T.no(Prefs.serverKey(k, id), k + " stays");
     }

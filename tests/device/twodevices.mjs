@@ -17,27 +17,14 @@
 //
 // ROMM_URL = the server's address (no trailing slash). ARCADE_TOKEN_FILE = a text file holding a RomM client
 // token of a test account (only used to look the room up and connect; never printed). No npm packages (Node 22+).
-// The room name must match Hangout.NAME in the app.
-import fs from 'node:fs';
+// Finding and joining the room: lib/hangout.mjs.
+import { server, findHangout, joinHangout, log } from './lib/hangout.mjs';
 const NAME = process.argv[2] || 'Zed';
 const secs = +(process.argv[3] || 150);
-const ROOM = 'Yosemite Arcade hangout · ';
-const B = (process.env.ROMM_URL || '').replace(/\/+$/, '');
-const tokenFile = process.env.ARCADE_TOKEN_FILE;
-if (!B || !tokenFile) { console.error('set ROMM_URL (server address) and ARCADE_TOKEN_FILE (file with a test token)'); process.exit(2); }
-const H = { Authorization: 'Bearer ' + fs.readFileSync(tokenFile, 'utf8').trim() };
-const first = await (await fetch(B + '/api/roms?limit=1&order_by=id&order_dir=asc', { headers: H })).json();
-const gid = (first.items || first)[0].id;
-const list = await (await fetch(B + '/api/netplay/list?game_id=' + gid, { headers: H })).json();
-let best = null, pw = null;
-for (const [id, r] of Object.entries(list)) {
-  const n = r.room_name || '';
-  if (n.startsWith(ROOM) && (!best || id < best)) { best = id; pw = n.slice(ROOM.length); }
-}
-if (!best) { console.log('no hangout open: open Yosemite Arcade on a device first'); process.exit(1); }
+const srv = server();
+const room = await findHangout(srv);
+if (!room) { console.log('no hangout open: open Yosemite Arcade on a device first'); process.exit(1); }
 
-const t0 = Date.now();
-const log = (s) => console.log(((Date.now() - t0) / 1000).toFixed(1).padStart(6) + 's ' + s);
 const rid = () => Math.random().toString(36).slice(2, 12);
 let players = {};                      // key -> {socketId, player_name}, as RomM lists the room
 let party = null;                      // {pid, host}
@@ -45,7 +32,6 @@ const failures = [];
 
 function device(label) {
   const d = { label, key: NAME + '#' + rid().slice(0, 6), ws: null, on: null, lastState: null };
-  d.ws = new WebSocket(B.replace('http', 'ws') + '/netplay/socket.io/?EIO=4&transport=websocket');
   const msg = (type, body) => ({ arcade: 1, id: rid(), type, from: NAME, fromKey: d.key, at: Date.now(), ...body });
   d.room = (type, body, as) => d.ws.send('42' + JSON.stringify(['data-message', { ...msg(type, body), to: '*', ...(as || {}) }]));
   d.tell = (name, type, body) => {    // privately, to every connection of that name (as the app does)
@@ -54,22 +40,11 @@ function device(label) {
       d.ws.send('42' + JSON.stringify(['webrtc-signal', { target: p.socketId, offer: { ...msg(type, body), to: [name] } }]));
     }
   };
-  d.ws.onmessage = (e) => {
-    const t = String(e.data);
-    if (t === '2') { d.ws.send('3'); return; }
-    if (t.startsWith('0')) { d.ws.send('40'); return; }
-    if (t.startsWith('40')) {
-      d.ws.send('421' + JSON.stringify(['join-room', { extra: { sessionid: best, userid: d.key, player_name: NAME }, password: pw }]));
-      return;
-    }
-    if (t.startsWith('431')) {
-      log(label + ' is in the hangout');
-      const here = () => d.room('here', { ask: true, hidden: false, v: '99.0.0' });
-      here(); setInterval(here, 50000);
-      return;
-    }
-    if (!t.startsWith('42')) return;
-    const [ev, m] = JSON.parse(t.slice(2));
+  d.ws = joinHangout(srv.base, room, NAME, d.key, { onJoined: () => {
+    log(label + ' is in the hangout');
+    const here = () => d.room('here', { ask: true, hidden: false, v: '99.0.0' });
+    here(); setInterval(here, 50000);
+  }, onEvent: (ev, m) => {
     if (ev === 'users-updated') { players = m || {}; return; }
     if (ev === 'data-message') {
       if (m.type === 'party-open' && !party && m.from !== NAME) { party = { pid: m.pid, host: m.from }; log('open party of ' + m.from + ' found'); }
@@ -82,7 +57,7 @@ function device(label) {
     log(label + ' got ' + o.type + (o.members ? ' members=' + JSON.stringify(o.members) : ''));
     if (o.type === 'party-state') d.lastState = o;
     if (d.on) d.on(o);
-  };
+  } });
   return d;
 }
 
