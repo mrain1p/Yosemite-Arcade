@@ -2095,7 +2095,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     /** The one pending (re)connect: scheduling it again replaces the earlier one, so two sockets never run. */
     private final Runnable connectTask = this::connect;
-    private int volumePct = 100;
+    int volumePct = 100; // the menu's volume (StreamMenuPanels), kept for each new sound engine
     private int soundRestarts; // a sound engine that dies by itself is made again, at most this many times a game
 
     /** A fresh sound engine (each connection gets one), keeping the volume picked in the menu. */
@@ -3462,7 +3462,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         m.compact();
         // a phone or tablet held upright: the menu is a sheet in the controller's place, the picture above it
         if (Device.touch(this) && root.getHeight() > root.getWidth()) m.sheet(menuHeight());
-        m.onClose = () -> { if (panel == m) panel = null; statsShown(); soundRow = null; micRow = null; camRow = null; pads.setSuspended(false); root.requestFocus(); placePicture(); };
+        m.onClose = () -> { if (panel == m) panel = null; statsShown(); panels.rowsGone(); micRow = null; camRow = null; pads.setSuspended(false); root.requestFocus(); placePicture(); };
         return m;
     }
 
@@ -3504,6 +3504,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         return StreamTouchPad.menuSheet(room, h, at[1] + at[3], Device.tablet(this)) - (touchPad == null ? 0 : touchPad.barForMenu());
     }
 
+    /** The game menu's settings panels: Picture & sound, Others' cameras, Controller. */
+    final StreamMenuPanels panels = new StreamMenuPanels(this);
     private int menuTab;       // the game menu's open tab: 0 Game, 1 Party
     private boolean unread;    // a message came in that the Party tab hasn't shown yet
     private String lastText;   // what lastFrom wrote
@@ -3528,7 +3530,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         final String whose = other == null || other.isEmpty() ? "the host" : other;
         final String owner = whose.equals("the host") ? "the host's" : whose + "'s";
         m.clear();
-        soundRow = null;
+        panels.rowsGone();
         micRow = null;
         camRow = null;
         if (menuTab == 1) { unread = false; if (notes != null) notes.read(); } // (the tab shows the lines)
@@ -3572,10 +3574,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                     false, LibraryUi.ROW_PLAIN, this::emulatorMenu);
         }
 
-        guestMenu = !host; // (no head of its own: one row under a head with its own name read as two things)
-        soundRow = m.row(Icons.I.SLIDERS, "Picture & sound", soundSummary(), true, LibraryUi.ROW_PLAIN, this::showSound);
+        panels.soundRow(m, !host);
         // a phone or tablet: the controller on the screen (hide or show it: its bar has no Hide upright; its comfort)
-        if (touchPad != null) m.row(Icons.I.PAD, "Controller", touchPad.shown() ? "on this screen" : "hidden", true, LibraryUi.ROW_PLAIN, this::showController);
+        if (touchPad != null) panels.controllerRow(m, touchPad);
 
         if (!host) {
             m.head("You are a guest");
@@ -3703,7 +3704,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             fm.value.setText(friends[next]);
         });
         // where their cameras go and how see-through over the game (CameraPlace), on this device
-        camsRow = m.row(Icons.I.CAMERA, "Others' cameras", camsSummary(), true, LibraryUi.ROW_PLAIN, this::showCameras);
+        panels.camerasRow(m);
         // only the phone page on the stream server's https address has Talk, mic and camera; this TV's own page plays
         final boolean talkPage = party.phonePage != null;
         if (!mic && !cam) m.note(Device.tv(this) ? "This TV has no microphone or camera." + (talkPage ? " Scan the code below to talk from your phone." : "")
@@ -3773,8 +3774,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 });
     }
 
-    private PlayMenu.Row soundRow; // the sidebar's Picture & sound row: its summary follows the panel's changes
-    private boolean guestMenu;     // the open menu is a guest's (summary without the picture setting, as drawn)
     String inviteHost;             // a friend's game from an invite link: their name
     volatile String invitePublicId = ""; // ...and our own line in its room, from the seat the link gave us
     volatile String inviteName = "";     // ...and the name we say there (guestName), "" when we have none
@@ -3790,13 +3789,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private String displayEmulator() {
         String e = session.label != null && !session.label.isEmpty() ? session.label : emulator;
         return "retroarch".equalsIgnoreCase(e) ? "RetroArch" : e;
-    }
-
-    /** "100% · Lowest delay · stats Simple". */
-    private String soundSummary() {
-        String[] levels = { "Off", "Simple", "Detailed" };
-        return (volumePct == 0 ? "Muted" : volumePct + "%") + (guestMenu ? "" : " · " + (store.smoothPacing() ? "Smooth" : "Lowest delay"))
-                + " · stats " + levels[store.statsLevel()];
     }
 
     /** Others can join: a running game opens only by saving and starting again (RomM decides it at the start). */
@@ -3826,167 +3818,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 "Not now", "Save and restart", false, this::reopenForOthers);
     }
 
-    /** Picture & sound (board MenuSound): volume (remembered), picture pacing, frame rate, stats, people on the TV. */
-    private void showSound() {
-        final PlayMenu m = panel;
-        if (m == null) return;
-        PlayMenu.Panel p = m.panel("Picture & sound", "For this game and the next ones.");
-        p.hints("OK", "Change", "Left Right", "Volume", "Back", "Game menu");
-        final PlayMenu.Row[] vol = new PlayMenu.Row[1];
-        vol[0] = p.slider(Icons.I.SOUND, "Volume", volumePct, by -> setVolume(volumePct + by * 10, vol[0]),
-                () -> setVolume(volumePct > 0 ? 0 : (unmutedPct > 0 ? unmutedPct : 100), vol[0]));
-        p.head("Picture");
-        final PlayMenu.Row pic = p.row(Icons.I.PICTURE, "Picture", store.smoothPacing() ? "Smooth" : "Lowest delay", false, LibraryUi.ROW_PLAIN, null);
-        pic.view.setOnClickListener(v -> {
-            store.setSmoothPacing(!store.smoothPacing());
-            // the picture's pacing is set when the stream starts: a change shows from the next game on
-            pic.value.setText((store.smoothPacing() ? "Smooth" : "Lowest delay") + (store.smoothPacing() != pacedNow ? " · next game" : ""));
-            summary();
-        });
-        // measured (QueueWait, a Wi-Fi TV): Smooth's frames wait about 20 ms, one or two in line; Lowest delay hands each
-        // to the screen at once, which shows it at the next refresh: about 10 ms sooner on average
-        p.note("Smooth holds one or two frames (about 20 ms) and shows one per screen refresh, so motion stays even when "
-                + "Wi-Fi delivers frames in bunches.");
-        p.note("Lowest delay holds none: each frame is shown the moment it is ready, about 10 ms sooner. Motion can look "
-                + "uneven when frames come in bunches.");
-        final PlayMenu.Row fr = p.row(Icons.I.GAUGE, "Frame rate", frameLabel(), false, LibraryUi.ROW_PLAIN, null);
-        fr.view.setOnClickListener(v -> {
-            boolean auto = !store.frameRateAuto();
-            store.setFrameRateAuto(auto);
-            video.autoRate = auto;
-            fr.value.setText(frameLabel());
-        });
-        final String[] levels = { "Off", "Simple", "Detailed" };
-        final PlayMenu.Row st = p.row(Icons.I.INFO, "Stats on screen", levels[store.statsLevel()], false, LibraryUi.ROW_PLAIN, null);
-        st.view.setOnClickListener(v -> {
-            int l = (store.statsLevel() + 1) % 3;
-            store.setStatsLevel(l);
-            statsView.setLevel(l);
-            st.value.setText(levels[l]);
-            main.removeCallbacks(statsTick);
-            main.post(statsTick);
-            summary();
-        });
-        m.push(p);
-    }
-
-    private PlayMenu.Row camsRow; // the Party tab's Others' cameras
-
-    /** "Auto · 75%": Others' cameras and their opacity over the game, as set on this device. */
-    private String camsSummary() {
-        return CameraPlace.LAYOUT_NAMES[store.camLayout()] + " · " + store.camOpacity() + "%" + (store.camFade() ? "" : " · no fading");
-    }
-
-    /**
-     * The Party tab's Others' cameras: where they go where there is no free space beside or under the game, how
-     * see-through over it, and whether a quiet one fades. Each a choice of a few (one pill cut in sections); a change
-     * places them again at once. For this device, kept for the next games.
-     */
-    private void showCameras() {
-        final PlayMenu m = panel;
-        if (m == null) return;
-        PlayMenu.Panel p = m.panel("Others' cameras", "Room beside or under the game comes first. Where there is none:");
-        p.hints("OK", "Choose", "Back", "Game menu");
-        View where = choices(m, CameraPlace.LAYOUT_NAMES, store.camLayout(), i -> { store.setCamLayout(i); camsChanged(); });
-        p.add(where);
-        p.note("Auto: over the game while one person plays on " + Device.here(this) + ", in a strip once two or more do,"
-                + " so nobody's part of a split screen is covered. In a strip the picture gets a little smaller.");
-        p.head("Camera opacity over the game");
-        String[] pct = new String[CameraPlace.OPACITY.length];
-        int at = 0;
-        for (int i = 0; i < pct.length; i++) {
-            pct[i] = CameraPlace.OPACITY[i] + "%";
-            if (CameraPlace.OPACITY[i] == store.camOpacity()) at = i;
-        }
-        p.add(choices(m, pct, at, i -> { store.setCamOpacity(CameraPlace.OPACITY[i]); camsChanged(); }));
-        p.head("Fade quiet cameras");
-        p.add(choices(m, new String[]{"On", "Off"}, store.camFade() ? 0 : 1, i -> { store.setCamFade(i == 0); camsChanged(); }));
-        p.note("A camera over the game drops to half while that person says nothing; talking brings it back."
-                + " Cameras beside or under the game are always solid.");
-        if (where instanceof ViewGroup) p.first = ((ViewGroup) ((ViewGroup) where).getChildAt(0)).getChildAt(store.camLayout());
-        m.push(p);
-    }
-
-    /** A choice of a few in a game menu panel: one pill cut into sections (LibraryUi.seg), lined up with the rows. */
-    private View choices(PlayMenu m, String[] names, int on, Ui.ChoiceListener l) {
-        LinearLayout seg = m.ui.seg(names, on, l);
-        LinearLayout box = new LinearLayout(this);
-        int in = Look.inset(this);
-        box.setPadding(m.px(25) - in, 0, m.px(25) - in, m.px(6));
-        box.setClipChildren(false);
-        box.setClipToPadding(false);
-        box.addView(seg, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        return box;
-    }
-
-    /** A camera setting changed: the Party tab's line says so and the tiles are placed again now. */
-    private void camsChanged() {
-        if (camsRow != null && camsRow.value != null) camsRow.value.setText(camsSummary());
-        RoomMedia rm = party == null ? null : party.roomMedia;
-        if (rm != null) rm.settingsChanged();
-        DebugLog.add(this, DebugLog.EVENT, "Cameras: " + camsSummary());
-    }
-
-    /**
-     * The game menu's Controller panel (a phone or tablet): the controller on this screen hidden or back, and its
-     * comfort, kept for this device (Store.padLift, padSpread, padBuzz, padSee): how high the upright face sits, how far
-     * in from the edges its buttons sit, how strongly a press buzzes, how see-through the sideways face is. A row's tap goes to its next choice.
-     */
-    private void showController() {
-        final PlayMenu m = panel;
-        final StreamTouchPad tp = touchPad;
-        if (m == null || tp == null) return;
-        PlayMenu.Panel p = m.panel("Controller", "The controller on this screen. Kept for " + Device.here(this) + ".");
-        p.hints("OK", "Change", "Back", "Game menu");
-        final boolean shown = tp.shown();
-        p.row(Icons.I.PAD, shown ? "Hide controller" : "Show controller", shown ? "a tap on the picture brings it back" : "",
-                false, LibraryUi.ROW_PLAIN, () -> { closeMenu(); if (shown) tp.hide(); else tp.show(); });
-        p.head("Comfort");
-        final PlayMenu.Row lift = p.row(Icons.I.PHONE, "Height", TouchFace.LIFT_NAMES[store.padLift()], false, LibraryUi.ROW_PLAIN, null);
-        lift.view.setOnClickListener(v -> {
-            store.setPadLift((store.padLift() + 1) % TouchFace.LIFT_NAMES.length);
-            lift.value.setText(TouchFace.LIFT_NAMES[store.padLift()]);
-        });
-        p.note("Held upright: higher puts the buttons further from the bottom edge, easier on a tall phone.");
-        final PlayMenu.Row spread = p.row(Icons.I.PAD, "Spread", TouchFace.SPREAD_NAMES[store.padSpread()], false, LibraryUi.ROW_PLAIN, null);
-        spread.view.setOnClickListener(v -> {
-            store.setPadSpread((store.padSpread() + 1) % TouchFace.SPREAD_NAMES.length);
-            spread.value.setText(TouchFace.SPREAD_NAMES[store.padSpread()]);
-        });
-        p.note("Where the buttons sit across the screen: wide at the edges, auto a thumb's reach in, close nearer the middle.");
-        final PlayMenu.Row buzz = p.row(Icons.I.GAUGE, "Press buzz", TouchFace.BUZZ_NAMES[store.padBuzz()], false, LibraryUi.ROW_PLAIN, null);
-        buzz.view.setOnClickListener(v -> {
-            store.setPadBuzz((store.padBuzz() + 1) % TouchFace.BUZZ_NAMES.length);
-            buzz.value.setText(TouchFace.BUZZ_NAMES[store.padBuzz()]);
-            tp.comfort(); // (and how it feels now)
-        });
-        final PlayMenu.Row see = p.row(Icons.I.PICTURE, "Over the game", TouchFace.SEE_NAMES[store.padSee()], false, LibraryUi.ROW_PLAIN, null);
-        see.view.setOnClickListener(v -> {
-            store.setPadSee((store.padSee() + 1) % TouchFace.SEE_NAMES.length);
-            see.value.setText(TouchFace.SEE_NAMES[store.padSee()]);
-        });
-        p.note("Held sideways the buttons lie over the picture: fainter shows more of the game, solid is easier to find.");
-        m.push(p);
-    }
-
-    private int unmutedPct; // the volume before OK muted it
-    private boolean pacedNow; // the picture pacing this stream started with (VideoPipe keeps it until the next game)
-
-    private void setVolume(int pct, PlayMenu.Row row) {
-        pct = Math.max(0, Math.min(100, pct));
-        if (pct == 0 && volumePct > 0) unmutedPct = volumePct;
-        volumePct = pct;
-        audio.setVolume(pct);
-        if (pct > 0) UiPrefs.setStreamVolume(this, pct); // mute is for this game only: the next one doesn't start silent
-        if (row != null) PlayMenu.setLevel(row, pct);
-        summary();
-    }
-
-    private void summary() { if (soundRow != null) soundRow.value.setText(soundSummary()); }
-
-    private String frameLabel() {
-        return store.frameRateAuto() ? "Auto · game " + (video.game30() ? 30 : 60) : "60";
-    }
+    boolean pacedNow; // the picture pacing this stream started with (VideoPipe keeps it until the next game)
 
     /** From the game: the party's next game. The host picks (suggestions first), anyone else suggests. */
     private void nextGame() {
