@@ -70,6 +70,12 @@ window.callMuted = function (list) { muted = list || []; };
 // the party screen lays the pictures into its member cards (lower-case name, '@me' for this device ->
 // {x, y, w, h, c: avatar colour, i: initial, m: mic on}); null: back to the floating tiles of the other screens
 window.callCards = function (layout) { cards = layout; placeCards(); };
+// The floating strip on an upright phone: its tiles drawn smaller from the top right corner (1: design size).
+window.callShrink = function (f) {
+  var t = document.getElementById('tiles');
+  t.style.transformOrigin = 'top right';
+  t.style.transform = f > 0 && f < 1 ? 'scale(' + f + ')' : '';
+};
 
 // ---- our microphone and camera -------------------------------------------------------------------------
 // One pass at a time. A change that arrives while a pass waits for the camera or the microphone (mic switched off,

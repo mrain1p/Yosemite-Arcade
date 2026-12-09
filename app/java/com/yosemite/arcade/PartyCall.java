@@ -62,6 +62,10 @@ final class PartyCall {
     static final Listeners<Runnable> peopleChanged = new Listeners<>();
     private static JSONObject cards;  // name -> {x, y, w, h, c, i, m} in design px of the screen; null: tiles float top right
     private static Activity cardsFor;
+    /** The floating strip's tiles drawn smaller to fit an upright phone (1: design size). Done in the page: the web
+     *  view's own zoom stays the screen's scale, because changing it while the view changes size could leave the
+     *  page zoomed in (the party screen's pictures then came out half again too big). */
+    private static float shrink = 1f;
 
     /**
      * The party screen lays camera pictures into its member cards (layout: lower-case name, "@me" for this device ->
@@ -90,6 +94,7 @@ final class PartyCall {
 
     private static void layoutCards() {
         if (!pageReady) return;
+        js("window.callShrink(" + shrink + ")");
         js("window.callCards(" + (cardMode() ? cards.toString() : "null") + ")");
         js("window.callMuted(" + new JSONArray(muted) + ")");
     }
@@ -337,8 +342,10 @@ final class PartyCall {
             lp.rightMargin = Math.round(56 * k);
         }
         root.addView(w, lp);
-        w.setInitialScale(Math.round(100 * zoom)); // tiles in design px
+        w.setInitialScale(Math.round(100 * k)); // design px, always this one zoom (see shrink)
+        shrink = zoom / k;
         visible();
+        layoutCards();
     }
 
     /** A screen of ours that turns was turned (TvActivity.onResize): the floating strip is placed again for its form. */
