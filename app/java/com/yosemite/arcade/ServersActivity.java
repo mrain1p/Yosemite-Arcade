@@ -701,7 +701,7 @@ public class ServersActivity extends TvActivity {
         s.remote = remote;
         if (any != null) s.fingerprint = any.fingerprint;
         store.save(s);
-        SettingsKit.forget();
+        ServerCheck.forget();
         if (target != null) Auth.load(this); // (an edit of the server in use: its addresses are what the token goes to)
         boolean miss = h != null && !h.ok() || a != null && !a.ok();
         if (target == null || store.active() == null) Who.server(this, store, s.id);
@@ -755,7 +755,7 @@ public class ServersActivity extends TvActivity {
                     Profiles.forgetServer(this, s.id); // and the sign-ins kept for each person who used it here
                     Prefs.forgetServer(this, s.id);    // and every note kept under its id
                     store.remove(s.id);
-                    SettingsKit.forget();
+                    ServerCheck.forget();
                     // the hangout and what was kept were that server's; none in use now: Who picks the next (rule 12)
                     if (inUse || store.active() == null) Who.server(this, store, null);
                     Toasts.show(this, s.displayName() + " removed from " + Device.here(this), Toasts.OK);

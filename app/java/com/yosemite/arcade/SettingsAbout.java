@@ -1,0 +1,342 @@
+package com.yosemite.arcade;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.os.Build;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+/**
+ * Settings › Updates & about (board SettingsUpdates): the update card (this screen's check, UpdateFlow's download),
+ * this device, the event log, Debug mode, the picture cache.
+ */
+final class SettingsAbout extends SettingsPage implements UpdateFlow.Screen {
+
+    private Updates.Result upd;     // the last check made on this screen (null: none yet, or it failed)
+    private String updError;        // that check failed: why
+    private boolean checking;
+    private String updStatus = "";
+    private TextView updStatusView, cacheSub;
+    private View cacheBar;
+    private TextView installButton;
+
+    SettingsAbout(SettingsActivity a) { super(a); }
+
+    @Override
+    void resumed() {
+        UpdateFlow.showing(this); // (an update download under way tells this screen)
+        String s = UpdateFlow.running();
+        if (s != null) updStatus = s;
+    }
+
+    // ---- UpdateFlow.Screen ---------------------------------------------------------------------------------
+
+    @Override public Activity activity() { return a; }
+
+    @Override
+    public void say(String s) {
+        updStatus = s == null ? "" : s;
+        if (updStatusView != null) updStatusView.setText(updStatus);
+    }
+
+    @Override
+    public void button(String words, boolean enabled) {
+        if (installButton == null) return;
+        installButton.setEnabled(enabled);
+        installButton.setText(words);
+    }
+
+    // ---- the page --------------------------------------------------------------------------------------------
+
+    @Override
+    String build(SettingsKit.Col col) {
+        String start = null;
+        Store.Server active = store.active();
+        // an update is known from this screen's check, or from the daily check (the library's Update chip)
+        boolean own = Updates.own(a); // false in a store's copy: the store updates it
+        String found = own ? store.updateFound() : "";
+        boolean knownNewer = upd == null && Updates.newer(found);
+        if (knownNewer && !checking && updError == null)
+            a.getWindow().getDecorView().post(() -> { if (a.section == SettingsActivity.ABOUT && !a.isFinishing()) checkUpdates(); });
+        if (!own) {
+            LinearLayout c = kit.card(28, 30, null);
+            c.addView(kit.title("Yosemite Arcade " + BuildInfo.VERSION, 26));
+            LinearLayout.LayoutParams l2 = LibraryUi.wrap();
+            l2.topMargin = px(6);
+            c.addView(kit.sub("Updates come from the app store on this " + (DeviceCheckActivity.isFireTv(a) ? "Fire TV" : "device") + ".", 18), l2);
+            kit.add(col, c, false);
+        } else if (upd != null && upd.newer || knownNewer) {
+            String latest = upd != null ? upd.latest : found;
+            LinearLayout c = kit.card(28, 30, null);
+            c.setBackground(kit.striped(Look.GREEN, 6, 24));
+            c.setPadding(px(36), px(28), px(30), px(28));
+            boolean n = Look.narrow(a); // upright: the button (or code) under the notes
+            LinearLayout left = kit.vcol();
+            TextView eye = ui.eyebrow("Update ready · " + latest);
+            eye.setTextColor(Look.GREEN);
+            left.addView(eye);
+            String[] notes = splitNotes(upd != null ? upd.notes : null);
+            TextView t = ui.text(notes[0].isEmpty() ? "Yosemite Arcade " + latest + " is ready" : notes[0], 26, Look.TEXT, 700);
+            Look.lineHeight(t, 1.25f);
+            LinearLayout.LayoutParams l1 = LibraryUi.wrap();
+            l1.topMargin = px(6);
+            left.addView(t, l1);
+            // (the release doesn't say the download's size, so the board's "9 MB · about 20 seconds" is left out)
+            String plain = upd != null ? "You have " + BuildInfo.VERSION + (Device.tv(a) ? " · the TV asks once to allow it" : " · " + Device.here(a) + " asks once to allow it")
+                    : updError != null ? updError : "You have " + BuildInfo.VERSION + " · getting the download…";
+            updStatusView = kit.sub(updStatus.isEmpty() ? plain : updStatus, 18);
+            LinearLayout.LayoutParams l2 = LibraryUi.wrap();
+            l2.topMargin = px(6);
+            left.addView(updStatusView, l2);
+            if (!notes[1].isEmpty()) {
+                TextView more = ui.text(notes[1], 17, Look.MUTED, 400);
+                Look.lineHeight(more, 1.45f);
+                more.setMaxLines(8);
+                more.setEllipsize(TextUtils.TruncateAt.END);
+                LinearLayout.LayoutParams l3 = LibraryUi.wrap();
+                l3.topMargin = px(12);
+                left.addView(more, l3);
+            }
+            if (upd == null) {
+                // known from the daily check: this screen asks GitHub for the notes and the download by itself
+                installButton = null;
+                TextView again = updError == null ? null : key("install", ui.button(LibraryUi.PRIMARY, "Try again", null, this::checkUpdates));
+                kit.lineUp(c, left, again, 28, 16);
+                if (again != null) start = "install";
+            } else if (upd.apkUrl != null) {
+                final Updates.Result r = upd;
+                installButton = key("install", ui.button(LibraryUi.PRIMARY, UpdateFlow.buttonWords(upd), null, () -> UpdateFlow.install(this, r)));
+                installButton.setEnabled(!UpdateFlow.downloading());
+                kit.lineUp(c, left, installButton, 28, 16);
+                start = "install";
+            } else {
+                kit.lineUp(c, left, null, 28, 16);
+                String url = upd.pageUrl;
+                ImageView qr = new ImageView(a);
+                qr.setImageBitmap(Ui.qr(url, px(200)));
+                LinearLayout.LayoutParams ql = new LinearLayout.LayoutParams(px(200), px(200));
+                if (n) ql.topMargin = px(16);
+                else ql.leftMargin = px(28);
+                c.addView(qr, ql);
+                if (updStatus.isEmpty()) updStatusView.setText("Scan to download it, or open " + url + " in the Downloader app.");
+            }
+            kit.add(col, c, false);
+        } else {
+            LinearLayout c = kit.card(28, 30, null);
+            long last = store.lastUpdateCheck();
+            // "newest" only from a check that worked (this one, or an earlier one that found nothing newer)
+            boolean failed = updError != null;
+            boolean newest = !failed && (upd != null ? !upd.newer : last > 0 && found.isEmpty());
+            c.addView(kit.title(failed ? "Couldn't check for updates" : newest ? "You have the newest version" : "Yosemite Arcade " + BuildInfo.VERSION, 26));
+            String sub = !updStatus.isEmpty() ? updStatus : failed ? updError
+                    : newest ? "Yosemite Arcade " + BuildInfo.VERSION + (last > 0 ? " · checked " + SettingsKit.time(a, last) : "")
+                    : "Not checked yet: Check for updates asks GitHub for a newer version";
+            updStatusView = kit.sub(sub, 18);
+            LinearLayout.LayoutParams l2 = LibraryUi.wrap();
+            l2.topMargin = px(6);
+            c.addView(updStatusView, l2);
+            kit.add(col, c, false);
+        }
+
+        long last = store.lastUpdateCheck();
+        String wv = webViewVersion();
+        String tv = Build.MODEL + " · " + (Build.SUPPORTED_64_BIT_ABIS.length > 0 ? "64-bit" : "32-bit") + (wv.isEmpty() ? "" : " · Chrome " + wv);
+        int errors = DebugLog.errorCount(a);
+        View check = !own ? null : key("check", kit.link("Check for updates", last > 0 ? "Last checked " + SettingsKit.time(a, last) : "Not checked yet",
+                null, 84, this::checkUpdates));
+        if (start == null) start = own ? "check" : "thistv";
+        View thisTv = key("thistv", kit.link(Device.hereCap(a), tv, null, 84, () -> a.startActivity(new Intent(a, DeviceCheckActivity.class))));
+        View errorsLink = key("errors", kit.link("Recent errors & events", errors == 0 ? "No errors" : errors + (errors == 1 ? " error" : " errors"), null, 84,
+                () -> a.startActivity(new Intent(a, DebugActivity.class))));
+        View debug = key("debug", kit.tog("Debug mode", "Logs presses and page changes", store.debug(), 84, on -> {
+            store.setDebug(on);
+            DebugLog.shareCopy(a, on); // the adb-readable copy of the event log follows Debug mode
+            a.renderBody("debug", false);
+        }));
+        kit.add(col, own ? kit.grid(16, 2, check, thisTv, errorsLink, debug) : kit.grid(16, 2, thisTv, errorsLink, debug), true);
+
+        if (store.debug()) kit.add(col, debugHelp(), false);
+
+        kit.add(col, cacheCard(), false);
+        showCacheUse();
+
+        ServerCheck.Status st = ServerCheck.status(active);
+        String romm = st != null && !st.version.isEmpty() ? " · RomM " + st.version + " on your server" : "";
+        TextView foot = ui.text("Yosemite Arcade " + BuildInfo.VERSION + " · unofficial community player for RomM" + romm
+                + " · Reset lives under Server & sign-in.", 17, Look.DIM, 400);
+        Look.lineHeight(foot, 1.5f);
+        kit.add(col, foot, false);
+        return start;
+    }
+
+    /** How a computer reaches the app while Debug mode is on. */
+    private View debugHelp() {
+        boolean fire = DeviceCheckActivity.isFireTv(a);
+        LinearLayout help = kit.card(24, 30, null);
+        help.addView(kit.title("Debug mode is on", 22));
+        TextView ht = kit.sub("Records every press and page change in Recent errors & events, and lets a computer on your network "
+                + "inspect RomM running on " + Device.here(a) + ". Slows things a little: turn it off when you're done.\n"
+                + (!Device.tv(a)
+                ? "1. On the " + Device.kind(a) + ": Settings › About " + Device.kind(a) + ", tap Build number 7 times; then "
+                + "Settings › System › Developer options › Wireless debugging: On (or USB debugging).\n"
+                + "2. On the computer: adb pair / adb connect with the address shown there, and allow it on the " + Device.kind(a) + ".\n"
+                : fire
+                ? "1. On the Fire TV: Settings › My Fire TV › About, press OK on the device name 7 times; then "
+                + "Settings › My Fire TV › Developer options › ADB debugging: On.\n"
+                + "2. On the computer: adb connect <Fire TV address>:5555 (Settings › My Fire TV › About › Network "
+                + "shows the address), and allow it on the TV.\n"
+                : "1. On the TV: Settings › System › About, press OK on \"Android TV OS build\" 7 times; then "
+                + "Settings › System › Developer options › Wireless debugging: On (or USB debugging).\n"
+                + "2. On the computer: adb pair / adb connect with the address shown there, and allow it on the TV.\n")
+                + "3. Open chrome://inspect in Chrome: Yosemite Arcade's page appears under the " + Device.kind(a) + ".\n"
+                + "Controller buttons sent from the computer (adb shell input gamepad keyevent) count as a controller's.", 18);
+        LinearLayout.LayoutParams hl = LibraryUi.wrap();
+        hl.topMargin = px(8);
+        help.addView(ht, hl);
+        return help;
+    }
+
+    // ---- picture cache: how full, a size choice, Clear ------------------------------------------------------
+
+    /** What the picture cache holds, where: the card's line ("... · 120 MB of 500 MB" once counted). */
+    private String keptOn() {
+        return "Box art and screenshots kept on " + (Device.tv(a) ? "the TV" : Device.here(a));
+    }
+
+    private View cacheCard() {
+        LinearLayout cache = kit.card(28, 30, null);
+        LinearLayout top = kit.hrow();
+        LinearLayout ct = kit.titled("Picture cache", 24, keptOn() + ", shared by your home and away addresses", 18, 4);
+        cacheSub = (TextView) ct.getChildAt(1);
+        top.addView(ct, SettingsKit.weight());
+        TextView clear = key("clear", ui.button(LibraryUi.SECONDARY, "Clear", null, LibraryUi.S_56, this::clearCache));
+        LinearLayout.LayoutParams cbl = (LinearLayout.LayoutParams) clear.getLayoutParams();
+        cbl.rightMargin = -kit.in;
+        top.addView(clear, cbl);
+        cache.addView(top);
+        cacheBar = kit.bar(0, 12, Look.RAISED, Look.ACCENT, 0);
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(12));
+        bl.topMargin = px(18);
+        cache.addView(cacheBar, bl);
+        LinearLayout sizeRow = kit.hrow();
+        if (Look.narrow(a)) { // upright: the sizes under "Keep up to"
+            sizeRow.setOrientation(LinearLayout.VERTICAL);
+            sizeRow.setGravity(Gravity.START);
+        }
+        sizeRow.addView(ui.text("Keep up to", 19, Look.MUTED, 400));
+        LinearLayout sizes = ui.seg(Store.PICTURE_CACHE_NAMES, Store.indexOf(Store.PICTURE_CACHE, store.pictureCacheMb(), 3), i -> {
+            store.setPictureCacheMb(Store.PICTURE_CACHE[i]);
+            // a smaller size deletes the oldest pictures now: thousands of files on a slow TV, so on a worker (ST-D5)
+            SettingsKit.BG.execute(() -> {
+                ImageCache.shared(a);
+                CoreCache.shared(a); // Off keeps no emulator files either
+                a.runOnUiThread(() -> { if (!a.isFinishing()) showCacheUse(); });
+            });
+        });
+        kit.keySeg("cache", sizes);
+        sizeRow.addView(sizes, kit.follows(sizes, 16, 10));
+        LinearLayout.LayoutParams srl = LibraryUi.wrap();
+        srl.topMargin = px(16);
+        cache.addView(sizeRow, srl);
+        return cache;
+    }
+
+    private void showCacheUse() {
+        if (cacheSub == null) return;
+        final TextView sub = cacheSub;
+        final View bar = cacheBar;
+        final int maxMb = store.pictureCacheMb();
+        SettingsKit.BG.execute(() -> {
+            final long mb = ImageCache.shared(a).usedBytes() / (1024 * 1024);
+            a.runOnUiThread(() -> {
+                String max = maxMb == 0 ? "off" : Store.PICTURE_CACHE_NAMES[Store.indexOf(Store.PICTURE_CACHE, maxMb, 3)];
+                sub.setText(keptOn() + " · " + mb + " MB of " + max);
+                SettingsKit.setBar(bar, maxMb <= 0 ? 0 : mb / (float) maxMb);
+            });
+        });
+    }
+
+    private void clearCache() {
+        SettingsKit.BG.execute(() -> {
+            final long mb = ImageCache.shared(a).usedBytes() / (1024 * 1024);
+            // the emulator cores in-browser games start with (CoreCache) go with it
+            final long coreMb = CoreCache.shared(a).usedBytes() / (1024 * 1024);
+            String what = mb + " MB of box art and screenshots" + (coreMb > 0 ? ", and " + coreMb
+                    + " MB of emulator files for in-browser games" : "") + ". They load again as you browse.";
+            a.runOnUiThread(() -> Dlg.confirm(a, "Clear the picture cache?", what,
+                    "Cancel", "Clear", false, () -> SettingsKit.BG.execute(() -> {
+                        ImageCache.shared(a).clear();
+                        CoreCache.shared(a).clear();
+                        a.runOnUiThread(() -> { Toasts.show(a, "Picture cache cleared", Toasts.OK); showCacheUse(); });
+                    })));
+        });
+    }
+
+    // ---- the check for a newer version (this screen's own; the download is UpdateFlow's) ------------------------
+
+    /** Asks GitHub for a newer version, and shows what it found here. */
+    void checkUpdates() {
+        if (!Updates.own(a)) return;
+        if (a.section != SettingsActivity.ABOUT) a.show(SettingsActivity.ABOUT, false);
+        if (checking) return;
+        checking = true;
+        say("Checking…");
+        new Thread(() -> {
+            Updates.Result r = Updates.check();
+            if (r.error == null) store.setLastUpdateCheck(System.currentTimeMillis()); // (a check that failed is not a check)
+            a.runOnUiThread(() -> {
+                checking = false;
+                if (r.error != null) {
+                    upd = null;
+                    updError = r.error;
+                    updStatus = "";
+                    if (a.section == SettingsActivity.ABOUT) a.renderBody(a.focusedKey(), false);
+                    return;
+                }
+                updError = null;
+                upd = r;
+                if (!r.newer) {
+                    store.setUpdateFound("");
+                    updStatus = "";
+                    if (a.section == SettingsActivity.ABOUT) a.renderBody(a.focusedKey(), false);
+                    Toasts.show(a, "You have the newest version (" + BuildInfo.VERSION + ")", Toasts.OK);
+                    return;
+                }
+                store.setUpdateFound(r.latest);
+                updStatus = "";
+                if (a.section == SettingsActivity.ABOUT) a.renderBody(r.apkUrl != null ? "install" : a.focusedKey(), false);
+            });
+        }, "arcade-updates").start();
+    }
+
+    /** First line of the release notes as the title, the rest under it. */
+    private static String[] splitNotes(String notes) {
+        if (notes == null) return new String[]{"", ""};
+        String[] lines = notes.trim().split("\n");
+        String first = "";
+        StringBuilder rest = new StringBuilder();
+        for (String l : lines) {
+            String t = l.trim().replaceFirst("^[#*\\-•\\s]+", "");
+            if (t.isEmpty()) continue;
+            if (first.isEmpty()) { first = t; continue; }
+            if (rest.length() > 0) rest.append('\n');
+            rest.append(t);
+        }
+        return new String[]{first, rest.toString()};
+    }
+
+    private static String webViewVersion() {
+        try {
+            if (Build.VERSION.SDK_INT >= 26) {
+                android.content.pm.PackageInfo p = android.webkit.WebView.getCurrentWebViewPackage();
+                if (p != null && p.versionName != null) return p.versionName.split("\\.")[0];
+            }
+        } catch (Exception ignored) { }
+        return "";
+    }
+}
