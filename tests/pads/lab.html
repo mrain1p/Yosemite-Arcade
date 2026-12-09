@@ -79,9 +79,9 @@ figcaption b { color: #EDE9F3; font-weight: 600; }
       var bar = document.createElement('div'); bar.className = 'bar'; bar.style.top = picH * PX + 'px'; bar.style.height = BAR * PX + 'px'; dev.appendChild(bar);
       top = H - fhPx;
     } else {
-      s0 = Math.min(W / 844, H / 390);
+      s0 = Math.min(H / 390, PadTouch.SIDE_MAX || 9); // (as the pages do: place fits the width)
       p = PadTouch.place(map, W, { w: 844, h: 390, scale: s0, spread: spread, pic: set === 'app' ? shape : 0, H: H });
-      top = set === 'wide' ? Math.max(0, (H - 390 * p.s) / 2) : H - 390 * p.s;
+      top = H - 390 * p.s; // at the bottom, both pages
       if (set === 'app') {
         var pw2 = Math.min(W, H * shape), ph2 = pw2 / shape, pic2 = document.createElement('div'); pic2.className = 'pic';
         pic2.style.cssText = 'left:' + (W - pw2) / 2 * PX + 'px;top:' + (H - ph2) / 2 * PX + 'px;width:' + pw2 * PX + 'px;height:' + ph2 * PX + 'px';
@@ -90,7 +90,7 @@ figcaption b { color: #EDE9F3; font-weight: 600; }
       }
     }
     var st = document.createElement('div'); st.className = 'stage';
-    var sw = tall ? fw + p.extra : 844;
+    var sw = (tall ? fw : 844) + (p.extra || 0);
     st.style.width = sw + 'px'; st.style.height = fh + 'px';
     st.style.setProperty('--tl', p.sh.l + 'px'); st.style.setProperty('--tc', p.sh.c + 'px'); st.style.setProperty('--tr', p.sh.r + 'px');
     if (p.sh.m) Object.keys(p.sh.m).forEach(function (n) { // pieces moved on their own (the shoulder buttons over the game)

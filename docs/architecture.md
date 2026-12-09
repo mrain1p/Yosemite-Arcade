@@ -542,7 +542,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
   at `TouchFace.MIN` and the picture had given way (a DS shows both screens). Sideways on a phone the
   picture is in the middle (`StreamTouchPad.middle`) and the face lies see-through over it; the page hears the
   picture's shape (`pic`, `StreamTouchPad.sideways`) and keeps each hand to the bar beside it as far as Spread allows
-  (`pad_touch.js` `offPicture`); the shoulder buttons hug the top corners and Select / Start / Home the bottom ones,
+  (`pad_touch.js` `offPicture`); the shoulder buttons hug the top corners and Select / Start the bottom ones,
   in the bars where they fit (`tuck`). Half folded on its side
   like a laptop (`Hinge`: Android 11+'s hinge-angle sensor and the rotation, listened to only while the game screen is
   in front), the controller takes the half below the fold, its face at the bottom, the picture at the top above it.
@@ -596,10 +596,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
   opens on it (the bar's Chat, a tap on the strip) or the menu's Party tab shows it. The strip takes a tap only when it
   has something to open (a line: its conversation; someone asking to join: the Party tab); otherwise a finger goes
   through it.
-- Home (button 16) on a touch face by a TV (the app's own, or a phone page that scanned that TV) opens that TV's
-  game menu (`StreamActivity.homePressed`); a phone away from any TV opens its own page menu instead. It never
-  goes to the seat as Guide (`StreamInput.externalInput` drops it) and does nothing in in-browser games. A real
-  controller's Home is not touched by this.
+- Home (button 16) is on no touch face: each page's bar has Menu instead (the app's bar; the phone page's while it
+  plays on a TV, sending button 16 / room frame `0x52`), which opens that TV's game menu
+  (`StreamActivity.homePressed`). It never goes to the seat as Guide (`StreamInput.externalInput` drops it) and does
+  nothing in in-browser games. A real controller's Home is not touched by this.
 
 ### Sign-in and profiles
 - `Auth`, `SignInActivity`, `PasswordSignIn`, `PhoneLogin`, `Profiles`, `ProfilesActivity`.

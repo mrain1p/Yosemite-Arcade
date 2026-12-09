@@ -126,11 +126,11 @@
   #bar button.plain { background: transparent; color: var(--muted); }
   #bar button.open { background: rgba(255,255,255,.22); }
   /* narrow bar (phone held upright on the https copy: Mic + camera too): icons only, tighter gaps */
-  #bar #chatBtn .ci { display: none; }
+  #bar #chatBtn .ci, #bar #tvMenuBtn .ci { display: none; }
   #bar.narrow { gap: 6px; }
-  #bar.narrow #micBtn .lbl, #bar.narrow #chatBtn .lbl { display: none; }
-  #bar.narrow #micBtn, #bar.narrow #chatBtn { padding: 0 8px; min-width: 30px; justify-content: center; }
-  #bar.narrow #chatBtn .ci { display: inline-flex; }
+  #bar.narrow #micBtn .lbl, #bar.narrow #chatBtn .lbl, #bar.narrow #tvMenuBtn .lbl { display: none; }
+  #bar.narrow #micBtn, #bar.narrow #chatBtn, #bar.narrow #tvMenuBtn { padding: 0 8px; min-width: 30px; justify-content: center; }
+  #bar.narrow #chatBtn .ci, #bar.narrow #tvMenuBtn .ci { display: inline-flex; }
   #bar .badge { min-width: 18px; height: 18px; border-radius: 9px; background: var(--live); color: #fff; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; padding: 0 5px; }
   .panel { position: absolute; right: 10px; top: 52px; background: rgba(24,21,29,.97); box-shadow: inset 0 0 0 1px var(--key), 0 14px 36px rgba(0,0,0,.55); border-radius: 18px; padding: 10px; display: none; flex-direction: column; gap: 6px; }
   .panel.on { display: flex; }
@@ -240,8 +240,9 @@
     <span class="sp"></span>
     <button id="micBtn" hidden></button>
     <button id="camBtn" class="icon" hidden aria-label="Camera"></button>
+    <button id="tvMenuBtn" hidden aria-label="Game menu"><span class="ci" data-i="menu:15"></span><span class="lbl">Menu</span></button>
     <button id="chatBtn" aria-label="Chat"><span class="ci" data-i="text:15"></span><span class="lbl">Chat</span><span class="badge" id="unread" hidden></span></button>
-    <button id="gear" class="icon" aria-label="Controller settings"><span data-i="gear:16"></span></button>
+    <button id="gear" class="icon" aria-label="Controller settings"><span data-i="pad:18"></span></button>
     <button id="leave" class="plain">Leave</button>
   </div>
   <div id="stage"></div>
@@ -504,7 +505,7 @@
   var lanSeat = -1;
   function playLan(back) {
     var n = name().replace(/,/g, ' '), want = back ? lanSeat : -1;
-    out = lanOut();
+    out = lanOut(); tvMenuBar();
     ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + base + 'ws');
     ws.onopen = function () { ws.send('hello,' + n + ',' + want); };
     ws.onmessage = function (ev) {
@@ -568,7 +569,7 @@
       D.seat = s; D.me = s.publicId;
       if (s.game) { info.game = s.game; $('game').textContent = s.game; }
       openRoom();
-      out = directOut();
+      out = directOut(); tvMenuBar();
       if (mode === 'play') { openStream(); openPad(); setSlot(0); }
       else openTalk();
       if (!media.started) startMic();
@@ -770,6 +771,16 @@
   // Home never reaches the game. Scanned from a TV (its number in the link): that TV's game menu opens or closes
   // (type 0x52 with the number, so only that TV acts; nothing while the room socket is reconnecting). Otherwise
   // (away, no TV of ours here): this phone's own menu, with nothing left held in the game under it.
+  // The bar's Menu (Michael, 2026-12-09: Home belongs in the action bar, not on the controller): the TV's game menu,
+  // as a controller's Home asks for it. Shown while this phone plays on a TV (its page, or RomM's copy opened from a
+  // TV's code); away from a TV the controller button (gear) is the only menu.
+  function tvMenuShown() { return (!!out && !direct) || byTv; }
+  function tvMenuBar() { $('tvMenuBtn').hidden = !tvMenuShown(); }
+  $('tvMenuBtn').onclick = function () {
+    releaseAll();
+    if (out && !direct) { out.button(16, 1); setTimeout(function () { if (out) out.button(16, 0); }, 90); }
+    else home();
+  };
   function home() {
     var k = byTv ? +hp.tv : 0;
     if (k) {
@@ -1155,7 +1166,7 @@
     releaseAll();
     if (direct) closeDirect();
     if (out) out.close();
-    out = null;
+    out = null; tvMenuBar();
     exitFull();
     ['menu', 'chatbox'].forEach(function (x) { $(x).classList.remove('on'); });
     $('gear').classList.remove('open'); $('chatBtn').classList.remove('open');
@@ -1261,16 +1272,21 @@
 
   function layout() {
     var W = window.innerWidth, H = window.innerHeight;
-    var s0 = Math.min(W / 844, H / 390), st = $('stage');
-    // the player's Spread (PadTouch.place): each hand's pieces a thumb's reach in from the screen's edge
-    var p = pad ? PadTouch.place(pad, W, { w: 844, h: 390, scale: s0, spread: prefs.spread }) : { s: s0, ox: (W - 844 * s0) / 2, sh: { l: 0, c: 0, r: 0 } };
-    scale = p.s; offX = p.ox; offY = Math.max(0, (H - 390 * scale) / 2);
+    // the face at a phone's size at most (PadTouch.SIDE_MAX: thumb-sized on a tablet too), always at the bottom, its
+    // spare width between the hands; the player's Spread brings each hand a thumb's reach in from the edge (place)
+    var s0 = Math.min(H / 390, PadTouch.SIDE_MAX), st = $('stage');
+    var p = pad ? PadTouch.place(pad, W, { w: 844, h: 390, scale: s0, spread: prefs.spread }) : { s: Math.min(s0, W / 844), ox: 0, sh: { l: 0, c: 0, r: 0 }, extra: 0 };
+    scale = p.s; offX = p.ox; offY = Math.max(0, H - 390 * scale);
+    if (!pad) offX = (W - 844 * scale) / 2;
+    st.style.width = (844 + (p.extra || 0)) + 'px';
     st.style.setProperty('--tl', p.sh.l + 'px'); st.style.setProperty('--tc', p.sh.c + 'px'); st.style.setProperty('--tr', p.sh.r + 'px');
     st.style.transform = 'translate(' + offX + 'px,' + offY + 'px) scale(' + scale + ')';
     touch.frame(scale, offX, offY, p.sh);
-    var bar = $('bar'), tall = H > W; // held upright: the bar sits at the top, above the "turn sideways" note
-    bar.style.left = (tall ? 0 : offX) + 'px'; bar.style.top = (tall ? 0 : offY) + 'px';
-    var bw = tall ? W : 844 * scale, bh = tall ? 44 : Math.max(36, 44 * scale), bt = tall ? 0 : offY, br = tall ? 0 : Math.max(0, W - offX - bw);
+    // the bar: always the screen's top, full width (over the face's own top band when the face fills the height;
+    // above the empty room when the screen is taller than the face, as on a tablet)
+    var bar = $('bar'), tall = H > W;
+    bar.style.left = '0px'; bar.style.top = '0px';
+    var bw = W, bh = tall ? 44 : Math.max(36, Math.min(48, 44 * scale)), bt = 0, br = 0;
     bar.style.width = bw + 'px'; bar.style.height = bh + 'px';
     bar.classList.toggle('narrow', bw < 480);
     ['menu', 'chatbox'].forEach(function (x) {

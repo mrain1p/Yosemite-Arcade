@@ -2,6 +2,14 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.37 (2026-12-09)
+
+**The controller sits at the bottom and keeps a phone's size.** On the phone page and the app's controller-only screen, the controller no longer shrinks to fit the screen and float in the middle. On a tablet or a wide window it stays thumb-sized at the bottom, with the left and right hands spread out to the edges, and the bar runs across the top of the screen.
+
+**Home is in the bar now.** The round Home button is gone from every on-screen controller. The bar's Menu opens the game menu instead: it was always in the app's bar, and the phone page's bar now has it too while you play on a TV.
+
+**The controller settings button looks like a controller.** On the phone page, the button that opens the controller's settings had an icon that looked like a brightness switch. It's a controller now.
+
 ## 0.27.36 (2026-12-09)
 
 Mostly tidying inside the app, so the next fixes are quicker and safer. A few things you may notice:
