@@ -329,7 +329,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
   (`Listener.onSize`): the picture's shape, the DS touch area and the save picture follow it.
   A socket ends once: whoever ends it first (the owner's `close`, or the reader) wins, and an owner's close never
   brings an `onClosed` after it (`SelkiesSocket.ended`). A new connection's `StreamInput` closes the old one first
-  (`StreamInput.close`: its pending trim of extra seats never runs); an `ExtraSeat` holds one connection at a time.
+  (`StreamInput.close`: its pending trim of extra seats never runs); an `ExtraSeat` holds one connection at a time
+  and connects only once the host's own connection has the server's answer (`ExtraSeat.Owner.hostAnswered`): the
+  server seats whoever comes first. With no network at all (`Reach.offline`) the stream's three tries wait for it
+  (up to 45 s) and start again from the first when it is back; they are spaced 1, 2, 4 s.
   `AudioEngine` + `NativeAudio` + `app/jni/arcadeaudio.c`: Opus to a low-latency output with an adaptive queue. A game
   that got AAudio's slow (shared) output because the device's one fast output was taken asks for the fast one again
   while it plays (`tryFast`, 5 s then doubling to 5 min) and moves to it; where the device gave the fast one before
