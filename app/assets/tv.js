@@ -204,24 +204,27 @@
       return x.indexOf('r-v2-') < 0 ? x : x + ',' + x.replace(/r-v2-/g, 'r-');
     }).join(',');
   }
+  /* performance mode's class names, one list each (the self-check, part 11, looks for them too) */
+  /* decorative full-screen art and glows: the heaviest blurs */
+  var PERF_ART = '.r-v2-ambient-art,.r-v2-bg__layer,.background-image,.r-v2-ejs__cover-glow,.r-v2-stream__cover-glow,' +
+    '.r-box3d__shadow,.r-asset-preview__stage-backdrop';
+  /* frosted glass: keep the panel colour, drop the live blur. Named one by one (RomM 5.4.1's
+     rules that use backdrop-filter): a universal *,*::before,*::after rule made every style
+     recalculation on a 20,000-element page ~7x slower (measured on a Google TV Streamer). */
+  var PERF_GLASS = '.r-v2-surface,.r-tooltip,.r-slider-btn-group--tab,.r-combobox-field__panel,.r-date-cal,.r-dropzone__overlay,' +
+    '.r-select__panel,.r-select__search,.r-menu__panel,.r-carousel--fullscreen,.r-dialog__panel,.r-drawer__scrim,' +
+    '.r-drawer__panel,.r-table__header,.r-backend-banner,.r-v2-game-btn,.card-flags__chip,.sibling-badge,.r-v2-toast,' +
+    '.r-v2-match__saving,.r-v2-new-version,.r-v2-upload,.r-v2-mp,.card-row__arrow,.r-btn--translucent,.backdrop-blur,' +
+    '.backdrop-blur-sm,.backdrop-blur-md,.backdrop-filter,.mini-player,.r-pinned-toolbar::before,' +
+    '.r-pinned-list-header::before,.r-v2-nav-bar::before,.console-root::after';
+  /* blur-up image reveals and dimmed grids: show sharp straight away */
+  var PERF_SHARP = '.v-img__img--preload,.game-cover__img--reveal,.match-grid__grid--dim,.match-grid__scrim';
   if (cfg.perf) {
     css +=
-      /* decorative full-screen art and glows: the heaviest blurs */
-      '.r-v2-ambient-art,.r-v2-bg__layer,.background-image,.r-v2-ejs__cover-glow,.r-v2-stream__cover-glow,' +
-      '.r-box3d__shadow,.r-asset-preview__stage-backdrop{display:none!important;}' +
-      /* frosted glass: keep the panel colour, drop the live blur. Named one by one (RomM 5.4.1's
-         rules that use backdrop-filter): a universal *,*::before,*::after rule made every style
-         recalculation on a 20,000-element page ~7x slower (measured on a Google TV Streamer). */
+      PERF_ART + '{display:none!important;}' +
       ':root{--r-glass-bar-filter:none!important;}' +
-      '.r-v2-surface,.r-tooltip,.r-slider-btn-group--tab,.r-combobox-field__panel,.r-date-cal,.r-dropzone__overlay,' +
-      '.r-select__panel,.r-select__search,.r-menu__panel,.r-carousel--fullscreen,.r-dialog__panel,.r-drawer__scrim,' +
-      '.r-drawer__panel,.r-table__header,.r-backend-banner,.r-v2-game-btn,.card-flags__chip,.sibling-badge,.r-v2-toast,' +
-      '.r-v2-match__saving,.r-v2-new-version,.r-v2-upload,.r-v2-mp,.card-row__arrow,.r-btn--translucent,.backdrop-blur,' +
-      '.backdrop-blur-sm,.backdrop-blur-md,.backdrop-filter,.mini-player,.r-pinned-toolbar::before,' +
-      '.r-pinned-list-header::before,.r-v2-nav-bar::before,.console-root::after' +
-      '{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}' +
-      /* blur-up image reveals and dimmed grids: show sharp straight away */
-      '.v-img__img--preload,.game-cover__img--reveal,.match-grid__grid--dim,.match-grid__scrim{filter:none!important;}' +
+      PERF_GLASS + '{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}' +
+      PERF_SHARP + '{filter:none!important;}' +
       /* motion: RomM's own reduced-motion setting (set above) already shortens transitions */
       'html,body{scroll-behavior:auto!important;}';
   }
@@ -990,8 +993,34 @@
       what: "a game card has no action buttons (.r-game-btn--action-*, before 5.5.0-beta.3 .r-v2-): X, Y and hold OK do nothing" },
     { on: function () { return /^\/rom\/\d+\/?$/.test(location.pathname) && !!document.querySelector('main'); },
       found: function () { return !!document.querySelector('main [class*="game-btn"]'); },
-      what: "a game's page has no game button (.r-game-btn, before 5.5.0-beta.3 .r-v2-): the focus keeper can't start on Play / Stream" }
+      what: "a game's page has no game button (.r-game-btn, before 5.5.0-beta.3 .r-v2-): the focus keeper can't start on Play / Stream" },
+    // performance mode: on a page of games, some of its class names (both spellings; the game button has its own check)
+    { on: function () { return cfg.perf && !!document.querySelector('.r-gc'); },
+      found: function () { return !!document.querySelector(perfNames()); },
+      what: "performance mode found none of its class names on a page of games (.r-nav-bar, .r-surface, ..., before 5.5.0-beta.3 .r-v2-): its blur and art rules do nothing" },
+    // performance mode turns on RomM's own reduced motion through its stored setting: still read under that name?
+    { on: function () { return cfg.perf && !!document.querySelector('main'); },
+      found: reducedMotionKept,
+      what: "RomM's reduced-motion setting isn't settings.v2.reducedMotion any more (gone, or RomM keeps its settings under another name): performance mode leaves the motion on" }
   ];
+  /* The performance list's names as the page can be asked for them: both spellings, no ::before / ::after, and not
+     the game button (its own check above). */
+  function perfNames() {
+    return both([PERF_ART, PERF_GLASS, PERF_SHARP].join(',').replace(/::(before|after)/g, '').split(',')
+      .filter(function (x) { return x.indexOf('game-btn') < 0; }).join(','));
+  }
+  /* Our 'true' is still there (RomM didn't drop or move it as it loaded), and RomM's own settings, when it keeps any,
+     are still under settings.v2. (a settings.* that isn't, and no settings.v2.* but ours, is a new name). */
+  function reducedMotionKept() {
+    if (localStorage.getItem('settings.v2.reducedMotion') !== 'true') return false;
+    var v2 = 0, other = 0;
+    for (var i = 0; i < localStorage.length; i++) {
+      var k = localStorage.key(i) || '';
+      if (k.indexOf('settings.v2.') === 0) { if (k !== 'settings.v2.reducedMotion') v2++; }
+      else if (k.indexOf('settings.') === 0) other++;
+    }
+    return v2 > 0 || other === 0;
+  }
   var checkTimer = null;
   function checkPage() { // a few seconds after a load or a route change, once the page has its content
     if (checkTimer) clearTimeout(checkTimer);
