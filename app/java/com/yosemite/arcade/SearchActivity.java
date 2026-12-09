@@ -429,17 +429,11 @@ public class SearchActivity extends TvActivity {
         gl.rightMargin = narrow ? -ui.px(10) : 0;
         grid.setLayoutParams(gl);
         // upright the covers fill the lines, three on a phone (Device.COVER), as the games grids do; sideways the board's
-        if (grid instanceof BrowseUi.AutoGrid) {
-            BrowseUi.AutoGrid ag = (BrowseUi.AutoGrid) grid;
-            if (narrow) ag.fill(Device.COVER, 0, w -> { cw = w; ch = Math.round(w * CH / CW); adapter.notifyDataSetChanged(); });
-            else {
-                ag.fill(null, 0, null);
-                grid.setStretchMode(GridView.STRETCH_SPACING);
-                cw = ui.px(CW);
-                ch = ui.px(CH);
-                adapter.notifyDataSetChanged();
-            }
-        }
+        BrowseUi.AutoGrid.hold(grid, narrow, Device.COVER, 0, w -> { cw = w; ch = Math.round(w * CH / CW); adapter.notifyDataSetChanged(); }, () -> {
+            cw = ui.px(CW);
+            ch = ui.px(CH);
+            adapter.notifyDataSetChanged();
+        });
         showRecent();
         showRecentSpot();
         // the Console control for this form (a box of choices, or one chip)
