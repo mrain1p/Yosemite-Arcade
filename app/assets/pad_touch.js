@@ -228,6 +228,10 @@
   var MM = 160 / 25.4;                 // css px per mm (Android: 160 dp to the inch; an iPhone's points are close)
   var REACH_MM = [0, 24, 34];          // where a main control's centre wants to be, in from its edge (mm)
   var GAP = 10, SHRINK = 0.85;         // design px kept between pieces of different hands; Close draws at least 85 %
+  // Held upright the face is drawn edge to edge for a 390 dp phone, so its hands have no room to come in: Auto may
+  // draw it a little smaller (to TALL_AUTO_SHRINK) to get its main controls off the very edge (Michael, 2026-12-09,
+  // the backlog's "upright controllers hug the sides": 11 mm on average from the side before, 15 mm after).
+  var TALL_AUTO_SHRINK = 0.95;
   function box(c) {
     var w, h, x = c.x0 != null ? c.x0 : c.x, y = c.y0 != null ? c.y0 : c.y;
     if (c.t === 'kidney') { w = h = 2 * c.r + c.w; x = c.cx0 != null ? c.cx0 : c.cx; y = c.cy; }
@@ -270,10 +274,10 @@
     var spread = o.spread == null ? 1 : o.spread, s = o.scale, k = 0, r, pic = !o.tall && o.pic > 0 && o.H > 0;
     var mains = map.controls.filter(main), fill = !o.tall && (!pic || spread === 2); // (Close over the game: as if none)
     if (pic && !fill) s = Math.min(s, W / o.w); // over the game: the face as drawn, no wider than the screen (offPicture)
-    if (fill) for (var j = 0; j < 40 && W / s - o.w < 0 && room(map, W / s - o.w, true) < 0; j++) s *= 0.98;
+    if (fill || o.tall) for (var j = 0; j < 40 && W / s - o.w < 0 && room(map, W / s - o.w, true) < 0; j++) s *= 0.98;
     function at(s1) {
       // sideways: the spare width (or the want of it) between the hands
-      var extra = o.tall ? Math.max(0, W / s1 - o.w) : fill ? W / s1 - o.w : 0, ox = o.tall || fill ? 0 : (W - o.w * s1) / 2;
+      var extra = o.tall || fill ? W / s1 - o.w : 0, ox = o.tall || fill ? 0 : (W - o.w * s1) / 2;
       var dl = Infinity, dr = Infinity; // the main controls' centres from the screen's edges, css px
       mains.forEach(function (c) {
         var b = box(c);
@@ -285,8 +289,10 @@
       return { s: s1, ox: ox, extra: extra, need: need, free: free, k: Math.min(need, free), near: near };
     }
     r = at(s);
-    if (spread === 2 && r.need > r.free + 1) { // Close: draw a little smaller for the rest of the way
-      var lo = Math.max(SHRINK, 0.5), f = 1;
+    // Close (and Auto held upright): draw a little smaller for the rest of the way
+    var lo = spread === 2 ? Math.max(SHRINK, 0.5) : spread === 1 && o.tall ? TALL_AUTO_SHRINK : 1;
+    if (lo < 1 && r.need > r.free + 1) {
+      var f = 1;
       for (var i = 0; i < 8 && f > lo; i++) { f = Math.max(lo, f - 0.025); r = at(s * f); if (r.need <= r.free + 1) break; }
     }
     k = spread ? r.k : 0;
@@ -414,4 +420,69 @@
     return m;
   }
   window.PadTouch.SPREAD_NAMES = ['Wide', 'Auto', 'Close'];
+
+  // ---- Size: the player's choice of how big the buttons are, one rule for every page (Michael, 2026-12-09) ----
+  // Smaller draws the face at SIZE[0] of what it would be; Bigger lets it grow to SIZE[2] where the screen has room
+  // (sideways a phone's height is already full, so there it is Normal; upright the hands come in to make room).
+  window.PadTouch.SIZE = [0.88, 1, 1.12];
+  window.PadTouch.SIZE_NAMES = ['Smaller', 'Normal', 'Bigger'];
+
+  // ---- the controller's settings, the same words and the same strip on every page (Michael, 2026-12-09: the phone
+  // page and the app showed different menus with different words, and the menu hid the controller it changed). A
+  // strip under the bar: each setting a pill with its name and value, a tap goes to the next value and the page lays
+  // the face out again at once, so the change shows on the controller under it. Each page lists what applies there.
+  window.PadTouch.WORDS = {
+    look: 'Controller', size: 'Size', spread: 'Spread', lift: 'Height', see: 'Over the game', buzz: 'Vibration'
+  };
+  window.PadTouch.VALUES = {
+    size: ['Smaller', 'Normal', 'Bigger'], spread: ['Wide', 'Auto', 'Close'], lift: ['Low', 'Middle', 'High'],
+    see: ['Faint', 'Normal', 'Solid'], buzz: ['Off', 'Light', 'Strong']
+  };
+  var bandCss = '.pt-band{position:absolute;left:0;right:0;display:none;flex-wrap:wrap;gap:8px;padding:8px 10px;'
+    + 'scrollbar-width:none;z-index:8;box-sizing:border-box;align-items:stretch;-webkit-overflow-scrolling:touch}'
+    + '.pt-band::-webkit-scrollbar{display:none}.pt-band.on{display:flex}'
+    + '.pt-band button{flex:none;min-height:46px;border:0;margin:0;border-radius:14px;padding:5px 14px;text-align:left;'
+    + 'background:rgba(24,21,29,.95);box-shadow:inset 0 0 0 1px #3A3346,0 6px 18px rgba(0,0,0,.45);color:#F5F3F8;'
+    + 'font:700 14.5px Roboto,system-ui,sans-serif;display:flex;flex-direction:column;justify-content:center;white-space:nowrap}'
+    + '.pt-band button i{font-style:normal;font-weight:500;font-size:11.5px;color:#ADA5BB;padding-bottom:1px}'
+    + '.pt-band button:active{background:#2E2838}.pt-band button.go{flex-direction:row;align-items:center;gap:4px}'
+    + '.pt-band button.done{background:#F5F3F8;color:#17131F;align-items:center;box-shadow:0 6px 18px rgba(0,0,0,.45)}';
+  /**
+   * The settings strip in el (made a .pt-band): items() gives the pills now, each {name, value, tap} (a tap that
+   * changes something: the strip draws itself again), or {name, go} for one that opens something else (a chevron),
+   * and the page's done() closes it. Returns redraw.
+   */
+  window.PadTouch.band = function (el, items, done) {
+    if (!document.getElementById('pt-band-css')) {
+      var st = document.createElement('style'); st.id = 'pt-band-css'; st.textContent = bandCss; document.head.appendChild(st);
+    }
+    el.classList.add('pt-band');
+    function txt(t) { return document.createTextNode(t == null ? '' : String(t)); }
+    function draw() {
+      el.textContent = '';
+      items().forEach(function (it) {
+        var b = document.createElement('button'); b.type = 'button';
+        if (it.go) {
+          b.className = 'go'; b.appendChild(txt(it.name + ' ›'));
+          b.onclick = function () { it.go(); };
+        } else {
+          var l = document.createElement('i'); l.appendChild(txt(it.name)); b.appendChild(l); b.appendChild(txt(it.value));
+          if (it.off) b.disabled = true;
+          b.onclick = function () { it.tap(); draw(); };
+        }
+        el.appendChild(b);
+      });
+      var d = document.createElement('button'); d.type = 'button'; d.className = 'done'; d.appendChild(txt('Done'));
+      d.onclick = function () { done(); };
+      el.appendChild(d);
+    }
+    draw();
+    return draw;
+  };
+
+  /** Sideways: the scale for a face h design px tall in H css px, at most SIDE_MAX, for Size choice i. */
+  window.PadTouch.sideScale = function (H, h, i) {
+    var f = window.PadTouch.SIZE[i == null ? 1 : i] || 1;
+    return Math.min(window.PadTouch.SIDE_MAX * f, H / h * Math.min(1, f));
+  };
 })();

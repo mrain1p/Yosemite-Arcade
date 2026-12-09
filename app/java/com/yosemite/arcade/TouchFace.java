@@ -37,6 +37,50 @@ final class TouchFace {
     static final float[] SEE = {.3f, .5f, .8f};
     /** Spread (Store.padSpread): each hand's buttons as drawn, a thumb's reach in from the edge, or closer (pad_touch.js). */
     static final String[] SPREAD_NAMES = {"Wide", "Auto", "Close"};
+    /** Size (Store.padSize): the face drawn at this much of a phone's size (pad_touch.js PadTouch.SIZE, the same). */
+    static final float[] SIZE = {0.88f, 1f, 1.12f};
+    static final String[] SIZE_NAMES = {"Smaller", "Normal", "Bigger"};
+
+    /** The player's Size choice as a factor (SIZE). */
+    static float size(int choice) {
+        return SIZE[Math.max(0, Math.min(SIZE.length - 1, choice))];
+    }
+
+    /**
+     * A setting changed in the controller's settings strip (pad_touch.js PadTouch.band, the same words as the phone
+     * page's): kept on this device. key: size, spread, lift, see, buzz (0..2), look (1: the default pad). False for a
+     * key this app doesn't know.
+     */
+    static boolean setPref(Store s, String key, int v) {
+        int i = Math.max(0, Math.min(2, v));
+        switch (key == null ? "" : key) {
+            case "size": s.setPadSize(i); return true;
+            case "spread": s.setPadSpread(i); return true;
+            case "lift": s.setPadLift(i); return true;
+            case "see": s.setPadSee(i); return true;
+            case "buzz": s.setPadBuzz(i); return true;
+            case "look": s.setPadPlain(v == 1); return true;
+            default: return false;
+        }
+    }
+
+    /**
+     * The settings the page shows in its strip, into a face's options: size, spread, lift, see, buzz, look (1: the
+     * default pad), and the console's own look by name (console: "" when the console has none of its own).
+     */
+    static JSONObject prefs(Context c, Store s, String consoleFam, JSONObject o) throws org.json.JSONException {
+        String name = "";
+        if (!"Default".equals(consoleFam)) {
+            try { name = new JSONObject(asset(c, "pad_" + consoleFam + ".json")).optString("name", consoleFam); } catch (Exception e) { name = consoleFam; }
+        }
+        return o.put("size", s.padSize()).put("spread", s.padSpread()).put("pLift", s.padLift()).put("pSee", s.padSee())
+                .put("buzz", s.padBuzz()).put("look", s.padPlain() ? 1 : 0).put("console", name);
+    }
+
+    /** The face to show for a console's family: the default pad when the player chose it (Store.padPlain). */
+    static String shown(Store s, String consoleFam) {
+        return s.padPlain() ? "Default" : consoleFam;
+    }
     /** The keyboard's height in dp before this device showed its own (Store.padKeyboard keeps the real one). */
     static final int KEYBOARD_DP = 290;
 
@@ -70,6 +114,8 @@ final class TouchFace {
         default void barMoved() { }
         /** The page laid the face out again and where a finger works it moved (keep): others' cameras are placed again. */
         default void keepMoved() { }
+        /** A setting changed in the page's settings strip (setPref keeps it): the owner lays the face out again. */
+        default void pref(String key, int v) { }
     }
 
     private final Activity a;
@@ -122,6 +168,11 @@ final class TouchFace {
     WebView view() { return web; }
 
     boolean ready() { return pageReady; }
+
+    /** Opens the controller's settings strip on the page (its controller button does the same). Main thread. */
+    void settings() {
+        if (pageReady) web.evaluateJavascript("TP.settings && TP.settings(true)", null);
+    }
 
     /** The next load() puts the face in again even when it is the same. */
     void reload() { loaded = ""; }
@@ -279,8 +330,8 @@ final class TouchFace {
     }
 
     /** Upright on a screen w px wide: the bar and the face, in px. */
-    static int uprightHeight(Context c, int w, int faceH) {
-        float d = c.getResources().getDisplayMetrics().density, s = Math.min(w / d / 390f, MAX);
+    static int uprightHeight(Context c, int w, int faceH, int size) {
+        float d = c.getResources().getDisplayMetrics().density, s = Math.min(w / d / 390f, MAX) * size(size);
         return Math.round((BAR_DP + faceH * s) * d);
     }
 
@@ -308,7 +359,12 @@ final class TouchFace {
      * window's numbers count, the same every time for the same window and game: no "is it a tablet" setting.
      */
     static float stackedScale(float d, int w, int h, int top, int faceH, float shape) {
-        float hi = Math.min(w / d / 390f, MAX);
+        return stackedScale(d, w, h, top, faceH, shape, 1);
+    }
+
+    /** stackedScale for the player's Size choice (SIZE): a phone's size times it; the picture keeps its full width. */
+    static float stackedScale(float d, int w, int h, int top, int faceH, float shape, int size) {
+        float hi = Math.min(w / d / 390f, MAX) * size(size);
         if (faceH <= 0 || shape <= 0) return hi;
         float fit = ((h - top - w / shape) / d - BAR_DP) / faceH; // what a full-width picture leaves
         float lo = w / d < PHONE_DP ? hi * PHONE_GIVE : Math.min(MIN, hi);
@@ -317,7 +373,11 @@ final class TouchFace {
 
     /** The bar and the face under the picture (stackedScale), in px (rounded down: a full-width picture still fits). */
     static int stackedHeight(float d, int w, int h, int top, int faceH, float shape) {
-        return (int) ((BAR_DP + faceH * stackedScale(d, w, h, top, faceH, shape)) * d);
+        return stackedHeight(d, w, h, top, faceH, shape, 1);
+    }
+
+    static int stackedHeight(float d, int w, int h, int top, int faceH, float shape, int size) {
+        return (int) ((BAR_DP + faceH * stackedScale(d, w, h, top, faceH, shape, size)) * d);
     }
 
     /** The bar alone, in px. */
@@ -406,6 +466,7 @@ final class TouchFace {
         @JavascriptInterface public void mic() { main.post(sink::mic); }
         @JavascriptInterface public void cam() { main.post(sink::cam); }
         @JavascriptInterface public void touch() { main.post(sink::touch); }
+        @JavascriptInterface public void pref(String key, int v) { main.post(() -> sink.pref(key, v)); }
         /** The chat panel: {to, lines} now. Waits for the main thread (the lists live there), briefly. */
         @JavascriptInterface public String chat() {
             final String[] r = {"{}"};

@@ -73,11 +73,17 @@ to its `left` (a piece spanning both hands keeps each edge with its hand). `gen_
 (`sided_parts`: by the control a piece belongs to; pills, keys, trackpads, Home and small middle buttons are `c`);
 `gen_tall.py` sets them per `put`. `PadTouch.place(map, W, {w, h, tall, scale, spread})` in `pad_touch.js` decides
 how far each hand moves, the same for the phone page, `touchpad.html` (both ways up, `solid` too), the checks and the lab:
-- The player's Spread (game menu > Controller > Comfort, the controller-only screen's menu, the phone page's menu;
+- The controller's settings are one strip under the bar on every page (`PadTouch.band`, words in `PadTouch.WORDS` /
+  `VALUES`; the app's game menu > Controller > Settings and `TouchFace.SIZE_NAMES` etc. use the same words). The app's
+  page sends a change through `ArcadePad.pref` (`TouchFace.setPref`), and the owner puts the face in again at once.
+  Size (`PadTouch.SIZE`, `TouchFace.SIZE`, `Store.padSize`, `arcade.padSize`): sideways `PadTouch.sideScale`,
+  upright the app's room (`stackedHeight` / `uprightHeight` with the size) and `opts.max` times it.
+- The player's Spread (the settings strip, the app's game menu;
   `Store.padSpread`, `arcade.padSpread`): 0 Wide (as drawn), 1 Auto (default), 2 Close.
 - Auto moves each hand in until its main controls' centres (D-pad, sticks, face buttons) are 24 mm in from the
   screen's side (Close 34 mm), never closer than 10 design px to another hand's piece (`room`). Close may also draw
-  the face down to 85 % to get there. Millimetres are css px / (160 / 25.4).
+  the face down to 85 % to get there. Held upright Auto may draw it down to 95 % (`TALL_AUTO_SHRINK`): upright faces
+  are packed edge to edge, so their hands can't come in otherwise. Millimetres are css px / (160 / 25.4).
 - Upright on a wider screen the spare width goes between the hands; Wide leaves them at the edges as before.
 - **Sideways in the app, over the game** (`touchpad.html` not solid; the app gives the picture's shape as `pic`,
   `StreamTouchPad.sideways`), `place` hands off to `offPicture`: each hand moves on its own, in by Spread only up to
