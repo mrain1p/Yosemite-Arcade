@@ -3,6 +3,12 @@ package com.yosemite.arcade;
 import android.content.Context;
 
 import java.net.HttpURLConnection;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeSet;
 
 /**
  * How Yosemite Arcade's own requests sign in to RomM. Two ways, both sent when present:
@@ -11,6 +17,9 @@ import java.net.HttpURLConnection;
  *     its web sign-in), as a Bearer header. RomM skips its CSRF check for a request that carries one.
  * The token belongs to one server and is sent only to that server's addresses: home, away, and the one RomM was
  * really reached on when one of them sent the app on (http -> https of the same name).
+ *
+ * Who is signed in on this device for a server is one value (SignIn: the token and the web sign-in's cookies per
+ * origin) with one writer (replace), and one guard for an answer about it (Stamp), under one lock (WHO).
  */
 final class Auth {
 
@@ -21,15 +30,15 @@ final class Auth {
     private static volatile String reachedServer, reachedAt;
     private static volatile Context app;
 
-    /** Picks up the active server's token (call at start and after signing in or switching servers). */
+    /** Picks up the active server's token (call at start and after switching servers; replace calls it itself). */
     static void load(Context c) {
         app = c.getApplicationContext();
         Store store = new Store(c);
         Store.Server s = store.active();
         token = s == null ? null : store.token(s.id);
         serverId = s == null ? null : s.id;
-        local = s == null ? null : key(s.local);
-        remote = s == null ? null : key(s.remote);
+        local = s == null ? null : Romm.origin(s.local);
+        remote = s == null ? null : Romm.origin(s.remote);
         reached = s != null && s.id.equals(reachedServer) ? reachedAt : null;
     }
 
@@ -45,45 +54,24 @@ final class Auth {
         if (s.id.equals(serverId)) reached = k;
     }
 
-    /**
-     * An address as one comparable origin: lower-case scheme and host, the port only when it isn't the scheme's
-     * own (https://Host:443/x and https://host are the same), websockets as their web scheme. null when it isn't one.
-     */
-    static String key(String url) {
-        if (url == null) return null;
-        try {
-            java.net.URI u = new java.net.URI(url.trim().replace(" ", "%20"));
-            String sc = u.getScheme(), h = Romm.hostOf(u); // (a name with "_" too, SI-D7)
-            if (sc == null || h == null) return null;
-            sc = sc.toLowerCase(java.util.Locale.US);
-            if (sc.equals("ws")) sc = "http";
-            else if (sc.equals("wss")) sc = "https";
-            int p = Romm.portOf(u);
-            if ((p == 80 && sc.equals("http")) || (p == 443 && sc.equals("https"))) p = -1;
-            return sc + "://" + h.toLowerCase(java.util.Locale.US) + (p > 0 ? ":" + p : "");
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
     /** The origin reached, when it is the same host as one of the server's addresses but not that address itself; else null. */
     static String redirected(String origin, String local, String remote) {
-        String k = key(origin), l = key(local), r = key(remote);
+        String k = Romm.origin(origin), l = Romm.origin(local), r = Romm.origin(remote);
         if (k == null || k.equals(l) || k.equals(r)) return null;
         String h = host(k);
         return h.equals(host(l)) || h.equals(host(r)) ? k : null;
     }
 
-    private static String host(String key) {
-        if (key == null) return "";
-        String h = key.substring(key.indexOf("://") + 3);
+    private static String host(String origin) {
+        if (origin == null) return "";
+        String h = origin.substring(origin.indexOf("://") + 3);
         int colon = h.lastIndexOf(':');
         return colon > 0 && h.indexOf(']') < colon ? h.substring(0, colon) : h;
     }
 
     /** True when url is one of the active server's own addresses (where its sign-in may go). */
     static boolean ours(String url) {
-        String k = key(url);
+        String k = Romm.origin(url);
         return k != null && (k.equals(local) || k.equals(remote) || k.equals(reached));
     }
 
@@ -93,6 +81,20 @@ final class Auth {
         return t != null && !t.isEmpty() && ours(url) ? t : null;
     }
 
+    /**
+     * A server's own origins, each once, in one spelling (Romm.origin): home, away, and the one it was reached on
+     * after a redirect (a Secure cookie is only there, SI-D9). The one list wherever its sign-in is read or cleared.
+     */
+    static List<String> origins(Store.Server s) {
+        List<String> out = new ArrayList<>();
+        if (s == null) return out;
+        for (String a : new String[]{s.local, s.remote, s.id.equals(reachedServer) ? reachedAt : null}) {
+            String o = Romm.origin(a);
+            if (o != null && !out.contains(o)) out.add(o);
+        }
+        return out;
+    }
+
     static final String[] ROMM_COOKIES = {"romm_session", "romm_csrftoken"};
     private static final int SIGN_IN_DAYS = 30;
 
@@ -100,10 +102,9 @@ final class Auth {
      * RomM keeps its sign-in in cookies, and cookies belong to one address: signed in at home (192.168...)
      * the away address (https://...) looked signed out, and the other way round. Copies RomM's sign-in from
      * one of the server's addresses to the other, so either opens signed in (the session lives on the server,
-     * not in the address). Returns true when something was copied.
+     * not in the address): the same person's sign-in, so not a change of who. Returns true when something was copied.
      */
     static boolean share(String from, String to) {
-        if (from == null || to == null) return false;
         String fo = Romm.origin(from), too = Romm.origin(to);
         if (fo == null || too == null || fo.equals(too)) return false;
         android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
@@ -122,7 +123,7 @@ final class Auth {
     }
 
     /** Sets one of RomM's sign-in cookies for an origin, as RomM itself would (not flushed). */
-    static void putCookie(String origin, String name, String v) {
+    private static void putCookie(String origin, String name, String v) {
         boolean https = origin.startsWith("https://");
         android.webkit.CookieManager.getInstance().setCookie(origin, name + "=" + v + "; Path=/; Max-Age=" + (SIGN_IN_DAYS * 86400)
                 + (https ? "; Secure" : "") + ("romm_session".equals(name) ? "; HttpOnly" : "") + "; SameSite=Lax");
@@ -137,73 +138,163 @@ final class Auth {
      */
     static void shareBoth(Store.Server s, String first) {
         if (s == null || s.local == null || s.remote == null) return;
-        String fo = first == null ? null : Romm.origin(first);
-        boolean away = fo != null && fo.equals(Romm.origin(s.remote));
+        boolean away = Romm.sameOrigin(first, s.remote);
         String a = away ? s.remote : s.local, b = away ? s.local : s.remote;
         if (!share(a, b)) share(b, a);
     }
 
-    /** The server's addresses its cookies may sit at: home, away, and the one it was reached on after a redirect. */
-    static String[] addresses(Store.Server s) {
-        return new String[]{s.local, s.remote, s.id.equals(reachedServer) ? reachedAt : null};
-    }
-
     /** True when RomM's web sign-in (the cookie its live updates, messages and parties need) is on this TV for s. */
     static boolean webSignedIn(Store.Server s) {
-        if (s == null) return false;
-        android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
-        for (String a : addresses(s)) {
-            String o = a == null ? null : Romm.origin(a);
-            String ck = o == null ? null : cm.getCookie(o);
-            if (ck != null && RommApi.cookie(ck, "romm_session") != null) return true;
-        }
-        return false;
+        return !web(s).isEmpty();
     }
 
-    /** Takes RomM's web sign-in for this server off the TV (all its addresses); the code sign-in stays. */
-    static void dropWeb(Store.Server s) {
-        if (s == null) return;
+    /** RomM's web sign-in on the device at s's origins: origin -> (cookie name -> value), only where it has a session. */
+    static Map<String, Map<String, String>> web(Store.Server s) {
+        Map<String, Map<String, String>> out = new LinkedHashMap<>();
         android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
-        for (String a : addresses(s)) {
-            String o = a == null ? null : Romm.origin(a);
-            if (o == null) continue;
+        for (String o : origins(s)) {
+            String ck = cm.getCookie(o);
+            if (ck == null || RommApi.cookie(ck, "romm_session") == null) continue;
+            Map<String, String> j = new LinkedHashMap<>();
+            for (String n : ROMM_COOKIES) {
+                String v = RommApi.cookie(ck, n);
+                if (v != null) j.put(n, v);
+            }
+            out.put(o, j);
+        }
+        return out;
+    }
+
+    /** Takes RomM's web sign-in for this server off the device (all its origins, never another server's: SI-D4). */
+    private static void dropWeb(Store.Server s) {
+        android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
+        for (String o : origins(s)) {
             for (String name : ROMM_COOKIES) cm.setCookie(o, name + "=; Path=/; Max-Age=0");
         }
-        cm.flush();
     }
 
-    /** Signs this TV out of the active server completely: RomM's web sign-in and the code sign-in. */
-    static void signOut(Context c) {
-        Store store = new Store(c);
-        Store.Server s = store.active();
-        // one step for "who": a token or profile check that ends now sees another epoch and keeps nothing (SI-D13)
-        whoChanges(() -> {
-            if (s != null) store.setToken(s.id, null);
-            dropWeb(s); // this server's web sign-in only: another server's stays (SI-D4)
-        });
+    // ---- who is signed in: one value, one writer, one guard -------------------------------------------------------
+
+    /** A sign-in on this device for one server: its own token, and RomM's web sign-in as cookies per origin. */
+    static final class SignIn {
+        /** This device's own token, null for none. */
+        final String token;
+        /** origin -> (cookie name -> value); null: the web sign-in on the device stays as it is (only the token changes). */
+        final Map<String, Map<String, String>> cookies;
+
+        SignIn(String token, Map<String, Map<String, String>> cookies) {
+            this.token = token;
+            this.cookies = cookies;
+        }
+
+        /** Nobody: no token, no web sign-in. */
+        static SignIn nobody() { return withoutWeb(null); }
+
+        /** This token (null: none) and no web sign-in. */
+        static SignIn withoutWeb(String token) { return new SignIn(token, Collections.<String, Map<String, String>>emptyMap()); }
+
+        /** Only the token is put in place (null drops it); the web sign-in stays. */
+        static SignIn token(String token) { return new SignIn(token, null); }
+
+        /**
+         * Who it is, as a comparable line: the token and the web sign-in's sessions (each once: the same session
+         * copied to the other address is the same sign-in; the CSRF cookie RomM renews by itself is not who).
+         */
+        String who() {
+            TreeSet<String> sessions = new TreeSet<>();
+            if (cookies != null) {
+                for (Map<String, String> j : cookies.values()) {
+                    String v = j == null ? null : j.get("romm_session");
+                    if (v != null) sessions.add(v);
+                }
+            }
+            return (token == null ? "-" : token) + "|" + sessions;
+        }
+    }
+
+    /** The sign-in on the device for s now. */
+    static SignIn now(Context c, Store.Server s) {
+        return new SignIn(s == null ? null : new Store(c).token(s.id), web(s));
+    }
+
+    /**
+     * The one lock of who is signed in: replace writes under it, and whatever files an answer about a sign-in (a
+     * profile's copy, an approved token) checks its Stamp and writes under it too, so no change of who comes between.
+     */
+    static final Object WHO = new Object();
+    /** Each replace this run; guarded by WHO. */
+    private static long epoch;
+
+    /**
+     * Who was signed in on the device for a server when RomM was asked something: its answer is about that sign-in
+     * only. still() (under WHO) says nothing changed it since: no replace, and the same token and sessions (a sign-in
+     * on RomM's own website page changes the cookies without replace).
+     */
+    static final class Stamp {
+        private final Context c;
+        private final Store.Server s;
+        private final long at;
+        private final String who;
+
+        private Stamp(Context c, Store.Server s, long at, String who) {
+            this.c = c.getApplicationContext();
+            this.s = s;
+            this.at = at;
+            this.who = who;
+        }
+
+        boolean still() {
+            synchronized (WHO) { return at == epoch && who.equals(now(c, s).who()); }
+        }
+    }
+
+    /** Who is signed in for s now, to check with still() once RomM answered. */
+    static Stamp stamp(Context c, Store.Server s) {
+        synchronized (WHO) { return new Stamp(c, s, epoch, now(c, s).who()); }
+    }
+
+    /**
+     * The only writer of who is signed in on this device for server s (rule 2): a sign-in by code or password,
+     * sign-out, a profile switch, adding someone, removing or re-pointing a server. Puts to in place: the token, and
+     * when to has cookies, the web sign-in at s's own origins only (another server's stays, SI-D4). A Stamp taken
+     * before is stale after it (SI-D13, SI-D11). Any thread; what Auth sends is reloaded.
+     */
+    static void replace(Context c, Store.Server s, SignIn to) { replaceIf(c, s, null, to); }
+
+    /** replace, only while was is still true (null: always). The stamp after it, or null when nothing was written. */
+    static Stamp replaceIf(Context c, Store.Server s, Stamp was, SignIn to) {
+        if (s == null || to == null) return null;
+        Stamp after;
+        synchronized (WHO) {
+            if (was != null && !was.still()) return null;
+            epoch++;
+            new Store(c).setToken(s.id, to.token);
+            if (to.cookies != null) {
+                dropWeb(s);
+                for (Map.Entry<String, Map<String, String>> e : to.cookies.entrySet()) {
+                    if (e.getValue() == null || Romm.origin(e.getKey()) == null) continue;
+                    for (String n : ROMM_COOKIES) {
+                        String v = e.getValue().get(n);
+                        if (v != null) putCookie(e.getKey(), n, v);
+                    }
+                }
+                android.webkit.CookieManager.getInstance().flush();
+            }
+            after = new Stamp(c, s, epoch, now(c, s).who());
+        }
         load(c);
+        return after;
+    }
+
+    /** Signs this device out of the active server completely: RomM's web sign-in there and its own token. */
+    static void signOut(Context c) {
+        Store.Server s = new Store(c).active();
+        if (s != null) replace(c, s, SignIn.nobody());
+        else load(c);
     }
 
     /** Web sign-ins this run already looked at (server id | session hash): approved or checked once each. */
     private static final java.util.Set<String> PAIR_TRIED = java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
-
-    /** Who is signed in on this device was changed this many times this run (whoChanges); guarded by WHO. */
-    private static int whoEpoch;
-    private static final Object WHO = new Object();
-
-    /**
-     * Who is signed in is being changed (a profile switch puts another person's token and cookies in place): write
-     * runs under the lock ensureToken stores under, so a token it approved for the person before is never kept after.
-     */
-    /** Goes up each time who is signed in is changed (whoChanges): the same number before and after means the same person's sign-in. */
-    static long whoEpoch() { synchronized (WHO) { return whoEpoch; } }
-
-    static void whoChanges(Runnable write) {
-        synchronized (WHO) {
-            whoEpoch++;
-            write.run();
-        }
-    }
 
     /**
      * Worker thread, after RomM answered at base for whoever is signed in. Keeps this device's own token the web
@@ -214,26 +305,22 @@ final class Auth {
      *  - a token held while someone else signed in on RomM's website (its sign-in page in the RomM view) is that
      *    other person's: RomM goes by the web sign-in first, so it would act as them only where the cookie is
      *    missing or has run out. It is dropped, and the new person's approved in its place.
-     * True when the token changed (stored or dropped): the profile's copy is out of date.
+     * Each write is replaceIf with the stamp of the sign-in it was worked out for: after a profile switch or another
+     * sign-in meanwhile nothing is kept. True when the token changed (stored or dropped): the profile's copy is out of date.
      */
     static boolean ensureToken(Context c, Store.Server s, String base) {
         if (s == null || base == null) return false;
-        Store st = new Store(c);
         String session = session(base);
         if (session == null) return false; // no web sign-in here to approve with or to compare
         if (!PAIR_TRIED.add(s.id + "|" + session.hashCode())) return false;
-        int epoch;
-        synchronized (WHO) { epoch = whoEpoch; }
+        Stamp asked = stamp(c, s);
         boolean changed = false;
-        String had = st.token(s.id);
+        String had = new Store(c).token(s.id);
         if (had != null) {
             String byWeb = RommApi.webUserOf(base), byToken = RommApi.userOf(base, had);
             if (byWeb == null || byToken == null || byWeb.equalsIgnoreCase(byToken)) return false; // the same person (or RomM didn't say)
-            synchronized (WHO) {
-                if (epoch != whoEpoch || !had.equals(st.token(s.id))) return false; // changed meanwhile: not ours to drop
-                st.setToken(s.id, null);
-            }
-            load(c);
+            asked = replaceIf(c, s, asked, SignIn.token(null));
+            if (asked == null) return false; // changed meanwhile: not ours to drop
             changed = true;
             DebugLog.add(c, DebugLog.EVENT, "This device's own RomM sign-in was another person's than its web sign-in: dropped");
         }
@@ -243,15 +330,10 @@ final class Auth {
             DebugLog.add(c, DebugLog.EVENT, "This device's own RomM sign-in wasn't approved (" + why[0] + "); the web sign-in works. Not asked again until the app restarts");
             return changed;
         }
-        // a profile switch or another sign-in meanwhile: the token would be someone else's now
-        synchronized (WHO) {
-            if (epoch != whoEpoch || !session.equals(session(base)) || st.token(s.id) != null) {
-                DebugLog.add(c, DebugLog.EVENT, "This device's own RomM sign-in was approved, but the sign-in changed meanwhile: not kept");
-                return changed;
-            }
-            st.setToken(s.id, at);
+        if (replaceIf(c, s, asked, SignIn.token(at)) == null) {
+            DebugLog.add(c, DebugLog.EVENT, "This device's own RomM sign-in was approved, but the sign-in changed meanwhile: not kept");
+            return changed;
         }
-        load(c);
         DebugLog.add(c, DebugLog.EVENT, "This device's own RomM sign-in approved with its web sign-in");
         return true;
     }

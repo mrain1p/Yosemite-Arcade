@@ -553,8 +553,7 @@ public class SignInActivity extends TvActivity {
         done = true;
         main.removeCallbacksAndMessages(null);
         if (token != null) {
-            Auth.whoChanges(() -> store.setToken(s.id, token)); // (SI-D13)
-            Auth.load(this);
+            Auth.replace(this, s, Auth.SignIn.token(token)); // (SI-D13)
             DebugLog.add(this, DebugLog.EVENT, "Signed in with a code (device pairing)");
         }
         setStatus("Signed in · opening your library", Look.GREEN);
@@ -567,7 +566,7 @@ public class SignInActivity extends TvActivity {
                 String byWeb = web == null ? null : web.optString("username", null), byCode = RommApi.userOf(b, token);
                 // only when both are known and differ: "RomM didn't say" is not another person (SI-D3)
                 if (byCode != null && byWeb != null && !byCode.equalsIgnoreCase(byWeb)) {
-                    Auth.dropWeb(s);
+                    Auth.replace(this, s, Auth.SignIn.withoutWeb(token));
                     DebugLog.add(this, DebugLog.EVENT, "Sign-in: the code is someone else's than the website sign-in on this TV; that one was removed");
                 }
             }

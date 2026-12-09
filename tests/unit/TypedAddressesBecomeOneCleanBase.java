@@ -29,7 +29,7 @@ public final class TypedAddressesBecomeOneCleanBase {
     /** A host name with an underscore: URI has no host for it, the probe found it anyway (SI-D7). */
     public static void testAHostWithAnUnderscoreKeepsItsOriginAndKey() {
         T.eq("http://my_nas:8080", Romm.origin("http://my_nas:8080"), "origin");
-        T.eq("http://my_nas:8080", Auth.key("http://my_nas:8080/api/heartbeat"), "the token's key");
+        T.eq("http://my_nas:8080", Romm.origin("http://my_nas:8080/api/heartbeat"), "the token's key");
         T.eq("my_nas", Romm.host("http://my_nas:8080"), "host");
         T.eq("http://my_nas", Romm.origin("http://my_nas"), "no port");
     }
@@ -73,6 +73,9 @@ public final class TypedAddressesBecomeOneCleanBase {
         T.eq("http://192.168.0.10:7777", Romm.origin("http://192.168.0.10:7777/api/roms?limit=1"), "an API address has its server's origin");
         T.eq(null, Romm.origin("romm.example.com"), "no scheme, no origin");
         T.eq(null, Romm.origin("not an address"), "junk");
+        T.eq("https://romm.example.com", Romm.origin("HTTPS://Romm.Example.com:443/"), "one spelling: case and the scheme's own port go");
+        T.yes(Romm.sameOrigin("https://romm.example.com:443", "https://romm.example.com"), "so these are one address");
+        T.no(Romm.sameOrigin(null, null), "nothing is no address");
     }
 
     public static void testHostAndShortForm() {
