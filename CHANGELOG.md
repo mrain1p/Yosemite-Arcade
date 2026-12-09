@@ -2,6 +2,20 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.36 (2026-12-09)
+
+Mostly tidying inside the app, so the next fixes are quicker and safer. A few things you may notice:
+
+**Adding a server is the same everywhere.** The first-run screen now accepts your server when only one of its two addresses answers (the other is tried again later), as Settings already did, and an address you already saved, written a little differently, is recognised instead of added twice.
+
+**Signing in from your phone on RomM's login page** now signs in the same way as the app's own sign-in screen.
+
+**Flags on Home** now show for more regions (Denmark, Norway, India and others), and play time is counted the same way on Home, a console's page and the game page.
+
+**A phone that comes back between games is shown the player number it will actually play as.**
+
+**Phones joining at the same moment** can no longer end up with mixed-up seats.
+
 ## 0.27.35 (2026-12-08)
 
 **Shoulder buttons up in the corners when you hold your phone sideways.** In the app, L and R (and the triggers) now sit up against the top corners, in the black bars beside the game, one above the other when two don't fit side by side. Select, Start and Home move down into the bottom corners. The middle of the picture is left clear.
