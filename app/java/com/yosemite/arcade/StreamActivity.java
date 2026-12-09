@@ -1319,11 +1319,19 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                 return;
             }
             if (busy == ClaimAnswer.STILL_STARTING) { stillStarting(); return; } // ours, its room not ready yet (or two of our claims at once)
-            // someone else's game holds every console that runs this one: said without who or what (their business)
+            // someone else's game holds every console that runs this one: the game the 409 names, and who RomM's
+            // activity says plays it (never someone hidden), with the console's other streamed games; nothing more
+            // when the 409 names none or the console is only letting its last game go.
             // (no memory-card answer carried along: the spot that frees up may hold another card, asked about then.
             // Each look is a claim of its own: its own wait for a console that is still letting a game go)
+            String held = "";
+            if (!draining && !other.isEmpty()) { // (asked on each look too: the choices come back when a wait stops)
+                try { held = ClaimAnswer.holders(other, romJson == null ? "" : str(romJson, "platform_slug"), Presence.everyone(apiOrigin)); }
+                catch (Exception e) { held = ClaimAnswer.holders(other, "", null); } // (RomM's activity not read: the game alone)
+            }
+            final String holders = held;
             final Runnable again = () -> { freeingSince = 0; claim(stateId, saveId, null); };
-            main.post(() -> spots.none(draining, again));
+            main.post(() -> spots.none(draining, holders, again));
             return;
         }
         if (answer == ClaimAnswer.MEMORY_CARD) { // RomM found a memory card on the console: keep it or start with a fresh one

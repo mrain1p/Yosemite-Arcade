@@ -153,6 +153,7 @@ final class HomePage {
         heroPoster.setBackground(a.tiles.diagonal(HomeTiles.hue(g.platform), 16));
         heroPoster.setOutlineProvider(a.ui.outline(16));
         heroPoster.addView(heroNarrow ? a.tiles.art(g, HERO_N_W, HERO_N_H, 16) : a.tiles.art(g, 220, 308, 16), HomeBackdrop.match());
+        if (heroNarrow) heroPoster.setContentDescription(g.name); // (a tap opens its page: the cover alone shows no words)
         heroInfo.removeAllViews();
         if (heroNarrow) { fillHeroNarrow(g, x); return; }
         // eyebrow: CONTINUE PLAYING · PLAYED TONIGHT

@@ -213,8 +213,11 @@ These are the invariants. A change that breaks one is wrong even when it works.
   ends just over (`over`, `recent`, `transitional`) that a new claim waits out. A device that goes back into a game,
   or saves and quits it, tells my other devices privately (`game-moved`, `game-ended`); only the screen holding that
   very claim, never a guest, heeds it (`aboutMyGame`).
-- `StreamSpotWait`: a "busy" answer for a game that isn't ours is "No free spot right now", nobody named; the wait
-  claims nothing meanwhile, and a spot got after it stopped is given straight back (`StreamSpotWait.came`).
+- `StreamSpotWait`: a "busy" answer for a game that isn't ours is "No free spot right now", with what holds the
+  consoles as far as RomM said (`ClaimAnswer.holders`: the game the 409 names, who RomM's activity says streams it and
+  the console's other streamed games; never someone hidden; nothing when the 409 names no game); the wait claims
+  nothing meanwhile, and a spot got after it stopped is given straight back (`StreamSpotWait.came`). Check:
+  `NoFreeSpotNamesOnlyWhatRommSaysHoldsTheConsoles`.
 - `Reach` (plain Java words): RomM not reached at all (offline, or the server doesn't answer) versus an answer
   RomM gave. Only code 0 counts as not reached.
 - `GameEnd` (plain Java, one state): how a game came to be over. Whichever way comes first (the host's frame,

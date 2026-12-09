@@ -16,7 +16,8 @@ Facts learned by building the native player. `<origin>` is the server's https or
      for one thing only: a 409 that only says the console is still letting a game go (`Lockout.transitional`:
      `draining`, or the claim it names is one this app run just ended, or "You already have" with a claim the status
      route calls over) is claimed again every 3 s for up to 45 s ("Waiting for the console to free up"); someone
-     else's game, or your own still running, is answered at once as before.
+     else's game, or your own still running, is answered at once as before. The 409 names one game only, never a
+     person: "No free spot" shows that `rom_name` and takes who plays it from `/api/activity` (`ClaimAnswer.holders`).
    - A claim that finds your own game stale (below) saves and ends it first, up to 30 s inside the claim: the
      app gives the claim POST 45 s, or it gives up while RomM goes on to claim a seat the app doesn't know of.
    - 428 = memory-card decision needed; retry with `card_import: adopt | discard`

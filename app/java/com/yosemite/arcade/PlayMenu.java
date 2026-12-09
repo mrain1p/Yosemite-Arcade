@@ -1146,6 +1146,7 @@ final class PlayMenu extends FrameLayout {
     private ImageView qrView(Bitmap code, int radius, int pad, Runnable click) {
         ImageView q = new ImageView(a);
         q.setImageBitmap(code);
+        q.setContentDescription(click == null ? "A code to scan with a phone" : "A code to scan with a phone · show it bigger");
         if (click == null) {
             q.setBackground(ui.round(Look.WHITE, radius));
             q.setPadding(px(pad), px(pad), px(pad), px(pad));
