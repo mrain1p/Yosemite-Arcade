@@ -43,7 +43,7 @@ final class QuickActions {
         final JSONArray have = key.equals(knownFor) ? known : null;
         if (have != null) open(a, store, s, g, changed, hearts, have);
         else opening = true; // the first time: one quick question to RomM, then the menu
-        Library.WORK.execute(() -> {
+        Work.NET.execute(() -> {
             final String b = s == null ? null : Library.base(s);
             final JSONArray cols = b == null ? null : Library.array(b + "/api/collections");
             if (cols != null) { known = cols; knownFor = key; }
@@ -52,7 +52,7 @@ final class QuickActions {
     }
 
     private static void refresh(final Store.Server s) {
-        Library.WORK.execute(() -> {
+        Work.NET.execute(() -> {
             final String b = s == null ? null : Library.base(s);
             final JSONArray cols = b == null ? null : Library.array(b + "/api/collections");
             if (cols != null) { known = cols; knownFor = s.id; }
@@ -183,7 +183,7 @@ final class QuickActions {
                 .setPositiveButton("Make it", (d, w) -> {
                     final String name = in.getText().toString().trim();
                     if (name.isEmpty()) { Toasts.show(a, "Give it a name first.", Toasts.WARN); return; }
-                    Library.WORK.execute(() -> {
+                    Work.NET.execute(() -> {
                         String b = Library.base(s);
                         RommApi.Reply r = b == null ? null : HomeFeed.makeCollection(b, name);
                         JSONObject made = r != null && r.ok() ? r.json() : null;

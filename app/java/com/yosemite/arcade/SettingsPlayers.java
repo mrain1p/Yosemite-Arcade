@@ -60,21 +60,24 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         return true;
     }
 
+    /** This screen's own listener (one object, so stop takes away this one and nobody else's). */
+    private final Runnable onSeats = this::changed;
+
     void start() {
+        Phones.onChange.add(onSeats); // a phone joins, leaves or changes seat
+        Party.seatsChanged.add(onSeats); // someone joins or leaves the party
         if (listening) return;
         InputManager im = (InputManager) a.getSystemService(Context.INPUT_SERVICE);
         if (im != null) { im.registerInputDeviceListener(this, null); listening = true; }
-        Phones.onChange = this::changed; // a phone joins, leaves or changes seat
-        Party.seatsChanged = this::changed; // someone joins or leaves the party
     }
 
     void stop() {
+        Phones.onChange.remove(onSeats);
+        Party.seatsChanged.remove(onSeats);
         if (!listening) return;
         InputManager im = (InputManager) a.getSystemService(Context.INPUT_SERVICE);
         if (im != null) im.unregisterInputDeviceListener(this);
         listening = false;
-        Phones.onChange = null;
-        Party.seatsChanged = null;
         Phones.nextSeat = -1; // a seat picked for "a phone" here holds only while this screen is up
     }
 

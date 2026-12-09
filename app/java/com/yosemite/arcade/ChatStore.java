@@ -13,8 +13,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * A phone's chat history: the messages it got and sent, per person and per party, kept on the device for 30 days
@@ -28,13 +26,13 @@ final class ChatStore {
     private ChatStore() { }
 
     private static final Object LOCK = new Object();
-    private static final ExecutorService DISK = Executors.newSingleThreadExecutor();
+    private static final java.util.concurrent.Executor DISK = Work.lane("arcade-chat", Work.DISK); // its files, in order
     private static Handler main;
     private static String loaded;                       // whose lists are in memory ("serverId|name")
     private static List<ChatLog.Talk> talks = new ArrayList<>();
 
-    /** Runs on the main thread after anything changed (a chat screen redraws its list). */
-    static volatile Runnable changed;
+    /** Told on the main thread after anything changed (a chat screen redraws its list). */
+    static final Listeners<Runnable> changed = new Listeners<>();
 
     /** Who the history belongs to now: "serverId|name" (name lower-case), or null when nobody is known yet. */
     static String who(Context c) {
@@ -221,10 +219,9 @@ final class ChatStore {
     }
 
     private static void fire() {
-        final Runnable r = changed;
-        if (r == null) return;
+        if (!changed.any()) return;
         synchronized (LOCK) { if (main == null) main = new Handler(Looper.getMainLooper()); }
-        main.post(r);
+        main.post(() -> Listeners.run(changed));
     }
 
     /** One file per person and server; the name is made safe for a file name and kept apart by its hash. */

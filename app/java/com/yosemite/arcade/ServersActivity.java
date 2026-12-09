@@ -480,7 +480,7 @@ public class ServersActivity extends TvActivity {
         lastFor = h + "|" + a;
         last = null;
         showChecks();
-        SettingsKit.BG.execute(() -> {
+        Work.SOON.execute(() -> {
             final ServerForm.Result hr = ServerForm.check(h, null); // (h and a carry their scheme: the switch's)
             final ServerForm.Result ar = ServerForm.check(a, null);
             runOnUiThread(() -> {

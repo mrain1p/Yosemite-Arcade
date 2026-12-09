@@ -108,10 +108,10 @@ public class PartyActivity extends TvActivity {
         super.onResume();
         resumed = true;
         if (!Party.in() || ui == null) { finish(); return; }
-        Party.onChange(refresh);
+        Party.changed.add(refresh);
         Hangout.watch(refresh);
-        PartyCall.peopleChanged = people;
-        Phones.onChange = refresh; // a phone joins or leaves: its seat tile
+        PartyCall.peopleChanged.add(people);
+        Phones.onChange.add(refresh); // a phone joins or leaves: its seat tile
         render();
         askingMedia = false;
         // back from Home or a game (neither is a screen of ours that asks): now Android's notifications question.
@@ -141,10 +141,10 @@ public class PartyActivity extends TvActivity {
         // screen to come up asks for notifications, this one included when Home or a game comes first
         if (Party.in() && !askingMedia && !isChangingConfigurations()) PartyService.leftPartyScreen = true;
         if (ui != null) {
-            Party.onChange(null);
+            Party.changed.remove(refresh);
             Hangout.unwatch(refresh);
-            if (Phones.onChange == refresh) Phones.onChange = null;
-            if (PartyCall.peopleChanged == people) PartyCall.peopleChanged = null;
+            Phones.onChange.remove(refresh);
+            PartyCall.peopleChanged.remove(people);
             PartyCall.cards(this, null); // the other screens show the pictures floating again
             cardsSent = "";
         }
@@ -1557,7 +1557,7 @@ public class PartyActivity extends TvActivity {
                     if (q.isEmpty()) return;
                     query = q;
                     final String base = base();
-                    Library.WORK.execute(() -> {
+                    Work.NET.execute(() -> {
                         final List<Library.Game> got = TogetherData.search(base, q);
                         runOnUiThread(() -> {
                             if (isFinishing()) return;

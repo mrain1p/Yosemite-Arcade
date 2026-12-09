@@ -39,13 +39,13 @@ final class LibraryFetch {
         // this device's own sign-in follows its web sign-in (approved when it has none, dropped when it is another
         // person's): once per web sign-in per run, nothing asked without one (a TV with a code sign-in only)
         final android.content.Context app = a.getApplicationContext();
-        Library.SLOW.execute(() -> { if (Auth.ensureToken(app, s, base)) Profiles.sync(app, s, base); });
+        Work.SLOW.execute(() -> { if (Auth.ensureToken(app, s, base)) Profiles.sync(app, s, base); });
         d.streamed = Library.streamed(base);
         // The game rows (recently played, favorites, new, automatic collections) come from RomM's big games query.
         // Right after a game was played RomM can take minutes over it, and the whole library used to wait
         // ("Loading your library..." for ever). They're asked for on the side: here in time, they're part of this
         // answer; late, the library shows without them and they're filled in when they arrive.
-        Future<LibraryActivity.Data> rows = Library.SLOW.submit(() -> rows(base));
+        Future<LibraryActivity.Data> rows = Work.SLOW.submit(() -> rows(base));
 
         d.playing.addAll(Presence.everyone(base));
         // consoles: the ones you played (most recent first), then the rest by game count

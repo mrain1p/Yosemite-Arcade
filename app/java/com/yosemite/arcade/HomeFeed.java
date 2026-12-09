@@ -11,8 +11,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * RomM queries behind the library's redesigned tabs (boards Home, Consoles, Collections): the extra facts a tile
@@ -23,10 +21,8 @@ import java.util.concurrent.Executors;
 final class HomeFeed {
     private HomeFeed() { }
 
-    /** The feed's own small pool, so the library's side queries run side by side without waiting on Library.WORK. */
-    static final ExecutorService POOL = Executors.newFixedThreadPool(4);
-    /** For what a button press asks (Random game, another random pick): never waits behind the side queries. */
-    static final ExecutorService NOW = Executors.newCachedThreadPool();
+    // (the library's side queries run side by side on Work.FEED, never waiting on Work.NET; what a button press asks,
+    // Random game or another random pick, on Work.SOON, never behind them)
 
     // ---- facts about a game that Library.Game doesn't keep ---------------------------------------------------
 

@@ -262,7 +262,7 @@ final class HomeRows {
         if (a.data == null || rolling) return;
         rolling = true;
         final LibraryActivity.Data d = a.data;
-        HomeFeed.NOW.execute(() -> {
+        Work.SOON.execute(() -> {
             HomeFeed.Detail r = HomeFeed.random(d.base, null);
             a.runOnUiThread(() -> {
                 rolling = false;

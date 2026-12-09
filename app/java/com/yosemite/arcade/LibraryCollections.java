@@ -128,7 +128,7 @@ final class LibraryCollections {
         if (d.kindsAsked) return;
         d.kindsAsked = true;
         final String base = d.base;
-        HomeFeed.POOL.execute(() -> {
+        Work.FEED.execute(() -> {
             final Map<String, HomeFeed.Kind> got = new HashMap<>();
             for (String k : new String[]{"collection", "developer", "publisher", "company"}) got.put(k, HomeFeed.kind(base, k));
             a.runOnUiThread(() -> {

@@ -49,7 +49,7 @@ final class PlayingWatch {
     static void forget() { told.clear(); lastKeys = ""; shownNotes.clear(); asked.clear(); first = true; askedAt = 0; }
     private static boolean first = true;                     // the first answer after the app starts
     private static Activity front;
-    private static Listener listener;
+    private static Listener listener; // the front screen's: one owner by design, set and cleared with front
     private static String lastKeys = "";
     private static long askedAt;
     private static final Runnable tick = PlayingWatch::ask;
@@ -241,7 +241,7 @@ final class PlayingWatch {
         if (base == null) return;
         Hangout.hold(a, PlayingWatch.class, base); // (the address may not have been known when the screen came up)
         askedAt = System.currentTimeMillis();
-        Library.WORK.execute(() -> {
+        Work.NET.execute(() -> {
             final List<LibraryActivity.Playing> now = Presence.everyone(base);
             final org.json.JSONArray notes = Presence.notifications(base); // messages and invites (RomM 5.5+), else null
             MAIN.post(() -> {
@@ -288,7 +288,7 @@ final class PlayingWatch {
             if (!"custom".equals(n.optString("kind")) || actor == null || actor.optInt("id") == Presence.myId()) { shownNotes.add(id); continue; }
             if (cardUp() && cardAction != null) return true; // an offer is on screen: this one follows it
             shownNotes.add(id);
-            Library.WORK.execute(() -> Presence.read(base, id));
+            Work.NET.execute(() -> Presence.read(base, id));
             final String from = RommApi.str(actor, "username");
             org.json.JSONObject data = n.optJSONObject("data");
             final org.json.JSONObject inv = data == null ? null : data.optJSONObject("arcade_tv");

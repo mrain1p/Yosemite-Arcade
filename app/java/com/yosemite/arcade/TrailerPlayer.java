@@ -236,7 +236,7 @@ final class TrailerPlayer {
     /** The video's picture, in the background; shown under the player unless it already plays or the trailer closed. */
     private void fetchPoster(final FrameLayout mine) {
         final String id = video;
-        Library.SLOW.execute(() -> {
+        Work.SLOW.execute(() -> {
             android.graphics.Bitmap b = thumb(thumbUrl(id, true));
             if (b == null) b = thumb(thumbUrl(id, false));
             final android.graphics.Bitmap got = b;

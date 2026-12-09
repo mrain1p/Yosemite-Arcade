@@ -39,11 +39,11 @@ final class SavePictureUpload {
     interface Listener { void changed(int romId); }
 
     private static void tell(int rom) {
-        Listener l = listener;
-        if (l != null) l.changed(rom);
+        listeners.each(l -> l.changed(rom));
     }
 
-    static volatile Listener listener;
+    /** The open game pages (each adds itself in front and takes itself away behind). */
+    static final Listeners<Listener> listeners = new Listeners<>();
 
     /**
      * The games claimed on this device, by game (rom id -> RomM's claim times, ms): a job takes no save filed after

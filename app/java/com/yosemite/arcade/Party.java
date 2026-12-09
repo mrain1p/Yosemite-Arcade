@@ -122,12 +122,11 @@ final class Party {
     private static final int MAX_SUGGESTED = 12;
     static final List<String[]> chat = new ArrayList<>();   // {from, text}
     static boolean inGame;         // this TV is in the party's game right now
-    static Runnable gameOver;      // a guest's game screen: the host's game ended
+    private static Runnable gameOver; // a guest's game screen: the host's game ended (its one owner: gameScreenIn)
     static boolean missedGame;     // the host started the game while Yosemite Arcade was in the background
     static boolean open;           // an open party: listed for everyone on Yosemite Arcade, anyone may join (else invited only)
     /** Open parties of others: lower-case host -> {pid, host, count, next, at}. Main thread. */
     static final java.util.Map<String, JSONObject> openParties = new java.util.LinkedHashMap<>();
-    private static Runnable changed;
     private static Context app;
 
     private static final Hangout.Listener LISTENER = Party::message;
@@ -136,19 +135,18 @@ final class Party {
     static boolean in() { return id != null; }
 
     /** Play together, told when the list of open parties changed (main thread). */
-    static Runnable openChanged;
+    static final Listeners<Runnable> openChanged = new Listeners<>();
 
-    /** The party screen, told when anything changed (main thread). */
-    static void onChange(Runnable r) { changed = r; }
+    /** The party screen (and a phone's chat screen on the party's conversation), told when anything changed (main
+     *  thread). While one listens, the party's lines show there, not as a notice or a corner card (shout). */
+    static final Listeners<Runnable> changed = new Listeners<>();
 
     /** Players & controllers while it is up: its seat cards follow the party (main thread). */
-    static Runnable seatsChanged;
+    static final Listeners<Runnable> seatsChanged = new Listeners<>();
 
     private static void touch() {
-        Runnable r = changed;
-        if (r != null) r.run();
-        r = seatsChanged;
-        if (r != null) r.run();
+        Listeners.run(changed);
+        Listeners.run(seatsChanged);
     }
 
     static void hook(Context c) {
@@ -667,8 +665,7 @@ final class Party {
                 JSONObject was = openParties.get(k);
                 if (was != null && was.optString("pid").equals(pid)) openParties.remove(k);
             }
-            Runnable r = openChanged;
-            if (r != null) r.run();
+            Listeners.run(openChanged);
             return true;
         }
         if (id == null || !id.equals(pid)) {
@@ -1169,17 +1166,16 @@ final class Party {
         ChatStore.partyLine(app, id, host, from, text); // (a phone's chat history; nothing on a TV)
     }
 
-    /** Shows party lines wherever this TV is (a game screen sets one; main thread). */
+    /** Shows party lines wherever this TV is (the game screen in front listens; main thread). */
     interface Lines { void line(String from, String text); }
-    static Lines gameLines;
+    static final Listeners<Lines> gameLines = new Listeners<>();
 
     /** A line for the chat that people should see wherever they are: the party screen shows its log, a game shows a
      *  notice, any other of our screens a corner card. from "": a line about the party ("Sam joined the party"). */
     private static void shout(String from, String text) {
         addChat(from, text);
-        if (changed != null) return; // the party screen is up: its log shows it
-        Lines g = gameLines;
-        if (g != null) g.line(from, text);
+        if (changed.any()) return; // the party screen is up: its log shows it
+        if (gameLines.any()) gameLines.each(g -> g.line(from, text));
         else {
             PlayingWatch.partyLine(from, text);
             if (PlayingWatch.front() == null) Notify.partyLine(app, id, host, from, text); // (a phone with none of our screens up)

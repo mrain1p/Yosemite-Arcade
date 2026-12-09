@@ -293,7 +293,7 @@ final class HomePage {
         if (missed != null && android.os.SystemClock.uptimeMillis() - missed < 60_000) return;
         final String base = a.data.base;
         if (heroFetch != null) a.body.removeCallbacks(heroFetch);
-        heroFetch = () -> HomeFeed.POOL.execute(() -> {
+        heroFetch = () -> Work.FEED.execute(() -> {
             boolean had = HomeFeed.cachedDetail(g.id) != null;
             String word = HomeFeed.startWord(g.id);
             HomeFeed.detail(base, g.id);

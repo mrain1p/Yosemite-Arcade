@@ -421,7 +421,7 @@ final class Profiles {
         Toasts.show(a, "Resetting…", Toasts.INFO, 4000);
         // everything is erased on a worker (thousands of cached pictures on a slow TV used to freeze the screen
         // here, CL-D1)
-        SettingsKit.BG.execute(() -> {
+        Work.SOON.execute(() -> {
             Prefs.wipeAll(a);
             a.runOnUiThread(() -> restart(a));
         });

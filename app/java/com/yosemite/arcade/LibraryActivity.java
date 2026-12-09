@@ -595,7 +595,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     /** How long each person has been playing, and their game's box art; then the row again. */
     private void people(final Data d, final List<Playing> who) {
         final String base = d.base;
-        HomeFeed.POOL.execute(() -> {
+        Work.FEED.execute(() -> {
             HomeFeed.since(base, who);
             for (Playing p : who) HomeFeed.detail(base, p.romId);
             runOnUiThread(() -> { if (data == d && tab == 0 && !isFinishing() && !loading) renderLater(); });
@@ -690,7 +690,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
             new Thread(() -> stillLoading(app), "arcade-load-dump").start(); // (every thread's stack: not on the main thread)
         }, 10_000);
         final int changesAsked = Library.collectionChanges(); // what this answer already holds
-        Library.WORK.execute(() -> {
+        Work.NET.execute(() -> {
             long t0 = System.currentTimeMillis();
             Auth.shareBoth(s); // signed in on one of the server's addresses = signed in on both
             if (System.currentTimeMillis() - t0 > 3000) DebugLog.add(this, DebugLog.EVENT, "Library: sign-in cookies took " + (System.currentTimeMillis() - t0) + " ms");
@@ -734,7 +734,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
                 if (d.rowsLater != null) {
                     final Future<Data> later = d.rowsLater;
                     DebugLog.add(this, DebugLog.EVENT, "Library: shown without the game rows (RomM is slow with them); they follow");
-                    Library.SLOW.execute(() -> {
+                    Work.SLOW.execute(() -> {
                         Data rows = null;
                         try { rows = later.get(5, java.util.concurrent.TimeUnit.MINUTES); } catch (Exception ignored) { }
                         final Data late = rows;
@@ -819,11 +819,11 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         final HomeFeed.Detail keepRandom = d.side == null ? null : d.side.random;
         new Thread(() -> {
             final Side s = new Side();
-            Future<List<HomeFeed.Rec>> recs = HomeFeed.POOL.submit(() -> HomeFeed.recommendations(base, 50));
-            Future<HomeFeed.Found> ann = HomeFeed.POOL.submit(() -> HomeFeed.anniversaries(base));
-            Future<HomeFeed.Detail> rnd = keepRandom != null ? null : HomeFeed.POOL.submit(() -> HomeFeed.random(base, null));
-            Future<int[]> stats = HomeFeed.POOL.submit(() -> HomeFeed.stats(base));
-            Future<HomeFeed.PlayedBy> pb = HomeFeed.POOL.submit(() -> HomeFeed.playedBy(base));
+            Future<List<HomeFeed.Rec>> recs = Work.FEED.submit(() -> HomeFeed.recommendations(base, 50));
+            Future<HomeFeed.Found> ann = Work.FEED.submit(() -> HomeFeed.anniversaries(base));
+            Future<HomeFeed.Detail> rnd = keepRandom != null ? null : Work.FEED.submit(() -> HomeFeed.random(base, null));
+            Future<int[]> stats = Work.FEED.submit(() -> HomeFeed.stats(base));
+            Future<HomeFeed.PlayedBy> pb = Work.FEED.submit(() -> HomeFeed.playedBy(base));
             try { s.recs.addAll(recs.get(90, java.util.concurrent.TimeUnit.SECONDS)); } catch (Exception ignored) { }
             try {
                 HomeFeed.Found f = ann.get(90, java.util.concurrent.TimeUnit.SECONDS);

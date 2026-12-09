@@ -8,8 +8,7 @@ import org.json.JSONObject;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.Executor;
 
 /**
  * How many games a console has, the way the library shows them: one per game, versions and disks counted once
@@ -23,8 +22,8 @@ final class GameCounts {
     private static final long FRESH_MS = 24L * 60 * 60 * 1000;
     /** An answer this new is the answer: a page opened just after the library's round (or the other way) asks nothing. */
     private static final long AGAIN_MS = 30_000;
-    private static final ExecutorService ASK = Executors.newFixedThreadPool(2);   // the library's round
-    private static final ExecutorService FIRST = Executors.newCachedThreadPool(); // a console's page: never behind the round
+    private static final Executor ASK = Work.lane("arcade-counts", Work.SLOW, 2); // the library's round, two at a time
+    private static final Executor FIRST = Work.SOON;                             // a console's page: never behind the round
     private static final OneAsk<String> ONCE = new OneAsk<>();                     // one question per console at a time
     private static final Object LOCK = new Object();
     /** The round running per server, with who wants its numbers (guarded by LOCK). */

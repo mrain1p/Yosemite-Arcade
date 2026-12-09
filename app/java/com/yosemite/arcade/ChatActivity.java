@@ -157,7 +157,7 @@ public class ChatActivity extends TvActivity {
         super.onResume(); // (PlayingWatch listens first; ours is put before it)
         if (ui == null) return;
         resumed = true;
-        ChatStore.changed = refresh;
+        ChatStore.changed.add(refresh);
         Hangout.listen(hear);
         Hangout.watch(refresh);
         hooks();
@@ -169,10 +169,10 @@ public class ChatActivity extends TvActivity {
     protected void onPause() {
         resumed = false;
         if (ui != null) {
-            if (ChatStore.changed == refresh) ChatStore.changed = null;
+            ChatStore.changed.remove(refresh);
             Hangout.unlisten(hear);
             Hangout.unwatch(refresh);
-            if (partyHook) { Party.onChange(null); partyHook = false; }
+            if (partyHook) { Party.changed.remove(refresh); partyHook = false; }
         }
         super.onPause();
     }
@@ -718,7 +718,7 @@ public class ChatActivity extends TvActivity {
     private void pickPerson() {
         Store.Server s = new Store(this).active();
         final String base = s == null ? null : Library.known(s);
-        Library.WORK.execute(() -> {
+        Work.NET.execute(() -> {
             final List<String> names = new ArrayList<>(), labels = new ArrayList<>();
             String me = Hangout.me();
             for (String n : Hangout.names()) add(names, labels, n, me, "on Yosemite Arcade now");
@@ -786,7 +786,7 @@ public class ChatActivity extends TvActivity {
         boolean want = resumed && Party.in() && (key == null || !Look.narrow(this) || livePartyOpen());
         if (want == partyHook) return;
         partyHook = want;
-        Party.onChange(want ? refresh : null);
+        if (want) Party.changed.add(refresh); else Party.changed.remove(refresh);
     }
 
     /** Android's notification settings for this app (its own page on Android 8+, the app's details before). */
@@ -809,7 +809,7 @@ public class ChatActivity extends TvActivity {
 
     @Override
     protected void onDestroy() {
-        if (ChatStore.changed == refresh) ChatStore.changed = null;
+        ChatStore.changed.remove(refresh);
         super.onDestroy();
     }
 }

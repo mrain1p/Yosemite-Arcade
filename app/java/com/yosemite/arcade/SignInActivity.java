@@ -101,7 +101,7 @@ public class SignInActivity extends TvActivity {
         final boolean wantCode = getIntent().getBooleanExtra(EXTRA_CODE, false);
         final Store.Server s = store.active();
         // what the server allows decides the first screen; the code is the fallback for everything
-        Library.WORK.execute(() -> {
+        Work.NET.execute(() -> {
             String base = s == null ? null : Library.base(s);
             Romm.Probe p = base == null ? null : Romm.probe(base, 4000);
             runOnUiThread(() -> {
@@ -411,7 +411,7 @@ public class SignInActivity extends TvActivity {
         if (user.isEmpty() || pass.isEmpty()) { Toasts.show(this, "Type both your username and password", Toasts.WARN); return; }
         final Store.Server s = store.active();
         setStatus("Signing in…", Look.MUTED);
-        Library.WORK.execute(() -> {
+        Work.NET.execute(() -> {
             final String r = PasswordSignIn.signIn(this, s, user, pass);
             runOnUiThread(() -> {
                 if (isFinishing() || done) return;
@@ -466,7 +466,7 @@ public class SignInActivity extends TvActivity {
         code.setText("····-····");
         setStatus("Getting a code…", Look.MUTED);
         final Store.Server s = store.active();
-        Library.WORK.execute(() -> {
+        Work.NET.execute(() -> {
             String b = s == null ? null : Library.base(s);
             RommApi.Reply r = null;
             if (b != null) {
@@ -522,7 +522,7 @@ public class SignInActivity extends TvActivity {
         if (System.currentTimeMillis() > expiresAt) { newCode(); return; }
         final String dc = deviceCode;
         final Store.Server s = store.active();
-        Library.WORK.execute(() -> {
+        Work.NET.execute(() -> {
             String b = Library.base(s);
             RommApi.Reply r = b == null ? null
                     : RommApi.call("POST", b + "/api/auth/device/token", "{\"device_code\":\"" + dc + "\"}");
@@ -557,7 +557,7 @@ public class SignInActivity extends TvActivity {
             DebugLog.add(this, DebugLog.EVENT, "Signed in with a code (device pairing)");
         }
         setStatus("Signed in · opening your library", Look.GREEN);
-        Library.WORK.execute(() -> {
+        Work.NET.execute(() -> {
             String b = Library.base(s);
             if (b != null && token != null && Auth.webSignedIn(s)) {
                 // A website sign-in from before is still on this TV, and RomM goes by it first. When the code is

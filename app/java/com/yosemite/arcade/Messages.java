@@ -55,7 +55,7 @@ final class Messages {
     /** Who? then (for a message) what? then it is sent. invite null = a plain message. */
     static void compose(final Activity a, final String base, final Invite invite) {
         if (base == null) return;
-        Library.WORK.execute(() -> {
+        Work.NET.execute(() -> {
             final List<Object[]> users = people(base);
             final boolean waits = invite == null && Device.touch(a); // a phone keeps a message for someone away (Outbox)
             if (waits) {
@@ -179,7 +179,7 @@ final class Messages {
     private static void sendInvite(Activity a, String base, List<Object[]> to, Invite v) {
         String known = Presence.knownMe();
         if (known == null) { // not asked yet: RomM is asked off the main thread (a game runs), then it goes (CL-D8)
-            Library.WORK.execute(() -> {
+            Work.NET.execute(() -> {
                 String m = Presence.me(base);
                 a.runOnUiThread(() -> sendInvite(a, base, to, v, m));
             });
@@ -218,7 +218,7 @@ final class Messages {
     /** Hangout first (their TV is open), else a RomM notification (administrators only). hangout null: a message. */
     private static void send(final Activity a, final String base, final List<Object[]> to, final String title,
                              final String body, final String link, final JSONObject data, final JSONObject hangout) {
-        Library.WORK.execute(() -> {
+        Work.NET.execute(() -> {
             List<String> direct = new ArrayList<>(), names = new ArrayList<>(), missed = new ArrayList<>(), old = new ArrayList<>();
             List<Integer> notify = new ArrayList<>();
             List<String> notifyNames = new ArrayList<>();

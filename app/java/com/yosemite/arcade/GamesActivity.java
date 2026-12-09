@@ -578,14 +578,14 @@ public class GamesActivity extends TvActivity {
         // back from a game: Resume and Continue playing follow what you just played
         if (rowsView && consoleLoaded) {
             final String known = baseOrNull();
-            Library.WORK.execute(() -> {
+            Work.NET.execute(() -> {
                 String b = known != null ? known : Library.base(store.active());
                 if (b != null && !gone()) loadPlayed(b);
             });
         }
     }
 
-    private int askedFiles = -1; // (Library.WORK only)
+    private int askedFiles = -1; // (Work.NET only)
 
     /**
      * Games, not files: RomM's platform counts each version and disk (616 files are 592 games). The kept number came
@@ -608,7 +608,7 @@ public class GamesActivity extends TvActivity {
 
     private void loadConsole() {
         final String known = baseOrNull();
-        Library.WORK.execute(() -> {
+        Work.NET.execute(() -> {
             String b = known != null ? known : Library.base(store.active());
             if (b == null) { page(() -> descV.setText("Can't reach your server right now")); return; }
             askCount(b, files); // first: the library may still be asking RomM for every console's number
@@ -795,7 +795,7 @@ public class GamesActivity extends TvActivity {
         if (HomeFeed.cachedResumes(g.id) != null) return;
         final String known = baseOrNull();
         final String was = HomeFeed.startWord(g.id);
-        HomeFeed.POOL.execute(() -> {
+        Work.FEED.execute(() -> {
             String b = known != null ? known : Library.base(store.active());
             if (b == null || gone()) return;
             HomeFeed.resumes(b, g.id);
@@ -1171,7 +1171,7 @@ public class GamesActivity extends TvActivity {
         final int gen = sortGen, fi = filterIdx;
         final String by = sort;
         final String known = baseOrNull();
-        Library.WORK.execute(() -> {
+        Work.NET.execute(() -> {
             String b = known != null ? known : Library.base(store.active());
             if (b == null) {
                 ui(() -> {
@@ -1319,7 +1319,7 @@ public class GamesActivity extends TvActivity {
             return;
         }
         picking = true;
-        Library.WORK.execute(() -> {
+        Work.NET.execute(() -> {
             int id = 0;
             try {
                 String b = known != null ? known : Library.base(store.active());

@@ -134,7 +134,7 @@ public class GameActivity extends TvActivity {
     protected void onResume() {
         super.onResume();
         ui.showConsole = UiPrefs.coverConsole(this);
-        SavePictureUpload.listener = savesChanged;
+        SavePictureUpload.listeners.add(savesChanged);
         if (loadedOnce) load(false); // back from playing: new states, last played
     }
 
@@ -172,7 +172,7 @@ public class GameActivity extends TvActivity {
         final Store.Server s = store.active();
         final int want = romId;
         if (!first) refreshing = true;
-        Library.WORK.execute(() -> {
+        Work.NET.execute(() -> {
             final GameData d = GameData.load(s, want, first);
             runOnUiThread(() -> {
                 if (isFinishing() || want != romId) return;
@@ -233,7 +233,7 @@ public class GameActivity extends TvActivity {
         // the in-game saves on their own, first: by finger what comes under them on the page waits for them (lower)
         final int ask = ++savesAsked;
         savesReading = true;
-        Library.WORK.execute(() -> {
+        Work.NET.execute(() -> {
             SaveArchives.Overview read = null;
             try {
                 if (readSaves) read = SaveArchives.overview(b, us, ust, GameSaves.READ_SAVES, GameSaves.KEEP_SAVES);
@@ -255,7 +255,7 @@ public class GameActivity extends TvActivity {
                 });
             });
         });
-        Library.WORK.execute(() -> {
+        Work.NET.execute(() -> {
             final List<JSONObject> v = sib == null ? null : sib.length() == 0 ? new ArrayList<>() : GameData.versions(b, sib, 8);
             final LibraryActivity.Playing p = st ? GameData.playing(b, want) : null;
             final long ms = PlaySessions.ofGame(b, want);
@@ -796,7 +796,7 @@ public class GameActivity extends TvActivity {
     @Override
     protected void onPause() {
         if (trailer != null) trailer.close(); // no trailer sound behind a game or the TV's home (a waiting reload follows)
-        if (SavePictureUpload.listener == savesChanged) SavePictureUpload.listener = null;
+        SavePictureUpload.listeners.remove(savesChanged);
         super.onPause();
     }
 

@@ -236,7 +236,7 @@ final class GameSaves {
                     final String b = a.base;
                     final int want = a.romId;
                     final List<JSONObject> shown = new ArrayList<>(o.spare);
-                    Library.WORK.execute(() -> {
+                    Work.NET.execute(() -> {
                         // The list on screen was worked out a while ago. A start since then (also one that failed)
                         // may have made an old copy the one the game starts with next: RomM is asked again now,
                         // and only copies that are spare in both looks go.

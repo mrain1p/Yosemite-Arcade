@@ -56,7 +56,7 @@ final class TogetherData {
         }
         if (want.isEmpty()) return;
         final int asked = gen;
-        Library.WORK.execute(() -> {
+        Work.NET.execute(() -> {
             boolean news = false;
             for (int id : want) {
                 JSONObject o = Library.json(base + "/api/roms/" + id);
@@ -267,8 +267,8 @@ final class TogetherData {
     /** Recently played, for when the library hasn't loaded its rows yet. */
     static final Slow RECENT = new Slow(true);
 
-    /** Slow lookups get their own thread, so they never hold up Library.WORK (messages, who's playing, box art). */
-    private static final java.util.concurrent.ExecutorService SLOW = java.util.concurrent.Executors.newSingleThreadExecutor();
+    /** Slow lookups, one at a time, never holding up Work.NET (messages, who's playing, box art). */
+    private static final java.util.concurrent.Executor SLOW = Work.lane("arcade-together", Work.SLOW);
     private static final android.os.Handler MAIN = new android.os.Handler(android.os.Looper.getMainLooper());
 
     /**
@@ -382,12 +382,11 @@ final class TogetherData {
         JSONArray out = new JSONArray();
         for (int i = 0; i < all.size() && i < 12; i++) out.put(all.get(i).json());
         prefs(c).edit().putString(KEY, out.toString()).apply();
-        Runnable r = changed;
-        if (r != null) r.run();
+        Listeners.run(changed);
     }
 
     /** Play together, told when something new reached the inbox (main thread). */
-    static Runnable changed;
+    static final Listeners<Runnable> changed = new Listeners<>();
 
     /** Newest first, the last day's only. */
     static List<Entry> inbox(Context c) {
@@ -415,8 +414,7 @@ final class TogetherData {
         }
         if (!any) return;
         prefs(c).edit().putString(KEY, out.toString()).apply();
-        Runnable r = changed;
-        if (r != null) r.run();
+        Listeners.run(changed);
     }
 
     static boolean isNew(Context c, Entry e) { return e.at > prefs(c).getLong(SEEN, 0); }

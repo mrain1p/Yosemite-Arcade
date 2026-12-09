@@ -99,8 +99,8 @@ public class SearchActivity extends TvActivity {
      * all consoles. Picking a console then filters this list here; RomM would find nothing for the text again.
      */
     private List<Library.Game> fallbackAll;
-    /** Counting per console: its own thread, so slow counts never hold up the next search or the library's rows. */
-    private static final java.util.concurrent.ExecutorService COUNTS = java.util.concurrent.Executors.newSingleThreadExecutor();
+    /** Counting per console: one at a time, on its own lane, so slow counts never hold up the next search or the library's rows. */
+    private static final java.util.concurrent.Executor COUNTS = Work.lane("arcade-search-counts", Work.SLOW);
 
     private static final class ConsoleCount {
         String slug, name;
@@ -116,7 +116,7 @@ public class SearchActivity extends TvActivity {
         build();
         // RomM's genres / regions / player counts and the console ids, ready before they're needed
         final Store.Server s = store.active();
-        Library.WORK.execute(() -> {
+        Work.NET.execute(() -> {
             String base = Library.base(s);
             SearchFilters.platforms(base);
             SearchFilters.loadValues(base);
@@ -1092,7 +1092,7 @@ public class SearchActivity extends TvActivity {
         }
         final SearchFilters f = snapshot();
         final Store.Server s = store.active();
-        Library.WORK.execute(() -> {
+        Work.NET.execute(() -> {
             String b = Library.base(s);
             if (b == null) { runOnUiThread(() -> { if (tg == textGen) showUnreachable(q); }); return; }
             Library.streamed(b); // which consoles play here (Playable here)
@@ -1249,7 +1249,7 @@ public class SearchActivity extends TvActivity {
         final SearchFilters f = snapshot();
         final Store.Server s = store.active();
         loading = true;
-        Library.WORK.execute(() -> {
+        Work.NET.execute(() -> {
             String b = Library.base(s);
             if (b == null) { runOnUiThread(() -> { if (rg == resGen) showUnreachable(q); }); return; }
             Map<String, Integer> ids = SearchFilters.platforms(b);
@@ -1272,7 +1272,7 @@ public class SearchActivity extends TvActivity {
         final String q = shownQuery;
         final SearchFilters f = snapshot();
         final Store.Server s = store.active();
-        Library.WORK.execute(() -> {
+        Work.NET.execute(() -> {
             String b = Library.base(s);
             Page p = b == null ? null : fetch(b, q, f, console, SearchFilters.platforms(b), PAGE, offset);
             if (p != null) rank(p.games);

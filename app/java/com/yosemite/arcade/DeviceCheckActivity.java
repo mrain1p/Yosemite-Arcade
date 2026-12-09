@@ -184,7 +184,7 @@ public class DeviceCheckActivity extends TvActivity {
         webTone = webMajor > 0 && webMajor < 120 ? ToolsUi.WARN : ToolsUi.PLAIN;
         showWeb();
         // the decoder list takes a moment on TVs: looked up off the main thread, the card fills in when it's known
-        if (h264 == null) Library.WORK.execute(() -> {
+        if (h264 == null) Work.NET.execute(() -> {
             hardwareH264();
             runOnUiThread(() -> { if (!isFinishing()) showWeb(); });
         });
@@ -228,7 +228,7 @@ public class DeviceCheckActivity extends TvActivity {
         final Store.Server s = store.active();
         if (s == null) return;
         t.set(network, net.label, "Measuring the delay to your server…", net.tone);
-        Library.WORK.execute(() -> {
+        Work.NET.execute(() -> {
             String base = Library.base(s);
             final double ms = ConnectionTestActivity.quickDelay(base);
             runOnUiThread(() -> {

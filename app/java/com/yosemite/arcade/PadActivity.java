@@ -203,7 +203,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
             if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Controller only: connecting via " + host + " " + l.station);
         }
         final PadConn s = seat;
-        Library.WORK.execute(s::open);
+        Work.NET.execute(s::open);
         hold();
         Notify.gameUp(); // (in a game now: a notification's tap brings this screen back, without Join)
         header();
@@ -216,8 +216,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     private void hold() {
         if (held || PartyService.holdingGameScreen()) return; // (a game of this phone's own is held: that one keeps it)
         held = true; // (another controller screen's seat, left behind: this one, in front, takes the keeper over)
-        PartyService.holdGame(this, game, PadActivity.class);
-        PartyService.onSwiped = swiped;
+        PartyService.holdGame(this, game, PadActivity.class, swiped);
     }
 
     /** In a TV's game (a seat taken or being taken, also while the player is away): for Notify.game. Main thread. */
@@ -227,8 +226,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     private void unhold() {
         if (!held) return;
         held = false;
-        if (PartyService.onSwiped == swiped) PartyService.onSwiped = null;
-        PartyService.dropGame(this); // (does nothing when another screen took the keeper over)
+        PartyService.dropGame(this); // (its swiped hook goes with it; does nothing when another screen took the keeper over)
     }
 
     // ---- the scanner ---------------------------------------------------------------------------------------
@@ -461,7 +459,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
             DebugLog.add(this, DebugLog.EVENT, "Touch controller: player " + (index + 1) + " (" + fam + ")");
             // (its name, now known). Not while away: the keeper already has the game and its countdown, and a
             // reconnect then would clear the countdown and start the keeper from the background.
-            if (held && awayAt == 0 && PartyService.holds(this) && !game.isEmpty()) PartyService.holdGame(this, game, PadActivity.class);
+            if (held && awayAt == 0 && PartyService.holds(this) && !game.isEmpty()) PartyService.holdGame(this, game, PadActivity.class, swiped);
         }
         header();
         arrange();

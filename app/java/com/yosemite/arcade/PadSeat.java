@@ -93,7 +93,7 @@ final class PadSeat implements PadConn {
 
     // ---- taking the seat -----------------------------------------------------------------------------
 
-    /** Takes the seat and connects. Network: call it off the main thread (Library.WORK). */
+    /** Takes the seat and connects. Network: call it off the main thread (Work.NET). */
     @Override public void open() {
         StationApi.Seat s = StationApi.seat(link.origin, link.station, link.invite);
         if (stopped) return;
@@ -439,7 +439,7 @@ final class PadSeat implements PadConn {
         if (checking) return;
         checking = true;
         final String t = token;
-        Library.WORK.execute(() -> {
+        Work.NET.execute(() -> {
             int code = StationApi.status(link.origin, t, "GET", link.station + "/api/session/context");
             StationApi.Seat fresh = gone(code) ? StationApi.seat(link.origin, link.station, link.invite) : null;
             main.post(() -> {
