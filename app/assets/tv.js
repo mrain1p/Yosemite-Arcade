@@ -196,6 +196,14 @@
     ':focus-visible,html.arcade-tv :focus:not(input):not(textarea){outline:3px solid #c08cff!important;' +
     'outline-offset:3px!important;}' +
     'input:focus,textarea:focus{outline:2px solid #c08cff!important;outline-offset:1px!important;}';
+  /* RomM 5.5.0-beta.3 dropped the "v2-" from its class names (r-v2-game-btn became r-game-btn). Every selector
+     here is written the old way and stands for both spellings (both, and the style sheet through it), so a
+     server on either keeps working. */
+  function both(list) {
+    return list.split(',').map(function (x) {
+      return x.indexOf('r-v2-') < 0 ? x : x + ',' + x.replace(/r-v2-/g, 'r-');
+    }).join(',');
+  }
   if (cfg.perf) {
     css +=
       /* decorative full-screen art and glows: the heaviest blurs */
@@ -223,7 +231,7 @@
     if (document.getElementById('arcade-tv-style')) return true;
     var st = document.createElement('style');
     st.id = 'arcade-tv-style';
-    st.textContent = css;
+    st.textContent = css.replace(/([^{}]+)\{/g, function (m, sels) { return both(sels) + '{'; });
     root.appendChild(st);
     document.documentElement.classList.add('arcade-tv');
     if (cfg.perf) document.documentElement.classList.add('arcade-perf');
@@ -302,7 +310,7 @@
   function cardButtons(card) {
     var out = [];
     ORDER.forEach(function (name) {
-      var b = card.querySelector('button.r-v2-game-btn--action-' + name);
+      var b = card.querySelector(both('button.r-v2-game-btn--action-' + name));
       if (b && !b.disabled) out.push(b);
     });
     return out;
@@ -327,8 +335,8 @@
   function quickPlay() {
     var card = focusedCard();
     if (!card) return false;
-    var b = card.querySelector('button.r-v2-game-btn--action-stream') ||
-      card.querySelector('button.r-v2-game-btn--action-play');
+    var b = card.querySelector(both('button.r-v2-game-btn--action-stream')) ||
+      card.querySelector(both('button.r-v2-game-btn--action-play'));
     if (!b) return false;
     b.click();
     return true;
@@ -842,7 +850,7 @@
   function strayFocus() {
     var a = document.activeElement;
     return !a || a === document.body || a === document.documentElement || a === browserPick || isRowArrow(a) ||
-      !!(a.closest && a.closest('header, nav, .r-v2-topbar'));
+      !!(a.closest && a.closest(both('header, nav, .r-v2-topbar')));
   }
   function mainItem() {
     var main = document.querySelector('main');
@@ -850,8 +858,8 @@
     if (/^\/rom\/\d+\/?$/.test(location.pathname)) {
       // the big Stream / Play action (a link or a button, depending on the platform)
       var big = '.r-v2-game-btn--large:not([disabled]):not([aria-disabled="true"])';
-      var b = main.querySelector(big + '.r-v2-game-btn--action-stream') ||
-        main.querySelector(big + '.r-v2-game-btn--action-play') || main.querySelector(big);
+      var b = main.querySelector(both(big + '.r-v2-game-btn--action-stream')) ||
+        main.querySelector(both(big + '.r-v2-game-btn--action-play')) || main.querySelector(both(big));
       if (b) return b;
     }
     if (isPlayer() || isStream()) {
@@ -978,11 +986,11 @@
       found: function () { return !!document.querySelector('.r-gc'); },
       what: 'no game card (.r-gc) on a page of games: X, Y, hold OK and the focus keeper find none' },
     { on: function () { return !!document.querySelector('.r-gc'); },
-      found: function () { return !!document.querySelector('.r-gc button[class*="r-v2-game-btn--action-"]'); },
-      what: "a game card has no action buttons (.r-v2-game-btn--action-*): X, Y and hold OK do nothing" },
+      found: function () { return !!document.querySelector('.r-gc button[class*="game-btn--action-"]'); },
+      what: "a game card has no action buttons (.r-game-btn--action-*, before 5.5.0-beta.3 .r-v2-): X, Y and hold OK do nothing" },
     { on: function () { return /^\/rom\/\d+\/?$/.test(location.pathname) && !!document.querySelector('main'); },
-      found: function () { return !!document.querySelector('main [class*="r-v2-game-btn"]'); },
-      what: "a game's page has no game button (.r-v2-game-btn): the focus keeper can't start on Play / Stream" }
+      found: function () { return !!document.querySelector('main [class*="game-btn"]'); },
+      what: "a game's page has no game button (.r-game-btn, before 5.5.0-beta.3 .r-v2-): the focus keeper can't start on Play / Stream" }
   ];
   var checkTimer = null;
   function checkPage() { // a few seconds after a load or a route change, once the page has its content
