@@ -461,8 +461,7 @@ public class TvActivity extends Activity implements Device.Turning {
         front = new java.lang.ref.WeakReference<>(this);
         if (Device.touch(this)) follow(); // a game in between measured the whole display; the Fold opened or closed
         Device.turn(this); // the Fold opened or closed while another screen was in front (a TV stays sideways)
-        Look.applyAccent(this);
-        IdleScreen.resume(this);
+        IdleScreen.resume(this); // (the accent colour setting: Ui.applyDisplayMode below, once)
         UiSounds.warm(this);
         Auth.load(this); // this TV's own sign-in token for the active server
         Ui.applyDisplayMode(this); // same picture mode on every Yosemite Arcade screen: no switching between them

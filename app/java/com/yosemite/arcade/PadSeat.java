@@ -351,6 +351,11 @@ final class PadSeat implements PadConn {
         }
         @Override public void keyframeWanted() { l.keyframeWanted(); }
         @Override public void sessionEnded() { end("The game ended"); }
+        // the host restarts its game to let someone in: not over, and this code works again once it is back (RM-D9)
+        @Override public void hostEnds(JSONObject word) {
+            if (word != null && word.optBoolean("restart")) end("The game restarts: scan its code again in a few seconds");
+            else sessionEnded();
+        }
     };
 
     // ---- the stream socket (this seat's gamepad) -------------------------------------------------------

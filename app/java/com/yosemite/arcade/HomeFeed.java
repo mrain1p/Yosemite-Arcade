@@ -163,9 +163,25 @@ final class HomeFeed {
             Library.Game g = Library.Game.listed(o, url);
             if (g.name.regionMatches(true, 0, "[BIOS]", 0, 6)) continue;
             p.games.add(g);
-            if (extras != null) extras.put(g.id, extra(o));
+            if (extras != null) extras.put(g.id, extraOf(o, g));
         }
         return p;
+    }
+
+    /**
+     * The extra facts for the copy a tile shows. When the list stood the tile for another copy than the one RomM sent
+     * (Versions), the game's own facts (genre, score, players, picture) are the same, but the sent copy's region,
+     * languages and your completion are not the shown one's: its region is the preferred one, the rest unknown.
+     */
+    static Extra extraOf(JSONObject o, Library.Game shown) {
+        Extra x = extra(o);
+        if (o == null || shown == null || shown.id == o.optInt("id")) return x;
+        x.region = Versions.region == null ? "" : Versions.region;
+        x.lang = "";
+        x.langs = "";
+        x.completion = -1;
+        x.user = false;
+        return x;
     }
 
     // ---- one game, read in full (cached) ---------------------------------------------------------------------
@@ -312,9 +328,10 @@ final class HomeFeed {
             if (rom == null && o.has("name")) rom = o;
             if (rom == null || rom.optInt("id") <= 0) continue;
             Rec r = new Rec();
-            r.game = Library.Game.from(rom);
+            // one per game, as a grouped list: the preferred copy when RomM sends the game's others with it
+            r.game = Library.Game.listed(rom, Library.GROUPED);
             if (r.game.name.regionMatches(true, 0, "[BIOS]", 0, 6)) continue;
-            r.extra = extra(rom);
+            r.extra = extraOf(rom, r.game);
             r.seedId = o.optInt("seed_rom_id");
             r.seed = RommApi.str(o, "seed_rom_name");
             JSONArray why = o.optJSONArray("reasons");

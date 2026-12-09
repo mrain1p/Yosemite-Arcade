@@ -63,6 +63,12 @@ final class Library {
         synchronized (PROBING) { return probe(s); }
     }
 
+    /** The address s was last reached on (its origin), or null when another server's or none is known. */
+    static String reachedOn(Store.Server s) {
+        String b = base;
+        return s != null && b != null && s.id.equals(baseServer) ? b : null;
+    }
+
     /** Which of a server's addresses answers right now. address is null when neither does. */
     static final class Pick {
         String address;      // the address as it is stored for the server (home or away)
@@ -141,8 +147,18 @@ final class Library {
     private static final long STREAMED_MS = 5 * 60_000;
     private static final java.util.Map<String, String> emulators = new java.util.concurrent.ConcurrentHashMap<>();
 
-    /** Another server (Who): its consoles' emulators are its own (CL-C11). */
-    static void forgetServer() { emulators.clear(); streamed = null; streamedBase = null; streamedUntil = 0; }
+    /**
+     * Another server (Who): its consoles' emulators are its own (CL-C11), and so are its pictures: covers are kept
+     * by their path, which another server may use for another game's.
+     */
+    static void forgetServer() { emulators.clear(); streamed = null; streamedBase = null; streamedUntil = 0; pictures++; MEM.evictAll(); }
+
+    /** Counts forgetServer: a picture asked for before it (the last server's) is shown, not kept. */
+    private static volatile int pictures;
+
+    private static void keep(int asked, String key, Bitmap bm) {
+        if (bm != null && asked == pictures) MEM.put(key, bm);
+    }
     private static final Object ASKING_STREAMS = new Object();
 
     /** The emulator that streams this console ("Dolphin", "RA Mupen64Plus-Next"), or "". */
@@ -209,10 +225,13 @@ final class Library {
         boolean disks;           // the "versions" are the game's disks (floppy and CD games come as several files)
         String marks = "";       // region flags and languages, as on RomM's covers
 
-        /** An entry of a games list: of a grouped one (Library.GROUPED in its address), the copy of the preferred region (Versions). */
+        /**
+         * An entry of a games list: of a grouped one (Library.GROUPED in its address), the copy of the preferred region
+         * (Versions); of favorites or a collection, the member itself (Versions.swaps).
+         */
         static Game listed(JSONObject o, String url) {
             Game g = from(o);
-            JSONObject v = url != null && url.contains(GROUPED) ? Versions.pick(o, Versions.region) : null;
+            JSONObject v = Versions.swaps(url) ? Versions.pick(o, Versions.region) : null;
             if (v == null) return g;
             for (int i = 0; i < g.others.length; i++) if (g.others[i] == v.optInt("id")) g.others[i] = g.id;
             g.id = v.optInt("id");
@@ -350,15 +369,21 @@ final class Library {
 
     /** Yosemite Arcade's own stream player (its resume picker asks where to start, unless stateId is given). */
     static void playStream(Activity a, Store store, int romId, int stateId) {
-        Store.Server s = store.active();
-        String b;
-        b = base;
-        if (s == null || b == null) { openRoute(a, "/rom/" + romId); return; }
-        Intent i = streamIntent(a, s, romId, b);
+        Intent i = startIntent(a, store, romId);
+        if (i == null) { openRoute(a, "/rom/" + romId); return; }
         DebugLog.add(a, DebugLog.EVENT, "Library: stream game " + romId + (stateId > 0 ? " from state " + stateId : "")
                 + (i.getStringExtra(StreamActivity.EXTRA_DIRECT) != null ? " (home route)" : "") + from(a));
         if (stateId > 0) i.putExtra(StreamActivity.EXTRA_STATE, stateId);
         a.startActivity(i);
+    }
+
+    /** A stream of the active server, on the address it answered on; null while that address isn't known (LB-D17:
+     *  the remembered address is used only when it is this server's, never the one before a switch). */
+    private static Intent startIntent(Activity a, Store store, int romId) {
+        Store.Server s = store.active();
+        String b = base;
+        if (s == null || b == null || !s.id.equals(baseServer)) return null;
+        return streamIntent(a, s, romId, b);
     }
 
     /** For the event log: the screen a start came from (Home, a console's page, a game's page...). */
@@ -366,10 +391,8 @@ final class Library {
 
     /** A stream that starts with one of the game's in-game saves (picked on the game page). */
     static void playStreamSave(Activity a, Store store, int romId, int saveId) {
-        Store.Server s = store.active();
-        String b = base;
-        if (s == null || b == null) { playStream(a, store, romId, 0); return; }
-        Intent i = streamIntent(a, s, romId, b);
+        Intent i = startIntent(a, store, romId);
+        if (i == null) { playStream(a, store, romId, 0); return; }
         DebugLog.add(a, DebugLog.EVENT, "Library: stream game " + romId + " with in-game save " + saveId + from(a));
         i.putExtra(StreamActivity.EXTRA_SAVE, saveId);
         a.startActivity(i);
@@ -390,10 +413,8 @@ final class Library {
 
     /** A stream that shows its start screen whatever the Resume setting says ("Pick a save or start fresh"). */
     static void pickStream(Activity a, Store store, int romId) {
-        Store.Server s = store.active();
-        String b = base;
-        if (s == null || b == null) { playStream(a, store, romId, 0); return; }
-        Intent i = streamIntent(a, s, romId, b);
+        Intent i = startIntent(a, store, romId);
+        if (i == null) { playStream(a, store, romId, 0); return; }
         DebugLog.add(a, DebugLog.EVENT, "Library: stream game " + romId + ", asking where to start" + from(a));
         i.putExtra(StreamActivity.EXTRA_PICK, true);
         a.startActivity(i);
@@ -401,10 +422,8 @@ final class Library {
 
     /** A stream that starts on one disc of a multi-disc game (picked on the game page), without a save state. */
     static void playStreamDisc(Activity a, Store store, int romId, int fileId) {
-        Store.Server s = store.active();
-        String b = base;
-        if (s == null || b == null) { playStream(a, store, romId, 0); return; }
-        Intent i = streamIntent(a, s, romId, b);
+        Intent i = startIntent(a, store, romId);
+        if (i == null) { playStream(a, store, romId, 0); return; }
         DebugLog.add(a, DebugLog.EVENT, "Library: stream game " + romId + " on disc file " + fileId + from(a));
         i.putExtra(StreamActivity.EXTRA_DISC, fileId);
         a.startActivity(i);
@@ -425,6 +444,36 @@ final class Library {
             direct = Uri.parse(home).getHost();
         }
         return StreamActivity.intent(c, romId, apiOrigin, streamOrigin, direct);
+    }
+
+    private static final Set<String> AWAY_TRIED = new HashSet<>();
+
+    /**
+     * A server known here by its home address only can't stream: the stream lives on its https address, and RomM's
+     * own port answers that path with its website. Another app on the same server says its https address in "here";
+     * it is saved as this server's away address only when it answers as the same RomM as the home address (both
+     * asked now). Once per address a run. Any thread.
+     */
+    static void learnAway(Context c, String away, String from) {
+        if (c == null || away == null || !away.startsWith("https://")) return;
+        final String o = Romm.origin(away);
+        final Store.Server sv = new Store(c).active();
+        if (o == null || sv == null || sv.remote != null || sv.local == null) return;
+        synchronized (AWAY_TRIED) { if (!AWAY_TRIED.add(sv.id + "|" + o)) return; }
+        final Context app = c.getApplicationContext();
+        SLOW.execute(() -> {
+            Romm.Probe a = Romm.probe(o, 6000), h = Romm.probe(sv.local, 6000);
+            boolean same = a.isRomm && h.isRomm && a.fingerprint != null && a.fingerprint.equals(h.fingerprint);
+            DebugLog.add(app, DebugLog.EVENT, "Library: " + from + "'s app names this server's away address: "
+                    + (same ? "the same RomM, saved" : "not the same RomM there, ignored"));
+            if (!same) return;
+            MAIN.post(() -> {
+                Store st = new Store(app);
+                for (Store.Server s : st.servers()) {
+                    if (s.id.equals(sv.id) && s.remote == null) { s.remote = o; st.save(s); }
+                }
+            });
+        });
     }
 
     /** RomM's in-browser player on this TV. */
@@ -541,13 +590,14 @@ final class Library {
         if (hit != null) { v.setImageBitmap(hit); seen.is(hit.getWidth() / (float) hit.getHeight()); return; }
         v.setImageDrawable(null);
         final String b = base;
+        final int g = pictures;
         if (path == null || path.isEmpty() || b == null) { failLater(v, key, failed); return; }
         final Context app = c.getApplicationContext();
         PICS.execute(() -> {
             if (!key.equals(v.getTag())) return; // scrolled away already
             final Bitmap bm = HomeData.image(app, b, path, 1, h); // sized by its height alone
             if (bm == null || bm.getHeight() <= 0) { failLater(v, key, failed); return; }
-            MEM.put(key, bm);
+            keep(g, key, bm);
             MAIN.post(() -> { if (key.equals(v.getTag())) { v.setImageBitmap(bm); seen.is(bm.getWidth() / (float) bm.getHeight()); } });
         });
     }
@@ -573,6 +623,7 @@ final class Library {
         v.setImageDrawable(null);
         final String b;
         b = base;
+        final int g = pictures;
         if (path == null || path.isEmpty() || b == null) { failLater(v, key, failed); return; }
         final Context app = c.getApplicationContext();
         PICS.execute(() -> {
@@ -580,7 +631,7 @@ final class Library {
             Bitmap got = HomeData.image(app, b, path, w, h);
             if (got == null) { failLater(v, key, failed); return; }
             final Bitmap bm = whole ? whole(got, w, h) : got;
-            MEM.put(key, bm);
+            keep(g, key, bm);
             MAIN.post(() -> { if (key.equals(v.getTag())) v.setImageBitmap(bm); });
         });
     }
@@ -606,12 +657,13 @@ final class Library {
         }
         if (hit != null) { done.got(hit); return; }
         final String b = base;
+        final int g = pictures;
         if (path == null || path.isEmpty() || b == null) { done.got(null); return; }
         final Context app = c.getApplicationContext();
         PICS.execute(() -> {
             Bitmap got = HomeData.image(app, b, path, w, h);
             final Bitmap bm = got == null ? null : whole ? whole(got, w, h) : got;
-            if (bm != null) MEM.put(key, bm);
+            keep(g, key, bm);
             MAIN.post(() -> done.got(bm));
         });
     }

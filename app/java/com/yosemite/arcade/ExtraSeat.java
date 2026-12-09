@@ -88,6 +88,8 @@ final class ExtraSeat implements SelkiesSocket.Listener {
         String tcpHost = tls && directHost != null && !triedDirect ? directHost : host;
         if (tcpHost.equals(directHost)) triedDirect = true;
         String b64 = Base64.encodeToString(token.getBytes(StandardCharsets.UTF_8), Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+        SelkiesSocket old = socket;
+        if (old != null) old.close(); // one live connection per seat, never two on the same token (SP-D9)
         SelkiesSocket s = new SelkiesSocket(this);
         socket = s;
         s.connect(tcpHost, port, tls ? host : null, host + (u.getPort() > 0 ? ":" + u.getPort() : ""),

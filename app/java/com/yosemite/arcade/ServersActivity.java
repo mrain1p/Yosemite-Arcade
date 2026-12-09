@@ -724,8 +724,7 @@ public class ServersActivity extends TvActivity {
     private void forgetSignIns(Store.Server s) {
         boolean inUse = store.active() != null && s.id.equals(store.active().id);
         if (inUse && Party.in()) Party.leave();
-        store.setToken(s.id, null);
-        Auth.dropWeb(s); // (s still has the old addresses here)
+        Auth.whoChanges(() -> { store.setToken(s.id, null); Auth.dropWeb(s); }); // (s still has the old addresses here)
         Profiles.forgetServer(this, s.id);
         Prefs.forgetServer(this, s.id);
         DebugLog.add(this, DebugLog.EVENT, "Servers: an edit pointed one at another RomM; its sign-ins were dropped");
@@ -751,8 +750,8 @@ public class ServersActivity extends TvActivity {
         Dlg.confirm(this, "Remove this server?", "Yosemite Arcade forgets its addresses and your sign-in there.",
                 "Cancel", "Remove", true, () -> {
                     if (inUse && Party.in()) Party.leave();
-                    store.setToken(s.id, null); // "your sign-in there": this TV's code sign-in for it,
-                    Auth.dropWeb(s);                 // RomM's website sign-in on its addresses,
+                    // "your sign-in there": this TV's code sign-in for it and RomM's website sign-in on its addresses,
+                    Auth.whoChanges(() -> { store.setToken(s.id, null); Auth.dropWeb(s); });
                     Profiles.forgetServer(this, s.id); // and the sign-ins kept for each person who used it here
                     Prefs.forgetServer(this, s.id);    // and every note kept under its id
                     store.remove(s.id);

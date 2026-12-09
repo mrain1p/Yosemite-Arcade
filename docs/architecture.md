@@ -184,7 +184,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
   `CollectionsActivity`, `GameCounts` (games per console, not files; a console's page asks first, on threads of its
   own, and once with the library's round: `OneAsk`, plain Java).
 - `Versions` (which copy of a grouped game a tile opens: Settings, "Preferred version". Only lists asked with
-  `Library.GROUPED` go through it, by `Library.Game.listed`; `Game.from` shows a file as it is).
+  `Library.GROUPED` go through it, by `Library.Game.listed` with the list's own address; a favorites or collection
+  list never swaps (`Versions.swaps`), a favorited copy is kept like a played one, and a swapped tile carries the
+  shown copy's region and languages, never the group head's, `HomeFeed.extraOf`; `Game.from` shows a file as it is).
+  The game page tells a game removed from the server (404) apart from no answer (`GameData` `gone`).
 - `SearchActivity`, `SearchFilters`.
 - `GameActivity`, `GameData` (the game page; `GameData.shots` decides its Screenshots: RomM's, the title screen,
   then your own gallery ones, never a save-state thumbnail; a save or state tile with no picture of its own, here and on
@@ -199,7 +202,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
   `TrailerPlayer`, `SaveArchives` (which in-game save is really different: archives by their game files, a RetroArch
   game's bare `.srm` saves by RomM's `content_hash`, one newest-first list, an archive by its quit and a bare save by
   its last write as RomM restores them, `SaveVersions.written`; `SaveVersions`, plain Java, groups them and
-  decides Tidy up, which takes a bare save only as a copy of one that stays; the start screen's in-game save card is the
+  decides Tidy up, which takes a bare save only as a copy of one that stays and never what RomM restores next for
+  any of the game's emulators (`SaveArchives.restoredEach`, one per emulator, as the start asks it); the start screen's in-game save card is the
   list's first. The first bare save each core filed of a game may be its empty one, filed at a first quit with nothing
   saved: read once, `SaveVersions.blank`, and then neither shown nor counted for Resume; two different ones of a core
   mean Resume without a read).
@@ -321,11 +325,17 @@ These are the invariants. A change that breaks one is wrong even when it works.
   stays behind, and takes the pace off while it decodes nothing (`StreamActivity.restPace`: away, picture hidden, the
   game ending), since it caps everyone's picture. A pace is decided and sent in one step (`VideoPipe.paceSay`): the
   1 s tick, a rest and a new size run on different threads. A `LOST_FRAME` or a keyframe acts on the encoder every viewer shares,
-  so they are kept for real losses.
+  so they are kept for real losses. Every decoder open at a new size after the first picture tells the screen
+  (`Listener.onSize`): the picture's shape, the DS touch area and the save picture follow it.
+  A socket ends once: whoever ends it first (the owner's `close`, or the reader) wins, and an owner's close never
+  brings an `onClosed` after it (`SelkiesSocket.ended`). A new connection's `StreamInput` closes the old one first
+  (`StreamInput.close`: its pending trim of extra seats never runs); an `ExtraSeat` holds one connection at a time.
   `AudioEngine` + `NativeAudio` + `app/jni/arcadeaudio.c`: Opus to a low-latency output with an adaptive queue. A game
   that got AAudio's slow (shared) output because the device's one fast output was taken asks for the fast one again
   while it plays (`tryFast`, 5 s then doubling to 5 min) and moves to it; where the device gave the fast one before
-  (`Store.fastSoundSeen`) the stats and a tip after the game say that restarting the device frees it.
+  (`Store.fastSoundSeen`) the stats and a tip after the game say that restarting the device frees it. An engine that
+  stops by itself (its output won't open again, 50 decoder errors in a row) says so (`died`); the screen's 1 s tick
+  logs it and starts a new one, up to 5 times a game.
 - `StreamInput`: controllers and phones to stream gamepad messages; packs local players onto free seats; a player keeps its seat while it plays (someone joining or leaving moves nobody). The TV remote is never a player (no seat, never listed); it moves the TV's own seat only until someone here drives player 1 (`remoteKey`, `p1Taken`, `dropFallback`).
 - `StreamScreens` (loading, start screen, stats overlay; `StatsVerdict` words it, network and sound apart), `PlayMenu` (game menu: a Game tab and a Party tab in a stream; an open Party tab is drawn again when who is here changes, `StreamActivity.peopleChanged`, `StreamParty.shownAs`, the focus put back on the same row by its label, never by its place, `PlayMenu.focusSpot` / `placeAgain`).
 - `StreamParty` (phones, room, invites, adding players; on a phone a tap on a Friends-elsewhere code sends it with
@@ -364,7 +374,11 @@ These are the invariants. A change that breaks one is wrong even when it works.
   camera's own thread opens, configures and closes the camera and starts and stops its encoder, never the main thread,
   following the latest switch, `CameraSteps`; one camera at a time in the app: each game makes its own `LocalMedia`
   and the last one's camera closes on its own thread after its game has gone, so a new open waits until no other
-  `LocalMedia` holds a camera open, opening or closing (`CameraSteps.gate`, at most `GATE_CAP_MS`). The camera is on
+  `LocalMedia` holds a camera open, opening or closing (`CameraSteps.gate`, at most `GATE_CAP_MS`; passing it and
+  taking it are one step, and an open Android never answers lets go of it 10 s after its start; the party call's
+  camera waits at the same gate while a game's camera closes). The mic says when it fails (`Sink.micStopped`):
+  reads that keep failing (`MicWatch.failed`) reopen it once, then it goes off where you see it, and a failed start
+  is saved as off. The camera is on
   by its pictures: the others are told it is on (`Sink.state`), "You" shows (`Sink.selfChanged`, `canPreview`) and it
   counts as having run only from the first encoded picture of a start, never at configure (switched off and on before its thread closed it, the start goes on and its thread says "on" again, `CameraSteps.sayOnAgain`); no picture within 4 s of
   the capture, or none for 3 s, is a failure (`CameraSteps.picture`, checked with the encoder's drain, the turn's path
@@ -561,18 +575,31 @@ These are the invariants. A change that breaks one is wrong even when it works.
 
 ### Sign-in and profiles
 - `Auth`, `SignInActivity`, `PasswordSignIn`, `PhoneLogin`, `Profiles`, `ProfilesActivity`.
-- `Romm` (server probe, address normalising, fingerprint), `Discovery`, `ServersActivity`.
+  Every change of who is signed in goes through `Auth.whoChanges` (token writes, sign-out, sign-in, removing a
+  server). Sign-out and a profile switch clear only that server's web sign-in (`Auth.dropWeb`), never another
+  server's. A sign-in made on one address is shared to the other from where it was made (`Auth.shareBoth(s, first)`;
+  else from the address reached last, `Library.reachedOn`). "Add someone" keeps who it started from in the profiles
+  (`addingFrom`); an add that never finished is undone at the next start (`Profiles.finishAdding`).
+- `Romm` (server probe, address normalising, fingerprint), `Discovery`, `ServersActivity`. An address is its origin:
+  `Romm.clean` drops any path (RomM lives at its address's root); `Romm.hostOf` reads a host `java.net.URI` won't
+  (`my_nas`), for `origin`, `host` and `Auth.key` alike.
 
 ### RomM in a WebView (in-browser games and the full website)
 - `MainActivity`: the WebView host, Back logic, menus, page recycling after a game.
 - `assets/tv.js` (page layer on the server's origins) and `assets/padshim.js` (virtual gamepads in every frame;
   nothing else: RomM's web stream player isn't used, so the app has no controls, stats or settings for it).
-  The `ArcadeTV` bridge hears every frame, but only `hello` is taken from a frame that isn't on the server's own
-  host; `DebugLog.add` cuts every `token=` / `code=` / `ticket=` value from a log line.
+  The `ArcadeTV` bridge hears every frame, but only `hello` is taken from a frame that isn't on one of the server's
+  own addresses (`MainActivity.onServer`: scheme, host and port, never the host name alone); game sound, a typed
+  password and `tv.js` itself go only to those pages; the website gets no permission and no third-party cookies.
+  `DebugLog.add` cuts every `token=` / `code=` / `ticket=` value from a log line.
+  After an in-browser game the shared page process is ended only on a TV with no party and no trailer up
+  (`mayEndPageProcess`); otherwise only the website's own view goes.
 - `PageAudio` (native sound for in-browser games), `BackgroundMusic`, `Overlays`, `HomeData`.
 - `CoreCache`: the app's copy of EmulatorJS's emulator cores (`.../cores/*.data` from cdn.emulatorjs.org or the
   server's own EmulatorJS copy), because an http page has no Cache API. Emulator code only, never a game; off with
-  the picture cache, cleared by its Clear.
+  the picture cache, cleared by its Clear. Kept per scheme (home http and away https never share a copy), never a
+  CDN core fetched over plain http, and only whole: a core sent with no length is kept only when its own format
+  says it is complete (`CoreCache.whole`: a 7z's start header, a wasm's sections).
 
 ### Shared look and pieces
 - `Device` (TV or phone / tablet, the window's size, full screen on hand-held; the device's name in player text:

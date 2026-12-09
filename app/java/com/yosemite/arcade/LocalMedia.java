@@ -58,9 +58,16 @@ final class LocalMedia {
         default void selfChanged() { }
         /**
          * The camera stopped by itself and is off now (the switch too): why, in a player's words. ran: it had run since
-         * it was last switched on (it stopped later), so this was no failed start. Any thread.
+         * it was last switched on (it stopped later), so this was no failed start. A failed start is already remembered
+         * as off (Store.mediaFailed): the sink only tells the player. Any thread.
          */
         default void stopped(String why, boolean ran) { }
+        /**
+         * The same for the mic: it stopped by itself and is off now (the switch too; a failed start is already
+         * remembered as off). why: in a player's words. Main thread, after whatever switched it on has finished
+         * (its "Your mic is on" is said before this).
+         */
+        default void micStopped(String why) { }
     }
 
     private final Context app;
@@ -246,13 +253,48 @@ final class LocalMedia {
         return true;
     }
 
+    /** The recorder and Android's clean-up of what it hears (echo, noise, level: null where Android has none). Mic thread. */
+    private static final class Rec {
+        AudioRecord rec;
+        AcousticEchoCanceler aec;
+        NoiseSuppressor ns;
+        AutomaticGainControl agc;
+
+        void release() {
+            if (rec != null) { try { rec.stop(); } catch (Exception ignored) { } rec.release(); }
+            if (aec != null) aec.release();
+            if (ns != null) ns.release();
+            if (agc != null) agc.release();
+            rec = null; aec = null; ns = null; agc = null;
+        }
+    }
+
+    /** Mic thread: the microphone opened and recording (16-bit mono at rate). Throws when Android gives none. */
+    private static Rec openRec(int rate, int block) {
+        Rec r = new Rec();
+        try {
+            int min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+            r.rec = new AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, rate, AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT, Math.max(min, block * 8));
+            if (r.rec.getState() != AudioRecord.STATE_INITIALIZED) throw new IllegalStateException("no microphone");
+            int sid = r.rec.getAudioSessionId();
+            // the game and the others' voices come out of this device's speaker: keep them out of what we send
+            if (AcousticEchoCanceler.isAvailable()) { r.aec = AcousticEchoCanceler.create(sid); if (r.aec != null) r.aec.setEnabled(true); }
+            if (NoiseSuppressor.isAvailable()) { r.ns = NoiseSuppressor.create(sid); if (r.ns != null) r.ns.setEnabled(true); }
+            if (AutomaticGainControl.isAvailable()) { r.agc = AutomaticGainControl.create(sid); if (r.agc != null) r.agc.setEnabled(true); }
+            r.rec.startRecording();
+            return r;
+        } catch (RuntimeException e) {
+            r.release();
+            throw e;
+        }
+    }
+
     private void micLoop() {
         Thread me = Thread.currentThread();
-        AudioRecord rec = null;
+        Rec r = null;
         MediaCodec enc = null;
-        AcousticEchoCanceler aec = null;
-        NoiseSuppressor ns = null;
-        AutomaticGainControl agc = null;
+        boolean heard = false; // a read gave sound data: the mic ran, so a failure from now on is no failed start
         try {
             if (Build.VERSION.SDK_INT >= 29) {
                 try {
@@ -269,28 +311,29 @@ final class LocalMedia {
             }
             int rate = enc != null ? 48000 : 16000;
             int block = rate / 50 * 2; // 20 ms of 16-bit mono
-            int min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
-            rec = new AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, rate, AudioFormat.CHANNEL_IN_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT, Math.max(min, block * 8));
-            if (rec.getState() != AudioRecord.STATE_INITIALIZED) throw new IllegalStateException("no microphone");
-            int sid = rec.getAudioSessionId();
-            // the game and the others' voices come out of this device's speaker: keep them out of what we send
-            if (AcousticEchoCanceler.isAvailable()) { aec = AcousticEchoCanceler.create(sid); if (aec != null) aec.setEnabled(true); }
-            if (NoiseSuppressor.isAvailable()) { ns = NoiseSuppressor.create(sid); if (ns != null) ns.setEnabled(true); }
-            if (AutomaticGainControl.isAvailable()) { agc = AutomaticGainControl.create(sid); if (agc != null) agc.setEnabled(true); }
-            rec.startRecording();
+            r = openRec(rate, block);
             DebugLog.add(app, DebugLog.EVENT, "Your mic: sending " + (enc != null ? "Opus" : "PCM 16 kHz")
-                    + ", echo cancelling " + (aec != null && aec.getEnabled() ? "on" : "off"));
+                    + ", echo cancelling " + (r.aec != null && r.aec.getEnabled() ? "on" : "off"));
             byte[] buf = new byte[block];
             long pts = 0, started = SystemClock.uptimeMillis(), asked = 0;
             boolean hushed = false;
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
             MicWatch watch = new MicWatch();
             while (micOn && micThread == me) {
-                int n = rec.read(buf, 0, buf.length);
-                if (n <= 0) { SystemClock.sleep(5); continue; }
+                int n = r.rec.read(buf, 0, buf.length);
                 long ms = SystemClock.uptimeMillis() - started;
-                if (ms - asked >= 1000) { asked = ms; hushed = silenced(rec); } // asks Android: once a second
+                if (n <= 0) { // an error for good after Android's audio server restarted or took the recording away
+                    int next = watch.failed(n == AudioRecord.ERROR_DEAD_OBJECT, ms);
+                    if (next == MicWatch.GIVE_UP) throw new IllegalStateException("reading it fails (" + n + ")");
+                    if (next == MicWatch.REOPEN) {
+                        say("reading it fails (" + n + "): opening the microphone again");
+                        r.release();
+                        r = openRec(rate, block);
+                    } else SystemClock.sleep(5);
+                    continue;
+                }
+                heard = true;
+                if (ms - asked >= 1000) { asked = ms; hushed = silenced(r.rec); } // asks Android: once a second
                 say(watch.read(buf, n, ms, hushed));
                 if (enc == null) { // 16 kHz PCM (type 4, no flag byte)
                     byte[] f = new byte[9 + n];
@@ -321,17 +364,34 @@ final class LocalMedia {
                 }
             }
         } catch (Exception e) {
-            problem = "The microphone didn't start (" + e.getClass().getSimpleName() + ")";
-            DebugLog.add(app, DebugLog.EVENT, "Your mic: " + problem);
-            micOn = false;
-            sink.state("audio", false);
+            micFailed(me, heard, e);
         } finally {
-            if (rec != null) { try { rec.stop(); } catch (Exception ignored) { } rec.release(); }
+            if (r != null) r.release();
             if (enc != null) { try { enc.stop(); } catch (Exception ignored) { } enc.release(); }
-            if (aec != null) aec.release();
-            if (ns != null) ns.release();
-            if (agc != null) agc.release();
         }
+    }
+
+    /**
+     * Mic thread: this start of the mic failed (ran: it had sent sound, so it stopped; else it never started). The
+     * switch goes off, the others are told, a failed start is remembered as off (Store.mediaFailed: a TV doesn't try
+     * it at every game) and you are told (Sink.micStopped), as the camera does. Both on the main thread, after
+     * whatever switched it on: its "on" is never written or said after this. A start switched off meanwhile says nothing.
+     */
+    private void micFailed(Thread me, final boolean ran, Exception e) {
+        String why = (ran ? "stopped" : "didn't start") + " (" + e.getClass().getSimpleName()
+                + (e.getMessage() == null ? "" : ": " + e.getMessage()) + ")";
+        synchronized (this) {
+            if (micThread != me) return; // switched off (or off and on) meanwhile: not this start's to say
+            micOn = false;
+            micThread = null;
+            sink.state("audio", false);
+        }
+        problem = "The microphone " + why;
+        DebugLog.add(app, DebugLog.EVENT, "Your mic: " + why + ": switched off");
+        main.post(() -> {
+            if (!ran) new Store(app).mediaFailed(false);
+            sink.micStopped(ran ? "Your mic stopped. Switch it on to try again." : "Your mic didn't start. Switch it on to try again.");
+        });
     }
 
     /** A line about the mic for the event log (MicWatch says each at most once); null says nothing. */
@@ -391,9 +451,30 @@ final class LocalMedia {
     /** Camera thread: a close (or an open's late close) is done: this one holds no camera once none is open or opening. */
     private void released() { if (camera == null && !opening) hold(false); }
 
-    private static boolean othersHold(LocalMedia me) {
-        synchronized (HOLDERS) { return HOLDERS.size() > (HOLDERS.contains(me) ? 1 : 0); }
+    /**
+     * Camera thread: the gate (CameraSteps.gate) for an open that has waited this long; unless it says WAIT this one
+     * holds a camera from now on, in the same step, so two games' opens can never both pass it (each was added only
+     * once its encoder and turn were made, hundreds of ms later).
+     */
+    private int passGate(long waited) {
+        synchronized (HOLDERS) {
+            int gate = CameraSteps.gate(HOLDERS.size() > (HOLDERS.contains(this) ? 1 : 0), waited);
+            if (gate != CameraSteps.WAIT) HOLDERS.add(this);
+            return gate;
+        }
     }
+
+    /**
+     * A game's camera is open, being opened or still closing (its game may have gone already): the party call's own
+     * camera waits for it as a game's does (PartyCall.media). Any thread.
+     */
+    static boolean cameraBusy() {
+        synchronized (HOLDERS) { return !HOLDERS.isEmpty(); }
+    }
+
+    // Opens Android was asked for and never answered, given up on (giveUp): camera thread. Each is closed when its
+    // answer still comes; the thread stays until then, so a camera Android opens late is never left open.
+    private int strays;
 
     private long gateSince; // camera thread: when the open due now began to wait for another one's camera (0: none waits)
     private final Runnable gateCheck = this::syncCam;
@@ -471,7 +552,7 @@ final class LocalMedia {
         } else if (step == CameraSteps.OPEN) {
             long now = SystemClock.uptimeMillis();
             if (gateSince == 0) gateSince = now;
-            int gate = CameraSteps.gate(othersHold(this), now - gateSince);
+            int gate = passGate(now - gateSince);
             if (gate == CameraSteps.WAIT) {
                 camH.removeCallbacks(gateCheck);
                 camH.postDelayed(gateCheck, 100);
@@ -486,7 +567,7 @@ final class LocalMedia {
         }
         else if (step == CameraSteps.CLOSE) closeCamera();
         synchronized (this) {
-            quit = stopped && !running && !opening && camThread != null;
+            quit = stopped && !running && !opening && strays == 0 && camThread != null;
             if (quit) {
                 endFreeWait();
                 hold(false); // (nothing open or opening: released already; never left holding others back)
@@ -708,6 +789,7 @@ final class LocalMedia {
                 } catch (Exception e) {
                     DebugLog.add(app, DebugLog.EVENT, "Your camera: turning not available (" + e.getMessage() + ")");
                     letGo();
+                    hold(true); // (still this start's: it goes on with the plain camera, no other one slips in)
                 }
             }
             openCamera(g, false);
@@ -819,11 +901,12 @@ final class LocalMedia {
         target = turned ? turn.input() : vin; // what the camera draws into
         camFps = lowFps(ch);
         opening = true;
-        hold(true); // (others wait for it: CameraSteps.gate)
+        hold(true); // (others wait for it: CameraSteps.gate; held since the gate let it through)
+        final int[] open = {WAITING}; // this open: waiting for Android, answered, or given up (giveUp)
         try {
             cm.openCamera(id, new CameraDevice.StateCallback() {
                 @Override public void onOpened(CameraDevice c) {
-                    opening = false;
+                    answered(open);
                     if (g != gen) { c.close(); released(); syncCam(); return; } // switched off while it opened
                     camera = c;
                     configure(g, c, pendingSelf);
@@ -831,7 +914,7 @@ final class LocalMedia {
                 @Override public void onDisconnected(CameraDevice c) { gone(c); }
                 @Override public void onError(CameraDevice c, int error) { gone(c); }
                 private void gone(CameraDevice c) {
-                    opening = false;
+                    answered(open);
                     boolean opened = camera != null;
                     c.close();
                     if (camera == c) camera = null;
@@ -844,6 +927,37 @@ final class LocalMedia {
             released();
             throw e;
         }
+        h2.postDelayed(new Runnable() {
+            @Override public void run() { giveUp(open, g, this); }
+        }, CameraSteps.OPEN_MS);
+    }
+
+    /** An open of the camera: Android hasn't answered it yet, has, or it was given up on (giveUp). */
+    private static final int WAITING = 0, ANSWERED = 1, GAVE_UP = 2;
+
+    /** Camera thread: Android's first answer to an open (opened, or failed before it did). */
+    private void answered(int[] open) {
+        if (open[0] == WAITING) opening = false;     // (another open may be under way since one was given up on)
+        else if (open[0] == GAVE_UP) strays--;       // (its late answer: the stale start's path closes the camera)
+        open[0] = ANSWERED;
+    }
+
+    /**
+     * Camera thread, CameraSteps.OPEN_MS after an open was asked for: Android still hasn't answered it (seen after
+     * the camera service crashed). While its start is the current one the watch fails it (watch) and this looks
+     * again a second later; once the start is over (switched off, or failed), the open is given up on: this camera
+     * no longer holds the gate for others (who waited GATE_CAP_MS each time), nothing waits for it to open again,
+     * and the thread may end; its answer, if it ever comes, closes it.
+     */
+    private void giveUp(int[] open, int g, Runnable again) {
+        if (open[0] != WAITING) return;
+        if (g == gen) { camH.postDelayed(again, 1000); return; }
+        open[0] = GAVE_UP;
+        strays++;
+        opening = false;
+        DebugLog.add(app, DebugLog.EVENT, "Your camera: Android never answered its open after " + CameraSteps.OPEN_MS / 1000 + " s: let go");
+        released();
+        syncCam();
     }
 
     /**
@@ -981,8 +1095,10 @@ final class LocalMedia {
         }
         problem = "Your camera " + why;
         DebugLog.add(app, DebugLog.EVENT, "Your camera: " + why + ": switched off");
-        // no picture since switched on: it never started; else it stopped
-        sink.stopped(ran ? "Your camera stopped. Switch it on to try again." : "Your camera didn't start. Switch it on to try again.", ran);
+        // no picture since switched on: it never started, off until switched on (a phone: for this run only; a TV
+        // remembers on only when it started); else it stopped, which is no failed start
+        if (!ran) new Store(app).mediaFailed(true);
+        sink.stopped(ran ?"Your camera stopped. Switch it on to try again." : "Your camera didn't start. Switch it on to try again.", ran);
         syncCam();
     }
 

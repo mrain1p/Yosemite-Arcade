@@ -137,7 +137,16 @@ RomM never lets an account join its own session. Testing a join needs a second a
   for each frame let go; a guest, and a host on Android's software decoder (`c2.android.*`, `OMX.google.*`, which
   seem to freeze on a gap in the frames; not yet checked on a device), ask for a keyframe instead; so does anyone after 1 s of frames built on lost ones.
   A keyframe goes to every viewer, so a guest asks at most every 1.5 s (the seat's own web client's limit for a
-  shared viewer), the host every 0.5 s.
+  shared viewer), the host every 0.5 s. Asks because the decoder fell behind (`decoder behind`, `frames lost for 1 s`)
+  wait twice as long each time, up to 8 s, back to the base after 30 s without one: one slow device (a software
+  decoder) no longer costs everyone a keyframe every few seconds.
+- The stream lives only on the server's https address (behind its proxy). RomM's own port answers the stream path
+  with its website (`200 text/html`), which the app takes as "this device knows only the home address"
+  (`StreamActivity.websiteAnswered`), never as a drop to retry. Another app on the same server says the https
+  address in its hangout "here" (`away`); a device that has none saves it once it answers as the same RomM
+  (`Library.learnAway`: both heartbeats now, same fingerprint).
+- RomM restores the newest save archive of the console's own emulator (`newest_restorable`); `save-and-exit`
+  `slot` 0 means the seat's own exit save.
   Once a second the host checks its decoder: after 3 s behind in a row (more than 4 frames waiting on average, or
   any let go) it sends `DECODE_PACE <fps>`, 93% of the frames it decoded (at least 10); after 20 s keeping up it
   asks 10% more, and `DECODE_PACE 0` asks for the stream's full rate again. A new connection says the pace again.

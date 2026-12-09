@@ -37,7 +37,7 @@ public class JoinActivity extends TvActivity {
     private final Handler main = new Handler(Looper.getMainLooper());
     private Inbox inbox;
     private TextView status;
-    private boolean started;
+    private final java.util.concurrent.atomic.AtomicBoolean started = new java.util.concurrent.atomic.AtomicBoolean(); // read by the inbox's threads too
 
     // the page's parts: placed side by side (wide), or one under another upright on a phone (arrange)
     private LibraryUi ui;
@@ -272,8 +272,7 @@ public class JoinActivity extends TvActivity {
     /** Checks the link and starts the game as a guest. Returns an error for the phone page, or null. */
     private String join(String raw) {
         if (controller(raw) != null) {
-            if (started) return null;
-            started = true;
+            if (!started.compareAndSet(false, true)) return null;
             final String code = raw.trim();
             main.post(() -> {
                 DebugLog.add(this, DebugLog.EVENT, "Join with a link: a TV's controller code, to the controller screen");
@@ -293,8 +292,7 @@ public class JoinActivity extends TvActivity {
             main.post(() -> { status.setTextColor(Look.AMBER); status.setText(msg); });
             return msg;
         }
-        if (started) return null;
-        started = true;
+        if (!started.compareAndSet(false, true)) return null; // (two phones' links at once start one game, TG-D11)
         final String link = s;
         main.post(() -> {
             status.setTextColor(Look.GREEN);

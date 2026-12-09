@@ -42,6 +42,7 @@ public class ManualActivity extends TvActivity {
 
     static final String EXTRA_URL = "url", EXTRA_TITLE = "title";
     private static final float MAX_ZOOM = 4f, RENDER = 2f;
+    private static final long KEEP_MS = 24L * 60 * 60 * 1000; // a kept manual is asked for again after a day
     private static final int PAPER = 0xFFF6F1E8;
     // the booklet's box on the board (design px): x 328-1592, y 90-950; the arrows' centres at x 266 / 1654, y 520
     private static final float BOX_L = 328, BOX_T = 90, BOX_W = 1264, BOX_H = 860, GAP = 24;
@@ -51,8 +52,12 @@ public class ManualActivity extends TvActivity {
     private ImageView page;
     private TextView status, top;
     private FrameLayout prev, next;
+    // the open manual: opened, drawn and closed on `drawer` only (Android's PDF renderer is not for several threads)
     private PdfRenderer pdf;
     private ParcelFileDescriptor fd;
+    private final java.util.concurrent.ExecutorService drawer = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private int pageCount = -1; // main thread: the open manual's pages, -1 while none is open
+    private volatile int drawGen; // counts show() (written on the main thread): a page drawn for an older one is dropped
     private int spread; // 0 = the cover alone, then pages 2-3, 4-5 ... (1-based)
     private boolean lastNext = true;
     private Bitmap shown;
@@ -116,19 +121,32 @@ public class ManualActivity extends TvActivity {
         final String url = getIntent().getStringExtra(EXTRA_URL);
         Library.WORK.execute(() -> {
             File f = url == null ? null : fetch(url);
-            runOnUiThread(() -> {
-                if (isFinishing()) return;
-                if (f == null) { status.setText("Couldn't get the manual from your server"); return; }
-                try {
-                    fd = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
-                    pdf = new PdfRenderer(fd);
-                    status.setVisibility(View.GONE);
-                    show(0, false);
-                } catch (Exception e) {
-                    f.delete(); // not kept: the next try asks the server again
-                    status.setText(Device.tv(ManualActivity.this) ? "This manual can't be shown on the TV" : "This manual can't be shown here");
-                }
-            });
+            if (f == null) { runOnUiThread(() -> { if (!isFinishing()) status.setText("Couldn't get the manual from your server"); }); return; }
+            try {
+                drawer.execute(() -> {
+                    int n;
+                    try {
+                        fd = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
+                        pdf = new PdfRenderer(fd);
+                        n = pdf.getPageCount();
+                    } catch (Exception e) {
+                        closePdf();
+                        f.delete(); // not kept: the next try asks the server again
+                        n = -1;
+                    }
+                    final int pages = n;
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        if (pages < 0) {
+                            status.setText(Device.tv(ManualActivity.this) ? "This manual can't be shown on the TV" : "This manual can't be shown here");
+                            return;
+                        }
+                        pageCount = pages;
+                        status.setVisibility(View.GONE);
+                        show(0, false);
+                    });
+                });
+            } catch (java.util.concurrent.RejectedExecutionException closed) { } // (the screen went meanwhile)
         });
     }
 
@@ -178,7 +196,7 @@ public class ManualActivity extends TvActivity {
         arrange();
         boolean was = single;
         single = Look.narrow(this);
-        if (pdf == null || !(newForm || single)) return; // wide stays the board, shown scaled
+        if (pageCount < 0 || !(newForm || single)) return; // wide stays the board, shown scaled
         show(spreadOf(firstOf(spread, was), single), false);
     }
 
@@ -200,16 +218,18 @@ public class ManualActivity extends TvActivity {
 
     private File fetch(String url) {
         File out = new File(getCacheDir(), "manual-" + Integer.toHexString(url.hashCode()) + ".pdf");
-        if (out.isFile() && out.length() > 0) return out;
+        boolean kept = out.isFile() && out.length() > 0;
+        // a day old: asked again (the server's manual may have been replaced); the kept copy stands if that fails
+        if (kept && System.currentTimeMillis() - out.lastModified() < KEEP_MS) return out;
         File tmp = new File(getCacheDir(), out.getName() + ".part");
-        if (!RommApi.download(url, tmp, 30000)) { tmp.delete(); return null; }
-        if (!isPdf(tmp)) { tmp.delete(); return null; } // an error page or a sign-in page, not the manual
+        if (!RommApi.download(url, tmp, 30000) || !isPdf(tmp)) { tmp.delete(); return kept ? out : null; } // (not a PDF: an error or sign-in page)
+        if (kept) out.delete();
         return tmp.renameTo(out) ? out : null;
     }
 
     // ---- spreads -----------------------------------------------------------------------------------------
 
-    private int pages() { return pdf == null ? 0 : pdf.getPageCount(); }
+    private int pages() { return Math.max(0, pageCount); }
 
     private int spreads() { return spreadCount(pages(), single); }
 
@@ -236,7 +256,7 @@ public class ManualActivity extends TvActivity {
     }
 
     private void turn(int step) {
-        if (pdf == null) return;
+        if (pageCount < 0) return;
         int to = Math.max(0, Math.min(spread + step, spreads() - 1));
         lastNext = step > 0;
         if (to == spread) { arrows(); return; }
@@ -244,19 +264,35 @@ public class ManualActivity extends TvActivity {
     }
 
     private void show(int s, boolean say) {
-        if (pdf == null) return;
+        if (pageCount < 0) return;
         spread = Math.max(0, Math.min(s, spreads() - 1));
-        int[] p = pagesOf(spread);
+        final int[] p = pagesOf(spread);
         // the old spread goes first: two full spreads at once could run a 32-bit TV out of memory
         page.setImageDrawable(null);
         if (shown != null) shown.recycle();
         shown = null;
+        // drawn on the drawer thread (a page can take a while on a slow TV); only the newest turn's lands
+        final int gen = ++drawGen, at = spread;
+        final float[] bx = box();
+        final boolean one = single;
+        final float gap = ui.px(GAP), room = ui.px(SHADOW), corner = ui.px(6);
         try {
-            shown = render(p[0], p[1]);
-            page.setImageBitmap(shown);
-        } catch (Throwable e) { // OutOfMemoryError too
-            Toasts.show(this, "Couldn't draw " + pagesLabel(spread, false), Toasts.WARN);
-        }
+            drawer.execute(() -> {
+                if (pdf == null || !current(gen)) return;
+                Bitmap got = null;
+                int[] m = {0};
+                try { got = render(pdf, p[0], p[1], bx, one, gap, room, corner, m); } catch (Throwable e) { } // OutOfMemoryError too
+                final Bitmap drawn = got;
+                runOnUiThread(() -> {
+                    if (gen != drawGen || isDestroyed()) { if (drawn != null) drawn.recycle(); return; }
+                    if (drawn == null) { Toasts.show(this, "Couldn't draw " + pagesLabel(at, false), Toasts.WARN); return; }
+                    shown = drawn;
+                    margin = m[0];
+                    page.setImageBitmap(shown);
+                    apply();
+                });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException closed) { return; }
         zoom = tZoom = 1f;
         cx = tCx = .5f;
         cy = tCy = .5f;
@@ -271,15 +307,14 @@ public class ManualActivity extends TvActivity {
      * Each page is its own sheet as on the board: 6 px corners and a soft shadow (room for it: `margin` around).
      * Pages are drawn straight into it (no bitmap per page).
      */
-    private Bitmap render(int a, int b) {
+    private static Bitmap render(PdfRenderer pdf, int a, int b, float[] bx, boolean single, float gapPx, float shadowPx, float cornerPx, int[] marginOut) {
         float[] ratio = new float[2];
         int n = a == b ? 1 : 2;
         for (int i = 0; i < n; i++) {
             try (PdfRenderer.Page pg = pdf.openPage(i == 0 ? a : b)) { ratio[i] = pg.getWidth() / (float) Math.max(1, pg.getHeight()); }
         }
-        float[] bx = box();
         float boxH = single ? Math.min(bx[3], bx[2] / Math.max(.01f, ratio[0])) : bx[3]; // upright: no taller than the width allows
-        float h = boxH * RENDER, gap = n == 2 ? ui.px(GAP) * RENDER : 0, m = ui.px(SHADOW) * RENDER;
+        float h = boxH * RENDER, gap = n == 2 ? gapPx * RENDER : 0, m = shadowPx * RENDER;
         float w = h * ratio[0] + (n == 2 ? gap + h * ratio[1] : 0);
         double over = Math.sqrt((double) (w + 2 * m) * (h + 2 * m) * 4 / (24 << 20)); // a wide fold-out (or a 4K screen) stays under ~24 MB
         float k = over > 1 ? (float) (1 / over) : 1f;
@@ -287,9 +322,9 @@ public class ManualActivity extends TvActivity {
         int w0 = Math.max(1, Math.round(H * ratio[0])), w1 = n == 2 ? Math.max(1, Math.round(H * ratio[1])) : 0;
         Bitmap out = Bitmap.createBitmap(2 * M + w0 + (n == 2 ? G + w1 : 0), 2 * M + H, Bitmap.Config.ARGB_8888);
         out.eraseColor(0);
-        margin = M;
+        marginOut[0] = M;
         Canvas c = new Canvas(out);
-        float r = ui.px(6) * RENDER * k;
+        float r = cornerPx * RENDER * k;
         Paint sheet = new Paint(Paint.ANTI_ALIAS_FLAG);
         sheet.setColor(PAPER);
         sheet.setShadowLayer(M * .7f, 0, M * .3f, 0x99000000); // ~ 0 30px 80px rgba(0,0,0,.6)
@@ -320,7 +355,7 @@ public class ManualActivity extends TvActivity {
 
     private void hint() {
         String title = getIntent().getStringExtra(EXTRA_TITLE);
-        if (pdf == null) { top.setText(title == null ? "" : title); return; }
+        if (pageCount < 0) { top.setText(title == null ? "" : title); return; }
         int[] p = pagesOf(spread);
         String where = p[0] == p[1] ? "page " + (p[0] + 1) : "pages " + (p[0] + 1) + "–" + (p[1] + 1);
         String z = tZoom > 1.01f ? "  ·  " + Math.round(tZoom * 100) + "%" : "";
@@ -336,7 +371,7 @@ public class ManualActivity extends TvActivity {
         boolean zoomed = tZoom > 1.01f;
         prev.setVisibility(zoomed ? View.INVISIBLE : View.VISIBLE);
         next.setVisibility(zoomed ? View.INVISIBLE : View.VISIBLE);
-        boolean first = spread <= 0, last = pdf == null || spread >= spreads() - 1;
+        boolean first = spread <= 0, last = pageCount < 0 || spread >= spreads() - 1;
         prev.setAlpha(first ? .35f : 1f);
         next.setAlpha(last ? .35f : 1f);
         prev.setPressed(!lastNext);
@@ -518,7 +553,7 @@ public class ManualActivity extends TvActivity {
 
     @Override
     protected boolean keys(KeyEvent e) {
-        if (pdf == null) return super.keys(e);
+        if (pageCount < 0) return super.keys(e);
         int k = e.getKeyCode();
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
         boolean zoomed = tZoom > 1.01f;
@@ -542,8 +577,22 @@ public class ManualActivity extends TvActivity {
     @Override
     protected void onDestroy() {
         Choreographer.getInstance().removeFrameCallback(frame);
-        try { if (pdf != null) pdf.close(); } catch (Exception ignored) { }
-        try { if (fd != null) fd.close(); } catch (Exception ignored) { }
+        drawGen++; // (a page on its way is dropped)
+        try { drawer.execute(this::closePdf); } catch (java.util.concurrent.RejectedExecutionException ignored) { }
+        drawer.shutdown();
+        page.setImageDrawable(null);
+        if (shown != null) { shown.recycle(); shown = null; }
         super.onDestroy();
     }
+
+    /** The drawer thread: the manual is closed (after a page being drawn). */
+    private void closePdf() {
+        try { if (pdf != null) pdf.close(); } catch (Exception ignored) { }
+        try { if (fd != null) fd.close(); } catch (Exception ignored) { }
+        pdf = null;
+        fd = null;
+    }
+
+    /** The drawer thread: whether a page asked for is still the newest one (a quick run of turns draws only the last). */
+    private boolean current(int gen) { return gen == drawGen; }
 }

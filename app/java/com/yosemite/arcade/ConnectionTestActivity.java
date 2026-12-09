@@ -249,7 +249,8 @@ public class ConnectionTestActivity extends TvActivity {
         advice.body.setText("Checking…");
         t.tone(advice, ToolsUi.GOOD);
         final Store.Server s = store.active();
-        final boolean small = store.streamHeight() == 720;
+        // the size the next stream uses: on mobile data that is its own setting (ST-D8)
+        final boolean small = (SettingsKit.cellular(this) ? store.mobileHeight() : store.streamHeight()) == 720;
         new Thread(() -> {
             final List<String> urgent = new ArrayList<>(), tips = new ArrayList<>();
             // 1. how the TV is connected
@@ -409,6 +410,9 @@ public class ConnectionTestActivity extends TvActivity {
                     if (Device.tv(c)) n.advice = "Wi-Fi is fine, but an Ethernet cable is still the steadiest for game streams.";
                 }
             }
+        } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) {
+            n.label = "Mobile data";
+            n.detail = "streams use the mobile data picture size";
         } else {
             n.label = "Connected";
             n.detail = "not Wi-Fi or Ethernet";

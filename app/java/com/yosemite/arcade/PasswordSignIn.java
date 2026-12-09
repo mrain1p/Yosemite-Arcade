@@ -58,10 +58,10 @@ final class PasswordSignIn {
         if (code == 403 && token == null) return "error:RomM refused the sign-in (no CSRF cookie)";
         if (code < 200 || code >= 300) return "error:" + (code == 0 ? "no answer" : String.valueOf(code));
         cm.flush();
-        Auth.shareBoth(s);
+        Auth.shareBoth(s, base); // from where it was just made (SI-D1)
         // a token kept from before may belong to someone else (or be revoked): the new sign-in replaces it
         Store st = new Store(c);
-        if (s.id.equals(st.active() == null ? null : st.active().id)) { st.setToken(s.id, null); Auth.load(c); }
+        if (s.id.equals(st.active() == null ? null : st.active().id)) { Auth.whoChanges(() -> st.setToken(s.id, null)); Auth.load(c); }
         DebugLog.add(c, DebugLog.EVENT, "Signed in with a password (RomM's web sign-in)");
         pairDevice(c, s, base);
         return "ok";
@@ -118,7 +118,7 @@ final class PasswordSignIn {
         String[] why = {null};
         String at = approveOwn(c, base, why);
         if (at == null) { note(c, why[0]); return; }
-        new Store(c).setToken(s.id, at);
+        Auth.whoChanges(() -> new Store(c).setToken(s.id, at)); // (rule 2)
         Auth.load(c);
     }
 

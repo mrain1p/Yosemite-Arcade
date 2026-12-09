@@ -464,6 +464,13 @@ final class Phones {
                 try {
                     new android.app.Instrumentation().sendKeySync(e);
                 } catch (Exception refused) {
+                    // Android also refuses while a window not ours has the focus (its permission dialog, the
+                    // notification shade): only a refusal while one of ours is in front counts for good (CL-D10)
+                    android.app.Activity now0 = screen();
+                    if (now0 == null || !now0.hasWindowFocus()) {
+                        MAIN.post(() -> { android.app.Activity now = screen(); if (now != null) direct(now, e); });
+                        return;
+                    }
                     noInject = true;
                     Context c = app;
                     if (c != null) DebugLog.add(c, DebugLog.EVENT, "Phone pads work the menus directly (Android refused their key presses: " + refused + ")");

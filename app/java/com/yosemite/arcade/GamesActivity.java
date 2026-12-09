@@ -1329,9 +1329,9 @@ public class GamesActivity extends TvActivity {
             org.json.JSONArray items = r.optJSONArray("items");
             if (items != null) for (int i = 0; i < items.length(); i++) {
                 JSONObject o = items.optJSONObject(i);
-                if (o != null) got.add(Library.Game.listed(o, Library.GROUPED)); // (the grid is always grouped: query())
+                if (o != null) got.add(Library.Game.listed(o, q)); // (always grouped, query(); favorites and collections show their members)
             }
-            final int total = r.optInt("total", got.size());
+            final int total = r.optInt("total", got.size()), sent = got.size(), counted = r.optInt("total", -1);
             final JSONObject idx = r.optJSONObject("char_index");
             ui(() -> {
                 if (gen != sortGen || adapter == null) return;
@@ -1356,10 +1356,28 @@ public class GamesActivity extends TvActivity {
                     empty.setVisibility(total == 0 ? View.VISIBLE : View.GONE);
                 }
                 for (int i = 0; i < got.size(); i++) adapter.games.put(page * PAGE + i, got.get(i));
+                if (!first) { // games went from the server since the first page: no blank cells past the real end
+                    int end = gridEnd(adapter.total, page * PAGE, sent, PAGE, counted);
+                    if (end < adapter.total) {
+                        for (int i = adapter.games.size() - 1; i >= 0; i--) if (adapter.games.keyAt(i) >= end) adapter.games.removeAt(i);
+                        adapter.total = end;
+                        showTitle(LibraryUi.games(end));
+                        empty.setVisibility(end == 0 ? View.VISIBLE : View.GONE);
+                    }
+                }
                 adapter.notifyDataSetChanged();
                 if (first && total > 0) gridView.setSelection(0);
             });
         });
+    }
+
+    /**
+     * How many cells the grid has after a later page came back: {@code had} as the first page counted, fewer when
+     * games went meanwhile. A short page is the end; a full one keeps what RomM now counts, never fewer than it holds.
+     */
+    static int gridEnd(int had, int offset, int sent, int pageSize, int reported) {
+        int end = sent < pageSize ? offset + sent : Math.max(offset + sent, reported < 0 ? had : reported);
+        return Math.min(had, end);
     }
 
     // ---- letters -------------------------------------------------------------------------------------

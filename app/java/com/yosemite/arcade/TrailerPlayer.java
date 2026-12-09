@@ -143,6 +143,9 @@ final class TrailerPlayer {
 
     static boolean isUp(Activity a) { return a != null && a == upOn; }
 
+    /** A trailer is up on any screen (its page shares the app's one page process: MainActivity.mayEndPageProcess). */
+    static boolean anyUp() { return upOn != null; }
+
     boolean showing() { return layer != null; }
 
     /** In the hand, while it is up: the screen is held sideways (GameActivity.heldSideways, Device.turn). */
@@ -698,10 +701,16 @@ final class TrailerPlayer {
         FrameLayout gone = layer;
         gone.removeCallbacks(tick);
         gone.removeCallbacks(hideBar);
-        try { web.loadUrl("about:blank"); web.destroy(); } catch (Exception ignored) { }
+        host.removeView(gone); // off the window first: a WebView is destroyed once it is detached
+        if (web != null) {
+            try {
+                web.loadUrl("about:blank");
+                if (web.getParent() instanceof ViewGroup) ((ViewGroup) web.getParent()).removeView(web);
+                web.destroy();
+            } catch (Exception ignored) { }
+        }
         web = null;
         poster = null;
-        host.removeView(gone);
         layer = null;
         if (upOn == a) upOn = null;
         PartyCall.trailer();

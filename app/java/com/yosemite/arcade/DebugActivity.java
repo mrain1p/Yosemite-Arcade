@@ -51,7 +51,8 @@ public class DebugActivity extends TvActivity {
         head.setClipChildren(false);
         Store store = new Store(this);
         LinearLayout left = t.header("Updates & about", "Recent errors & events",
-                "600 lines kept · also at /sdcard/Android/data/" + getPackageName() + "/files/debug-log.txt", 10);
+                store.debug() ? "600 lines kept · also at /sdcard/Android/data/" + getPackageName() + "/files/debug-log.txt"
+                        : "600 lines kept", 10); // (the file is there only while Debug mode is on, ST-D12)
         TextView note = ui.text(store.debug()
                 ? "Debug mode is on: presses and page changes are recorded too."
                 : "Errors are always recorded. Debug mode (Updates & about) also records presses and page changes.",

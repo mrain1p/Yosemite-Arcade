@@ -520,7 +520,7 @@ public class SearchActivity extends TvActivity {
         f.setPadding(ui.px(24), 0, ui.px(8) - in, 0);
         f.addView(ui.iconView(Icons.I.SEARCH, LibraryUi.TEXT, 28), new LinearLayout.LayoutParams(ui.px(28), ui.px(28)));
         if (Device.touch(this)) typedField(f); else typedOnKeys(f);
-        boolean voice = voiceIntent() != null;
+        boolean voice = voiceHere();
         if (voice) {
             ImageView m = new ImageView(this);
             m.setId(View.generateViewId());
@@ -986,6 +986,13 @@ public class SearchActivity extends TvActivity {
                 .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say a game's name");
     }
 
+    private Boolean voiceHere; // voiceIntent() found one (asked once a screen: it asks Android's package list)
+
+    private boolean voiceHere() {
+        if (voiceHere == null) voiceHere = voiceIntent() != null;
+        return voiceHere;
+    }
+
     /**
      * The speech screen to open, named, so Android never asks which app (a device with two speech apps and no
      * default showed its chooser): the default when one is set, else the TV's own (see pickRecognizer). null:
@@ -1064,15 +1071,16 @@ public class SearchActivity extends TvActivity {
     /** One request: the typed text, a console (0 = every console, or the playable ones) and the filters. */
     private static Page fetch(String base, String q, SearchFilters f, int console, Map<String, Integer> ids, int limit, int offset) {
         Page p = new Page();
-        JSONObject r = Library.json(base + "/api/roms?search_term=" + Library.enc(q) + "&limit=" + limit + "&offset=" + offset
-                + "&" + Library.GROUPED + f.platformParam(console, ids) + f.params()); // no order: RomM ranks a search by relevance
+        String url = base + "/api/roms?search_term=" + Library.enc(q) + "&limit=" + limit + "&offset=" + offset
+                + "&" + Library.GROUPED + f.platformParam(console, ids) + f.params(); // no order: RomM ranks a search by relevance
+        JSONObject r = Library.json(url);
         if (r == null) { p.failed = true; return p; }
         JSONArray items = r.optJSONArray("items");
         p.raw = items == null ? 0 : items.length();
         if (items != null) for (int i = 0; i < items.length(); i++) {
             JSONObject o = items.optJSONObject(i);
             if (o == null) continue;
-            Library.Game g = Library.Game.listed(o, Library.GROUPED);
+            Library.Game g = Library.Game.listed(o, url); // (a "favorites" filter shows the copies hearted)
             if (g.name.regionMatches(true, 0, "[BIOS]", 0, 6)) continue; // a console's system file, not a game
             p.games.add(g);
         }
@@ -1398,7 +1406,7 @@ public class SearchActivity extends TvActivity {
         if (!query.toString().trim().isEmpty() || title == null) return;
         int n = filters.playable ? SearchFilters.playableTotal() : SearchFilters.libraryTotal(); // (what it will search)
         setTitle(n > 0 ? "Type to search " + String.format(java.util.Locale.getDefault(), "%,d", n) + " games" : "Type to search your library", hintLine());
-        boolean voice = voiceIntent() != null;
+        boolean voice = voiceHere();
         // Fire TV has no speech screen for apps (its voice button goes to Alexa): don't promise voice there
         body.setText(voice ? (Device.tv(this) ? "Results appear as you type. A real keyboard or the remote’s voice button works too."
                 : "Results appear as you type. A real keyboard or voice search works too.")

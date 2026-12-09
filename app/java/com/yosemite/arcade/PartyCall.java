@@ -48,7 +48,9 @@ final class PartyCall {
     private static Activity on;               // our screen showing the tiles
     private static boolean pageReady, active; // active: this device is in the party's call now
     private static int tiles;
+    // RomM's netplay ICE servers (askIce): the list for the server iceFor (null: not known yet), and the server asked now
     private static JSONArray ice;
+    private static String iceFor, iceAsking;
     private static final Map<String, String> inCall = new HashMap<>(); // player key -> name: others with the call on
 
     // ---- the party screen: camera pictures inside the member cards ---------------------------------------
@@ -159,16 +161,34 @@ final class PartyCall {
         refresh();
     }
 
-    /** That screen went away; the call stops shortly unless another of our screens takes it. */
+    /**
+     * That screen went away; the call stops shortly unless another of our screens takes it (moving between our
+     * screens keeps it: OFF_MS). On a phone or tablet, the app gone to the back (Home, another app) ends it at once,
+     * as stepping away from a game does: mic and camera don't send for a moment more.
+     */
     static void detach(Activity a) {
         if (on != a) return;
         on = null;
         if (web != null && web.getParent() instanceof ViewGroup) ((ViewGroup) web.getParent()).removeView(web);
+        detachedAt = android.os.SystemClock.uptimeMillis();
+        handHeld = Device.touch(a);
         MAIN.removeCallbacks(off);
-        MAIN.postDelayed(off, 3000); // (moving between our screens keeps the call)
+        MAIN.postDelayed(off, OFF_CHECK_MS);
     }
 
-    private static final Runnable off = PartyCall::refresh;
+    /** How long the call waits for another of our screens; how often it looks whether the app went to the back. */
+    private static final long OFF_MS = 3000, OFF_CHECK_MS = 200;
+    private static long detachedAt;
+    private static boolean handHeld; // the screen that went was on a phone or tablet (Notify.visible counts our screens there)
+
+    private static final Runnable off = new Runnable() {
+        @Override public void run() {
+            // (a screen of ours started meanwhile: its attach took the call and this was removed)
+            boolean back = handHeld && !Notify.visible();
+            if (on == null && !back && android.os.SystemClock.uptimeMillis() - detachedAt < OFF_MS) { MAIN.postDelayed(this, OFF_CHECK_MS); return; }
+            refresh();
+        }
+    };
 
     /** Party.in / inGame or our media settings changed. */
     static void refresh() {
@@ -177,7 +197,7 @@ final class PartyCall {
             active = want;
             announced = want ? Hangout.myKey() : "";
             Party.callState(want);
-            if (!want) { inCall.clear(); people.clear(); js("window.callEnd && callEnd()"); }
+            if (!want) { inCall.clear(); people.clear(); camSent = false; js("window.callEnd && callEnd()"); }
             visible();
         }
         if (!Party.in()) { end(); return; }
@@ -191,6 +211,13 @@ final class PartyCall {
         early.clear();
         people.clear();
         muted.clear();
+        // the next party asks RomM again: maybe on another server (a server switch ends the party first), or this
+        // one answers now where it didn't
+        ice = null;
+        iceFor = iceAsking = null;
+        camSent = false;
+        camWaitSince = 0;
+        MAIN.removeCallbacks(mediaAgain);
         WebView w = web;
         web = null;
         pageReady = false;
@@ -245,6 +272,7 @@ final class PartyCall {
     private static void ensure(Activity a) {
         Hangout.signals = SIGNALS;
         Hangout.watch(PEOPLE);
+        askIce(a);
         if (web != null) { wrap.setBaseContext(a); return; }
         wrap = new MutableContextWrapper(a);
         final WebView w = new WebView(wrap) {
@@ -293,13 +321,39 @@ final class PartyCall {
         });
         w.addJavascriptInterface(new Bridge(), "ArcadeCall");
         w.loadUrl(PAGE);
-        // RomM's own ICE servers for its netplay (STUN, maybe TURN): fetched once
-        Store.Server sv = new Store(a).active();
+    }
+
+    /** How long after a failed ask RomM is asked for its ICE servers again, while the call is on. */
+    private static final long ICE_AGAIN_MS = 10_000;
+
+    /**
+     * RomM's own ICE servers for its netplay (STUN, maybe TURN) for the server in use, asked once it is known: once
+     * a party (end forgets them), and again for another server. An ask that got no answer leaves them unknown and is
+     * made again (each screen the call follows, and every ICE_AGAIN_MS while the call is on): calls between two
+     * networks need them, and an empty list for the rest of the run never connected them. The page uses the list
+     * for each call it makes from then on (its own retries included). Main thread.
+     */
+    private static void askIce(android.content.Context c) {
+        Store.Server sv = new Store(c).active();
         final String base = sv == null ? null : Library.known(sv);
-        if (base != null && ice == null) Library.WORK.execute(() -> {
-            JSONObject c = RommApi.json(base + "/api/config");
-            JSONArray servers = c == null ? null : c.optJSONArray("EJS_NETPLAY_ICE_SERVERS");
-            MAIN.post(() -> { ice = servers != null ? servers : new JSONArray(); config(); });
+        if (base == null || base.equals(iceAsking)) return;
+        if (!base.equals(iceFor)) { ice = null; iceFor = base; } // (another server's list is no use here)
+        if (ice != null) return;
+        iceAsking = base;
+        final android.content.Context app = c.getApplicationContext();
+        Library.WORK.execute(() -> {
+            JSONObject cfg = RommApi.json(base + "/api/config");
+            JSONArray servers = cfg == null ? null : cfg.optJSONArray("EJS_NETPLAY_ICE_SERVERS");
+            MAIN.post(() -> {
+                if (!base.equals(iceAsking)) return; // forgotten meanwhile (the party ended), or another server's ask
+                iceAsking = null;
+                if (cfg == null) { // no answer: still unknown, asked again
+                    MAIN.postDelayed(() -> { if (active && web != null) askIce(app); }, ICE_AGAIN_MS);
+                    return;
+                }
+                ice = servers != null ? servers : new JSONArray(); // (none set in RomM: an answer too)
+                config();
+            });
         });
     }
 
@@ -365,7 +419,36 @@ final class PartyCall {
         Store st = new Store(a);
         boolean mic = LocalMedia.micOn(a);
         boolean cam = st.sendCam() && LocalMedia.allowed(a, Manifest.permission.CAMERA);
+        if (cam && !camSent && camWaits(a)) cam = false; // (the mic goes on meanwhile)
+        else camWaitSince = 0;
+        camSent = cam;
         js("window.callMedia(" + mic + "," + cam + ")");
+    }
+
+    // The call's camera as last told to the page (camSent), and since when it waits for a game's camera (0: it doesn't).
+    private static boolean camSent;
+    private static long camWaitSince;
+    private static final Runnable mediaAgain = () -> { if (active) media(); };
+
+    /**
+     * The call's camera waits while a game's camera is still open or closing (LocalMedia.cameraBusy): back from a
+     * party's game the call starts at once, while that game's camera closes on its own thread (6-13 s on an
+     * emulator), and a camera opened during that close never sent a picture; a camera that failed so was saved as
+     * off on a TV. The same gate as between two games' cameras, the same cap (CameraSteps.GATE_CAP_MS), then it opens
+     * all the same. True: it waits (media() is called again shortly). Main thread.
+     */
+    private static boolean camWaits(Activity a) {
+        if (!LocalMedia.cameraBusy()) return false;
+        long now = android.os.SystemClock.uptimeMillis();
+        if (camWaitSince == 0) camWaitSince = now;
+        if (CameraSteps.gate(true, now - camWaitSince) != CameraSteps.WAIT) {
+            DebugLog.add(a, DebugLog.EVENT, "Party call: the game's camera still isn't closed after "
+                    + CameraSteps.GATE_CAP_MS / 1000 + " s; opening anyway");
+            return false;
+        }
+        MAIN.removeCallbacks(mediaAgain);
+        MAIN.postDelayed(mediaAgain, 250);
+        return true;
     }
 
     private static String announced = "";

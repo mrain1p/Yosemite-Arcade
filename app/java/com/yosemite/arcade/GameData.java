@@ -26,6 +26,8 @@ final class GameData {
     boolean favorite;
     final List<JSONObject> mine = new ArrayList<>(); // your own collections (not automatic, not smart)
     final List<Library.Game> similar = new ArrayList<>();
+    /** RomM says there is no such game (404): it was removed. Nothing else is filled in. */
+    boolean gone;
 
     private GameData() { }
 
@@ -45,11 +47,17 @@ final class GameData {
         return out;
     }
 
-    /** null: the game couldn't be read. withSimilar: also RomM's similar games (first load only). */
+    /**
+     * null: the game couldn't be read (no answer, a refusal); one that is {@link #gone}: RomM has no such game any
+     * more. withSimilar: also RomM's similar games (first load only).
+     */
     static GameData load(Store.Server s, int romId, boolean withSimilar) {
         String b = Library.base(s);
-        JSONObject r = b == null ? null : Library.json(b + "/api/roms/" + romId);
-        if (r == null) return null;
+        if (b == null) return null;
+        RommApi.Reply got = RommApi.get(b + "/api/roms/" + romId);
+        if (got.code == 404) { GameData g = new GameData(); g.gone = true; return g; }
+        JSONObject r = got.code == 200 ? got.json() : null;
+        if (r == null || r.optInt("id") <= 0) return null;
         GameData d = new GameData();
         d.base = b;
         d.rom = r;
@@ -84,7 +92,7 @@ final class GameData {
             if (c.optBoolean("is_favorite")) { d.favoritesId = c.optInt("id"); d.favorite = has(c.optJSONArray("rom_ids"), romId); }
             else if (!c.optBoolean("is_virtual") && !c.optBoolean("is_smart")) d.mine.add(c);
         }
-        if (withSimilar) d.similar.addAll(parseList(Library.get(b + "/api/roms/" + romId + "/similar?limit=24"), romId, 24));
+        if (withSimilar) { String su = b + "/api/roms/" + romId + "/similar?limit=24"; d.similar.addAll(parseList(Library.get(su), su, romId, 24)); }
         return d;
     }
 
@@ -184,8 +192,11 @@ final class GameData {
         if (seen.add(q < 0 ? p : p.substring(0, q))) out.add(new Shot(p, tag));
     }
 
-    /** A list of games (or of {rom: game}, or a page with items / roms); never the game itself. */
-    static List<Library.Game> parseList(String body, int skipId, int max) {
+    /**
+     * A list of games (or of {rom: game}, or a page with items / roms) asked for at {@code url}; never the game itself.
+     * A grouped list stands each tile for the preferred copy (Library.Game.listed).
+     */
+    static List<Library.Game> parseList(String body, String url, int skipId, int max) {
         List<Library.Game> out = new ArrayList<>();
         if (body == null) return out;
         try {
@@ -198,7 +209,9 @@ final class GameData {
                 JSONObject o = a.optJSONObject(i);
                 if (o == null) continue;
                 if (!o.has("name") && o.optJSONObject("rom") != null) o = o.optJSONObject("rom");
-                if (o.optInt("id") > 0 && o.optInt("id") != skipId && !o.optString("name").isEmpty()) out.add(Library.Game.from(o));
+                if (o.optInt("id") <= 0 || o.optInt("id") == skipId || o.optString("name").isEmpty()) continue;
+                Library.Game g = Library.Game.listed(o, url);
+                if (g.id != skipId) out.add(g); // (a group whose preferred copy is the game itself)
             }
         } catch (Exception ignored) { }
         return out;
@@ -264,8 +277,9 @@ final class GameData {
 
     static Shelf shelf(String base, String filter, int skipId) {
         Shelf s = new Shelf();
-        String body = Library.get(base + "/api/roms?" + filter + "&" + Library.GROUPED + "&limit=9&offset=0&order_by=name&order_dir=asc");
-        s.games.addAll(parseList(body, skipId, 8));
+        String url = base + "/api/roms?" + filter + "&" + Library.GROUPED + "&limit=9&offset=0&order_by=name&order_dir=asc";
+        String body = Library.get(url);
+        s.games.addAll(parseList(body, url, skipId, 8));
         s.total = total(body);
         return s;
     }

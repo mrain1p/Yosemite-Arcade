@@ -35,6 +35,9 @@ final class AudioEngine {
 
     private final ArrayBlockingQueue<byte[]> packets = new ArrayBlockingQueue<>(64);
     private volatile boolean running;
+    /** The engine stopped by itself (its output couldn't open again, or the decoder kept failing): silence until a new one. */
+    volatile boolean died;
+    private int errorRun; // decoder errors in a row (a good packet clears it): sporadic ones over a long game are fine
     private Thread thread;
     private MediaCodec decoder;
     private long out;              // NativeAudio handle, 0 when using AudioTrack. Guarded by outLock:
@@ -174,6 +177,7 @@ final class AudioEngine {
         } catch (Exception e) {
             output = "failed: " + e.getMessage();
             running = false;
+            died = true;
             return;
         }
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
@@ -185,7 +189,7 @@ final class AudioEngine {
             if (reopen) { // HDMI re-synced, a receiver or headphones switched: the old output is dead
                 reopen = false;
                 closeOutput();
-                try { openOutput(); } catch (Exception e) { output = "failed: " + e.getMessage(); break; }
+                try { openOutput(); } catch (Exception e) { output = "failed: " + e.getMessage(); died = true; break; }
             }
             try {
                 if (p != null) {
@@ -208,9 +212,10 @@ final class AudioEngine {
                     decoder.releaseOutputBuffer(o, false);
                     play(pcm, samples / CH);
                 }
+                errorRun = 0;
             } catch (Exception e) {
                 decodeErrors++;
-                if (decodeErrors > 50) { output = "decoder failed"; break; }
+                if (++errorRun > 50) { output = "decoder failed"; died = true; break; }
             }
         }
         releaseAll();

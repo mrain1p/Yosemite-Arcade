@@ -231,6 +231,26 @@ final class SaveArchives {
         return best;
     }
 
+    /**
+     * What RomM restores at the next start, for each emulator that filed an archive: RomM picks the newest archive
+     * the console's own emulator wrote (newest_restorable), so a game played on two emulators has two (SP-D4).
+     * The start (StreamActivity.makeRestored) asks the same, restored(saves, its emulator).
+     */
+    static java.util.Set<Integer> restoredEach(JSONArray saves) {
+        java.util.Set<Integer> out = new java.util.HashSet<>();
+        if (saves == null) return out;
+        java.util.Set<String> emus = new java.util.HashSet<>();
+        for (int i = 0; i < saves.length(); i++) {
+            JSONObject sv = saves.optJSONObject(i);
+            if (isArchive(sv)) emus.add(RommApi.str(sv, "emulator"));
+        }
+        for (String e : emus) {
+            JSONObject r = restored(saves, e);
+            if (r != null) out.add(r.optInt("id"));
+        }
+        return out;
+    }
+
     private static boolean sameEmu(String emulator, JSONObject sv) {
         String e = RommApi.str(sv, "emulator");
         return emulator == null || emulator.isEmpty() || e.isEmpty() || emulator.equals(e);
@@ -329,8 +349,7 @@ final class SaveArchives {
         // the first bare save each core filed may be its empty one (one small read each, kept)
         java.util.Set<Integer> first = SaveVersions.firstFiled(copies);
         for (SaveVersions.Copy c : copies) if (first.contains(c.id)) c.blank = blank(base, byId.get(c.id));
-        JSONObject now = saves == null ? null : restored(saves, "");
-        SaveVersions.Plan p = SaveVersions.plan(copies, now == null ? 0 : now.optInt("id"), keepNewest);
+        SaveVersions.Plan p = SaveVersions.plan(copies, restoredEach(saves), keepNewest);
         o.unread = p.unread;
         o.unreadAt = p.unreadAt;
         for (SaveVersions.Version pv : p.versions) {

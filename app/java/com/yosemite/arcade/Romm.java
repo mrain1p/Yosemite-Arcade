@@ -31,15 +31,16 @@ final class Romm {
 
     private Romm() { }
 
-    /** Strip whitespace and trailing slashes; keep any sub-path (RomM behind /romm etc.). */
+    /**
+     * Strip whitespace, any path and trailing slashes; scheme and host lowercase. RomM lives at its address's root
+     * (every API call goes to the origin), so a path (a page's address pasted from a browser) is dropped rather than
+     * probed there and lost later (SI-D8).
+     */
     static String clean(String input) {
         String s = input == null ? "" : input.trim();
-        while (s.endsWith("/")) s = s.substring(0, s.length() - 1);
-        // scheme and host are case-insensitive: store them lowercase; keep any path as typed
         int start = s.indexOf("://") >= 0 ? s.indexOf("://") + 3 : 0;
         int slash = s.indexOf('/', start);
-        int end = slash < 0 ? s.length() : slash;
-        return s.substring(0, end).toLowerCase(Locale.US) + s.substring(end);
+        return (slash < 0 ? s : s.substring(0, slash)).toLowerCase(Locale.US);
     }
 
     /** What a server leaves out while none of its addresses is https. One wording, wherever its addresses show. */
@@ -92,7 +93,7 @@ final class Romm {
 
     /** Host part of a URL, or null. */
     static String host(String url) {
-        try { return new java.net.URI(url).getHost(); } catch (Exception e) { return null; }
+        try { return hostOf(new java.net.URI(url)); } catch (Exception e) { return null; }
     }
 
     /** Try every candidate for what the user typed; first RomM wins. */
@@ -138,7 +139,9 @@ final class Romm {
                 }
                 p.reachable = true;
                 if (code != 200) { p.error = "Found a web server there, but it isn't RomM."; return p; }
-                JSONObject hb = new JSONObject(read(c.getInputStream()));
+                JSONObject hb;
+                try { hb = new JSONObject(read(c.getInputStream())); } // a router's page answers 200 with HTML (SI-D6)
+                catch (org.json.JSONException e) { p.error = "Found a web server there, but it isn't RomM."; return p; }
                 JSONObject sys = hb.optJSONObject("SYSTEM");
                 if (sys == null || sys.optString("VERSION").isEmpty()) {
                     p.error = "Found a web server there, but it isn't RomM.";
@@ -188,11 +191,37 @@ final class Romm {
     static String origin(String base) {
         try {
             java.net.URI u = new java.net.URI(base);
-            if (u.getScheme() == null || u.getHost() == null) return null;
-            return u.getScheme() + "://" + u.getHost() + (u.getPort() > 0 ? ":" + u.getPort() : "");
+            String h = hostOf(u);
+            if (u.getScheme() == null || h == null) return null;
+            return u.getScheme() + "://" + h + (portOf(u) > 0 ? ":" + portOf(u) : "");
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /**
+     * The host of an address. java.net.URI gives none for a name with "_" (my_nas), which java.net.URL (the probe)
+     * accepts: the server was found, then never loaded (SI-D7). Then it is read from the authority itself.
+     */
+    static String hostOf(java.net.URI u) {
+        if (u.getHost() != null) return u.getHost();
+        String a = u.getRawAuthority();
+        if (a == null) return null;
+        int at = a.lastIndexOf('@');
+        if (at >= 0) a = a.substring(at + 1);
+        if (a.startsWith("[")) return null; // (an IPv6 literal URI reads itself)
+        int colon = a.lastIndexOf(':');
+        String h = colon >= 0 ? a.substring(0, colon) : a;
+        return h.isEmpty() ? null : h;
+    }
+
+    /** The port of an address (-1 none), also when hostOf had to read the authority itself. */
+    static int portOf(java.net.URI u) {
+        if (u.getHost() != null || u.getPort() > 0) return u.getPort();
+        String a = u.getRawAuthority();
+        int colon = a == null ? -1 : a.lastIndexOf(':');
+        if (colon < 0 || a.startsWith("[")) return -1;
+        try { return Integer.parseInt(a.substring(colon + 1)); } catch (NumberFormatException e) { return -1; }
     }
 
     /** Short display form: host[:port][/path]. */

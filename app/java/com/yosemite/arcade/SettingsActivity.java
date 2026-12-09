@@ -126,6 +126,8 @@ public class SettingsActivity extends TvActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        dlScreen = new java.lang.ref.WeakReference<>(this); // (an update download under way tells this screen)
+        if (downloading && dlStatus != null) updStatus = dlStatus;
         // signed in or out, or another server, elsewhere: the server card asks again instead of showing old answers
         Store.Server act = store.active();
         String now = act == null ? "" : act.id + "|" + store.token(act.id);
@@ -555,6 +557,7 @@ public class SettingsActivity extends TvActivity {
                 })));
         View out = active == null ? null : key("signout", ui.button(LibraryUi.DANGER, "Sign out", null, LibraryUi.S_64, () ->
                 Party.askFirst(this, "Signing out", "sign out", () -> Dlg.confirm(this, "Sign out of RomM?", "The server stays; " + Device.say(this, "you sign in again with your phone. ", "you sign in again. ")
+                        + Device.hereCap(this) + " also forgets your Visibility, recent searches and inbox here. " // (ST-D3: said, not silent)
                         + "The sign-in screen opens next.", "Cancel", "Sign out", true, () -> {
                     if (Party.in()) Party.leave();
                     Auth.signOut(this); // RomM's web sign-in and this TV's code sign-in
@@ -725,12 +728,14 @@ public class SettingsActivity extends TvActivity {
             if (minutes[i] != 0) { was[0] = i; store.setStillPlayingMinutes(minutes[i]); return; }
             final int back = was[0];
             // (child i of a seg is option i: pressing the old one puts the choice back)
-            final Runnable undo = () -> { View old = seg[0].getChildAt(back); if (old != null) old.performClick(); };
+            // the section may have been built again under the dialog (a server check ending, the phone turned): the
+            // answer draws it again from the store, never presses a pill that is gone (ST-D4)
+            final Runnable undo = () -> renderBody("stillplaying_" + back, false);
             Ui.dialog(this, "Never ask?")
                     .setMessage("A game left running keeps its console busy until someone closes it: nobody else on your "
                             + "server can play there meanwhile, also after " + (Device.tv(this) ? "the TV" : Device.here(this)) + " is switched off.")
                     .setPositiveButton("Keep asking", (d, w) -> undo.run())
-                    .setNegativeButton("Never ask", (d, w) -> { was[0] = i; store.setStillPlayingMinutes(0); })
+                    .setNegativeButton("Never ask", (d, w) -> { was[0] = i; store.setStillPlayingMinutes(0); renderBody("stillplaying_" + i, false); })
                     .setOnCancelListener(d -> undo.run())
                     .setPrimaryFirst(true)
                     .show();
@@ -841,7 +846,9 @@ public class SettingsActivity extends TvActivity {
         kit.add(right, kit.stackCard("Preferred version", "When a game comes in several regions, its tile opens this one. One you already played stays. Off: RomM's own pick", reg), false);
         LinearLayout bd = ui.seg(UiPrefs.BACKDROP_NAMES, UiPrefs.homeBackdrop(this), i -> UiPrefs.setHomeBackdrop(this, i));
         keySeg("bd", bd);
-        kit.add(right, kit.stackCard("Backdrop on Home", "Artwork behind the top of Home", bd), false);
+        // upright, Home's top shows the newest game's art for both "Follows the game" and "Still" (ST-D11)
+        kit.add(right, kit.stackCard("Backdrop on Home", Look.narrow(this) ? "Artwork behind the top of Home. Upright it is "
+                + "always the newest game's" : "Artwork behind the top of Home", bd), false);
         LinearLayout shape = ui.seg(UiPrefs.SHAPE_NAMES, UiPrefs.coverShape(this), i -> { UiPrefs.setCoverShape(this, i); Library.trimMemory(); });
         keySeg("shape", shape);
         kit.add(right, kit.stackCard("Cover shape", "Box's own shape: same height, as wide as each console's box art. Same size: equal tiles, the whole cover inside", shape), false);
@@ -997,7 +1004,7 @@ public class SettingsActivity extends TvActivity {
         if (active != null && active.local != null) nums.addView(metric("Home", st, true));
         if (active != null && active.remote != null) nums.addView(metric("Away", st, false));
         String net = SettingsKit.networkWord(this);
-        nums.addView(metricView(SettingsKit.wired(this) ? "Network" : "Wi-Fi", net, net.equals("weak") || net.equals("offline") ? Look.AMBER : Look.TEXT));
+        nums.addView(metricView(SettingsKit.wired(this) || net.equals("mobile data") ? "Network" : "Wi-Fi", net, net.equals("weak") || net.equals("offline") ? Look.AMBER : Look.TEXT));
         LinearLayout.LayoutParams nl = LibraryUi.wrap();
         if (n) nl.topMargin = kit.px(14);
         else nl.leftMargin = kit.px(40);
@@ -1112,7 +1119,25 @@ public class SettingsActivity extends TvActivity {
     private Updates.Result upd;     // the last check made on this screen (null: none yet, or it failed)
     private String updError;        // that check failed: why
     private boolean checking;
-    private static volatile boolean downloading; // one download at a time, also across screens
+    // The one update download, across screens: it outlives the screen that started it, and the Settings screen in
+    // front now hears its progress and its end (ST-D7). Not per screen: a new screen was stuck on "Downloading…".
+    private static volatile boolean downloading;
+    private static volatile String dlStatus;                 // what it says now (null: nothing running or said)
+    private static volatile java.io.File readyApk;           // downloaded and checked, waiting for the installer
+    private static volatile String readyFor;
+    private static java.lang.ref.WeakReference<SettingsActivity> dlScreen = new java.lang.ref.WeakReference<>(null);
+
+    /** The Settings screen to tell about the download, if one is still up. */
+    private static SettingsActivity dlScreen() {
+        SettingsActivity a = dlScreen.get();
+        return a == null || a.isFinishing() || a.isDestroyed() ? null : a;
+    }
+
+    private static void dlSay(String s) {
+        dlStatus = s;
+        SettingsActivity a = dlScreen();
+        if (a != null) a.runOnUiThread(() -> a.setUpdStatus(s));
+    }
     private String updStatus = "";
     private TextView updStatusView, cacheSub;
     private View cacheBar;
@@ -1404,37 +1429,40 @@ public class SettingsActivity extends TvActivity {
     }
 
     /** Download the release APK and hand it to Android's installer. */
-    private java.io.File readyApk;   // downloaded and checked, waiting for the installer
-    private String readyFor;
-
     private void install(Updates.Result r) {
-        if (readyApk != null && readyApk.exists() && r.latest.equals(readyFor)) { openInstaller(r, readyApk); return; }
+        dlScreen = new java.lang.ref.WeakReference<>(this);
+        java.io.File ready = readyApk;
+        if (ready != null && ready.exists() && r.latest.equals(readyFor)) { openInstaller(r, ready); return; }
         if (downloading) return; // a rebuilt screen's button, or another Settings screen, is already downloading it
         downloading = true;
         if (installButton != null) { installButton.setEnabled(false); installButton.setText("Downloading…"); }
-        setUpdStatus("Downloading " + r.latest + "…");
+        dlSay("Downloading " + r.latest + "…");
+        final android.content.Context app = getApplicationContext();
         new Thread(() -> {
-            java.io.File apk;
-            String problem;
+            java.io.File apk = null;
+            String problem = null;
             try {
-                apk = Updates.download(r.apkUrl, new java.io.File(getCacheDir(), "updates"),
-                        pct -> runOnUiThread(() -> setUpdStatus("Downloading " + r.latest + "…  " + pct + "%")));
-                problem = apk == null ? null : Updates.verify(this, apk, r.sumUrl);
+                apk = Updates.download(r.apkUrl, new java.io.File(app.getCacheDir(), "updates"),
+                        pct -> dlSay("Downloading " + r.latest + "…  " + pct + "%"));
+                problem = apk == null ? null : Updates.verify(app, apk, r.sumUrl);
                 if (problem != null) apk.delete();
             } finally {
+                if (apk != null && problem == null) { readyApk = apk; readyFor = r.latest; }
                 downloading = false;
             }
-            final java.io.File got = apk;
-            final String bad = problem;
-            runOnUiThread(() -> {
-                if (installButton != null) { installButton.setEnabled(true); installButton.setText("Download and install"); }
-                if (got == null) { setUpdStatus("The download didn't finish. Try again."); return; }
-                if (bad != null) { setUpdStatus(bad); return; }
-                readyApk = got; readyFor = r.latest;
-                if (installButton != null) installButton.setText("Install " + r.latest);
-                openInstaller(r, got);
-            });
+            final java.io.File got = problem == null ? apk : null;
+            final String said = apk == null ? "The download didn't finish. Try again." : problem;
+            dlStatus = said;
+            SettingsActivity a = dlScreen();
+            if (a != null) a.runOnUiThread(() -> a.downloadEnded(r, got, said));
         }, "arcade-update-dl").start();
+    }
+
+    /** The download ended (on the Settings screen in front now, whichever started it). */
+    private void downloadEnded(Updates.Result r, java.io.File got, String said) {
+        if (installButton != null) { installButton.setEnabled(true); installButton.setText(got != null ? "Install " + r.latest : "Download and install"); }
+        if (said != null) { setUpdStatus(said); return; }
+        openInstaller(r, got);
     }
 
     private void openInstaller(Updates.Result r, java.io.File apk) {

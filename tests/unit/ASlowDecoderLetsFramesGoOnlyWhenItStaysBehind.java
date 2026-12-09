@@ -69,6 +69,9 @@ public final class ASlowDecoderLetsFramesGoOnlyWhenItStaysBehind {
         T.eq(DecodeGate.DROP, g.decide(false, 2, 1, 9, 1400), "let go");
         T.eq(DecodeGate.DEPENDENT, g.decide(false, 3, 2, 2, 1410), "built on the one let go");
         T.eq(DecodeGate.DECODE, g.decide(false, 4, 1, 2, 1420), "the server predicted past it: built on an older one");
+        // SP-D8: that frame cleared the clock; one built on the lost one after it waits its second, no keyframe at once
+        T.eq(DecodeGate.DEPENDENT, g.decide(false, 5, 2, 2, 1430), "built on the lost one again: still waits");
+        T.no(g.waitingForKey(), "no keyframe asked yet");
     }
 
     public static void testAFrameThatDoesntSayWhatItBuildsOnAsksForAKeyframe() {

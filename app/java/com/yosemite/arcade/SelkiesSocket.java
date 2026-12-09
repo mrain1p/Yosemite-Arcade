@@ -44,6 +44,8 @@ final class SelkiesSocket {
     private final SecureRandom random = new SecureRandom();
     private volatile Socket socket;
     private volatile boolean closed;
+    /** Who ended this socket first: close() (the owner: no onClosed then) or the reader (onClosed, once). SP-D7/D9 */
+    private final java.util.concurrent.atomic.AtomicBoolean ended = new java.util.concurrent.atomic.AtomicBoolean();
     private volatile boolean open; // the handshake is done: what is sent goes out
     private Thread reader, writer;
     volatile long bytesIn;
@@ -60,6 +62,9 @@ final class SelkiesSocket {
     private boolean alive; // (the reading thread's)
     /** More request header lines for the handshake, each ending in \r\n (a sign-in cookie, say). */
     volatile String extraHeaders;
+
+    /** The biggest whole message taken; anything bigger ends the connection. The room's frames are small (RM-D11). */
+    volatile int maxMessage = 24 << 20;
 
     SelkiesSocket(Listener listener) { this.listener = listener; }
 
@@ -107,7 +112,7 @@ final class SelkiesSocket {
                 why = "a message too big to hold";
             } finally {
                 closeQuietly();
-                if (!closed) { closed = true; listener.onClosed(why); }
+                if (ended.compareAndSet(false, true)) { closed = true; listener.onClosed(why); }
             }
         }, "arcade-stream-net");
         reader.start();
@@ -170,7 +175,7 @@ final class SelkiesSocket {
     }
 
     void close() {
-        if (closed) return;
+        if (!ended.compareAndSet(false, true)) return;
         closed = true;
         // live media still waiting is of no use now: the close (and any word before it) goes out within its 150 ms
         outbox.removeIf(m -> m instanceof Binary && !((Binary) m).word);
@@ -244,7 +249,8 @@ final class SelkiesSocket {
             else if (len == 127) len = in.readLong();
             byte[] mask = null;
             if ((b1 & 0x80) != 0) { mask = new byte[4]; in.readFully(mask); }
-            if (len > 16 << 20) throw new IOException("message too big");
+            if (len < 0 || len > 16 << 20) throw new IOException("message too big"); // (a 64-bit length with its top bit set)
+            if (op >= 8 && (len > 125 || !fin)) throw new IOException("bad control frame"); // RFC 6455 5.5
             if (op >= 8) { // control frame
                 byte[] p = new byte[(int) len];
                 in.readFully(p);
@@ -266,7 +272,7 @@ final class SelkiesSocket {
             }
             if (op != 0) { msgOp = op; msgLen = 0; }
             int need = msgLen + (int) len;
-            if (need < 0 || need > (24 << 20)) throw new IOException("message too big"); // whole message, all its pieces
+            if (need < 0 || need > maxMessage) throw new IOException("message too big"); // whole message, all its pieces
             if (need > buf.length) {
                 byte[] nb = new byte[Math.max(need, buf.length * 2)];
                 System.arraycopy(buf, 0, nb, 0, msgLen);

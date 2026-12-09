@@ -19,11 +19,36 @@ final class MicWatch {
     private boolean sound, saidQuiet, saidHushed, saidDrops, saidAway;
     private int drops, away;
 
+    /** failed(): read on; close the recorder and open it again; give up (the mic is off and the player told). */
+    static final int READ_ON = 0, REOPEN = 1, GIVE_UP = 2;
+    /** Reads in a row that gave nothing (about 0.1 s with the 5 ms pause between them) before the recorder is opened again. */
+    static final int BAD_READS = 20;
+    /** A recorder that fails again within this of being opened again is given up on (as the camera's REOPEN_GAP_MS). */
+    static final long REOPEN_GAP_MS = 30_000;
+
+    private int bad;
+    private long reopenedAt = -1;
+
+    /**
+     * A read that gave nothing (an error, ms after the mic started). Android's recorder returns an error for good once
+     * its audio server restarted or the recording was taken away: it was a loop every 5 ms for the rest of the game,
+     * the switch still on, nobody hearing. dead: Android says the recorder is gone (no point in waiting). A few in a
+     * row open it again once; failing again soon after, it is given up.
+     */
+    int failed(boolean dead, long ms) {
+        if (!dead && ++bad < BAD_READS) return READ_ON;
+        bad = 0;
+        if (reopenedAt >= 0 && ms - reopenedAt < REOPEN_GAP_MS) return GIVE_UP;
+        reopenedAt = ms;
+        return REOPEN;
+    }
+
     /**
      * One read of 16-bit PCM (n bytes), ms after the mic started; hushed: Android says it silences this recording
      * (Android 10+).
      */
     String read(byte[] b, int n, long ms, boolean hushed) {
+        bad = 0;
         if (hushed && !saidHushed) {
             saidHushed = true;
             return "Android is silencing it (another app has the mic, or a call)";

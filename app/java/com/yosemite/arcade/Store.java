@@ -55,8 +55,6 @@ final class Store {
     static String[] layoutNames(Context c) {
         return new String[]{Device.tv(c) ? "Extra large (TV's own)" : "Extra large (the screen's own)", "Large", "Standard", "Small (desktop)"};
     }
-    /** Background grace for a stream, minutes; 0 = never end it automatically. */
-    static final int[] GRACE = {1, 3, 10, 30, 0};
 
     private final SharedPreferences p;
     private final Context app;

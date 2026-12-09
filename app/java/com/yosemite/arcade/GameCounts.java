@@ -27,7 +27,8 @@ final class GameCounts {
     private static final ExecutorService FIRST = Executors.newCachedThreadPool(); // a console's page: never behind the round
     private static final OneAsk<String> ONCE = new OneAsk<>();                     // one question per console at a time
     private static final Object LOCK = new Object();
-    private static final java.util.Set<String> asking = new java.util.HashSet<>();
+    /** The round running per server, with who wants its numbers (guarded by LOCK). */
+    private static final Map<String, List<Changed>> rounds = new HashMap<>();
 
     private static SharedPreferences prefs(Context c) {
         return c.getApplicationContext().getSharedPreferences(Prefs.GAME_COUNTS, Context.MODE_PRIVATE);
@@ -41,9 +42,10 @@ final class GameCounts {
         return v != null && v[0] == files && v[1] > 0 ? (int) v[1] : -1;
     }
 
+    /** Asked within the day for this many files. A kept 0 (RomM counts no games there) is fresh too: not asked each time. */
     private static boolean fresh(Context c, String serverId, int platformId, int files) {
         long[] v = read(c, serverId, platformId);
-        return v != null && v[0] == files && v[1] > 0 && System.currentTimeMillis() - v[2] < FRESH_MS;
+        return v != null && v[0] == files && v[1] >= 0 && System.currentTimeMillis() - v[2] < FRESH_MS;
     }
 
     private static long[] read(Context c, String serverId, int platformId) {
@@ -55,11 +57,11 @@ final class GameCounts {
         catch (NumberFormatException e) { return null; }
     }
 
-    /** Blocking: RomM's grouped total for one console (kept), or -1. */
+    /** Blocking: RomM's grouped total for one console (kept, 0 too), or -1. */
     static int ask(Context c, String serverId, String base, int platformId, int files) {
         JSONObject o = Library.json(base + "/api/roms?platform_ids=" + platformId + "&limit=1&" + Library.GROUPED);
         int n = o == null ? -1 : o.optInt("total", -1);
-        if (n > 0) prefs(c).edit().putString(key(serverId, platformId), files + "," + n + "," + System.currentTimeMillis()).apply();
+        if (n >= 0) prefs(c).edit().putString(key(serverId, platformId), files + "," + n + "," + System.currentTimeMillis()).apply();
         return n;
     }
 
@@ -72,7 +74,7 @@ final class GameCounts {
     private static void askOnce(final Context c, final String serverId, final String base, final int platformId, final int files,
                                 final Got got) {
         long[] v = read(c, serverId, platformId);
-        if (v != null && v[0] == files && v[1] > 0 && System.currentTimeMillis() - v[2] < AGAIN_MS) { got.got((int) v[1]); return; }
+        if (v != null && v[0] == files && v[1] >= 0 && System.currentTimeMillis() - v[2] < AGAIN_MS) { got.got((int) v[1]); return; }
         ONCE.ask(key(serverId, platformId), () -> ask(c, serverId, base, platformId, files), got::got);
     }
 
@@ -95,7 +97,9 @@ final class GameCounts {
      * The library's consoles with their kept numbers in place of file counts (k.count must hold the file count when
      * called). The ones not known (or a day old) are asked for on the side; `changed` runs on the main thread as
      * numbers arrive, possibly several times, each time with the new ones only (platform id -> games). Every number
-     * is kept before it is handed over, so known() has it from then on.
+     * is kept before it is handed over, so known() has it from then on. Called while this server's round is still
+     * out (the screen was made again: a turn, a new theme), `changed` gets the rest of that round's numbers too;
+     * the ones it already has are kept, and known() gave them.
      */
     static void fill(final Context c, final String serverId, final String base, List<LibraryActivity.Console> consoles,
                      final Changed changed) {
@@ -107,8 +111,13 @@ final class GameCounts {
             if (n > 0) k.count = n;
         }
         if (todo.isEmpty() || changed == null) return;
+        final List<Changed> told;
         synchronized (LOCK) {
-            if (!asking.add(serverId)) return; // one round per server at a time
+            List<Changed> running = rounds.get(serverId);
+            if (running != null) { running.add(changed); return; } // one round per server at a time: its numbers come here too
+            told = new java.util.concurrent.CopyOnWriteArrayList<>();
+            told.add(changed);
+            rounds.put(serverId, told);
         }
         final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
         final Map<Integer, Integer> pending = new HashMap<>(); // asked, not handed over yet (guarded by itself)
@@ -121,14 +130,14 @@ final class GameCounts {
                 batch = new HashMap<>(pending);
                 pending.clear();
             }
-            changed.got(batch);
+            for (Changed ch : told) ch.got(new HashMap<>(batch));
         };
         final java.util.concurrent.atomic.AtomicInteger left = new java.util.concurrent.atomic.AtomicInteger(todo.size());
         for (final Map.Entry<Integer, Integer> e : todo.entrySet()) {
             // a console's page that asked first (askAside) answers this one too: RomM is asked once
             ASK.execute(() -> askOnce(c, serverId, base, e.getKey(), e.getValue(), n -> {
                 boolean last = left.decrementAndGet() == 0;
-                if (last) synchronized (LOCK) { asking.remove(serverId); }
+                if (last) synchronized (LOCK) { if (rounds.get(serverId) == told) rounds.remove(serverId); }
                 synchronized (pending) {
                     if (n > 0) pending.put(e.getKey(), n);
                     if (last) { if (!pending.isEmpty()) main.post(handOver); } // the rest at once

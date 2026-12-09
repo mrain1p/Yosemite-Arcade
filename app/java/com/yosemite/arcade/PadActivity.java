@@ -793,8 +793,9 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
                 main.post(() -> { if (!ended) bar(); });
             }
             @Override public void selfChanged() { main.post(() -> selfView(mineOn(true))); }
+            @Override public void micStopped(String why) { main.post(() -> { if (!ended) { notice(why); bar(); } }); } // (RM-D3)
             @Override public void stopped(String why, boolean ran) {
-                if (!ran) store.mediaFailed(true); // a start that failed: off until switched on, for this run (not one that ran and stopped)
+                // (a failed start is saved as off by LocalMedia itself now)
                 main.post(() -> {
                     if (ended) return;
                     notice(why);

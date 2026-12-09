@@ -53,12 +53,12 @@ final class Auth {
         if (url == null) return null;
         try {
             java.net.URI u = new java.net.URI(url.trim().replace(" ", "%20"));
-            String sc = u.getScheme(), h = u.getHost();
+            String sc = u.getScheme(), h = Romm.hostOf(u); // (a name with "_" too, SI-D7)
             if (sc == null || h == null) return null;
             sc = sc.toLowerCase(java.util.Locale.US);
             if (sc.equals("ws")) sc = "http";
             else if (sc.equals("wss")) sc = "https";
-            int p = u.getPort();
+            int p = Romm.portOf(u);
             if ((p == 80 && sc.equals("http")) || (p == 443 && sc.equals("https"))) p = -1;
             return sc + "://" + h.toLowerCase(java.util.Locale.US) + (p > 0 ? ":" + p : "");
         } catch (Exception e) {
@@ -128,14 +128,23 @@ final class Auth {
                 + (https ? "; Secure" : "") + ("romm_session".equals(name) ? "; HttpOnly" : "") + "; SameSite=Lax");
     }
 
-    /** Both ways between a server's home and away address: whichever is signed in shares with the other. */
-    static void shareBoth(Store.Server s) {
+    /** Both ways between a server's home and away address: the one it was reached on last shares first. */
+    static void shareBoth(Store.Server s) { shareBoth(s, Library.reachedOn(s)); }
+
+    /**
+     * first: the address just signed in on (or reached last). Its sign-in wins over the other address's older
+     * cookie; home always first had a sign-in made away from home overwritten by home's old one (SI-D1).
+     */
+    static void shareBoth(Store.Server s, String first) {
         if (s == null || s.local == null || s.remote == null) return;
-        if (!share(s.local, s.remote)) share(s.remote, s.local);
+        String fo = first == null ? null : Romm.origin(first);
+        boolean away = fo != null && fo.equals(Romm.origin(s.remote));
+        String a = away ? s.remote : s.local, b = away ? s.local : s.remote;
+        if (!share(a, b)) share(b, a);
     }
 
     /** The server's addresses its cookies may sit at: home, away, and the one it was reached on after a redirect. */
-    private static String[] addresses(Store.Server s) {
+    static String[] addresses(Store.Server s) {
         return new String[]{s.local, s.remote, s.id.equals(reachedServer) ? reachedAt : null};
     }
 
@@ -167,8 +176,11 @@ final class Auth {
     static void signOut(Context c) {
         Store store = new Store(c);
         Store.Server s = store.active();
-        if (s != null) store.setToken(s.id, null);
-        android.webkit.CookieManager.getInstance().removeAllCookies(ok -> android.webkit.CookieManager.getInstance().flush());
+        // one step for "who": a token or profile check that ends now sees another epoch and keeps nothing (SI-D13)
+        whoChanges(() -> {
+            if (s != null) store.setToken(s.id, null);
+            dropWeb(s); // this server's web sign-in only: another server's stays (SI-D4)
+        });
         load(c);
     }
 

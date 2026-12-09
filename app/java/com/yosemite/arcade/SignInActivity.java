@@ -282,6 +282,7 @@ public class SignInActivity extends TvActivity {
 
     /** The phone page and its QR; false when this TV has no home-network address to serve it on. */
     private boolean showPhone() {
+        if (done) return true; // (signed in: nothing to show, and no "not on a home network" either)
         stopCode();
         stopPhone();
         final PhoneLogin[] self = new PhoneLogin[1];
@@ -341,6 +342,7 @@ public class SignInActivity extends TvActivity {
      * phone. The page for another phone isn't served until that is picked.
      */
     private void showTyping() {
+        if (done) return; // signed in already: a key pressed meanwhile must not drop the screen's close (SI-D2)
         stopCode();
         stopPhone();
         mode = "typing";
@@ -405,6 +407,7 @@ public class SignInActivity extends TvActivity {
     }
 
     private void typed(final String user, final String pass) {
+        if (done) return;
         if (user.isEmpty() || pass.isEmpty()) { Toasts.show(this, "Type both your username and password", Toasts.WARN); return; }
         final Store.Server s = store.active();
         setStatus("Signing in…", Look.MUTED);
@@ -423,6 +426,7 @@ public class SignInActivity extends TvActivity {
     // ---- approve with a code ----------------------------------------------------------------------------
 
     private void showCode() {
+        if (done) return;
         stopPhone();
         mode = "code";
         boolean tv = Device.tv(this);
@@ -455,6 +459,7 @@ public class SignInActivity extends TvActivity {
     }
 
     private void newCode() {
+        if (done) return;
         main.removeCallbacksAndMessages(null);
         deviceCode = null;
         if (code == null) return;
@@ -548,7 +553,7 @@ public class SignInActivity extends TvActivity {
         done = true;
         main.removeCallbacksAndMessages(null);
         if (token != null) {
-            store.setToken(s.id, token);
+            Auth.whoChanges(() -> store.setToken(s.id, token)); // (SI-D13)
             Auth.load(this);
             DebugLog.add(this, DebugLog.EVENT, "Signed in with a code (device pairing)");
         }
@@ -560,7 +565,8 @@ public class SignInActivity extends TvActivity {
                 // another person's, it has to go, or the TV stays the last person with this code filed under them.
                 JSONObject web = Library.json(b + "/api/users/me");
                 String byWeb = web == null ? null : web.optString("username", null), byCode = RommApi.userOf(b, token);
-                if (byCode == null || !byCode.equalsIgnoreCase(byWeb)) {
+                // only when both are known and differ: "RomM didn't say" is not another person (SI-D3)
+                if (byCode != null && byWeb != null && !byCode.equalsIgnoreCase(byWeb)) {
                     Auth.dropWeb(s);
                     DebugLog.add(this, DebugLog.EVENT, "Sign-in: the code is someone else's than the website sign-in on this TV; that one was removed");
                 }

@@ -485,6 +485,18 @@
       }
       return p;
     };
+    // the first session in a play-sessions body: an object with rom_id and start_time, however RomM nests it
+    var sessionIn = function (v, depth) {
+      if (!v || typeof v !== 'object' || depth > 3) return null;
+      if (v.rom_id != null && v.start_time) return v;
+      var keys = Object.keys(v);
+      for (var i = 0; i < keys.length; i++) { var s = sessionIn(v[keys[i]], depth + 1); if (s) return s; }
+      return null;
+    };
+    var when = function (t) { // a time RomM wrote without a zone is UTC
+      t = String(t || '');
+      return Date.parse(/(Z|[+-]\d\d:?\d\d)$/.test(t) ? t : t + 'Z');
+    };
     var resend = function () {
       var raw = localStorage.getItem(KEY);
       if (!raw) return;
@@ -493,11 +505,32 @@
       var csrf = (document.cookie.match(/(?:^|; )romm_csrftoken=([^;]+)/) || [])[1];
       var headers = { 'Content-Type': 'application/json' };
       if (csrf) headers['x-csrftoken'] = decodeURIComponent(csrf);
-      realFetch('/api/play-sessions', { method: 'POST', credentials: 'same-origin', headers: headers, body: saved.body })
-        .then(function (r) {
-          if (r.ok || (r.status >= 400 && r.status < 500)) localStorage.removeItem(KEY); // sent, or never will be
-          console.log('[arcade] play time sent again after a failed keepalive: ' + r.status);
-        }).catch(function () { });
+      var send = function () {
+        realFetch('/api/play-sessions', { method: 'POST', credentials: 'same-origin', headers: headers, body: saved.body })
+          .then(function (r) {
+            if (r.ok || (r.status >= 400 && r.status < 500)) localStorage.removeItem(KEY); // sent, or never will be
+            console.log('[arcade] play time sent again after a failed keepalive: ' + r.status);
+          }).catch(function () { });
+      };
+      // "Failed to fetch" doesn't prove RomM didn't get it: a session of that game starting at that moment already
+      // in RomM's list means it did, and it isn't counted twice (WL-D11)
+      var s = null;
+      try { s = sessionIn(JSON.parse(saved.body), 0); } catch (e) { }
+      var start = s ? when(s.start_time) : NaN;
+      if (isNaN(start)) { send(); return; }
+      realFetch('/api/play-sessions?rom_id=' + encodeURIComponent(s.rom_id) + '&limit=1000', { credentials: 'same-origin' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (list) {
+          var items = Array.isArray(list) ? list : list && list.items;
+          for (var i = 0; items && i < items.length; i++) {
+            if (items[i] && Math.abs(when(items[i].start_time) - start) < 2000) {
+              localStorage.removeItem(KEY);
+              console.log('[arcade] play time had reached RomM after all: not sent again');
+              return;
+            }
+          }
+          send();
+        }).catch(function () { }); // no answer: kept for the next load
     };
     setTimeout(resend, 4000);
   } catch (e) { }
@@ -539,10 +572,13 @@
       try { ArcadeTV.postMessage('toobig:' + TOO_BIG_32[window.EJS_core] + ':' + location.pathname); } catch (e) { }
     };
     var hold = function (insert, parent, args) {
-      var waited = 0, t = setInterval(function () {
+      var page = location.pathname, waited = 0, t = setInterval(function () {
         waited += 50;
-        if (ready() || waited > 10000) {
+        if (location.pathname !== page || ready() || waited > 10000) {
           clearInterval(t);
+          // the player page was left meanwhile: its loader goes into no other page (on one that isn't a player it
+          // starts an emulator with no game: "Error downloading core (undefined...)"; another game's has its own)
+          if (location.pathname !== page || !isPlayer()) return;
           if (tooBig()) refuse(); else { ejsLoaded = true; noFullscreenRequest(); insert.apply(parent, args); }
         }
       }, 50);

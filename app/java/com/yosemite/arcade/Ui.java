@@ -262,7 +262,7 @@ final class Ui {
      * graphics chips need for smooth menus. Applies to this window only: Android returns to the
      * TV's own mode when you leave the app. The TV may blank for a moment when it switches.
      */
-    private static int ownW, ownH;
+    private static int ownW, ownH, ownMode;
 
     static void applyDisplayMode(Activity a) {
         Look.applyAccent(a); // the accent colour setting, on every screen (games and the website view too)
@@ -273,25 +273,28 @@ final class Ui {
         android.view.Display.Mode cur = d.getMode();
         // The TV's own picture size, as it was before any of our windows asked for one. "Now" may be the 1080p we
         // asked for ourselves: taking it as the TV's size kept 1080p on after "1080p picture" was switched off.
-        if (ownW == 0 && lp.preferredDisplayModeId == 0) { ownW = cur.getPhysicalWidth(); ownH = cur.getPhysicalHeight(); }
+        if (ownW == 0 && lp.preferredDisplayModeId == 0) { ownW = cur.getPhysicalWidth(); ownH = cur.getPhysicalHeight(); ownMode = cur.getModeId(); }
         int w0 = ownW > 0 ? ownW : cur.getPhysicalWidth(), h0 = ownW > 0 ? ownH : cur.getPhysicalHeight();
+        android.view.Display.Mode[] modes = d.getSupportedModes(); // (asked once: it goes to the display service)
         if (Device.tv(a) && new Store(a).hd1080()) { // the 1080p picture setting is a TV's (Settings hides it in the hand)
             int widest = 0;
-            for (android.view.Display.Mode m : d.getSupportedModes()) widest = Math.max(widest, m.getPhysicalWidth());
+            for (android.view.Display.Mode m : modes) widest = Math.max(widest, m.getPhysicalWidth());
             if (widest > 1920) { w0 = 1920; h0 = 1080; } // a 4K TV (also when it's already showing our 1080p mode)
         }
         // Same refresh family as now, but 60.000 rather than 59.94 when the TV has both (Fire TV runs 59.94): games
         // stream at 60, and at 59.94 one frame in a thousand has to be shown twice.
         float goal = Math.abs(cur.getRefreshRate() - 60f) < 0.1f ? 60f : cur.getRefreshRate();
         android.view.Display.Mode best = null;
-        for (android.view.Display.Mode m : d.getSupportedModes()) {
+        for (android.view.Display.Mode m : modes) {
             if (m.getPhysicalWidth() != w0 || m.getPhysicalHeight() != h0) continue;
             if (Math.abs(m.getRefreshRate() - cur.getRefreshRate()) >= 1f) continue;
             if (best == null || Math.abs(m.getRefreshRate() - goal) < Math.abs(best.getRefreshRate() - goal)) best = m;
         }
         // asked for on every screen: "now" may only be the mode the screen before ours asked for, and a window that
         // asks for nothing gets the TV's own mode back (seen: a stream at 4K 59.94 after a game page at 1080p 60)
-        if (best != null) want = best.getModeId();
+        // the TV's own mode is what a window that asks for nothing gets: a new screen then needs no new window
+        // attributes (each set is a relayout), only when it wants another mode (1080p on a 4K TV, 60 over 59.94)
+        if (best != null && best.getModeId() != ownMode) want = best.getModeId();
         if (lp.preferredDisplayModeId != want) {
             lp.preferredDisplayModeId = want;
             w.setAttributes(lp);

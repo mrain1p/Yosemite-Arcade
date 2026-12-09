@@ -177,8 +177,19 @@ final class Messages {
     }
 
     private static void sendInvite(Activity a, String base, List<Object[]> to, Invite v) {
+        String known = Presence.knownMe();
+        if (known == null) { // not asked yet: RomM is asked off the main thread (a game runs), then it goes (CL-D8)
+            Library.WORK.execute(() -> {
+                String m = Presence.me(base);
+                a.runOnUiThread(() -> sendInvite(a, base, to, v, m));
+            });
+            return;
+        }
+        sendInvite(a, base, to, v, known);
+    }
+
+    private static void sendInvite(Activity a, String base, List<Object[]> to, Invite v, String me) {
         try {
-            String me = Presence.me(base); // cached by now
             JSONObject inv = new JSONObject();
             inv.put("type", "invite");
             inv.put("rom_id", v.romId);

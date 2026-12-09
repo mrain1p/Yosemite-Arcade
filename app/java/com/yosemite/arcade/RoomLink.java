@@ -117,7 +117,7 @@ final class RoomLink implements SelkiesSocket.Listener {
     private SelkiesSocket socket;
     private boolean stopped, triedDirect;
     private int retries;
-    private String myId;
+    private volatile String myId = ""; // the controller line's publicId (a host: ourselves; a guest: the host)
     private volatile String me = "";      // a guest: its seat's publicId (the session context's userPublicId)
     private volatile String myMedia = ""; // our own media id in the room, once its list shows it
     private volatile String hostMedia = ""; // the controller's (the host's) media id, once the list shows it
@@ -248,6 +248,7 @@ final class RoomLink implements SelkiesSocket.Listener {
         if (tcpHost.equals(directHost)) triedDirect = true;
         socket = new SelkiesSocket(this);
         socket.aliveMs = ALIVE_MS;
+        socket.maxMessage = 256 << 10; // a camera frame is under 64 KB: a bigger message is not one of ours
         socket.connect(tcpHost, port, tls ? host : null, host + (u.getPort() > 0 ? ":" + u.getPort() : ""),
                 station + "/ws/room?token=" + Uri.encode(token), new String[0], origin);
     }
@@ -380,9 +381,25 @@ final class RoomLink implements SelkiesSocket.Listener {
                 return;
             }
             // the room sends our own messages back (phone chat goes out under the TV's name): already shown
-            synchronized (sent) { if (sent.remove(msg)) return; }
+            String ours = events.isHost() ? myId : me;
+            synchronized (sent) { if (ownLine(RommApi.str(m, "senderPublicId"), ours, sent, msg)) return; }
             if (!msg.isEmpty()) main.post(() -> events.onChat(from, msg));
         }
+    }
+
+    /**
+     * Is this chat line our own, sent back by the room (already shown here)? By who sent it: the seat-stamped
+     * senderPublicId against ours (ours: the room's line for this device, once its list showed it). Only while
+     * either isn't known, by its words among the last ones we sent (sent: newest last). Its words alone dropped a
+     * friend's "gg" whenever ours had the same words and the room never sent ours back (it was down), or theirs came
+     * first. Taken from sent either way, so a line of ours the room did send back leaves nothing behind.
+     */
+    static boolean ownLine(String senderPublicId, String ours, java.util.List<String> sent, String msg) {
+        boolean known = senderPublicId != null && !senderPublicId.isEmpty() && ours != null && !ours.isEmpty();
+        if (!known) return sent.remove(msg);
+        if (!senderPublicId.equals(ours)) return false;
+        sent.remove(msg);
+        return true;
     }
 
     /**

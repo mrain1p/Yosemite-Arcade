@@ -106,7 +106,10 @@ final class Profiles {
     /** Ask "Who's playing?" when the app starts: only when more than one person uses this TV. */
     static boolean askAtStart(Context c) { return list(c).size() >= 2; }
 
-    private static void write(Context c, String serverId, List<Profile> l, String active) {
+    private static void write(Context c, String serverId, List<Profile> l, String active) { write(c, serverId, l, active, null); }
+
+    /** addingFrom: "Add someone" is under way from this profile (kept on disk: the process may end meanwhile, SI-D5). */
+    private static void write(Context c, String serverId, List<Profile> l, String active, String addingFrom) {
         try {
             JSONArray a = new JSONArray();
             for (Profile f : l) {
@@ -123,6 +126,7 @@ final class Profiles {
             JSONObject o = new JSONObject();
             o.put("list", a);
             if (active != null) o.put("active", active);
+            if (addingFrom != null) o.put("addingFrom", addingFrom);
             p(c).edit().putString(key(serverId), o.toString()).commit(); // commit: a switch ends this process soon
         } catch (Exception ignored) { }
     }
@@ -172,7 +176,10 @@ final class Profiles {
             someoneElse = known != null && !known.equalsIgnoreCase(name);
             f.name = name;
             f.userId = uid;
-            if (token != null || cookies.length() > 0) { f.token = token; f.cookies = cookies; } // (never an empty sign-in over a kept one)
+            // never an empty sign-in over a kept one: a token with no cookie here (another server's switch cleared them
+            // once) must not wipe the person's kept web sign-in (SI-D4)
+            if (token != null) f.token = token;
+            if (cookies.length() > 0) f.cookies = cookies;
             f.used = System.currentTimeMillis();
             write(c, s.id, l, f.id);
         }
@@ -214,10 +221,10 @@ final class Profiles {
     private static JSONObject cookiesNow(Store.Server s) {
         JSONObject out = new JSONObject();
         android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
-        for (String a : new String[]{s.local, s.remote}) {
+        for (String a : Auth.addresses(s)) { // (also the https address RomM sent it to: a Secure cookie is only there, SI-D9)
             String o = a == null ? null : Romm.origin(a);
             String ck = o == null ? null : cm.getCookie(o);
-            if (ck == null || RommApi.cookie(ck, "romm_session") == null) continue;
+            if (ck == null || RommApi.cookie(ck, "romm_session") == null || out.has(o)) continue;
             try {
                 JSONObject j = new JSONObject();
                 for (String n : Auth.ROMM_COOKIES) {
@@ -273,7 +280,8 @@ final class Profiles {
         Auth.whoChanges(e::commit); // (a token Auth.ensureToken approved for the one before is never kept after this)
         Auth.load(app);
         final android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
-        cm.removeAllCookies(ok -> {
+        Auth.dropWeb(s); // this server's sign-in only: another server's stays (SI-D4)
+        MAIN.post(() -> {
             if (f != null) {
                 java.util.Iterator<String> it = f.cookies.keys();
                 while (it.hasNext()) {
@@ -322,7 +330,7 @@ final class Profiles {
         if (s == null) return;
         keepCurrent(a, s);
         adding = activeId(a, s.id);
-        synchronized (LOCK) { write(a, s.id, list(a, s.id), null); } // nobody until the new person signs in
+        synchronized (LOCK) { write(a, s.id, list(a, s.id), null, adding); } // nobody until the new person signs in
         DebugLog.add(a, DebugLog.EVENT, "Profiles: adding someone");
         if (Party.in()) Party.leave(); // the picker asked first: signing this person out takes them out of it
         putPrefs(a, null);
@@ -338,11 +346,36 @@ final class Profiles {
         String back = adding;
         adding = null;
         if (s == null) return;
+        if (back == null) back = addingFrom(a, s.id); // (the process was ended while the sign-in screen was up)
         if (signedIn) { restart(a); return; }
         Profile was = null;
         for (Profile f : list(a, s.id)) if (f.id.equals(back)) was = f;
         if (was == null) return;
         DebugLog.add(a, DebugLog.EVENT, "Profiles: adding cancelled, back to " + was.name);
+        synchronized (LOCK) { write(a, s.id, list(a, s.id), was.id); }
+        putPrefs(a, was.prefs);
+        putSignIn(a, s, was, () -> { });
+    }
+
+    private static String addingFrom(Context c, String serverId) {
+        try { return new JSONObject(p(c).getString(key(serverId), "{}")).optString("addingFrom", null); }
+        catch (Exception e) { return null; }
+    }
+
+    /**
+     * At the app's start: an "Add someone" that never finished (the process ended during it, or the server's own
+     * website sign-in was left with Back) left nobody active and nobody signed in. The person it started from comes
+     * back, signed in as they were kept (SI-D5). Nothing happens once anyone signed in (sync wrote them active).
+     */
+    static void finishAdding(Activity a) {
+        Store.Server s = new Store(a).active();
+        if (s == null || activeId(a, s.id) != null || adding != null) return;
+        String back = addingFrom(a, s.id);
+        if (back == null || new Store(a).token(s.id) != null || Auth.webSignedIn(s)) return;
+        Profile was = null;
+        for (Profile f : list(a, s.id)) if (f.id.equals(back)) was = f;
+        if (was == null) return;
+        DebugLog.add(a, DebugLog.EVENT, "Profiles: an unfinished Add someone; back to " + was.name);
         synchronized (LOCK) { write(a, s.id, list(a, s.id), was.id); }
         putPrefs(a, was.prefs);
         putSignIn(a, s, was, () -> { });

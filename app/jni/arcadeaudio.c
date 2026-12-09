@@ -149,7 +149,7 @@ Java_com_yosemite_arcade_NativeAudio_open(JNIEnv *env, jclass cls, jint rate, ji
         o->stream = NULL;
     }
     if (!o->stream && !fastOnly) o->stream = openStream(o, AAUDIO_SHARING_MODE_SHARED, 0);
-    if (!o->stream || !o->ring) { free(o->ring); free(o); return 0; }
+    if (!o->stream || !o->ring) { if (o->stream) AAudioStream_close(o->stream); free(o->ring); free(o); return 0; }
     /* smallest buffer that holds: two bursts */
     int burst = AAudioStream_getFramesPerBurst(o->stream);
     AAudioStream_setBufferSizeInFrames(o->stream, burst * 2);
@@ -172,6 +172,7 @@ Java_com_yosemite_arcade_NativeAudio_write(JNIEnv *env, jclass cls, jlong h, jsh
     int n = frames < space ? frames : space;
     if (n <= 0) return 0;
     jshort *src = (*env)->GetPrimitiveArrayCritical(env, pcm, NULL);
+    if (!src) return 0; /* (out of memory: SA-D3) */
     int mask = o->capacity - 1, ch = o->channels;
     for (int i = 0; i < n; i++) memcpy(o->ring + ((w + i) & mask) * ch, src + i * ch, (size_t) ch * 2);
     (*env)->ReleasePrimitiveArrayCritical(env, pcm, src, JNI_ABORT);
@@ -238,6 +239,12 @@ Java_com_yosemite_arcade_NativeAudio_close(JNIEnv *env, jclass cls, jlong h) {
     Out *o = (Out *) (intptr_t) h;
     if (!o) return;
     AAudioStream_requestStop(o->stream);
+    /* requestStop doesn't wait: on some Android 8/9 builds a data callback still running would read o->ring after
+       the free below (SA-D1). Wait (at most 200 ms) until it has stopped, as Oboe does. */
+    aaudio_stream_state_t st = AAudioStream_getState(o->stream);
+    for (int i = 0; i < 2 && (st == AAUDIO_STREAM_STATE_STARTED || st == AAUDIO_STREAM_STATE_STOPPING); i++) {
+        if (AAudioStream_waitForStateChange(o->stream, st, &st, 100 * 1000000LL) != AAUDIO_OK) break;
+    }
     AAudioStream_close(o->stream);
     free(o->ring);
     free(o);
