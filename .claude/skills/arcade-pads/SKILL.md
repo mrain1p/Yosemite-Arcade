@@ -53,11 +53,13 @@ send the same thing.
 - A face with any key, mouse or pointer control gets the keyboard-and-mouse seat (`StreamParty.padHasKeys`, which
   reads the **sideways** json). Lose those entries and the console silently loses its keyboard.
 - In the TV's menus a phone's idx 0 is OK and idx 1 is Back (`Phones.buttonKey`).
-- **Home (16) is the app's, never the game's.** On every face, in the app and on phones (the TV's page, or RomM's
-  copy opened from a TV's QR: room frame `0x52`, `docs/stream-protocol.md`), it opens or closes the game menu
-  (`StreamActivity.homePressed`, event log `Game menu: Home on a touch controller`). A phone away from any TV opens
-  its own page menu; in-browser games ignore it; `StreamInput.externalInput` drops it as a safety net. Only a fresh
-  touch-down presses it: `pad_touch.js` never slides a thumb onto Home.
+- **Home (16) is the app's, never the game's, and it is not on any face** (Michael, 2026-12-09: "shouldnt it just go
+  in the action bar?"): `gen_pads.py`'s `btn` drops idx 16 (`gen_tall.py` skips `Home` / `Guide`). Each page's bar has
+  it instead: the app's bar has Menu; the phone page's bar has Menu (`#tvMenuBtn`) while it plays on a TV, sending
+  what Home sent (`b,16` on the TV's page; room frame `0x52` on RomM's copy opened from a TV's QR,
+  `docs/stream-protocol.md`), which opens or closes the game menu (`StreamActivity.homePressed`). Away from a TV the
+  phone page's controller button (the pad icon: its controller settings) is its only menu. A real controller's
+  Home / Guide still opens the menu; `StreamInput.externalInput` drops it as a safety net.
 - `python tests/pads/check_faces.py --map <F> [--set tall]` prints a family's controls in words (gamepad and
   RetroPad names, OK and Back in the TV's menus) with the comments above its `board(...)` in `gen_pads.py`. Only 14
   of 49 families have such notes about their core; for the rest, use the core's own documentation. Which emulator
@@ -89,7 +91,7 @@ how far each hand moves, the same for the phone page, `touchpad.html` (both ways
 - **The pieces that move on their own** (same screen, `pad_touch.js` `tuck`, Michael 2026-12-08: "the triggers should
   hug the top"): the shoulder buttons go up against the top edge and into the bar beside the picture, side by side
   when they fit, else stacked (the outer one, a trigger, on top), as wide as the bar but never under 12 mm; with no
-  bar (16:9) they still hug the top, side by side. Select (left), Start (right) and Home (left, else right) go down
+  bar (16:9) they still hug the top, side by side. Select (left) and Start (right) go down
   into a bar's bottom corner, only where the bar has room clear of every other piece. A way that would touch another
   piece is not taken. `place` returns them as `sh.m[n] = [left, top, width]` design px; the page sets
   `--m<n>x / y / w`, which `gen_pads.py` (`MOVED`) adds to those pieces' left, top and width, and `frame` moves their
@@ -99,6 +101,14 @@ how far each hand moves, the same for the phone page, `touchpad.html` (both ways
   Wide 8.7 % (10.2 %); 16:9 Auto 12.6 % (13.6 %).
 - A check that compares the json's places with the page must add each hand's move: read `--tl` / `--tc` / `--tr` off
   `#stage` (faces.mjs and padcams.mjs do; a raw-json check fails as soon as Auto moves anything).
+- **Sideways with nothing behind the face** (the phone page, the app's controller-only screen, Close over the game;
+  Michael 2026-12-09: no "shrink the whole interface like in MS Paint and leave it floating in the middle"): the
+  pages give `place` the scale the height allows, at most `PadTouch.SIDE_MAX` (1.15: a phone's size, so the buttons
+  stay thumb-sized on a tablet), and `place` puts the spare width between the hands (`extra`, as upright); on a
+  screen narrower than the face the hands come together as far as their pieces allow (`room(.., raw)`) and only then
+  is the face drawn smaller. The stage is drawn `844 + extra` wide (its backdrop stretches) and always at the bottom;
+  the phone page's bar is the screen's top, full width. Over the game the face is never wider than the screen.
+  `phonepage.mjs` shoots the phone page on a 16:9 phone, a tablet and a window too.
 - **To change how controllers sit, change the numbers or the rule in `place`, not a face.** Then run `reach.mjs`
   and compare its flag counts before and after.
 - **Upright on a phone (360 to 412 dp) there is no room to move**: the upright faces are drawn edge to edge, so
@@ -186,8 +196,7 @@ argument starts with `/`). A review of a few families runs each tool once per fa
    control of the face by real touches, upright and sideways, while `sdl_watch.py` runs in the game's seat, and
    prints per control what reached which player's pad, `ok` / `BAD`, plus a picture of each side. Keys, mouse and
    trackpad print `--` (they reach the seat as a keyboard or mouse, which the watch doesn't see). About a minute
-   per family once the game runs. Home is pressed last on each side and passes as `ok   Home  opened the game
-   menu, nothing at the seat` (the event log line, nothing at the pad); Back then closes the menu. A `BAD` that moves to another control on a second run is the emulator (slow
+   per family once the game runs. A `BAD` that moves to another control on a second run is the emulator (slow
    `adb` swipes, a stalled emulator GPU on a busy PC), not the face; one that stays put is real. Turn the
    emulator's Mic and Camera off on the controller bar first, and stop other emulators: less load, fewer of those.
    **Start the phone emulator with `-feature -HardwareDecoder`** for this. Its own H.264 decoder

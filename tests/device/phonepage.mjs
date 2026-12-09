@@ -12,7 +12,7 @@
 // pretend hub) and 9333 (Chrome). No npm packages (Node 22+).
 //
 // A healthy run prints nothing but "LOG ..." lines the page itself writes, and leaves join-<mode>.png,
-// share.png, pad.png, pad-menu.png, pad-chat.png, pad-portrait.png in <out dir> (plus a "prof" folder:
+// share.png, pad.png, pad-169.png, pad-tablet.png, pad-window.png, pad-menu.png, pad-chat.png, pad-portrait.png in <out dir> (plus a "prof" folder:
 // Chrome's throwaway profile). "EXC ..." = a script error on the page.
 // It proves layout and that the page's scripts run, with made-up data (a GameCube game, two players);
 // it proves nothing about the real hub, seats, or presses reaching a game.
@@ -75,6 +75,11 @@ if (mode === 'full') {
   await ev("document.getElementById('shareBack').click()");
   await send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 1, mobile: true });
   await ev("document.getElementById('play').click()"); await sleep(1500); await shot('pad');
+  // other screens sideways: the face keeps a phone's size, sits at the bottom, its hands spread (PadTouch.place)
+  for (const [nm, w, h] of [['pad-169', 732, 412], ['pad-tablet', 1280, 800], ['pad-window', 760, 560]]) {
+    await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: true }); await sleep(500); await shot(nm);
+  }
+  await send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 1, mobile: true }); await sleep(400);
   await ev("document.getElementById('gear').click()"); await sleep(300); await shot('pad-menu');
   await ev("document.getElementById('chatBtn').click()"); await sleep(300); await shot('pad-chat');
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
