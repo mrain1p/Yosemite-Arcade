@@ -414,10 +414,10 @@ final class PadBridge {
 
     private static final int PHONE_ID = -1000; // device ids of phones: below anything Android hands out
 
-    /** A phone takes the first free player (0-based), or -1 when all four are in use. Main thread. */
-    int addPhone(String name) { return addPhone(name, -1); }
-
-    /** The same, `prefer` (the phone's number from before) as Seats.pick takes it: one seating rule everywhere. */
+    /**
+     * A phone takes the first free player (0-based), or -1 when all four are in use; `prefer` (the phone's number from
+     * before, -1 for none) as Seats.pick takes it: one seating rule everywhere. Main thread.
+     */
     int addPhone(String name, int prefer) {
         int i = Seats.pick(SLOTS, s -> pads[s] == null && !takenElsewhere(s), s -> keptForController(s, null), prefer, -1);
         if (i >= 0) {

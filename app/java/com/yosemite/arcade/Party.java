@@ -1194,7 +1194,10 @@ final class Party {
             JSONObject m = body == null ? new JSONObject() : body;
             if (id != null) m.put("pid", id);
             Hangout.send(type, m, who);
-        } catch (Exception ignored) { }
+        } catch (Exception e) {
+            Context c = app;
+            if (c != null) DebugLog.add(c, DebugLog.EVENT, "Party: couldn't send " + type + " (" + e.getClass().getSimpleName() + ")");
+        }
     }
 
     private static void toast(String s) {

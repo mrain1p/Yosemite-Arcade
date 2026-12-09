@@ -3,7 +3,7 @@ package com.yosemite.arcade;
 /**
  * CameraState.afterFailure: a camera whose capture session, device or encoder fails is opened once more with the
  * switch still on, so a failed restart never leaves the others without your picture. Failing again right after, the
- * switch goes off and LocalMedia says so (Sink.stopped). Switched meanwhile, it does as the switch says now.
+ * switch goes off and LocalMedia says so (Sink.camStopped). Switched meanwhile, it does as the switch says now.
  */
 public final class AFailedCameraOpensOnceMoreThenSaysItStopped {
 

@@ -18,7 +18,7 @@ public class HomeOnAPhoneOpensTheMenuNeverTheGame {
         @Override public String consoleSlug() { return "switch"; }
         @Override public String consoleName() { return "Switch"; }
         @Override public String invite(String permission) { return null; }
-        @Override public int claimSlot(String name) { return 1; }
+        @Override public int claimSlot(String name, int prefer) { return 1; }
         @Override public void releaseSlot(int slot, String name) { }
         @Override public void input(int slot, boolean button, int index, float value) { input.add((button ? "b" : "a") + index + "=" + value); }
         @Override public void chat(String from, String text) { }
@@ -92,7 +92,7 @@ public class HomeOnAPhoneOpensTheMenuNeverTheGame {
             @Override public String consoleSlug() { return ""; }
             @Override public String consoleName() { return ""; }
             @Override public String invite(String permission) { return null; }
-            @Override public int claimSlot(String name) { return 1; }
+            @Override public int claimSlot(String name, int prefer) { return 1; }
             @Override public void releaseSlot(int slot, String name) { }
             @Override public void input(int slot, boolean button, int index, float value) { throw new T.Failed("Home reached the game"); }
             @Override public void chat(String from, String text) { }

@@ -73,7 +73,11 @@ final class CameraSend {
         synchronized (st) {
             if (on == st.on()) return true;
             if (on && st.stopped()) return false;
-            if (on && !LocalMedia.allowed(app, Manifest.permission.CAMERA)) { owner.problem = "Yosemite Arcade may not use the camera"; return false; }
+            if (on && !LocalMedia.allowed(app, Manifest.permission.CAMERA)) {
+                owner.problem = "Yosemite Arcade may not use the camera";
+                DebugLog.add(app, DebugLog.EVENT, "Your camera: " + owner.problem);
+                return false;
+            }
             st.switched(on);
             Handler hh = h;
             if (hh == null && on) {
@@ -107,7 +111,9 @@ final class CameraSend {
             Bundle b = new Bundle();
             b.putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0);
             v.setParameters(b);
-        } catch (Exception ignored) { }
+        } catch (Exception e) {
+            DebugLog.add(app, DebugLog.EVENT, "Your camera: couldn't ask for a full picture (" + e + ")");
+        }
     }
 
     // ---- one camera at a time in the app ----
@@ -323,7 +329,9 @@ final class CameraSend {
             @Override public void run() {
                 try {
                     if (venc == enc && drain.call() && watch(r)) h2.postDelayed(this, 10);
-                } catch (Exception ignored) { } // (drain catches its own)
+                } catch (Exception e) { // (drain catches its own: this is the watch, and it stops here)
+                    DebugLog.add(app, DebugLog.ERROR, "Your camera: its 10 ms check stopped (" + e + ")");
+                }
             }
         });
         Integer so = ch.get(CameraCharacteristics.SENSOR_ORIENTATION), facing = ch.get(CameraCharacteristics.LENS_FACING);
@@ -483,7 +491,7 @@ final class CameraSend {
      * Camera thread: start r failed (why: for the event log), whatever failed: its capture session, the camera, the
      * encoder, or no pictures came (watch). It is closed and opened once more, the switch staying on; failing again
      * right after (CameraState.REOPEN_GAP_MS), the switch goes off, the others are told, and so are you
-     * (Sink.stopped). Switched meanwhile, it follows that wish.
+     * (Sink.camStopped). Switched meanwhile, it follows that wish.
      */
     private void fail(CameraState.Run r, String why) {
         if (!st.current(r)) return; // an older start's
@@ -505,7 +513,7 @@ final class CameraSend {
         // remembers on only when it started); else it stopped, which is no failed start
         boolean ran = st.ran();
         if (!ran) new Store(app).mediaFailed(true);
-        sink.stopped(ran ? "Your camera stopped. Switch it on to try again." : "Your camera didn't start. Switch it on to try again.", ran);
+        sink.camStopped(ran ? "Your camera stopped. Switch it on to try again." : "Your camera didn't start. Switch it on to try again.", ran);
         sync();
     }
 

@@ -51,7 +51,8 @@ final class RoomLink implements SelkiesSocket.Listener {
         /**
          * The host said it is ending the game (FRAME_END, before it quits; the server's session_ended comes only once
          * the game is saved). word: what the host sent with it ({pid, party_host, party_game} when it is in a party,
-         * else empty). On the main thread.
+         * else empty). On the main thread. By default it is taken as sessionEnded, so a screen that overrides only
+         * sessionEnded ends on either.
          */
         default void hostEnds(JSONObject word) { sessionEnded(); }
         /** What a phone said it wants changed (marks()): the game's claim note keeps it. Any thread. */
@@ -116,8 +117,8 @@ final class RoomLink implements SelkiesSocket.Listener {
     /** Where the room's socket goes (its direct route at home, tried once). */
     private final WsRoute route;
     private final Events events;
-    private SelkiesSocket socket;
-    private boolean stopped;
+    private volatile SelkiesSocket socket; // (read on the mic, camera and socket reader threads too)
+    private volatile boolean stopped;
     private int retries;
     private volatile String myId = ""; // the controller line's publicId (a host: ourselves; a guest: the host)
     private volatile String me = "";      // a guest: its seat's publicId (the session context's userPublicId)
@@ -505,7 +506,10 @@ final class RoomLink implements SelkiesSocket.Listener {
         if (w == 3 && events.isHost()) {
             // only for a phone that scanned this TV's own code, and only where the pad needs it:
             // the keyboard and mouse reach the whole emulator, not just the game
-            if (live && byUs && events.padHasKeys()) try { socket.sendText(new JSONObject().put("action", "assign_mk").put("public_id", id).toString()); } catch (Exception ignored) { }
+            if (live && byUs && events.padHasKeys()) {
+                try { socket.sendText(new JSONObject().put("action", "assign_mk").put("public_id", id).toString()); }
+                catch (Exception e) { events.log("Room: couldn't give the keyboard and mouse to " + id + " (" + e + ")"); }
+            }
             w = 2;
         }
         wants.put(id, w);
@@ -565,7 +569,9 @@ final class RoomLink implements SelkiesSocket.Listener {
             if (seen != null && android.os.SystemClock.uptimeMillis() - seen < 4000) return; // the join notice says it
             String line = RommApi.str(v, "username", "A guest") + " is player " + slot;
             main.post(() -> events.onPeople(line));
-        } catch (Exception ignored) { }
+        } catch (Exception e) {
+            events.log("Room: couldn't seat " + id + " as player " + slot + " (" + e + ")");
+        }
     }
 
     private void people(JSONArray viewers) {

@@ -56,7 +56,6 @@ final class PagePhones {
             @Override public String consoleSlug() { return slug; }
             @Override public String consoleName() { return console; }
             @Override public String invite(String permission) { return null; } // the game runs on this TV: nothing to join from afar
-            @Override public int claimSlot(String name) { return claimSlot(name, -1); }
             @Override public int claimSlot(String name, int prefer) {
                 // a wait that gave up seats nobody later; a seating already under way is waited for (StreamParty's too)
                 return Ui.callAndWait(main, () -> {

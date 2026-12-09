@@ -45,7 +45,7 @@ final class PartyCall {
     private static final String PAGE = "https://appassets.androidplatform.net/assets/call.html";
     private static WebView web;
     private static MutableContextWrapper wrap;
-    private static Activity on;               // our screen showing the tiles
+    private static volatile Activity on;      // our screen showing the tiles (read on the page's thread too: Bridge)
     private static boolean pageReady, active; // active: this device is in the party's call now
     private static int tiles;
     // RomM's netplay ICE servers (askIce): the list for the server iceFor (null: not known yet), and the server asked now
@@ -131,6 +131,9 @@ final class PartyCall {
         if (on != a) return;
         on = null;
         if (web != null && web.getParent() instanceof ViewGroup) ((ViewGroup) web.getParent()).removeView(web);
+        // the page no longer holds on to the screen that went (through a whole game no screen takes it); ensure()
+        // gives it the next screen
+        if (wrap != null) wrap.setBaseContext(a.getApplicationContext());
         detachedAt = android.os.SystemClock.uptimeMillis();
         handHeld = Device.touch(a);
         MAIN.removeCallbacks(off);
@@ -439,7 +442,10 @@ final class PartyCall {
 
     private static final class Bridge {
         @JavascriptInterface public void send(String key, String json) {
-            try { Hangout.signal(key, new JSONObject(json)); } catch (Exception ignored) { }
+            try { Hangout.signal(key, new JSONObject(json)); } catch (Exception e) {
+                Activity a = on;
+                if (a != null) DebugLog.add(a, DebugLog.EVENT, "Party call: a signal wasn't sent (" + e.getClass().getSimpleName() + ")"); // (not its text: a whole offer)
+            }
         }
         @JavascriptInterface public void tiles(final int n) {
             MAIN.post(() -> {

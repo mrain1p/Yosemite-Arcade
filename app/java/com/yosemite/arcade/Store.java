@@ -309,8 +309,7 @@ final class Store {
     int statsLevel() { int l = p.getInt("statsLevel", 0); return l >= 0 && l <= 2 ? l : 0; }
     void setStatsLevel(int l) { p.edit().putInt("statsLevel", l).apply(); }
 
-    /** Stream frame rate: Auto (30 fps games shown evenly, each frame two refreshes) or a steady 60. */
-    /** Friends' voices (1) and cameras (2) from the stream room, played on the TV (bits; default both). */
+    /** Friends' voices (1) and cameras (2) from the stream room, played on this device (bits; default both). */
     int roomMedia() { return p.getInt("roomMedia", 3); }
     void setRoomMedia(int m) { p.edit().putInt("roomMedia", m).apply(); }
     /** Others' cameras on this device where there is no free space beside the game: CameraPlace.AUTO, OVER or STRIP. */

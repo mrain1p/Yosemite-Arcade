@@ -39,7 +39,7 @@ final class LocalMedia {
          * it was last switched on (it stopped later), so this was no failed start. A failed start is already remembered
          * as off (Store.mediaFailed): the sink only tells the player. Any thread.
          */
-        default void stopped(String why, boolean ran) { }
+        default void camStopped(String why, boolean ran) { }
         /**
          * The same for the mic: it stopped by itself and is off now (the switch too; a failed start is already
          * remembered as off). why: in a player's words. Main thread, after whatever switched it on has finished

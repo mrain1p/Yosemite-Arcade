@@ -169,7 +169,6 @@ final class Phones {
         @Override public String consoleSlug() { PhoneHub.Host g = game; return g == null ? "" : g.consoleSlug(); }
         @Override public String consoleName() { PhoneHub.Host g = game; return g == null ? "" : g.consoleName(); }
         @Override public String invite(String permission) { PhoneHub.Host g = game; return g == null ? null : g.invite(permission); }
-        @Override public int claimSlot(String name) { return claimSlot(name, -1); }
         @Override public int claimSlot(String name, int prefer) {
             PhoneHub.Host g = game;
             if (g != null) return g.claimSlot(name, prefer);

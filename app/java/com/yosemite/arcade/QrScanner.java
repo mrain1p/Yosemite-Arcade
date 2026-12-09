@@ -70,7 +70,11 @@ final class QrScanner extends FrameLayout {
         void onBack();
     }
 
-    /** The camera permission's request code (41 / 42 mic and camera in a game, 43 notifications, 45 Bluetooth). */
+    /**
+     * The camera permission's request code. The others, each named where it is asked: 41 / 42 mic and camera
+     * (MineControl.ASK_MIC / ASK_CAM), 43 notifications (Notify.ASK), 45 Bluetooth (Pairing.REQUEST), 46 mic and
+     * camera together (LocalMedia.START_ASK).
+     */
     static final int REQUEST = 44;
     /** The size asked of the camera for reading: big enough for a TV's code across a room, small enough to read fast. */
     static final int WANT_W = 1280, WANT_H = 720;

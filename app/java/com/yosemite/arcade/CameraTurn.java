@@ -18,9 +18,6 @@ import android.view.Surface;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.FutureTask;
-import java.util.concurrent.TimeUnit;
 
 /**
  * A phone's camera turned the right way up for friends, on the graphics chip, between the camera and the encoder.
@@ -85,27 +82,13 @@ final class CameraTurn implements SurfaceTexture.OnFrameAvailableListener, Displ
     private final FloatBuffer pos = floats(new float[]{-1, -1, 1, -1, -1, 1, 1, 1}), uv = floats(new float[8]);
 
     /**
-     * Makes the turn on the camera thread h (waits for it, a few ms): drawing into encoderInput, for a camera buffer
-     * of bw x bh. beforeFrame runs before each picture is drawn (the encoder's finished pictures taken out first, so
-     * drawing never waits on a full encoder). Throws when the graphics chip can't. Called on h's thread itself (as
-     * LocalMedia does), it is made there and then.
+     * Makes the turn on the camera thread h, called on h's thread itself (as CameraSend does): drawing into
+     * encoderInput, for a camera buffer of bw x bh. beforeFrame runs before each picture is drawn (the encoder's
+     * finished pictures taken out first, so drawing never waits on a full encoder). Throws when the graphics chip can't.
      */
     static CameraTurn start(Handler h, Context c, Surface encoderInput, int bw, int bh, int sensorDeg, boolean front,
                             Runnable beforeFrame, Failed onFail) throws Exception {
-        if (h.getLooper() == android.os.Looper.myLooper()) return new CameraTurn(h, c, encoderInput, bw, bh, sensorDeg, front, beforeFrame, onFail);
-        final FutureTask<CameraTurn> f = new FutureTask<>(() -> new CameraTurn(h, c, encoderInput, bw, bh, sensorDeg, front, beforeFrame, onFail));
-        h.post(f);
-        try {
-            return f.get(3, TimeUnit.SECONDS);
-        } catch (ExecutionException e) {
-            Throwable t = e.getCause();
-            throw t instanceof Exception ? (Exception) t : new IllegalStateException(String.valueOf(t));
-        } catch (java.util.concurrent.TimeoutException e) {
-            // made late after all: let it go then, on its thread
-            h.post(() -> { try { if (f.isDone() && !f.isCancelled()) f.get().release(); } catch (Exception ignored) { } });
-            f.cancel(false);
-            throw e;
-        }
+        return new CameraTurn(h, c, encoderInput, bw, bh, sensorDeg, front, beforeFrame, onFail);
     }
 
     private CameraTurn(Handler h, Context c, Surface encoderInput, int bw, int bh, int sensorDeg, boolean front,
