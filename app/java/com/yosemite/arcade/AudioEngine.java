@@ -18,8 +18,8 @@ import java.util.concurrent.TimeUnit;
  * (MediaCodec) → a short queue → AAudio low-latency output (NativeAudio), or AudioTrack when the
  * native library isn't there.
  *
- * The queue target adapts: it starts at 40 ms; each run-dry moment (Wi-Fi delivering packets in a
- * clump) raises it 10 ms, up to 80 ms; three calm minutes lower it 5 ms. Above target the output leaves
+ * The queue target adapts: it starts at 30 ms; each run-dry moment (Wi-Fi delivering packets in a
+ * clump) raises it 10 ms, up to 80 ms; a calm minute lowers it 5 ms. Above target the output leaves
  * out a sample now and then (arcadeaudio.c), so the delay settles at the target instead of above it.
  *
  * AAudio has two outputs. The fast one ("exclusive", straight to the sound hardware) adds about 10 ms on the Google
@@ -31,7 +31,9 @@ import java.util.concurrent.TimeUnit;
  */
 final class AudioEngine {
     private static final int RATE = 48000, CH = 2;
-    private static final int MIN_TARGET_MS = 20, START_TARGET_MS = 40, MAX_TARGET_MS = 80;
+    private static final int MIN_TARGET_MS = 20, START_TARGET_MS = 30, MAX_TARGET_MS = 80;
+    /** Calm this long (no dropout) lowers the target 5 ms. Was 3 minutes: 12 minutes from 40 to 20 (review 2026-12-07). */
+    private static final long CALM_MS = 60_000;
 
     private final ArrayBlockingQueue<byte[]> packets = new ArrayBlockingQueue<>(64);
     private volatile boolean running;
@@ -491,7 +493,7 @@ final class AudioEngine {
             // a dropout is audible, a few ms more delay isn't: up quickly, down slowly
             if (newRuns > 0 && targetMs < MAX_TARGET_MS) { targetMs += 10; calmSince = now; applyTarget(out); }
             else if (newRuns > 0) calmSince = now;
-            else if (now - calmSince > 180_000 && targetMs > MIN_TARGET_MS) { targetMs -= 5; calmSince = now; applyTarget(out); }
+            else if (now - calmSince > CALM_MS && targetMs > MIN_TARGET_MS) { targetMs -= 5; calmSince = now; applyTarget(out); }
             if (!fast && nextFastTry != 0 && now >= nextFastTry && !fastTrying && !debugStaySlow) { // not the exclusive output
                 int dev = deviceMs();
                 if (dev >= 0 && !late(dev)) nextFastTry = 0;   // a shared output on the fast path (seen: 27 ms): nothing to gain
