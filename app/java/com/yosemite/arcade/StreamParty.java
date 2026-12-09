@@ -347,7 +347,7 @@ final class StreamParty {
      */
     java.util.List<Person> whoIsHere() {
         java.util.List<Person> out = new java.util.ArrayList<>();
-        boolean host = !a.joined && !a.inviteMode;
+        boolean host = !a.guest();
         // in a friend's game the player number is the seat the host gave us
         java.util.Set<Integer> mine = a.input == null ? new java.util.HashSet<>() : a.input.heldSlots();
         int guestSeat = 0;
@@ -408,7 +408,7 @@ final class StreamParty {
     /** The seats nobody holds, 1-based: the host can add a player to each (none on a guest's TV). */
     java.util.List<Integer> freeSeats(java.util.List<Person> here) {
         java.util.List<Integer> out = new java.util.ArrayList<>();
-        if (a.joined || a.inviteMode || a.input == null) return out;
+        if (a.guest() || a.input == null) return out;
         java.util.Set<Integer> taken = new java.util.HashSet<>();
         for (Person x : here) if (x.seat > 0) taken.add(x.seat);
         int seatCount = Math.min(4, a.input.seats());
@@ -457,7 +457,7 @@ final class StreamParty {
             return;
         }
         int seatCount = a.input == null ? 0 : Math.min(4, a.input.seats());
-        boolean hosting = !a.joined && !a.inviteMode;
+        boolean hosting = !a.guest();
         // (the board says "Seats follow the console: GameCube has four"; the app doesn't know a console's seat count,
         // only how many seats the stream gives: so say that)
         PlayMenu.Panel p = kit().players(m, hosting && seatCount > 1
@@ -490,7 +490,7 @@ final class StreamParty {
                     LibraryUi.ROW_PLAIN, this::showChat);
         }
         p.head("Invite");
-        if (!a.joined && !a.inviteMode && Messages.canWrite(a.apiOrigin)) {
+        if (!a.guest() && Messages.canWrite(a.apiOrigin)) {
             p.row(Icons.I.PLUS, "People on your server", a.openToOthers ? "send an invite" : "opens your game", true,
                     LibraryUi.ROW_PLAIN, a::invitePeople);
         }
@@ -517,7 +517,7 @@ final class StreamParty {
                     () -> PlayMenu.bigQr(a, "Scan with the phone's camera: it becomes a controller", link));
         }
         p.head("Not here");
-        if (!a.joined && !a.inviteMode && Messages.canWrite(a.apiOrigin)) {
+        if (!a.guest() && Messages.canWrite(a.apiOrigin)) {
             p.row(Icons.I.PEOPLE, "Someone on your server", a.openToOthers ? "send an invite" : "opens your game", true,
                     LibraryUi.ROW_PLAIN, a::invitePeople);
         }
@@ -623,6 +623,10 @@ final class StreamParty {
     volatile MineControl mine; // our own microphone / camera to them, and "You"
     /** Phones by this TV playing on seats of their own in the room (RoomLink.Events.seatedHere): players here too. */
     volatile int seatedHere;
+    /** A friend's game from an invite link: our own line in its room, from the seat the link gave us. */
+    volatile String invitePublicId = "";
+    /** ...and the name we say there (StreamActivity.guestName), "" when we have none. */
+    volatile String inviteName = "";
 
     private int roomAsk, roomTries;
     private static final long[] ROOM_AGAIN_MS = {2000, 4000, 8000, 15_000};
@@ -657,7 +661,7 @@ final class StreamParty {
             final String rt = a.roomUserToken;
             // a guest's own line in the room (one in by an invite link: the seat the link gave, when the context has none)
             final String ctxId = RommApi.str(o, "userPublicId");
-            final String myPublicId = ctxId.isEmpty() && a.role().byInvite() ? a.invitePublicId : ctxId;
+            final String myPublicId = ctxId.isEmpty() && a.role().byInvite() ? invitePublicId : ctxId;
             a.main.post(() -> {
                 if (a.game.ending() || room != null) return;
                 // the tiles are the game's: under its loading screen (a lone name over the steps before), over the controller
@@ -697,8 +701,8 @@ final class StreamParty {
                         a.main.post(a::peopleChanged);
                     }
                     // a guest: the host ends the game (its word as it quits), or the server ended it
-                    @Override public void hostEnds(JSONObject word) { if (a.guest()) a.hostGameOver("its word in the room", word, true); }
-                    @Override public void sessionEnded() { if (a.guest()) a.hostGameOver("the room says the game ended", null, false); }
+                    @Override public void hostEnds(JSONObject word) { if (a.guest()) a.gameOver.hostOver("its word in the room", word, true); }
+                    @Override public void sessionEnded() { if (a.guest()) a.gameOver.hostOver("the room says the game ended", null, false); }
                     @Override public void seatedHere(java.util.Set<Integer> slots) {
                         // phones by this TV on seats of their own play on this screen too (Auto's cameras); our own
                         // extra seats are counted already, with the controllers they carry
@@ -723,7 +727,7 @@ final class StreamParty {
                         // in by an invite link the stream server knows no name for us (it makes one up, "User-402"):
                         // say ours, as the phone page and a phone as a controller do; again on every reconnect
                         if (a.role().byInvite()) {
-                            String n = a.inviteName; // (read from RomM before we connected: a cold start knows none yet)
+                            String n = inviteName; // (read from RomM before we connected: a cold start knows none yet)
                             RoomLink r = room;
                             if (r != null && n != null && !n.isEmpty()) {
                                 try { r.action(new JSONObject().put("action", "set_username").put("username", n.length() > 25 ? n.substring(0, 25) : n)); }

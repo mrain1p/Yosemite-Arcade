@@ -72,6 +72,37 @@ public final class AGameOverArrivesOnceWhicheverWayComesFirst {
         T.eq(GameEnd.Act.START, e.ask(6000, false), "after 5 s: ask again");
     }
 
+    public static void testTheWordWhileWaitingRunsTheWaitingEndOnce() {
+        GameEnd e = new GameEnd();
+        Runnable end = () -> { };
+        e.hostOver(null, false, false, false);
+        T.yes(e.waitForHostWord(true), "the room's end: a moment for the word");
+        e.waitWith(end);
+        T.eq(GameEnd.Act.NOW, e.hostOver(WORD, true, true, false), "the word comes");
+        T.yes(e.takeWaiting() == end, "the waiting end is taken, to run now");
+        T.yes(e.takeWaiting() == null, "and only once");
+        T.eq(GameEnd.Act.NOTHING, e.hostOver(WORD, true, true, false), "another word: nothing waits, nothing more");
+    }
+
+    public static void testSavedOnAnotherTakesBackTheWaitingSessionEnded() {
+        GameEnd e = new GameEnd();
+        Runnable sessionEnded = () -> { };
+        T.yes(e.ownOver(false), "a heartbeat's 404: begin");
+        e.waitWith(sessionEnded);
+        T.yes(e.savedOnAnother(true), "my other device's word");
+        T.yes(e.takeWaiting() == sessionEnded, "'Session ended' is taken back, never shown");
+        T.yes(e.takeWaiting() == null, "nothing left waiting");
+    }
+
+    public static void testAWaitThatRanOutLeavesNothingWaiting() {
+        GameEnd e = new GameEnd();
+        T.yes(e.ownOver(false), "begin");
+        e.waitWith(() -> { });
+        e.waited();
+        T.yes(e.takeWaiting() == null, "the end ran: a late word takes nothing back");
+        T.no(e.savedOnAnother(false), "and a word this screen need not heed changes nothing");
+    }
+
     public static void testNoAskOnceOverOrLeaving() {
         GameEnd e = new GameEnd();
         T.eq(GameEnd.Act.NOTHING, e.ask(1000, true), "leaving");

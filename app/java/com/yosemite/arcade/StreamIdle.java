@@ -60,7 +60,7 @@ final class StreamIdle {
 
     /** The question over the game: Keep playing first and focused (OK, A, Back and a tap beside it all keep playing). */
     private void ask() {
-        if (a.isFinishing() || a.game.ending()) return;
+        if (!Ui.alive(a) || a.game.ending()) return;
         dismiss();
         a.closeMenu();
         // the dialog takes the keys from here: nothing may stay held in the game (its key-ups go to the dialog)

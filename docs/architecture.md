@@ -203,7 +203,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
 ### Streaming (the native player)
 - `StreamActivity`: the session's life: prepare, start screen, claim, connect, play, menu, quit. It wires its parts
   together, each keeping its own state: `StreamParty`, `StreamAway` (a phone's wait), `StreamMenuPanels`,
-  `StreamIdle`, `StreamStats`, `StreamSavePicture`, `StreamEndCard`, `StreamSpotWait`. No picture after connecting
+  `StreamIdle`, `StreamStats`, `StreamSavePicture`, `StreamEndCard`, `StreamSpotWait`, `StreamGameOver`. No picture after connecting
   is judged by `PictureWait` (plain Java): sound but no frame blames the server, only nothing at all the network.
   Where the game is, is `GamePhase` (plain Java, written only by its moves); whose game it is, is `StreamRole`. The
   game's own connection is a `WsSlot` (`StreamActivity.link`). How a start reads RomM's answers is `ClaimAnswer`
@@ -219,13 +219,15 @@ These are the invariants. A change that breaks one is wrong even when it works.
   RomM gave. Only code 0 counts as not reached.
 - `GameEnd` (plain Java, one state): how a game came to be over. Whichever way comes first (the host's frame,
   `game-over`, `session_ended`, a 404, a drop asked about, `game-ended`) moves it once; later ways only add what
-  they know. Its waits are its constants (`HOST_WORD_MS`, `OWN_WORD_MS`, `ASK_ANSWER_MS`, `ASK_EVERY_MS`); a fault
+  they know; the one end that waits a moment for its word is kept there too (`waitWith`, `takeWaiting`).
+  `StreamGameOver` (one per game screen) acts on it: the hangout's `game-over`, `game-moved` and `game-ended`, a
+  heartbeat's 404 (`own`), the ask after a drop (`ask`), the host's word to the room (`word`). Its waits are its constants (`HOST_WORD_MS`, `OWN_WORD_MS`, `ASK_ANSWER_MS`, `ASK_EVERY_MS`); a fault
   that ends a running game is saved and quit like any end (`problemPage`). An end counts (`End.over`: `game-ended`
   sent, `Lockout.over` kept) only when RomM answered it, or answered 404 and its status calls the game over too;
   otherwise the game is left running (`End.held`).
 - The end of a game others were in: the host tells the room before it quits (`RoomLink.sayEnding`, frame `0x54`)
   and the hangout's `game-over`. A guest leaves on either, on the room's `session_ended`, or when RomM and the seat,
-  asked after a drop, say the game is over (`HostCheck`, plain Java; `StreamActivity.askGameOver`). "<host> ended the
+  asked after a drop, say the game is over (`HostCheck`, plain Java; `StreamGameOver.ask`). "<host> ended the
   game" only on the host's app's own word, else "The game has ended"; a guest has nothing to save. Then `PlayedWith`
   (plain Java) decides the card: who played (People who held a seat, never a phone by this TV: `StreamParty.met`,
   `RoomLink.seatedNow`, `PlayedWith.seated`), "Stay together" (`stayHow`, `inviteToTake`), "Join the party",
@@ -255,7 +257,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
   `VideoPipe` (what each frame is and the pacing, on the network thread), `FrameFeed` (plain Java, frames waiting
   for the decoder), `VideoDecoder` (the decoder and its two threads), `FrameShow`, `VideoStats` (lock order: decoder,
   then feed or pace), `Decoders` (the decoder for the codec a keyframe names), `FrameRate`, `QueueWait`, `StartRate`
-  (plain Java each). A decoder that falls behind never makes the player call frames lost at once: `DecodeGate`
+  (plain Java each; the rate a game opens at and reached is `StreamStats.openRate` / `rate`). A decoder that falls behind never makes the player call frames lost at once: `DecodeGate`
   (plain Java; `DecoderHold`) lets a frame go only after a backlog has stood a while, never a keyframe;
   `DecodePace` (plain Java) has the host ask for fewer frames (`DECODE_PACE`) while it stays behind and takes it
   off while it decodes nothing (`StreamActivity.restPace`), since it caps everyone's picture; a pace is decided and
@@ -270,7 +272,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `StreamScreens` (loading, start screen, stats overlay; `StatsVerdict` words it), `PlayMenu` (the game menu: Game and
   Party tabs; an open Party tab is drawn again when who is here changes, `StreamActivity.peopleChanged`,
   `StreamParty.shownAs`, the focus kept by label, `PlayMenu.focusSpot` / `placeAgain`; which panel is open is its
-  `PlayMenu.Kind`, never its title). The Players panels of both game menus are `PlayersKit`'s.
+  `PlayMenu.Kind`, never its title). The Players panels of both game menus are `PlayersKit`'s,
+  and so is what a player taking or leaving a seat says (`joined`, `left`).
 - `StreamParty` (phones, room, invites, adding players; `Ui.share` for a code on a phone), `RoomLink` (the stream
   room: who is here, chat, seating guests; never itself among the others, `isMe`; the stream server's own lines are
   never chat, `fromServer`), `RoomMedia` (others' voices and cameras, decoded off the room socket's reader; a tile's
@@ -427,7 +430,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - Background work runs on `Work`'s pools (NET, FEED, PICS, SOON, SLOW, DISK); work that keeps its order uses a
   `Work.lane`. The stream's real-time threads stay their own. A screen hears of a change through `Listeners` (it adds
   and removes its own); a hook with one owner says so (`Party.gameScreenIn` / `gameScreenOut`,
-  `PartyService.holdGame` / `dropGame`, `PlayingWatch`). `Ui.alive` is the one "still there" check for late work.
+  `PartyService.holdGame` / `dropGame`, `PlayingWatch`). `Ui.alive` is the one "still there" check for late work,
+  the game screen's too; only a screen deciding about its own end asks `isFinishing` (its `onStop` / `onDestroy`,
+  `StreamEndCard.leaving`, `StreamAway.swiped`), since a screen already finishing must still save and quit.
 - `Device` (TV or phone / tablet, the window's size, full screen on hand-held; the device's name in player text:
   `here` / `hereCap` / `kind`, never "this TV" written out).
 - `Look` (tokens; `form`, `edge`, `dw`, `grid`, `text`; `anchor` / `restore`), `Ui`, `Dlg` (pop-ups), `Toasts`,

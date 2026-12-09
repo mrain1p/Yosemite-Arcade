@@ -851,7 +851,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
     @Override
     public void onPlayerLeft(int slot, String name) {
         main.post(() -> {
-            Overlays.notice(this, root, "Player " + (slot + 1) + " disconnected  ·  their spot is kept");
+            gameMenu.left(slot + 1);
             notes.badge(4000);
             refreshMenuPeople();
         });
