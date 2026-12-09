@@ -1,6 +1,5 @@
 package com.yosemite.arcade;
 
-import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Typeface;
@@ -67,8 +66,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     private QrScanner scanner;
     // (read on the room's and the face page's threads too)
     private volatile RoomMedia roomMedia;
-    private volatile LocalMedia mine;
-    private android.view.TextureView selfPic;
+    private volatile MineControl mine; // your mic and camera, once the room is in
 
     private volatile PadLink link;
     private volatile PadConn seat;
@@ -82,7 +80,6 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     private boolean up, everUp, ended, resumed, held, keysSaid, keysAsked, waiting;
     private final List<String[]> lines = new ArrayList<>(); // [from, text, "1" = said here]
     private long awayAt, awayMs = AWAY_MS, lastBytes;
-    private boolean mineWaits; // the room came in while away: mic and camera start when the player is back (comeBack)
     private int ticks;
     private android.os.PowerManager.WakeLock awayLock;
 
@@ -540,17 +537,16 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     }
 
     @Override public void keyframeWanted() {
-        LocalMedia m = mine;
+        MineControl m = mine;
         if (m != null) m.keyframe();
     }
 
     @Override public void roomOpen() {
         main.post(() -> {
             if (seat == null || ended) return;
-            // stepped away before the room was in: nothing starts in the background (Android refuses the camera there,
-            // and a mic would send whatever they went to); it starts when they are back (comeBack)
-            if (mine == null && awayAt != 0) mineWaits = true;
-            else if (mine == null) startMine(); else mine.announce();
+            // (stepped away before the room was in: nothing starts in the background, Android refuses the camera
+            // there and a mic would send whatever they went to; it starts when they are back, MineControl.back)
+            if (mine == null) startMine(); else mine.announce();
         });
     }
 
@@ -574,12 +570,10 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         main.removeCallbacks(awayOver);
         releaseAwayLock();
         awayAt = 0;
-        mineWaits = false;
         face.releaseAll();
-        LocalMedia m = mine;
+        MineControl m = mine;
         mine = null;
         if (m != null) m.stop();
-        selfPic = null;
         RoomMedia rm = roomMedia;
         roomMedia = null;
         if (rm != null) rm.stop();
@@ -783,101 +777,36 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     private void startMine() {
         final PadConn s = seat;
         if (s == null || !s.media()) return;
-        mine = new LocalMedia(this, new LocalMedia.Sink() {
-            @Override public boolean frame(byte[] f) { return s.sendMedia(f); }
+        mine = new MineControl(this, new MineControl.Room() {
+            @Override public boolean send(byte[] f) { return s.sendMedia(f); }
             @Override public boolean up() { return s.mediaUp(); }
-            @Override public void state(String kind, boolean on) {
-                try { s.action(new JSONObject().put("action", kind + "_state").put("state", on ? 1 : 0)); } catch (Exception ignored) { }
-                if ("video".equals(kind)) main.post(() -> selfView(on));
-                // every way a mic or camera goes on or off (a switch, a camera that stopped): the bar shows what runs
-                main.post(() -> { if (!ended) bar(); });
+            @Override public void action(JSONObject a) { s.action(a); }
+        }, new MineControl.Screen() {
+            @Override public void notice(String text) { PadActivity.this.notice(text); }
+            @Override public void changed() { bar(); }
+            @Override public void started() { // once a seat: the notice that your mic or camera is on, and how to turn it off
+                bar();
+                String t = MediaStart.notice(mineOn(false), mineOn(true), MediaStart.BAR);
+                if (t != null && notes != null) notes.notice(t, 5000, false, null, true); // (once a seat: kept until seen)
             }
-            @Override public void selfChanged() { main.post(() -> selfView(mineOn(true))); }
-            @Override public void micStopped(String why) { main.post(() -> { if (!ended) { notice(why); bar(); } }); } // (RM-D3)
-            @Override public void stopped(String why, boolean ran) {
-                // (a failed start is saved as off by LocalMedia itself now)
-                main.post(() -> {
-                    if (ended) return;
-                    notice(why);
-                    bar(); // the camera button says Off
-                });
-            }
-        });
-        // nothing starts while Android asks: no mic live behind a question that covers the bar showing it off
-        String[] ask = LocalMedia.startAsk(this, byTheTv());
-        if (ask.length > 0) { requestPermissions(ask, LocalMedia.START_ASK); return; } // (both start once answered)
-        mineStart();
-        mineStarted();
-    }
-
-    /**
-     * Your mic and camera as you left them (Store: on a phone, on until you turned one off), but by the TV the mic
-     * stays off until you turn it on: it would carry the TV's sound to the others. What is already on stays. The
-     * event log says why the mic starts off.
-     */
-    private void mineStart() {
-        LocalMedia m = mine;
-        if (m == null) return;
-        if (!m.micOn()) {
-            String micWhy = LocalMedia.micOff(this, byTheTv());
-            DebugLog.add(this, DebugLog.EVENT, "Your mic: " + (micWhy == null ? "on at the start" : "off (" + micWhy + ")"));
-            if (micWhy == null) m.setMic(true);
-        }
-        if (!m.camOn() && store.sendCam() && LocalMedia.allowed(this, Manifest.permission.CAMERA)) m.setCam(true);
-    }
-
-    /** Once a seat: the notice that your mic or camera is on, and how to turn it off. */
-    private void mineStarted() {
-        bar();
-        String t = MediaStart.notice(mineOn(false), mineOn(true), MediaStart.BAR);
-        if (t != null && notes != null) notes.notice(t, 5000, false, null, true); // (once a seat: kept until seen)
+            @Override public boolean away() { return awayAt != 0; }
+            @Override public boolean over() { return ended; }
+        }, this::byTheTv, roomMedia);
+        mine.start();
     }
 
     /** This phone scanned the TV's own code: it is by the TV. */
     private boolean byTheTv() { return link != null && link.byTheTv(); }
 
     private boolean mineOn(boolean cam) {
-        LocalMedia m = mine;
-        return m != null && (cam ? m.camOn() : m.micOn());
+        MineControl m = mine;
+        return m != null && m.on(cam);
     }
 
     private void toggleMine(boolean cam) {
-        LocalMedia m = mine;
+        MineControl m = mine;
         if (m == null) { notice("Your " + (cam ? "camera" : "mic") + " can go on once you're in the game"); return; }
-        boolean on = !(cam ? m.camOn() : m.micOn());
-        String perm = cam ? Manifest.permission.CAMERA : Manifest.permission.RECORD_AUDIO;
-        if (on && !LocalMedia.allowed(this, perm)) {
-            requestPermissions(new String[]{perm}, cam ? 42 : 41);
-            return;
-        }
-        setMine(cam, on);
-    }
-
-    private void setMine(boolean cam, boolean on) {
-        LocalMedia m = mine;
-        if (m == null) return;
-        boolean ok = cam ? m.setCam(on) : m.setMic(on);
-        store.chose(cam, on, ok, byTheTv());
-        if (on && !ok) notice(m.problem);
-        else if (on) notice(cam ? "Your camera is on: the others see you" : "Your mic is on: the others hear you");
-        bar();
-        DebugLog.add(this, DebugLog.EVENT, (cam ? "Your camera " : "Your mic ") + (on && ok ? "on" : "off"));
-    }
-
-    /** While your camera is on, your own picture first among the camera tiles ("You"; LocalMedia.selfPicture). */
-    private void selfView(boolean on) {
-        LocalMedia m = mine;
-        RoomMedia rm = roomMedia;
-        if (rm == null) return;
-        boolean want = on && m != null && m.camOn() && m.canPreview() && !ended;
-        if (want == (selfPic != null)) return;
-        if (!want) {
-            selfPic = null;
-            rm.self(null);
-            return;
-        }
-        selfPic = m.selfPicture(this, x -> selfPic == x);
-        rm.self(selfPic);
+        m.toggle(cam);
     }
 
     @Override
@@ -885,17 +814,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         super.onRequestPermissionsResult(code, permissions, results);
         QrScanner q = scanner;
         if (q != null && q.permission(code, results)) return;
-        if (code == LocalMedia.START_ASK) { // what Android allowed starts; a refusal stays off quietly (and is remembered)
-            LocalMedia.startAsked(this, permissions, results);
-            if (mine == null || ended) return;
-            mineStart();
-            mineStarted();
-            return;
-        }
-        if (code != 41 && code != 42) return;
-        boolean granted = results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
-        if (granted) setMine(code == 42, true);
-        else notice("Without that, the others can't " + (code == 42 ? "see" : "hear") + " you");
+        MineControl.answered(mine, this, code, permissions, results);
     }
 
     // ---- the screen's life ----------------------------------------------------------------------------------------
@@ -946,8 +865,8 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     /** The player left the app: mic and camera off for now, friends' voices quiet; the seat waits awayMs. */
     private void goAway() {
         awayAt = SystemClock.elapsedRealtime();
-        LocalMedia m = mine;
-        if (m != null) m.pause();
+        MineControl m = mine;
+        if (m != null) m.away();
         RoomMedia rm = roomMedia;
         if (rm != null) rm.pause(true);
         if (held) PartyService.away(this, System.currentTimeMillis() + awayMs, true);
@@ -969,9 +888,8 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         if (held) PartyService.back(this);
         RoomMedia rm = roomMedia;
         if (rm != null) rm.pause(false);
-        LocalMedia m = mine;
-        if (mineWaits) { mineWaits = false; if (m == null && seat != null && !ended) startMine(); } // the room came in while away
-        else if (m != null && m.resume()) bar();
+        MineControl m = mine;
+        if (m != null) m.back(); // (the room came in while away: they start now)
         DebugLog.add(this, DebugLog.EVENT, "Controller only: back after " + away / 1000 + " s");
     }
 
