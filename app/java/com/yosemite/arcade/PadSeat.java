@@ -1,14 +1,11 @@
 package com.yosemite.arcade;
 
-import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
-import android.util.Base64;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 /**
@@ -16,7 +13,8 @@ import java.util.Map;
  * the way the phone page's direct mode takes one (phone.html) and the way {@link ExtraSeat} does for the TV's extra
  * players. The invite from the TV's code gives a seat token; the room (names, chat, voices and cameras, the TV's
  * menu frames) and the stream socket (this seat's gamepad only, the picture stopped) open with it, and the host's
- * {@link RoomLink} hands it the next free player number.
+ * {@link RoomLink} hands it the next free player number. The stream connection is a {@link SeatLink}, as an extra
+ * seat's is.
  *
  * Connection: the stream socket comes back after 1, 2, 4, 8, then 15 s. When it fails twice, or closes within 5 s
  * of opening, the seat itself is asked for: a real refusal (401 / 403 / 404 / 409) means the seat is gone, and a
@@ -69,7 +67,8 @@ final class PadSeat implements PadConn {
     // the seat (main thread, except where volatile)
     private volatile String token, me = "";
     private volatile RoomLink room;
-    private volatile SelkiesSocket socket;
+    /** The stream socket (this seat's gamepad): one connection at a time, a replaced one's events never come. */
+    private final SeatLink conn;
     private volatile StreamInput input;
     private volatile int idx = -1;
     private volatile boolean stopped, wantKeys, hasKeys;
@@ -89,6 +88,7 @@ final class PadSeat implements PadConn {
         this.name = name == null || name.trim().isEmpty() ? "Phone" : name.trim();
         this.host = link.dev.isEmpty() ? "TV" : link.dev;
         this.l = l;
+        this.conn = new SeatLink(WsRoute.of(link.origin, null), link.station, seatEvents);
     }
 
     // ---- taking the seat -----------------------------------------------------------------------------
@@ -265,7 +265,7 @@ final class PadSeat implements PadConn {
 
     /** Bytes the stream socket in use has received (Debug mode's per-minute line: the game's sound only, no picture). */
     @Override public long bytesIn() {
-        SelkiesSocket s = socket;
+        SelkiesSocket s = conn.socket();
         return s == null ? 0 : s.bytesIn;
     }
 
@@ -275,8 +275,7 @@ final class PadSeat implements PadConn {
         main.removeCallbacksAndMessages(null);
         StreamInput in = input;
         if (in != null) in.externalGone(0); // js,d: the server lets go of everything held
-        SelkiesSocket s = socket;
-        if (s != null) s.close();
+        conn.close();
         RoomLink r = room;
         if (r != null) r.stop();
     }
@@ -301,12 +300,9 @@ final class PadSeat implements PadConn {
 
     /** What this phone asks of the host: 2 a controller, 3 one that wants keys too; height: the TV's number or 1. */
     private void wants() {
-        RoomLink r = room;
-        if (r == null) return;
-        try {
-            r.action(new JSONObject().put("action", "client_resolution").put("width", wantKeys && link.byTheTv() ? 3 : 2)
-                    .put("height", link.byTheTv() ? Integer.parseInt(link.tv) : 1));
-        } catch (Exception ignored) { }
+        int tv;
+        try { tv = link.byTheTv() ? Integer.parseInt(link.tv) : 1; } catch (NumberFormatException notANumber) { return; }
+        SeatLink.sayKind(room, wantKeys && link.byTheTv() ? 3 : 2, tv);
     }
 
     private final RoomLink.Events events = new RoomLink.Events() {
@@ -316,8 +312,7 @@ final class PadSeat implements PadConn {
             main.post(() -> {
                 RoomLink r = room;
                 if (r == null || stopped) return;
-                try { r.action(new JSONObject().put("action", "set_username").put("username", name.length() > 25 ? name.substring(0, 25) : name)); }
-                catch (Exception ignored) { }
+                SeatLink.sayName(r, name);
                 wants();
             });
             l.roomOpen();
@@ -362,22 +357,12 @@ final class PadSeat implements PadConn {
 
     private void connect() {
         if (stopped) return;
-        Uri u = Uri.parse(link.origin);
-        boolean tls = "https".equals(u.getScheme());
-        int port = u.getPort() > 0 ? u.getPort() : (tls ? 443 : 80);
-        String h = u.getHost();
-        String b64 = Base64.encodeToString(token.getBytes(StandardCharsets.UTF_8), Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
-        Conn c = new Conn();
-        SelkiesSocket s = new SelkiesSocket(c);
-        c.s = s;
+        SelkiesSocket s = conn.connect(token);
         StreamInput in = new StreamInput(s);
         in.setAllowed(new int[0]); // nothing is announced before the server says which seat is ours
         in.externalConnect(0, name);
-        socket = s;
         input = in;
         openedAt = 0;
-        s.connect(h, port, tls ? h : null, h + (u.getPort() > 0 ? ":" + u.getPort() : ""),
-                link.station + "/stream/api/websockets", new String[]{"selkies", "selkies.token." + b64}, link.origin);
     }
 
     /**
@@ -394,46 +379,27 @@ final class PadSeat implements PadConn {
         }
     };
 
-    /** One stream socket's events; a replaced socket's late ones are dropped. */
-    private final class Conn implements SelkiesSocket.Listener {
-        volatile SelkiesSocket s;
+    /** The current stream connection's events (SeatLink drops a replaced one's); checked again on the main thread. */
+    private final SeatLink.Owner seatEvents = new SeatLink.Owner() {
+        private boolean current(SelkiesSocket s) { return conn.current(s) && !stopped; }
 
-        private boolean current() { return s != null && s == socket && !stopped; }
+        @Override public void opened(SelkiesSocket from) { main.post(() -> { if (current(from)) openedAt = android.os.SystemClock.uptimeMillis(); }); }
 
-        @Override public void onOpen(String protocol) { main.post(() -> { if (current()) openedAt = android.os.SystemClock.uptimeMillis(); }); }
+        @Override public void seated(SelkiesSocket from, int at) { main.post(() -> { if (current(from)) seat(at); }); }
 
-        @Override
-        public void onText(String t) {
-            if (!current()) return;
-            if (t.startsWith("AUTH_SUCCESS")) s.sendText("STOP_VIDEO"); // a controller: no picture
-            if (t.startsWith("AUTH_SUCCESS,") || t.startsWith("ROLE_UPDATE,")) {
-                final int at = slotOf(t.substring(t.indexOf(',') + 1));
-                main.post(() -> { if (current()) seat(at); });
-            } else if (t.startsWith("rumble,")) {
-                String[] f = t.split(",");
-                try {
-                    if (f.length >= 5 && Integer.parseInt(f[1].trim()) == idx) {
-                        int ms = Math.round(Float.parseFloat(f[4]));
-                        main.post(() -> l.rumble(ms));
-                    }
-                } catch (Exception ignored) { }
-            }
+        @Override public void text(SelkiesSocket from, String t) {
+            if (!t.startsWith("rumble,")) return;
+            String[] f = t.split(",");
+            try {
+                if (f.length >= 5 && Integer.parseInt(f[1].trim()) == idx) {
+                    int ms = Math.round(Float.parseFloat(f[4]));
+                    main.post(() -> l.rumble(ms));
+                }
+            } catch (Exception ignored) { }
         }
 
-        @Override public void onBinary(byte[] data, int len) { } // the game's sound and picture: not used here
-
-        @Override public void onClosed(String why) { main.post(() -> { if (current()) closed(); }); }
-    }
-
-    /** The seat's gamepad index from AUTH_SUCCESS / ROLE_UPDATE's JSON ({slot: N} or {slot: [N]}, 1-based), or -1. */
-    static int slotOf(String json) {
-        try {
-            Object sl = new JSONObject(json).opt("slot");
-            if (sl instanceof Number) return ((Number) sl).intValue() - 1;
-            if (sl instanceof JSONArray && ((JSONArray) sl).length() > 0) return ((JSONArray) sl).optInt(0) - 1;
-        } catch (Exception ignored) { }
-        return -1;
-    }
+        @Override public void closed(SelkiesSocket from, String why) { main.post(() -> { if (current(from)) PadSeat.this.closed(); }); }
+    };
 
     /** Main thread: the server said which gamepad is ours (or none). */
     private void seat(int at) {
@@ -455,7 +421,7 @@ final class PadSeat implements PadConn {
     private void closed() {
         long now = android.os.SystemClock.uptimeMillis();
         boolean quick = openedAt > 0 && now - openedAt < 5000;
-        socket = null;
+        conn.close();
         input = null;
         if (up) { up = false; l.connection(false); }
         if (downSince == 0) downSince = now;
@@ -484,10 +450,8 @@ final class PadSeat implements PadConn {
                 String refused = refusal(fresh, host);
                 if (refused != null) { end(refused); return; }
                 DebugLog.add(app, DebugLog.EVENT, "Controller only: the seat was gone, took a new one");
-                SelkiesSocket old = socket;
-                socket = null;
+                conn.close();
                 input = null;
-                if (old != null) old.close();
                 main.removeCallbacksAndMessages(null); // the old socket's next try, and the beat (start posts it again)
                 start(fresh);
             });

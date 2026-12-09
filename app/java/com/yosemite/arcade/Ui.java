@@ -28,6 +28,29 @@ final class Ui {
 
     private Ui() { }
 
+    /** How long a thread waits for the main thread's answer before it answers without it (callAndWait). */
+    static final long CALL_WAIT_MS = 2000;
+
+    /**
+     * Runs `work` on the main thread and waits for its answer, from any other thread (a phone asking for a seat: the
+     * seating runs where the game's state lives). The wait and the work agree on who wins: work that hasn't started
+     * within CALL_WAIT_MS never runs (the asker has its `fallback` already: the phone hears "full" or "slot,0"); work
+     * already under way is waited for and its answer taken.
+     */
+    static int callAndWait(android.os.Handler main, java.util.function.IntSupplier work, int fallback) {
+        final int[] got = {fallback};
+        final java.util.concurrent.atomic.AtomicBoolean open = new java.util.concurrent.atomic.AtomicBoolean(true);
+        final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        main.post(() -> {
+            if (!open.compareAndSet(true, false)) return; // too late: the asker already answered without it
+            try { got[0] = work.getAsInt(); } finally { done.countDown(); }
+        });
+        try {
+            if (!done.await(CALL_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS) && !open.compareAndSet(true, false)) done.await();
+        } catch (InterruptedException ignored) { }
+        return got[0];
+    }
+
     static int dp(Context c, float v) {
         return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, c.getResources().getDisplayMetrics()));
     }

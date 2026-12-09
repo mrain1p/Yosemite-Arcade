@@ -39,12 +39,16 @@ public final class PlayersPackOntoSeatsInOrder {
         return "js,c," + index + "," + Base64.getEncoder().encodeToString(name.getBytes(StandardCharsets.ISO_8859_1)) + ",4,17";
     }
 
-    /** An extra seat that isn't on the network, with a line of its own to read. */
+    /** An extra seat that isn't on the network, with a line of its own to read (its SeatLink's connection). */
     private static ExtraSeat seat(String name, Line line) throws Exception {
         ExtraSeat e = new ExtraSeat("http://stream.test", null, name, null);
-        Field f = ExtraSeat.class.getDeclaredField("socket");
+        SeatLink link = new SeatLink(WsRoute.of("http://stream.test", null), "/streaming", e);
+        Field s = SeatLink.class.getDeclaredField("socket");
+        s.setAccessible(true);
+        s.set(link, line.socket);
+        Field f = ExtraSeat.class.getDeclaredField("link");
         f.setAccessible(true);
-        f.set(e, line.socket);
+        f.set(e, link);
         return e;
     }
 

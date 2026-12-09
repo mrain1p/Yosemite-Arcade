@@ -15,6 +15,9 @@ CrashLog.java | package android.app.ApplicationExitInfo does not exist |  |
 CrashLog.java | package android.app.ApplicationExitInfo does not exist |  | 
 CrashLog.java | package android.app.ApplicationExitInfo does not exist |  | 
 CrashLog.java | package android.app.ApplicationExitInfo does not exist |  | 
+Decoders.java | cannot find symbol | method isSoftwareOnly() | variable i of type MediaCodecInfo
+Decoders.java | cannot find symbol | variable FEATURE_LowLatency | class CodecCapabilities
+Decoders.java | cannot find symbol | variable KEY_LOW_LATENCY | class MediaFormat
 Device.java | cannot find symbol | class DisplayCutout | package android.view
 Device.java | cannot find symbol | class Insets | package android.graphics
 Device.java | cannot find symbol | class WindowMetrics | package android.view
@@ -95,6 +98,3 @@ Updates.java | cannot find symbol | variable signingInfo | variable p of type Pa
 Updates.java | cannot find symbol | variable signingInfo | variable p of type PackageInfo
 Updates.java | cannot find symbol | variable signingInfo | variable p of type PackageInfo
 Updates.java | cannot find symbol | variable signingInfo | variable p of type PackageInfo
-VideoPipe.java | cannot find symbol | method isSoftwareOnly() | variable i of type MediaCodecInfo
-VideoPipe.java | cannot find symbol | variable FEATURE_LowLatency | class CodecCapabilities
-VideoPipe.java | cannot find symbol | variable KEY_LOW_LATENCY | class MediaFormat

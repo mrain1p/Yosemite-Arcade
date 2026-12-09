@@ -313,9 +313,11 @@ These are the invariants. A change that breaks one is wrong even when it works.
   stick's wobble) and the screen's own keys and touches. Time counts only for the host's game, in front, with
   nobody else in it. The close is told on the next screen by a dialog that stays (`PartyService.gameClosedIdle`),
   not a toast: the player was away when it happened.
-- `SelkiesSocket`: the websocket client. `FrameAck` (plain Java): the host's frame acks in the web client's four
+- `SelkiesSocket`: the websocket client; where each connection goes is `WsRoute`'s (plain Java: TLS, port, Host,
+  the home direct route tried once per route; the stream, an extra seat, the room, the hangout, the live feed). `FrameAck` (plain Java): the host's frame acks in the web client's four
   fields, sent from their own thread (`StreamActivity.ackTick`). `VideoPipe`: hardware decode and frame pacing (H.264 is
-  what the app asks the seat for; the pipe opens the decoder for whatever codec a keyframe's header names, `mimeOf`). `QueueWait`
+  what the app asks the seat for; the pipe opens the decoder for whatever codec a keyframe's header names, `Decoders`
+  choosing it and its low-latency keys). `FrameRate` (plain Java): a 30 fps game told from the frame sizes. `QueueWait`
   (plain Java) counts what smooth pacing's queue costs for the end line. `StartRate` (plain Java): the bitrate a game opens at. The network thread only
   decides on each frame and queues it; a feed thread waits for the decoder's input and a third takes its output.
   A decoder that falls behind never makes the player call frames lost at once: `DecodeGate` (plain Java) lets a frame go
@@ -328,10 +330,11 @@ These are the invariants. A change that breaks one is wrong even when it works.
   so they are kept for real losses. Every decoder open at a new size after the first picture tells the screen
   (`Listener.onSize`): the picture's shape, the DS touch area and the save picture follow it.
   A socket ends once: whoever ends it first (the owner's `close`, or the reader) wins, and an owner's close never
-  brings an `onClosed` after it (`SelkiesSocket.ended`). A new connection's `StreamInput` closes the old one first
-  (`StreamInput.close`: its pending trim of extra seats never runs); an `ExtraSeat` holds one connection at a time
-  and connects only once the host's own connection has the server's answer (`ExtraSeat.Owner.hostAnswered`): the
-  server seats whoever comes first. With no network at all (`Reach.offline`) the stream's three tries wait for it
+  brings an `onClosed` after it (`SelkiesSocket.ended`). **One connection at a time:** a connection is closed when it
+  is replaced, and its owner hears only the current one (`StreamActivity.current`, `SeatLink`). A new connection's
+  `StreamInput` closes the old one first (`StreamInput.close`: its pending trim of extra seats never runs); an
+  `ExtraSeat` connects only once the host's own connection has the server's answer (`ExtraSeat.Owner.hostAnswered`):
+  the server seats whoever comes first. With no network at all (`Reach.offline`) the stream's three tries wait for it
   (up to 45 s) and start again from the first when it is back; they are spaced 1, 2, 4 s.
   `AudioEngine` + `NativeAudio` + `app/jni/arcadeaudio.c`: Opus to a low-latency output with an adaptive queue. A game
   that got AAudio's slow (shared) output because the device's one fast output was taken asks for the fast one again
@@ -401,7 +404,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
   Nothing starts while the player has stepped away: a room that comes in meanwhile starts mic and camera, and plays
   friends' voices, only once they are back (`mineWaits`, in the game screen and `PadActivity`).
   Where a game's chat line goes is `GameChat`'s (plain Java): on a phone the game's room even alone, as the mic does.
-  `ExtraSeat` (a seat of its own for each extra local player), `StationApi`, `SetupTips`.
+  `ExtraSeat` (a seat of its own for each extra local player; its stream connection is a `SeatLink`, as a phone
+  controller's `PadSeat` is), `StationApi` (the stream server's session API; the seat message's slot, `slots`), `SetupTips`.
 
 ### Playing together
 - `PlayingWatch` (who is playing; the corner card), `Presence` (RomM activity, notifications, live socket).
@@ -457,6 +461,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
   remote's D-pad and OK quietly move the TV's own seat until anyone plays. A phone or tablet's own touch controls are
   a player ("You · this phone"); they are not the remote.
 - `PadBridge`: controllers to a standard gamepad state, four sticky seats, per-controller options. Player 1 first: the first controller or phone takes player 1 while nobody has it and no switched-on controller remembered there can take it back (`keptForController`); after that seats are sticky.
+  A phone is seated by one rule wherever it is, the lobby between games, a stream, an in-browser game (`Seats.pick`):
+  the seat kept for it on Players & controllers, player 1, its own seat from before, the first free, each only where no
+  switched-on controller is remembered; then any free seat. "Switched on" is one check, `Seats.controllersOn`
+  (Debug mode's fake pads count). `Buttons`: the standard buttons' one table (Android's key, label, a menu's key).
   Rumble for a controller's motor goes through `RumbleGate` (plain Java): at most one start every 80 ms per seat, a
   start that changes nothing left out, a stop at once (a game may send rumble many times a frame).
 - `Seats`: who holds players 1-4 before a game (this TV's controllers and phones, and the party's seat order).
@@ -470,7 +478,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `Pairing`: pairs a Bluetooth controller inside the app (Android 12+; a dialog, so a running stream keeps
   running). Older Android gets the TV's own Bluetooth settings.
   `PadNotice`, `ControllerTestActivity`, `SettingsPlayers`.
-- `Phones` (one phone page for the whole app; lobby between games), `PhoneHub` (LAN http + websocket),
+- `Phones` (one phone page for the whole app; lobby between games), `PhoneHub` (LAN http + websocket; its words both
+  ways are `LanWords`, plain Java, which `PadLan` speaks as a phone; seating, freeing and moving a phone take one lock,
+  and a move between games asks the host first, `Host.seatsMovable`), `Ui.callAndWait` (a phone's seat asked of the main thread),
   `PagePhones` (phones in in-browser games), `Lan` (shared LAN-page pieces).
 - `assets/phone.html` and `pad_<Family>.html/json`, `pad_index.json` (touch pads per console; generated). On its
   https copy one set of camera tiles moves between Talk and the controller, where it is a strip in a part of the

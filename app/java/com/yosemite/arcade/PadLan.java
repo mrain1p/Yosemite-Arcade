@@ -9,7 +9,8 @@ import org.json.JSONObject;
  * This phone as one of the TV's own phones on its Wi-Fi (the TV's local code: the party card, Settings › Players &
  * controllers › Use a phone, a TV that is a guest in a friend's game). The same page and socket the phone page's LAN
  * mode uses (PhoneHub): "info" first (a page that doesn't answer it is not a controller code: the TV's Join with a
- * link page, say), then the socket at "ws": hello with our name, a player number (slot), presses as text. The TV
+ * link page, say), then the socket at "ws": hello with our name, a player number (slot), presses as text (the words
+ * are {@link LanWords}'s, the TV's own table). The TV
  * holds a quick tap long enough itself and turns presses into its remote's keys while its own menu is open, so
  * nothing else is needed here. No room: no mic, camera or others' voices on this route.
  *
@@ -125,49 +126,7 @@ final class PadLan implements PadConn {
         return (path.endsWith("/") ? path : path + "/") + "ws";
     }
 
-    // ---- what the TV says ------------------------------------------------------------------------------------
-
-    /** One message from the TV, read (plain Java: the unit tests read it). */
-    static final class Msg {
-        static final int OTHER = 0, SLOT = 1, WAIT = 2, GAME = 3, FULL = 4, CHAT = 5, RUMBLE = 6, BYE = 7;
-        final int kind, n;
-        /** For "slot,N,S": S, the TV's own index of the seat (asked for again after a reconnect); else -1. */
-        int seat = -1;
-        final String from, text;
-
-        private Msg(int kind, int n, String from, String text) {
-            this.kind = kind;
-            this.n = n;
-            this.from = from;
-            this.text = text;
-        }
-
-        /** "slot,2,1" (the number the game shows, then the TV's seat index; an older TV sends "slot,2"), "wait", "game", "full", "chat,Sam,hi, there", "rumble,120", "bye". */
-        static Msg read(String m) {
-            if (m == null) return new Msg(OTHER, 0, "", "");
-            if (m.startsWith("slot,")) {
-                String[] f = m.substring(5).split(",");
-                Msg s = new Msg(SLOT, num(f[0]), "", "");
-                if (f.length > 1) s.seat = num(f[1]);
-                return s;
-            }
-            if (m.equals("wait")) return new Msg(WAIT, 0, "", "");
-            if (m.equals("game")) return new Msg(GAME, 0, "", "");
-            if (m.equals("full")) return new Msg(FULL, 0, "", "");
-            if (m.equals("bye")) return new Msg(BYE, 0, "", "");
-            if (m.startsWith("rumble,")) return new Msg(RUMBLE, num(m.substring(7)), "", "");
-            if (m.startsWith("chat,")) {
-                String r = m.substring(5);
-                int c = r.indexOf(',');
-                return c < 0 ? new Msg(OTHER, 0, "", "") : new Msg(CHAT, 0, r.substring(0, c), r.substring(c + 1));
-            }
-            return new Msg(OTHER, 0, "", "");
-        }
-
-        private static int num(String s) {
-            try { return Integer.parseInt(s.trim()); } catch (Exception e) { return -1; }
-        }
-    }
+    // ---- what the TV says (LanWords.Heard) ----------------------------------------------------------------------
 
     private final class Conn implements SelkiesSocket.Listener {
         volatile SelkiesSocket s;
@@ -176,7 +135,7 @@ final class PadLan implements PadConn {
 
         @Override public void onOpen(String protocol) {
             if (!current()) return;
-            s.sendText("hello," + name + "," + seat);
+            s.sendText(LanWords.hello(name, seat));
             main.post(() -> {
                 if (!current()) return;
                 fails = 0;
@@ -188,7 +147,7 @@ final class PadLan implements PadConn {
 
         @Override public void onText(String t) {
             if (!current()) return;
-            Msg m = Msg.read(t);
+            LanWords.Heard m = LanWords.Heard.read(t);
             main.post(() -> { if (current()) heard(m); });
         }
 
@@ -198,15 +157,15 @@ final class PadLan implements PadConn {
     }
 
     /** Main thread. */
-    private void heard(Msg m) {
+    private void heard(LanWords.Heard m) {
         switch (m.kind) {
-            case Msg.SLOT:
+            case LanWords.Heard.SLOT:
                 int at = m.n > 0 ? m.n - 1 : -1; // the number the game shows (0: none)
                 seat = m.n > 0 ? m.seat : -1;
                 if (at != idx) { idx = at; l.seated(at); }
                 break;
-            case Msg.WAIT: between = true; l.lobby(true); break;
-            case Msg.GAME:
+            case LanWords.Heard.WAIT: between = true; l.lobby(true); break;
+            case LanWords.Heard.GAME:
                 between = false;
                 Library.WORK.execute(() -> {
                     Info i = info();
@@ -217,10 +176,10 @@ final class PadLan implements PadConn {
                     });
                 });
                 break;
-            case Msg.FULL: end("Every player seat on the " + devWord + " is taken."); break;
-            case Msg.CHAT: l.chat(m.from, m.text); break;
-            case Msg.RUMBLE: if (m.n > 0) l.rumble(m.n); break;
-            case Msg.BYE: end("The " + devWord + " let go of its phones. Scan its new code."); break;
+            case LanWords.Heard.FULL: end("Every player seat on the " + devWord + " is taken."); break;
+            case LanWords.Heard.CHAT: l.chat(m.from, m.text); break;
+            case LanWords.Heard.RUMBLE: if (m.n > 0) l.rumble(m.n); break;
+            case LanWords.Heard.BYE: end("The " + devWord + " let go of its phones. Scan its new code."); break;
             default: break;
         }
     }
@@ -249,7 +208,7 @@ final class PadLan implements PadConn {
     private final Runnable ping = new Runnable() {
         @Override public void run() {
             if (stopped) return;
-            send("ping"); // the TV's page lets a silent phone go after 25 s
+            send(LanWords.PING); // the TV's page lets a silent phone go after 25 s
             main.postDelayed(this, PING_MS);
         }
     };
@@ -265,15 +224,10 @@ final class PadLan implements PadConn {
 
     private void send(String m) {
         SelkiesSocket s = socket;
-        if (s != null && !stopped) s.sendText(m);
+        if (s != null && m != null && !stopped) s.sendText(m);
     }
 
-    /** "b,0,1" / "a,1,-0.5": a press as the TV's page reads it. */
-    static String pressText(boolean button, int i, float v) {
-        return (button ? "b," : "a,") + i + "," + (v == (int) v ? String.valueOf((int) v) : String.valueOf(v));
-    }
-
-    @Override public void press(boolean button, int i, float v) { send(pressText(button, i, v)); }
+    @Override public void press(boolean button, int i, float v) { send(LanWords.press(button, i, v)); }
 
     /**
      * Home goes to the TV like any button: it opens or closes the TV's game menu (never the game). Between games the TV
@@ -281,32 +235,28 @@ final class PadLan implements PadConn {
      * releases (the TV ignores it with no game).
      */
     @Override public boolean home(float v) {
-        send(pressText(true, 16, v));
+        send(LanWords.press(true, Buttons.HOME, v));
         return !between;
     }
 
     @Override public boolean key(String k, boolean down) {
-        if (k == null || k.indexOf(',') >= 0) return true;
-        send("k," + k + "," + (down ? 1 : 0));
+        send(LanWords.key(k, down)); // (a name the line can't carry goes nowhere)
         return true;
     }
 
     @Override public boolean mouse(int dx, int dy) {
-        send("m," + Math.max(-200, Math.min(200, dx)) + "," + Math.max(-200, Math.min(200, dy)));
+        send(LanWords.mouse(dx, dy));
         return true;
     }
 
     @Override public boolean mouseButtons(int mask) {
-        send("mb," + (mask & 7));
+        send(LanWords.mouseButtons(mask));
         return true;
     }
 
     @Override public boolean padFrame(int kind, int i, float v) { return false; } // (the TV's own menu takes the presses itself)
 
-    @Override public void chat(String text) {
-        String t = text == null ? "" : text.replace('\n', ' ').trim();
-        if (!t.isEmpty()) send("chat," + (t.length() > 300 ? t.substring(0, 300) : t));
-    }
+    @Override public void chat(String text) { send(LanWords.say(text)); }
 
     @Override public boolean media() { return false; }
 
