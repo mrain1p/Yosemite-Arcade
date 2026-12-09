@@ -397,6 +397,24 @@ check_eden_joycon() {
   done
 }
 
+# ---- PS Vita (Vita3K) ----
+# The launcher is our own module in the broker (container layer: an image update drops it). Vita3K itself, its
+# library folder and the firmware live in the config folder. A seat without them refuses Vita games.
+check_vita3k() {
+  local seat="$1" what
+  what="PS Vita: Vita3K launcher registered (emulators/vita3k.py + __init__.py)"
+  if ! rd "$tmp/v3k" "$DOCKER exec $seat sh -c 'D=\$(ls -d /lsiopy/lib/python3*/site-packages/webstation_broker/emulators); test -f \$D/vita3k.py && echo FILE-OK; grep -c vita3k \$D/__init__.py; true'"; then
+    say UNKNOWN "$seat" "$what (not read)"
+  elif grep -q '^FILE-OK' "$tmp/v3k" && [ "$(tail -1 "$tmp/v3k")" -ge 2 ] 2>/dev/null; then say OK "$seat" "$what"
+  else say MISSING "$seat" "$what (see seat-changes.md 6)"; fi
+  what="PS Vita: Vita3K and firmware in the config folder"
+  if ! rd "$tmp/v3kd" "$DOCKER exec $seat sh -c 'test -x /config/vita3k/squashfs-root/shared/bin/Vita3K && echo BIN-OK; test -d /config/vita3k/libs && echo LIBS-OK; test -d /config/.local/share/Vita3K/Vita3K/vs0/sys/external && echo FW-OK; true'"; then
+    say UNKNOWN "$seat" "$what (not read)"; return
+  fi
+  if grep -q BIN-OK "$tmp/v3kd" && grep -q LIBS-OK "$tmp/v3kd" && grep -q FW-OK "$tmp/v3kd"; then say OK "$seat" "$what"
+  else say MISSING "$seat" "$what (run vita3k_setup.sh in the seat)"; fi
+}
+
 for seat in $SEATS; do
   case "$seat" in
     *[!A-Za-z0-9_.-]*) echo "seat-check: '$seat' is not a container name" >&2; exit 2;;
@@ -412,6 +430,7 @@ for seat in $SEATS; do
   check_retroarch_cfg "$seat"
   check_eden_cfg "$seat"
   check_eden_joycon "$seat"
+  check_vita3k "$seat"
 done
 
 echo "seat-check: $ok ok, $missing missing, $unknown unknown (read only; nothing was changed)"
