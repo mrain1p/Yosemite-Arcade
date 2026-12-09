@@ -1,7 +1,7 @@
 package com.yosemite.arcade;
 
 /**
- * 2026-12-07: Michael's voice from his phone never reached the emulator's game, and neither device's event log said
+ * 2026-12-07: The owner's voice from a phone never reached the emulator's game, and neither device's event log said
  * why. Every place a voice stops now says so in the log, once (never once a frame): why a friend's voice isn't played
  * (RoomMedia.unheard), and what keeps your own mic from being heard (MicWatch).
  */

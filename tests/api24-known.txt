@@ -36,6 +36,7 @@ DeviceCheckActivity.java | cannot find symbol | variable SOC_MODEL | class Build
 HomeBackdrop.java | cannot find symbol | class RenderEffect | package android.graphics
 HomeBackdrop.java | cannot find symbol | method setRenderEffect(shot ? nul[...]LAMP)) | variable in of type ImageView
 IdleScreen.java | cannot find symbol | class RenderEffect | package android.graphics
+LicencesActivity.java | cannot find symbol | method setDefaultFocusHighlightEnabled(boolean) | variable sv of type ScrollView
 Look.java | no suitable method found for create(Typeface,int,boolean) |  | 
 MainActivity.java | cannot find symbol | class RenderProcessGoneDetail | 
 MainActivity.java | cannot find symbol | class RenderProcessGoneDetail | package android.webkit

@@ -14,21 +14,16 @@
 # Needs: sdkmanager "platforms;android-24"
 param([string]$Repo = '', [switch]$Update)
 $ErrorActionPreference = 'Continue'
-try { . "$PSScriptRoot\_env.ps1" -Repo $Repo } catch { Write-Host "API24 FAILED: $_"; exit 1 }
+try { . "$PSScriptRoot\_env.ps1" -Repo $Repo; . "$PSScriptRoot\_compile.ps1" } catch { Write-Host "API24 FAILED: $_"; exit 1 }
 $old = "$Sdk\platforms\android-24\android.jar"
 if (-not (Test-Path $old)) { Write-Host 'API24 FAILED: platforms;android-24 is not installed (sdkmanager "platforms;android-24")'; exit 1 }
 $knownFile = Join-Path $PSScriptRoot 'api24-known.txt'
 $out = Join-Path $env:TEMP ("arcadeapi24-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
-New-Item -ItemType Directory -Force "$out\gen", "$out\obj" | Out-Null
 try {
-    & "$BuildTools\aapt2.exe" compile --dir "$App\res" -o "$out\res.zip"
-    if ($LASTEXITCODE) { Write-Host 'API24 FAILED: aapt2 compile'; exit 1 }
-    & "$BuildTools\aapt2.exe" link -o "$out\u.apk" -I $AndroidJar --manifest "$App\AndroidManifest.xml" -R "$out\res.zip" --java "$out\gen" -A "$App\assets" --auto-add-overlay
-    if ($LASTEXITCODE) { Write-Host 'API24 FAILED: aapt2 link'; exit 1 }
-    $src = Get-ChildItem "$App\java", "$out\gen" -Recurse -Filter *.java | ForEach-Object { '"' + ($_.FullName -replace '\\', '/') + '"' }
-    [IO.File]::WriteAllLines("$out\src.txt", $src)
-    $cp = (Get-ChildItem $Libs -Filter *.jar | ForEach-Object { $_.FullName }) -join ';'
-    $lines = & "$Jdk\bin\javac.exe" -source 8 -target 8 -bootclasspath $old -nowarn -Xlint:-options -Xmaxerrs 100000 -encoding UTF-8 -classpath $cp -d "$out\obj" "@$out\src.txt" 2>&1 | ForEach-Object { "$_" }
+    $r = Invoke-AppCompile -Out $out -Boot $old -Flags '-nowarn', '-Xmaxerrs', '100000'
+    # javac failing is expected here (every newer-API use is an error); aapt2 failing is not
+    if ($r.Failed -and $r.Failed -ne 'javac') { Write-Host "API24 FAILED: $($r.Failed)"; exit 1 }
+    $lines = $r.Lines
 } finally {
     Remove-Item -Recurse -Force $out -ErrorAction SilentlyContinue
 }
@@ -45,7 +40,7 @@ foreach ($l in $lines) {
 }
 if ($cur) { $found.Add($cur) }
 foreach ($f in $found) { $f.key = (@($f.file, $f.msg, $f.sym, $f.loc) -join ' | ') }
-# every use, repeats kept (case-sensitive, as check.sh's LC_ALL=C)
+# every use, repeats kept (case-sensitive, as tests/ci.sh's LC_ALL=C)
 $keys = @($found | ForEach-Object { $_.key } | Sort-Object -CaseSensitive)
 
 if ($Update) {
@@ -58,7 +53,7 @@ if ($Update) {
 }
 $known = @()
 if (Test-Path $knownFile) { $known = Get-Content $knownFile -Encoding UTF8 | Where-Object { $_ -and -not $_.StartsWith('#') } }
-# Counted per key, case-sensitively (as check.sh's comm): three uses known and four found is one new use.
+# Counted per key, case-sensitively (as tests/ci.sh's comm): three uses known and four found is one new use.
 function Get-KeyCounts($list) {
     $n = New-Object 'System.Collections.Generic.Dictionary[string,int]' ([StringComparer]::Ordinal)
     foreach ($k in $list) { if ($n.ContainsKey($k)) { $n[$k]++ } else { $n[$k] = 1 } }

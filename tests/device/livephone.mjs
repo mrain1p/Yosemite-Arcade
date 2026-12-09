@@ -14,16 +14,11 @@
 // A healthy run prints "open", "TV: slot,N", then "tap b0" / "hold h13:900" as lines arrive and whatever the
 // TV sends back ("TV: ..."), and "closed" after "end".
 import fs from 'fs';
+import { openHub, ts } from './lib/hub.mjs';
 const [,, urlArg, name = 'Tester', cmd] = process.argv;
 if (!urlArg || !cmd) { console.error('usage: node tests/device/livephone.mjs <hub url http://host:port/secret/> <name> <command file>'); process.exit(2); }
-const url = urlArg.endsWith('/') ? urlArg : urlArg + '/';
 fs.writeFileSync(cmd, '');
-const ws = new WebSocket(url.replace(/^http/, 'ws') + 'ws');
-const t0 = Date.now(); const ts = () => ((Date.now() - t0) / 1000).toFixed(1) + 's';
-ws.onmessage = e => console.log(ts(), 'TV:', String(e.data));
-ws.onclose = () => { console.log(ts(), 'closed'); process.exit(0); };
-ws.onopen = () => { console.log(ts(), 'open'); ws.send('hello,' + name); };
-setInterval(() => { if (ws.readyState === 1) ws.send('ping'); }, 10000);
+const { ws } = openHub(urlArg, name);
 let done = 0;
 setInterval(() => {
   const lines = fs.readFileSync(cmd, 'utf8').split('\n').filter(Boolean);
