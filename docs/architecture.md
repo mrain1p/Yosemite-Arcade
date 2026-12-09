@@ -249,6 +249,10 @@ These are the invariants. A change that breaks one is wrong even when it works.
 - `StreamActivity`: the session's life: prepare, start screen, claim, connect, play, menu, quit. No picture 10 s
   after connecting is `PictureWait`'s (plain Java): frames but none shown asks for keyframes up to 30 s; sound but no
   frame is the server not sending its picture (waited out to 20 s); only nothing at all blames the network.
+  It wires its parts together, each keeping its own state at its top: `StreamParty`, `StreamAway` (a phone's
+  5-minute wait), `StreamMenuPanels`, `StreamIdle` ("Are you still playing?"), `StreamStats` (overlay, start log,
+  summary), `StreamSavePicture`. How a start reads RomM's answers is `ClaimAnswer` (plain Java). Your mic and camera
+  in a game are `MineControl`'s (the controller screen uses the same one).
 - `StreamSession`: RomM's streaming API (claim, status, heartbeat, save-and-exit, release, states).
 - `Lockout`: your own game still running on a console (the app closed during it, or another device started
   it): the busy screen's choices, the saves and quits under way that a new screen waits for, and the ends just
@@ -327,7 +331,9 @@ These are the invariants. A change that breaks one is wrong even when it works.
   not a toast: the player was away when it happened.
 - `SelkiesSocket`: the websocket client; where each connection goes is `WsRoute`'s (plain Java: TLS, port, Host,
   the home direct route tried once per route; the stream, an extra seat, the room, the hangout, the live feed). `FrameAck` (plain Java): the host's frame acks in the web client's four
-  fields, sent from their own thread (`StreamActivity.ackTick`). `VideoPipe`: hardware decode and frame pacing (H.264 is
+  fields, sent from their own thread (`StreamActivity.ackTick`). `VideoPipe`: what each frame is and the pacing, on the
+  network thread; `FrameFeed` (plain Java) the frames waiting for the decoder, `VideoDecoder` the decoder and its two
+  threads, `FrameShow` the frames to the screen, `VideoStats` the counters (lock order: decoder, then feed or pace). H.264 is
   what the app asks the seat for; the pipe opens the decoder for whatever codec a keyframe's header names, `Decoders`
   choosing it and its low-latency keys). `FrameRate` (plain Java): a 30 fps game told from the frame sizes. `QueueWait`
   (plain Java) counts what smooth pacing's queue costs for the end line. `StartRate` (plain Java): the bitrate a game opens at. The network thread only
@@ -360,7 +366,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
   Android's share sheet, `Ui.share`, while the game waits its 5 minutes), `RoomLink` (the stream room: who is here,
   chat, seating guests; never itself among the others, `isMe`; someone back within `BACK_MS` never left nor joined, and a
   joiner's line waits a few seconds more for a real name over the server's made-up "User-402", `madeUp`; the stream server's own chat lines as a game exits,
-  its "Broker", are never chat or a strip, only the event log, `fromServer`, and the phone page drops them too), `RoomMedia` (others' voices and cameras, a friend
+  its "Broker", are never chat or a strip, only the event log, `fromServer`, and the phone page drops them too), `RoomMedia` (others' voices and cameras, decoded on its own thread, never the room socket's reader; a friend
   elsewhere before a phone by the TV; a tile's decoder is made on a thread of its own, never the main thread, and one that failed is made again, `TileDecode`; your own picture,
   "You", on a phone or a TV with a webcam, the smallest and last, shown only while someone else is in the game).
   The tiles' layer lies over the controller and under the loading screen (they are the game's, never over its steps).
@@ -388,18 +394,21 @@ These are the invariants. A change that breaks one is wrong even when it works.
   Each place a voice stops says why in the event log, once (`Voice:`, `Your mic:`; `MicWatch`, plain Java).
   Each voice has its own AudioTrack fed by `VoiceFeed` (plain Java): Android starts an output only once the part of
   its buffer in use is full, so that part is held at what is queued until sound comes out.
-  `LocalMedia` (our mic and camera; the switch returns at once and the
+  `LocalMedia` (our mic and camera, what screens call; its work is `MicSend`, `CameraSend` and `SelfView` ("You");
+  `MineControl` owns a game screen's mic, camera, "You" and Android's questions, 41 / 42 `ASK_MIC` / `ASK_CAM`;
+  the switch returns at once and the
   camera's own thread opens, configures and closes the camera and starts and stops its encoder, never the main thread,
-  following the latest switch, `CameraSteps`; one camera at a time in the app: each game makes its own `LocalMedia`
+  following the latest switch, `CameraState` (plain Java: one phase, each start a `Run`; a stale callback is a
+  `Run` no longer current); one camera at a time in the app: each game makes its own `LocalMedia`
   and the last one's camera closes on its own thread after its game has gone, so a new open waits until no other
-  `LocalMedia` holds a camera open, opening or closing (`CameraSteps.gate`, at most `GATE_CAP_MS`; passing it and
+  `LocalMedia` holds a camera open, opening or closing (`CameraState.gate`, at most `GATE_CAP_MS`; passing it and
   taking it are one step, and an open Android never answers lets go of it 10 s after its start; the party call's
   camera waits at the same gate while a game's camera closes). The mic says when it fails (`Sink.micStopped`):
   reads that keep failing (`MicWatch.failed`) reopen it once, then it goes off where you see it, and a failed start
   is saved as off. The camera is on
   by its pictures: the others are told it is on (`Sink.state`), "You" shows (`Sink.selfChanged`, `canPreview`) and it
-  counts as having run only from the first encoded picture of a start, never at configure (switched off and on before its thread closed it, the start goes on and its thread says "on" again, `CameraSteps.sayOnAgain`); no picture within 4 s of
-  the capture, or none for 3 s, is a failure (`CameraSteps.picture`, checked with the encoder's drain, the turn's path
+  counts as having run only from the first encoded picture of a start, never at configure (switched off and on before its thread closed it, the start goes on and its thread says "on" again, `CameraState.onAgain`); no picture within 4 s of
+  the capture, or none for 3 s, is a failure (`CameraState.picture`, checked with the encoder's drain, the turn's path
   too). A camera that fails opens once more, once Android says that camera is free again (`awaitFree`: after a camera
   service crash that takes seconds; at most `AVAILABLE_CAP_MS`, then tried all the same), and failing again goes off where
   you see it, `Sink.stopped`, a failed start only when it never ran since switched on. The switch itself shows what
@@ -619,11 +628,15 @@ These are the invariants. A change that breaks one is wrong even when it works.
   already saved: used; the same RomM by its mark: asked), `merge` / `create`, and the dialogs.
 
 ### RomM in a WebView (in-browser games and the full website)
-- `MainActivity`: the WebView host, Back logic, menus, page recycling after a game.
+- `MainActivity`: the WebView host (the view, keys, notes), with `PageLife` (the page's state), `PageChange` (what a
+  page move meant), `PageRoutes`, `PageSite`, `PageBridge`, `PageGameMenu`, `PagePhoneSignIn`, `PageBanner`. RomM's
+  router is found in one place (tv.js `__arcadeRoute`); tv.js and padshim.js log "Page layer: ..." when something they
+  rely on in RomM is missing.
 - `assets/tv.js` (page layer on the server's origins) and `assets/padshim.js` (virtual gamepads in every frame;
   nothing else: RomM's web stream player isn't used, so the app has no controls, stats or settings for it).
   The `ArcadeTV` bridge hears every frame, but only `hello` is taken from a frame that isn't on one of the server's
-  own addresses (`MainActivity.onServer`: scheme, host and port, never the host name alone); game sound, a typed
+  own addresses (`PageSite.ours`: one list, `Auth.origins`, the address in use and the probe's; scheme, host and
+  port, never the host name alone; the bridge's kinds and who may send each are one table, `PageBridge`); game sound, a typed
   password and `tv.js` itself go only to those pages; the website gets no permission and no third-party cookies.
   `DebugLog.add` cuts every `token=` / `code=` / `ticket=` value from a log line.
   After an in-browser game the shared page process is ended only on a TV with no party and no trailer up

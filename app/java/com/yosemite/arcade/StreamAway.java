@@ -16,8 +16,6 @@ final class StreamAway {
     private final StreamActivity a;
     /** When the player left a held game (elapsedRealtime), 0 while here. */
     private volatile long at;
-    /** The room came in while the player was away: mic and camera start when they come back (startMine). */
-    boolean mineWaits;
     /** While away the picture keeps coming and is acked (others watch the same picture): frames are dropped unseen. */
     private volatile boolean watching;
     /**
@@ -144,9 +142,7 @@ final class StreamAway {
         // asked to join while away: the notification goes, the game's own card and menu take over (Allow: it lets them in)
         for (String n : a.asking) Notify.askDone(a, n);
         askCardPending = !a.asking.isEmpty(); // the game's card, shown in onResume once it is known whether Allow brought us back
-        boolean startMine = mineWaits && a.party.mine != null; // (no mic or camera yet: they still wait for it)
-        if (startMine) mineWaits = false;
-        a.awayEnds(startMine);
+        a.awayEnds(); // (mic and camera that waited for the room start now: MineControl.back)
         DebugLog.add(a, DebugLog.EVENT, "Back in the game after " + away / 1000 + " s");
         // a new connection rather than restarting the stopped one: whether the seat has a START_VIDEO isn't known
         a.reconnectNow("Native stream: back in the game, reconnecting");

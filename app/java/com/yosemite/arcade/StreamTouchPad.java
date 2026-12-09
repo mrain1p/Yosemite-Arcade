@@ -713,8 +713,8 @@ final class StreamTouchPad implements TouchFace.Sink {
     }
     @Override public void mouseButtons(int mask) { StreamInput in = a.input; if (in != null && slot >= 0) in.mouseButtons(mask & 7); }
     @Override public void menu() { a.openMenu(); }
-    @Override public void mic() { a.toggleMine(false, null); }
-    @Override public void cam() { a.toggleMine(true, null); }
+    @Override public void mic() { a.toggleMine(false); }
+    @Override public void cam() { a.toggleMine(true); }
     @Override public String chat() {
         try { return new JSONObject().put("to", a.chatTo() == null ? JSONObject.NULL : a.chatTo()).put("lines", new org.json.JSONArray(a.chatLines())).toString(); }
         catch (Exception e) { return "{}"; }

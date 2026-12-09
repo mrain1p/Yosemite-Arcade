@@ -408,23 +408,22 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (!watching) stopAcks();
         main.removeCallbacks(statsTick);
         audio.stop();
-        LocalMedia mine = party.mine;
-        if (mine != null) mine.pause();
+        MineControl mine = party.mine;
+        if (mine != null) mine.away();
         if (party.roomMedia != null) party.roomMedia.pause(true);
         Hangout.listen(hang); // only "game-over" acts while away: a guest still leaves when the host ends the game
     }
 
     /**
      * Back in time (StreamAway): the friends' voices and cameras again; mic and camera as they were, or started now
-     * when the room came in while away (startMine: true). Main thread.
+     * when the room came in while away (MineControl.back). Main thread.
      */
-    void awayEnds(boolean startMine) {
+    void awayEnds() {
         SelkiesSocket s = socket;
         if (s != null) s.setSilence(15_000);
         if (party.roomMedia != null) party.roomMedia.pause(false);
-        LocalMedia mine = party.mine;
-        if (mine != null && startMine) startMine(mine); // the room came in while away: they start now
-        else if (mine != null && mine.resume() && touchPad != null) touchPad.media();
+        MineControl mine = party.mine;
+        if (mine != null) mine.back();
     }
 
     /**
@@ -479,7 +478,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (socket != null) socket.close();
         if (party.room != null) party.room.stop();
         if (party.roomMedia != null) party.roomMedia.stop();
-        LocalMedia mine = party.mine;
+        MineControl mine = party.mine;
         if (mine != null) mine.stop();
         // the phones stay on the app's phone page, waiting for the next game with their number
         if (party.hub != null) { Phones.detach(party.phoneHost); party.hub = null; }
@@ -3649,12 +3648,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         final boolean mic = LocalMedia.hasMic(this), cam = LocalMedia.hasCamera(this);
         if (mic) {
             final PlayMenu.Row[] r = new PlayMenu.Row[1];
-            r[0] = m.switchRow(Icons.I.MIC, "Your microphone", "On", "Off", mineOn(false), () -> toggleMine(false, r[0]));
+            r[0] = m.switchRow(Icons.I.MIC, "Your microphone", "On", "Off", mineOn(false), () -> toggleMine(false));
             micRow = r[0];
         }
         if (cam) {
             final PlayMenu.Row[] r = new PlayMenu.Row[1];
-            r[0] = m.switchRow(Icons.I.CAMERA, "Your camera", "On", "Off", mineOn(true), () -> toggleMine(true, r[0]));
+            r[0] = m.switchRow(Icons.I.CAMERA, "Your camera", "On", "Off", mineOn(true), () -> toggleMine(true));
             camRow = r[0];
         }
         final String[] friends = { "Off", "Voices", "Cameras", "Voices + cameras" };
@@ -3825,60 +3824,25 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         Messages.compose(this, apiOrigin, v);
     }
 
-    /** Android's "allow the microphone / camera?" from the Party tab's switches (LocalMedia.START_ASK: both at the start). */
-    private static final int ASK_MIC = 41, ASK_CAMERA = 42;
-    private PlayMenu.Row askingFor; // the switch waiting for Android's "allow the microphone / camera?"
+    /** The game screen as MineControl sees it: notices on the overlay, the switches and the bar, away, over. */
+    final MineControl.Screen mineScreen = new MineControl.Screen() {
+        @Override public void notice(String text) { Overlays.notice(StreamActivity.this, root, text); }
+        @Override public void changed() { mineChanged(); }
+        @Override public void started() { mineStarted(); }
+        @Override public boolean away() { return StreamActivity.this.away(); }
+        @Override public boolean over() { return ending; }
+    };
 
     boolean mineOn(boolean cam) {
-        LocalMedia mine = party.mine;
-        return mine != null && (cam ? mine.camOn() : mine.micOn());
+        MineControl mine = party.mine;
+        return mine != null && mine.on(cam);
     }
 
-    void toggleMine(boolean cam, PlayMenu.Row row) {
-        LocalMedia mine = party.mine;
+    /** The mic or camera switch (the Party tab's rows, Y): MineControl asks Android first when it must. */
+    void toggleMine(boolean cam) {
+        MineControl mine = party.mine;
         if (mine == null) { Overlays.notice(this, root, "Your " + (cam ? "camera" : "mic") + " can go on once the game's room is connected"); return; }
-        boolean on = !(cam ? mine.camOn() : mine.micOn());
-        String perm = cam ? android.Manifest.permission.CAMERA : android.Manifest.permission.RECORD_AUDIO;
-        if (on && !LocalMedia.allowed(this, perm)) {
-            askingFor = row;
-            requestPermissions(new String[]{perm}, cam ? ASK_CAMERA : ASK_MIC);
-            return;
-        }
-        setMine(cam, on, row);
-    }
-
-    /**
-     * The game's room is in: your mic and camera start as you left them (Store: a phone on until you turned one off, a
-     * TV off until turned on; a party and its games share one state). A phone asks Android the first time, and
-     * nothing starts until it is answered: no mic live while the question covers the bar that would show it. Then
-     * it says once that they are on. Main thread.
-     */
-    void startMine(LocalMedia mine) {
-        // the player stepped away before the room was in: nothing starts in the background (Android refuses the
-        // camera there, and a mic would send whatever they went to); they start when the player is back (comeBack)
-        if (away()) { stepAway.mineWaits = true; return; }
-        String[] ask = LocalMedia.startAsk(this, false);
-        if (ask.length > 0) { requestPermissions(ask, LocalMedia.START_ASK); return; } // (both start once answered)
-        mineStart(mine);
-    }
-
-    /** Android answered startMine's question: what it allowed starts, a refusal stays off quietly (and is remembered). */
-    private void startAnswered(String[] permissions, int[] results) {
-        LocalMedia.startAsked(this, permissions, results);
-        LocalMedia mine = party == null ? null : party.mine;
-        if (mine == null || ending) return;
-        mineStart(mine);
-    }
-
-    /** Your mic and camera as you left them (what is already on stays), then the bar and the notice say so. */
-    private void mineStart(LocalMedia mine) {
-        if (!mine.micOn()) { // the event log says why it starts off
-            String micWhy = LocalMedia.micOff(this);
-            DebugLog.add(this, DebugLog.EVENT, "Your mic: " + (micWhy == null ? "on at the start" : "off (" + micWhy + ")"));
-            if (micWhy == null) mine.setMic(true);
-        }
-        if (!mine.camOn() && store.sendCam() && LocalMedia.allowed(this, android.Manifest.permission.CAMERA)) mine.setCam(true);
-        mineStarted();
+        mine.toggle(cam);
     }
 
     /** A phone: once a game (a party's games: once for the whole party) the notice that your mic or camera is on. */
@@ -3895,19 +3859,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         else Overlays.notice(this, root, t);
     }
 
-    private void setMine(boolean cam, boolean on, PlayMenu.Row row) {
-        LocalMedia mine = party.mine;
-        if (mine == null) return;
-        boolean ok = cam ? mine.setCam(on) : mine.setMic(on);
-        store.chose(cam, on, ok);
-        if (on && !ok) Overlays.notice(this, root, mine.problem);
-        else if (on) Overlays.notice(this, root, cam ? "Your camera is on: the others see you" : "Your mic is on: the others hear you");
-        if (row != null && row.sw != null) row.sw.show(mineOn(cam), true);
-        if (touchPad != null) touchPad.media(); // the controller's bar shows Mic and Camera on or off
-        DebugLog.add(this, DebugLog.EVENT, (cam ? "Your camera " : "Your mic ") + (on && ok ? "on" : "off"));
-    }
-
-    /** The mic or camera went off by itself (LocalMedia.Sink.stopped): the menu's switches and the controller's bar say so. */
+    /** What runs changed (a switch, one that went off by itself, back from away): the menu's switches and the controller's bar. */
     void mineChanged() {
         if (micRow != null && micRow.sw != null) micRow.sw.show(mineOn(false), true);
         if (camRow != null && camRow.sw != null) camRow.sw.show(mineOn(true), true);
@@ -4120,13 +4072,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
         Pairing.onPermission(this, code, results);
-        if (code == LocalMedia.START_ASK) { startAnswered(permissions, results); return; }
-        if (code != ASK_MIC && code != ASK_CAMERA) return;
-        boolean granted = results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
-        PlayMenu.Row row = askingFor;
-        askingFor = null;
-        if (granted) setMine(code == ASK_CAMERA, true, row);
-        else Overlays.notice(this, root, "Without that, the others can't " + (code == ASK_CAMERA ? "see" : "hear") + " you");
+        MineControl.answered(party == null ? null : party.mine, this, code, permissions, results);
     }
 
     /**
@@ -4563,7 +4509,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 return true;
             }
             if (key == KeyEvent.KEYCODE_BUTTON_Y && micRow != null && panel.top() == null) { // the Party tab's microphone
-                if (first) toggleMine(false, micRow);
+                if (first) toggleMine(false);
                 return true;
             }
             if (fromPad) { // A presses, B closes; D-pad and sticks move focus natively
