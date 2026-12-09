@@ -3,20 +3,15 @@ package com.yosemite.arcade;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
-import android.util.Base64;
-
-import org.json.JSONObject;
-
-import java.nio.charset.StandardCharsets;
 
 /**
  * One more player seat in a stream for a controller or phone on this TV. The stream server gives every connection
  * one gamepad slot and refuses the others, so a second player on the host's TV takes a participant seat of its
  * own, the way a friend's invite link does: an invite, the seat's token, the stream socket (no picture asked for)
  * and the room, where the host's {@link RoomLink} hands it the next free player number. Its pad's presses then go
- * out on this socket (see {@link StreamInput}).
+ * out on this socket (see {@link StreamInput}). The stream connection is a {@link SeatLink}, as a phone controller's is.
  */
-final class ExtraSeat implements SelkiesSocket.Listener {
+final class ExtraSeat implements SeatLink.Owner {
 
     interface Owner {
         /** A participant invite link for this game (network call; null when refused). */
@@ -37,10 +32,10 @@ final class ExtraSeat implements SelkiesSocket.Listener {
     private final String origin, directHost;
     private final Owner owner;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private volatile SelkiesSocket socket;
+    private volatile SeatLink link;
     private RoomLink room;
-    private volatile String token, station = "/streaming";
-    private volatile boolean stopped, triedDirect;
+    private volatile String token;
+    private volatile boolean stopped;
     private int retries;
     /** The stream's gamepad index this seat drives, -1 until the room seats it. */
     volatile int index = -1;
@@ -57,7 +52,7 @@ final class ExtraSeat implements SelkiesSocket.Listener {
         String link = owner.invite();
         String inv = link == null ? null : Uri.parse(link).getQueryParameter("invite");
         if (inv == null || inv.isEmpty()) { owner.seatFailed(this, "no invite"); return; }
-        station = StreamSession.station(link); // the invite is on the game's own stream seat
+        String station = StreamSession.station(link); // the invite is on the game's own stream seat
         StationApi.Seat seat = StationApi.seat(origin, station, inv);
         int code = seat.code;
         String t = seat.userToken;
@@ -66,16 +61,15 @@ final class ExtraSeat implements SelkiesSocket.Listener {
         token = t;
         main.post(() -> {
             if (stopped) return;
+            this.link = new SeatLink(WsRoute.of(origin, directHost), station, this);
             room = new RoomLink(origin, station, directHost, token, new RoomLink.Events() {
                 @Override public void onPeople(String text) { }
                 @Override public void onChat(String from, String text) { }
                 @Override public void roomOpen() {
                     // a name the host's TV and friends see, and "a controller, by the TV" (as the phone page says
                     // it): the host seats it as the next free player and doesn't play voices from it
-                    try {
-                        room.action(new JSONObject().put("action", "set_username").put("username", name.length() > 25 ? name.substring(0, 25) : name));
-                        room.action(new JSONObject().put("action", "client_resolution").put("width", 2).put("height", RoomLink.LOCAL));
-                    } catch (Exception ignored) { }
+                    SeatLink.sayName(room, name);
+                    SeatLink.sayKind(room, 2, RoomLink.LOCAL);
                 }
             });
             room.start();
@@ -86,33 +80,27 @@ final class ExtraSeat implements SelkiesSocket.Listener {
     private final Runnable again = this::connect;
 
     private void connect() {
-        if (stopped) return;
+        SeatLink l = link;
+        if (stopped || l == null) return;
         if (!owner.hostAnswered()) { main.removeCallbacks(again); main.postDelayed(again, 500); return; } // the host first
-        Uri u = Uri.parse(origin);
-        boolean tls = "https".equals(u.getScheme());
-        int port = u.getPort() > 0 ? u.getPort() : (tls ? 443 : 80);
-        String host = u.getHost();
-        String tcpHost = tls && directHost != null && !triedDirect ? directHost : host;
-        if (tcpHost.equals(directHost)) triedDirect = true;
-        String b64 = Base64.encodeToString(token.getBytes(StandardCharsets.UTF_8), Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
-        SelkiesSocket old = socket;
-        if (old != null) old.close(); // one live connection per seat, never two on the same token (SP-D9)
-        SelkiesSocket s = new SelkiesSocket(this);
-        socket = s;
-        s.connect(tcpHost, port, tls ? host : null, host + (u.getPort() > 0 ? ":" + u.getPort() : ""),
-                station + "/stream/api/websockets", new String[]{"selkies", "selkies.token." + b64}, origin);
+        l.connect(token); // (the connection before is closed first: one live connection per seat)
     }
 
     /** A message for this seat's pad (already carrying this seat's gamepad index). */
     void send(String m) {
-        SelkiesSocket s = socket;
+        SelkiesSocket s = socket();
         if (s != null) s.sendText(m);
     }
 
     /** The same, reporting when it went out (the phone's own controller measuring its delay). */
     void send(String m, SelkiesSocket.Sent then) {
-        SelkiesSocket s = socket;
+        SelkiesSocket s = socket();
         if (s != null) s.sendText(m, then);
+    }
+
+    private SelkiesSocket socket() {
+        SeatLink l = link;
+        return l == null ? null : l.socket();
     }
 
     /**
@@ -122,11 +110,10 @@ final class ExtraSeat implements SelkiesSocket.Listener {
      */
     void reconnect() {
         if (stopped) return;
-        SelkiesSocket s = socket;
-        if (s == null) return; // (not connected a first time yet: that is still on its way)
+        SeatLink l = link;
+        if (l == null || l.socket() == null) return; // (not connected a first time yet: that is still on its way)
         main.removeCallbacks(again); // (a retry already waiting)
-        socket = null;
-        s.close();
+        l.close();
         index = -1;
         owner.seatChanged(this);
         main.post(again);
@@ -135,36 +122,24 @@ final class ExtraSeat implements SelkiesSocket.Listener {
     void stop() {
         stopped = true;
         main.removeCallbacksAndMessages(null);
-        SelkiesSocket s = socket;
-        if (s != null) s.close();
+        SeatLink l = link;
+        if (l != null) l.close();
         RoomLink r = room;
         if (r != null) r.stop();
     }
 
-    // ---- stream socket -----------------------------------------------------------------------------
+    // ---- stream socket (SeatLink: only the current connection's events come here) --------------------------
 
-    @Override public void onOpen(String protocol) { retries = 0; }
+    @Override public void opened(SelkiesSocket from) { retries = 0; }
 
     @Override
-    public void onText(String t) {
-        if (t.startsWith("AUTH_SUCCESS")) { SelkiesSocket s = socket; if (s != null) s.sendText("STOP_VIDEO"); } // only a controller here
-        if (t.startsWith("AUTH_SUCCESS,") || t.startsWith("ROLE_UPDATE,")) {
-            int idx = -1;
-            try {
-                JSONObject o = new JSONObject(t.substring(t.indexOf(',') + 1));
-                Object sl = o.opt("slot");
-                if (sl instanceof Number) idx = ((Number) sl).intValue() - 1;
-                else if (sl instanceof org.json.JSONArray && ((org.json.JSONArray) sl).length() > 0) idx = ((org.json.JSONArray) sl).optInt(0) - 1;
-            } catch (Exception ignored) { }
-            index = idx;
-            owner.seatChanged(this);
-        }
+    public void seated(SelkiesSocket from, int at) {
+        index = at;
+        owner.seatChanged(this);
     }
 
-    @Override public void onBinary(byte[] data, int len) { } // the game's sound reaches every seat: the TV plays it once, from the main one
-
     @Override
-    public void onClosed(String why) {
+    public void closed(SelkiesSocket from, String why) {
         if (stopped) return;
         index = -1;
         owner.seatChanged(this);

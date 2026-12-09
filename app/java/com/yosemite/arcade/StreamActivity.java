@@ -12,7 +12,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
-import android.util.Base64;
 import android.view.Gravity;
 import android.view.InputDevice;
 import android.view.KeyEvent;
@@ -28,8 +27,6 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import org.json.JSONObject;
-
-import java.nio.charset.StandardCharsets;
 
 /**
  * Yosemite Arcade's own stream player. RomM still runs the session (claim, heartbeat, save-and-exit) and
@@ -125,7 +122,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private volatile String noteWho; // the RomM account this device's claim note is kept for ("" unknown)
     /** "Start anyway" after RomM refused to make a save's own memory card the one it restores: not asked again. */
     private volatile boolean cardAnyway;
-    private boolean triedDirect, gotPicture;
+    private boolean gotPicture;
+    /** Where the stream socket goes (its direct route at home, tried once); made again when the address changes. */
+    private WsRoute route;
     private int reconnects;
     private boolean dropLogged; // this outage's "connection lost" line is written
     /** The connection the server has answered (AUTH_SUCCESS / ROLE_UPDATE): extra seats wait for it. */
@@ -1811,12 +1810,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (host && (o.isNull("slot") || !o.has("slot"))) allowed = store.hostHoldsSlot(serverId()) ? new int[0] : null;
             else {
                 if (host) store.setHostHoldsSlot(serverId());
-                Object sl = o.opt("slot");
-                java.util.List<Integer> l = new java.util.ArrayList<>();
-                if (sl instanceof Number) l.add(((Number) sl).intValue() - 1);
-                else if (sl instanceof org.json.JSONArray) for (int i = 0; i < ((org.json.JSONArray) sl).length(); i++) l.add(((org.json.JSONArray) sl).optInt(i) - 1);
-                allowed = new int[l.size()];
-                for (int i = 0; i < allowed.length; i++) allowed[i] = l.get(i);
+                allowed = StationApi.slots(o);
             }
             final int[] a = allowed;
             main.post(() -> {
@@ -2260,14 +2254,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (ending) return;
         if (socket != null) socket.close(); // an older connection must not keep feeding the decoder
         frameAck.reset(); // nor be acked on the new one
-        Uri u = Uri.parse(streamOrigin);
-        boolean tls = "https".equals(u.getScheme());
-        int port = u.getPort() > 0 ? u.getPort() : (tls ? 443 : 80);
-        String host = u.getHost();
         // At home: straight to the NAS for the https name (no router detour), once; then the normal way.
-        String tcpHost = (tls && directHost != null && !triedDirect) ? directHost : host;
-        if (tcpHost.equals(directHost)) triedDirect = true;
-        String b64 = Base64.encodeToString(token.getBytes(StandardCharsets.UTF_8), Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+        if (route == null || !route.origin.equals(streamOrigin)) route = WsRoute.of(streamOrigin, directHost);
         video.host = !guest(); // a guest's LOST_FRAME and DECODE_PACE never go out (rule 10)
         socket = new SelkiesSocket(this);
         socket.silenceTimeoutMs = 15_000; // a stream sends picture or sound all the time: 15 s of nothing = reconnect
@@ -2284,10 +2272,18 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
         if (touchPad != null) touchPad.reconnected(input); // and so does the controller on this phone's screen
         openedAt = 0;
-        socket.connect(tcpHost, port, tls ? host : null, host + (u.getPort() > 0 ? ":" + u.getPort() : ""),
-                station + "/stream/api/websockets", new String[]{"selkies", "selkies.token." + b64}, streamOrigin);
+        String tcpHost = socket.connect(route, SelkiesSocket.streamPath(station), SelkiesSocket.streamProtocols(token));
         if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Native stream: connecting via " + tcpHost + " " + station);
     }
+
+    /** The stream socket's direct route (home) was taken. */
+    private boolean triedDirect() { WsRoute r = route; return r != null && r.triedDirect(); }
+
+    /**
+     * Called on the stream socket's own reader: is it the connection now? A connection a reconnect replaced may still
+     * deliver its last message; it reaches neither the decoder nor the seats (K16: one connection at a time).
+     */
+    private boolean current() { SelkiesSocket s = socket; return s != null && s.speaking(); }
 
     private boolean small; // this game is streamed at 720p
     /** Phone or tablet: this game's picture size, fixed at its first connect (null before it). */
@@ -2331,6 +2327,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     @Override
     public void onOpen(String protocol) {
+        if (!current()) return;
         openedAt = System.currentTimeMillis();
         try {
             // Settings > Streaming & picture > Stream picture: 720p is half the data, for slow connections
@@ -2472,6 +2469,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     @Override
     public void onText(String t) {
+        if (!current()) return;
         if (t.startsWith("rumble,")) {
             // the stream's gamepad index -> our local seat, for controllers and phones alike (a lone phone kept as
             // player 2 plays the game's player 1; a guest seat may be player 2-4)
@@ -2537,7 +2535,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     @Override
     public void onBinary(byte[] d, int len) {
-        if (len < 1) return;
+        if (len < 1 || !current()) return;
         int type = d[0] & 0xFF;
         boolean frame = type == 0x04 && len > 12;
         if (frame) {
@@ -2560,7 +2558,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (ending || gameEnd.over()) return;
             pads.setDirect(null);
             newAudio();
-            if (openedAt == 0 && triedDirect && reconnects == 0) { // direct route refused: normal route (not a drop)
+            if (openedAt == 0 && triedDirect() && reconnects == 0) { // direct route refused: normal route (not a drop)
                 if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Native stream: direct route refused (" + why + "), using the normal route");
                 reconnects++;
                 connect();
@@ -2822,7 +2820,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             firstFrameAt = System.currentTimeMillis();
             if (startLogFrom == 0) { // (the first picture of this screen only, not a reconnect's)
                 startLogFrom = firstFrameAt;
-                sl[0] = video.framesIn; sl[1] = video.framesNew; sl[2] = audio.packetsIn; sl[3] = video.bytesIn;
+                sl[0] = video.framesIn; sl[1] = video.framesNew(); sl[2] = audio.packetsIn; sl[3] = video.bytesIn;
             }
             DebugLog.add(this, DebugLog.EVENT, "Native stream: picture " + w + "x" + h + " after "
                     + (firstFrameAt - startedAt) / 1000 + " s · decoder " + video.decoderName() + " · sound " + audio.output);
@@ -5144,7 +5142,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 if (q >= 0 && audio.flowing) { queueSum += q; queueCount++; } // (a silent game's queue is empty)
                 if (audio.fast() && !fastSoundSeen) { fastSoundSeen = true; store.setFastSoundSeen(); }
             }
-            long fresh = video.framesNew;
+            long fresh = video.framesNew();
             int gameFps = (int) Math.round((fresh - sFramesNew) / secs);
             sFramesNew = fresh;
             if (statsView.level() > 0) showStats(fpsShown, fpsIn, gameFps, mbps, dec, sound);
@@ -5174,7 +5172,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (startLogFrom == 0 || slDone || !store.debug()) return;
         long s = (now - startLogFrom) / 1000;
         if (s > 120) { slDone = true; startLogLine(s); return; }
-        long[] c = { video.framesIn, video.framesNew, audio.packetsIn, video.bytesIn };
+        long[] c = { video.framesIn, video.framesNew(), audio.packetsIn, video.bytesIn };
         if (slTicks == 0) slLineFrom = s;
         for (int i = 0; i < 4; i++) {
             long d = c[i] - sl[i];
@@ -5281,7 +5279,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                                 : thirty ? ": stream at 60, each game frame sent twice" : ": stream at 60") },
                 { sd + " behind the picture", soundSub },
                 { String.format(java.util.Locale.ROOT, "%.1f Mbps · %s", mbps, wired ? "Ethernet" : cellular ? "Mobile data" : "Wi-Fi"),
-                        (triedDirect ? "Straight to your server (home route)" : "Through your server's web address")
+                        (triedDirect() ? "Straight to your server (home route)" : "Through your server's web address")
                                 + (wired || cellular ? "" : " \u00b7 Ethernet is steadier") },
         };
         String simple = (evenCadence ? "30 fps" : fpsShown + " fps") + "  \u00b7  sound " + sd

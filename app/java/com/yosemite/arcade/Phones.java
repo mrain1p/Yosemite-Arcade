@@ -178,17 +178,16 @@ final class Phones {
         @Override public int claimSlot(String name, int prefer) {
             PhoneHub.Host g = game;
             if (g != null) return g.claimSlot(name, prefer);
-            // the lobby: its old number when no other phone has it, else the first free seat (from player 1: the
-            // remote is never a player; a seat a switched-on controller holds counts as taken)
+            // the lobby: the seat a game would give it (Seats.pick, the one rule): the seat kept on Players & controllers
+            // for a new phone, player 1, its old number, the first free; a seat a switched-on controller holds last
             Map<Integer, String> taken = players();
             java.util.Set<Integer> pads = controllerSeats();
-            int want = nextSeat;
-            if (prefer < 0 && want >= 0 && want < PadBridge.SLOTS && !taken.containsKey(want) && !pads.contains(want)) { nextSeat = -1; return want; }
-            if (prefer >= 0 && prefer < PadBridge.SLOTS && !taken.containsKey(prefer) && !pads.contains(prefer)) return prefer;
-            for (int s = 0; s < PadBridge.SLOTS; s++) if (!taken.containsKey(s) && !pads.contains(s)) return s;
-            for (int s = 0; s < PadBridge.SLOTS; s++) if (!taken.containsKey(s)) return s;
-            return -1;
+            int next = prefer < 0 ? nextSeat : -1;
+            int s = Seats.pick(PadBridge.SLOTS, i -> !taken.containsKey(i), pads::contains, prefer, next);
+            if (next >= 0 && s == next) nextSeat = -1;
+            return s;
         }
+        @Override public boolean seatsMovable() { return game == null; }
         @Override public void releaseSlot(int slot, String name) {
             PhoneHub.Host g = game;
             if (g != null) { g.releaseSlot(slot, name); seatFreed(); }
@@ -198,7 +197,7 @@ final class Phones {
         }
         @Override public int seatShown(int slot) { PhoneHub.Host g = game; return g == null ? slot + 1 : g.seatShown(slot); }
         @Override public void input(int slot, boolean button, int index, float value) {
-            if (button && index == 16) { pressHome(slot, value); return; } // Home: the app's, never the game's (nor a menu key)
+            if (button && index == Buttons.HOME) { pressHome(slot, value); return; } // Home: the app's, never the game's (nor a menu key)
             PhoneHub.Host g = game;
             if (g == null) { lobbyInput(slot, button, index, value); return; }
             boolean off = button ? value <= 0.5f : Math.abs(value) < 0.35f;
@@ -238,20 +237,10 @@ final class Phones {
         }
     };
 
-    /** Seats (0-based) held by remembered controllers that are switched on now. */
+    /** Seats (0-based) held by remembered controllers that are switched on now (Seats' one check). */
     private static java.util.Set<Integer> controllerSeats() {
-        java.util.Set<Integer> out = new java.util.HashSet<>();
         Context c = app;
-        if (c == null) return out;
-        org.json.JSONObject all = new Store(c).players();
-        for (int id : android.view.InputDevice.getDeviceIds()) {
-            android.view.InputDevice d = android.view.InputDevice.getDevice(id);
-            if (d == null || !PadBridge.isController(d)) continue;
-            org.json.JSONObject o = all.optJSONObject(d.getDescriptor());
-            int s = o == null ? -1 : o.optInt("slot", -1);
-            if (s >= 0) out.add(s);
-        }
-        return out;
+        return c == null ? new java.util.HashSet<Integer>() : Seats.controllerSeats(new Store(c));
     }
 
     // ---- between games, and while a game's menu is open: a phone's pad works our screens like a remote --------
@@ -260,7 +249,7 @@ final class Phones {
 
     private static final int ROOM_PADS = 4;
     // (rows past the player seats: phones on the stream server's page, which reach us through the game's room)
-    private static final boolean[][] held = new boolean[PadBridge.SLOTS + ROOM_PADS][17];
+    private static final boolean[][] held = new boolean[PadBridge.SLOTS + ROOM_PADS][Buttons.COUNT];
     private static final int[][] stick = new int[PadBridge.SLOTS + ROOM_PADS][2]; // left stick: -1 / 0 / 1 per axis
     private static final java.util.List<String> roomPads = new java.util.ArrayList<>();
 
@@ -297,8 +286,8 @@ final class Phones {
     private static void pressHome(int row, float value) {
         boolean on = value > 0.5f;
         synchronized (held) {
-            if (row < 0 || row >= held.length || held[row][16] == on) return;
-            held[row][16] = on;
+            if (row < 0 || row >= held.length || held[row][Buttons.HOME] == on) return;
+            held[row][Buttons.HOME] = on;
         }
         PhoneHub.Host g = game;
         if (on && g != null) g.home();
@@ -311,11 +300,11 @@ final class Phones {
 
     private static void lobbyInputLocked(int slot, boolean button, int index, float value) {
         if (button) {
-            if (index < 0 || index >= 17) return;
+            if (index < 0 || index >= Buttons.COUNT) return;
             boolean on = value > 0.5f;
             if (held[slot][index] == on) return;
             held[slot][index] = on;
-            int code = buttonKey(index);
+            int code = Buttons.menuKey(index);
             if (code != 0) press(slot, code, on);
             return;
         }
@@ -334,9 +323,9 @@ final class Phones {
         final int code;
         synchronized (held) {
             if (button) {
-                if (index < 0 || index >= 17 || !held[slot][index]) return;
+                if (index < 0 || index >= Buttons.COUNT || !held[slot][index]) return;
                 held[slot][index] = false;
-                code = buttonKey(index);
+                code = Buttons.menuKey(index);
             } else {
                 if (index != 0 && index != 1 || stick[slot][index] == 0) return;
                 code = axisKey(index, stick[slot][index]);
@@ -365,7 +354,7 @@ final class Phones {
             for (int i = 0; i < held[slot].length; i++) {
                 if (!held[slot][i]) continue;
                 held[slot][i] = false;
-                int code = buttonKey(i);
+                int code = Buttons.menuKey(i);
                 if (code != 0) press(slot, code, false);
             }
             for (int a = 0; a < 2; a++) {
@@ -373,22 +362,6 @@ final class Phones {
                 stick[slot][a] = 0;
                 if (dir != 0) press(slot, axisKey(a, dir), false);
             }
-        }
-    }
-
-    private static int buttonKey(int i) {
-        switch (i) {
-            case 0: return android.view.KeyEvent.KEYCODE_BUTTON_A;
-            case 1: return android.view.KeyEvent.KEYCODE_BACK;
-            case 2: return android.view.KeyEvent.KEYCODE_BUTTON_X;
-            case 3: return android.view.KeyEvent.KEYCODE_BUTTON_Y;
-            case 4: return android.view.KeyEvent.KEYCODE_BUTTON_L1;
-            case 5: return android.view.KeyEvent.KEYCODE_BUTTON_R1;
-            case 12: return android.view.KeyEvent.KEYCODE_DPAD_UP;
-            case 13: return android.view.KeyEvent.KEYCODE_DPAD_DOWN;
-            case 14: return android.view.KeyEvent.KEYCODE_DPAD_LEFT;
-            case 15: return android.view.KeyEvent.KEYCODE_DPAD_RIGHT;
-            default: return 0;
         }
     }
 

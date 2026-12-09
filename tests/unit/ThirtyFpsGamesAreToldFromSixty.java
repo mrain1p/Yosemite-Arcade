@@ -40,7 +40,7 @@ public final class ThirtyFpsGamesAreToldFromSixty {
         VideoPipe p = pipe();
         play(p, 5, 30_000, 30_000);
         T.no(p.game30(), "every frame is a new picture");
-        T.eq(300L, p.framesNew, "new pictures counted");
+        T.eq(300L, p.framesNew(), "new pictures counted");
     }
 
     /** An encoder that spends nothing on a copy: big, tiny, big, tiny. */
@@ -50,7 +50,7 @@ public final class ThirtyFpsGamesAreToldFromSixty {
         T.no(p.game30(), "one second isn't enough to say");
         play(p, 1, 30_000, 400);
         T.yes(p.game30(), "two seconds of 30 new pictures each");
-        T.eq(60L, p.framesNew, "the copies aren't counted as pictures");
+        T.eq(60L, p.framesNew(), "the copies aren't counted as pictures");
         T.yes(p.evenCadence(), "and can be left out, so each picture stays two refreshes");
     }
 
@@ -61,7 +61,7 @@ public final class ThirtyFpsGamesAreToldFromSixty {
         T.no(p.game30(), "one second isn't enough to say");
         play(p, 1, 30_000, 18_000);
         T.yes(p.game30(), "two seconds of the rhythm");
-        T.eq(120L, p.framesNew, "such copies sharpen the picture, so they are shown like any frame");
+        T.eq(120L, p.framesNew(), "such copies sharpen the picture, so they are shown like any frame");
         T.no(p.evenCadence(), "and nothing is left out to even the pace");
     }
 
@@ -90,6 +90,15 @@ public final class ThirtyFpsGamesAreToldFromSixty {
         T.yes(q.game30(), "30 by the rhythm");
         play(q, 3, 30_000, 30_000);
         T.no(q.game30(), "then 60");
+    }
+
+    /** FrameRate on its own, without a pipe: the network thread's count is plain Java. */
+    public static void testTheCountWorksWithoutAPipe() {
+        FrameRate r = new FrameRate();
+        for (int i = 0; i < 120; i++) T.eq(i % 2 == 1, r.count(i % 2 == 0 ? 30_000 : 400), "frame " + i + ": a tiny copy or a picture");
+        T.yes(r.game30(), "two seconds of 30 new pictures each");
+        T.yes(r.copiesTiny30(), "with tiny copies");
+        T.eq(60L, r.framesNew, "pictures counted");
     }
 
     /** Sizes that jump around without a steady rhythm (a busy 60 fps game) are not 30. */

@@ -290,24 +290,7 @@ public class ControllerTestActivity extends TvActivity implements PadBridge.List
         }
     }
 
-    private String label(int s, int i) {
-        if (i <= 3) return FACE[i];
-        switch (i) {
-            case 4: return "LB";
-            case 5: return "RB";
-            case 6: return "LT";
-            case 7: return "RT";
-            case 8: return "Select";
-            case 9: return "Start";
-            case 10: return "L3";
-            case 11: return "R3";
-            case 12: return "↑";
-            case 13: return "↓";
-            case 14: return "←";
-            case 15: return "→";
-            default: return "Home";
-        }
-    }
+    private String label(int s, int i) { return i <= 3 ? FACE[i] : Buttons.label(i); }
 
     /** The button labelled X: rumble test (the bridge sends X as index 2 on both kinds of controller). */
     private static int rumbleButton() { return 2; }
