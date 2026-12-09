@@ -113,11 +113,28 @@ final class Romm {
 
     /** One heartbeat request against a base URL. */
     static Probe probe(String base, int timeoutMs) {
+        return probe(base, timeoutMs, false);
+    }
+
+    /**
+     * The network search's heartbeat request (Discovery): whatever answers on the home network is a stranger, so a
+     * redirect is followed only on the probed host (http -> https there), never to another address that would then be
+     * listed as found here, and only what a heartbeat needs is read (SCAN_MAX_BYTES).
+     */
+    static Probe scanProbe(String base, int timeoutMs) {
+        return probe(base, timeoutMs, true);
+    }
+
+    /** The most a heartbeat answer is read during the network search: RomM's is a few KB, its console list included. */
+    static final int SCAN_MAX_BYTES = 64 * 1024;
+
+    private static Probe probe(String base, int timeoutMs, boolean scan) {
         Probe p = new Probe();
         p.base = clean(base);
         HttpURLConnection c = null;
         try {
             URL url = new URL(p.base + "/api/heartbeat");
+            final String probedHost = url.getHost();
             for (int hop = 0; hop < 3; hop++) {
                 c = (HttpURLConnection) url.openConnection();
                 c.setConnectTimeout(timeoutMs);
@@ -129,6 +146,11 @@ final class Romm {
                     // e.g. http -> https: follow, and remember where the server really lives
                     URL next = new URL(url, c.getHeaderField("Location"));
                     c.disconnect();
+                    if (scan && !probedHost.equalsIgnoreCase(next.getHost())) { // sent off the probed address: not RomM here
+                        p.reachable = true;
+                        p.error = "Found a web server there, but it isn't RomM.";
+                        return p;
+                    }
                     String path = next.getPath();
                     if (path.endsWith("/api/heartbeat")) {
                         p.base = clean(next.getProtocol() + "://" + next.getAuthority()
@@ -140,7 +162,7 @@ final class Romm {
                 p.reachable = true;
                 if (code != 200) { p.error = "Found a web server there, but it isn't RomM."; return p; }
                 JSONObject hb;
-                try { hb = new JSONObject(read(c.getInputStream())); } // a router's page answers 200 with HTML (SI-D6)
+                try { hb = new JSONObject(scan ? read(c.getInputStream(), SCAN_MAX_BYTES) : read(c.getInputStream())); } // a router's page answers 200 with HTML (SI-D6)
                 catch (org.json.JSONException e) { p.error = "Found a web server there, but it isn't RomM."; return p; }
                 JSONObject sys = hb.optJSONObject("SYSTEM");
                 if (sys == null || sys.optString("VERSION").isEmpty()) {
@@ -182,13 +204,18 @@ final class Romm {
     }
 
     static String read(InputStream in) throws Exception {
+        return read(in, 24_000_000);
+    }
+
+    /** The whole answer, or an IOException past max bytes (never half a JSON). */
+    static String read(InputStream in, int max) throws Exception {
         try (InputStream is = in) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buf = new byte[8192];
             int n;
             while ((n = is.read(buf)) > 0) {
                 out.write(buf, 0, n);
-                if (out.size() > 24_000_000) throw new java.io.IOException("answer too big"); // never half a JSON
+                if (out.size() > max) throw new java.io.IOException("answer too big"); // never half a JSON
             }
             return out.toString("UTF-8");
         }

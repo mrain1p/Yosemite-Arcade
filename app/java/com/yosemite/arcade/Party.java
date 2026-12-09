@@ -381,6 +381,7 @@ final class Party {
 
     static void say(String text) {
         if (id == null || text.isEmpty()) return;
+        text = ChatLog.cut(text); // (every way in: the party screen, the chat screen, a game's chat, a notification)
         if (!Hangout.on() && !others().isEmpty()) { // a moment between connections: it would go nowhere (SA-D2)
             toast("Not sent: reconnecting to the others. Try again in a moment.");
             return;

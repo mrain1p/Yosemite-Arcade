@@ -29,7 +29,7 @@ public class NotifyReceiver extends BroadcastReceiver {
         Bundle r = android.app.RemoteInput.getResultsFromIntent(i);
         CharSequence typed = r == null ? null : r.getCharSequence(KEY);
         String text = typed == null ? "" : typed.toString().trim();
-        if (text.length() > 200) text = text.substring(0, 200); // (as the message dialog cuts it)
+        text = ChatLog.cut(text); // (as the message dialog cuts it)
         if ("msg".equals(kind)) toPerson(c, name, text);
         else if ("party".equals(kind)) toParty(c, pid, name, text);
     }
