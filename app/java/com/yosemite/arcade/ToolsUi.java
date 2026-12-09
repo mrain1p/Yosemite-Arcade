@@ -47,7 +47,7 @@ final class ToolsUi {
         return t == GOOD ? Look.GREEN : t == WARN ? Look.AMBER : t == BAD ? Look.RED : Look.TEXT;
     }
 
-    /** The screen: page background, the content area (995 high) and the hints bar under it (none when no pairs). */
+    /** The screen: page background, the content area (LibraryUi.contentHeight) and the hints bar under it (none when no pairs). */
     FrameLayout frame(String... hints) {
         root = new FrameLayout(a);
         root.setBackgroundColor(Look.PAGE);

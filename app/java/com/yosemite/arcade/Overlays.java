@@ -53,7 +53,7 @@ final class Overlays {
             c.setBackground(bg);
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
-            lp.setMargins(0, 0, Look.px(a, 48), Look.px(a, Look.noticeBottom(a)));
+            lp.setMargins(0, 0, Look.px(a, Look.safeX(a, 48)), Look.px(a, Look.noticeBottom(a)));
             root.addView(c, Math.max(0, Math.min(index, root.getChildCount())), lp);
         }
         c.removeAllViews();
@@ -102,7 +102,7 @@ final class Overlays {
             b.setBackground(bg);
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
-            lp.setMargins(0, Ui.dp(a, 20), Ui.dp(a, 24), 0);
+            lp.setMargins(0, Math.max(Ui.dp(a, 20), Look.px(a, Look.safeY(a, 0))), Math.max(Ui.dp(a, 24), Look.px(a, Look.safeX(a, 0))), 0);
             root.addView(b, lp);
         }
         b.setText(text);

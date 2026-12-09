@@ -572,7 +572,7 @@ final class Dlg extends Dialog {
             lp.topMargin = px(60);
             lp.bottomMargin = px(60);
             if (corner) {
-                lp.rightMargin = px(60);
+                lp.rightMargin = px(Look.safeX(c, 60));
                 if (Device.tv(c)) d.root.setBackgroundColor(0);
             }
             d.root.addView(box, lp);

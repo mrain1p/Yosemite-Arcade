@@ -357,7 +357,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         if (tab == 0) hintsBar = ui.hints("OK", "Open", "Hold OK", "More", "Y", "Favorite", "LB RB", "Tabs", "Back", "Leave Yosemite Arcade");
         else if (tab == 1) hintsBar = ui.hints("OK", "Open", "Y", "Play now", "LB RB", "Tabs", "Back", "Home");
         else hintsBar = ui.hints("OK", "Open", "Hold OK", "More", "LB RB", "Tabs", "Back", "Home");
-        root.addView(hintsBar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(85), Gravity.BOTTOM));
+        root.addView(hintsBar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(Look.HINTS_H), Gravity.BOTTOM));
     }
 
     private boolean rendering; // rebuilding: focus jumping to a tab mustn't switch tabs

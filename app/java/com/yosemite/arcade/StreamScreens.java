@@ -72,7 +72,7 @@ final class StreamScreens {
         }
     }
 
-    /** The hints bar of these screens: 100 high, fading into the page from above. */
+    /** The hints bar of these screens: Look.HINTS_H high (LibraryUi.hints), fading into the page from above. */
     static View hintsBar(LibraryUi ui, String... pairs) {
         View bar = ui.hints(pairs);
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x000C0B0F, 0xE00C0B0F, 0xF20C0B0F});
@@ -193,7 +193,7 @@ final class StreamScreens {
             stl.leftMargin = px(12);
             pill.addView(statusText, stl);
             statusPill = pill;
-            load.addView(pill, at(LayoutParams.WRAP_CONTENT, px(62), 96, 40));
+            load.addView(pill, at(LayoutParams.WRAP_CONTENT, px(62), 96, Look.safeY(a, 40))); // (a TV: inside its safe area)
 
             coverBox = new FrameLayout(a);
             this.coverBox = coverBox;
@@ -209,7 +209,7 @@ final class StreamScreens {
             col = new LinearLayout(a);
             this.col = col;
             col.setOrientation(LinearLayout.VERTICAL);
-            load.addView(col, at(px(1400), LayoutParams.WRAP_CONTENT, 444, 150));
+            load.addView(col, at(px(Device.tv(a) ? 1920 - Look.SAFE_X - 444 : 1400), LayoutParams.WRAP_CONTENT, 444, 150));
             LinearLayout chips = new LinearLayout(a);
             chip1 = chip();
             chip2 = chip();
@@ -265,7 +265,7 @@ final class StreamScreens {
 
             // (no "Hold Select · Game menu" here: the game menu opens once the game runs)
             loadHints = hintsBar(ui, "Back", "Cancel, nothing saved");
-            load.addView(loadHints, new LayoutParams(LayoutParams.MATCH_PARENT, px(100), Gravity.BOTTOM));
+            load.addView(loadHints, new LayoutParams(LayoutParams.MATCH_PARENT, px(Look.HINTS_H), Gravity.BOTTOM));
 
             // ---- problem
             FrameLayout prob = new FrameLayout(a);
@@ -306,7 +306,7 @@ final class StreamScreens {
             pl.topMargin = px(40);
             pCol.addView(problemCard, pl);
             problemHints = hintsBar(ui, "OK", "Choose", "Back", "Back");
-            prob.addView(problemHints, new LayoutParams(LayoutParams.MATCH_PARENT, px(100), Gravity.BOTTOM));
+            prob.addView(problemHints, new LayoutParams(LayoutParams.MATCH_PARENT, px(Look.HINTS_H), Gravity.BOTTOM));
         }
 
         private int px(float v) { return Math.round(v * k); }
@@ -978,7 +978,7 @@ final class StreamScreens {
                 hsl.leftMargin = -in;
                 page.addView(hs, hsl);
             }
-            addView(hintsBar(ui, "OK", "Choose", "Back", "Go back"), new LayoutParams(LayoutParams.MATCH_PARENT, px(100), Gravity.BOTTOM));
+            addView(hintsBar(ui, "OK", "Choose", "Back", "Go back"), new LayoutParams(LayoutParams.MATCH_PARENT, px(Look.HINTS_H), Gravity.BOTTOM));
         }
 
         private int px(float v) { return Math.round(v * k); }

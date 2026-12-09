@@ -162,15 +162,13 @@ final class RoomMedia {
     boolean selfShown() { return selfBox != null && selfBox.getParent() != null; }
 
     /**
-     * Side by side (a TV): the tiles placed (CameraPlace.side) beside or over the game's picture at game {left, top,
-     * width, height} px on a w x h px screen; playersHere: who plays on this device (Auto's choice). Returns the plan:
-     * its picture is where the game's picture goes (moved only for a strip). A phone or tablet's game screen places them
-     * in GameLayout's plan instead (apply).
-     * keep: where the controller on the screen takes a finger (TouchFace.keep), px; null for none. The tiles never lie
-     * there (CameraPlace.clearOf).
+     * A TV: the tiles placed (CameraPlace.onTv, inside the TV-safe area) beside or over the game's picture at game {left,
+     * top, width, height} px on a w x h px screen; playersHere: who plays on this device (Auto's choice). Returns the
+     * plan: its picture is where the game's picture goes (moved only for a strip). A phone or tablet's game screen places
+     * them in GameLayout's plan instead (apply).
      */
-    CameraPlace.Plan side(int w, int h, float[] game, int playersHere, float[][] keep) {
-        return apply(CameraPlace.side(w, h, game, k, friends(), selfShown(), overGame(playersHere), keep));
+    CameraPlace.Plan onTv(int w, int h, float[] game, int playersHere) {
+        return apply(CameraPlace.onTv(w, h, game, k, friends(), selfShown(), overGame(playersHere)));
     }
 
     /** No game picture (the controller screen): in the box {left, top, width, height} px if they fit, else the corner; never over keep. */

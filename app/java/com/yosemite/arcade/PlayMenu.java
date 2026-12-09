@@ -57,6 +57,8 @@ final class PlayMenu extends FrameLayout {
     private final ImageView cover;
     private final TextView eyebrow, title, line1, line2, who;
     private final FrameLayout hintsHolder;
+    /** The sidebar's width and the hints bar's height, px: 640 and 100, on a TV wider and taller by its safe area (Look.SAFE_X, HINTS_H). */
+    private final int sideW, foot;
     private final View shade;
     private int sheetH; // upright on a phone or tablet: the menu is a sheet this tall at the bottom (0: the sidebar)
     private String[] menuHints = {};
@@ -76,17 +78,21 @@ final class PlayMenu extends FrameLayout {
         // not focused, would take the first arrow press, and arrows from it lead nowhere
         setFocusable(false);
         int h = Device.height(a);
+        // a TV: the rows and the top keep to its safe area (overscan); the sidebar grows by what its rows move in
+        int tvIn = Device.tv(a) ? Look.SAFE_X - 17 : 0; // design px further in: SAFE_X instead of 17
+        sideW = px(640 + tvIn);
+        foot = px(Device.tv(a) ? Look.HINTS_H : 100);
 
         shade = new View(a);
-        shade.setBackground(new Shade(px(640)));
-        addView(shade, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h - px(100), Gravity.TOP));
+        shade.setBackground(new Shade(sideW));
+        addView(shade, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h - foot, Gravity.TOP));
 
         side = new LinearLayout(a);
         side.setOrientation(LinearLayout.VERTICAL);
-        side.setPadding(px(17), px(40), px(17), px(21));
+        side.setPadding(px(17 + tvIn), px(Look.safeY(a, 40)), px(17), px(21));
         side.setClipToPadding(false);
         side.setClipChildren(false);
-        addView(side, new LayoutParams(px(640), h - px(100), Gravity.TOP | Gravity.START));
+        addView(side, new LayoutParams(sideW, h - foot, Gravity.TOP | Gravity.START));
 
         // Game | Party (stream games): the top bar's look, one pill cut in two across the sidebar, LB / RB outside it.
         tabBar = new LinearLayout(a);
@@ -198,7 +204,7 @@ final class PlayMenu extends FrameLayout {
 
         hintsHolder = new FrameLayout(a);
         hintsHolder.setFocusable(false);
-        addView(hintsHolder, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(100), Gravity.BOTTOM));
+        addView(hintsHolder, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, foot, Gravity.BOTTOM));
     }
 
     int px(float v) { return ui.px(v); } // the size the menu was built at, also if the window changes while it is open
@@ -690,7 +696,7 @@ final class PlayMenu extends FrameLayout {
     @Override
     public boolean onInterceptTouchEvent(android.view.MotionEvent e) {
         if (sheet()) return false;
-        return !stack.isEmpty() && e.getX() < px(640);
+        return !stack.isEmpty() && e.getX() < sideW;
     }
 
     /**
@@ -701,8 +707,8 @@ final class PlayMenu extends FrameLayout {
     @Override
     public boolean onTouchEvent(android.view.MotionEvent e) {
         if (sheet()) return super.onTouchEvent(e); // the sheet's own room: nothing behind it gets the touch
-        boolean stepBack = !stack.isEmpty() && e.getX() < px(640);
-        boolean closes = e.getX() > px(640 + (stack.isEmpty() ? 0 : 620));
+        boolean stepBack = !stack.isEmpty() && e.getX() < sideW;
+        boolean closes = e.getX() > sideW + (stack.isEmpty() ? 0 : px(620));
         if (!stepBack && !closes) return super.onTouchEvent(e);
         if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
             if (stepBack) back();
@@ -755,7 +761,7 @@ final class PlayMenu extends FrameLayout {
             // the board's 32 each side, less the rows' ring room (as the sidebar: 24 less it): rows, heads and the
             // title line up with the board's
             int in = Look.inset(a);
-            view.setPadding(px(32) - in, px(40), px(32) - in, px(28));
+            view.setPadding(px(32) - in, px(Look.safeY(a, 40)), px(32) - in, px(28));
             view.setClickable(true);
             view.setElevation(px(24));
             LinearLayout headBox = new LinearLayout(a);
@@ -988,8 +994,8 @@ final class PlayMenu extends FrameLayout {
     private LayoutParams panelLp() {
         if (sheet()) return new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         int h = Device.height(a);
-        LayoutParams lp = new LayoutParams(px(620), h - px(100), Gravity.TOP | Gravity.START);
-        lp.leftMargin = px(640);
+        LayoutParams lp = new LayoutParams(px(620), h - foot, Gravity.TOP | Gravity.START);
+        lp.leftMargin = sideW;
         return lp;
     }
 

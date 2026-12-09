@@ -1074,11 +1074,14 @@ final class LibraryUi {
 
     // ---- hints bar -------------------------------------------------------------------------------
 
-    /** The bar along the bottom: key glyph + what it does, e.g. hints("OK","Open","Back","Leave"). Not focusable. */
+    /**
+     * The bar along the bottom: key glyph + what it does, e.g. hints("OK","Open","Back","Leave"). Not focusable. Look.HINTS_H
+     * high: the keys sit above the TV-safe area's bottom line (Look.SAFE_Y), the bar's fill runs to the screen's edge.
+     */
     View hints(String... pairs) {
         LinearLayout bar = new LinearLayout(a);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(px(96), Math.max(1, px(1)), px(96), 0);
+        bar.setPadding(px(Look.SAFE_X), Math.max(1, px(1)), px(Look.SAFE_X), px(Look.SAFE_Y));
         GradientDrawable line = new GradientDrawable();
         line.setColor(Look.HBAR_LINE);
         GradientDrawable body = new GradientDrawable();
@@ -1101,12 +1104,12 @@ final class LibraryUi {
     }
 
     /**
-     * How tall a page's content is: on a TV the 995 above the hints bar; on a phone or tablet all the height there
-     * is (no hints bar there, and the screen is not 1080 design px tall).
+     * How tall a page's content is: on a TV what is above the hints bar (1080 - Look.HINTS_H); on a phone or tablet all
+     * the height there is (no hints bar there, and the screen is not 1080 design px tall).
      */
-    int contentHeight() { return Device.tv(a) ? px(995) : ViewGroup.LayoutParams.MATCH_PARENT; }
+    int contentHeight() { return Device.tv(a) ? px(1080 - Look.HINTS_H) : ViewGroup.LayoutParams.MATCH_PARENT; }
 
-    /** content above (995 high on a TV), the hints bar (85) at the bottom. */
+    /** content above (contentHeight), the hints bar (Look.HINTS_H) at the bottom. */
     void mountHints(FrameLayout root, View content, String... pairs) {
         if (content.getParent() == null) root.addView(content, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, contentHeight(), Gravity.TOP));
         else {
@@ -1114,7 +1117,7 @@ final class LibraryUi {
             p.height = contentHeight();
             content.setLayoutParams(p);
         }
-        root.addView(hints(pairs), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(85), Gravity.BOTTOM));
+        root.addView(hints(pairs), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(Look.HINTS_H), Gravity.BOTTOM));
     }
 
     // ---- top bar ---------------------------------------------------------------------------------
@@ -1147,7 +1150,8 @@ final class LibraryUi {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setClipChildren(false);
         bar.setClipToPadding(false);
-        bar.setPadding(px(96), 0, px(96), 0);
+        // its items (60 high) sit in the middle of the 150, their top at 45: on a TV, down to the safe area's top line
+        bar.setPadding(px(96), Device.tv(a) ? px(2 * (Look.SAFE_Y - 45)) : 0, px(96), 0);
         int in = inset();
 
         ImageView logo = new ImageView(a);

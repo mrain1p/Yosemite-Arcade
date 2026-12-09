@@ -342,7 +342,7 @@ final class PartyCall {
         } else {
             lp = new FrameLayout.LayoutParams(Math.round(1130 * k), Math.round(210 * k), Gravity.TOP | Gravity.END);
             lp.topMargin = Math.round(112 * k);
-            lp.rightMargin = Math.round(56 * k);
+            lp.rightMargin = Math.round(Look.safeX(a, 56) * k);
         }
         root.addView(w, lp);
         w.setInitialScale(Math.round(100 * k)); // design px, always this one zoom (see shrink)

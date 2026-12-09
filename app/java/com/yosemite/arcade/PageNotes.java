@@ -124,7 +124,7 @@ final class PageNotes {
                 Look.px(a, 3), Gravity.BOTTOM));
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
-        lp.setMargins(0, Look.px(a, 24), Look.px(a, 48), 0);
+        lp.setMargins(0, Look.px(a, Look.safeY(a, 24)), Look.px(a, Look.safeX(a, 48)), 0);
         root.addView(hint, lp);
         bar.setScaleX(1f);
         bar.animate().scaleX(0f).setDuration(HINT_MS).setInterpolator(new android.view.animation.LinearInterpolator()).start();

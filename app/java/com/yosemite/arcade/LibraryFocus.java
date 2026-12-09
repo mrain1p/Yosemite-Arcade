@@ -97,7 +97,7 @@ final class LibraryFocus {
 
     /**
      * The focus moved: the billboard follows a Jump back in cover, a row scrolls sideways to keep the item 96 px from
-     * the screen's edges, the page scrolls to keep the whole section between 150 and 980 px from the top.
+     * the screen's edges, the page scrolls to keep the whole section between Look.SCROLL_TOP and Look.SCROLL_BOTTOM px from the top.
      */
     void focused(View now) {
         if (now == null || a.scroll == null || a.restoring) return;

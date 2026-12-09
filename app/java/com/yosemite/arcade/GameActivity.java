@@ -377,7 +377,7 @@ public class GameActivity extends TvActivity {
         byKey.clear();
         rowMemory.clear();
         scroll = new ScrollView(this) {
-            // the page scrolls by itself (follow): keeps the focused section between 150 and 980 px, eased
+            // the page scrolls by itself (follow): keeps the focused section between Look.SCROLL_TOP and SCROLL_BOTTOM px, eased
             @Override protected int computeScrollDeltaToGetChildRectOnScreen(Rect r) { return 0; }
         };
         scroll.setVerticalScrollBarEnabled(false);
