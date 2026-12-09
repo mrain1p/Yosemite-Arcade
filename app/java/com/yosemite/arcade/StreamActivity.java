@@ -2576,7 +2576,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             }
             // one line per outage (ConnectionTestActivity counts it); each failed retry of the same outage only under debug
             if (!dropLogged) { dropLogged = true; DebugLog.add(this, DebugLog.NETWORK, "Native stream: connection lost (" + why + ")"); }
-            else if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Native stream: reconnect " + reconnects + " of 3 failed (" + why + ")");
+            else if (store.debug() && offlineSince == 0) DebugLog.add(this, DebugLog.EVENT, "Native stream: reconnect " + reconnects + " of 3 failed (" + why + ")");
             // the drop may be the game ending: a guest's host ended it, or your own game was saved and quit on another
             // device. RomM (and a guest's seat) are asked meanwhile (askGameOver): over, and it leaves with no retries;
             // still running, or no answer, and this goes on as for any drop
@@ -5128,7 +5128,16 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 launch.setVisibility(View.GONE);
             }
             // a connection that plays again is a good one: only drops in a row count toward giving up
-            if (playing && flowing) { reconnects = 0; dropLogged = false; if (lostDlg != null) dismissLost(); }
+            if (playing && flowing) {
+                reconnects = 0;
+                dropLogged = false;
+                if (offlineSince != 0) { // (back without another drop in between: the next cut waits again)
+                    DebugLog.add(StreamActivity.this, DebugLog.NETWORK, "Native stream: back after "
+                            + (android.os.SystemClock.uptimeMillis() - offlineSince) / 1000 + " s without a network");
+                    offlineSince = 0;
+                }
+                if (lostDlg != null) dismissLost();
+            }
             if (sound >= 0 && playing) {
                 soundSum += sound; soundCount++; worstSoundMs = Math.max(worstSoundMs, sound);
                 int q = audio.queueMs(); // our own queue's part of that delay (the rest is the device's output)
