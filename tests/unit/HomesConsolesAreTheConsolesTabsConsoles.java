@@ -97,9 +97,11 @@ public final class HomesConsolesAreTheConsolesTabsConsoles {
         int at = src.indexOf("private void side(final Data d)");
         String side = src.substring(at, src.indexOf("\n    }\n", at));
         T.yes(side.contains("playedKeyNow(d.serverId, d.profile, Profiles.activeId(this, d.serverId))"), "the round keeps by who it was asked for");
-        at = src.indexOf("private Data fetch(Store.Server s)");
+        f = new java.io.File(T.repo(), "app/java/com/yosemite/arcade/LibraryFetch.java");
+        src = new String(java.nio.file.Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8).replace("\r", "");
+        at = src.indexOf("LibraryActivity.Data fetch(Store.Server s)");
         String fetch = src.substring(at, src.indexOf("\n    }\n", at));
-        T.yes(fetch.indexOf("Profiles.sync(this, s, base)") < fetch.indexOf("d.profile = Profiles.activeId(this, sid)"), "the person is read after the sync");
+        T.yes(fetch.indexOf("Profiles.sync(a, s, base)") < fetch.indexOf("d.profile = Profiles.activeId(a, sid)"), "the person is read after the sync");
         T.yes(fetch.contains("playedKey(sid, d.profile)"), "and the kept numbers read for that person");
     }
 
@@ -113,9 +115,9 @@ public final class HomesConsolesAreTheConsolesTabsConsoles {
     }
 
     public static void testShownFallsBackToTheKeptNumbers() throws Exception {
-        java.io.File f = new java.io.File(T.repo(), "app/java/com/yosemite/arcade/LibraryActivity.java");
+        java.io.File f = new java.io.File(T.repo(), "app/java/com/yosemite/arcade/LibraryConsoles.java");
         String src = new String(java.nio.file.Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8).replace("\r", "");
-        int at = src.indexOf("private List<Console> shownConsoles(");
+        int at = src.indexOf("List<LibraryActivity.Console> shownConsoles(");
         String body = src.substring(at, src.indexOf("\n    }\n", at));
         T.yes(body.contains("data.playedKept"), "until RomM's numbers arrive the kept ones order the consoles");
     }
@@ -134,9 +136,9 @@ public final class HomesConsolesAreTheConsolesTabsConsoles {
 
     /** Home's row and its All tile come from that one list, never from every console. */
     public static void testHomeAsksTheSameList() throws Exception {
-        java.io.File f = new java.io.File(T.repo(), "app/java/com/yosemite/arcade/LibraryActivity.java");
+        java.io.File f = new java.io.File(T.repo(), "app/java/com/yosemite/arcade/HomeRows.java");
         String src = new String(java.nio.file.Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8).replace("\r", "");
-        int at = src.indexOf("private View consolesRow(");
+        int at = src.indexOf("View consolesRow(");
         T.yes(at > 0, "Home's consoles row found");
         String row = src.substring(at, src.indexOf("\n    }\n", at));
         T.yes(row.contains("shownConsoles(UiPrefs.CSORT_PLAYED)"), "the row takes the tab's consoles, most played first");

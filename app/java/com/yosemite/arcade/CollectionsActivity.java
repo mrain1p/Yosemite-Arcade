@@ -145,16 +145,11 @@ public class CollectionsActivity extends TvActivity {
         // sideways they keep their size and the gaps grow
         grid.setStretchMode(narrow ? GridView.STRETCH_COLUMN_WIDTH : GridView.STRETCH_SPACING);
         grid.setVerticalSpacing(ui.px(narrow ? Device.CARD[1] : ROW - BH) - 2 * in);
-        if (grid instanceof BrowseUi.AutoGrid) {
-            BrowseUi.AutoGrid ag = (BrowseUi.AutoGrid) grid;
-            if (narrow) ag.fill(Device.CARD, in, w -> { bw = w; bh = Math.round(w / 2f); adapter.notifyDataSetChanged(); });
-            else {
-                ag.fill(null, 0, null);
-                bw = ui.px(BW);
-                bh = ui.px(BH);
-                adapter.notifyDataSetChanged();
-            }
-        }
+        BrowseUi.AutoGrid.hold(grid, narrow, Device.CARD, in, w -> { bw = w; bh = Math.round(w / 2f); adapter.notifyDataSetChanged(); }, () -> {
+            bw = ui.px(BW);
+            bh = ui.px(BH);
+            adapter.notifyDataSetChanged();
+        });
         lg.downInto(sortSeg);
     }
 
