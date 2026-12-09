@@ -394,15 +394,15 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
 
     /**
      * Whether an address is on the server: one of its addresses by scheme, host and port (home, away, the one in use,
-     * and where its sign-in check was sent on to: http -> https), in one spelling (Auth.key). Never by host name alone:
+     * and where its sign-in check was sent on to: http -> https), in one spelling (Romm.origin). Never by host name alone:
      * another service on the same machine (a NAS's own pages on another port) is not RomM, and gets no bridge, no
      * picture or core from the app's copies, and opens no page here. Review 2026-12-08, WL-D15.
      */
     static boolean onServer(String url, String... addresses) {
-        String k = Auth.key(url);
+        String k = Romm.origin(url);
         if (k == null) return false;
         for (String a : addresses) {
-            if (a != null && !a.isEmpty() && k.equals(Auth.key(a.contains("://") ? a : "http://" + a))) return true;
+            if (a != null && !a.isEmpty() && k.equals(Romm.origin(a.contains("://") ? a : "http://" + a))) return true;
         }
         return false;
     }
@@ -2070,35 +2070,39 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         loginPanel = null;
     }
 
-    /** Runs on PhoneLogin's thread: sign in inside the WebView and wait for RomM's answer. */
+    /**
+     * Runs on PhoneLogin's thread: the one password sign-in (PasswordSignIn, as on the sign-in screen) at the address
+     * the login page is on, then the page goes on where RomM's own sign-in would have sent it.
+     */
     private String signInInPage(String user, String pass) {
-        final AtomicReference<String> result = new AtomicReference<>("error:timeout");
-        final CountDownLatch done = new CountDownLatch(1);
-        final String call = "window.__arcadeLogin?__arcadeLogin(" + JSONObject.quote(user) + ","
-                + JSONObject.quote(pass) + "):'missing'";
+        final AtomicReference<String> page = new AtomicReference<>();
+        final AtomicReference<Store.Server> of = new AtomicReference<>();
+        final CountDownLatch read = new CountDownLatch(1);
         main.post(() -> {
-            // the typed password goes only to a page of this server (never a sign-on provider's page in its place)
-            if (web == null || !ours(web.getUrl())) { result.set("error:page"); done.countDown(); return; }
-            web.evaluateJavascript(call, started -> {
-                if (started == null || started.contains("missing")) { result.set("error:page"); done.countDown(); return; }
-                pollLogin(result, done, 0);
-            });
+            // the typed password goes only to this server (never a sign-on provider's page in its place)
+            String u = web == null ? null : web.getUrl();
+            if (u != null && ours(u)) { page.set(u); of.set(server); }
+            read.countDown();
         });
-        try { done.await(20, TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
-        return result.get();
+        try { if (!read.await(5, TimeUnit.SECONDS)) return "error:page"; } catch (InterruptedException e) { return "error:page"; }
+        final String url = page.get();
+        if (url == null || of.get() == null) return "error:page";
+        String r = PasswordSignIn.signIn(this, of.get(), Romm.origin(url), user, pass);
+        if ("ok".equals(r)) main.post(() -> {
+            // still on that login page (not left meanwhile, nor signed in there by hand): on to its "next"
+            if (web != null && url.equals(web.getUrl())) web.loadUrl(Romm.origin(url) + nextAfterLogin(url));
+        });
+        return r;
     }
 
-    private void pollLogin(AtomicReference<String> result, CountDownLatch done, int tries) {
-        if (web == null || tries > 60) { done.countDown(); return; }
-        web.evaluateJavascript("window.__arcadeLoginResult||''", v -> {
-            String r = v == null ? "" : v.replace("\"", "");
-            if (r.isEmpty() || r.equals("pending") || r.equals("null")) {
-                main.postDelayed(() -> pollLogin(result, done, tries + 1), 250);
-            } else {
-                result.set(r);
-                done.countDown();
-            }
-        });
+    /**
+     * Where RomM's login page sends you once signed in: its "next", when that is a path on this server, else "/"
+     * ("//other.example" and "/\other.example" are other sites).
+     */
+    static String nextAfterLogin(String loginUrl) {
+        String next = null;
+        try { next = Uri.parse(loginUrl).getQueryParameter("next"); } catch (Exception ignored) { }
+        return next != null && next.matches("/(?![/\\\\])[^\\r\\n]*") ? next : "/";
     }
 
     private View buildLoginPanel(String link) {

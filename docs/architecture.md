@@ -16,9 +16,11 @@ These are the invariants. A change that breaks one is wrong even when it works.
    through RomM's own API and behaviour.
 2. **One HTTP client.** `RommApi` makes every RomM call. `Auth.apply` adds the sign-in (cookies, CSRF header,
    bearer token) and only to that server's own origins: home, away, and the one `Library` reached after one of
-   them redirected (same host, http -> https), compared in one spelling (`Auth.key`). Every signed-in device holds
-   its own token, the web sign-in's person's (`Auth.ensureToken`: approves one, drops another person's); a change of
-   who is signed in on the device goes through `Auth.whoChanges`. The cookie path mends its own CSRF pair
+   them redirected (same host, http -> https), compared in one spelling (`Romm.origin`, also for "already saved",
+   `Store.byAddress`). Every signed-in device holds its own token, the web sign-in's person's (`Auth.ensureToken`:
+   approves one, drops another person's). Who is signed in on the device for a server is one value, `Auth.SignIn`
+   (token + web cookies per origin), with one writer, `Auth.replace`; an answer about a sign-in is filed only while
+   its `Auth.Stamp` is still true, under the one lock `Auth.WHO`. The cookie path mends its own CSRF pair
    (`RommApi.keepCsrf` / `freshCsrf`).
    A refusal is told apart by `RommApi.Reply`: `signedOut()` (401), `csrf()`, `forbidden()` (any other 403).
    A list of games (`/api/roms?...`) goes out without the extras its screen doesn't read (`RommApi.lean`; a caller
@@ -146,8 +148,8 @@ These are the invariants. A change that breaks one is wrong even when it works.
 ## Map by area
 
 ### Start and shell
-- `HomeActivity`: launcher. First-run setup, then forwards to the start screen (library by default). Hosts the
-  debug-mode start hooks.
+- `HomeActivity`: launcher. First-run setup (adding a server through `ServerForm`), then forwards to the start
+  screen (library by default). Hosts the debug-mode start hooks.
 - `TvActivity`: base of every native screen. Controller A/B, Fire TV remote aliases, corner-card keys first
   (`PlayingWatch.key`), idle screen, sounds, display mode. In the hand: `turns()` (has an upright layout),
   the form it is in, `onResize` when the window changes, `fit` (a wide screen scaled to the window),
@@ -580,14 +582,20 @@ These are the invariants. A change that breaks one is wrong even when it works.
 
 ### Sign-in and profiles
 - `Auth`, `SignInActivity`, `PasswordSignIn`, `PhoneLogin`, `Profiles`, `ProfilesActivity`.
-  Every change of who is signed in goes through `Auth.whoChanges` (token writes, sign-out, sign-in, removing a
-  server). Sign-out and a profile switch clear only that server's web sign-in (`Auth.dropWeb`), never another
-  server's. A sign-in made on one address is shared to the other from where it was made (`Auth.shareBoth(s, first)`;
+  Every change of who is signed in is one `Auth.replace(server, SignIn)` (a code or password sign-in, sign-out, a
+  profile switch or add, removing or re-pointing a server); it clears and writes only that server's origins
+  (`Auth.origins`), never another server's. `Profiles` writes under the same lock and checks the `Auth.Stamp` it
+  asked RomM with (`Profiles.become`: active profile, settings and sign-in in one step). A username and password
+  sign in one way, `PasswordSignIn` (the sign-in screen, typed or from a phone, and the phone page `PhoneLogin`
+  serves beside RomM's login page in the website view). A sign-in made on one address is shared to the other from where it was made (`Auth.shareBoth(s, first)`;
   else from the address reached last, `Library.reachedOn`). "Add someone" keeps who it started from in the profiles
   (`addingFrom`); an add that never finished is undone at the next start (`Profiles.finishAdding`).
 - `Romm` (server probe, address normalising, fingerprint), `Discovery`, `ServersActivity`. An address is its origin:
-  `Romm.clean` drops any path (RomM lives at its address's root); `Romm.hostOf` reads a host `java.net.URI` won't
-  (`my_nas`), for `origin`, `host` and `Auth.key` alike.
+  `Romm.clean` drops any path (RomM lives at its address's root); `Romm.origin` is its one spelling (lower case, no
+  default port); `Romm.hostOf` reads a host `java.net.URI` won't (`my_nas`), for `origin` and `host` alike.
+- `ServerForm` (adding a server, one way for the first-run screen and Settings' Add a server): `check` each typed
+  address, `decide` (two servers: refused; neither answers: refused; one is enough, the other saved as typed;
+  already saved: used; the same RomM by its mark: asked), `merge` / `create`, and the dialogs.
 
 ### RomM in a WebView (in-browser games and the full website)
 - `MainActivity`: the WebView host, Back logic, menus, page recycling after a game.

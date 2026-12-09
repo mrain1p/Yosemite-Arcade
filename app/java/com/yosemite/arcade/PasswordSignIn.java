@@ -16,9 +16,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The full sign-in from a username and password (typed on a phone through the TV's sign-in page, or with the
- * remote): RomM's own web sign-in, the same one its website uses, so live updates, messages and parties work;
- * then this TV approves its own device sign-in with it (RomM's device pairing), which outlasts the web one.
+ * The full sign-in from a username and password, the one way the app signs in with them (typed on a phone through
+ * the sign-in page PhoneLogin serves, from SignInActivity or the website view's login page, or typed on the device):
+ * RomM's own web sign-in, the same one its website uses, so live updates, messages and parties work; then this
+ * device approves its own device sign-in with it (RomM's device pairing), which outlasts the web one.
  * Nothing is stored but what RomM hands back. Never on the main thread.
  */
 final class PasswordSignIn {
@@ -43,11 +44,17 @@ final class PasswordSignIn {
         return o;
     }
 
-    /** "ok", "denied" (wrong username or password) or "error:<why>". */
+    /** "ok", "denied" (wrong username or password) or "error:<why>". At the address the server answers on now. */
     static String signIn(Context c, Store.Server s, String user, String pass) {
         if (s == null) return "error:no server";
         String base = Library.base(s);
         if (base == null) return "error:can't reach " + s.displayName();
+        return signIn(c, s, base, user, pass);
+    }
+
+    /** The same at one of the server's own addresses, base (the website view's page: its sign-in lands where it is). */
+    static String signIn(Context c, Store.Server s, String base, String user, String pass) {
+        if (s == null || base == null) return "error:no server";
         android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
         // RomM's CSRF cookie first (any page sets it), then the sign-in itself
         if (csrf(cm, base) == null) exchange(cm, "GET", base + "/api/heartbeat", null);
@@ -61,7 +68,7 @@ final class PasswordSignIn {
         Auth.shareBoth(s, base); // from where it was just made (SI-D1)
         // a token kept from before may belong to someone else (or be revoked): the new sign-in replaces it
         Store st = new Store(c);
-        if (s.id.equals(st.active() == null ? null : st.active().id)) { Auth.whoChanges(() -> st.setToken(s.id, null)); Auth.load(c); }
+        if (s.id.equals(st.active() == null ? null : st.active().id)) Auth.replace(c, s, Auth.SignIn.token(null));
         DebugLog.add(c, DebugLog.EVENT, "Signed in with a password (RomM's web sign-in)");
         pairDevice(c, s, base);
         return "ok";
@@ -118,8 +125,7 @@ final class PasswordSignIn {
         String[] why = {null};
         String at = approveOwn(c, base, why);
         if (at == null) { note(c, why[0]); return; }
-        Auth.whoChanges(() -> new Store(c).setToken(s.id, at)); // (rule 2)
-        Auth.load(c);
+        Auth.replace(c, s, Auth.SignIn.token(at)); // (rule 2)
     }
 
     /**

@@ -34,7 +34,7 @@ public final class AChangeRefusedAtTheCsrfCheckIsAskedOnceMore {
     private static void ours(String base) throws Exception {
         java.lang.reflect.Field f = Auth.class.getDeclaredField("local");
         f.setAccessible(true);
-        f.set(null, base == null ? null : Auth.key(base));
+        f.set(null, base == null ? null : Romm.origin(base));
     }
 
     public static void testNoCsrfCookieGetsOneAndTheChangeGoesThrough() throws Exception {

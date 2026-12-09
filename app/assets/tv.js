@@ -17,7 +17,6 @@
  *        - first arrow press on a page with nothing focused focuses the content
  *        - __arcadeEscape():    Escape (closes menus/dialogs); 'game' in a running
  *                               in-browser game (the shell opens the game menu)
- *        - __arcadeLogin(u, p): sign in through RomM's /api/login
  *   5. Game-card actions. Each RomM card has an action bar (play/stream,
  *      download, collections, favorite, more, status) that only appears on
  *      mouse hover, and arrow navigation jumps card to card, so a TV can't
@@ -940,30 +939,5 @@
     target.dispatchEvent(ev);
     target.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', code: 'Escape', bubbles: true }));
     return ev.defaultPrevented ? 'closed' : 'open';
-  };
-
-  function cookie(name) {
-    var m = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
-    return m ? decodeURIComponent(m[1]) : '';
-  }
-
-  // Result is left in window.__arcadeLoginResult for the shell to read.
-  window.__arcadeLogin = function (user, pass) {
-    window.__arcadeLoginResult = 'pending';
-    var auth = 'Basic ' + btoa(unescape(encodeURIComponent(user + ':' + pass)));
-    fetch('/api/login', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Authorization': auth, 'x-csrftoken': cookie('romm_csrftoken') }
-    }).then(function (r) {
-      window.__arcadeLoginResult = r.ok ? 'ok' : (r.status === 401 ? 'denied' : 'error:' + r.status);
-      if (r.ok) {
-        var next = new URLSearchParams(location.search).get('next') || '/';
-        // replace: the sign-in page must not stay in the back history
-        // (a path on this server only: "//other.example" and "/\\other.example" are other sites)
-        location.replace(/^\/(?![\/\\])/.test(next) ? next : '/');
-      }
-    }).catch(function () { window.__arcadeLoginResult = 'error:network'; });
-    return 'started';
   };
 })();

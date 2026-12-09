@@ -131,15 +131,20 @@ final class Store {
     }
 
     /** The saved server a newly found address belongs to, if any. */
-    Server byFingerprint(String fp) {
+    Server byFingerprint(String fp) { return byFingerprint(servers(), fp); }
+
+    /** The saved server with this address, compared in one spelling (Romm.origin: https://x:443 is https://x). */
+    Server byAddress(String base) { return byAddress(servers(), base); }
+
+    static Server byFingerprint(List<Server> in, String fp) {
         if (fp == null || fp.isEmpty()) return null;
-        for (Server s : servers()) if (fp.equals(s.fingerprint)) return s;
+        for (Server s : in) if (fp.equals(s.fingerprint)) return s;
         return null;
     }
 
-    Server byAddress(String base) {
-        for (Server s : servers()) {
-            if (base.equalsIgnoreCase(s.local) || base.equalsIgnoreCase(s.remote)) return s;
+    static Server byAddress(List<Server> in, String base) {
+        for (Server s : in) {
+            if (Romm.sameOrigin(base, s.local) || Romm.sameOrigin(base, s.remote)) return s;
         }
         return null;
     }
@@ -456,8 +461,9 @@ final class Store {
     /** Skip the Yosemite Arcade home screen and open RomM straight away on launch. */
     /** This TV's own RomM token for a server (from "sign in with a code"), or null. */
     String token(String serverId) { return p.getString("token_" + serverId, null); }
+    /** Only Auth.replace writes it (rule 2). commit: a profile switch or sign-out ends this process soon after. */
     void setToken(String serverId, String token) {
-        if (token == null) p.edit().remove("token_" + serverId).apply(); else p.edit().putString("token_" + serverId, token).apply();
+        if (token == null) p.edit().remove("token_" + serverId).commit(); else p.edit().putString("token_" + serverId, token).commit();
     }
     /** Recent library searches, newest first. */
     java.util.List<String> recentSearches() {

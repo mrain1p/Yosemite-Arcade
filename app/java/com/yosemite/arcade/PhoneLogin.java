@@ -12,12 +12,13 @@ import java.nio.charset.StandardCharsets;
 /**
  * "Sign in from your phone": a short-lived web page on the home network.
  *
- * Runs only while RomM's login screen is showing. The address carries a random
- * one-time secret (shown to the user as a QR code on the TV). The phone posts
- * the username and password, the shell signs RomM in inside its WebView, and
- * the phone page shows the outcome. Credentials are never stored or logged;
- * the server stops after a successful sign-in, after 10 minutes, or after a
- * handful of attempts.
+ * Runs only while a sign-in screen shows it (SignInActivity, or RomM's login page
+ * in the website view). The address carries a random one-time secret (shown to
+ * the user as a QR code on the TV). The phone posts the username and password,
+ * the Handler signs in with them (both screens: PasswordSignIn, the one password
+ * sign-in), and the phone page shows the outcome. Credentials are never stored
+ * or logged; the server stops after a successful sign-in, after 10 minutes, or
+ * after a handful of attempts.
  */
 final class PhoneLogin {
 

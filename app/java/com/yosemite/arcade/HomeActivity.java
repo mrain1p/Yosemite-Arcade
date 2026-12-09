@@ -54,13 +54,21 @@ public class HomeActivity extends TvActivity {
         Store.Server saved;
         Romm.Probe probe;
         String title, sub;
-        /** Typed in the form: its home and / or away address and the name given (each may be null). */
-        String home, away, typedName;
+        /** Typed in the form: its home and / or away address as checked, and the name given (each may be null). */
+        ServerForm.Result home, away;
+        String typedName;
         /** For found / typed servers: the parts of the line under the name. */
         String addr, version, of;
         int consoles;
         View row;
         TextView titleView, subView, mark;
+
+        /** It is at this address (one spelling, Romm.origin). */
+        boolean has(String base) {
+            return (saved != null && (Romm.sameOrigin(base, saved.local) || Romm.sameOrigin(base, saved.remote)))
+                    || (probe != null && Romm.sameOrigin(base, probe.base))
+                    || Romm.sameOrigin(base, ServerForm.saved(home)) || Romm.sameOrigin(base, ServerForm.saved(away));
+        }
 
         String line() {
             StringBuilder b = new StringBuilder(addr);
@@ -210,10 +218,8 @@ public class HomeActivity extends TvActivity {
         } else if (token != null && !token.isEmpty() && store.debug() && store.active() != null) {
             DebugLog.add(this, DebugLog.EVENT, "Debug: this TV was signed in by a start command (Debug mode is on)");
             Toasts.show(this, "Signed in by a test command (Debug mode is on)", Toasts.WARN);
-            Auth.signOut(this);
-            final String id = store.active().id;
-            Auth.whoChanges(() -> store.setToken(id, token)); // (rule 2: every change of who goes through it)
-            Auth.load(this);
+            // that token in place of whoever was signed in, the web sign-in dropped (rule 2: the one writer of who)
+            Auth.replace(this, store.active(), Auth.SignIn.withoutWeb(token));
         }
         // test hook (debug mode only): --es codec h265enc|av1enc asks the seat for that encoder in games started in
         // this run of the app ('' is H.264 again), to measure a format on this device
@@ -462,7 +468,7 @@ public class HomeActivity extends TvActivity {
     }
 
     private static boolean hasHttps(Choice c) {
-        return Romm.isHttps(c.home) || Romm.isHttps(c.away) || (c.probe != null && Romm.isHttps(c.probe.base))
+        return Romm.isHttps(ServerForm.saved(c.home)) || Romm.isHttps(ServerForm.saved(c.away)) || (c.probe != null && Romm.isHttps(c.probe.base))
                 || (c.saved != null && (Romm.isHttps(c.saved.local) || Romm.isHttps(c.saved.remote)));
     }
 
@@ -536,11 +542,7 @@ public class HomeActivity extends TvActivity {
 
     private void foundServer(Romm.Probe p) {
         // already listed (saved, found before, or typed in the meantime)?
-        for (Choice c : choices) {
-            if (c.saved != null && (p.base.equalsIgnoreCase(c.saved.local) || p.base.equalsIgnoreCase(c.saved.remote))) return;
-            if (c.probe != null && c.probe.base.equalsIgnoreCase(p.base)) return;
-            if (p.base.equalsIgnoreCase(c.home) || p.base.equalsIgnoreCase(c.away)) return;
-        }
+        for (Choice c : choices) if (c.has(p.base)) return;
         found++;
         Choice c = fromProbe(p);
         boolean first = picked == null;
@@ -629,28 +631,23 @@ public class HomeActivity extends TvActivity {
 
     // ---- type an address: the full form (home and away address with http / https, a name) ----------------------
 
-    private static final String[] SCHEMES = {"http://", "https://"};
-
     /** One address in the form: an http / https switch and the rest of the address. */
     private static final class Addr {
         EditText rest;
         int which;
         boolean chosen; // the switch was pressed: use that scheme, not "try both"
 
-        /** What to check: {typed text, scheme or null}, or null when left empty. Main thread (reads the field). */
+        /** What to check: {typed text, scheme or null: try both}, or null when left empty. Main thread (reads the field). */
         String[] target() {
             String r = rest.getText().toString().trim();
             if (r.isEmpty()) return null;
-            if (Romm.hasScheme(r)) return new String[]{r, ""};
-            return new String[]{r, chosen ? SCHEMES[which] : null};
+            return new String[]{r, chosen ? ServerForm.SCHEMES[which] : null};
         }
     }
 
-    /** Background: an address with its scheme, or with none given both are tried (http first at home). */
-    private static Romm.Probe probe(String[] target) {
-        if (target == null) return null;
-        if (target[1] == null) return Romm.resolve(target[0]);
-        return Romm.probe(Romm.clean(target[1] + target[0]), 8000);
+    /** Background: ServerForm.check of a target (null: not filled in). */
+    private static ServerForm.Result check(String[] target) {
+        return target == null ? null : ServerForm.check(target[0], target[1]);
     }
 
     private Addr addressRow(LinearLayout box, String label, int scheme, String hint) {
@@ -661,14 +658,14 @@ public class HomeActivity extends TvActivity {
         a.which = scheme;
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        final TextView sw = Ui.button(this, SCHEMES[scheme], null, Look.CARD); // (inside the form dialog)
+        final TextView sw = Ui.button(this, ServerForm.SCHEMES[scheme], null, Look.CARD); // (inside the form dialog)
         sw.setTextSize(16);
         sw.setGravity(Gravity.CENTER);
         sw.setSingleLine(true); // (a fixed width wrapped "https://" over three lines)
         // a raised face: on the dialog's own colour it read as plain text, not as something to press
         sw.setBackground(Look.control(this, Look.round(this, Look.RAISED, 14), 14, Look.CARD, Look.px(this, 3), Look.px(this, 3)));
-        sw.setMinWidth((int) Math.ceil(sw.getPaint().measureText(SCHEMES[1])) + sw.getPaddingLeft() + sw.getPaddingRight());
-        sw.setOnClickListener(v -> { a.which = 1 - a.which; a.chosen = true; sw.setText(SCHEMES[a.which]); });
+        sw.setMinWidth((int) Math.ceil(sw.getPaint().measureText(ServerForm.SCHEMES[1])) + sw.getPaddingLeft() + sw.getPaddingRight());
+        sw.setOnClickListener(v -> { a.which = 1 - a.which; a.chosen = true; sw.setText(ServerForm.SCHEMES[a.which]); });
         a.rest = Ui.input(this, hint, "");
         a.rest.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -709,7 +706,10 @@ public class HomeActivity extends TvActivity {
         home.rest.post(() -> Ui.press(home.rest));
     }
 
-    /** Check what was typed in the background (each address with its scheme); a RomM server joins the list, picked. */
+    /**
+     * Check what was typed in the background (each address with its scheme); a RomM server joins the list, picked.
+     * What is refused is ServerForm's (as Settings' Add a server): two different servers, or neither answering.
+     */
     private void check(final String[] home, final String[] away, final String name) {
         if (home == null && away == null) {
             Toasts.show(this, "Type your server's address first", Toasts.WARN);
@@ -718,49 +718,40 @@ public class HomeActivity extends TvActivity {
         final Dlg wait = Ui.dialog(this, "Checking…").setMessage(Romm.clean((home != null ? home : away)[0]))
                 .setCancelable(false).show();
         new Thread(() -> {
-            String err = null;
-            final Romm.Probe hp = probe(home);
-            if (hp != null && !hp.isRomm) err = "Home address " + home[0] + ": " + (hp.error == null ? "nothing answered." : hp.error);
-            final Romm.Probe ap = err == null ? probe(away) : null;
-            if (ap != null && !ap.isRomm) err = "Away address " + away[0] + ": " + (ap.error == null ? "nothing answered." : ap.error);
-            if (err == null && hp != null && ap != null && !hp.fingerprint.isEmpty() && !ap.fingerprint.isEmpty()
-                    && !hp.fingerprint.equals(ap.fingerprint)) {
-                err = "The home and away addresses answer as two different RomM servers. Add one of them now and the "
-                        + "other later in Settings › Server & sign-in.";
-            }
-            final String error = err;
+            final ServerForm.Result hr = check(home), ar = check(away);
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 try { wait.dismiss(); } catch (Exception ignored) { }
-                if (error != null) {
-                    Ui.dialog(this, "Couldn't use that address").setMessage(error).setPositiveButton("OK", null).show();
+                ServerForm.Decision d = ServerForm.decide(hr, ar, store.servers(), true);
+                if (d.kind == ServerForm.CLASH || d.kind == ServerForm.NONE) {
+                    ServerForm.refuse(this, d);
                     return;
                 }
-                typed(hp, ap, name == null ? "" : name.trim());
+                ServerForm.Result miss = hr != null && !hr.ok() ? hr : ar != null && !ar.ok() ? ar : null;
+                if (miss != null) {
+                    Toasts.show(this, "The " + (miss == hr ? "home" : "away") + " address didn’t answer: Yosemite Arcade tries it again later", Toasts.WARN);
+                }
+                typed(hr, ar, name == null ? "" : name.trim());
             });
         }, "arcade-check").start();
     }
 
     /** A checked address: the row it matches (found or saved) gets it, or a new row is added. */
-    private void typed(Romm.Probe hp, Romm.Probe ap, String name) {
+    private void typed(ServerForm.Result hr, ServerForm.Result ar, String name) {
         Choice have = null;
         for (Choice c : choices) {
-            for (Romm.Probe p : new Romm.Probe[]{hp, ap}) {
-                if (p == null) continue;
-                if (c.probe != null && c.probe.base.equalsIgnoreCase(p.base)) have = c;
-                if (p.base.equalsIgnoreCase(c.home) || p.base.equalsIgnoreCase(c.away)) have = c;
-                if (c.saved != null && (p.base.equalsIgnoreCase(c.saved.local) || p.base.equalsIgnoreCase(c.saved.remote))) have = c;
+            for (ServerForm.Result r : new ServerForm.Result[]{hr, ar}) {
+                if (r != null && r.ok() && c.has(r.base)) have = c;
             }
         }
         if (have == null || have.saved == null) {
             boolean fresh = have == null;
-            if (fresh) have = fromProbe(hp != null ? hp : ap);
-            if (hp != null) have.home = hp.base;
-            if (ap != null) have.away = ap.base;
+            if (fresh) have = fromProbe((hr != null && hr.ok() ? hr : ar).probe);
+            if (hr != null) have.home = hr;
+            if (ar != null) have.away = ar;
             if (!name.isEmpty()) { have.typedName = name; have.title = name; }
-            have.addr = have.home != null && have.away != null
-                    ? Romm.shortForm(have.home) + " + " + Romm.shortForm(have.away)
-                    : Romm.shortForm(have.home != null ? have.home : have.away);
+            String h = ServerForm.saved(have.home), a = ServerForm.saved(have.away);
+            have.addr = h != null && a != null ? Romm.shortForm(h) + " + " + Romm.shortForm(a) : Romm.shortForm(h != null ? h : a);
             have.sub = have.line();
             if (fresh) {
                 addChoice(have);
@@ -789,53 +780,33 @@ public class HomeActivity extends TvActivity {
             return;
         }
         final Choice c = picked;
-        final Romm.Probe p = c.probe;
-        boolean typedBoth = c.home != null && c.away != null;
-        final boolean local = c.home != null || (c.away == null && Romm.isLocalUrl(p.base));
-        final String base = c.home != null ? c.home : c.away != null ? c.away : p.base;
-        Store.Server known = store.byAddress(base);
-        if (known == null && typedBoth) known = store.byAddress(c.away);
-        if (known != null) {
-            // already saved: what the form adds (the other address, a name) goes into it
-            if (c.home != null && known.local == null) known.local = c.home;
-            if (c.away != null && known.remote == null) known.remote = c.away;
-            if (c.typedName != null) known.name = c.typedName;
-            store.save(known);
-            use(known);
-            return;
+        ServerForm.Result h = c.home, a = c.away;
+        if (h == null && a == null) { // found on the network: its home address, or its away one
+            ServerForm.Result r = ServerForm.Result.of(c.probe);
+            if (Romm.isLocalUrl(r.base)) h = r; else a = r;
         }
-        final Store.Server same = typedBoth ? null : store.byFingerprint(p.fingerprint);
-        if (same != null && (local ? same.local == null : same.remote == null)) {
-            Ui.dialog(this, "Same server?")
-                    .setMessage("This looks like " + same.displayName() + ". Save " + Romm.shortForm(base) + " as its "
-                            + (local ? "home-network" : "away (internet)") + " address? At home Yosemite Arcade then uses "
-                            + "the faster home address by itself.")
-                    .setPositiveButton("Yes, link them", (d, w) -> {
-                        if (local) same.local = base; else same.remote = base;
-                        if (c.typedName != null) same.name = c.typedName;
-                        store.save(same);
-                        use(same);
-                    })
-                    .setNegativeButton("No, it's a different server", (d, w) -> saveNew(c, base, local))
-                    .show();
-            return;
+        // what saving it means, as Settings' Add a server decides it (ServerForm)
+        final ServerForm.Decision d = ServerForm.decide(h, a, store.servers(), true);
+        switch (d.kind) {
+            case ServerForm.CLASH:
+            case ServerForm.NONE:
+                ServerForm.refuse(this, d);
+                return;
+            case ServerForm.KNOWN: // already saved: what the form adds (the other address, a name) goes into it
+                use(ServerForm.merge(store, d.server, d, c.typedName));
+                return;
+            case ServerForm.SAME:
+                ServerForm.askSame(this, d, () -> use(ServerForm.merge(store, d.server, d, c.typedName)),
+                        () -> use(ServerForm.create(store, d, newName(c))));
+                return;
+            default:
+                use(ServerForm.create(store, d, newName(c)));
         }
-        saveNew(c, base, local);
     }
 
-    /** A new server: the name you gave it, else its name on the network ("Yosemite"), else "RomM". */
-    private void saveNew(Choice c, String base, boolean local) {
-        String name = c.typedName != null ? c.typedName
-                : c.title.startsWith("RomM on ") ? c.title.substring("RomM on ".length()) : "RomM";
-        Store.Server s = store.newServer(name);
-        if (c.home != null || c.away != null) {
-            s.local = c.home;
-            s.remote = c.away;
-        } else if (local) s.local = base;
-        else s.remote = base;
-        s.fingerprint = c.probe.fingerprint;
-        store.save(s);
-        use(s);
+    /** A new server's name: the one you gave it, else its name on the network ("Yosemite"), else "RomM". */
+    private static String newName(Choice c) {
+        return c.typedName != null ? c.typedName : c.title.startsWith("RomM on ") ? c.title.substring("RomM on ".length()) : "RomM";
     }
 
     private void use(Store.Server s) {
