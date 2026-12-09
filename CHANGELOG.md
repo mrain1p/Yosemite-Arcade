@@ -2,6 +2,10 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.39 (2026-12-09)
+
+**PlayStation Vita games.** On a server whose stream seats run Vita games, they now get the PlayStation controller on your phone (both sticks, L and R, Select and Start) and fill the screen wide instead of sitting in a square picture.
+
 ## 0.27.38 (2026-12-09)
 
 **One settings strip for the on-screen controller.** The controller button opens a strip under the bar with the controller's settings, the same on the phone page and in the app: Controller (the console's own look or the default pad), Size, Spread, Height, Over the game and Vibration. Each change shows straight away on the controller under it.
