@@ -1491,16 +1491,13 @@ public class SearchActivity extends TvActivity {
             sub.setVisibility(titles ? View.VISIBLE : View.INVISIBLE);
             ui.badges((FrameLayout) c[5], withoutMarks(g));
             Favorites.mark((FrameLayout) c[5], Favorites.is(g));
-            boolean streamed = Library.isStreamed(g.platform);
-            boolean tv = Library.worksOnThisTv(g.platform);
             // "🇺🇸 EN · Streamed": region and language (short), then how it plays; the console name (when the
             // cover doesn't show it) goes last so it's what gets cut on a narrow line, not how it plays
             List<String> line = new ArrayList<>();
             String m = Marks.cover(g.marks, UiPrefs.coverLanguage(SearchActivity.this));
             if (!m.isEmpty()) line.add(m);
-            if (streamed) line.add("Streamed");
-            else if (tv) line.add("On " + Device.here(SearchActivity.this));
-            else if (Library.streamsKnown()) line.add("Can't play here");
+            String how = Library.how(g.platform).tag(Device.here(SearchActivity.this));
+            if (!how.isEmpty()) line.add(how);
             if (!ui.showConsole && !g.platformName.isEmpty()) line.add(g.platformName);
             sub.setText(TextUtils.join(" · ", line));
             Covers.same(SearchActivity.this, (ImageView) c[1], g, cw, ch);

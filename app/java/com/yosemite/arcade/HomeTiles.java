@@ -116,15 +116,11 @@ final class HomeTiles {
 
     /** "Streamed", "On this TV" ("On this phone" on a phone: Device.here) or "Can't play here yet". */
     String how(String slug) {
-        if (Library.isStreamed(slug)) return "Streamed";
-        if (Library.worksOnThisTv(slug)) return "On " + Device.here(a);
-        return Library.streamsKnown() ? "Can't play here yet" : "";
+        return Library.how(slug).tag(Device.here(a));
     }
 
-    static int howColor(String slug) {
-        if (Library.isStreamed(slug)) return Look.LAVENDER;
-        if (Library.worksOnThisTv(slug)) return Look.GREEN;
-        return Look.AMBER;
+    static int howColor(How h) {
+        return h == How.STREAMED ? Look.LAVENDER : h == How.HERE ? Look.GREEN : Look.AMBER;
     }
 
     /** The cover's language line as set in Settings: "🇺🇸 EN", "EN" or "". */
@@ -488,7 +484,7 @@ final class HomeTiles {
         LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(0, WRAP, 1);
         ll.leftMargin = px(16);
         t.addView(lines, ll);
-        if (!c.streamed && !Library.worksOnThisTv(c.slug) && Library.streamsKnown()) t.setAlpha(Look.DIM_TILE);
+        if (Library.how(c.slug, c.streamed) == How.NOWHERE) t.setAlpha(Look.DIM_TILE);
         tile(t, 18, open, null, null);
         t.setLayoutParams(narrow ? lpPx(CONSOLE_N[0], CONSOLE_N[1]) : lpPx(230, 104));
         return t;
@@ -538,8 +534,9 @@ final class HomeTiles {
             pill.setSingleLine(true);
             if (narrow) pill.setEllipsize(android.text.TextUtils.TruncateAt.END);
             pill.setGravity(Gravity.CENTER_VERTICAL);
-            Icons.Icon icon = Library.isStreamed(c.slug) ? Icons.I.STREAM : Library.worksOnThisTv(c.slug) ? Icons.I.TV : Icons.I.LOCK;
-            pill.setCompoundDrawables(Icons.draw(icon, howColor(c.slug), px(16)), null, null, null);
+            How h = Library.how(c.slug);
+            Icons.Icon icon = h == How.STREAMED ? Icons.I.STREAM : h == How.HERE ? Icons.I.TV : Icons.I.LOCK;
+            pill.setCompoundDrawables(Icons.draw(icon, howColor(h), px(16)), null, null, null);
             pill.setCompoundDrawablePadding(px(6));
             pill.setPadding(px(10), 0, px(12), 0);
             pill.setBackground(ui.round(Look.RAISED, LibraryUi.PILL));
@@ -568,7 +565,7 @@ final class HomeTiles {
         pl.topMargin = px(8);
         pl.leftMargin = px(4);
         t.addView(p, pl);
-        if (!c.streamed && !Library.worksOnThisTv(c.slug) && Library.streamsKnown()) t.setAlpha(Look.DIM_TILE);
+        if (Library.how(c.slug, c.streamed) == How.NOWHERE) t.setAlpha(Look.DIM_TILE);
         tile(t, 20, open, null, y);
         return t;
     }

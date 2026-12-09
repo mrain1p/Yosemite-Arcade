@@ -322,7 +322,10 @@ public class GameActivity extends TvActivity {
 
     private String slug() { return rom.optString("platform_slug"); }
 
-    private boolean streamed() { return Library.isStreamed(slug()) || (data != null && data.streamed); }
+    /** How it plays: the server's stream list, or the game's own stream config when that says streamed. */
+    private How how() { return Library.how(slug(), data != null && data.streamed); }
+
+    private boolean streamed() { return how() == How.STREAMED; }
 
     private boolean onTv() { return Library.worksOnThisTv(slug()); }
 
@@ -978,7 +981,7 @@ public class GameActivity extends TvActivity {
             // one from before the game just played)
             go = () -> Library.playStream(this, store, romId, refreshing ? 0 : resumeState());
         } else if (tv) {
-            label = "Play on " + Device.here(this);
+            label = How.HERE.action(Device.here(this));
             sub = Device.tv(this) ? "runs on this TV" : "in RomM's browser player";
             go = () -> Library.playOnTv(this, romId);
         } else {
@@ -2402,7 +2405,7 @@ public class GameActivity extends TvActivity {
     }
 
     private View moreCover(final Library.Game g) {
-        String how = Library.isStreamed(g.platform) ? "Streamed" : Library.worksOnThisTv(g.platform) ? "On " + Device.here(this) : "";
+        String how = Library.how(g.platform).cover(Device.here(this));
         String marks = Marks.page(g.marks, UiPrefs.coverLanguage(this));
         String second = marks.isEmpty() ? how : how.isEmpty() ? marks : marks + " · " + how;
         return gameCover(g, UiPrefs.coverTitles(this) ? g.name : null, second, null, () -> Library.openPage(this, g.id),

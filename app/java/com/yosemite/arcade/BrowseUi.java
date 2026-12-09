@@ -227,7 +227,7 @@ final class BrowseUi {
     /** "🇺🇸 EN · Streamed": first region flag, first language (+ how many more), how it plays. Settings decide the first part. */
     static String metaLine(Activity a, Library.Game g) {
         StringBuilder sb = new StringBuilder(Marks.cover(g.marks, UiPrefs.coverLanguage(a)));
-        String how = Library.isStreamed(g.platform) ? "Streamed" : Library.worksOnThisTv(g.platform) ? "On " + Device.here(a) : "";
+        String how = Library.how(g.platform).cover(Device.here(a));
         if (!how.isEmpty()) sb.append(sb.length() > 0 ? "  ·  " : "").append(how);
         return sb.toString();
     }
