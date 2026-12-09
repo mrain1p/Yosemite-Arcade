@@ -16,6 +16,10 @@ Every release, newest first. The app shows new versions under Settings, Updates 
 
 **Vibration has a strength on the phone page too:** off, light or strong, as in the app.
 
+**Sound closer to the picture.** On Google TV and newer boxes, sound now sits a little closer to the picture.
+
+**Game mode tip on newer TVs.** A TV that doesn't switch to its Game mode by itself now gets a one-time tip to turn it on.
+
 ## 0.27.37 (2026-12-09)
 
 **The controller sits at the bottom and keeps a phone's size.** On the phone page and the app's controller-only screen, the controller no longer shrinks to fit the screen and float in the middle. On a tablet or a wide window it stays thumb-sized at the bottom, with the left and right hands spread out to the edges, and the bar runs across the top of the screen.
