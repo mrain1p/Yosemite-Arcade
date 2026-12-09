@@ -3,23 +3,17 @@ package com.yosemite.arcade;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 
 /**
  * A RomM stream session through RomM's own API (what RomM's stream page does, without the page):
  * claim a container, wait for its room, keep it alive with heartbeats, then save-and-exit or release.
- * Signed in with the app's RomM web sign-in (cookies + CSRF header). All calls block: never on the
- * main thread.
+ * Every call goes through RommApi, signed in as it signs in any call (Auth.apply: the device's token, the web
+ * sign-in's cookies and CSRF header; architecture rule 2). All calls block: never on the main thread.
  */
 final class StreamSession {
 
-    /** Result of an HTTP call. */
-    volatile String api;     // RomM origin for API calls (home or away; moves when the other one answers, StreamActivity)
+    volatile String api;    // RomM origin for API calls (home or away; moves when the other one answers, StreamActivity)
     final int romId;
     String platform, label, romName;
     volatile String container; // null: not known (RomM finds your game by its claim); dropped when it found nothing (control)
@@ -77,14 +71,10 @@ final class StreamSession {
         return a == null ? new JSONArray() : a;
     }
 
-    /** Running games of this rom that others host with "play with others" on (RomM's Join). */
-    JSONArray joinable() {
-        RommApi.Reply r = joinableReply();
-        JSONArray a = r.ok() ? r.json().optJSONArray("sessions") : null;
-        return a == null ? new JSONArray() : a;
-    }
-
-    /** That list's whole answer ({sessions: [...]}): no answer tells apart from an empty list (a guest's HostCheck). */
+    /**
+     * Running games of this rom that others host with "play with others" on (RomM's Join), the whole answer
+     * ({sessions: [...]}): no answer tells apart from an empty list (a guest's HostCheck).
+     */
     RommApi.Reply joinableReply() { return call("GET", "/api/streaming/sessions/joinable?rom_id=" + romId, null); }
 
     /** A console slug as RomM writes them: letters, digits, dash, underscore. */
@@ -143,9 +133,16 @@ final class StreamSession {
         }
     }
 
+    /**
+     * Why the last read of RomM's stream config left this console's options at their defaults (no answer, an error,
+     * no list), "" when it was read. Only for the event log (StreamActivity's "claimed" line).
+     */
+    volatile String configMissed = "";
+
     private void loadCapabilities() {
         RommApi.Reply r = call("GET", "/api/streaming/config", null);
         JSONArray cs = r.json().optJSONArray("containers");
+        configMissed = cs != null ? "" : r.ok() ? "the stream config has no list of consoles" : "the stream config not read (" + r.code + ")";
         if (cs == null) return;
         for (int i = 0; i < cs.length(); i++) {
             JSONObject c = cs.optJSONObject(i);
@@ -167,13 +164,10 @@ final class StreamSession {
 
     // ---- while it runs ------------------------------------------------------------------------
 
-    /** status: "active" with host "/streaming/?token=…" when the room is ready; extraction_phase while it starts. */
-    JSONObject status() {
-        RommApi.Reply r = statusReply();
-        return r.ok() ? r.json() : null;
-    }
-
-    /** The status call's whole answer: a 404 says the game is over (no game of yours with this claim). */
+    /**
+     * RomM's status of this game, the whole answer: "active" with host "/streaming/?token=…" when the room is ready,
+     * extraction_phase while it starts; a 404 says the game is over (no game of yours with this claim).
+     */
     RommApi.Reply statusReply() {
         return call("GET", "/api/streaming/sessions/" + platform + "/status?claimed_at=" + enc(claimedAt), null);
     }
@@ -330,7 +324,8 @@ final class StreamSession {
     }
 
     /**
-     * Ends the game on the server (blocking, up to a minute when the server is in trouble). save: save and exit;
+     * Ends the game on the server (blocking; when the server never answers, about 3.5 minutes: 4 save tries of 30 s and
+     * 19 s of waits, then 4 release tries of 10 s and the same waits). save: save and exit;
      * a save that got no answer or a server error is asked for again and never followed by a release, which would
      * throw away a save still being written (architecture rule 8). Only a real refusal (4xx) to the first try, or
      * RomM saying it saved but didn't free the console, is followed by a release (releaseAfter). Without save: a release, asked again until it

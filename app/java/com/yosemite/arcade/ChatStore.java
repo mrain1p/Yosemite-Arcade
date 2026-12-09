@@ -296,8 +296,8 @@ final class ChatStore {
                 if (dir != null && !dir.isDirectory()) dir.mkdirs();
                 File tmp = new File(f.getPath() + ".tmp");
                 try (FileOutputStream out = new FileOutputStream(tmp)) { out.write(text.getBytes(StandardCharsets.UTF_8)); }
-                if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f); }
-            } catch (Exception ignored) { }
+                if (!tmp.renameTo(f)) { f.delete(); if (!tmp.renameTo(f)) throw new java.io.IOException("can't rename " + tmp.getName()); }
+            } catch (Exception e) { DebugLog.add(c, DebugLog.ERROR, "Chat history not written: " + e); }
         });
     }
 }
