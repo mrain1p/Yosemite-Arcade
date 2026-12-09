@@ -11,9 +11,8 @@
  *      what TV GPUs choke on; nothing functional depends on them.
  *   3. A clear focus highlight, so you can always see what is selected.
  *   4. Remote/shell helpers. RomM's new UI already does spatial focus
- *      navigation on arrow keys, turns a controller's B into Escape-then-back,
- *      and runs its own save-and-exit flow when a stream page is left; these
- *      only fill the gaps and always go through RomM's own behaviour:
+ *      navigation on arrow keys and turns a controller's B into Escape-then-back;
+ *      these only fill the gaps and always go through RomM's own behaviour:
  *        - first arrow press on a page with nothing focused focuses the content
  *        - __arcadeEscape():    Escape (closes menus/dialogs); 'game' in a running
  *                               in-browser game (the shell opens the game menu)
@@ -26,9 +25,9 @@
  *          opens the bar: arrows move between its buttons, A presses one
  *          (More opens RomM's full menu), B / Back closes the bar
  *   6. In-game controls for the shell's game menu, always the game's own buttons:
- *      streams use RomM's stream toolbar (save/load state, disc, mute, volume,
- *      save & exit, stop); in-browser games use EmulatorJS's menu bar with RomM's
- *      "Save and quit" / "Quit", and pause while the menu is open. Also for
+ *      in-browser games use EmulatorJS's menu bar with RomM's "Save and quit" /
+ *      "Quit", and pause while the menu is open (streams play in the app's own
+ *      player, never on this page). Also for
  *      in-browser games on a TV: no touch controls (a phone keeps them), OK presses START GAME,
  *      EmulatorJS's loader waits until RomM has set the game up, and the game fills the screen.
  *   7. RomM's home through its router (Back's last step)
@@ -237,7 +236,6 @@
     st.textContent = css.replace(/([^{}]+)\{/g, function (m, sels) { return both(sels) + '{'; });
     root.appendChild(st);
     document.documentElement.classList.add('arcade-tv');
-    if (cfg.perf) document.documentElement.classList.add('arcade-perf');
     return true;
   };
   /* card action bar, when opened from the TV */
@@ -463,7 +461,11 @@
       // wait for RomM to store it (at most 15 s), then leave
       var t = setInterval(function () {
         var waited = Date.now() - started;
-        if ((waited > 800 && uploads === 0) || waited > 15000) { clearInterval(t); leavePlayer(); }
+        if ((waited > 800 && uploads === 0) || waited > 15000) {
+          clearInterval(t);
+          if (uploads > 0) console.log('[arcade] Save and quit: left after 15 s with the save still uploading');
+          leavePlayer();
+        }
       }, 200);
       return 'done';
     }

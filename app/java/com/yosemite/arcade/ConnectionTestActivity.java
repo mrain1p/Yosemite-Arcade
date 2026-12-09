@@ -356,7 +356,6 @@ public class ConnectionTestActivity extends TvActivity {
     /** How the TV is connected: a short label ("Wi-Fi 5 GHz"), the details, and advice when there is some. */
     static final class Net {
         String label, detail, advice;
-        String description; // label + detail in one line (older callers)
         int tone = ToolsUi.PLAIN;
         boolean wifi, urgent;
     }
@@ -407,7 +406,6 @@ public class ConnectionTestActivity extends TvActivity {
             n.label = "Connected";
             n.detail = "not Wi-Fi or Ethernet";
         }
-        n.description = n.label + " · " + n.detail;
         return n;
     }
 

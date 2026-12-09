@@ -78,8 +78,9 @@ final class ServerCheck {
                         st.games = stats.optInt("ROMS", -1);
                     }
                 }
-            } catch (Exception ignored) {
+            } catch (Exception e) {
                 // what was learned stays; the card shows the rest as unknown
+                DebugLog.add(a, DebugLog.ERROR, "Server check stopped part way: " + e);
             } finally {
                 st.checkedAt = System.currentTimeMillis();
                 st.running = false; // never stuck "running": the next look can ask again

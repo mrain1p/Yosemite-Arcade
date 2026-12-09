@@ -25,8 +25,8 @@ import java.util.concurrent.atomic.AtomicLong;
  *   can't be reached.
  * - Least-recently-used eviction to stay under the size the user picked.
  *
- * Plain Java (no Android types), so it can be tested off-device; MainActivity
- * wraps hits in a WebResourceResponse. Blocking: called on WebView's IO threads.
+ * Plain Java apart from shared() (which reads the size setting from a Context) and logcat lines, so it can be
+ * tested off-device; MainActivity wraps hits in a WebResourceResponse. Blocking: called on WebView's IO threads.
  */
 final class ImageCache {
 
@@ -164,7 +164,9 @@ final class ImageCache {
             try (FileOutputStream o = new FileOutputStream(meta)) { o.write(f.mime.getBytes("UTF-8")); }
             usedBytes();
             if (used.addAndGet(body.length() + meta.length() - before) > maxBytes) trim();
-        } catch (Exception ignored) { }
+        } catch (Exception e) {
+            android.util.Log.w("ArcadeTV", "picture: not kept (" + e + ") " + body.getName());
+        }
     }
 
     private Hit open(File body, File meta, boolean immutable) {

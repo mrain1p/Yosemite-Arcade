@@ -45,7 +45,8 @@ public class SettingsActivity extends TvActivity {
     }
 
     static final int SERVER = 0, HOME = 1, PLAYERS = 2, STREAMING = 3, WEB = 4, ABOUT = 5;
-    private static final String[] IDS = {"server", "home", "controller", "streaming", "web", "about"};
+    /** The sections' names for EXTRA_SECTION (and PlayersActivity's defaultSection), by index. */
+    private static final String[] IDS = {"server", "home", "players", "streaming", "web", "about"};
     private static final String[] NAMES = {"Server & sign-in", "Home & library", "Players & controllers",
             "Streaming & picture", "RomM website", "Updates & about"};
     private static final Icons.Icon[] ICONS = {Icons.I.SERVER, Icons.I.HOME, Icons.I.PAD, Icons.I.STREAM, Icons.I.WEB, Icons.I.INFO};
@@ -87,16 +88,10 @@ public class SettingsActivity extends TvActivity {
     /** The section shown when the intent names none (PlayersActivity opens on Players & controllers). */
     protected String defaultSection() { return "server"; }
 
+    /** A section's index by its name in IDS, or -1. */
     static int sectionOf(String s) {
-        if (s == null) return -1;
-        switch (s) {
-            case "display": return STREAMING; // the old Picture page is part of Streaming & picture
-            case "sound": return WEB;
-            case "players": return PLAYERS;
-            default:
-                for (int i = 0; i < IDS.length; i++) if (IDS[i].equals(s)) return i;
-                return -1;
-        }
+        for (int i = 0; s != null && i < IDS.length; i++) if (IDS[i].equals(s)) return i;
+        return -1;
     }
 
     @Override

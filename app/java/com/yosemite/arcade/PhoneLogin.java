@@ -104,6 +104,7 @@ final class PhoneLogin {
             } catch (java.net.SocketTimeoutException tick) {
                 continue;
             } catch (Exception closed) {
+                if (running) DebugLog.add(context, DebugLog.ERROR, "Phone sign-in page: stopped taking connections (" + closed + ")");
                 break;
             }
             if (!Lan.home(s)) { try { s.close(); } catch (Exception ignored) { } continue; } // (not from the home network)
@@ -118,8 +119,11 @@ final class PhoneLogin {
                 try (Socket c = s) {
                     c.setSoTimeout(10000);
                     handle(c);
-                } catch (Exception ignored) {
+                } catch (java.io.IOException ignored) {
                     // a bad or idle client: the others carry on
+                } catch (Exception e) {
+                    // a request that could not be read (a malformed form): the kind only, the form holds a password
+                    DebugLog.add(context, DebugLog.ERROR, "Phone sign-in page: a request could not be read (" + e.getClass().getSimpleName() + ")");
                 } finally {
                     clients.decrementAndGet();
                 }

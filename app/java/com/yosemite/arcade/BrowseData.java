@@ -49,7 +49,9 @@ final class BrowseData {
                     a = (JSONArray) v;
                     p.ok = true;
                 }
-            } catch (Exception ignored) { }
+            } catch (Exception e) {
+                Auth.note(DebugLog.ERROR, "A page of games from the server could not be read (" + e.getClass().getSimpleName() + "): " + url);
+            }
         }
         if (a != null) for (int i = 0; i < a.length(); i++) {
             JSONObject o = a.optJSONObject(i);
