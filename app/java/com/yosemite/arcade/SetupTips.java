@@ -20,7 +20,7 @@ final class SetupTips {
     /** After a stream: picks the tip that fits (if any) for the next of our screens. Main thread or not. */
     static void afterStream(Context c, long secs, int outputMs, long underruns, long framesIn, long framesDropped, int fastSoundLostMs) {
         if (secs < 30) return; // a quick look isn't enough to judge
-        SharedPreferences p = c.getSharedPreferences("setup_tips", Context.MODE_PRIVATE);
+        SharedPreferences p = c.getSharedPreferences(Prefs.SETUP_TIPS, Context.MODE_PRIVATE);
         long now = System.currentTimeMillis();
         if (now - p.getLong("last", 0) < DAY_MS) return;
         boolean rough = underruns > 3 || (framesIn > 0 && framesDropped * 50 > framesIn); // > 2 % of frames

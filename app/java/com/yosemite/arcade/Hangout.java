@@ -251,6 +251,9 @@ final class Hangout {
         return o == null ? "" : o;
     }
 
+    /** Another server or person (Who): names mean other people now (CL-C11). */
+    static void forgetKept() { versions.clear(); hiddenNames = null; }
+
     /** We heard from this person's Yosemite Arcade and it's too old to get addressed messages. */
     static boolean tooOld(String name) {
         String v = name == null ? null : versions.get(name.toLowerCase(java.util.Locale.ROOT));

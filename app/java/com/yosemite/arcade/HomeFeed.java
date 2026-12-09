@@ -179,7 +179,10 @@ final class HomeFeed {
     private static final Map<Integer, Detail> DETAIL = new ConcurrentHashMap<>();
 
     /** Another server or another person (Who): what is kept by game id here was theirs. */
-    static void forgetAll() { DETAIL.clear(); LAST_PLAYED.clear(); MISSED.clear(); RESUMES.clear(); PLAYED.clear(); }
+    static void forgetAll() { gen++; DETAIL.clear(); LAST_PLAYED.clear(); MISSED.clear(); RESUMES.clear(); PLAYED.clear(); }
+
+    /** Counts forgetAll: an answer asked for before it (the last server's, the last person's) is not kept (CL-D2). */
+    private static volatile int gen;
 
     static Detail cachedDetail(int id) { return DETAIL.get(id); }
 
@@ -205,6 +208,7 @@ final class HomeFeed {
     static Detail detail(String base, int id) {
         Detail d = DETAIL.get(id);
         if (d != null) return d;
+        final int asked = gen;
         JSONObject o = Library.json(base + "/api/roms/" + id);
         if (o == null || o.optInt("id") <= 0) { MISSED.add(id); return null; }
         MISSED.remove(id);
@@ -214,7 +218,7 @@ final class HomeFeed {
         d.extra.detailed = true;
         d.saves = o.optJSONArray("user_saves");
         d.states = o.optJSONArray("user_states");
-        DETAIL.put(id, d);
+        if (asked == gen) DETAIL.put(id, d);
         return d;
     }
 
@@ -233,6 +237,7 @@ final class HomeFeed {
     static Boolean resumes(String base, int id) {
         Boolean r = RESUMES.get(id);
         if (r != null) return r;
+        final int asked = gen;
         Detail d = detail(base, id);
         if (d == null) return null;
         boolean state = d.states != null && d.states.length() > 0;
@@ -243,7 +248,7 @@ final class HomeFeed {
             try { read = SaveArchives.overview(base, d.saves, d.states, RESUME_READ, 5); } catch (RuntimeException ignored) { }
         }
         r = GameData.resumes(state, bare, archives, read);
-        RESUMES.put(id, r);
+        if (asked == gen) RESUMES.put(id, r);
         return r;
     }
 
@@ -267,6 +272,7 @@ final class HomeFeed {
 
     /** Your time in a game: RomM's play sessions added up. -1 when RomM didn't say. */
     static long playMs(String base, int id) {
+        final int asked = gen;
         JSONArray a = Library.array(base + "/api/play-sessions?rom_id=" + id + "&limit=1000");
         if (a == null) return -1;
         long sum = 0;
@@ -274,7 +280,7 @@ final class HomeFeed {
             JSONObject o = a.optJSONObject(i);
             if (o != null) sum += Math.max(0, o.optLong("duration_ms"));
         }
-        PLAYED.put(id, sum);
+        if (asked == gen) PLAYED.put(id, sum);
         return sum;
     }
 

@@ -2,6 +2,24 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.31 (2026-12-08)
+
+Fixes for settings, sign-in and switching, from the same review.
+
+**Each server keeps your own settings.** With two servers saved, your inbox, messages, Visibility, recent searches and "Others can join" no longer follow you from one server to the other. Each server has its own again when you switch back.
+
+**Someone else signing in sees their own library.** After a sign-in as another person, Home, the idle screen's covers and game details show that person's games straight away, never the last person's.
+
+**Reset no longer freezes.** Reset and a smaller picture cache now do their work in the background. Reset is now really "as if just installed": the notification question is asked again on a phone, and downloaded manuals and updates are cleared too.
+
+**Removing a server forgets everything kept for it.**
+
+**Moving a server to another address asks first when it is a different RomM.** Saving signs you out of it, so your sign-in is never sent to another server.
+
+**"New" in Play together stays seen** after switching profiles.
+
+**Stats on screen is one setting everywhere.** If you had it on from an older version, turn it on once more.
+
 ## 0.27.30 (2026-12-08)
 
 Fixes for playing together, from the same review. Everything works as before for people you invite.

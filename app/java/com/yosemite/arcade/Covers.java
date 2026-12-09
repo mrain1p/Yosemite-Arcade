@@ -29,6 +29,9 @@ final class Covers {
     private static final LruCache<String, Float> SEEN = new LruCache<>(4000);
     /** Per console: how often each shape (in twentieths) was seen, so a console's grid follows this server's art. */
     private static final HashMap<String, int[]> COUNT = new HashMap<>();
+
+    /** Another server (Who): its art has its own shapes (CL-C11). Main thread. */
+    static void forgetServer() { COUNT.clear(); }
     /** Parts of tiles that follow the cover's width: 0 = as wide as the cover, 1 = the cover plus the ring's room. */
     private static final WeakHashMap<View, Integer> ROLE = new WeakHashMap<>();
 

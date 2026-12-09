@@ -616,18 +616,4 @@ final class SettingsKit {
             return false;
         }
     }
-
-    // ---- stored settings this group needs that Store / UiPrefs don't have ----------------------------------
-
-    /** Frees a player seat without forgetting the controller's options (its entry stays, with no seat). */
-    static void freeSeat(Context c, String descriptor) {
-        android.content.SharedPreferences p = c.getApplicationContext().getSharedPreferences("arcade", Context.MODE_PRIVATE);
-        try {
-            JSONObject all = new JSONObject(p.getString("players", "{}"));
-            JSONObject o = all.optJSONObject(descriptor);
-            if (o == null) return;
-            o.put("slot", -1);
-            p.edit().putString("players", all.toString()).apply();
-        } catch (Exception ignored) { }
-    }
 }
