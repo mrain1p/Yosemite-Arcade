@@ -128,6 +128,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private boolean triedDirect, gotPicture;
     private int reconnects;
     private boolean dropLogged; // this outage's "connection lost" line is written
+    /** The connection the server has answered (AUTH_SUCCESS / ROLE_UPDATE): extra seats wait for it. */
+    private volatile SelkiesSocket answered;
+    /** When this device lost its network during an outage (uptime ms), 0 while it has one. */
+    private long offlineSince;
+    /** How long the tries wait for a network that went away (a Wi-Fi dropout) before counting again. */
+    private static final long OFFLINE_WAIT_MS = 45_000;
     private long openedAt, startedAt;
     private volatile long lastVideoAt;
     /** The host's frame acks: the newest frame and its arrival, kept together (FrameAck). */
@@ -1793,6 +1799,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         // not given to the next one's input (SP-D7, rule 10)
         final SelkiesSocket from = socket;
         if (from == null || !from.speaking()) return;
+        answered = from; // extra seats may connect now (ExtraSeat.Owner.hostAnswered)
         try {
             JSONObject o = new JSONObject(json);
             int[] allowed;
@@ -2222,6 +2229,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      */
     private final ExtraSeat.Owner seatOwner = new ExtraSeat.Owner() {
         @Override public String invite() { return party.inviteLink("participant"); }
+        @Override public boolean hostAnswered() { SelkiesSocket s = socket; return s != null && s == answered; }
         @Override public void seatChanged(ExtraSeat seat) {
             main.post(() -> {
                 if (ending) return;
@@ -2578,6 +2586,26 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 main.postDelayed(connectTask, 5000);
                 return;
             }
+            // no network at all (a Wi-Fi dropout): the three tries wait for it instead of being spent in the cut's first
+            // seconds (they were: 3 s into a 7 s cut, 2026-12-08); once it is back they start again from the first
+            long now = android.os.SystemClock.uptimeMillis();
+            if (Reach.offline(this)) {
+                if (offlineSince == 0) {
+                    offlineSince = now;
+                    DebugLog.add(this, DebugLog.NETWORK, "Native stream: " + Device.here(this) + " has no network: waiting for it");
+                    if (playing) showLost(-1);
+                    else if (phase() != StreamPhase.PROBLEM) { launch.setVisibility(View.VISIBLE); launch.step(2, "No network, waiting for it…"); }
+                }
+                if (now - offlineSince < OFFLINE_WAIT_MS) {
+                    main.removeCallbacks(connectTask);
+                    main.postDelayed(connectTask, 1000);
+                    return;
+                }
+            } else if (offlineSince != 0) {
+                DebugLog.add(this, DebugLog.NETWORK, "Native stream: the network is back after " + (now - offlineSince) / 1000 + " s");
+                offlineSince = 0;
+                reconnects = 0;
+            }
             if (reconnects >= 3) DebugLog.add(this, DebugLog.NETWORK, "Native stream: gave up after 3 reconnects");
             if (reconnects < 3) {
                 reconnects++;
@@ -2590,7 +2618,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                     launch.step(2, "Connection lost, reconnecting…");
                 }
                 main.removeCallbacks(connectTask);
-                main.postDelayed(connectTask, 1000);
+                main.postDelayed(connectTask, 1000L << (attempt - 1)); // 1, 2, 4 s: a network just back needs a moment
             } else if (playing) {
                 // mid-game: stay, and let the player decide (Reconnect / Save and quit; a guest: Reconnect / Leave)
                 if (asks) main.postDelayed(() -> { if (reconnects >= 3 && !gameEnd.over() && !ending) showLost(0); }, GameEnd.ASK_ANSWER_MS);
@@ -2625,7 +2653,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         // a guest has nothing to save: the game and its saves are the host's, so its way out is Leave
         boolean guest = joined;
         Dlg.Builder b = Ui.dialog(this, "Connection lost")
-                .setMessage(attempt > 0 ? (guest ? stopped.trim() : stopped + "Your game is still running on the server, so nothing is lost yet.")
+                .setMessage(attempt < 0 ? stopped + Device.hereCap(this) + " has no network right now. It reconnects by itself when the network is back"
+                        + (guest ? "." : ": your game is still running on the server, so nothing is lost yet.")
+                        : attempt > 0 ? (guest ? stopped.trim() : stopped + "Your game is still running on the server, so nothing is lost yet.")
                         : stopped + "The connection to your server keeps dropping. Check "
                         + (Device.tv(this) ? "the TV" : Device.here(this)) + "'s network, then reconnect."
                         + (joined || small ? "" : metered // (only ever on a phone or tablet)
@@ -2645,6 +2675,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 .setOnCancelListener(d -> { lostDlg = null; pads.setSuspended(false); reconnectNow(); }) // Back = Reconnect
                 .setPrimaryFirst(true);
         if (attempt > 0) b.setRetry("Trying again by itself", attempt / 3f, attempt + " of 3");
+        else if (attempt < 0) b.setRetry("Waiting for the network", 0f, "");
         lostDlg = b.show();
     }
 
@@ -4558,6 +4589,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         socket.close();
         newAudio();
         reconnects = 0;
+        offlineSince = 0; // (still no network: it says so again)
         dropLogged = false; // a manual reconnect that fails is logged again
         launch.setVisibility(View.VISIBLE);
         launch.step(2, "Reconnecting…");

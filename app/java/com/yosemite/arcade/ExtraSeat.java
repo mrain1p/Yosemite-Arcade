@@ -25,6 +25,12 @@ final class ExtraSeat implements SelkiesSocket.Listener {
         void seatChanged(ExtraSeat seat);
         /** Couldn't get a seat (the game is full, the server said no). Any thread. */
         void seatFailed(ExtraSeat seat, String why);
+        /**
+         * The host's own connection has had the server's answer (its seat, or none). Until then an extra seat waits to
+         * connect: the server seats whoever comes first, and an extra seat back before the host took player 1 and left
+         * the host "watching" (seen 2026-12-08 after a network cut). Any thread.
+         */
+        boolean hostAnswered();
     }
 
     final String name;
@@ -81,6 +87,7 @@ final class ExtraSeat implements SelkiesSocket.Listener {
 
     private void connect() {
         if (stopped) return;
+        if (!owner.hostAnswered()) { main.removeCallbacks(again); main.postDelayed(again, 500); return; } // the host first
         Uri u = Uri.parse(origin);
         boolean tls = "https".equals(u.getScheme());
         int port = u.getPort() > 0 ? u.getPort() : (tls ? 443 : 80);
