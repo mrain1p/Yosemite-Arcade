@@ -4058,32 +4058,35 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         final boolean shown = tp.shown();
         p.row(Icons.I.PAD, shown ? "Hide controller" : "Show controller", shown ? "a tap on the picture brings it back" : "",
                 false, LibraryUi.ROW_PLAIN, () -> { closeMenu(); if (shown) tp.hide(); else tp.show(); });
-        p.head("Comfort");
-        final PlayMenu.Row lift = p.row(Icons.I.PHONE, "Height", TouchFace.LIFT_NAMES[store.padLift()], false, LibraryUi.ROW_PLAIN, null);
-        lift.view.setOnClickListener(v -> {
-            store.setPadLift((store.padLift() + 1) % TouchFace.LIFT_NAMES.length);
-            lift.value.setText(TouchFace.LIFT_NAMES[store.padLift()]);
+        // the same settings, words and order as the strip on the controller itself (its controller button) and the
+        // phone page's (pad_touch.js PadTouch.WORDS); each change shows on the controller once the menu closes
+        p.head("Settings");
+        final boolean plain = store.padPlain();
+        final PlayMenu.Row look = p.row(Icons.I.PAD, "Controller", plain ? "Default pad" : "The console's own", false, LibraryUi.ROW_PLAIN, null);
+        look.view.setOnClickListener(v -> {
+            tp.pref("look", store.padPlain() ? 0 : 1);
+            look.value.setText(store.padPlain() ? "Default pad" : "The console's own");
         });
-        p.note("Held upright: higher puts the buttons further from the bottom edge, easier on a tall phone.");
-        final PlayMenu.Row spread = p.row(Icons.I.PAD, "Spread", TouchFace.SPREAD_NAMES[store.padSpread()], false, LibraryUi.ROW_PLAIN, null);
-        spread.view.setOnClickListener(v -> {
-            store.setPadSpread((store.padSpread() + 1) % TouchFace.SPREAD_NAMES.length);
-            spread.value.setText(TouchFace.SPREAD_NAMES[store.padSpread()]);
-        });
+        comfortRow(p, tp, Icons.I.PAD, "Size", "size", TouchFace.SIZE_NAMES, store.padSize());
+        comfortRow(p, tp, Icons.I.PAD, "Spread", "spread", TouchFace.SPREAD_NAMES, store.padSpread());
         p.note("Where the buttons sit across the screen: wide at the edges, auto a thumb's reach in, close nearer the middle.");
-        final PlayMenu.Row buzz = p.row(Icons.I.GAUGE, "Press buzz", TouchFace.BUZZ_NAMES[store.padBuzz()], false, LibraryUi.ROW_PLAIN, null);
-        buzz.view.setOnClickListener(v -> {
-            store.setPadBuzz((store.padBuzz() + 1) % TouchFace.BUZZ_NAMES.length);
-            buzz.value.setText(TouchFace.BUZZ_NAMES[store.padBuzz()]);
-            tp.comfort(); // (and how it feels now)
-        });
-        final PlayMenu.Row see = p.row(Icons.I.PICTURE, "Over the game", TouchFace.SEE_NAMES[store.padSee()], false, LibraryUi.ROW_PLAIN, null);
-        see.view.setOnClickListener(v -> {
-            store.setPadSee((store.padSee() + 1) % TouchFace.SEE_NAMES.length);
-            see.value.setText(TouchFace.SEE_NAMES[store.padSee()]);
-        });
+        comfortRow(p, tp, Icons.I.PHONE, "Height", "lift", TouchFace.LIFT_NAMES, store.padLift());
+        p.note("Held upright: higher puts the buttons further from the bottom edge, easier on a tall phone.");
+        comfortRow(p, tp, Icons.I.PICTURE, "Over the game", "see", TouchFace.SEE_NAMES, store.padSee());
         p.note("Held sideways the buttons lie over the picture: fainter shows more of the game, solid is easier to find.");
+        comfortRow(p, tp, Icons.I.GAUGE, "Vibration", "buzz", TouchFace.BUZZ_NAMES, store.padBuzz());
         m.push(p);
+    }
+
+    /** A controller setting's row: OK goes to the next value, kept and shown on the controller (StreamTouchPad.pref). */
+    private void comfortRow(PlayMenu.Panel p, StreamTouchPad tp, Icons.Icon icon, String name, String key, String[] names, int now) {
+        final PlayMenu.Row r = p.row(icon, name, names[now], false, LibraryUi.ROW_PLAIN, null);
+        final int[] at = {now};
+        r.view.setOnClickListener(v -> {
+            at[0] = (at[0] + 1) % names.length;
+            tp.pref(key, at[0]);
+            r.value.setText(names[at[0]]);
+        });
     }
 
     private int unmutedPct; // the volume before OK muted it

@@ -134,7 +134,6 @@
   #bar .badge { min-width: 18px; height: 18px; border-radius: 9px; background: var(--live); color: #fff; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; padding: 0 5px; }
   .panel { position: absolute; right: 10px; top: 52px; background: rgba(24,21,29,.97); box-shadow: inset 0 0 0 1px var(--key), 0 14px 36px rgba(0,0,0,.55); border-radius: 18px; padding: 10px; display: none; flex-direction: column; gap: 6px; }
   .panel.on { display: flex; }
-  #menu { width: min(360px, 72vw); z-index: 7; max-height: calc(100% - 62px); overflow-y: auto; }
   .mrow { min-height: 50px; border-radius: 14px; background: transparent; display: flex; align-items: center; gap: 12px; padding: 6px 12px; text-align: left; font-size: 15px; font-weight: 500; }
   .mrow:active, .mrow:hover { background: var(--raised); }
   .mrow .l { flex: 1; min-width: 0; }
@@ -248,14 +247,7 @@
   <div id="stage"></div>
   <div id="waiting"><i></i><span id="waitText">Waiting for the host to give you a player…</span></div>
   <div id="tvMenuNote"><span data-i="menu:16"></span><span id="tvMenuText"></span></div>
-  <div id="menu" class="panel">
-    <button class="mrow" id="mLook"><span class="l">Controller<i id="mLookSub"></i></span><span class="v" id="mLookV"></span></button>
-    <button class="mrow" id="mSpread"><span class="l">Spread<i>How far in from the edges the buttons sit</i></span><span class="v" id="mSpreadV"></span></button>
-    <button class="mrow" id="mVib"><span class="l">Vibration<i>A short buzz on every press</i></span><span class="sw" id="mVibSw"></span></button>
-    <button class="mrow" id="mVoices" hidden><span class="l">Others' voices on this phone<i id="mVoicesSub"></i></span><span class="sw" id="mVoicesSw"></span></button>
-    <button class="mrow" id="mTalk" hidden><span class="l">Cameras and chat<i>Leave the controller, keep talking</i></span><span class="v" data-i="chev:18"></span></button>
-    <button class="mrow quiet" id="mClose">Close</button>
-  </div>
+  <div id="menu"></div>
   <div id="portrait"><span data-i="phone:44"></span>Turn your phone sideways to use the controller.</div>
   <div id="padCams"></div>
   <div id="chatbox" class="panel">
@@ -1111,9 +1103,7 @@
     $('micBtn').hidden = !direct; $('camBtn').hidden = !direct;
     set($('micBtn'), m, m ? 'mic' : 'micOff', m ? 'Mic on' : 'Mic off');
     set($('camBtn'), c, c ? 'cam' : 'camOff', '');
-    $('mVoices').hidden = !direct; $('mTalk').hidden = !direct;
-    $('mVoicesSw').classList.toggle('on', !!media.voices);
-    $('mVoicesSub').textContent = hp.tv ? 'Off by default: the ' + DEV + ' plays them' : 'Hear the others on this phone';
+    if (menuDraw && $('menu').classList.contains('on')) menuDraw();
   }
   function toggleVoices() {
     media.voices = !media.voices; localStorage.setItem(hp.tv ? 'arcade.voices.tv' : 'arcade.voices', media.voices ? 'on' : 'off');
@@ -1121,7 +1111,7 @@
   }
   $('tMic').onclick = $('micBtn').onclick = function () { ensureAudio(); setMic(!(media.mic && media.micOn)); };
   $('tCam').onclick = $('camBtn').onclick = function () { setCam(!media.cam); };
-  $('tVoices').onclick = $('mVoices').onclick = toggleVoices;
+  $('tVoices').onclick = toggleVoices;
 
   // =====================================================================================================
   // Views
@@ -1160,7 +1150,7 @@
   $('play').onclick = function () { if (direct) startDirect('play'); else playLan(false); };
   $('talkBtn').onclick = function () { startDirect('talk'); };
   $('tPlay').onclick = function () { D.mode = 'play'; wants(); openStream(); openPad(); setSlot(0); };
-  $('mTalk').onclick = function () { $('menu').classList.remove('on'); $('gear').classList.remove('open'); releaseAll(); D.mode = 'talk'; closeStream(); wants(); openTalk(); };
+  function toTalk() { menuClose(); releaseAll(); D.mode = 'talk'; closeStream(); wants(); openTalk(); }
 
   function leave() {
     releaseAll();
@@ -1242,12 +1232,16 @@
   // The touch rules are pad_touch.js, shared with the app's own game screen on a phone.
   // =====================================================================================================
   var padIndex = null, pad = null, scale = 1, offX = 0, offY = 0;
-  var prefs = { look: localStorage.getItem('arcade.padLook') || 'console', vib: localStorage.getItem('arcade.vibrate') !== 'off',
-    spread: Math.max(0, Math.min(2, +(localStorage.getItem('arcade.padSpread') || 1))) };
+  // the controller's settings, kept on this phone (the strip under the bar, menu below): vibration was on / off
+  // before it had a strength ('on' is Light)
+  var vibWas = localStorage.getItem('arcade.vibrate');
+  var prefs = { look: localStorage.getItem('arcade.padLook') || 'console', buzz: vibWas === 'off' ? 0 : vibWas === 'strong' ? 2 : 1,
+    spread: Math.max(0, Math.min(2, +(localStorage.getItem('arcade.padSpread') || 1))),
+    size: Math.max(0, Math.min(2, +(localStorage.getItem('arcade.padSize') || 1))) };
 
   function asset(n) { return base + n + (ver ? '?v=' + ver : ''); }
   function getJSON(u) { return fetch(asset(u)).then(function (r) { if (!r.ok) throw 0; return r.json(); }); }
-  function buzz(ms) { if (prefs.vib) try { navigator.vibrate(ms); } catch (e) { } }
+  function buzz(ms) { if (prefs.buzz) try { navigator.vibrate(Math.min(60, prefs.buzz > 1 ? ms * 2 + 8 : ms)); } catch (e) { } }
   var touch = PadTouch({ surface: $('pad'), stage: $('stage'), out: function () { return out; }, buzz: buzz,
     skip: function (t) { return t.closest('#bar,#chatbox,#menu'); } });
   function releaseAll() { if (touch) touch.releaseAll(); }
@@ -1265,7 +1259,7 @@
       layout();
       markIdle(); // a new face while the TV's menu is open
       // a pad with keyboard keys or a mouse: ask the TV for them now, so the first touch already counts
-      if ($('menu').classList.contains('on')) menuText(); // opened while the pad was loading
+      if ($('menu').classList.contains('on')) menuDraw(); // opened while the pad was loading
       if (direct && D.mode === 'play' && !D.wantKeys && pad.controls.some(function (c) { return typeof c.idx === 'string' && /^(key:|mouse:|pointer)/.test(c.idx); })) { D.wantKeys = true; wants(); }
     }).catch(function () { toast("Couldn't load the controller"); });
   }
@@ -1274,7 +1268,7 @@
     var W = window.innerWidth, H = window.innerHeight;
     // the face at a phone's size at most (PadTouch.SIDE_MAX: thumb-sized on a tablet too), always at the bottom, its
     // spare width between the hands; the player's Spread brings each hand a thumb's reach in from the edge (place)
-    var s0 = Math.min(H / 390, PadTouch.SIDE_MAX), st = $('stage');
+    var s0 = PadTouch.sideScale(H, 390, prefs.size), st = $('stage');
     var p = pad ? PadTouch.place(pad, W, { w: 844, h: 390, scale: s0, spread: prefs.spread }) : { s: Math.min(s0, W / 844), ox: 0, sh: { l: 0, c: 0, r: 0 }, extra: 0 };
     scale = p.s; offX = p.ox; offY = Math.max(0, H - 390 * scale);
     if (!pad) offX = (W - 844 * scale) / 2;
@@ -1289,7 +1283,8 @@
     var bw = W, bh = tall ? 44 : Math.max(36, Math.min(48, 44 * scale)), bt = 0, br = 0;
     bar.style.width = bw + 'px'; bar.style.height = bh + 'px';
     bar.classList.toggle('narrow', bw < 480);
-    ['menu', 'chatbox'].forEach(function (x) {
+    $('menu').style.top = (bt + bh) + 'px';
+    ['chatbox'].forEach(function (x) {
       var e = $(x); e.style.top = (bt + bh + 8) + 'px'; e.style.right = (br + 10) + 'px'; e.style.maxHeight = Math.max(120, H - bt - bh - 18) + 'px';
     });
     placeOver();
@@ -1454,29 +1449,39 @@
   // the notes first, where they always go; the cameras then keep off the one showing
   function placeOver() { placeNote($('waiting')); placeNote($('tvMenuNote')); placeCams(); placeToast(); }
 
-  // ---- gear menu: console look or the default pad, vibration, voices ----
-  function menuText() {
-    var cn = pad && pad.native !== 'Default' ? pad.native : null, isDefault = prefs.look === 'default' || !cn;
-    $('mLookV').innerHTML = esc(isDefault ? 'Default pad' : (pad ? pad.name : cn)) + (cn ? icon('chev', 16) : '');
-    $('mLookSub').textContent = cn ? (isDefault ? 'Tap for the ' + cn + ' look' : 'Tap for the default pad') : 'The default pad fits this console';
-    $('mLook').disabled = !cn;
-    $('mVibSw').classList.toggle('on', !!prefs.vib);
-    $('mSpreadV').textContent = PadTouch.SPREAD_NAMES[prefs.spread];
-    micUi();
+  // ---- the controller button: the settings strip under the bar (PadTouch.band, the same as in the app) ----
+  // Each change lays the face out again at once: the controller shows it under the strip.
+  var menuDraw = null;
+  function consoleName() { return pad && pad.native !== 'Default' ? pad.native : null; }
+  function menuItems() {
+    var cn = consoleName(), W = PadTouch.WORDS, V = PadTouch.VALUES, it = [];
+    it.push({ name: W.look, value: !cn || prefs.look === 'default' ? 'Default pad' : (pad ? pad.name : cn), off: !cn, tap: function () {
+      prefs.look = prefs.look === 'default' ? 'console' : 'default'; localStorage.setItem('arcade.padLook', prefs.look);
+      build(info.slug || '');
+    } });
+    it.push({ name: W.size, value: V.size[prefs.size], tap: function () {
+      prefs.size = (prefs.size + 1) % 3; localStorage.setItem('arcade.padSize', prefs.size); layout();
+    } });
+    it.push({ name: W.spread, value: V.spread[prefs.spread], tap: function () {
+      prefs.spread = (prefs.spread + 1) % 3; localStorage.setItem('arcade.padSpread', prefs.spread); layout();
+    } });
+    it.push({ name: W.buzz, value: V.buzz[prefs.buzz], tap: function () {
+      prefs.buzz = (prefs.buzz + 1) % 3; localStorage.setItem('arcade.vibrate', ['off', 'on', 'strong'][prefs.buzz]); buzz(20);
+    } });
+    if (direct) {
+      it.push({ name: hp.tv ? 'Voices here' : "Others' voices", value: media.voices ? 'On' : 'Off', tap: toggleVoices });
+      it.push({ name: 'Cameras and chat', go: toTalk });
+    }
+    return it;
   }
+  function menuClose() { $('menu').classList.remove('on'); $('gear').classList.remove('open'); }
+  menuDraw = PadTouch.band($('menu'), menuItems, menuClose);
   $('gear').onclick = function () {
-    menuText();
     var on = $('menu').classList.toggle('on');
     $('gear').classList.toggle('open', on);
+    if (on) menuDraw();
     $('chatbox').classList.remove('on'); $('chatBtn').classList.remove('open');
   };
-  $('mLook').onclick = function () {
-    prefs.look = prefs.look === 'default' ? 'console' : 'default'; localStorage.setItem('arcade.padLook', prefs.look);
-    build(info.slug || ''); setTimeout(menuText, 300);
-  };
-  $('mSpread').onclick = function () { prefs.spread = (prefs.spread + 1) % 3; localStorage.setItem('arcade.padSpread', prefs.spread); menuText(); layout(); };
-  $('mVib').onclick = function () { prefs.vib = !prefs.vib; localStorage.setItem('arcade.vibrate', prefs.vib ? 'on' : 'off'); menuText(); buzz(20); };
-  $('mClose').onclick = function () { $('menu').classList.remove('on'); $('gear').classList.remove('open'); };
   micUi();
 })();
 </script>
