@@ -2,6 +2,12 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.48 (2026-12-09)
+
+**The "Scan to play" code is bigger.** The code on the TV's card now fills its white square instead of sitting in a wide white border, so a phone reads it more easily from the sofa. The card is the same size.
+
+Behind the scenes, the phone's game screen is now laid out in one place: the picture, the controller, the menu, the chat, camera tiles and messages. Nothing should look different; it makes the "opening X moved Y" kind of bug much harder to bring back. How a game ends (the host quits, your game saved elsewhere, the picture drops) also lives in one place now.
+
 ## 0.27.47 (2026-12-09)
 
 Fixes found while tidying up the code:
