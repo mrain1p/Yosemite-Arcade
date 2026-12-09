@@ -82,7 +82,7 @@ final class GameHero {
             ml.leftMargin = a.ui.px(12) - 2 * a.in;
             corner.addView(more, ml);
             FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
-            cl.topMargin = (a.ui.px(a.BACK_N) - tap) / 2 - a.in;
+            cl.topMargin = (a.ui.px(TvActivity.BACK_N) - tap) / 2 - a.in;
             cl.rightMargin = a.ui.px(a.ui.edge() - 8) - a.in;
             hero.addView(corner, cl);
             // the backdrop follows the column's height (a picture told to fill would take its own size instead)
@@ -282,7 +282,7 @@ final class GameHero {
         int e = a.ui.px(a.ui.edge());
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(e, a.ui.px(a.BACK_N), e, a.ui.px(16));
+        col.setPadding(e, a.ui.px(TvActivity.BACK_N), e, a.ui.px(16));
 
         LinearLayout top = new LinearLayout(a);
         top.setGravity(Gravity.CENTER_VERTICAL);

@@ -15,8 +15,8 @@ public final class AConsolesPageSaysWhereBackGoes {
     }
 
     public static void testTheLibraryNamesTheTabItOpenedFrom() throws Exception {
-        String open = method("LibraryActivity.java", "private void openConsole(");
-        T.yes(open.contains("tab == 1 ? TABS[1] : TABS[0]"), "Consoles from the Consoles tab, Home from Home");
+        String open = method("LibraryConsoles.java", "void openConsole(");
+        T.yes(open.contains("tab == 1 ? LibraryActivity.TABS[1] : LibraryActivity.TABS[0]"), "Consoles from the Consoles tab, Home from Home");
         T.eq("Home", LibraryActivity.TABS[0], "the tab's own name");
         T.eq("Consoles", LibraryActivity.TABS[1], "the tab's own name");
     }

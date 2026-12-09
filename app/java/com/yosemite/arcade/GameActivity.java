@@ -236,7 +236,7 @@ public class GameActivity extends TvActivity {
         Library.WORK.execute(() -> {
             SaveArchives.Overview read = null;
             try {
-                if (readSaves) read = SaveArchives.overview(b, us, ust, saveRows.READ_SAVES, saveRows.KEEP_SAVES);
+                if (readSaves) read = SaveArchives.overview(b, us, ust, GameSaves.READ_SAVES, GameSaves.KEEP_SAVES);
             } catch (RuntimeException e) { // (never a kept place that waits for good)
                 DebugLog.add(this, DebugLog.EVENT, "Game page: in-game saves not read: " + e);
             }
@@ -244,7 +244,7 @@ public class GameActivity extends TvActivity {
             runOnUiThread(() -> {
                 if (isFinishing() || want != romId || rom == null || ask != savesAsked) return; // (a newer read is coming)
                 saveRows.saveInfo = so;
-                saveRows.saveInfoOf = saveRows.savesKey(us);
+                saveRows.saveInfoOf = GameSaves.savesKey(us);
                 savesReading = false;
                 Runnable r = refreshDraw;
                 if (r != null) { refreshDraw = null; r.run(); return; } // the refresh waited for them: drawn whole now

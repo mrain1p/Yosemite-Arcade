@@ -116,7 +116,7 @@ final class GameStart {
     private long offeredSave(JSONObject state) {
         JSONArray saves = a.rom.optJSONArray("user_saves");
         SaveArchives.Overview o = a.saveRows.saveInfo;
-        if (o != null && !a.saveRows.savesKey(saves).equals(a.saveRows.saveInfoOf)) o = null;
+        if (o != null && !GameSaves.savesKey(saves).equals(a.saveRows.saveInfoOf)) o = null;
         long t = 0;
         if (o == null) {
             for (int i = 0; saves != null && i < saves.length(); i++) {

@@ -128,7 +128,7 @@ final class GameAbout {
             String rest = TextUtils.join(", ", modes);
             View v = players.isEmpty() ? plain(rest)
                     : pc.isEmpty() ? plain(players + (rest.isEmpty() ? "" : " · " + rest))
-                    : chipsPlus(chips(a.one(players), x -> "player_counts=" + Library.enc(pc), "Players"), rest);
+                    : chipsPlus(chips(GameActivity.one(players), x -> "player_counts=" + Library.enc(pc), "Players"), rest);
             cells.add(cell("Players", v));
         }
         long released = GameFacts.released(a.rom);
@@ -143,12 +143,12 @@ final class GameAbout {
             if (langs.size() > (regions.isEmpty() ? 0 : 1)) more.add(TextUtils.join(", ", langs.subList(regions.isEmpty() ? 0 : 1, langs.size())));
             String rest = TextUtils.join(" · ", more);
             View v;
-            if (regions.isEmpty()) v = chipsPlus(chips(a.one(langs.get(0)), x -> "languages=" + Library.enc(langs.get(0)), "Language"),
+            if (regions.isEmpty()) v = chipsPlus(chips(GameActivity.one(langs.get(0)), x -> "languages=" + Library.enc(langs.get(0)), "Language"),
                     langs.size() > 1 ? TextUtils.join(", ", langs.subList(1, langs.size())) : "");
             else {
                 final String region = regions.get(0);
                 String shown = region + (langs.isEmpty() ? "" : " · " + langs.get(0));
-                v = chipsPlus(chips(a.one(shown), x -> "regions=" + Library.enc(region), "Region"), rest.isEmpty() ? "" : "+ " + rest);
+                v = chipsPlus(chips(GameActivity.one(shown), x -> "regions=" + Library.enc(region), "Region"), rest.isEmpty() ? "" : "+ " + rest);
             }
             cells.add(cell("Region · language", v));
         }
