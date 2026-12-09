@@ -2,6 +2,16 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.38 (2026-12-09)
+
+**One settings strip for the on-screen controller.** The controller button opens a strip under the bar with the controller's settings, the same on the phone page and in the app: Controller (the console's own look or the default pad), Size, Spread, Height, Over the game and Vibration. Each change shows straight away on the controller under it.
+
+**Size.** Make the on-screen buttons smaller, or bigger where the screen has room.
+
+**Upright controllers sit further from the edges.** Held upright, the main buttons and sticks now sit a little further in from the sides of the phone.
+
+**Vibration has a strength on the phone page too:** off, light or strong, as in the app.
+
 ## 0.27.37 (2026-12-09)
 
 **The controller sits at the bottom and keeps a phone's size.** On the phone page and the app's controller-only screen, the controller no longer shrinks to fit the screen and float in the middle. On a tablet or a wide window it stays thumb-sized at the bottom, with the left and right hands spread out to the edges, and the bar runs across the top of the screen.

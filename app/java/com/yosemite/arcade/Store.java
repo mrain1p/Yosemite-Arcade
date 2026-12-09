@@ -506,6 +506,12 @@ final class Store {
     /** How far in from the edges a touch controller's buttons sit (TouchFace.SPREAD_NAMES; pad_touch.js PadTouch.place). */
     int padSpread() { return Math.max(0, Math.min(2, p.getInt("padSpread", 1))); }
     void setPadSpread(int i) { p.edit().putInt("padSpread", i).apply(); }
+    /** How big the touch controller's buttons are (TouchFace.SIZE: 0 smaller, 1 normal, 2 bigger; pad_touch.js PadTouch.SIZE). */
+    int padSize() { return Math.max(0, Math.min(2, p.getInt("padSize", 1))); }
+    void setPadSize(int i) { p.edit().putInt("padSize", i).apply(); }
+    /** The touch controller is the default pad, not the console's own look (as the phone page's Controller choice). */
+    boolean padPlain() { return p.getBoolean("padPlain", false); }
+    void setPadPlain(boolean on) { p.edit().putBoolean("padPlain", on).apply(); }
     /** The on-screen keyboard's height on this device, in dp, as last seen (the chat's quick pad is as tall); 0 = not seen yet. */
     int padKeyboard() { return p.getInt("padKeyboard", 0); }
     void setPadKeyboard(int dp) { p.edit().putInt("padKeyboard", dp).apply(); }
