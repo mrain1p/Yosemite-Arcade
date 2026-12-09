@@ -2,6 +2,14 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.40 (2026-12-09)
+
+**A PS Vita controller.** PS Vita games now get their own on-screen controller in the Vita's look, sideways and upright: the D-pad and the PlayStation buttons, two sticks, L and R, Select and Start.
+
+## 0.27.39 (2026-12-09)
+
+**PlayStation Vita games.** On a server whose stream seats run Vita games, they now get the PlayStation controller on your phone (both sticks, L and R, Select and Start) and fill the screen wide instead of sitting in a square picture.
+
 ## 0.27.38 (2026-12-09)
 
 **One settings strip for the on-screen controller.** The controller button opens a strip under the bar with the controller's settings, the same on the phone page and in the app: Controller (the console's own look or the default pad), Size, Spread, Height, Over the game and Vibration. Each change shows straight away on the controller under it.
@@ -11,6 +19,10 @@ Every release, newest first. The app shows new versions under Settings, Updates 
 **Upright controllers sit further from the edges.** Held upright, the main buttons and sticks now sit a little further in from the sides of the phone.
 
 **Vibration has a strength on the phone page too:** off, light or strong, as in the app.
+
+**Sound closer to the picture.** On Google TV and newer boxes, sound now sits a little closer to the picture.
+
+**Game mode tip on newer TVs.** A TV that doesn't switch to its Game mode by itself now gets a one-time tip to turn it on.
 
 ## 0.27.37 (2026-12-09)
 
