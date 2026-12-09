@@ -74,7 +74,9 @@ final class Profiles {
                 f.used = j.optLong("used");
                 out.add(f);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception e) {
+            DebugLog.add(c, DebugLog.ERROR, "Profiles: the saved list could not be read (" + e.getClass().getSimpleName() + ")");
+        }
         return out;
     }
 
@@ -132,7 +134,7 @@ final class Profiles {
             if (addingFrom != null) o.put("addingFrom", addingFrom);
             // commit: a switch ends this process soon
             if (!p(c).edit().putString(key(serverId), o.toString()).commit()) DebugLog.add(c, DebugLog.ERROR, "Profiles: the list not written");
-        } catch (Exception e) { DebugLog.add(c, DebugLog.ERROR, "Profiles: the list not written: " + e); }
+        } catch (Exception e) { DebugLog.add(c, DebugLog.ERROR, "Profiles: the list not written (" + e.getClass().getSimpleName() + ")"); }
     }
 
     // ---- keeping up with who is signed in ----------------------------------------------------------------------

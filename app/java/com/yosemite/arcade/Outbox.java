@@ -246,10 +246,10 @@ final class Outbox {
         else prefs(c).edit().putString(who, a.toString()).apply();
     }
 
-    /** Everything waiting goes (the app is reset). */
+    /** Everything waiting goes (the app is reset). commit, as the rest of Reset: a new process follows soon after. */
     static void forgetAll(Context c) {
         if (c == null || Device.tv(c)) return;
-        synchronized (LOCK) { prefs(c).edit().clear().apply(); }
+        synchronized (LOCK) { prefs(c).edit().clear().commit(); }
     }
 
     /** What waits for one person signed in goes (their profile was taken off this phone). */

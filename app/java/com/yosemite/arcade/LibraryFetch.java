@@ -81,7 +81,7 @@ final class LibraryFetch {
         String kept = LibraryActivity.playedKey(sid, d.profile);
         d.playedKept = kept == null ? null : LibraryActivity.playedFrom(a.consolePart.playedPrefs().getString(kept, null)); // Home's consoles in their order from the start
 
-        // collections: yours (Favorites first: Home's Favorites row is off by default, so this is its way in) + smart,
+        // collections: yours (Favorites first: its way in when Home's Favorites row is hidden) + smart,
         // then RomM's automatic ones by type
         JSONArray mine = Library.array(base + "/api/collections");
         if (mine != null) for (int i = 0; i < mine.length(); i++) {

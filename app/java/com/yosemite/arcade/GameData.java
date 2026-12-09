@@ -210,7 +210,9 @@ final class GameData {
                 Library.Game g = Library.Game.listed(o, url);
                 if (g.id != skipId) out.add(g); // (a group whose preferred copy is the game itself)
             }
-        } catch (Exception ignored) { }
+        } catch (Exception e) {
+            Auth.note(DebugLog.ERROR, "A list of games from the server could not be read (" + e.getClass().getSimpleName() + "): " + url);
+        }
         return out;
     }
 
