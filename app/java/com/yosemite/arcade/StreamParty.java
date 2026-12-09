@@ -502,11 +502,11 @@ final class StreamParty {
             p.head("You");
             if (mic) {
                 final PlayMenu.Row[] r = new PlayMenu.Row[1];
-                r[0] = p.switchRow(Icons.I.MIC, "Your mic", "On", "Off", a.mineOn(false), () -> a.toggleMine(false, r[0]));
+                r[0] = p.switchRow(Icons.I.MIC, "Your mic", "On", "Off", a.mineOn(false), () -> a.toggleMine(false));
             }
             if (cam) {
                 final PlayMenu.Row[] r = new PlayMenu.Row[1];
-                r[0] = p.switchRow(Icons.I.CAMERA, "Your camera", "On", "Off", a.mineOn(true), () -> a.toggleMine(true, r[0]));
+                r[0] = p.switchRow(Icons.I.CAMERA, "Your camera", "On", "Off", a.mineOn(true), () -> a.toggleMine(true));
             }
         }
         if (m.top() != null && "Players & invites".equals(m.top().title)) m.replaceTop(p); else m.push(p);
@@ -644,7 +644,7 @@ final class StreamParty {
     /** What the phones in the room said they want (RoomLink.marks), for the game's claim note; null before the room. */
     JSONObject roomMarks() { RoomLink r = room; return r == null ? null : r.marks(); }
     RoomMedia roomMedia; // friends' voices + cameras on the TV
-    volatile LocalMedia mine; // our own microphone / camera to them
+    volatile MineControl mine; // our own microphone / camera to them, and "You"
     /** Phones by this TV playing on seats of their own in the room (RoomLink.Events.seatedHere): players here too. */
     volatile int seatedHere;
 
@@ -738,11 +738,11 @@ final class StreamParty {
                         if (len >= 12 && (data[8] & 0xFF) == FRAME_HOME) { roomHome(rm, data); return; }
                         rm.onFrame(data, len);
                     }
-                    @Override public void keyframeWanted() { LocalMedia m = mine; if (m != null) m.keyframe(); }
+                    @Override public void keyframeWanted() { MineControl m = mine; if (m != null) m.keyframe(); }
                     @Override public void marksChanged() { a.noteChanged(); }
                     @Override public void log(String line) { DebugLog.add(a, DebugLog.EVENT, line); }
                     @Override public void roomOpen() {
-                        LocalMedia m = mine;
+                        MineControl m = mine;
                         if (m != null) m.announce();
                         // in by an invite link the stream server knows no name for us (it makes one up, "User-402"):
                         // say ours, as the phone page and a phone as a controller do; again on every reconnect
@@ -774,58 +774,16 @@ final class StreamParty {
                 a.main.postDelayed(menuBeat, 250);
                 // this device's own microphone / camera (a phone with Yosemite Arcade, a TV with a USB mic or webcam)
                 final RoomLink r2 = room;
-                mine = new LocalMedia(a, new LocalMedia.Sink() {
-                    @Override public boolean frame(byte[] f) { return r2.sendMedia(f); }
+                mine = new MineControl(a, new MineControl.Room() {
+                    @Override public boolean send(byte[] f) { return r2.sendMedia(f); }
                     @Override public boolean up() { return r2.up(); }
-                    @Override public void state(String kind, boolean on) {
-                        try { r2.action(new JSONObject().put("action", kind + "_state").put("state", on ? 1 : 0)); } catch (Exception ignored) { }
-                        if ("video".equals(kind)) a.main.post(() -> selfView(on)); // you see yourself, a phone or a TV with a webcam
-                        // every way a mic or camera goes on or off (a switch, a camera that stopped, coming back from away):
-                        // the menu's switches and the controller's bar show what really runs now
-                        a.main.post(a::mineChanged);
-                    }
-                    @Override public void selfChanged() {
-                        a.main.post(() -> { LocalMedia m = mine; selfView(m != null && m.camOn()); });
-                    }
-                    @Override public void stopped(String why, boolean ran) { // (a failed start is remembered off already)
-                        a.main.post(() -> micOrCamStopped(why));
-                    }
-                    @Override public void micStopped(String why) { micOrCamStopped(why); }
-                });
-                a.startMine(mine); // (it says in the event log why the mic starts off)
+                    @Override public void action(JSONObject x) { r2.action(x); }
+                }, a.mineScreen, () -> false, roomMedia);
+                mine.start(); // (it says in the event log why the mic starts off)
             });
             if (a.store.debug()) DebugLog.add(a, DebugLog.EVENT, "Native stream: room context role " + RommApi.str(o, "userRole")
                     + ", emulator " + RommApi.str(o, "emulator"));
         } catch (Exception ignored) { }
-    }
-
-    /** Your mic or camera went off by itself (LocalMedia.Sink): you are told why, and the switches say Off. Main thread. */
-    private void micOrCamStopped(String why) {
-        if (a.ending) return;
-        Overlays.notice(a, a.root, why);
-        a.mineChanged();
-    }
-
-    /** Your own picture of yourself among the camera tiles while your camera is on (null: none). */
-    private android.view.TextureView selfPic;
-
-    /**
-     * While your camera is on (a phone, a TV with a USB webcam) your own picture shows first among the camera tiles,
-     * mirrored, labelled "You"; never sent anywhere (LocalMedia.selfPicture draws it). Main thread.
-     */
-    private void selfView(boolean on) {
-        LocalMedia m = mine;
-        RoomMedia rm = roomMedia;
-        if (rm == null) return;
-        boolean want = on && m != null && m.camOn() && m.canPreview() && !a.ending;
-        if (want == (selfPic != null)) return;
-        if (!want) {
-            selfPic = null;
-            rm.self(null); // its view goes (the camera's own capture stays as it is: LocalMedia.selfPicture)
-            return;
-        }
-        selfPic = m.selfPicture(a, x -> selfPic == x);
-        rm.self(selfPic);
     }
 
     private Boolean padKeys;
