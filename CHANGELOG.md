@@ -2,6 +2,16 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.42 (2026-12-09)
+
+The last round of tidying inside the app: menus, the library screens, parties and how the app waits for things. Things you may notice:
+
+**On a phone, the party screen's camera pictures stay inside the people's cards.** After leaving the party screen and coming back, your camera sometimes showed half again too big, over the cards.
+
+**A short Wi-Fi drop no longer risks closing the fresh connection** that replaced the lost one.
+
+**A few words changed:** the in-game note on adding a player says "The game keeps running"; the Home banner says "Streams from your server"; Search says "Can't play here yet" for a game this device can't play yet; and the menu you open by holding OK carries your server's name.
+
 ## 0.27.41 (2026-12-09)
 
 Mostly tidying inside the app again, this time the game screen, the picture and sound, the camera and the RomM website. Things you may notice:
