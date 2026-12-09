@@ -2,6 +2,12 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.46 (2026-12-09)
+
+**Third-party licences.** Settings, Updates & about has a new last row that lists the libraries inside the app (AndroidX WebKit and Core, ZXing) and the licence they come under.
+
+Behind the scenes: the build checks every library it downloads against a fixed fingerprint, the Windows and Linux builds now do the same steps, and the automatic checks on GitHub cover all four kinds of processor the app ships for.
+
 ## 0.27.45 (2026-12-09)
 
 A clean-up release: about 200 lines of code nobody used are gone, and many quiet failures now leave a line in the event log (Settings, Updates & about, Debug mode), so a problem can be traced. You may notice:
