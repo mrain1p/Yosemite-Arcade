@@ -1,116 +1,22 @@
 package com.yosemite.arcade;
 
 import android.app.Activity;
-import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 /**
- * The app's own on-screen layers over RomM: menu panels (Quick Menu, Quick
- * Settings, in-game menu), short notices ("Player 2 connected") and the
- * controller status badge. Native views, so they work the same over any page
- * and never touch RomM's own UI.
+ * The app's own small layers over RomM: short notices ("Player 2 connected"), the nobody-playing card and the
+ * controller status badge. Native views, so they work the same over any page and never touch RomM's own UI. The
+ * menus over the website are PlayMenus (PageQuickMenu, PageGameMenu).
  */
 final class Overlays {
 
     private Overlays() { }
-
-    /** A focusable menu card. Build with add*, then show(). */
-    static final class Panel {
-        final Activity a;
-        final FrameLayout root;
-        final LinearLayout list;
-        final View view;
-        final int gravity;
-        Runnable onClose;
-        private View firstFocus;
-
-        Panel(Activity a, FrameLayout root, String title, String subtitle, int gravity) {
-            this.a = a;
-            this.root = root;
-            this.gravity = gravity;
-            LinearLayout card = new LinearLayout(a);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setPadding(Ui.dp(a, 24), Ui.dp(a, 22), Ui.dp(a, 24), Ui.dp(a, 14));
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(Look.PANEL_97);
-            bg.setCornerRadius(Ui.dp(a, 20));
-            bg.setStroke(Math.max(1, Look.px(a, 1)), Look.KEY);
-            card.setBackground(bg);
-            TextView t = Ui.text(a, title, 22, Ui.TEXT);
-            t.setTypeface(Typeface.DEFAULT_BOLD);
-            card.addView(t);
-            if (subtitle != null) {
-                TextView st = Ui.text(a, subtitle, 13, Ui.MUTED);
-                st.setPadding(0, Ui.dp(a, 2), 0, 0);
-                card.addView(st);
-            }
-            View gap = new View(a);
-            card.addView(gap, new LinearLayout.LayoutParams(1, Ui.dp(a, 14)));
-            ScrollView sv = new ScrollView(a);
-            sv.setVerticalScrollBarEnabled(false);
-            list = new LinearLayout(a);
-            list.setOrientation(LinearLayout.VERTICAL);
-            sv.addView(list);
-            card.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-            view = card;
-        }
-
-        Panel button(String label, Runnable r) {
-            TextView b = Ui.button(a, label, v -> r.run(), Look.PANEL_OPAQUE);
-            b.setTextSize(17);
-            add(b);
-            return this;
-        }
-
-        Panel toggle(String label, boolean on, Ui.ToggleListener l) {
-            TextView b = Ui.toggle(a, label, on, l, Look.PANEL_OPAQUE);
-            b.setTextSize(17);
-            add(b);
-            return this;
-        }
-
-        Panel choice(String label, String[] names, int current, Ui.ChoiceListener l) {
-            TextView b = Ui.choice(a, label, names, current, l, Look.PANEL_OPAQUE);
-            b.setTextSize(17);
-            add(b);
-            return this;
-        }
-
-        Panel note(String text) {
-            TextView t = Ui.text(a, text, 13, Ui.MUTED);
-            t.setPadding(Ui.dp(a, 4), Ui.dp(a, 6), 0, Ui.dp(a, 8));
-            list.addView(t);
-            return this;
-        }
-
-        private void add(View v) {
-            list.addView(v);
-            if (firstFocus == null) firstFocus = v;
-        }
-
-        Panel show() {
-            boolean side = gravity != Gravity.CENTER;
-            int h = Device.height(a);
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Ui.dp(a, side ? 400 : 480),
-                    side ? h - Ui.dp(a, 48) : ViewGroup.LayoutParams.WRAP_CONTENT, gravity | Gravity.CENTER_VERTICAL);
-            lp.setMargins(Ui.dp(a, 24), Ui.dp(a, 24), Ui.dp(a, 24), Ui.dp(a, 24));
-            root.addView(view, lp);
-            if (firstFocus != null) firstFocus.requestFocus();
-            return this;
-        }
-
-        void close() {
-            root.removeView(view);
-            if (onClose != null) onClose.run();
-        }
-    }
 
     // ---- notices --------------------------------------------------------------------
 

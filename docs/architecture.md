@@ -636,7 +636,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
 
 ### RomM in a WebView (in-browser games and the full website)
 - `MainActivity`: the WebView host (the view, keys, notes), with `PageLife` (the page's state), `PageChange` (what a
-  page move meant), `PageRoutes`, `PageSite`, `PageBridge`, `PageGameMenu`, `PagePhoneSignIn`, `PageBanner`, `PageKeys` (the remote's OK held, Back held or
+  page move meant), `PageRoutes`, `PageSite`, `PageBridge`, `PageGameMenu` and `PageQuickMenu` (the game menu and the Yosemite Arcade menu: both PlayMenus, the one menu system over the website; `PlayMenu.home` names the sidebar in a panel's crumb), `PagePhoneSignIn`, `PageBanner`, `PageKeys` (the remote's OK held, Back held or
   pressed, Menu, a controller's A/B in its menus), `PageNotes` (hint, badge, nobody card). RomM's
   router is found in one place (tv.js `__arcadeRoute`); tv.js and padshim.js log "Page layer: ..." when something they
   rely on in RomM is missing.
