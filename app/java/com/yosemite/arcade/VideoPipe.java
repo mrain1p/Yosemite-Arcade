@@ -52,6 +52,8 @@ final class VideoPipe {
         void lostFrame(int id);
         /** First frame on screen. */
         void onFirstFrame(int width, int height);
+        /** The picture came at another size after the first (the decoder opened again for it): the screen's shape follows. */
+        default void onSize(int width, int height) { }
         /**
          * The decoder can't keep up: ask the server for this many frames a second (0: as many as the stream has). Called
          * with the decision it says, under one lock (no other pace call comes between): queue it, nothing slow.
@@ -567,7 +569,9 @@ final class VideoPipe {
                 codecName = c.getName();
                 String n = codecName.toLowerCase(java.util.Locale.ROOT);
                 software = n.startsWith("c2.android.") || n.startsWith("omx.google.");
+                boolean resized = firstShown.get() && (w != width || h != height);
                 width = w; height = h;
+                if (resized) listener.onSize(w, h); // (only posts: no lock taken under this pipe's)
                 startOutput(c);
                 return true;
             } catch (Exception e) {

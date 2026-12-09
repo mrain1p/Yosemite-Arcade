@@ -212,6 +212,7 @@ final class Pairing {
         dlg = null;
         if (old != null) old.dismiss();
         try { BluetoothAdapter.getDefaultAdapter().cancelDiscovery(); } catch (Exception ignored) { }
+        stopLeScan(); // (the low-latency scan ran on through the picker and the bonding, CL-D6)
         if (a.isFinishing()) { end(); return; }
         if (got.isEmpty()) {
             end();
@@ -245,6 +246,23 @@ final class Pairing {
                 .setNegativeButton("Cancel", null)
                 .setOnDismissListener(x -> { if (x == dlg) end(); })
                 .show();
+    }
+
+    private static void stopLeScan() {
+        android.bluetooth.le.ScanCallback ls = leScan;
+        leScan = null;
+        try {
+            BluetoothAdapter ad = BluetoothAdapter.getDefaultAdapter();
+            if (ad != null && ls != null && ad.getBluetoothLeScanner() != null) ad.getBluetoothLeScanner().stopScan(ls);
+        } catch (Exception ignored) { }
+    }
+
+    /**
+     * The screen a pairing was started from is going (a game ended under its "Pairing…"): Android drops the dialog
+     * without its dismiss listener, so the search and the scan would run on (CL-D6). Each owner calls this.
+     */
+    static void endFor(Activity a) {
+        if (a != null && owner == a) end();
     }
 
     /** Stops looking and lets go of everything; the dialog that is up closes. */

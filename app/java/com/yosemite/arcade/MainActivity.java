@@ -106,10 +106,10 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
     private PadBridge pads;
     private boolean bridgeActive;
 
-    // current server + the address in use
-    private Store.Server server;
-    private String base;
-    private Romm.Probe probe;
+    // current server + the address in use (read by WebView's own threads too: shouldInterceptRequest, the bridge)
+    private volatile Store.Server server;
+    private volatile String base;
+    private volatile Romm.Probe probe;
     private int builtRevision = -1;
     private boolean connecting;
 
@@ -118,7 +118,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
     private String tvJs;
     private boolean tvJsAtStart;
 
-    private String currentUrl = "";
+    private volatile String currentUrl = "";
     private boolean mainFrameFailed;
     private View banner;
     private View status;
@@ -204,7 +204,14 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         main.removeCallbacks(leaveStack);
         if (pads != null) pads.reloadOptions();
         main.removeCallbacks(parkPage);
-        if (web == null && parkedUrl != null) unparkPage();
+        if (web == null && parkedUrl != null) {
+            if (sameServer(store.active())) unparkPage();
+            else { // another server came into use while the page was parked: never bring the old one's page back
+                parkedUrl = null;
+                parkedState = null;
+                builtRevision = -1; // (the check below connects to the server in use now)
+            }
+        }
         hideSystemUi();
         Ui.applyDisplayMode(this);
         if (web != null) web.onResume();
@@ -212,14 +219,12 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         if (web != null && !currentUrl.isEmpty()) main.postDelayed(() -> { if (hintDue) showMenuHint(); }, 600);
         pictures = ImageCache.shared(this); // picks up a changed size limit
         cores = CoreCache.shared(this);
-        if (base != null && !isGameUrl(currentUrl)) startMusic(false);
+        if (base != null && !isGameUrl(currentUrl)) startMusic();
         String players = store.players().toString();
         if (!players.equals(lastPlayers)) { lastPlayers = players; pads.resetSlots(); } // Players screen changed who's who
         // Settings or servers changed while we were away: rebuild with them.
         if (store.active() != null && !connecting && builtRevision != store.revision()) {
-            Store.Server s = store.active();
-            boolean sameServer = server != null && s.id.equals(server.id)
-                    && eq(s.local, server.local) && eq(s.remote, server.remote);
+            boolean sameServer = sameServer(store.active());
             // a page the library just asked for (Play on this TV): rebuild straight onto it, not onto the old page
             if (sameServer && web != null && routeAsked != null && base != null) rebuildWith(null, Romm.origin(base) + routeAsked);
             else if (sameServer && isGameUrl(currentUrl)) pendingRebuild = true; // never cut a game short
@@ -275,13 +280,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         if (hasFocus) hideSystemUi();
     }
 
-    /** Settings live on the Yosemite Arcade home screen. */
-    private void openSettings() {
-        goHome();
-    }
-
-    /** Back to the Yosemite Arcade home screen; RomM stays alive here so coming back is instant. */
-    /** Yosemite Arcade's library (its home). */
+    /** Yosemite Arcade's library (its home); RomM's page stays alive here so coming back is instant. */
     private void goHome() {
         startActivity(new Intent(this, LibraryActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
     }
@@ -301,7 +300,8 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
             String url = Romm.origin(parkedUrl) + route;
             parkedUrl = null;
             parkedState = null;
-            rebuildWith(null, url);
+            if (sameServer(store.active())) rebuildWith(null, url);
+            else { pendingRoute = route; connect(); } // another server came into use meanwhile: the route on that one
             return;
         }
         if (web == null || base == null || connecting) { pendingRoute = route; return; }
@@ -340,7 +340,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
             final Romm.Probe result = p;
             runOnUiThread(() -> {
                 connecting = false;
-                if (isFinishing()) return;
+                if (isFinishing() || isDestroyed()) return; // (Android may destroy a screen without finishing it)
                 base = chosen;
                 probe = result;
                 builtRevision = store.revision();
@@ -349,8 +349,11 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
                 destroyWebView();
                 buildWebView();
                 hideStatus();
-                web.loadUrl(pendingRoute != null ? Romm.origin(base) + pendingRoute : base);
+                String first = pendingRoute != null ? Romm.origin(base) + pendingRoute : base;
+                web.loadUrl(first);
                 pendingRoute = null;
+                // the website's background music: onResume came before there was a page (a game's page starts none)
+                if (inFront && !isGameUrl(first)) startMusic();
                 maybeCheckForUpdates();
             });
         }, "arcade-connect").start();
@@ -364,10 +367,10 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         String scheme = u.getScheme();
         if (!"http".equals(scheme) && !"https".equals(scheme)) return false; // intent:, market:, mailto:...
         if (u.getHost() == null || server == null) return false;
-        if (sameHost(u, server.local) || sameHost(u, server.remote)) return true;
+        if (ours(u.toString())) return true;
         if (probe == null || !probe.oidc) return false;
         Uri cur = Uri.parse(currentUrl == null ? "" : currentUrl);
-        boolean onServer = cur.getHost() != null && (sameHost(cur, server.local) || sameHost(cur, server.remote));
+        boolean onServer = ours(currentUrl);
         String path = cur.getPath() == null ? "" : cur.getPath();
         String host = u.getHost().toLowerCase(java.util.Locale.ROOT);
         long now = android.os.SystemClock.elapsedRealtime();
@@ -387,6 +390,34 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         }
         awayHosts.add(host);
         return true;
+    }
+
+    /**
+     * Whether an address is on the server: one of its addresses by scheme, host and port (home, away, the one in use,
+     * and where its sign-in check was sent on to: http -> https), in one spelling (Auth.key). Never by host name alone:
+     * another service on the same machine (a NAS's own pages on another port) is not RomM, and gets no bridge, no
+     * picture or core from the app's copies, and opens no page here. Review 2026-12-08, WL-D15.
+     */
+    static boolean onServer(String url, String... addresses) {
+        String k = Auth.key(url);
+        if (k == null) return false;
+        for (String a : addresses) {
+            if (a != null && !a.isEmpty() && k.equals(Auth.key(a.contains("://") ? a : "http://" + a))) return true;
+        }
+        return false;
+    }
+
+    /** onServer for this screen's server. Any thread (WebView asks from its own). */
+    private boolean ours(String url) {
+        Store.Server s = server;
+        Romm.Probe p = probe;
+        return s != null && url != null && onServer(url, s.local, s.remote, base, p == null ? null : p.base);
+    }
+
+    /** s is the server this screen was built for, at the same addresses. */
+    private boolean sameServer(Store.Server s) {
+        Store.Server mine = server;
+        return s != null && mine != null && s.id.equals(mine.id) && eq(s.local, mine.local) && eq(s.remote, mine.remote);
     }
 
     private long awayAt;
@@ -469,7 +500,9 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
 
         CookieManager cookies = CookieManager.getInstance();
         cookies.setAcceptCookie(true);
-        cookies.setAcceptThirdPartyCookies(web, true); // (frames RomM's page embeds from another origin)
+        // none for a frame from another origin: RomM's pages embed none that needs one (its web stream player was the
+        // one, and the app never loads it); a single sign-on provider's pages open as the page itself (first party)
+        cookies.setAcceptThirdPartyCookies(web, false);
 
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -481,7 +514,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
 
             @Override
             public void onPageFinished(WebView view, String url) {
-                if (!tvJsAtStart) view.evaluateJavascript(tvJs, null);
+                tvLayerLate(view);
                 if (!mainFrameFailed) hideBanner();
                 onUrlChanged(url);
                 if (hintDue && !mainFrameFailed) showMenuHint();
@@ -491,7 +524,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
             @Override
             public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
                 // Fires for RomM's in-app (pushState) navigation too.
-                if (!tvJsAtStart) view.evaluateJavascript(tvJs, null);
+                tvLayerLate(view);
                 onUrlChanged(url);
             }
 
@@ -517,9 +550,8 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
                 Uri u = req.getUrl();
-                Store.Server s = server;
-                if (s == null || u.getHost() == null) return null;
-                boolean toServer = sameHost(u, s.local) || sameHost(u, s.remote);
+                if (server == null || u.getHost() == null) return null;
+                boolean toServer = ours(u.toString());
                 if (CoreCache.handles(req.getMethod(), u.getHost(), u.getPath(), toServer)) return core(req, toServer);
                 if (!ImageCache.handles(req.getMethod(), u.getPath())) return null;
                 if (!toServer) return null;
@@ -601,14 +633,10 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
                 return false;
             }
 
+            /** Nothing: no mic or camera, and no protected-media id (RomM's pages play no protected video). */
             @Override
             public void onPermissionRequest(PermissionRequest request) {
-                List<String> ok = new ArrayList<>();
-                for (String r : request.getResources()) {
-                    if (PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID.equals(r)) ok.add(r);
-                }
-                if (ok.isEmpty()) request.deny();
-                else request.grant(ok.toArray(new String[0]));
+                request.deny();
             }
         });
 
@@ -622,9 +650,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
 
     /** An emulator core from the app's copy, when the page asking is on this server (null: the web view loads it). */
     private WebResourceResponse core(WebResourceRequest req, boolean toServer) {
-        Store.Server s = server;
-        Uri page = Uri.parse(currentUrl);
-        if (s == null || cores == null || page.getHost() == null || !(sameHost(page, s.local) || sameHost(page, s.remote))) return null;
+        if (cores == null || !ours(currentUrl)) return null;
         CoreCache.Hit h = cores.get(req.getUrl().toString(), toServer);
         if (h == null) return null;
         Map<String, String> rh = req.getRequestHeaders();
@@ -650,21 +676,20 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
                     @Override
                     public void onPostMessage(WebView view, WebMessageCompat message, Uri sourceOrigin,
                                               boolean isMainFrame, JavaScriptReplyProxy reply) {
+                        // a frame on this server (RomM's pages, its EmulatorJS player); not a frame from elsewhere or a
+                        // sign-on provider's page. Only "hello" is open to every frame: padshim needs it there for
+                        // controllers, and it only gets pad snapshots back. Everything else is from this server only,
+                        // and what tv.js sends (the game's sound, toobig, edit) from its main frame too (WL-D14).
+                        boolean ours = sourceOrigin != null && ours(sourceOrigin.toString());
                         if (message.getType() == WebMessageCompat.TYPE_ARRAY_BUFFER) {
                             // an in-browser game's sound, for Yosemite Arcade's own output (see PageAudio)
-                            if (isMainFrame && !pageAudio.write(message.getArrayBuffer()) && web != null) {
+                            if (ours && isMainFrame && !pageAudio.write(message.getArrayBuffer()) && web != null) {
                                 web.evaluateJavascript("window.__arcadeNativeAudio&&__arcadeNativeAudio(false)", null);
                             }
                             return;
                         }
                         String m = message.getData();
                         if (m == null) return;
-                        // a frame on this server (RomM's pages, its EmulatorJS player, its stream player); not a frame
-                        // from elsewhere or a sign-on provider's page. Only "hello" is open to every frame: padshim
-                        // needs it there for controllers, and it only gets pad snapshots back.
-                        Store.Server sv = server;
-                        boolean ours = sv != null && sourceOrigin != null && sourceOrigin.getHost() != null
-                                && (sameHost(sourceOrigin, sv.local) || sameHost(sourceOrigin, sv.remote) || sameHost(sourceOrigin, base));
                         if (m.equals("hello")) {
                             synchronized (frames) {
                                 if (!frames.contains(reply)) frames.add(reply);
@@ -679,9 +704,9 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
                             } catch (Exception ignored) { }
                         } else if (m.startsWith("toobig:")) {
                             String[] f = m.split(":", 3);
-                            if (isMainFrame && f.length == 3) offerStreamInstead(f[1], f[2]);
+                            if (ours && isMainFrame && f.length == 3) offerStreamInstead(f[1], f[2]);
                         } else if (m.startsWith("edit:")) {
-                            if (isMainFrame) pageEditing = m.endsWith("1");
+                            if (ours && isMainFrame) pageEditing = m.endsWith("1");
                         } else if (m.startsWith("sound:")) {
                             if (ours && store.sounds()) sounds.play(m.endsWith("select"));
                         }
@@ -717,6 +742,14 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
     }
 
     /**
+     * A WebView without document-start scripts gets the page layer once a page has loaded, and only a page on the
+     * server: never a single sign-on provider's (it wraps fetch, the socket and storage, and adds the sign-in call).
+     */
+    private void tvLayerLate(WebView view) {
+        if (!tvJsAtStart && ours(view.getUrl())) view.evaluateJavascript(tvJs, null);
+    }
+
+    /**
      * Let this server's HTTPS addresses use multi-threading (SharedArrayBuffer),
      * which RomM's EmulatorJS needs for its threaded cores (DOSBox Pure, PPSSPP,
      * Azahar). Android WebView can't do full cross-origin isolation; since
@@ -742,6 +775,15 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
     private void destroyWebView() {
         if (web == null) return;
         synchronized (frames) { frames.clear(); }
+        // a full-screen view (EmulatorJS's own button, a video) belongs to this web view and goes with it: left on
+        // top, it covered the new page and kept OK from it (WL-D6)
+        if (customView != null) {
+            root.removeView(customView);
+            customView = null;
+            WebChromeClient.CustomViewCallback cb = customViewCallback;
+            customViewCallback = null;
+            if (cb != null) try { cb.onCustomViewHidden(); } catch (Exception ignored) { /* its page is gone */ }
+        }
         stopPhoneLogin();
         root.removeView(web);
         web.stopLoading();
@@ -755,8 +797,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         customView = null;
         if (customViewCallback != null) customViewCallback.onCustomViewHidden();
         customViewCallback = null;
-        web.setVisibility(View.VISIBLE);
-        web.requestFocus();
+        if (web != null) { web.setVisibility(View.VISIBLE); web.requestFocus(); }
         hideSystemUi();
         nobodyNote();
     }
@@ -861,7 +902,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
                 case SETTINGS:
                     if (menuOpen()) closeAll();
                     else if (inGame) openGameMenu();
-                    else openSettings();
+                    else goSettings(); // (the Settings chord: Select + LB + RB)
                     break;
                 case SELECT_HOLD:
                 case BOTH_STICKS:
@@ -1049,14 +1090,14 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         if (web == null) return;
         if (ejsMenuOpen && isPlayerUrl(currentUrl)) { // EmulatorJS's own menu is up: Back (or the chord) closes it first
             ejsMenuOpen = false;
-            web.evaluateJavascript("(function(){var b=" + EMU_MENU_JS + ";if(!b)return 'none';b.click();return 'done';})()", r -> {
+            askPage("(function(){var b=" + EMU_MENU_JS + ";if(!b)return 'none';b.click();return 'done';})()", r -> {
                 if (r != null && r.contains("none")) openGameMenu(); // gone already: the game menu as usual
             });
             return;
         }
         ejsMenuOpen = false;
         if (isPlayerUrl(currentUrl)) web.evaluateJavascript("window.__arcadeGamePause&&__arcadeGamePause(true)", null);
-        web.evaluateJavascript(MENU_CONTROLS_JS, raw -> {
+        askPage(MENU_CONTROLS_JS, raw -> { // (a hung game never answers: the way out is offered instead)
             JSONObject c;
             try { c = new JSONObject(new org.json.JSONTokener(raw).nextValue().toString()); }
             catch (Exception ex) { c = new JSONObject(); }
@@ -1386,15 +1427,26 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
     private void restartPageProcess() {
         Bundle st = new Bundle();
         if (web.saveState(st) == null) st.clear();
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.GET_WEB_VIEW_RENDERER)
-                && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_VIEW_RENDERER_TERMINATE)) {
+        if (mayEndPageProcess()) {
             WebViewRenderProcess rp = WebViewCompat.getWebViewRenderProcess(web);
             recycleState = st;
             if (rp != null && rp.terminate()) return; // onRenderProcessGone builds the new view
             recycleState = null;
         }
-        // Older WebView: a new view still lets the old page's memory go
+        // Older WebView, or another web view shares the process: a new view still lets the old page's memory go
         rebuildWith(st.isEmpty() ? null : st, currentUrl);
+    }
+
+    /**
+     * Whether the page process may be ended on purpose. Every web view of the app shares one (Android 8+), and a web
+     * view whose process ends under it without its own answer to that closes the app (WL-D1). So only while ours is
+     * the only one: no party (its call's page), no trailer up, and not on a phone or tablet (a game's on-screen
+     * controller is a page). Otherwise the view alone goes.
+     */
+    private boolean mayEndPageProcess() {
+        return WebViewFeature.isFeatureSupported(WebViewFeature.GET_WEB_VIEW_RENDERER)
+                && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_VIEW_RENDERER_TERMINATE)
+                && Device.tv(this) && !Party.in() && !TrailerPlayer.anyUp();
     }
 
     /** A fresh WebView with the current settings, restoring a saved history (or loading url). */
@@ -1573,9 +1625,15 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         }
     }
 
-    /** Background music while browsing the website; never during a game or when the app is hidden. */
-    private void startMusic(boolean userAsked) {
-        music.start(store.musicUrl(), userAsked ? () -> Overlays.notice(this, root, "Background music couldn't play that address.") : null);
+    /**
+     * Background music while browsing the website; never during a game or when the app is hidden. An address that
+     * can't be played says so once (BackgroundMusic tells only its first failure) and isn't tried on every return.
+     */
+    private void startMusic() {
+        music.start(store.musicUrl(), () -> {
+            DebugLog.add(this, DebugLog.EVENT, "Background music: its address couldn't be played");
+            if (inFront && !isFinishing()) Overlays.notice(this, root, "Background music couldn't play its address (Settings › RomM website).");
+        });
     }
 
     private void pauseMusic() { music.pause(); }
@@ -1584,10 +1642,16 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
 
     // ---- remote OK: short press = RomM's normal Enter, long press = card actions -----
 
+    /**
+     * The remote's OK, held back to tell a long press (a game card's actions) from a short one. Not on the in-browser
+     * player's page: no card is there, and a held-back press reached the game as one of no length (down and up
+     * together, WL-D12), so the game gets OK as it is pressed.
+     */
     private boolean isRemoteOk(KeyEvent e) {
         int k = e.getKeyCode();
         return (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER)
                 && web != null && customView == null && web.hasFocus()
+                && (!isPlayerUrl(currentUrl) || heldOk != null) // (the release of a press held back before the game opened)
                 && !PadBridge.isFromController(e.getDevice(), e.getSource());
     }
 
@@ -1641,7 +1705,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
             if (menuOpen()) closePanel(); else openContextMenu();
             return true;
         }
-        if (keyCode == KeyEvent.KEYCODE_SETTINGS) { openSettings(); return true; }
+        if (keyCode == KeyEvent.KEYCODE_SETTINGS) { goSettings(); return true; }
         if (keyCode == KeyEvent.KEYCODE_BACK && !PadBridge.isFromController(e.getDevice(), e.getSource())) {
             if (e.getRepeatCount() == 0) { backLongPressed = false; e.startTracking(); }
             return true;
@@ -1697,17 +1761,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         // 1. Let RomM close whatever is open (menus, dialogs) with Escape, like a controller's B.
         //    In an in-browser game the emulator keeps every Escape, so Back opens the game menu
         //    (save, quit...) instead of doing nothing.
-        // A page that hangs never answers: after 2 s Back offers the way out itself (once per press).
-        final boolean[] answered = {false};
-        if (!backWaiting) {
-            backWaiting = true;
-            main.postDelayed(() -> {
-                backWaiting = false;
-                if (!answered[0] && !isFinishing() && inFront) pageHung();
-            }, 2000);
-        }
-        web.evaluateJavascript("window.__arcadeEscape?__arcadeEscape():'open'", result -> {
-            answered[0] = true;
+        askPage("window.__arcadeEscape?__arcadeEscape():'open'", result -> {
             if (result != null && result.contains("closed")) return;
             if (result != null && result.contains("game")) { openGameMenu(); return; }
             stepBack();
@@ -1751,32 +1805,62 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
 
     /** True on a page that isn't on the server's own addresses (a single sign-on provider's). */
     private boolean elsewhere(String url) {
-        if (url == null || url.isEmpty() || !url.startsWith("http")) return false;
-        String h = Uri.parse(url).getHost();
-        if (h == null) return false;
-        for (String mine : new String[]{base, server == null ? null : server.local, server == null ? null : server.remote}) {
-            if (mine == null || mine.isEmpty()) continue;
-            if (h.equalsIgnoreCase(Uri.parse(mine.contains("://") ? mine : "http://" + mine).getHost())) return false;
-        }
-        return base != null;
+        if (url == null || url.isEmpty() || !url.startsWith("http") || Uri.parse(url).getHost() == null) return false;
+        return base != null && !ours(url);
     }
 
-    private boolean backWaiting;
+    static final long HUNG_MS = 2000;
 
-    /** Back got no answer from the page for 2 s: it hangs (seen with in-browser games). The way out is ours. */
+    /**
+     * Asks the page and hands its answer on. A page that hangs (seen with in-browser games) never answers: after
+     * HUNG_MS the way out is offered (pageHung). Every key that waits on the page goes through here: Back, Menu, hold
+     * Back, the menu chords, and Back in full screen (WL-D5).
+     */
+    private void askPage(String js, android.webkit.ValueCallback<String> then) {
+        final WebView asked = web;
+        if (asked == null) return;
+        final boolean[] answered = {false};
+        main.postDelayed(() -> {
+            if (!answered[0] && asked == web && !isFinishing() && inFront) pageHung();
+        }, HUNG_MS);
+        asked.evaluateJavascript(js, r -> {
+            answered[0] = true;
+            if (asked == web) then.onReceiveValue(r);
+        });
+    }
+
+    private Dlg hungAsk; // "isn't answering", while it is up (one at a time, however many presses waited)
+
+    /** The page didn't answer for HUNG_MS: it hangs. The way out is ours. */
     private void pageHung() {
+        if (hungAsk != null && hungAsk.isShowing()) return;
         final boolean game = isGameUrl(currentUrl);
-        DebugLog.add(this, DebugLog.ERROR, "Website view: the page didn't answer Back for 2 s (" + (game ? "a game" : "a page") + ")");
-        Ui.dialog(this, game ? "The game isn't answering" : "This page isn't answering")
+        DebugLog.add(this, DebugLog.ERROR, "Website view: the page didn't answer for 2 s (" + (game ? "a game" : "a page") + ")");
+        hungAsk = Ui.dialog(this, game ? "The game isn't answering" : "This page isn't answering")
                 .setMessage(game ? "Closing it ends the game. Progress since your last save in the game may be lost."
                         : "Closing it takes you back to your library.")
                 .setPositiveButton(game ? "Close the game" : "Your library", (d, w) -> {
+                    // one destination: a game the app's own game page started goes back there, as any of its ends
+                    // does; anything else to the library (WL-D8: the rebuilt page also took the game page on top)
+                    int rom = libraryGame;
+                    libraryGame = 0;
                     libraryPage = null;
                     if (base != null) rebuildWith(null, base); // a fresh page: the hung one is gone
-                    goHome();
+                    if (rom > 0) backToGamePage(rom); else goHome();
                 })
                 .setNegativeButton("Keep waiting", null)
                 .show();
+    }
+
+    /**
+     * An in-browser game the app's own game page started has ended: that game page again, and this web screen leaves
+     * the back stack a few seconds later (RomM first sends its play time).
+     */
+    private void backToGamePage(int rom) {
+        startActivity(new Intent(this, GameActivity.class).putExtra(GameActivity.EXTRA_ROM, rom)
+                .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+        main.removeCallbacks(leaveStack);
+        main.postDelayed(leaveStack, 5000);
     }
 
     private static boolean isSignedOutPage(String path) {
@@ -1856,9 +1940,9 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         parkedState = st.isEmpty() ? null : st;
         parkedUrl = currentUrl;
         CookieManager.getInstance().flush();
-        // The page process outlives its last web view: end it (onRenderProcessGone then drops the view)
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.GET_WEB_VIEW_RENDERER)
-                && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_VIEW_RENDERER_TERMINATE)) {
+        // The page process outlives its last web view: end it (onRenderProcessGone then drops the view), when no
+        // other web view shares it (a game's on-screen controller on a phone, the party's call)
+        if (mayEndPageProcess()) {
             WebViewRenderProcess rp = WebViewCompat.getWebViewRenderProcess(web);
             parking = true;
             if (rp != null && rp.terminate()) return;
@@ -1910,10 +1994,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
             libraryGame = 0;
             libraryPage = null;
             backToApp = true;
-            startActivity(new Intent(this, GameActivity.class).putExtra(GameActivity.EXTRA_ROM, rom)
-                    .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
-            main.removeCallbacks(leaveStack);
-            main.postDelayed(leaveStack, 5000);
+            backToGamePage(rom);
         }
         if (isPlayerUrl(previous) && !inGame && !toSignIn) { // an in-browser game ended
             stopPhoneHub();
@@ -1928,12 +2009,12 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
             }
         }
         if (inGame != wasGame) {
-            if (inGame) pauseMusic(); else startMusic(false);
+            if (inGame) pauseMusic(); else if (inFront) startMusic();
             if (!inGame && recycleDue) return; // the restart applies pending settings too
             if (!inGame && pendingRebuild && !menuOpen()) { main.post(this::rebuildKeepingPage); return; }
         }
         Uri u = Uri.parse(currentUrl);
-        boolean ours = u.getHost() != null && (sameHost(u, server.local) || sameHost(u, server.remote));
+        boolean ours = ours(currentUrl);
         String path = u.getPath() == null ? "/" : u.getPath();
         String prevPath = previous.isEmpty() ? null : Uri.parse(previous).getPath();
         java.util.regex.Matcher gs = GAME_STREAM_PATH.matcher(path);
@@ -1954,10 +2035,6 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
                 && (probe == null || probe.passwordLogin);
         if (onLogin) showPhoneLogin();
         else stopPhoneLogin();
-    }
-
-    private static boolean sameHost(Uri u, String addr) {
-        return addr != null && u.getHost().equalsIgnoreCase(Uri.parse(addr).getHost());
     }
 
     private void showPhoneLogin() {
@@ -2000,7 +2077,8 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         final String call = "window.__arcadeLogin?__arcadeLogin(" + JSONObject.quote(user) + ","
                 + JSONObject.quote(pass) + "):'missing'";
         main.post(() -> {
-            if (web == null) { done.countDown(); return; }
+            // the typed password goes only to a page of this server (never a sign-on provider's page in its place)
+            if (web == null || !ours(web.getUrl())) { result.set("error:page"); done.countDown(); return; }
             web.evaluateJavascript(call, started -> {
                 if (started == null || started.contains("missing")) { result.set("error:page"); done.countDown(); return; }
                 pollLogin(result, done, 0);

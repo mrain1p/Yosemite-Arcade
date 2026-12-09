@@ -32,17 +32,18 @@ final class Presence {
     private static volatile int meId;
     private static volatile boolean meAdmin;
 
-    /** Someone else signed in: the next me() asks RomM again. */
-    /** The name me() last had from RomM (null before it asked). */
+    /** The name me() last had from RomM (null before it asked). Never blocks. */
     static String knownMe() { return meName; }
 
+    /** Someone else signed in: the next me() asks RomM again. */
     static void forgetMe() { meBase = null; meName = null; meId = 0; meAdmin = false; }
 
     /** The signed-in user's name on this server ("" when unknown, or with no server: a guest in by an invite
      *  link has none). Blocking the first time. */
     static String me(String base) {
         if (base == null || base.isEmpty()) return "";
-        if (base.equals(meBase) && meName != null) return meName;
+        String known = meName; // (read once: forgetMe may clear it on another thread meanwhile, SS-D5)
+        if (base.equals(meBase) && known != null) return known;
         JSONObject o = Library.json(base + "/api/users/me");
         String n = o == null ? "" : RommApi.str(o, "username");
         if (o != null) { meBase = base; meName = n; meId = o.optInt("id"); meAdmin = "admin".equalsIgnoreCase(RommApi.str(o, "role")); }

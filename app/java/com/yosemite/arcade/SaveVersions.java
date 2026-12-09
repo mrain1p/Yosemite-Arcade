@@ -101,11 +101,18 @@ final class SaveVersions {
      * as one that stays in the same emulator's folder (RomM keeps its own count of them).
      */
     static Plan plan(List<Copy> copies, int restoredArchive, int keepNewest) {
+        Set<Integer> r = new HashSet<>();
+        if (restoredArchive > 0) r.add(restoredArchive);
+        return plan(copies, r, keepNewest);
+    }
+
+    /** restoredArchives: what RomM restores at the next start, one per emulator (it restores each emulator's own newest). */
+    static Plan plan(List<Copy> copies, Set<Integer> restoredArchives, int keepNewest) {
         Plan p = new Plan();
         List<Copy> list = new ArrayList<>(copies);
         Collections.sort(list, NEWEST_FIRST);
         Set<Integer> keep = new HashSet<>();
-        if (restoredArchive > 0) keep.add(restoredArchive);
+        for (int id : restoredArchives) if (id > 0) keep.add(id);
         Copy bareNow = restoredBare(list);
         if (bareNow != null) keep.add(bareNow.id);
         Map<String, Version> byContent = new HashMap<>();

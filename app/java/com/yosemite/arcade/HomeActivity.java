@@ -192,6 +192,7 @@ public class HomeActivity extends TvActivity {
             startActivity(new Intent(this, LibraryActivity.class));
             if (start == 2) startActivity(new Intent(this, SettingsActivity.class));
         }
+        Profiles.finishAdding(this); // (an "Add someone" the last run left half done: back to who it was)
         // more than one person uses this TV: "Who's playing?" first (Back keeps the one from last time)
         // (not while a party runs in the background: the app was only brought back, the same person carries on)
         if (Profiles.askAtStart(this) && !Party.in()) startActivity(new Intent(this, ProfilesActivity.class).putExtra(ProfilesActivity.EXTRA_AT_START, true));
@@ -210,7 +211,8 @@ public class HomeActivity extends TvActivity {
             DebugLog.add(this, DebugLog.EVENT, "Debug: this TV was signed in by a start command (Debug mode is on)");
             Toasts.show(this, "Signed in by a test command (Debug mode is on)", Toasts.WARN);
             Auth.signOut(this);
-            store.setToken(store.active().id, token);
+            final String id = store.active().id;
+            Auth.whoChanges(() -> store.setToken(id, token)); // (rule 2: every change of who goes through it)
             Auth.load(this);
         }
         // test hook (debug mode only): --es codec h265enc|av1enc asks the seat for that encoder in games started in

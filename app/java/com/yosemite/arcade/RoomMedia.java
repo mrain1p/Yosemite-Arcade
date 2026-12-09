@@ -272,7 +272,7 @@ final class RoomMedia {
 
     void setMode(int m) {
         mode = m;
-        if ((m & VOICES) == 0) synchronized (voices) { for (Voice v : voices.values()) v.release(); voices.clear(); }
+        if ((m & VOICES) == 0) letVoicesGo();
         if ((m & CAMERAS) == 0) main.post(() -> { synchronized (tiles) { for (String id : tiles.keySet().toArray(new String[0])) dropTile(id); } });
         main.post(this::showSelf);
     }
@@ -289,7 +289,7 @@ final class RoomMedia {
         synchronized (voices) {
             for (String id : voices.keySet().toArray(new String[0])) {
                 Person who = p.get(id);
-                if (!heard(mode, who)) voices.remove(id).release();
+                if (!heard(mode, who)) voices.remove(id).retire();
             }
         }
         main.post(() -> {
@@ -306,7 +306,7 @@ final class RoomMedia {
     void stop() {
         stopped = true;
         main.removeCallbacksAndMessages(null);
-        synchronized (voices) { for (Voice v : voices.values()) v.release(); voices.clear(); }
+        letVoicesGo();
         main.post(() -> {
             synchronized (tiles) { for (String id : tiles.keySet().toArray(new String[0])) dropTile(id); }
             if (selfBox != null) { layer.removeView(selfBox); selfBox = null; }
@@ -320,7 +320,27 @@ final class RoomMedia {
      */
     void pause(boolean on) {
         paused = on;
-        if (on) synchronized (voices) { for (Voice v : voices.values()) v.release(); voices.clear(); }
+        if (on) letVoicesGo();
+    }
+
+    /** Every friend's voice, let go for good (Voice.retire) and out of the map. Any thread. */
+    private void letVoicesGo() {
+        synchronized (voices) { for (Voice v : voices.values()) v.retire(); voices.clear(); }
+    }
+
+    /**
+     * The largest frame of each kind that is played: a camera's picture (VP8 at 320 x 240 or less, 400 kbit/s: a full
+     * picture is a few tens of KB) and a voice bit (20 ms: Opus a few hundred bytes, 16 kHz PCM 649). One that is
+     * larger is no camera or voice of ours and is dropped before any decoder sees it: one member sending huge frames
+     * made the decoders fail and be made again on every frame.
+     */
+    static final int MAX_PICTURE = 64 * 1024, MAX_VOICE = 4 * 1024;
+
+    /** Too large to be a camera picture (type 1) or a voice bit (types 2 and 4) of len bytes, header included. */
+    static boolean tooBig(int type, int len) {
+        if (type == 1) return len > MAX_PICTURE;
+        if (type == 2 || type == 4) return len > MAX_VOICE;
+        return false;
     }
 
     /** A media frame from the room socket (its reader thread; the buffer is reused after this returns). */
@@ -329,6 +349,7 @@ final class RoomMedia {
         String id = new String(b, 0, 8, StandardCharsets.US_ASCII);
         Person who = people.get(id);
         int type = b[8] & 0xFF;
+        if (tooBig(type, len)) { tell(id, "big", nameOf(id, who) + ": a frame of " + len / 1024 + " KB dropped (too large for a camera or a voice)"); return; }
         boolean voice = type == 2 || type == 4;
         if (paused) {
             if (voice && who != null) tell(id, "away", who.name + " not played while you're away");
@@ -392,7 +413,10 @@ final class RoomMedia {
         private long firstSound; // when the first bit was played (0: not yet)
         private boolean sound;   // anything but zeros so far
 
+        private boolean retired; // let go for good (retire): a frame that took it before that opens nothing again
+
         synchronized void opus(byte[] b, int off, int n) {
+            if (retired) return;
             try {
                 if (dec == null) {
                     MediaFormat f = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_OPUS, 48000, 1);
@@ -431,7 +455,7 @@ final class RoomMedia {
             }
         }
 
-        synchronized void pcm(byte[] b, int off, int n, int r) { play(b, off, n & ~1, r); }
+        synchronized void pcm(byte[] b, int off, int n, int r) { if (!retired) play(b, off, n & ~1, r); }
 
         /** 16-bit mono PCM to this person's own sound output (VoiceFeed decides what is queued, skipped, started). */
         private void play(byte[] b, int off, int n, int r) {
@@ -486,10 +510,21 @@ final class RoomMedia {
             if (now - firstSound > MicWatch.QUIET_MS) silent = true;
         }
 
+        /** Its decoder and sound output go; the next bit opens new ones (a broken one: start over). */
         synchronized void release() {
             try { if (dec != null) { dec.stop(); dec.release(); } } catch (Exception ignored) { }
             try { if (track != null) track.release(); } catch (Exception ignored) { }
             dec = null; track = null;
+        }
+
+        /**
+         * For good: taken out of voices (stop, stepping away, People without voices, they left). The reader thread
+         * may hold it already, between the map and opus / pcm: that frame now plays nothing and opens nothing, where
+         * it made a decoder and a sound output no map held, never released, and played a moment of their voice.
+         */
+        synchronized void retire() {
+            retired = true;
+            release();
         }
     }
 

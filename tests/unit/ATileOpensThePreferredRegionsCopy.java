@@ -38,6 +38,17 @@ public class ATileOpensThePreferredRegionsCopy {
         T.no(Versions.unfinished("Demolition Man (Japan)"), "a name that starts like a tag");
     }
 
+    public static void testAListOfPickedCopiesShowsTheCopyPicked() {
+        String g = "&" + Library.GROUPED;
+        T.yes(Versions.swaps("https://r/api/roms?platform_ids=4" + g), "a console's games");
+        T.yes(Versions.swaps("https://r/api/roms?virtual_collection_id=igdb-12" + g), "a franchise: every copy belongs");
+        T.no(Versions.swaps("https://r/api/roms?platform_ids=4&favorite=true" + g), "favorites: the copy hearted");
+        T.no(Versions.swaps("collection_id=7" + g), "a collection of theirs: the copy added");
+        T.no(Versions.swaps("https://r/api/roms?smart_collection_id=3" + g), "a smart collection");
+        T.no(Versions.swaps("https://r/api/roms?platform_ids=4"), "not grouped: each file as it is");
+        T.no(Versions.swaps(null), "no address");
+    }
+
     public static void testARegionIsAWholeTag() {
         T.yes(Versions.tagged("Game (USA, Europe) (Rev 1)", "Europe"), "second of two");
         T.no(Versions.tagged("USA Racing (Japan)", "USA"), "the name is not a tag");

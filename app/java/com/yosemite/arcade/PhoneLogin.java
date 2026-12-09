@@ -165,7 +165,7 @@ final class PhoneLogin {
             if (eq < 0) continue;
             String k = pair.substring(0, eq);
             String v = URLDecoder.decode(pair.substring(eq + 1), "UTF-8");
-            if (k.equals("u")) user = v;
+            if (k.equals("u")) user = v.trim(); // a phone keyboard's autofill adds a space; the typed path trims too (SI-D10)
             else if (k.equals("p")) pass = v;
         }
         String result;

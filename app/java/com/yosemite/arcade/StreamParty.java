@@ -796,22 +796,23 @@ final class StreamParty {
                     @Override public void selfChanged() {
                         a.main.post(() -> { LocalMedia m = mine; selfView(m != null && m.camOn()); });
                     }
-                    @Override public void stopped(String why, boolean ran) {
-                        // a start that failed: off until switched on (a phone: for this run only); a camera that ran and
-                        // stopped later is no failed start (MediaStart: a TV remembers on when it started)
-                        if (!ran) a.store.mediaFailed(true);
-                        a.main.post(() -> {
-                            if (a.ending) return;
-                            Overlays.notice(a, a.root, why);
-                            a.mineChanged(); // the switches say Off
-                        });
+                    @Override public void stopped(String why, boolean ran) { // (a failed start is remembered off already)
+                        a.main.post(() -> micOrCamStopped(why));
                     }
+                    @Override public void micStopped(String why) { micOrCamStopped(why); }
                 });
                 a.startMine(mine); // (it says in the event log why the mic starts off)
             });
             if (a.store.debug()) DebugLog.add(a, DebugLog.EVENT, "Native stream: room context role " + RommApi.str(o, "userRole")
                     + ", emulator " + RommApi.str(o, "emulator"));
         } catch (Exception ignored) { }
+    }
+
+    /** Your mic or camera went off by itself (LocalMedia.Sink): you are told why, and the switches say Off. Main thread. */
+    private void micOrCamStopped(String why) {
+        if (a.ending) return;
+        Overlays.notice(a, a.root, why);
+        a.mineChanged();
     }
 
     /** Your own picture of yourself among the camera tiles while your camera is on (null: none). */

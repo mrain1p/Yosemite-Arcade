@@ -600,9 +600,22 @@ final class SettingsKit {
                 int rssi = wi.getRssi();
                 return rssi >= -55 ? "excellent" : rssi >= -67 ? "good" : rssi >= -75 ? "fair" : "weak";
             }
+            if (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR)) return "mobile data"; // (ST-D8)
             return "on";
         } catch (Exception e) {
             return "?";
+        }
+    }
+
+    /** On mobile data now (a phone or tablet): its streams use the mobile data picture size. */
+    static boolean cellular(Context c) {
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE);
+            android.net.Network n = cm == null ? null : cm.getActiveNetwork();
+            android.net.NetworkCapabilities caps = n == null ? null : cm.getNetworkCapabilities(n);
+            return caps != null && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR);
+        } catch (Exception e) {
+            return false;
         }
     }
 

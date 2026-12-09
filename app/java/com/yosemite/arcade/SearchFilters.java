@@ -45,10 +45,13 @@ final class SearchFilters {
     static void forget() { valuesAt = 0; platformsAt = 0; valuesLoaded = false; synchronized (PLATFORM_IDS) { PLATFORM_IDS.clear(); platformsBase = null; libraryTotal = 0; } }
     private static boolean fresh(long at) { long age = android.os.SystemClock.elapsedRealtime() - at; return age >= 0 && age < FRESH_MS; }
 
-    /** RomM's genre / region / player-count values (/api/roms/filters). Not on the main thread. */
+    /**
+     * RomM's genre / region / player-count values for the whole library: the console page's own reader
+     * (BrowseData.filterValues: /api/roms/filter-values, else a games list's filter_values). Not on the main thread.
+     */
     static void loadValues(String base) {
         if (base == null || (valuesLoaded && base.equals(valuesBase) && fresh(valuesAt))) return;
-        JSONObject o = Library.json(base + "/api/roms/filters");
+        JSONObject o = BrowseData.filterValues(base, Library.GROUPED);
         if (o == null) return; // (no answer: what was read before stays)
         valuesAt = android.os.SystemClock.elapsedRealtime();
         genres = names(o.opt("genres"));

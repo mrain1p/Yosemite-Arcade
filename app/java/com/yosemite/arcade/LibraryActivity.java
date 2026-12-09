@@ -477,6 +477,11 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         afterHandsOff("page", () -> { if (!isFinishing()) render(true); });
     }
 
+    /** Late news for the whole screen (an update found, a face for the top bar): built again, on the same tab, the same way. */
+    private void rebuildLater() {
+        afterHandsOff("build", () -> { if (!isFinishing()) { int t = Math.max(0, tab); build(); tab = -1; showTab(t); } });
+    }
+
     /** Builds the current tab's content. keepFocus: a refresh, so don't move the selection to the top. */
     private void render(boolean keepFocus) {
         rendering = true;
@@ -1672,7 +1677,11 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
                 for (Console c : list) { r -= c.count; if (r < 0) { q = "platform_ids=" + c.id; break; } }
             }
         }
-        final String query = q;
+        pickRandom(base, q);
+    }
+
+    /** RomM picks a game matching {@code query} (null: any); its page opens if this screen is still in front. */
+    private void pickRandom(final String base, final String query) {
         HomeFeed.NOW.execute(() -> {
             HomeFeed.Detail d = HomeFeed.random(base, query);
             runOnUiThread(() -> {
@@ -1793,16 +1802,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         Ui.dialog(this, c.name)
                 .setItems(new String[]{"Open", "A random game from it"}, new Icons.Icon[]{Icons.I.BOOKMARKS, Icons.I.DICE}, (d, w) -> {
                     if (w == 0) { openColl(c); return; }
-                    if (data == null) return;
-                    final String base = data.base;
-                    HomeFeed.NOW.execute(() -> {
-                        HomeFeed.Detail r = HomeFeed.random(base, c.query);
-                        runOnUiThread(() -> {
-                            if (isFinishing()) return;
-                            if (r == null) Toasts.show(this, "RomM didn't pick a game. Try again.", Toasts.WARN);
-                            else Library.openPage(this, r.game.id);
-                        });
-                    });
+                    if (data != null) pickRandom(data.base, c.query);
                 })
                 .show();
     }
@@ -1862,7 +1862,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         loading = true;
         if (data == null) render(false);
         final Store.Server s = store.active();
-        Updates.autoCheck(this, () -> { if (!isFinishing()) { int t = Math.max(0, tab); build(); tab = -1; showTab(t); } }); // once a day
+        Updates.autoCheck(this, this::rebuildLater); // once a day
         // A load that takes over 10 s: note where every worker is waiting (it showed "Loading" for ever once)
         body.postDelayed(() -> {
             if (!loading || isFinishing() || android.os.SystemClock.elapsedRealtime() - dumpedAt < 600_000 && dumpedAt != 0) return;
@@ -1939,7 +1939,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
                 keptCounts(d);
                 data = d;
                 // the top bar is built once: the first profile (or someone new signed in) puts their face on it
-                if (!face().equals(faceShown)) { int t = Math.max(0, tab); build(); tab = -1; showTab(t); }
+                if (!face().equals(faceShown)) rebuildLater();
                 last = d;
                 ui.setTogether(d.playing.size());
                 if (had) renderLater(); else render(false);
@@ -2087,7 +2087,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
         // whatever arrived meanwhile from GameCounts.known when it is put on screen (keptCounts).
         final String sid = s.id;
         GameCounts.fill(this, sid, base, all, got -> {
-            if (isFinishing() || data == null || !sid.equals(data.serverId)) return;
+            if (isFinishing() || isDestroyed() || data == null || !sid.equals(data.serverId)) return; // (made again: the new one has them)
             for (Console c : data.byCount) { Integer n = got.get(c.id); if (n != null) c.count = n; }
             renderLater();
         });

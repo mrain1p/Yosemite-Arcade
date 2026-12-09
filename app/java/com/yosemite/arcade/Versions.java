@@ -7,9 +7,10 @@ import org.json.JSONObject;
  * Which copy of a game a tile stands for when RomM groups several (regions, revisions) into one. RomM puts one of
  * them at the head of the group; Settings, "Preferred version" names a region, and a tile of a grouped list then
  * opens the copy of that region when the head is another one. Never moved: a group whose head has the region
- * already, one the person played (their saves are on it), one they marked as the main version in RomM, and the
- * disks of one game. Only lists asked for with Library.GROUPED come here (Library.Game.listed): a list of single
- * files (Continue playing, a game page's "Other versions") shows each file as it is.
+ * already, one the person played (their saves are on it), one they made a favorite, one they marked as the main
+ * version in RomM, and the disks of one game. Only lists asked for with Library.GROUPED come here
+ * (Library.Game.listed), and not favorites or a collection of theirs (swaps): a list of single files (Continue
+ * playing, a game page's "Other versions") shows each file as it is.
  */
 final class Versions {
     private Versions() { }
@@ -23,7 +24,8 @@ final class Versions {
         JSONArray sib = head.optJSONArray("sibling_roms");
         if (sib == null || sib.length() == 0) return null;
         JSONObject mine = head.optJSONObject("rom_user");
-        boolean kept = mine != null && (mine.optBoolean("is_main_sibling") || !mine.isNull("last_played") && !mine.optString("last_played").isEmpty());
+        boolean kept = mine != null && (mine.optBoolean("is_main_sibling") || mine.optBoolean("is_favorite")
+                || !mine.isNull("last_played") && !mine.optString("last_played").isEmpty());
         JSONArray rs = head.optJSONArray("regions");
         String[] regions = new String[rs == null ? 0 : rs.length()], files = new String[sib.length()];
         boolean[] main = new boolean[sib.length()];
@@ -35,6 +37,16 @@ final class Versions {
         }
         int w = choose(region, kept, regions, head.optString("fs_name_no_ext"), files, main);
         return w < 0 ? null : sib.optJSONObject(w);
+    }
+
+    /**
+     * Whether a games list at this address may stand a tile for another copy than the one RomM sent: it is grouped
+     * (Library.GROUPED), and it is not a list of the copies a person picked (favorites, one of their collections),
+     * where the copy listed is the member and another copy is not.
+     */
+    static boolean swaps(String url) {
+        return url != null && url.contains(Library.GROUPED)
+                && !java.util.regex.Pattern.compile("(^|[?&])(favorite=true|collection_id=|smart_collection_id=)").matcher(url).find();
     }
 
     /**

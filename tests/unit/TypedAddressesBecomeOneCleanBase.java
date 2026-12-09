@@ -18,11 +18,20 @@ public final class TypedAddressesBecomeOneCleanBase {
         T.eq("", Romm.clean("   "), "only spaces");
     }
 
-    /** Scheme and host are the same in any case; a path (RomM behind /RomM) is kept as typed. */
-    public static void testSchemeAndHostAreLowerCaseThePathIsKept() {
+    /** Scheme and host are the same in any case; a path goes: RomM lives at its address's root (SI-D8). */
+    public static void testSchemeAndHostAreLowerCaseThePathGoes() {
         T.eq("https://romm.example.com", Romm.clean("HTTPS://Romm.Example.COM"), "scheme and host");
-        T.eq("http://nas.local:8080/RomM", Romm.clean("http://NAS.local:8080/RomM/"), "the path keeps its case");
-        T.eq("nas.local/RomM", Romm.clean("NAS.local/RomM"), "also without a scheme");
+        T.eq("http://nas.local:8080", Romm.clean("http://NAS.local:8080/RomM/"), "a path pasted with it");
+        T.eq("https://romm.example.com", Romm.clean("https://romm.example.com/rom/12?x=1"), "a game page's address");
+        T.eq("nas.local", Romm.clean("NAS.local/RomM"), "also without a scheme: the path goes");
+    }
+
+    /** A host name with an underscore: URI has no host for it, the probe found it anyway (SI-D7). */
+    public static void testAHostWithAnUnderscoreKeepsItsOriginAndKey() {
+        T.eq("http://my_nas:8080", Romm.origin("http://my_nas:8080"), "origin");
+        T.eq("http://my_nas:8080", Auth.key("http://my_nas:8080/api/heartbeat"), "the token's key");
+        T.eq("my_nas", Romm.host("http://my_nas:8080"), "host");
+        T.eq("http://my_nas", Romm.origin("http://my_nas"), "no port");
     }
 
     public static void testAtHomeHttpIsTriedFirst() {

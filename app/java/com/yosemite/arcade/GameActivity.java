@@ -174,7 +174,8 @@ public class GameActivity extends TvActivity {
             runOnUiThread(() -> {
                 if (isFinishing() || want != romId) return;
                 if (!first && rom == null) return; // a refresh that overtook the first load: that one draws the page
-                if (d == null) { if (first) fail(); return; }
+                if (d == null) { if (first) fail(); return; } // (a refresh that got no answer keeps the page)
+                if (d.gone) { removed(); return; }
                 data = d;
                 base = d.base;
                 rom = d.rom;
@@ -296,11 +297,24 @@ public class GameActivity extends TvActivity {
 
     private boolean refilling;
 
-    private void fail() {
+    private void fail() { notice("Couldn't load this game from your server."); }
+
+    /** RomM has no such game any more (deleted while its page was open, or before): the page goes, Play with it. */
+    private void removed() {
+        rom = null;
+        data = null;
+        refreshDraw = null;
+        pendingRender = false;
+        loadedOnce = false; // (nothing to read again when it comes back to the front)
+        notice("This game was removed from your server.");
+    }
+
+    /** The page gives way to one line in its middle. */
+    private void notice(String words) {
         dropTrailer();
         root.removeAllViews();
         scroll = null;
-        TextView t = ui.text("Couldn't load this game from your server.", 26, LibraryUi.MUTED, false);
+        TextView t = ui.text(words, 26, LibraryUi.MUTED, false);
         root.addView(t, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
     }
 
@@ -2127,6 +2141,10 @@ public class GameActivity extends TvActivity {
             DebugLog.add(this, ok ? DebugLog.EVENT : DebugLog.ERROR, "Game page: " + what + " -> " + (r == null ? "no server" : r.code));
             runOnUiThread(() -> {
                 pendingWrites--;
+                if (isFinishing() || isDestroyed()) { // the page is gone: only a failure is worth saying (on the screen in front)
+                    if (!ok) Toasts.show(this, "Couldn't save that to your server", Toasts.WARN);
+                    return;
+                }
                 if (!ok) Toasts.show(this, "Couldn't save that to your server", Toasts.WARN);
                 else if (pendingWrites == 0) Toasts.show(this, done, Toasts.OK);
                 if (pendingWrites == 0) load(false);

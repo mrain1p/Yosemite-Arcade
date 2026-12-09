@@ -232,7 +232,7 @@ final class IdleScreen {
         final LinearLayout game;
         final TextView console, title;
         boolean stopped, started;
-        int step;
+        int step, misses; // misses: covers in a row that couldn't be loaded
 
         Slides(Activity a, FrameLayout f, ImageView back, LinearLayout game, ImageView cover, TextView console, TextView title) {
             this.a = a; this.f = f; this.back = back; this.game = game; this.cover = cover; this.console = console; this.title = title;
@@ -259,7 +259,13 @@ final class IdleScreen {
                 Bitmap bm = HomeData.image(app, base, g.cover, w, h);
                 MAIN.post(() -> {
                     if (stopped) return;
-                    if (bm == null) { MAIN.postDelayed(this, 500); return; } // try the next game
+                    if (bm == null) {
+                        // try the next game; after a whole round with no cover (the server gone, nothing kept), one try
+                        // a slide's time until one comes: the TV sits idle for hours, and asked twice a second (WL-D9)
+                        MAIN.postDelayed(this, ++misses >= games.size() ? SLIDE_MS : 500);
+                        return;
+                    }
+                    misses = 0;
                     show(g, bm);
                     MAIN.postDelayed(this, SLIDE_MS);
                 });

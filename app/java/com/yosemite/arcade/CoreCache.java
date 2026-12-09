@@ -82,14 +82,16 @@ final class CoreCache {
 
     /**
      * The core at url: the stored copy, or the network's answer stored as it is read. ours: the server's own
-     * address (sent with the sign-in; its home and away addresses share one copy). Null: let the web view load it.
+     * address (sent with the sign-in; its home and away addresses share one copy when they share a scheme). Null: let
+     * the web view load it.
      */
     Hit get(String url, boolean ours) {
         if (maxBytes <= 0) return null;
         URL u;
         try { u = new URL(url); } catch (Exception e) { return null; }
         String path = u.getPath();
-        String key = sha1((ours ? "" : u.getHost().toLowerCase(Locale.US)) + path + (u.getQuery() == null ? "" : "?" + u.getQuery()));
+        if (!ours && CDN.equalsIgnoreCase(u.getHost()) && !"https".equalsIgnoreCase(u.getProtocol())) return null; // never kept from plain http
+        String key = key(u, ours);
         File body = new File(dir, key);
         File meta = new File(dir, key + ".meta");
         String[] m = readMeta(meta);
@@ -119,6 +121,16 @@ final class CoreCache {
         } finally {
             if (c != null) c.disconnect();
         }
+    }
+
+    /**
+     * Which stored copy an address is: its scheme always (a copy fetched over plain http, where anyone on the Wi-Fi
+     * could have changed it, is never served to an https page as the emulator's code: WL-D17), the host and port for
+     * the CDN, and for the server neither (home and away share a copy), then the path and query.
+     */
+    static String key(URL u, boolean ours) {
+        String where = u.getProtocol().toLowerCase(Locale.US) + "://" + (ours ? "" : u.getAuthority().toLowerCase(Locale.US));
+        return sha1(where + u.getPath() + (u.getQuery() == null ? "" : "?" + u.getQuery()));
     }
 
     long usedBytes() {
@@ -265,7 +277,9 @@ final class CoreCache {
             if (out == null) return;
             try { out.close(); } catch (IOException e) { drop(); return; }
             out = null;
-            if (expect >= 0 && n != expect) { tmp.delete(); return; }
+            // with no length to check, an answer that ended early looks the same as a whole one; a versioned core
+            // kept cut short would fail that console at every start: kept only when its own format says it's whole
+            if (expect >= 0 ? n != expect : !whole(tmp)) { tmp.delete(); return; }
             commit(tmp, body, meta, metaText);
         }
 
@@ -274,6 +288,59 @@ final class CoreCache {
             if (out != null) { try { out.close(); } catch (IOException ignored) { } out = null; }
             tmp.delete();
         }
+    }
+
+    private static final byte[] SEVEN_Z = {'7', 'z', (byte) 0xBC, (byte) 0xAF, 0x27, 0x1C};
+    private static final byte[] WASM = {0, 'a', 's', 'm'};
+
+    /**
+     * Whether a file is whole by its own format, for an answer that came with no length (WL-D21). EmulatorJS's
+     * "-wasm.data" cores are 7z archives: their first 32 bytes say how long the archive is. A ".wasm" is a run of
+     * sections, each saying its own length: whole when they end exactly at the file's end. Anything else: not known
+     * whole, so not kept (the web view still got every byte; it is fetched again next time).
+     */
+    static boolean whole(File f) {
+        try (java.io.RandomAccessFile r = new java.io.RandomAccessFile(f, "r")) {
+            long size = r.length();
+            if (size < 8) return false;
+            byte[] head = new byte[(int) Math.min(32, size)];
+            r.readFully(head);
+            if (starts(head, SEVEN_Z)) {
+                if (head.length < 32) return false;
+                long next = le64(head, 12), nextSize = le64(head, 20);
+                return next >= 0 && nextSize >= 0 && 32 + next + nextSize == size;
+            }
+            if (starts(head, WASM)) {
+                long at = 8; // magic and version
+                while (at < size) {
+                    r.seek(at + 1); // the section's id
+                    long len = 0;
+                    int shift = 0, b;
+                    do { // its length: unsigned LEB128, at most 5 bytes
+                        if ((b = r.read()) < 0 || shift > 28) return false;
+                        len |= (long) (b & 0x7F) << shift;
+                        shift += 7;
+                    } while ((b & 0x80) != 0);
+                    at = r.getFilePointer() + len;
+                }
+                return at == size;
+            }
+            return false;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static boolean starts(byte[] b, byte[] with) {
+        if (b.length < with.length) return false;
+        for (int i = 0; i < with.length; i++) if (b[i] != with[i]) return false;
+        return true;
+    }
+
+    private static long le64(byte[] b, int at) {
+        long v = 0;
+        for (int i = 7; i >= 0; i--) v = (v << 8) | (b[at + i] & 0xFF);
+        return v;
     }
 
     private static String sha1(String s) {

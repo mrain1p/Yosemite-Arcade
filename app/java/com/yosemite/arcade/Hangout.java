@@ -285,7 +285,18 @@ final class Hangout {
      *  comes privately to each connection (so a room "here" under our connection is not ours, TG-D10); "got": we say
      *  "got" to a message that asks (Outbox, TG-D5). */
     private static JSONObject hereBody(boolean ask) throws org.json.JSONException {
-        return new JSONObject().put("ask", ask).put("hidden", isHidden()).put("v", BuildInfo.VERSION).put("beats", true).put("got", true);
+        JSONObject b = new JSONObject().put("ask", ask).put("hidden", isHidden()).put("v", BuildInfo.VERSION).put("beats", true).put("got", true);
+        String away = awayOrigin();
+        if (away != null) b.put("away", away); // a device on this server that knows only its home address learns it (#1)
+        return b;
+    }
+
+    /** This server's https address, when this device knows one (the stream lives there, never on RomM's own port). */
+    private static String awayOrigin() {
+        Context c = app;
+        Store.Server sv = c == null ? null : new Store(c).active();
+        String o = sv == null ? null : Romm.origin(sv.remote);
+        return o != null && o.startsWith("https://") ? o : null;
     }
 
     // A message to the whole room carries no sender from RomM, only the connection key written in it, and every
@@ -890,6 +901,7 @@ final class Hangout {
             versions.put(from.toLowerCase(java.util.Locale.ROOT), oldest(vs));
         }
         if (vouches(direct, m.optString("v"))) vouched.add(k);
+        if (direct && m.has("away")) Library.learnAway(app, m.optString("away"), from);
         // answered privately once per connection: to a newcomer's question, and to anyone's first private word
         // (so both sides know each other after one round)
         if ((m.optBoolean("ask") && fresh || direct) && told.add(k)) try { send("here", hereBody(false), from); } catch (Exception ignored) { }

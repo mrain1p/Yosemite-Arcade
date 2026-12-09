@@ -69,7 +69,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     StreamSession session;
     volatile SelkiesSocket socket; // (read by the ack thread too)
     VideoPipe video;
-    AudioEngine audio;
+    volatile AudioEngine audio; // (the network thread feeds it; a new one per connection, or after it died)
     StreamInput input;
 
     FrameLayout root;
@@ -135,7 +135,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     /** Frame acks go from a thread of their own, as the web client's do from its socket worker: a busy screen never holds them. */
     private HandlerThread ackThread;
     private Handler acks;
-    private long lastKeyRequest;
+    private long lastKeyRequest, lastBehindAsk, behindGap;
     private android.net.wifi.WifiManager.WifiLock wifiLock;
     String token;
     // stats bookkeeping
@@ -522,6 +522,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     protected void onDestroy() {
         if (store == null) { super.onDestroy(); return; } // (closed in onCreate: nothing was started)
         main.removeCallbacksAndMessages(null);
+        Pairing.endFor(this); // (a controller pairing started from the game menu stops with it)
         releaseAwayLock();
         dismissLost();
         dismissIdle();
@@ -614,7 +615,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private void teardown() {
         pads.setDirect(null);
         // runs twice (ending the session, then onDestroy): everything here must be safe to repeat
-        if (input != null) for (ExtraSeat e : input.extraSeats()) e.stop();
+        if (input != null) { input.close(); for (ExtraSeat e : input.extraSeats()) e.stop(); }
         if (socket != null) socket.close();
         if (party.room != null) party.room.stop();
         if (party.roomMedia != null) party.roomMedia.stop();
@@ -2206,6 +2207,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     /** The one pending (re)connect: scheduling it again replaces the earlier one, so two sockets never run. */
     private final Runnable connectTask = this::connect;
     private int volumePct = 100;
+    private int soundRestarts; // a sound engine that dies by itself is made again, at most this many times a game
 
     /** A fresh sound engine (each connection gets one), keeping the volume picked in the menu. */
     private void newAudio() {
@@ -2262,6 +2264,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         socket = new SelkiesSocket(this);
         socket.silenceTimeoutMs = 15_000; // a stream sends picture or sound all the time: 15 s of nothing = reconnect
         StreamInput before = input;
+        if (before != null) before.close(); // its trim of unused extra seats would stop ones the new input keeps
         input = new StreamInput(socket);
         input.onSeats = () -> { main.post(Phones::seatsChanged); main.post(this::playersChanged); }; // phones show the player number the game gives them
         // the host's TV: players beyond our one seat get seats of their own (kept across a reconnect)
@@ -2555,6 +2558,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 connect();
                 return;
             }
+            if (openedAt == 0 && websiteAnswered(why)) { // RomM's own port: the stream isn't there; retrying can't help (#1)
+                DebugLog.add(this, DebugLog.NETWORK, "Native stream: " + streamOrigin + " answered with RomM's website, not the stream (" + why + ")");
+                Store.Server sv = store.active();
+                giveUp("Streaming needs the away address", "Games stream from " + Store.Server.inSentence(sv)
+                        + "'s https address, and " + Device.here(this) + " knows only its home address. Add the away address "
+                        + "under Settings, Server and sign-in. Or open Yosemite Arcade on a device that has it: this one then learns it by itself.");
+                return;
+            }
             // one line per outage (ConnectionTestActivity counts it); each failed retry of the same outage only under debug
             if (!dropLogged) { dropLogged = true; DebugLog.add(this, DebugLog.NETWORK, "Native stream: connection lost (" + why + ")"); }
             else if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Native stream: reconnect " + reconnects + " of 3 failed (" + why + ")");
@@ -2589,6 +2600,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                         + (Device.tv(this) ? "the TV" : Device.here(this)) + "'s network and try again.");
             }
         });
+    }
+
+    /** The stream's address answered a plain web page (RomM's own port, http): no stream server lives there. */
+    private boolean websiteAnswered(String why) {
+        return why != null && why.contains("server said:") && why.contains(" 200") && streamOrigin != null
+                && !streamOrigin.startsWith("https://");
     }
 
     /**
@@ -2716,8 +2733,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         // A keyframe goes to everyone at the game (one shared encoder). A guest can't ask for fewer frames, so a slow
         // guest decoder asks after every frame it lets go: at most every 1.5 s, as the seat's own web client allows a
         // shared viewer; the host every 0.5 s.
-        if (now - lastKeyRequest < (guest() ? 1500 : 500) || socket == null) return;
+        // A device that keeps falling behind (a software decoder) asks again and again, and each keyframe costs everyone
+        // some picture: those asks wait twice as long each time (to 8 s), back to the base after 30 s without one.
+        long base = guest() ? 1500 : 500;
+        boolean behind = "decoder behind".equals(why) || "frames lost for 1 s".equals(why);
+        if (behindGap < base || now - lastBehindAsk > 30_000) behindGap = base; // (other asks between leave it as it is)
+        if (now - lastKeyRequest < (behind ? behindGap : base) || socket == null) return;
         lastKeyRequest = now;
+        if (behind) { lastBehindAsk = now; behindGap = Math.min(8000, behindGap * 2); }
         socket.sendText("REQUEST_KEYFRAME");
         if (store.debug() && playing) DebugLog.add(this, DebugLog.EVENT, "Native stream: asked for a keyframe (" + why + ")");
     }
@@ -2746,6 +2769,16 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (why == null && store.debug()) DebugLog.add(this, DebugLog.EVENT, fps > 0
                 ? "Native stream: the decoder keeps up with " + fps + " fps; asked the server for that"
                 : "Native stream: the decoder keeps up again; asked the server for the full frame rate");
+    }
+
+    @Override
+    public void onSize(int w, int h) {
+        main.post(() -> {
+            if (w <= 0 || h <= 0 || (w == videoW && h == videoH)) return;
+            DebugLog.add(this, DebugLog.EVENT, "Native stream: the picture is " + w + "x" + h + " now (was " + videoW + "x" + videoH + ")");
+            videoW = w; videoH = h;
+            placePicture();
+        });
     }
 
     @Override
@@ -3839,7 +3872,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     /** The game's console (RomM's slug; a friend's game from a link: the one it named, else ""): its face and shape. */
     String consoleSlug() { return romJson != null ? romJson.optString("platform_slug") : inviteConsole; }
     private long startStateAt;     // the save state this game started from (Load state's value until you save)
-    private int currentDisc = 1;   // the disc in the console (the one it started on, then the last one swapped to)
+    private volatile int currentDisc = 1;   // the disc in the console (the one it started on, then the last one swapped to)
     private int pickedDisc;        // "Start on another disc": the disc file this start names (RomM file id), 0 none
 
     private String displayEmulator() {
@@ -4474,9 +4507,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 Overlays.notice(this, root, "Swapping disc…");
                 work.post(() -> {
                     RommApi.Reply r = session.swapDisc(f.optInt("id"));
-                    if (r.ok()) writeNote(disc); // going back in later names the right disc
+                    // set here, on the work thread, before the note: a phone's note queued behind names the new disc (SS-D4)
+                    if (r.ok()) { currentDisc = disc; writeNote(disc); } // going back in later names the right disc
                     main.post(() -> {
-                        if (r.ok()) currentDisc = disc;
                         Overlays.notice(this, root, r.ok() ? "Disc swapped"
                                 : "The disc swap failed: the console may still be mid-swap, try again");
                     });
@@ -5048,6 +5081,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             double dec = dCount > sDecodeCount ? (dSum - sDecodeSum) / 1000.0 / (dCount - sDecodeCount) : 0;
             sFramesIn = in; sFramesShown = shown; sBytes = bytes; sDecodeSum = dSum; sDecodeCount = dCount; sAt = now;
             int sound = audio.tick();
+            if (audio.died && playing && awayAt == 0 && soundRestarts < 5) { // (SP-D3: was silence until a reconnect)
+                soundRestarts++;
+                DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Native stream: the game's sound stopped (" + audio.output + "); started again");
+                newAudio();
+                audio.start();
+            }
             String note = audio.targetNote;
             if (note != null) { audio.targetNote = null; if (store.debug()) DebugLog.add(StreamActivity.this, DebugLog.EVENT, "Stream sound: " + note); }
             // frames shown this second may still be ones from before a drop: only frames that arrived after it count

@@ -205,15 +205,27 @@ final class StreamInput implements PadBridge.Direct {
         boolean any = false;
         for (int s = 0; s < PadBridge.SLOTS; s++) any |= active(s);
         if (!any && a.length > 0) m[0] = a[0];
-        if (xUsed.size() < extras.size() && !trimPending) { trimPending = true; main.postDelayed(this::trimExtras, EXTRA_IDLE_MS); }
+        if (xUsed.size() < extras.size() && !trimPending && !closed) { trimPending = true; main.postDelayed(trimTask, EXTRA_IDLE_MS); }
         return m;
     }
 
-    private boolean trimPending;
+    private boolean trimPending, closed;
+    private final Runnable trimTask = this::trimExtras;
+
+    /**
+     * This input is done: a new connection's input took over (with the same extra seats) or the game ended. Its trim
+     * still waiting must not judge the seats by this input's old players and stop one the new input uses (SP-D2).
+     */
+    synchronized void close() {
+        closed = true;
+        trimPending = false;
+        main.removeCallbacks(trimTask);
+    }
 
     /** Extra seats nobody has used for a while go (their player number is free again for guests); seats in use stay. */
     private synchronized void trimExtras() {
         trimPending = false;
+        if (closed) return;
         boolean gone = false;
         for (ExtraSeat e : new java.util.ArrayList<>(extras)) {
             boolean used = false;

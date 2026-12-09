@@ -20,7 +20,7 @@ public final class ArcadeApp extends Application {
         super.onCreate();
         CrashLog.install(this); // first: a crash anywhere after this is in the event log
         Prefs.wipeWebIfAsked(this); // (after a Reset: before anything opens a web view)
-        try { boolean debug = new Store(this).debug(); strict(debug); PadBridge.fakePads = debug; } catch (Exception ignored) { }
+        try { boolean debug = new Store(this).debug(); watch(debug); PadBridge.fakePads = debug; } catch (Exception ignored) { }
         handHeld();
         Versions.region = UiPrefs.preferredRegionName(this);
     }
@@ -43,8 +43,19 @@ public final class ArcadeApp extends Application {
         } catch (Exception ignored) { }
     }
 
-    /** Call on the main thread: the thread half of the watch belongs to the thread that sets it. */
+    /**
+     * Debug mode went on or off (Store.setDebug). Call on the main thread. The watch, and whether every web view's
+     * page is open to chrome://inspect: one switch for the whole process, which the website view and a phone's
+     * controller only ever set as they open, so turned off with Debug mode it stayed open until the app restarted
+     * (WL-D18). Not at start: that would load the web view with every start; each web view sets it as it opens.
+     */
     static void strict(boolean on) {
+        watch(on);
+        try { android.webkit.WebView.setWebContentsDebuggingEnabled(on); } catch (Throwable ignored) { /* no web view on this device */ }
+    }
+
+    /** Call on the main thread: the thread half of the watch belongs to the thread that sets it. */
+    private static void watch(boolean on) {
         if (!on) {
             StrictMode.setThreadPolicy(StrictMode.ThreadPolicy.LAX);
             StrictMode.setVmPolicy(StrictMode.VmPolicy.LAX);

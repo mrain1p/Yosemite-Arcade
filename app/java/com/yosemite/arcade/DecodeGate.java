@@ -93,6 +93,7 @@ final class DecodeGate {
         while (!lost.isEmpty() && ((id - lost.peekFirst()) & 0xFFFF) >= LOST_HORIZON) lost.pollFirst();
         if (tracked && lost.contains(ref)) {
             remember(id);
+            if (lostSince == 0) lostSince = now; // (cleared by a "keeping up again" frame: the 1 s starts here, SP-D8)
             if (now - lostSince > LOST_RECOVERY_MS) {
                 needKey = true;
                 return STALE;

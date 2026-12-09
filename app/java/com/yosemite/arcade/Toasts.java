@@ -157,7 +157,7 @@ final class Toasts {
             String n = who.trim();
             initial.setText(n.isEmpty() ? "?" : n.substring(0, 1).toUpperCase(java.util.Locale.ROOT));
             initial.setTextColor(Look.WHITE);
-            initial.setTextSize(TypedValue.COMPLEX_UNIT_PX, Look.px(a, 17));
+            initial.setTextSize(TypedValue.COMPLEX_UNIT_PX, Look.px(a, Look.text(a, 17))); // (upright: the text floor)
             initial.setTypeface(Look.font(700));
             initial.setGravity(Gravity.CENTER);
             initial.setIncludeFontPadding(false);
@@ -177,7 +177,7 @@ final class Toasts {
         TextView tv = new TextView(a);
         tv.setText(t);
         tv.setTextColor(Look.TEXT);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, Look.px(a, 19));
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, Look.px(a, Look.text(a, 19)));
         tv.setTypeface(Look.font(400));
         tv.setIncludeFontPadding(false);
         tv.setMaxLines(2);
