@@ -79,7 +79,7 @@ public class ProfilesActivity extends TvActivity {
         // sideways (and on a TV): one row that scrolls across; upright: lines of two, "Add someone" the last cell
         ViewGroup row;
         if (narrow) {
-            row = new LibraryUi.FlowRow(this, 0, ui.px(8));
+            row = new FlowRow(this, 0, ui.px(8));
             row.setPadding(0, ui.px(32), 0, ui.px(32));
         } else {
             LinearLayout line = new LinearLayout(this);

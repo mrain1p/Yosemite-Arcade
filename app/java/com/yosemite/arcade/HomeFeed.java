@@ -44,11 +44,8 @@ final class HomeFeed {
         if (o == null) return x;
         x.added = StreamScreens.isoTime(RommApi.str(o, "created_at"));
         JSONObject m = o.optJSONObject("metadatum");
-        long t = m == null ? 0 : m.optLong("first_release_date");
-        if (t > 0 && t < 100_000_000_000L) t *= 1000; // seconds
         JSONObject igdb = o.optJSONObject("igdb_metadata");
-        if (t <= 0 && igdb != null) t = igdb.optLong("first_release_date") * 1000;
-        x.released = Math.max(0, t);
+        x.released = GameFacts.released(o);
         JSONArray g = m == null ? null : m.optJSONArray("genres");
         if ((g == null || g.length() == 0) && igdb != null) g = igdb.optJSONArray("genres");
         if (g != null && g.length() > 0) {
@@ -56,19 +53,14 @@ final class HomeFeed {
             x.genre = first instanceof JSONObject ? RommApi.str((JSONObject) first, "name") : String.valueOf(first);
             if ("null".equals(x.genre)) x.genre = "";
         }
-        double r = igdb == null ? 0 : parse(igdb.optString("total_rating"));
+        double r = igdb == null ? 0 : GameFacts.number(igdb.optString("total_rating"));
         if (r <= 0 && m != null) {
             double avg = m.optDouble("average_rating", 0);
             if (avg > 0 && avg <= 10) avg *= 10;
             if (avg > 0 && avg <= 100) r = avg;
         }
         x.rating = (int) Math.round(r);
-        String pc = m == null ? "" : RommApi.str(m, "player_count");
-        JSONObject lb = o.optJSONObject("launchbox_metadata");
-        int max = lb == null ? 0 : lb.optInt("max_players");
-        if (max > 1) x.players = "Up to " + max + " players";
-        else if (max == 1 || "1".equals(pc)) x.players = "1 player";
-        else if (!pc.isEmpty()) x.players = pc + " players";
+        x.players = GameFacts.players(o);
         JSONObject ru = o.optJSONObject("rom_user");
         x.user = ru != null;
         if (ru != null && ru.has("completion") && !ru.isNull("completion")) {
@@ -79,7 +71,7 @@ final class HomeFeed {
         if (regions != null && regions.length() > 0) x.region = regions.optString(0, "");
         StringBuilder sb = new StringBuilder();
         for (int i = 0; langs != null && i < langs.length() && i < 2; i++) {
-            String code = langCode(langs.optString(i, ""));
+            String code = Marks.langCode(langs.optString(i, ""));
             if (code.isEmpty()) continue;
             if (x.lang.isEmpty()) x.lang = code;
             sb.append(sb.length() > 0 ? " · " : "").append(code);
@@ -92,32 +84,6 @@ final class HomeFeed {
         return x;
     }
 
-    private static double parse(String s) {
-        try { return Double.parseDouble(s); } catch (Exception e) { return 0; }
-    }
-
-    /** "English" or "En" or "en" -> "EN". */
-    static String langCode(String v) {
-        v = v == null ? "" : v.trim();
-        if (v.isEmpty() || "null".equals(v)) return "";
-        return (v.length() >= 2 ? v.substring(0, 2) : v).toUpperCase(Locale.ROOT);
-    }
-
-    /** A region's flag (regional indicator letters), a globe for World / Asia, "" when there's none. */
-    static String flag(String region) {
-        String low = region == null ? "" : region.trim().toLowerCase(Locale.ROOT);
-        if (low.isEmpty()) return "";
-        if (low.equals("world")) return "🌍";
-        if (low.equals("asia")) return "🌏";
-        String[][] f = {{"usa", "US"}, {"us", "US"}, {"europe", "EU"}, {"eu", "EU"}, {"japan", "JP"}, {"jp", "JP"}, {"australia", "AU"},
-                {"brazil", "BR"}, {"canada", "CA"}, {"china", "CN"}, {"france", "FR"}, {"germany", "DE"}, {"italy", "IT"},
-                {"korea", "KR"}, {"netherlands", "NL"}, {"spain", "ES"}, {"sweden", "SE"}, {"uk", "GB"}, {"united kingdom", "GB"},
-                {"russia", "RU"}, {"taiwan", "TW"}, {"hong kong", "HK"}, {"mexico", "MX"}, {"poland", "PL"}, {"portugal", "PT"}};
-        for (String[] e : f) if (e[0].equals(low)) {
-            return new String(Character.toChars(0x1F1E6 + e[1].charAt(0) - 'A')) + new String(Character.toChars(0x1F1E6 + e[1].charAt(1) - 'A'));
-        }
-        return "";
-    }
 
     /** What a detailed read adds to what a list gave. */
     static void fill(Extra into, Extra from) {
@@ -286,16 +252,11 @@ final class HomeFeed {
         return v == null ? -1 : v;
     }
 
-    /** Your time in a game: RomM's play sessions added up. -1 when RomM didn't say. */
+    /** Your time in a game: RomM's play sessions added up (PlaySessions, as the game page counts it). -1 when RomM didn't say. */
     static long playMs(String base, int id) {
         final int asked = gen;
-        JSONArray a = Library.array(base + "/api/play-sessions?rom_id=" + id + "&limit=1000");
-        if (a == null) return -1;
-        long sum = 0;
-        for (int i = 0; i < a.length(); i++) {
-            JSONObject o = a.optJSONObject(i);
-            if (o != null) sum += Math.max(0, o.optLong("duration_ms"));
-        }
+        long sum = PlaySessions.ofGame(base, id);
+        if (sum < 0) return -1;
         if (asked == gen) PLAYED.put(id, sum);
         return sum;
     }
@@ -470,6 +431,25 @@ final class HomeFeed {
         return new int[]{o.optInt("ROMS", -1), o.optInt("PLATFORMS", -1)};
     }
 
+    /**
+     * RomM's automatic collections of one kind (mode, franchise, genre, collection, developer, publisher, company)
+     * that have games, in RomM's order; the single-player game mode is left out (Play together is about the rest).
+     * Null when RomM didn't answer. The one ask for them: the library's Collections tab, its "More ways to browse" and
+     * the list of one kind (CollectionsActivity). Not on the main thread.
+     */
+    static List<JSONObject> virtual(String base, String type) {
+        JSONArray a = Library.array(base + "/api/collections/virtual?type=" + Library.enc(type) + "&limit=10000");
+        if (a == null) return null;
+        List<JSONObject> out = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            if (o == null || o.optInt("rom_count") <= 0) continue;
+            if ("mode".equals(type) && o.optString("name").toLowerCase(Locale.US).startsWith("single")) continue;
+            out.add(o);
+        }
+        return out;
+    }
+
     /** One kind of RomM's automatic collections: how many there are, and the biggest few names. */
     static final class Kind {
         int count = -1;
@@ -478,13 +458,8 @@ final class HomeFeed {
 
     static Kind kind(String base, String type) {
         Kind k = new Kind();
-        JSONArray a = Library.array(base + "/api/collections/virtual?type=" + type + "&limit=10000");
-        if (a == null) return k;
-        List<JSONObject> list = new ArrayList<>();
-        for (int i = 0; i < a.length(); i++) {
-            JSONObject o = a.optJSONObject(i);
-            if (o != null && o.optInt("rom_count") > 0) list.add(o);
-        }
+        List<JSONObject> list = virtual(base, type);
+        if (list == null) return k;
         k.count = list.size();
         Collections.sort(list, (x, y) -> y.optInt("rom_count") - x.optInt("rom_count"));
         for (int i = 0; i < list.size() && k.names.size() < 4; i++) k.names.add(list.get(i).optString("name"));
