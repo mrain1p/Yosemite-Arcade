@@ -36,12 +36,12 @@ public final class CameraTilesNeverCoverTheController {
     }
 
     public static void testWithoutTheRuleTheCornerCoversR() {
-        float[] game = StreamTouchPad.middle(W, H, 16f / 9);
+        float[] game = GameLayout.middle(W, H, 16f / 9);
         T.yes(over(CameraPlace.side(W, H, game, K, 1, true, true), PSP), "the case this defends: the corner column lies over R");
     }
 
     public static void testAPspFaceKeepsItsShoulderAndButtons() {
-        float[] game = StreamTouchPad.middle(W, H, 16f / 9);
+        float[] game = GameLayout.middle(W, H, 16f / 9);
         for (int friends = 1; friends <= 3; friends++) {
             for (boolean self : new boolean[]{false, true}) {
                 CameraPlace.Plan p = CameraPlace.side(W, H, game, K, friends, self, true, PSP);
@@ -54,7 +54,7 @@ public final class CameraTilesNeverCoverTheController {
     }
 
     public static void testTheyGoTopMostThenRightMost() {
-        float[] game = StreamTouchPad.middle(W, H, 16f / 9);
+        float[] game = GameLayout.middle(W, H, 16f / 9);
         CameraPlace.Plan p = CameraPlace.side(W, H, game, K, 1, false, true, PSP);
         T.eq(1, p.s.length, "the one friend");
         T.yes(p.y[0] <= CameraPlace.TOP * K + 0.5f, "at the top, beside R rather than under it");
@@ -63,7 +63,7 @@ public final class CameraTilesNeverCoverTheController {
     }
 
     public static void testAClearPlanStaysAsItWas() {
-        float[] game = StreamTouchPad.middle(W, H, 16f / 9);
+        float[] game = GameLayout.middle(W, H, 16f / 9);
         CameraPlace.Plan plain = CameraPlace.side(W, H, game, K, 1, true, true);
         float[][] far = {{0, 0, 900, 120}, {200, 380, 700, 880}};
         CameraPlace.Plan p = CameraPlace.side(W, H, game, K, 1, true, true, far);
@@ -75,7 +75,7 @@ public final class CameraTilesNeverCoverTheController {
     }
 
     public static void testYouGivesWayFirstThenNoneShows() {
-        float[] game = StreamTouchPad.middle(W, H, 16f / 9);
+        float[] game = GameLayout.middle(W, H, 16f / 9);
         // all but a slot at the top right one tile (at MIN or more) fits in
         float tw = CameraPlace.TILE_W * K * 0.6f, th = CameraPlace.TILE_H * K * 0.6f, g = CameraPlace.GAP * K;
         float left = W - CameraPlace.RIGHT * K - tw - g, bottom = CameraPlace.TOP * K + th + g;
@@ -91,7 +91,7 @@ public final class CameraTilesNeverCoverTheController {
     }
 
     public static void testAStripWithNoClearColumnLeavesThePictureAlone() {
-        float[] game = StreamTouchPad.middle(W, H, 16f / 9);
+        float[] game = GameLayout.middle(W, H, 16f / 9);
         float[][] rightSide = {{W - 700, 0, W, H}}; // the whole right-hand side is controls
         CameraPlace.Plan p = CameraPlace.side(W, H, game, K, 2, false, false, rightSide);
         T.no(over(p, rightSide), "no tile over the controls");

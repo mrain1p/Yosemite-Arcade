@@ -93,8 +93,8 @@ final class RoomMedia {
     }
 
     /**
-     * The screen that shows the tiles: it places them (stacked, side or box, which may move its picture for a strip)
-     * whenever they change. Main thread.
+     * The screen that shows the tiles: it places them (a TV's game screen: side; the controller screen: box; a phone or
+     * tablet's game screen: GameLayout's plan, then apply; a strip may move its picture) whenever they change. Main thread.
      */
     interface Host {
         /** A tile came or went, "You" came or went, or a camera setting changed: place the tiles again (and the picture). */
@@ -149,30 +149,28 @@ final class RoomMedia {
     /** Where the tiles are now (CameraPlace), as last placed; null before the first placing. */
     private CameraPlace.Plan plan;
 
+    /** px per design px of a tile. */
+    float k() { return k; }
+
+    /** Others' cameras over the game for playersHere players on this device (the setting; Auto: one at most). */
+    boolean overGame(int playersHere) { return CameraPlace.overGame(store.camLayout(), playersHere); }
+
     /** The friends' tiles shown now. Main thread. */
-    private int friends() { synchronized (tiles) { return tiles.size(); } }
+    int friends() { synchronized (tiles) { return tiles.size(); } }
 
     /** "You" is among the tiles now. Main thread. */
-    private boolean selfShown() { return selfBox != null && selfBox.getParent() != null; }
+    boolean selfShown() { return selfBox != null && selfBox.getParent() != null; }
 
     /**
-     * Stacked (a phone upright, an open Fold): the tiles placed (CameraPlace.stacked) for a w x h px screen whose
-     * picture sits below top px with under px kept under it for the controller and now px taken at the bottom right
-     * now, the picture of shape. playersHere: who plays on this device (Auto's choice). Returns the plan: its
-     * picture is where the game's picture goes (moved only for a strip). Main thread.
-     */
-    CameraPlace.Plan stacked(int w, int h, int top, int under, int now, float shape, int playersHere, float[][] keep) {
-        return apply(CameraPlace.stacked(w, h, top, under, now, shape, k, friends(), selfShown(),
-                CameraPlace.overGame(store.camLayout(), playersHere), PhoneNotes.band(ctx), keep)); // (the message strip's room)
-    }
-
-    /**
-     * Side by side (a TV, a phone held sideways): as stacked, with the game's picture at game {left, top, width, height}.
+     * Side by side (a TV): the tiles placed (CameraPlace.side) beside or over the game's picture at game {left, top,
+     * width, height} px on a w x h px screen; playersHere: who plays on this device (Auto's choice). Returns the plan:
+     * its picture is where the game's picture goes (moved only for a strip). A phone or tablet's game screen places them
+     * in GameLayout's plan instead (apply).
      * keep: where the controller on the screen takes a finger (TouchFace.keep), px; null for none. The tiles never lie
      * there (CameraPlace.clearOf).
      */
     CameraPlace.Plan side(int w, int h, float[] game, int playersHere, float[][] keep) {
-        return apply(CameraPlace.side(w, h, game, k, friends(), selfShown(), CameraPlace.overGame(store.camLayout(), playersHere), keep));
+        return apply(CameraPlace.side(w, h, game, k, friends(), selfShown(), overGame(playersHere), keep));
     }
 
     /** No game picture (the controller screen): in the box {left, top, width, height} px if they fit, else the corner; never over keep. */
@@ -180,23 +178,8 @@ final class RoomMedia {
         apply(CameraPlace.box(w, h, b, k, friends(), selfShown(), keep));
     }
 
-    /**
-     * The left edge (px) of the tiles that reach into the band from top to bottom px as last placed, or
-     * Float.MAX_VALUE when none does (the message strip keeps clear of them). Main thread.
-     */
-    float leftOfTiles(float top, float bottom) {
-        CameraPlace.Plan p = plan;
-        float left = Float.MAX_VALUE;
-        if (p == null) return left;
-        for (int i = 0; i < p.s.length; i++) {
-            float y = p.y[i], hh = CameraPlace.TILE_H * k * p.s[i];
-            if (y < bottom && y + hh > top) left = Math.min(left, p.x[i]);
-        }
-        return left;
-    }
-
-    /** Main thread: every tile where the plan says, at its size, as see-through as it says. */
-    private CameraPlace.Plan apply(CameraPlace.Plan p) {
+    /** Main thread: every tile where the plan says, at its size, as see-through as it says (a phone's game screen: GameLayout's). */
+    CameraPlace.Plan apply(CameraPlace.Plan p) {
         plan = p;
         java.util.List<View> views = new java.util.ArrayList<>();
         synchronized (tiles) { for (Tile t : tiles.values()) views.add(t.box); }
