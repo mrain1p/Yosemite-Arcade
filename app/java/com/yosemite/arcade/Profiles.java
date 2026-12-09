@@ -115,6 +115,11 @@ final class Profiles {
 
     /** addingFrom: "Add someone" is under way from this profile (kept on disk: the process may end meanwhile, SI-D5). */
     private static void write(Context c, String serverId, List<Profile> l, String active, String addingFrom) {
+        // a saved list that can't be read was read as no one: writing now would put that empty list over the real one
+        if (!readable(c, serverId)) {
+            DebugLog.add(c, DebugLog.ERROR, "Profiles: the saved list can't be read; it is kept as it is, not written over");
+            return;
+        }
         try {
             JSONArray a = new JSONArray();
             for (Profile f : l) {
@@ -135,6 +140,18 @@ final class Profiles {
             // commit: a switch ends this process soon
             if (!p(c).edit().putString(key(serverId), o.toString()).commit()) DebugLog.add(c, DebugLog.ERROR, "Profiles: the list not written");
         } catch (Exception e) { DebugLog.add(c, DebugLog.ERROR, "Profiles: the list not written (" + e.getClass().getSimpleName() + ")"); }
+    }
+
+    /** The saved list is absent, or a JSON object whose "list" (when there) is an array: what list() can read. */
+    private static boolean readable(Context c, String serverId) {
+        try {
+            String s = p(c).getString(key(serverId), null);
+            if (s == null || s.isEmpty()) return true;
+            Object l = new JSONObject(s).opt("list");
+            return l == null || l instanceof JSONArray;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     // ---- keeping up with who is signed in ----------------------------------------------------------------------

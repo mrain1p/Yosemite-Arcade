@@ -351,7 +351,7 @@ public class ChatActivity extends TvActivity {
         field.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEND | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
                 | android.view.inputmethod.EditorInfo.IME_FLAG_NO_FULLSCREEN);
-        field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(200)});
+        field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(ChatLog.MAX_CHARS)});
         field.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(Look.BODY_N));
         field.setTypeface(Look.font(400));
         field.setBackgroundTintList(null);
@@ -686,7 +686,7 @@ public class ChatActivity extends TvActivity {
         String t = field.getText().toString().trim();
         if (t.isEmpty()) return;
         field.setText(""); // (the keyboard stays for the next line)
-        send(t.length() > 200 ? t.substring(0, 200) : t);
+        send(ChatLog.cut(t));
     }
 
     /**

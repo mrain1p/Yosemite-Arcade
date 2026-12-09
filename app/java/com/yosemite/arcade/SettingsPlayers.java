@@ -549,6 +549,16 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
         return s != null && s.device == null ? s : null;
     }
 
+    /** The mover still sits at `from` and seat `w` holds who it held (or is still free) when the seat dialog opened. */
+    static boolean stillAsListed(Seat[] listed, Seat[] now, int from, int w) {
+        return same(listed[from], now[from]) && same(listed[w], now[w]);
+    }
+
+    private static boolean same(Seat x, Seat y) {
+        if (x == null || y == null) return x == y;
+        return x.phone == y.phone && x.descriptor.equals(y.descriptor) && java.util.Objects.equals(x.name, y.name);
+    }
+
     /** "... · 8BitDo Lite 2 (off) takes a free seat when it's on" for a toast, or "" when nobody was there. */
     private static String bumped(Seat off, int movedTo) {
         if (off == null) return "";
@@ -665,6 +675,9 @@ final class SettingsPlayers implements InputManager.InputDeviceListener {
                 .setSingleChoiceItems(items, from, (dlg, w) -> {
                     dlg.dismiss();
                     if (w == from) return;
+                    // the page rebuilds under the open dialog (a controller or phone came or went): act only when the
+                    // mover and the picked seat are still what the dialog listed, or a seat taken meanwhile is bumped
+                    if (!stillAsListed(seats, shown(), from, w)) { Toasts.show(a, "The seats changed. Nothing was moved.", Toasts.WARN); return; }
                     Seat off = offIn(w);
                     if (Phones.inGame() && (s.phone || seats[w] != null && seats[w].phone)) {
                         // the running game seats the phones: nothing is moved (or freed) now
