@@ -96,6 +96,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     String serverName = "your server";
     private long gameRunsAt, lastSavedAt; // when the game showed; the last state saved from the menu
     private Dlg lostDlg;      // "Connection lost": trying again by itself / Reconnect / Save and quit (a guest: Leave)
+    /** "Connection lost" is up. */
+    boolean lostShowing() { return lostDlg != null; }
     JSONObject romJson;
     String roomUserToken; // the stream server's token for us (session context), for invites and its menu
     private boolean emuMenuOpen;
@@ -112,7 +114,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     volatile String station = "/streaming";
     volatile boolean playing, ending;
     /** The phase the game was in when its end began (for the event log's summary). */
-    private volatile StreamPhase phaseBefore = StreamPhase.STARTING;
+    volatile StreamPhase phaseBefore = StreamPhase.STARTING;
     /** A game of yours that was still running (the app closed during it, or another device started it), gone back into. */
     volatile boolean reattached;
     /** A heartbeat said RomM ended this session (the console is free): ending it here calls RomM no more. */
@@ -133,7 +135,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private long offlineSince;
     /** How long the tries wait for a network that went away (a Wi-Fi dropout) before counting again. */
     private static final long OFFLINE_WAIT_MS = 45_000;
-    private long openedAt, startedAt;
+    private long openedAt;
+    long startedAt;
     private volatile long lastVideoAt;
     /** The host's frame acks: the newest frame and its arrival, kept together (FrameAck). */
     private final FrameAck frameAck = new FrameAck(System.currentTimeMillis(), System.nanoTime());
@@ -143,12 +146,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private long lastKeyRequest, lastBehindAsk, behindGap;
     private android.net.wifi.WifiManager.WifiLock wifiLock;
     String token;
-    // stats bookkeeping
-    private long sFramesIn, sFramesShown, sFramesReleased, sBytes, sAt, sDecodeSum, sDecodeCount;
-    private final StringBuilder summary = new StringBuilder();
-    private final java.util.TreeMap<String, Integer> keyReasons = new java.util.TreeMap<>();
-    private int worstSoundMs = -1, soundSum, soundCount, queueSum, queueCount;
-    private boolean fastSoundSeen; // this device gave a game its fast sound output before (Store.fastSoundSeen)
+    /** The numbers: the stats overlay, Debug mode's start log and the summary line at the end. */
+    StreamStats stats;
+    /** "Are you still playing?" */
+    final StreamIdle idle = new StreamIdle(this);
 
     private final InputManager.InputDeviceListener deviceListener = new InputManager.InputDeviceListener() {
         @Override public void onInputDeviceAdded(int id) {
@@ -178,7 +179,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         }
         Device.enter(this);
         store = new Store(this);
-        fastSoundSeen = store.fastSoundSeen();
+        stats = new StreamStats(this, store.fastSoundSeen());
         Auth.load(this);
         romId = getIntent().getIntExtra(EXTRA_ROM, 0);
         apiOrigin = getIntent().getStringExtra(EXTRA_API);
@@ -400,7 +401,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      */
     private boolean endedAway;
     /** Time away in this session, for the summary (its counters don't cover it). */
-    private long awayMs;
+    long awayMs;
     private android.os.PowerManager.WakeLock awayLock;
 
     /**
@@ -414,7 +415,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         boolean guest = guest();
         awayWatching = StreamPicture.keepWhileAway(guest, openToOthers, partyGame, opennessUnknown, party.roomHasOthers());
         dismissLost();
-        dismissIdle();
+        idle.dismiss();
         if (touchPad != null) touchPad.releaseAll();
         restPace("stepped away"); // nothing is decoded while away, watched or not
         SelkiesSocket s = socket;
@@ -530,7 +531,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         Pairing.endFor(this); // (a controller pairing started from the game menu stops with it)
         releaseAwayLock();
         dismissLost();
-        dismissIdle();
+        idle.dismiss();
         Dlg card = endDlg;
         endDlg = null;
         if (card != null) try { card.dismiss(); } catch (Exception ignored) { }
@@ -1256,7 +1257,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private void detach(String why) {
         if (ending) return;
         ending = true;
-        logSummary(why + ", left running");
+        stats.summary(why + ", left running");
         teardown();
     }
 
@@ -1959,7 +1960,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 clearNote(session.claimedAt);
                 closeMenu();
                 dismissLost();
-                dismissIdle();
+                idle.dismiss();
                 detach("Moved to another device");
                 Toasts.show(getApplicationContext(), "Your game moved to another device", Toasts.INFO, 4000);
                 finish();
@@ -1977,7 +1978,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 clearNote(session.claimedAt);
                 closeMenu();
                 dismissLost();
-                dismissIdle();
+                idle.dismiss();
                 if (awayAt != 0) PartyService.gameEnded(this, "Your game was saved and quit on another device");
                 PlayedWith.Card card = hostCard(); // (before the end: who was in it)
                 // the game really ended: the party hears it (onDestroy's Party.ended), unlike game-moved
@@ -2069,7 +2070,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         closeMenu();
         phaseBefore = phase();
         ending = true;
-        logSummary(open ? "Reopening for others, saved" : "Closing to others, saved");
+        stats.summary(open ? "Reopening for others, saved" : "Closing to others, saved");
         if (!open && openToOthers) { // the people who joined leave at once (else they retry a while)
             try { Hangout.sendEach("game-over", new JSONObject().put("rom_id", romId)); } catch (Exception ignored) { }
         }
@@ -2277,7 +2278,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     }
 
     /** The stream socket's direct route (home) was taken. */
-    private boolean triedDirect() { WsRoute r = route; return r != null && r.triedDirect(); }
+    boolean triedDirect() { WsRoute r = route; return r != null && r.triedDirect(); }
 
     /**
      * Called on the stream socket's own reader: is it the connection now? A connection a reconnect replaced may still
@@ -2351,8 +2352,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             // the rate the last game reached on this kind of network (a reconnect: this game's own), so the picture
             // is sharp from its first second instead of climbing from the seat's 4000 kbps (StartRate)
             if (!guest()) {
-                readNetwork();
-                rateKind = StartRate.kind(wired, cellular, Library.atHome());
+                stats.readNetwork();
+                rateKind = StartRate.kind(stats.wired, stats.cellular, Library.atHome());
                 int open = StartRate.open(rateHighest, store.startRateKbps(rateKind), store.startRateAt(rateKind),
                         System.currentTimeMillis(), kbps);
                 if (open > 0) s.put("ccStartKbps", open);
@@ -2687,15 +2688,15 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     private volatile long lostAt; // when the connection-lost dialog (or a reconnect) began: frames after it are new ones
 
     /** The video bitrate the server steers this display to ("CC_RATE <kbps>"), for the end line: the last and the lowest. */
-    private volatile int rateLast, rateLowest, rateHighest;
+    volatile int rateLast, rateLowest, rateHighest;
     /**
      * The start rate (StartRate): what this game's first connection named as ccStartKbps (-1: not connected yet,
      * 0: nothing), and the kind of network the rate is kept for (null: a guest keeps none).
      */
-    private volatile int rateOpened = -1;
-    private volatile String rateKind;
+    volatile int rateOpened = -1;
+    volatile String rateKind;
     /** The server found the connection poor ("CONNECTION poor"): how many times it turned so, and whether it is now. */
-    private volatile int poorTurns;
+    volatile int poorTurns;
     private volatile boolean poorNow;
 
     /** "CC_RATE <kbps>" (network thread): the seat's congestion control moved the bitrate. Only remembered for the log. */
@@ -2757,8 +2758,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     @Override
     public void needKeyframe(String why) {
         long now = System.currentTimeMillis();
-        String reason = why;
-        synchronized (keyReasons) { Integer n = keyReasons.get(reason); keyReasons.put(reason, n == null ? 1 : n + 1); }
+        stats.keyframeAsked(why);
         // A keyframe goes to everyone at the game (one shared encoder). A guest can't ask for fewer frames, so a slow
         // guest decoder asks after every frame it lets go: at most every 1.5 s, as the seat's own web client allows a
         // shared viewer; the host every 0.5 s.
@@ -2818,10 +2818,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             dropLogged = false;
             if (w > 0 && h > 0) { videoW = w; videoH = h; placePicture(); }
             firstFrameAt = System.currentTimeMillis();
-            if (startLogFrom == 0) { // (the first picture of this screen only, not a reconnect's)
-                startLogFrom = firstFrameAt;
-                sl[0] = video.framesIn; sl[1] = video.framesNew(); sl[2] = audio.packetsIn; sl[3] = video.bytesIn;
-            }
+            stats.firstPicture(firstFrameAt); // (the first picture of this screen only, not a reconnect's)
             DebugLog.add(this, DebugLog.EVENT, "Native stream: picture " + w + "x" + h + " after "
                     + (firstFrameAt - startedAt) / 1000 + " s · decoder " + video.decoderName() + " · sound " + audio.output);
             launch.step(3, "Usually a few seconds");
@@ -2909,7 +2906,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         final boolean over = serverEnded; // RomM ended it: a save-and-exit or release would find nothing to end
         // a game gone back into holds progress before its picture shows: ending it never throws that away
         final boolean save = !over && (saveAsked || reattached && !playing);
-        logSummary(why + (over ? ", already ended by RomM" : save ? ", saved" : ", not saved"));
+        stats.summary(why + (over ? ", already ended by RomM" : save ? ", saved" : ", not saved"));
         // (before teardown: whether the room showed anyone else)
         boolean tell = openToOthers || opennessUnknown && party.roomHasOthers();
         restPace("the game ends"); // (before the socket closes: whether the server forgets a pace with its client isn't known)
@@ -2964,7 +2961,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         return e;
     }
 
-    private void saveAndQuit() {
+    void saveAndQuit() {
         closeMenu();
         PlayedWith.Card card = hostCard();
         endSession(true, "Save and quit");
@@ -3079,7 +3076,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 : ", the server said so") + ")");
         main.removeCallbacks(connectTask);
         dismissLost();
-        dismissIdle();
+        idle.dismiss();
         closeMenu();
         if (awayAt != 0) PartyService.gameEnded(this, PlayedWith.ended(host, hostSaid));
         // the host's word comes through the room and says which party is its own; the hangout's word or the room's end
@@ -3146,7 +3143,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         work.post(() -> clearNote(at));
         closeMenu();
         dismissLost();
-        dismissIdle();
+        idle.dismiss();
         Runnable r = () -> {
             overLater = null;
             gameEnd.waited();
@@ -3463,7 +3460,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (picker != null) { root.removeView(picker); picker = null; }
         closeMenu();
         dismissLost();
-        dismissIdle();
+        idle.dismiss();
         spotWaiting = false;
         // your own game on your server: also another game, or this one on the TV when it plays here
         problem(heading, message, !guest() && romJson != null, test);
@@ -4864,7 +4861,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
-        usedAt = android.os.SystemClock.elapsedRealtime(); // someone is here ("Are you still playing?")
+        idle.used(); // someone is here ("Are you still playing?")
         boolean fromPad = PadBridge.isFromController(e.getDevice(), e.getSource());
         if (!playing && panel == null) { // picker, loading steps or a problem: A presses, B / Back goes back
             UiSounds.key(this, getWindow(), e);
@@ -4949,7 +4946,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     /** A finger anywhere on the game screen: someone is here ("Are you still playing?"). */
     @Override
     public boolean dispatchTouchEvent(MotionEvent e) {
-        usedAt = android.os.SystemClock.elapsedRealtime();
+        idle.used();
         return super.dispatchTouchEvent(e);
     }
 
@@ -4992,124 +4989,13 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         return g > 0 ? g : slot + 1;
     }
 
-    // ---- "Are you still playing?" -----------------------------------------------------------------
-
-    private IdleWatch idle;     // made when the game first runs (stillPlaying)
-    private Dlg idleDlg;        // the question over the game
-    private TextView idleLine;  // its countdown
-    /**
-     * When someone last pressed a key or touched this screen (elapsedRealtime ms). What goes to the game itself
-     * (controllers, phones, the finger controller) is StreamInput.usedAt.
-     */
-    private volatile long usedAt;
-
-    /**
-     * Every second while the game runs (statsTick): a game of your own that nobody has touched for the time chosen in
-     * Settings (Store.stillPlayingMinutes, 10 by default) asks "Are you still playing?", and saves and closes two
-     * minutes later when nobody answers: a console left running is free for others again, and the save is kept
-     * (saveAndQuit, as the menu's own button). Any press answers it. Never asked in someone else's game, while someone
-     * else is in yours, while the app is behind (a phone's five minutes away are their own rule), on the loading or
-     * the connection-lost page. Main thread.
-     */
-    private void stillPlaying() {
-        if (!playing) return;
-        long now = android.os.SystemClock.elapsedRealtime();
-        if (idle == null) idle = new IdleWatch(store.stillPlayingMinutes() * 60_000L, now);
-        StreamInput in = input;
-        idle.used(Math.max(usedAt, in == null ? 0 : in.usedAt));
-        boolean counts = inFront && awayAt == 0 && !guest() && !party.roomHasOthers() && lostDlg == null
-                && launch.getVisibility() != View.VISIBLE;
-        switch (idle.tick(now, counts)) {
-            case IdleWatch.ASK: askStillPlaying(); break;
-            case IdleWatch.WITHDRAW:
-                DebugLog.add(this, DebugLog.EVENT, "Still playing: someone is, the question is gone");
-                dismissIdle();
-                break;
-            case IdleWatch.CLOSE: {
-                dismissIdle();
-                String g = gameName == null || gameName.isEmpty() ? "your game" : gameName;
-                String waited = IdleWatch.words(store.stillPlayingMinutes());
-                DebugLog.add(this, DebugLog.EVENT, "Still playing: no answer, saving and closing (nothing pressed for " + waited + ")");
-                // said on the next screen (and as a notification on a phone): the game is saved, not lost
-                PartyService.gameClosedIdle(this, g, waited);
-                saveAndQuit();
-                return;
-            }
-            default: break;
-        }
-        TextView line = idleLine;
-        if (line != null && idle.asking()) line.setText("Saves and closes in " + IdleWatch.clock(idle.left(now)));
-    }
-
-    /** The question over the game: Keep playing first and focused (OK, A, Back and a tap beside it all keep playing). */
-    private void askStillPlaying() {
-        if (isFinishing() || ending) return;
-        dismissIdle();
-        closeMenu();
-        // the dialog takes the keys from here: nothing may stay held in the game (its key-ups go to the dialog)
-        if (input != null) input.releaseRemote();
-        if (touchPad != null) touchPad.releaseAll();
-        pads.setSuspended(true);
-        TextView line = new TextView(this);
-        line.setTextColor(Look.AMBER);
-        line.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Look.px(this, Look.text(this, 17)));
-        line.setTypeface(Look.font(400));
-        line.setIncludeFontPadding(false);
-        line.setPadding(0, Look.px(this, 14), 0, 0);
-        line.setText("Saves and closes in " + IdleWatch.clock(IdleWatch.ANSWER_MS));
-        idleLine = line;
-        idleDlg = Ui.dialog(this, "Are you still playing?")
-                .setMessage("Nobody has pressed anything for " + IdleWatch.words(store.stillPlayingMinutes())
-                        + ". With no answer the game is saved and closed, so the console is free for others.")
-                .setView(line)
-                .setPositiveButton("Keep playing", (d, w) -> keepPlaying())
-                .setNegativeButton("Save and quit", (d, w) -> { idleGone(); saveAndQuit(); })
-                .setOnCancelListener(d -> keepPlaying())
-                .setPrimaryFirst(true)
-                .show();
-        UiSounds.popup(this, true);
-        DebugLog.add(this, DebugLog.EVENT, "Still playing: asked (nothing pressed for " + IdleWatch.words(store.stillPlayingMinutes()) + ")");
-    }
-
-    private void keepPlaying() {
-        idleGone();
-        if (idle != null) idle.keep(android.os.SystemClock.elapsedRealtime());
-        DebugLog.add(this, DebugLog.EVENT, "Still playing: Keep playing");
-    }
-
-    /** The question closed by one of its own buttons: the controllers are the game's again. */
-    private void idleGone() {
-        if (idleDlg == null) return;
-        idleDlg = null;
-        idleLine = null;
-        if (lostDlg == null && panel == null) pads.setSuspended(false);
-    }
-
-    private void dismissIdle() {
-        Dlg d = idleDlg;
-        if (d != null && idle != null) idle.keep(android.os.SystemClock.elapsedRealtime()); // (no countdown without its question)
-        idleGone();
-        if (d != null && d.isShowing()) { try { d.dismiss(); } catch (Exception ignored) { } }
-    }
-
     // ---- stats ------------------------------------------------------------------------------------
 
     private final Runnable statsTick = new Runnable() {
         @Override public void run() {
             if (ending) { statsView.setAlpha(0f); return; } // the game is over: no numbers left standing as they last read
             long now = System.currentTimeMillis();
-            long in = video.framesIn, shown = video.framesShown, released = video.framesReleased, bytes = video.bytesIn;
-            long dSum = video.decodeUsSum, dCount = video.decodeCount;
-            double secs = sAt == 0 ? 1 : (now - sAt) / 1000.0;
-            int fpsIn = (int) Math.round((in - sFramesIn) / secs), fpsShown = (int) Math.round((shown - sFramesShown) / secs);
-            // Android's "rendered" reports can stop coming on some TVs while the picture plays fine:
-            // then count the frames handed to the screen instead
-            int fpsReleased = (int) Math.round((released - sFramesReleased) / secs);
-            if (fpsShown == 0 && fpsReleased > 0) fpsShown = fpsReleased;
-            sFramesReleased = released;
-            double mbps = (bytes - sBytes) * 8 / secs / 1e6;
-            double dec = dCount > sDecodeCount ? (dSum - sDecodeSum) / 1000.0 / (dCount - sDecodeCount) : 0;
-            sFramesIn = in; sFramesShown = shown; sBytes = bytes; sDecodeSum = dSum; sDecodeCount = dCount; sAt = now;
+            int fpsShown = stats.frames(now);
             int sound = audio.tick();
             if (audio.died && playing && awayAt == 0 && soundRestarts < 5) { // (SP-D3: was silence until a reconnect)
                 soundRestarts++;
@@ -5136,59 +5022,14 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 }
                 if (lostDlg != null) dismissLost();
             }
-            if (sound >= 0 && playing) {
-                soundSum += sound; soundCount++; worstSoundMs = Math.max(worstSoundMs, sound);
-                int q = audio.queueMs(); // our own queue's part of that delay (the rest is the device's output)
-                if (q >= 0 && audio.flowing) { queueSum += q; queueCount++; } // (a silent game's queue is empty)
-                if (audio.fast() && !fastSoundSeen) { fastSoundSeen = true; store.setFastSoundSeen(); }
-            }
-            long fresh = video.framesNew();
-            int gameFps = (int) Math.round((fresh - sFramesNew) / secs);
-            sFramesNew = fresh;
-            if (statsView.level() > 0) showStats(fpsShown, fpsIn, gameFps, mbps, dec, sound);
+            stats.sound(sound, playing);
+            stats.overlay(sound);
             statsShown();
-            startLog(now);
-            stillPlaying();
+            stats.startLog(now);
+            idle.tick();
             main.postDelayed(this, 1000);
         }
     };
-
-    // ---- Debug mode: what arrives in a start's first two minutes ------------------------------------
-    // Measured before anything acts on it: a game stuck on the emulator's own loading screen (Eden's "Launching...")
-    // against a slow start, a quiet still title screen and a long black one. Logged, never shown or acted on.
-
-    /** The first picture's time (0: none yet). Main thread. */
-    private long startLogFrom;
-    /** Counters at the last tick: frames arriving, new frames, sound packets, bytes. */
-    private final long[] sl = new long[4];
-    /** Per tick since the last line: frames arriving (copies included), new frames, sound packets, kB. */
-    private final StringBuilder[] slLine = { new StringBuilder(), new StringBuilder(), new StringBuilder(), new StringBuilder() };
-    private int slTicks;
-    private long slLineFrom;
-    private boolean slDone;
-
-    /** Each stats tick (about a second) up to 120 s after the first picture; one line every 5 ticks. Main thread. */
-    private void startLog(long now) {
-        if (startLogFrom == 0 || slDone || !store.debug()) return;
-        long s = (now - startLogFrom) / 1000;
-        if (s > 120) { slDone = true; startLogLine(s); return; }
-        long[] c = { video.framesIn, video.framesNew(), audio.packetsIn, video.bytesIn };
-        if (slTicks == 0) slLineFrom = s;
-        for (int i = 0; i < 4; i++) {
-            long d = c[i] - sl[i];
-            slLine[i].append(' ').append(i == 3 ? d / 1000 : d);
-            sl[i] = c[i];
-        }
-        if (++slTicks >= 5) startLogLine(s);
-    }
-
-    private void startLogLine(long s) {
-        if (slTicks == 0) return;
-        DebugLog.add(this, DebugLog.EVENT, "Native stream: start " + slLineFrom + "-" + s + " s after the first picture, each second:"
-                + " frames in" + slLine[0] + " · new" + slLine[1] + " · sound packets" + slLine[2] + " · kB" + slLine[3]);
-        for (StringBuilder b : slLine) b.setLength(0);
-        slTicks = 0;
-    }
 
     /** The stats pill only sits over the game itself (as drawn): not over the loading screen, which has its own
      *  status pill, and not behind the game menu, where it showed through faintly next to the game's header. */
@@ -5233,115 +5074,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     @Override public void cornerChanged() { if (!isFinishing()) nobodyNote(); }
 
-    private long sFramesNew;
-    private volatile Boolean wired;
-    private volatile boolean cellular; // a phone or tablet on mobile data (the stats say so; a TV never is)
-
-    /** Cable, Wi-Fi or mobile data: asked once a game (the stats name it, and the start rate is kept per kind). */
-    private void readNetwork() {
-        if (wired != null) return;
-        boolean w = false;
-        try {
-            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
-            android.net.NetworkCapabilities nc = cm.getNetworkCapabilities(cm.getActiveNetwork());
-            w = nc != null && nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET);
-            cellular = Device.touch(this) && nc != null && nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR);
-        } catch (Exception ignored) { }
-        wired = w;
-    }
-
-    /** The overlay's numbers in words (board "Stream · Stats overlay"). */
-    private void showStats(int fpsShown, int fpsIn, int gameFps, double mbps, double dec, int sound) {
-        boolean thirty = video.game30();
-        boolean evenCadence = video.evenCadence();
-        int expected = evenCadence ? 30 : 60;
-        double ratio = fpsShown / (double) expected;
-        long gaps = audio.lastGaps25;
-        int netQ = StatsVerdict.netQuality(ratio, gaps), soundQ = StatsVerdict.soundQuality(sound);
-        String sd = sound < 0 ? "?" : sound + " ms";
-        // sound behind = our queue + the device's own output; when the device's part is most of it, say so
-        int queue = audio.queueMs(), device = sound >= 0 && queue >= 0 ? sound - queue : -1;
-        String soundSub = audio.underruns() + " dropouts · queue " + queue + " ms (target "
-                + audio.targetMs() + ") · " + audio.output;
-        if (soundQ > 0 && device > sound / 2) {
-            soundSub = (fastSoundLost(device) ? SetupTips.fastSoundLost(this, device)
-                    : Device.tv(this) ? "The TV adds " + device + " ms: try its Game mode or stereo sound"
-                    : Device.hereCap(this) + " adds " + device + " ms of its own (Bluetooth sound adds most)")
-                    + " · queue " + queue + " ms";
-        }
-        String shown = evenCadence ? fpsShown + " game frames/s, each shown twice" : fpsShown + " of " + Math.max(fpsIn, 60) + " fps on screen";
-        readNetwork();
-        String[][] rows = {
-                { shown, String.format(java.util.Locale.ROOT, "Decode %.1f ms \u00b7 %s \u00b7 %d dropped \u00b7 %d keyframes",
-                        dec, store.smoothPacing() ? "smooth pacing" : "lowest delay", video.framesDropped, video.keyframes) },
-                { gameFps < 5 ? "Still picture (menu or pause)" : thirty ? "Game runs at 30 fps" : "Game runs at " + Math.min(gameFps, 60) + " fps",
-                        "Frame rate " + (video.autoRate ? "Auto" : "60") + (evenCadence ? ": each frame shown twice, evenly"
-                                : thirty ? ": stream at 60, each game frame sent twice" : ": stream at 60") },
-                { sd + " behind the picture", soundSub },
-                { String.format(java.util.Locale.ROOT, "%.1f Mbps · %s", mbps, wired ? "Ethernet" : cellular ? "Mobile data" : "Wi-Fi"),
-                        (triedDirect() ? "Straight to your server (home route)" : "Through your server's web address")
-                                + (wired || cellular ? "" : " \u00b7 Ethernet is steadier") },
-        };
-        String simple = (evenCadence ? "30 fps" : fpsShown + " fps") + "  \u00b7  sound " + sd
-                + String.format(java.util.Locale.ROOT, "  \u00b7  %.1f Mbps", mbps);
-        statsView.show(netQ, soundQ, simple, rows);
-    }
-
-    /**
-     * This device has a fast sound output and this game didn't get it: sound runs far behind the picture until the
-     * device is restarted (AudioEngine). deviceMs: what the output adds by itself.
-     */
-    private boolean fastSoundLost(int deviceMs) {
-        return fastSoundSeen && audio.slow() && AudioEngine.late(deviceMs);
-    }
-
-    /** One line in the app's event log per session: how it went (for checking stability from logs). */
     /** Where this game is, as one word: the one reading of the flags (StreamPhase.of). Ask this, not a combination of them. */
     StreamPhase phase() {
         return StreamPhase.of(ending, serverEnded, launch != null && launch.showingProblem(), awayAt != 0, spotWaiting, playing);
-    }
-
-    private void logSummary(String how) {
-        if (startedAt == 0 || summary.length() > 0) return;
-        long secs = (System.currentTimeMillis() - startedAt) / 1000;
-        summary.append("Native stream ended (").append(how).append(", was ").append(phaseBefore.word()).append(") after ").append(secs).append(" s: ")
-                .append(video.framesReleased).append("/").append(video.framesIn).append(" frames to the screen (")
-                .append(video.framesShown).append(" reported shown), ")
-                .append(video.framesDropped).append(" dropped, ")
-                .append(video.game30() ? "game 30 fps (" + video.repeatsSkipped + " copies left out), " : "").append(video.framesLost).append(" lost (").append(video.gateDrops).append(" let go behind), ").append(video.olderRefs).append(" on older frames, ").append(video.keyframes).append(" keyframes, ")
-                .append(video.flushes).append(" caught up at a keyframe, ").append(video.inputWaits).append(" waited for the decoder (it holds ")
-                .append(video.decoderHolds()).append("), ")
-                .append(video.pacedSeconds == 0 ? "never paced" : "paced " + video.pacedSeconds + " s (lowest " + video.lowestPace + " fps)")
-                .append(rateLast == 0 ? ", no bitrate from the server" : ", server bitrate last " + rateLast + " kbps (lowest " + rateLowest
-                        + (rateOpened > 0 ? ", opened at " + rateOpened : "") + ")")
-                .append(", picture ").append(secs > 0 ? video.bytesIn * 8 / 1000 / secs : 0).append(" kbps avg")
-                .append(poorTurns == 0 ? "" : ", connection poor " + poorTurns + "x").append(", decode avg ")
-                .append(video.decodeCount == 0 ? 0 : video.decodeUsSum / video.decodeCount / 1000).append(" ms; sound ")
-                .append(soundCount == 0 ? "?" : (soundSum / soundCount) + " ms avg, " + worstSoundMs + " ms worst")
-                .append(", ").append(audio.underruns()).append(" underruns")
-                .append(audio.trackDropped() > 0 ? " (" + audio.trackDropped() / 48 + " ms left out to keep the delay), " : ", ")
-                .append(audio.gaps25Total)
-                .append(" sound gaps >25 ms (max ").append(audio.gapMaxTotal).append(" ms), ").append(audio.quietGates)
-                .append(" quiet gates, sound queue ").append(queueCount == 0 ? "?" : (queueSum / queueCount) + " ms avg")
-                .append(" over ").append(queueCount).append(" s of sound (target ").append(audio.targetMs()).append(" ms); keyframe reasons ")
-                .append(keyReasons).append("; ").append(audio.output)
-                .append("; decoder ").append(video.decoderName());
-        String queue = video.queueSummary();
-        if (!queue.isEmpty()) summary.append("; ").append(queue);
-        if (touchPad != null) {
-            String d = touchPad.delaySummary();
-            if (!d.isEmpty()) summary.append("; ").append(d);
-        }
-        long away = awayMs;
-        if (away > 0) summary.append("; away ").append(away / 1000).append(" s (not in the counts)");
-        DebugLog.add(this, DebugLog.EVENT, summary.toString());
-        // the next game on this kind of network opens where this one got to
-        int keep = StartRate.keep(rateHighest, secs);
-        String kind = rateKind;
-        if (keep > 0 && kind != null) store.setStartRate(kind, keep, System.currentTimeMillis());
-        // (time away stops and restarts the sound: its gaps say nothing about the Wi-Fi or the sound settings)
-        if (away == 0) SetupTips.afterStream(this, secs, audio.outputMs, audio.underruns(), video.framesIn, video.framesDropped,
-                fastSoundLost(audio.deviceMs()) ? audio.deviceMs() : 0);
     }
 
     // ---- helpers ----------------------------------------------------------------------------------
