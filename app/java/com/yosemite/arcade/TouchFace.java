@@ -423,16 +423,6 @@ final class TouchFace {
         }
     }
 
-    /** True when the family's face has keyboard keys or a mouse pad (as StreamParty.padHasKeys reads it). */
-    static boolean hasKeys(Context c, String fam) {
-        try {
-            String pad = asset(c, "pad_" + fam + ".json");
-            return pad.contains("\"key:") || pad.contains("\"mouse:") || pad.contains("\"pointer\"");
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
     static String asset(Context c, String name) throws java.io.IOException {
         try (InputStream in = c.getAssets().open(name)) {
             ByteArrayOutputStream b = new ByteArrayOutputStream();

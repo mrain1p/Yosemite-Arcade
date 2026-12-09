@@ -93,7 +93,7 @@ final class GameMore {
             Runnable open = now ? () -> { if (a.firstFocus != null) a.firstFocus.requestFocus(); }
                     : () -> a.startActivity(new Intent(a, GameActivity.class).putExtra(GameActivity.EXTRA_ROM, id));
             // hold OK: this page's ··· on "Now", the quick menu of that version on the others
-            View c = a.gameCover(g, first, second, now ? "Now" : null, open, now ? null : () -> Library.play(a, a.store, g), !now, "ver");
+            View c = a.gameCover(g, first, second, now ? "Now" : null, open, !now, "ver");
             a.add(versionsItems, c, 24);
         }
     }
@@ -247,6 +247,6 @@ final class GameMore {
         String marks = Marks.page(g.marks, UiPrefs.coverLanguage(a));
         String second = marks.isEmpty() ? how : how.isEmpty() ? marks : marks + " · " + how;
         return a.gameCover(g, UiPrefs.coverTitles(a) ? g.name : null, second, null, () -> Library.openPage(a, g.id),
-                () -> Library.play(a, a.store, g), true, "more");
+                true, "more");
     }
 }

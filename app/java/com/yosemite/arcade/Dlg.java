@@ -55,7 +55,6 @@ final class Dlg extends Dialog {
         return null;
     }
 
-    private final Context c;
     private final FrameLayout root;
     private final Activity owner;
     private boolean cancelable = true;
@@ -64,7 +63,6 @@ final class Dlg extends Dialog {
 
     private Dlg(Context c) {
         super(c, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen);
-        this.c = c;
         owner = c instanceof Activity ? (Activity) c : null;
         Window w = getWindow();
         if (w != null) {
@@ -197,8 +195,6 @@ final class Dlg extends Dialog {
     /** The scrim the card sits on (a toast shown while the dialog is up goes here). */
     FrameLayout root() { return root; }
 
-    Activity owner() { return owner; }
-
     @Override public void setCancelable(boolean b) {
         cancelable = b;
         super.setCancelable(b);
@@ -273,7 +269,7 @@ final class Dlg extends Dialog {
         private final CharSequence[] labels = new CharSequence[3];
         private final DialogInterface.OnClickListener[] clicks = new DialogInterface.OnClickListener[3];
         private final boolean[] danger = new boolean[3];
-        private boolean cancelable = true, primaryFirst, wide, corner;
+        private boolean cancelable = true, primaryFirst, corner;
         private int dangerItem = -1, disc = -1;
         private float retryProgress;
         private Drawable cover;
@@ -333,8 +329,6 @@ final class Dlg extends Dialog {
         Builder setRetry(CharSequence text, float progress, CharSequence count) { retryText = text; retryProgress = progress; retryCount = count; return this; }
         /** The words after OK and Back in the footer (shown when there are no buttons). */
         Builder setFooter(String okWord, String backWord) { this.okWord = okWord; this.backWord = backWord; return this; }
-        /** The Main board's bigger metrics (720 wide). */
-        Builder setWide(boolean b) { wide = b; return this; }
         /**
          * A corner card (bottom right, the design's corner-card place) instead of the centred one, with no scrim on a
          * TV: a decision about what comes next that leaves the screen under it in view. Upright on a phone it is the
@@ -384,12 +378,11 @@ final class Dlg extends Dialog {
             box.setClipToPadding(false);
             box.setClickable(true); // taps on the card don't reach the scrim
             box.setFocusable(false);
-            GradientDrawable bg = round(Look.CARD, wide ? 24 : 26);
+            GradientDrawable bg = round(Look.CARD, 26);
             bg.setStroke(Math.max(1, px(1)), Look.KEY);
             box.setBackground(bg);
             box.setElevation(px(30));
-            if (wide) box.setPadding(px(24), px(28), px(24), px(24));
-            else box.setPadding(px(24), px(mode == 1 ? 20 : 24), px(24), px(24));
+            box.setPadding(px(24), px(mode == 1 ? 20 : 24), px(24), px(24));
 
             // ---- header
             if (cover != null) {
@@ -452,10 +445,9 @@ final class Dlg extends Dialog {
                 }
                 LinearLayout lines = new LinearLayout(c);
                 lines.setOrientation(LinearLayout.VERTICAL);
-                TextView t = text(title, wide ? 30 : mode == 1 ? 26 : 28, Look.TEXT, 700);
+                TextView t = text(title, mode == 1 ? 26 : 28, Look.TEXT, 700);
                 Look.lineHeight(t, 1.15f);
-                if (wide) t.setPadding(px(8), 0, px(8), px(6));
-                else if (mode == 1) t.setPadding(px(6), 0, px(6), 0);
+                if (mode == 1) t.setPadding(px(6), 0, px(6), 0);
                 lines.addView(t);
                 if (subtitle != null) {
                     TextView s = text(subtitle, 17, Look.MUTED, 400);
@@ -474,10 +466,9 @@ final class Dlg extends Dialog {
             col.setClipToPadding(false);
             if (message != null) {
                 boolean confirm = items == null && view == null && anyButton;
-                TextView m = text(message, wide ? 21 : confirm ? 19 : 21, Look.MUTED, 400);
+                TextView m = text(message, confirm ? 19 : 21, Look.MUTED, 400);
                 Look.lineHeight(m, 1.45f);
-                if (wide) m.setPadding(px(8), px(4), px(8), px(18));
-                else m.setPadding(0, px(14), 0, items != null ? px(10) : 0);
+                m.setPadding(0, px(14), 0, items != null ? px(10) : 0);
                 col.addView(m);
             }
             final List<View> rows = new ArrayList<>();
@@ -491,7 +482,7 @@ final class Dlg extends Dialog {
                 for (int i = 0; i < items.length; i++) {
                     View r = row(d, i, rows);
                     LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                    if (i > 0) rl.topMargin = px(wide ? 4 : 0) - 2 * in; // rows touch: their rings overlap (the focused one on top)
+                    if (i > 0) rl.topMargin = -2 * in; // rows touch: their rings overlap (the focused one on top)
                     col.addView(r, rl);
                     rows.add(r);
                 }
@@ -513,7 +504,7 @@ final class Dlg extends Dialog {
             LinearLayout.LayoutParams svl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
             box.addView(sv, svl);
 
-            int width = view != null ? 800 : wide ? 720 : 560;
+            int width = view != null ? 800 : 560;
 
             // ---- buttons, or the footer
             View primary = null, firstButton = null;
@@ -554,11 +545,11 @@ final class Dlg extends Dialog {
                 String back = backWord != null ? backWord : mode == 1 ? "Keep as it is" : mode == 2 ? "Save and close" : "Close";
                 LinearLayout foot = new LinearLayout(c);
                 foot.setGravity(Gravity.CENTER_VERTICAL);
-                foot.setPadding(px(wide ? 12 : 8), px(wide ? 22 : 16), 0, 0);
-                foot.addView(footItem("OK", ok, wide));
-                View second = footItem("Back", back, wide);
+                foot.setPadding(px(8), px(16), 0, 0);
+                foot.addView(footItem("OK", ok));
+                View second = footItem("Back", back);
                 LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                sl.leftMargin = px(wide ? 40 : 28);
+                sl.leftMargin = px(28);
                 foot.addView(second, sl);
                 box.addView(foot);
             }
@@ -595,7 +586,7 @@ final class Dlg extends Dialog {
             return false;
         }
 
-        private View footItem(String key, String word, boolean wide) {
+        private View footItem(String key, String word) {
             LinearLayout item = new LinearLayout(c);
             item.setGravity(Gravity.CENTER_VERTICAL);
             TextView k = text(key, 17, Look.TEXT, 700);
@@ -606,7 +597,7 @@ final class Dlg extends Dialog {
             LinearLayout.LayoutParams kl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(32));
             kl.rightMargin = px(8);
             item.addView(k, kl);
-            item.addView(text(word, wide ? 18 : 17, Look.MUTED, 400));
+            item.addView(text(word, 17, Look.MUTED, 400));
             return item;
         }
 
@@ -668,10 +659,10 @@ final class Dlg extends Dialog {
             r.setGravity(Gravity.CENTER_VERTICAL);
             r.setFocusable(true);
             r.setClickable(true);
-            float h = wide ? 66 : mode == 0 ? 62 : 54;
+            float h = mode == 0 ? 62 : 54;
             if (Look.narrow(c)) h = Math.max(h, Look.HAND_N); // upright on a phone: a row a thumb can hit
             r.setMinimumHeight(px(h) + 2 * in);
-            r.setPadding(px(wide ? 28 : 18) + in, px(4) + in, px(wide ? 28 : 18) + in, px(4) + in);
+            r.setPadding(px(18) + in, px(4) + in, px(18) + in, px(4) + in);
             r.setBackground(Look.control(c, new GradientDrawable(), round(Look.RAISED, 16), 16, Look.CARD, px(3), px(3)));
             r.setOutlineProvider(null);
             final ImageView mark;
@@ -690,11 +681,11 @@ final class Dlg extends Dialog {
                 r.addView(tile, new LinearLayout.LayoutParams(px(40), px(40)));
                 mark = null;
             } else { mark = null; tile = null; }
-            TextView t = text(items[i], wide ? 25 : mode == 0 ? 22 : 21, red ? Look.RED : Look.TEXT, 400);
+            TextView t = text(items[i], mode == 0 ? 22 : 21, red ? Look.RED : Look.TEXT, 400);
             t.setMaxLines(2);
             t.setEllipsize(TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-            if (r.getChildCount() > 0) tl.leftMargin = px(wide ? 22 : 16);
+            if (r.getChildCount() > 0) tl.leftMargin = px(16);
             r.addView(t, tl);
             if (mode == 0 && notes != null && i < notes.length && notes[i] != null && notes[i].length() > 0) {
                 TextView note = text(notes[i], 17, Look.DIM, 400);

@@ -30,7 +30,6 @@ final class StreamInput implements PadBridge.Direct {
     private boolean fallbackOn;
     private final boolean[] external = new boolean[PadBridge.SLOTS]; // slots held by phones (PhoneHub)
     private final long[][] extDownAt = new long[PadBridge.SLOTS][BUTTONS];
-    volatile long messages, lastSendNanos;
     /** When a player last pressed something that went to the game (elapsedRealtime ms; IdleWatch.played): for "Are you still playing?". */
     volatile long usedAt;
     /** The stream's gamepad indexes the server lets this connection drive (its seats); null = all. */
@@ -594,14 +593,12 @@ final class StreamInput implements PadBridge.Direct {
                 SelkiesSocket.Sent then = mark;
                 mark = null;
                 if (then == null) vp[local].send(m); else vp[local].send(m, then);
-                messages++; lastSendNanos = System.nanoTime(); return;
+                return;
             }
         }
         SelkiesSocket.Sent then = mark;
         mark = null;
         if (then == null) socket.sendText(m); else socket.sendText(m, then);
-        messages++;
-        lastSendNanos = System.nanoTime();
     }
 
     private static String num(float v) {

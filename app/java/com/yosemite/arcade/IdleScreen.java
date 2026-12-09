@@ -199,7 +199,6 @@ final class IdleScreen {
         if (base.equals(gamesBase) && SystemClock.uptimeMillis() - gamesAt < LIST_MS && !games.isEmpty()) { s.start(); return; }
         if (loading) return;
         loading = true;
-        final android.content.Context app = a.getApplicationContext();
         Work.NET.execute(() -> {
             List<Library.Game> got = new ArrayList<>();
             String r = base + "/api/roms?";

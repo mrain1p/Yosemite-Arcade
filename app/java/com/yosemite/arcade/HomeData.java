@@ -10,7 +10,7 @@ import java.util.Set;
 
 /**
  * Two small things the library and the stream player share: which consoles RomM plays in the browser,
- * and decoding a RomM picture through the picture cache. (It used to load the old settings dashboard.)
+ * and decoding a RomM picture through the picture cache.
  */
 final class HomeData {
 

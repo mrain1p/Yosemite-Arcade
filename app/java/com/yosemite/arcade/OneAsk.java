@@ -13,8 +13,15 @@ import java.util.Map;
 final class OneAsk<K> {
     interface Question { int ask(); }
     interface Answer { void got(int n); }
+    /** Told when a question or an answer threw: a mistake in the caller's code, which would otherwise vanish here. */
+    interface Threw { void threw(Throwable t); }
 
     private final Map<K, List<Answer>> waiting = new HashMap<>();
+    private final Threw threw;
+
+    OneAsk() { this(null); }
+
+    OneAsk(Threw threw) { this.threw = threw; }
 
     /**
      * Asks q on this thread (blocking) and answers a, and everyone who came meanwhile, with what it said (-1 when it
@@ -30,13 +37,17 @@ final class OneAsk<K> {
             waiting.put(key, w);
         }
         int n = -1;
-        try { n = q.ask(); } catch (Throwable ignored) { }
+        try { n = q.ask(); } catch (Throwable t) { tell(t); }
         List<Answer> w;
         synchronized (waiting) { w = waiting.remove(key); }
         for (Answer x : w) {
-            try { x.got(n); } catch (Throwable ignored) { }
+            try { x.got(n); } catch (Throwable t) { tell(t); }
         }
         return true;
+    }
+
+    private void tell(Throwable t) {
+        if (threw != null) try { threw.threw(t); } catch (Throwable ignored) { }
     }
 
     /** True while key is being asked. */

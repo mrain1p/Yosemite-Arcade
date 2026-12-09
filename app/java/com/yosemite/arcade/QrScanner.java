@@ -164,13 +164,6 @@ final class QrScanner extends FrameLayout {
         close();
     }
 
-    /** Scan once more ("Scan again"): a code was handed on before. */
-    void again() {
-        done = false;
-        say("");
-        if (resumed) open();
-    }
-
     /** The answer to the camera question; true when it was the scanner's. */
     boolean permission(int requestCode, int[] results) {
         if (requestCode != REQUEST) return false;

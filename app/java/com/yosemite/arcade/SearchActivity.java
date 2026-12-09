@@ -88,7 +88,7 @@ public class SearchActivity extends TvActivity {
     private final List<Library.Game> results = new ArrayList<>();
     private final Set<Integer> covered = new HashSet<>(); // ids shown (and their other versions)
     private int total, fetched;
-    private boolean loading, wholeList, unreachable;
+    private boolean loading, wholeList;
     private String shownQuery = "";
     private volatile int textGen, resGen;
     /** The Console control as shown: its options' console ids (0 = All) and the control itself. */
@@ -1296,7 +1296,6 @@ public class SearchActivity extends TvActivity {
         total = fetched = 0;
         loading = false;
         wholeList = false;
-        unreachable = false;
         if (notify) adapter.notifyDataSetChanged();
     }
 
@@ -1388,7 +1387,6 @@ public class SearchActivity extends TvActivity {
         loading = false;
         resetResults(true);
         keepFocus(inGrid);
-        unreachable = true;
         setTitle("Can't reach your server", "");
         body.setText("Searching for “" + q + "” needs your server. Check the connection, then type again.");
         body.setVisibility(View.VISIBLE);

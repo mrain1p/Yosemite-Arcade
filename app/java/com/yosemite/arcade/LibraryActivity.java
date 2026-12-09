@@ -70,7 +70,7 @@ public class LibraryActivity extends TvActivity implements PlayingWatch.Listener
     static final class Data {
         String serverId, base;
         String profile;                                       // the TV's person when this was fetched (Profiles.activeId)
-        boolean home, needsSignIn;
+        boolean needsSignIn;
         final List<Console> consoles = new ArrayList<>(); // most played first
         final List<Library.Game> played = new ArrayList<>(), favorites = new ArrayList<>(), added = new ArrayList<>();
         final List<Coll> mine = new ArrayList<>(), modes = new ArrayList<>(), franchises = new ArrayList<>(), genres = new ArrayList<>();

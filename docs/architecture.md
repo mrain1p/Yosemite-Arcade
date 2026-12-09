@@ -666,7 +666,7 @@ These are the invariants. A change that breaks one is wrong even when it works.
   `here` / `hereCap` / `kind`, never "this TV" written out).
 - `Look` (tokens; `form`, `edge`, `dw`, `grid`, `text` for the upright form; `anchor` / `restore` to keep a
   page's place over a turn), `Ui`, `Dlg` (pop-ups; a window of their own), `Toasts` (on a `PhoneNotes.Owner`
-  screen it hands the words to that screen's strip), `Icons`, `UiSounds`, `Sounds`,
+  screen it hands the words to that screen's strip), `Icons`, `UiSounds`,
   `IdleScreen`, `SettingsKit` (the Settings screens' cards and rows: `tog`, `link`, `choice` / `choiceUnder` for a
   setting with a few choices, `switchLink` for a switch whose OK opens a dialog, `fixedRow`, `lined`, `lineUp` /
   `follows` for a control after its words; a keyed row is remembered for the rebuild), `ToolsUi`, `ImageCache`.

@@ -30,8 +30,6 @@ final class TouchDelay {
         return total % BATCH == 0;
     }
 
-    synchronized int count() { return total; }
-
     /** The latest batch: "Touch delay (50 presses): Android to the pad 4 ms median, pad to the game's message ...". */
     synchronized String batchLine() {
         int n = Math.min(BATCH, Math.min(total, KEEP));

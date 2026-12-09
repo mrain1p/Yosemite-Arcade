@@ -231,7 +231,7 @@ final class TogetherData {
         if (a == null) return null;
         List<Library.Game> out = new ArrayList<>();
         JSONObject best = null;
-        for (int i = 0; a != null && i < a.length(); i++) {
+        for (int i = 0; i < a.length(); i++) {
             JSONObject o = a.optJSONObject(i);
             if (o == null || o.optInt("rom_count") <= 0) continue;
             String n = o.optString("name").toLowerCase(java.util.Locale.ROOT);

@@ -271,7 +271,6 @@ final class HomeFeed {
         Library.Game game;
         Extra extra;
         String reason = "", seed = "";
-        int seedId;
     }
 
     /** RomM's "Because you played" list (RomM 5.5): games, why, and the game that pulled each one in. */
@@ -289,7 +288,6 @@ final class HomeFeed {
             r.game = Library.Game.listed(rom, Library.GROUPED);
             if (r.game.name.regionMatches(true, 0, "[BIOS]", 0, 6)) continue;
             r.extra = extraOf(rom, r.game);
-            r.seedId = o.optInt("seed_rom_id");
             r.seed = RommApi.str(o, "seed_rom_name");
             JSONArray why = o.optJSONArray("reasons");
             JSONObject first = why == null ? null : why.optJSONObject(0);

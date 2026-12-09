@@ -789,13 +789,13 @@ public class ChatActivity extends TvActivity {
         if (want) Party.changed.add(refresh); else Party.changed.remove(refresh);
     }
 
-    /** Android's notification settings for this app (its own page on Android 8+, the app's details before). */
     /** The sign-in screen (a party is asked about first: a sign-in can be someone else's, architecture rule 12). */
     private void signIn() {
         Party.askFirst(this, "Signing in as someone else", "sign in",
                 () -> startActivity(new Intent(this, SignInActivity.class).putExtra(SignInActivity.EXTRA_BACK, "Messages")));
     }
 
+    /** Android's notification settings for this app (its own page on Android 8+, the app's details before). */
     private void notificationSettings() {
         Intent i;
         if (Build.VERSION.SDK_INT >= 26) {

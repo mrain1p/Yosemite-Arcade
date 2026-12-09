@@ -799,7 +799,6 @@ public class PartyActivity extends TvActivity {
     /** Talking, mic and the line under the name, from the call. */
     private void showTile(Tile t) {
         PartyCall.Person p = person(t);
-        Store st = new Store(this);
         boolean mic = t.me ? LocalMedia.micOn(this) : p != null && p.mic;
         boolean cam = p != null && p.cam;
         boolean talk = p != null && p.talk && !PartyCall.isMuted(t.name);
@@ -1038,7 +1037,6 @@ public class PartyActivity extends TvActivity {
         TogetherUi.put(ui, page, quickLines(), x + 20, y + h - 18 - 50 - 10 - 46, 0, 46, true);
 
         // say something (your mic state next to it)
-        Store st = new Store(this);
         boolean micOn = LocalMedia.micOn(this);
         TextView say = ui.text("", 18, Look.MUTED, 400);
         SpannableStringBuilder sb = new SpannableStringBuilder("Say something");
@@ -1602,7 +1600,7 @@ public class PartyActivity extends TvActivity {
         Store st = new Store(this);
         String perm = cam ? android.Manifest.permission.CAMERA : android.Manifest.permission.RECORD_AUDIO;
         boolean on = !((cam ? st.sendCam() : st.sendMic()) && LocalMedia.allowed(this, perm));
-        if (on && !LocalMedia.allowed(this, perm)) { askingMedia = true; requestPermissions(new String[]{perm}, cam ? 42 : 41); return; }
+        if (on && !LocalMedia.allowed(this, perm)) { askingMedia = true; requestPermissions(new String[]{perm}, cam ? MineControl.ASK_CAM : MineControl.ASK_MIC); return; }
         if (cam) st.setSendCam(on); else st.setSendMic(on);
         DebugLog.add(this, DebugLog.EVENT, (cam ? "Your camera " : "Your mic ") + (on ? "on" : "off") + " (party)");
         Toasts.show(this, (cam ? "Your camera is " : "Your mic is ") + (on ? "on" : "off"), Toasts.INFO);
@@ -1623,9 +1621,9 @@ public class PartyActivity extends TvActivity {
             if (Party.in() && results.length > 0) mediaStart(); // (nothing left to ask: the notice)
             return;
         }
-        if (code != 41 && code != 42) return;
-        if (results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) toggleMedia(code == 42);
-        else Toasts.show(this, "Without that, the party can't " + (code == 42 ? "see" : "hear") + " you", Toasts.WARN, 3500);
+        if (code != MineControl.ASK_MIC && code != MineControl.ASK_CAM) return;
+        if (results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) toggleMedia(code == MineControl.ASK_CAM);
+        else Toasts.show(this, "Without that, the party can't " + (code == MineControl.ASK_CAM ? "see" : "hear") + " you", Toasts.WARN, 3500);
     }
 
     /** Anyone with Yosemite Arcade open on the server, not in the party yet (also from the game menu). */
