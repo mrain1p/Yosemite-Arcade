@@ -2,6 +2,10 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.43 (2026-12-09)
+
+**The Yosemite Arcade menu on the RomM website has the game menu's look.** Hold Back (or Select on a controller) on the website: the menu now opens down the left side like the in-game menu, with icons and what each choice is set to now ("Large · Performance on"). Quick settings opens beside it, and Back steps back to the menu. The choices are the same as before.
+
 ## 0.27.42 (2026-12-09)
 
 The last round of tidying inside the app: menus, the library screens, parties and how the app waits for things. Things you may notice:

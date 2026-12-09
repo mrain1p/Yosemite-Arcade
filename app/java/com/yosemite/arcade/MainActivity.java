@@ -8,7 +8,6 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -97,7 +96,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
     private PagePhoneSignIn signIn;
 
     // TV menus, players, extras
-    private Overlays.Panel panel;
+    private PageQuickMenu quickMenu;
     private PageGameMenu gameMenu;
     private final Runnable recycle = this::recyclePageProcess;
     private PageNotes notes;
@@ -190,6 +189,16 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
             @Override public void closed() { menuClosed(); }
             @Override public void closeAll() { MainActivity.this.closeAll(); }
             @Override public void notice(String text) { Overlays.notice(MainActivity.this, root, text); }
+        });
+        quickMenu = new PageQuickMenu(this, root, store, new PageQuickMenu.Host() {
+            @Override public void opening() { menuOpening(); }
+            @Override public void closed() { menuClosed(); }
+            @Override public void closeAll() { MainActivity.this.closeAll(); }
+            @Override public void library() { closeAll(); goHome(); }
+            @Override public void settings() { closeAll(); goSettings(); }
+            @Override public void players() { closeAll(); startActivity(new Intent(MainActivity.this, PlayersActivity.class)); }
+            @Override public void settingChanged() { life.settingChanged(); }
+            @Override public boolean inGame() { return PageRoutes.isGame(currentUrl); }
         });
         ((InputManager) getSystemService(Context.INPUT_SERVICE)).registerInputDeviceListener(deviceListener, main);
         if (store.active() == null) { goHome(); finish(); return; } // setup lives on the Yosemite Arcade home screen
@@ -897,16 +906,7 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
 
     // ---- TV menus ---------------------------------------------------------------------
 
-    private Overlays.Panel newPanel(String title, String subtitle, int gravity) {
-        closeAll();
-        Overlays.Panel p = new Overlays.Panel(this, root, title, subtitle, gravity);
-        p.onClose = () -> { if (panel == p) panel = null; menuClosed(); };
-        panel = p;
-        menuOpening();
-        return p;
-    }
-
-    /** A menu (a panel or the game menu) opens over the page. */
+    /** A menu (the Yosemite Arcade menu or the game menu) opens over the page. */
     private void menuOpening() {
         // A page can hold on to focus (the stream viewer keeps its own keyboard field focused), and
         // then the remote never reached the menu. While a menu is open the page can't have focus.
@@ -933,46 +933,25 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
         notes.nobody();
     }
 
-    private boolean menuOpen() { return panel != null || gameMenu.isOpen(); }
+    private boolean menuOpen() { return quickMenu.isOpen() || gameMenu.isOpen(); }
 
-    /** Back / B: the game menu's panel on top closes first; anything else closes. */
+    /** Back / B: the open menu's panel on top closes first, then the menu. */
     private void closePanel() {
-        if (gameMenu.isOpen()) { gameMenu.back(); return; }
-        if (panel != null) panel.close();
+        if (gameMenu.isOpen()) gameMenu.back();
+        else quickMenu.back();
     }
 
     /** Closes every menu at once. */
     private void closeAll() {
         gameMenu.close();
-        if (panel != null) panel.close();
+        quickMenu.close();
     }
 
-    /**
-     * L3 or hold Back: only what RomM itself can't do. Searching, random picks and
-     * lists are RomM's own (Search tab, home page), so they aren't repeated here.
-     */
-    private void openQuickMenu() {
-        if (web == null) return;
-        Overlays.Panel p = newPanel("Yosemite Arcade", "B or Back closes", Gravity.START);
-        p.button("⌂  Yosemite Arcade library", () -> { closePanel(); goHome(); });
-        p.button("Yosemite Arcade settings", () -> { closePanel(); goSettings(); });
-        p.button("Quick settings  ›", this::openQuickSettings);
-        p.button("Players & controllers", () -> { closePanel(); startActivity(new Intent(this, PlayersActivity.class)); });
-        p.show();
-    }
+    /** L3, hold Back or hold Select: the Yosemite Arcade menu (PageQuickMenu). */
+    private void openQuickMenu() { if (web != null) quickMenu.open(false); }
 
-    /** R3: the few settings you change while browsing. Everything else is on the Yosemite Arcade home screen. */
-    private void openQuickSettings() {
-        Overlays.Panel p = newPanel("Quick settings", "B or Back closes", Gravity.END);
-        p.choice("Layout", Store.layoutNames(this), Store.indexOf(Store.LAYOUTS, store.layoutWidth(), 2), i -> {
-            store.setLayoutWidth(Store.LAYOUTS[i]);
-            life.settingChanged();
-        });
-        p.toggle("Performance mode", store.perf(), on -> { store.setPerf(on); life.settingChanged(); });
-        p.note("Layout and performance apply when this closes" + (PageRoutes.isGame(currentUrl) ? " and the game ends." : "."));
-        p.button("All settings", () -> { closePanel(); goSettings(); });
-        p.show();
-    }
+    /** R3: straight into its Quick settings. */
+    private void openQuickSettings() { if (web != null) quickMenu.open(true); }
 
     /**
      * An in-browser game this TV can't run (32-bit web view, core too big): say so straight away

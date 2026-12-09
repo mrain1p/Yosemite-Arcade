@@ -64,12 +64,17 @@ final class PlayMenu extends FrameLayout {
     private View firstRow;
     private boolean closed;
     Runnable onClose;
+    /** The sidebar's name, as a panel's crumb and its Back hint say it ("‹ Game menu"). */
+    String home = "Game menu";
 
     PlayMenu(Activity a) {
         super(a);
         this.a = a;
         ui = new LibraryUi(a);
         setClickable(true); // nothing behind it gets touched
+        // never the focus itself (clickable makes it focusable on Android 8+): a menu opened in touch mode, its row
+        // not focused, would take the first arrow press, and arrows from it lead nowhere
+        setFocusable(false);
         int h = Device.height(a);
 
         shade = new View(a);
@@ -739,7 +744,7 @@ final class PlayMenu extends FrameLayout {
         final String title;
         Kind kind = Kind.OTHER;
         private final TextView crumb, sub;
-        String[] hints = {"OK", "Choose", "Back", "Game menu"};
+        String[] hints = {"OK", "Choose", "Back", home};
         View opener, first;
 
         Panel(String titleText, String subText) {
@@ -953,7 +958,7 @@ final class PlayMenu extends FrameLayout {
         View focus = a.getCurrentFocus();
         p.opener = focus;
         Panel below = top();
-        p.crumb.setText(below == null ? "Game menu" : below.title);
+        p.crumb.setText(below == null ? home : below.title);
         if (below != null) below.view.setVisibility(GONE);
         side.setAlpha(.45f);
         if (sheet()) side.setVisibility(INVISIBLE); // the panel covers the whole sheet
@@ -971,7 +976,7 @@ final class PlayMenu extends FrameLayout {
         stack.remove(stack.size() - 1);
         removeView(old.view);
         Panel below = top();
-        p.crumb.setText(below == null ? "Game menu" : below.title);
+        p.crumb.setText(below == null ? home : below.title);
         p.opener = old.opener;
         stack.add(p);
         addView(p.view, panelLp());
