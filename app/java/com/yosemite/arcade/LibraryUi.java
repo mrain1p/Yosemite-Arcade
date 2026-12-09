@@ -448,16 +448,16 @@ final class LibraryUi {
 
     /** A round button with only an icon, as tall as the screen's main button beside it (upright on a phone: 96). */
     FrameLayout roundButton(Icons.Icon icon, String says, Runnable click) {
-        FrameLayout b = iconButton(icon, "", click);
+        FrameLayout b = iconButton(icon, "", says, click);
         int in = inset(), d = px(floors && Look.narrow(a) ? 96 : 76);
         b.setLayoutParams(new LinearLayout.LayoutParams(d + 2 * in, d + 2 * in));
-        b.setContentDescription(says);
         return b;
     }
 
-    /** The round "···" button in an action row: 76 high, 72 wide. */
+    /** The round "···" button in an action row: 76 high, 72 wide. A screen reader says "More". */
     TextView moreButton(String glyph, Runnable click) {
         TextView t = text(glyph, 30, TEXT, 700);
+        t.setContentDescription("More");
         t.setGravity(Gravity.CENTER);
         t.setPadding(0, 0, 0, 0);
         t.setBackground(Look.control(a, round(Look.RAISED, PILL), PILL));
@@ -572,8 +572,16 @@ final class LibraryUi {
         }
     }
 
-    FrameLayout iconButton(Icons.Icon icon, String tooltip, Runnable click) {
+    /** A button with only an icon; tooltip (shown under it on focus) is also what a screen reader says. */
+    FrameLayout iconButton(Icons.Icon icon, String tooltip, Runnable click) { return iconButton(icon, tooltip, tooltip, click); }
+
+    /**
+     * A button with only an icon. tooltip: shown under it on focus ("": none); says: what a screen reader says (TalkBack;
+     * every icon-only button has words for it, since it shows none).
+     */
+    FrameLayout iconButton(Icons.Icon icon, String tooltip, String says, Runnable click) {
         final IconButton b = new IconButton(a);
+        if (says != null && !says.isEmpty()) b.setContentDescription(says);
         int in = inset();
         b.setClipChildren(false);
         b.setBackground(Look.control(a, round(Look.RAISED, PILL), PILL));
@@ -637,6 +645,7 @@ final class LibraryUi {
         if (!(f instanceof IconButton)) return;
         IconButton b = (IconButton) f;
         b.tooltip = text;
+        b.setContentDescription(text);
         if (b.tip != null) b.tip.setText(text);
     }
 
@@ -1265,7 +1274,7 @@ final class LibraryUi {
         setTogether(togetherCount);
 
         final Runnable players = () -> a.startActivity(new android.content.Intent(a, PlayersActivity.class).putExtra(SettingsActivity.EXTRA_BACK, SettingsActivity.backFrom(a)));
-        final FrameLayout pads = iconButton(Icons.I.PAD, "", players);
+        final FrameLayout pads = iconButton(Icons.I.PAD, "", "Players & controllers", players); // (showPads adds how many)
         line.run();
         ((LinearLayout.LayoutParams) pads.getLayoutParams()).leftMargin = gap;
         plain(pads);
@@ -1434,7 +1443,7 @@ final class LibraryUi {
         row.addView(logo, new LinearLayout.LayoutParams(px(60), px(60)));
         row.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));
         // (Play together is a tab along the bottom, with its count: tabsFor)
-        FrameLayout gear = iconButton(Icons.I.GEAR, "", b.settings);
+        FrameLayout gear = iconButton(Icons.I.GEAR, "", updateLabel != null ? "Settings · update ready" : "Settings", b.settings);
         big(gear);
         setDot(gear, updateLabel != null);
         row.addView(gear);
@@ -1446,6 +1455,7 @@ final class LibraryUi {
             Look.noShadow(f);
             f.addView(face, new FrameLayout.LayoutParams(px(Look.HAND_N), px(Look.HAND_N), Gravity.CENTER));
             clickable(f, () -> a.startActivity(new android.content.Intent(a, ProfilesActivity.class)));
+            f.setContentDescription(whoSays(who.name));
             LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(px(Look.HAND_N) + 2 * in, px(Look.HAND_N) + 2 * in);
             fl.leftMargin = px(16) - 2 * in;
             row.addView(f, fl);
@@ -1598,10 +1608,14 @@ final class LibraryUi {
         LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(px(18), px(18));
         cl.leftMargin = px(8);
         c.addView(chev, cl);
+        c.setContentDescription(whoSays(name));
         clickable(c, click);
         lift(c);
         return c;
     }
+
+    /** What a screen reader says for the face that opens "Who's playing?". */
+    static String whoSays(String name) { return "Who's playing: " + name; }
 
     private void showPads(FrameLayout pads) {
         int n = PadBridge.connectedControllers();

@@ -80,6 +80,61 @@ final class ClaimAnswer {
         return own == Lockout.MINE ? OFFER_BACK : own == Lockout.STARTING ? STILL_STARTING : NO_SPOT;
     }
 
+    /** At most this many games are named on the "No free spot" page; the rest are counted. */
+    static final int HOLDERS_SHOWN = 3;
+
+    /**
+     * Who holds the consoles when there is no free spot, in one plain line ("Playing now: Pitfall! (Dad) and Contra
+     * (michael)"), or "" to say nothing. named: the game the 409 names (its rom_name); without one nothing is said, since
+     * RomM's answer is the only proof a game holds a seat. platform: this game's console (platform_slug). playing: who
+     * RomM's activity says plays what (Presence.everyone: never us, never someone hidden). The named game comes first
+     * with whoever streams it, or alone when nobody listed does; then the other games streamed on the same console, each
+     * with its players.
+     */
+    static String holders(String named, String platform, java.util.List<LibraryActivity.Playing> playing) {
+        if (named == null || named.trim().isEmpty()) return "";
+        java.util.LinkedHashMap<String, java.util.List<String>> games = new java.util.LinkedHashMap<>();
+        java.util.Map<String, String> shown = new java.util.HashMap<>(); // the key -> the game's name as RomM wrote it
+        String first = named.trim().toLowerCase(java.util.Locale.ROOT);
+        games.put(first, new java.util.ArrayList<String>());
+        shown.put(first, named.trim());
+        for (int i = 0; playing != null && i < playing.size(); i++) {
+            LibraryActivity.Playing p = playing.get(i);
+            if (p == null || !p.streamed || p.game == null || p.game.trim().isEmpty()) continue; // (not on a console)
+            if (platform != null && !platform.isEmpty() && p.platform != null && !p.platform.isEmpty()
+                    && !p.platform.equalsIgnoreCase(platform)) continue; // another console's game
+            String key = p.game.trim().toLowerCase(java.util.Locale.ROOT);
+            if (!games.containsKey(key)) {
+                games.put(key, new java.util.ArrayList<String>());
+                shown.put(key, p.game.trim());
+            }
+            String who = p.host == null ? "" : p.host.trim();
+            java.util.List<String> people = games.get(key);
+            boolean known = false;
+            for (String x : people) if (x.equalsIgnoreCase(who)) known = true;
+            if (!who.isEmpty() && !known) people.add(who);
+        }
+        java.util.List<String> parts = new java.util.ArrayList<>();
+        int more = 0;
+        for (java.util.Map.Entry<String, java.util.List<String>> g : games.entrySet()) {
+            if (parts.size() >= HOLDERS_SHOWN) { more++; continue; }
+            java.util.List<String> people = g.getValue();
+            parts.add(shown.get(g.getKey()) + (people.isEmpty() ? "" : " (" + and(people) + ")"));
+        }
+        if (more > 0) parts.add(more + " more");
+        return "Playing now: " + and(parts);
+    }
+
+    /** "A", "A and B", "A, B and C". */
+    static String and(java.util.List<String> items) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < items.size(); i++) {
+            if (i > 0) b.append(i == items.size() - 1 ? " and " : ", ");
+            b.append(items.get(i));
+        }
+        return b.toString();
+    }
+
     // ---- RomM's status while the room starts ----
     /** No answer, a server error or not ready yet: keep waiting. */
     static final int WAIT = 20;

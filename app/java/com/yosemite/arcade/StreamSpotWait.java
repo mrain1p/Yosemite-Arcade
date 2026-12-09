@@ -4,8 +4,9 @@ import android.view.View;
 
 /**
  * No free spot: every console that runs this game is being played (RomM answered the start with "busy" for a game
- * that isn't ours), one per StreamActivity. Nothing is wrong and nobody is named (who plays what is their business):
- * the page says a spot frees up when someone quits, and offers to wait for one. "Wait for a free spot" asks the same
+ * that isn't ours), one per StreamActivity. Nothing is wrong: the page says a spot frees up when someone quits, names
+ * what holds the consoles as far as the app knows (ClaimAnswer.holders: the game RomM's answer names, and who RomM's
+ * activity says plays it, never someone hidden), and offers to wait for one. "Wait for a free spot" asks the same
  * start again every EVERY_MS for up to WAIT_MS while the page is in front; nothing is claimed meanwhile, so Back leaves
  * nothing behind, and a look that gets a spot after the waiting was stopped gives it straight back (came). Whether it
  * waits is the game's phase (GamePhase.waitForSpot). Main thread unless said.
@@ -18,6 +19,7 @@ final class StreamSpotWait {
     private volatile long from;  // when the waiting began (elapsedRealtime ms)
     private Runnable again;      // the start to ask again (it runs on the work thread)
     private Runnable posted;     // the look that waits on the work thread now, or null
+    private String held = "";    // what holds the consoles, as the last look found it
     /**
      * The waiting was stopped (Stop waiting, the app went behind, half an hour passed) and nothing was started since:
      * a look still on its way that gets a spot gives it back (came).
@@ -27,12 +29,14 @@ final class StreamSpotWait {
     StreamSpotWait(StreamActivity a) { this.a = a; }
 
     /**
-     * The start found no free spot. again: the same start, for the work thread. While waiting it is asked every
-     * EVERY_MS; each "still busy" comes back here. A game of our own found on the way still gets its own page.
+     * The start found no free spot. holders: what holds the consoles, one line ("" says nothing). again: the same
+     * start, for the work thread. While waiting it is asked every EVERY_MS; each "still busy" comes back here. A game of
+     * our own found on the way still gets its own page.
      */
-    void none(boolean draining, Runnable again) {
+    void none(boolean draining, String holders, Runnable again) {
         if (!Ui.alive(a) || a.game.ending()) return;
         this.again = again;
+        held = holders == null ? "" : holders;
         if (a.game.waitingForSpot()) {
             boolean over = android.os.SystemClock.elapsedRealtime() - from >= WAIT_MS;
             if (a.inFront && !over) { // still none: look again soon
@@ -61,7 +65,8 @@ final class StreamSpotWait {
         a.statsShown();
         a.launch.showProblem("No free spot right now", draining
                         ? "A game that just ended is still shutting down on your server. A spot frees up in a moment."
-                        : "Everything on your server that runs " + what + " is being played. Nothing is wrong: a spot frees up when someone quits.",
+                        : "Everything on your server that runs " + what + " is being played. Nothing is wrong: a spot frees up when someone quits."
+                                + (held.isEmpty() ? "" : "\n" + held),
                 labels.toArray(new String[0]), actions.toArray(new Runnable[0]));
     }
 
@@ -110,7 +115,7 @@ final class StreamSpotWait {
                     if (posted != null) a.work.removeCallbacks(posted);
                     posted = null;
                     DebugLog.add(a, DebugLog.EVENT, "Native stream: stopped waiting for a free spot (Stop waiting)");
-                    if (again != null) none(false, again);
+                    if (again != null) none(false, held, again);
                 }, a::pickAnother});
     }
 

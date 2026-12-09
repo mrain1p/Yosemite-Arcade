@@ -164,6 +164,7 @@ public class ManualActivity extends TvActivity {
         if (left) iv.setRotation(180);
         f.addView(iv, new FrameLayout.LayoutParams(ui.px(76) + 2 * in, ui.px(76) + 2 * in));
         f.setFocusable(false);
+        f.setContentDescription(left ? "Previous page" : "Next page");
         return f;
     }
 
