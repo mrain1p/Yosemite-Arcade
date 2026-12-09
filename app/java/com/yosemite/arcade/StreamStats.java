@@ -214,7 +214,7 @@ final class StreamStats {
             String d = a.touchPad.delaySummary();
             if (!d.isEmpty()) summary.append("; ").append(d);
         }
-        long away = a.awayMs;
+        long away = a.stepAway.ms();
         if (away > 0) summary.append("; away ").append(away / 1000).append(" s (not in the counts)");
         DebugLog.add(a, DebugLog.EVENT, summary.toString());
         // the next game on this kind of network opens where this one got to
