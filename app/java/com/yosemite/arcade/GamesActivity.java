@@ -470,12 +470,7 @@ public class GamesActivity extends TvActivity {
             if (hoursPlayed > 0) n.append(" \u00B7 ").append(hoursPlayed < 1 ? "<1 h" : Math.round(hoursPlayed) + " h");
             strip.addView(ui.text(n.toString(), 26, LibraryUi.TEXT, 700), new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            String how = null;
-            if (Library.isStreamed(slug) || (streamed && !Library.streamsKnown())) {
-                String emu = Library.emulator(slug);
-                how = "Streams from " + Store.Server.inSentence(store.active()) + (emu.isEmpty() ? "" : " with " + emu);
-            } else if (Library.worksOnThisTv(slug)) how = "Plays on " + Device.here(this);
-            else if (Library.streamsKnown()) how = "Can't play here yet";
+            String how = how().line(Device.here(this), Store.Server.inSentence(store.active()), Library.emulator(slug));
             if (how != null) {
                 TextView h = ui.text(how, 22, LibraryUi.MUTED, 400);
                 h.setMaxLines(2);
@@ -487,14 +482,17 @@ public class GamesActivity extends TvActivity {
         stripPart(null, 0, String.format(Locale.US, "%,d", count), count == 1 ? "game" : "games");
         if (playedCount >= 0) stripPart(Icons.I.PAD, Look.GREEN, String.format(Locale.US, "%,d", playedCount), "played");
         if (hoursPlayed > 0) stripPart(Icons.I.CLOCK, Look.LAVENDER, hoursPlayed < 1 ? "<1 h" : Math.round(hoursPlayed) + " h", "playing time");
-        if (Library.isStreamed(slug) || (streamed && !Library.streamsKnown())) {
-            String emu = Library.emulator(slug);
-            stripPart(Icons.I.STREAM, Look.BLUE, "Streams", "from " + Store.Server.inSentence(store.active()) + (emu.isEmpty() ? "" : " with " + emu));
-        } else if (Library.worksOnThisTv(slug)) {
-            stripPart(Icons.here(this), Look.GREEN, "Plays", "on " + Device.here(this));
-        } else if (Library.streamsKnown()) {
-            stripPart(Icons.I.LOCK, Look.AMBER, "Can't play", "here yet");
-        }
+        How h = how();
+        String[] w = h.parts(Device.here(this), Store.Server.inSentence(store.active()), Library.emulator(slug));
+        if (w == null) return;
+        if (h == How.STREAMED) stripPart(Icons.I.STREAM, Look.BLUE, w[0], w[1]);
+        else if (h == How.HERE) stripPart(Icons.here(this), Look.GREEN, w[0], w[1]);
+        else stripPart(Icons.I.LOCK, Look.AMBER, w[0], w[1]);
+    }
+
+    /** How this console's games play here (its own answer counts as streamed until the server's stream list is read). */
+    private How how() {
+        return Library.how(slug, streamed && !Library.streamsKnown());
     }
 
     private void stripPart(Icons.Icon icon, int color, String bold, String label) {
@@ -528,7 +526,8 @@ public class GamesActivity extends TvActivity {
     /** A plain line about how this console's games play here. */
     private String describe() {
         StringBuilder sb = new StringBuilder();
-        if (Library.isStreamed(slug)) {
+        How h = Library.how(slug);
+        if (h == How.STREAMED) {
             sb.append("Games stream from ").append(Store.Server.inSentence(store.active())).append(".");
             if (container != null) {
                 if (container.optBoolean("supports_live_states")) sb.append(" Save states work in every game.");
@@ -536,9 +535,9 @@ public class GamesActivity extends TvActivity {
                     sb.append(" In-game saves load by themselves.");
             }
             if (Library.worksOnThisTv(slug)) sb.append(" They also play on ").append(Device.here(this)).append(".");
-        } else if (Library.worksOnThisTv(slug)) {
+        } else if (h == How.HERE) {
             sb.append("Games play right here on ").append(Device.here(this)).append(", in RomM's player.");
-        } else if (Library.streamsKnown()) {
+        } else if (h == How.NOWHERE) {
             sb.append("Nothing here can play these games yet: no stream on your server and no player on ")
                     .append(Device.here(this)).append(".");
         }
@@ -1055,17 +1054,11 @@ public class GamesActivity extends TvActivity {
         if (narrow) lg.title.setMaxLines(2);
         lg.title.setEllipsize(TextUtils.TruncateAt.END);
         showTitle(titleCount);
-        if (gridView instanceof BrowseUi.AutoGrid) {
-            BrowseUi.AutoGrid ag = (BrowseUi.AutoGrid) gridView;
-            if (narrow) ag.fill(Device.coverFamily(gridShape), in, this::gridTile); // (wide boxes: two to a line)
-            else {
-                ag.fill(null, 0, null);
-                gridView.setStretchMode(GridView.STRETCH_SPACING);
-                coverW = wideCoverW;
-                coverH = ui.px(BrowseUi.CH);
-                adapter.notifyDataSetChanged();
-            }
-        }
+        BrowseUi.AutoGrid.hold(gridView, narrow, Device.coverFamily(gridShape), in, this::gridTile, () -> { // (wide boxes: two to a line)
+            coverW = wideCoverW;
+            coverH = ui.px(BrowseUi.CH);
+            adapter.notifyDataSetChanged();
+        });
         if (!narrow) lg.downInto(sortSeg, filterSeg, randomChip);
         upFromGrid();
     }

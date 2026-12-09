@@ -42,16 +42,17 @@ public final class TheEndOfARowKeepsTheFocus {
     }
 
     public static void testEveryLibraryRowIsAStrip() throws Exception {
-        String lib = read("LibraryActivity.java");
-        T.no(lib.contains("new HorizontalScrollView("), "no row of its own making that would miss the stop");
+        for (String part : new String[]{"LibraryActivity.java", "HomePage.java", "HomeRows.java", "LibraryConsoles.java", "LibraryCollections.java"}) {
+            T.no(read(part).contains("new HorizontalScrollView("), part + ": no row of its own making that would miss the stop");
+        }
     }
 
     public static void testTheLibrarysGridsAreMadeOfLines() throws Exception {
-        String lib = read("LibraryActivity.java");
-        T.yes(body(lib, "private View fillConsoles(LinearLayout col)").contains("line = tiles.line();"), "the Consoles tab's lines");
+        T.yes(body(read("LibraryConsoles.java"), "private View fillConsoles(LinearLayout col)").contains("line = a.tiles.line();"), "the Consoles tab's lines");
+        String lib = read("LibraryCollections.java");
         String coll = lib.substring(lib.indexOf("\"More ways to browse\", null"));
         coll = coll.substring(0, coll.indexOf("\n    }\n"));
-        T.yes(coll.contains("LinearLayout cards = tiles.line();") && coll.contains("cards = tiles.line();"), "More ways to browse's lines");
+        T.yes(coll.contains("LinearLayout cards = a.tiles.line();") && coll.contains("cards = a.tiles.line();"), "More ways to browse's lines");
     }
 
     public static void testAConsolesPageStopsItsRowsEnds() throws Exception {

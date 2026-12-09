@@ -429,17 +429,11 @@ public class SearchActivity extends TvActivity {
         gl.rightMargin = narrow ? -ui.px(10) : 0;
         grid.setLayoutParams(gl);
         // upright the covers fill the lines, three on a phone (Device.COVER), as the games grids do; sideways the board's
-        if (grid instanceof BrowseUi.AutoGrid) {
-            BrowseUi.AutoGrid ag = (BrowseUi.AutoGrid) grid;
-            if (narrow) ag.fill(Device.COVER, 0, w -> { cw = w; ch = Math.round(w * CH / CW); adapter.notifyDataSetChanged(); });
-            else {
-                ag.fill(null, 0, null);
-                grid.setStretchMode(GridView.STRETCH_SPACING);
-                cw = ui.px(CW);
-                ch = ui.px(CH);
-                adapter.notifyDataSetChanged();
-            }
-        }
+        BrowseUi.AutoGrid.hold(grid, narrow, Device.COVER, 0, w -> { cw = w; ch = Math.round(w * CH / CW); adapter.notifyDataSetChanged(); }, () -> {
+            cw = ui.px(CW);
+            ch = ui.px(CH);
+            adapter.notifyDataSetChanged();
+        });
         showRecent();
         showRecentSpot();
         // the Console control for this form (a box of choices, or one chip)
@@ -1491,16 +1485,13 @@ public class SearchActivity extends TvActivity {
             sub.setVisibility(titles ? View.VISIBLE : View.INVISIBLE);
             ui.badges((FrameLayout) c[5], withoutMarks(g));
             Favorites.mark((FrameLayout) c[5], Favorites.is(g));
-            boolean streamed = Library.isStreamed(g.platform);
-            boolean tv = Library.worksOnThisTv(g.platform);
             // "🇺🇸 EN · Streamed": region and language (short), then how it plays; the console name (when the
             // cover doesn't show it) goes last so it's what gets cut on a narrow line, not how it plays
             List<String> line = new ArrayList<>();
             String m = Marks.cover(g.marks, UiPrefs.coverLanguage(SearchActivity.this));
             if (!m.isEmpty()) line.add(m);
-            if (streamed) line.add("Streamed");
-            else if (tv) line.add("On " + Device.here(SearchActivity.this));
-            else if (Library.streamsKnown()) line.add("Can't play here");
+            String how = Library.how(g.platform).tag(Device.here(SearchActivity.this));
+            if (!how.isEmpty()) line.add(how);
             if (!ui.showConsole && !g.platformName.isEmpty()) line.add(g.platformName);
             sub.setText(TextUtils.join(" · ", line));
             Covers.same(SearchActivity.this, (ImageView) c[1], g, cw, ch);
