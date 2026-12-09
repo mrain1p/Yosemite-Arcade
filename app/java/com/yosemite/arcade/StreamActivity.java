@@ -160,6 +160,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     final StreamMenuPanels panels = new StreamMenuPanels(this);
     /** "Are you still playing?" */
     final StreamIdle idle = new StreamIdle(this);
+    /** No free spot: the page, and waiting for one. */
+    final StreamSpotWait spots = new StreamSpotWait(this);
+    /** The card at the end of a game others were in: who you played with, a party, a message. */
+    final StreamEndCard endCard = new StreamEndCard(this);
     /** The picture for the in-game save the game files as it ends (the host's). */
     final StreamSavePicture savePicture = new StreamSavePicture(this);
     /** The numbers: the stats overlay, Debug mode's start log and the summary line at the end (made in onCreate). */
@@ -373,8 +377,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     protected void onStop() {
         super.onStop();
         stopped = true;
-        Dlg card = endDlg; // the card at a game's end: leaving the app is Back
-        if (card != null && !isFinishing()) card.cancel();
+        endCard.leaving(); // the card at a game's end: leaving the app is Back
         // Leaving the app mid-game (Home button): save and quit right away, like RomM's own page does.
         // (still loading: nothing to save yet, and a save now could replace the last one; just free the console)
         // A phone or tablet whose game the game keeper holds: the game waits 5 minutes for you instead.
@@ -444,9 +447,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         stepAway.releaseLock();
         dismissLost();
         idle.dismiss();
-        Dlg card = endDlg;
-        endDlg = null;
-        if (card != null) try { card.dismiss(); } catch (Exception ignored) { }
+        endCard.gone();
         if (!game.ending()) endSession(true, "Closed");
         teardown();
         for (String n : asking) { answer(n, false, "has ended their game"); Notify.askDone(this, n); }
@@ -1321,7 +1322,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             // (no memory-card answer carried along: the spot that frees up may hold another card, asked about then.
             // Each look is a claim of its own: its own wait for a console that is still letting a game go)
             final Runnable again = () -> { freeingSince = 0; claim(stateId, saveId, null); };
-            main.post(() -> noSpot(draining, again));
+            main.post(() -> spots.none(draining, again));
             return;
         }
         if (answer == ClaimAnswer.MEMORY_CARD) { // RomM found a memory card on the console: keep it or start with a fresh one
@@ -1364,21 +1365,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             return;
         }
         if (game.ending()) { session.release(); return; } // Back while the claim was on its way: free the console
-        if (spotStopped) { // the waiting was stopped while this look was on its way: nobody asked for the spot any more
-            session.release();
-            DebugLog.add(this, DebugLog.EVENT, "Native stream: a spot came free after the waiting was stopped, given back");
-            return;
-        }
-        if (game.waitingForSpot()) { // waited for a free spot, and here it is: the loading page again, the start goes on
-            game.stopWaiting();
-            DebugLog.add(this, DebugLog.EVENT, "Native stream: a spot is free after " + (android.os.SystemClock.elapsedRealtime() - spotWaitFrom) / 1000 + " s of waiting");
-            main.post(() -> {
-                if (isFinishing() || game.ending()) return;
-                launch.step(0, null);
-                UiSounds.popup(this, true);
-                Overlays.notice(this, root, "A spot is free: starting " + (gameName.isEmpty() ? "your game" : gameName));
-            });
-        }
+        if (!spots.came()) return; // (the waiting was stopped while this look was on its way: given back)
         DebugLog.add(this, DebugLog.EVENT, "Native stream: claimed " + session.platform + " (" + session.label + ") for " + gameName
                 + " in container " + session.container + " at " + session.claimedAt
                 + (session.startDisc > 0 ? " on disc " + discNumber(session.startDisc) : "")
@@ -1830,11 +1817,11 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                 dismissLost();
                 idle.dismiss();
                 if (away()) PartyService.gameEnded(this, "Your game was saved and quit on another device");
-                PlayedWith.Card card = hostCard(); // (before the end: who was in it)
+                PlayedWith.Card card = endCard.hostCard(); // (before the end: who was in it)
                 // the game really ended: the party hears it (onDestroy's Party.ended), unlike game-moved
                 endSession(false, "Saved and quit on another device");
                 Toasts.show(getApplicationContext(), "Your game was saved and quit on another device", Toasts.INFO, 5000);
-                if (!showEndCard(card)) finish();
+                if (!endCard.show(card)) finish();
                 return true;
             default:
                 return false;
@@ -1983,7 +1970,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
      * Back to the game page: frees anything claimed without saving, except a game gone back into whose picture
      * never showed, which is saved and quit, or stays running after giveUp let go of it (see endSession).
      */
-    private void leave() {
+    void leave() {
         endSession(false, "Back before playing");
         finish();
     }
@@ -2808,10 +2795,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
 
     void saveAndQuit() {
         closeMenu();
-        PlayedWith.Card card = hostCard();
+        PlayedWith.Card card = endCard.hostCard();
         endSession(true, "Save and quit");
         Overlays.notice(this, root, "Saving and quitting…");
-        if (!showEndCard(card)) finish();
+        if (!endCard.show(card)) finish();
     }
 
     /**
@@ -2837,9 +2824,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
 
     private void quitWithoutSaving() {
         closeMenu();
-        PlayedWith.Card card = hostCard();
+        PlayedWith.Card card = endCard.hostCard();
         endSession(false, "Quit without saving");
-        if (!showEndCard(card)) finish();
+        if (!endCard.show(card)) finish();
     }
 
     // ---- the end of a game others were in: "<host> ended the game" and who you played with ----------------------
@@ -2864,36 +2851,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         return w;
     }
 
-    /** One of the People: someone on this server with Yosemite Arcade open now, not hidden (Hangout.names). */
-    private static boolean isPerson(String name) {
-        for (String n : Hangout.names()) if (n.equalsIgnoreCase(name)) return true;
-        return false;
-    }
-
-    private static java.util.List<String> myParty() {
-        return Party.in() ? new java.util.ArrayList<>(Party.members) : new java.util.ArrayList<>();
-    }
-
-    /** The host's card after Save and quit or Quit without saving, or null (alone, or the party's game). */
-    private PlayedWith.Card hostCard() {
-        if (guest() || party == null) return null;
-        java.util.List<String> people = PlayedWith.people(party.met(), Hangout.me(), StreamActivity::isPerson);
-        return PlayedWith.decide(false, null, false, partyGame && Party.in(), people, myParty(), false, false, gameRunsAt != 0);
-    }
-
-    /** The host's party as it said with its word ({pid, its host}), or, without one, its open party if listed; else null. */
-    private String[] hostParty() {
-        JSONObject w = (JSONObject) gameEnd.hostWord();
-        String pid = w == null ? "" : w.optString("pid"), by = w == null ? "" : w.optString("party_host");
-        if (role.byInvite()) return null; // (a party on a friend's server is not one to join from here)
-        if (!pid.isEmpty() && !by.isEmpty()) return new String[]{pid, by};
-        JSONObject open = Party.openParties.get(hostName().toLowerCase(java.util.Locale.ROOT));
-        if (open != null && !open.optString("pid").isEmpty()) return new String[]{open.optString("pid"), hostName()};
-        return null;
-    }
-
     /** How the game came to be over when this screen didn't end it (the host's, or my other device's word). */
-    private final GameEnd gameEnd = new GameEnd();
+    final GameEnd gameEnd = new GameEnd();
     private Runnable overLater;   // over, waiting a moment for the word that says how (GameEnd.waitForHostWord, ownOver)
 
     /**
@@ -2944,12 +2903,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         String pid = w == null ? "" : w.optString("pid");
         // in the party whose game it was: everyone goes back to the party screen together, no card
         boolean member = partyGame && Party.in() || Party.in() && !pid.isEmpty() && pid.equals(Party.id) && w.optBoolean("party_game");
-        // a friend's game from an invite link is on their server: nobody in it is one of my People, whatever their name
-        java.util.List<String> names = new java.util.ArrayList<>();
-        if (!role.byInvite()) { names.add(host); names.addAll(party.met()); }
-        java.util.List<String> people = PlayedWith.people(names, Hangout.me(), StreamActivity::isPerson);
-        PlayedWith.Card card = PlayedWith.decide(true, host, hostSaid, member, people, myParty(),
-                w != null && w.optBoolean("party_game"), hostParty() != null, gameRunsAt != 0);
+        PlayedWith.Card card = endCard.guestCard(host, hostSaid, member, w);
         if (w != null && w.optBoolean("restart")) { // not over: the host restarts it to let someone in (restartJoinable)
             endSession(false, "The host restarts the game");
             String who = host.isEmpty() ? "The host" : host;
@@ -2969,7 +2923,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             if (member && backToParty()) startActivity(Party.screen(this));
             return;
         }
-        if (!showEndCard(card)) finish();
+        if (!endCard.show(card)) finish();
     }
 
     /**
@@ -3060,127 +3014,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         return true;
     }
 
-    private Dlg endDlg;           // the card at the end of a game others were in
-    private static final long END_CARD_MS = 10_000;
-    private final Runnable endIdle = () -> { Dlg d = endDlg; if (d != null) d.cancel(); };
-
-    /**
-     * The card at the end of a game others were in (PlayedWith.Card): a corner card on a TV, a sheet upright on a phone,
-     * over the game's art. Back (first and focused), or 10 s with no key pressed, goes back to where the game was
-     * started; its other buttons go on to a party or a message. False when there is none to show (then finish).
-     */
-    private boolean showEndCard(final PlayedWith.Card c) {
-        if (c == null || isFinishing() || stepAway.endedAway()) return false;
-        if (endDlg != null) return true; // (one up already: a Save and quit here as the word came that another device did)
-        if (launch != null) launch.backdrop();
-        final boolean[] chose = {false};
-        Dlg.Builder b = Ui.dialog(this, c.title).setSubtitle(c.line).setCorner(true);
-        final String partyWord = c.partyLabel();
-        if (c.backAlone()) b.setPositiveButton("Back", null);
-        else {
-            b.setNegativeButton("Back", null);
-            android.content.DialogInterface.OnClickListener toParty = (d, w) -> { chose[0] = true; partyAfterGame(c); };
-            android.content.DialogInterface.OnClickListener toMessage = (d, w) -> { chose[0] = true; messageAfterGame(c); };
-            if (partyWord != null) {
-                b.setPositiveButton(partyWord, toParty);
-                if (c.message != null) b.setNeutralButton(c.message, toMessage);
-            } else b.setPositiveButton(c.message, toMessage);
-        }
-        b.setOnKeyListener((d, k, e) -> { main.removeCallbacks(endIdle); main.postDelayed(endIdle, END_CARD_MS); return false; });
-        b.setOnDismissListener(d -> {
-            main.removeCallbacks(endIdle);
-            endDlg = null;
-            if (!chose[0]) finish(); // Back, the 10 s, or the screen going
-        });
-        DebugLog.add(this, DebugLog.EVENT, "Game end card: " + c.title + (c.line == null ? "" : " · " + c.line)
-                + (partyWord == null ? "" : " · " + partyWord) + (c.message == null ? "" : " · " + c.message));
-        endDlg = b.show();
-        main.postDelayed(endIdle, END_CARD_MS);
-        return true;
-    }
-
-    /** "Stay together" or "Join the party", then the party screen. */
-    private void partyAfterGame(PlayedWith.Card c) {
-        final String[] theirs = guest() ? hostParty() : null;
-        if (c.party == PlayedWith.JOIN && theirs != null) {
-            final Runnable join = () -> {
-                if (Party.in()) Party.leave();
-                Party.join(this, theirs[0], theirs[1]);
-                Toasts.show(getApplicationContext(), "Joining " + theirs[1] + "'s party", Toasts.INFO, 3000);
-                startActivity(Party.screen(this));
-                finish();
-            };
-            // in another party: leaving it is asked first (a host's leaving ends it for everyone)
-            if (Party.askFirst(this, "Joining " + theirs[1] + "'s party", "join", join) != null) afterDialogs();
-            return;
-        }
-        java.util.List<String> to = new java.util.ArrayList<>(), old = new java.util.ArrayList<>();
-        for (String n : c.people) {
-            if (Party.has(n)) continue;
-            if (Hangout.tooOld(n)) old.add(n); else to.add(n);
-        }
-        String said;
-        int how = PlayedWith.stayHow(Party.in(), theirs != null);
-        if (how == PlayedWith.JOIN_HOSTS) {
-            Party.join(this, theirs[0], theirs[1]);
-            said = "Joining " + theirs[1] + "'s party";
-        } else {
-            if (how == PlayedWith.NEW_PARTY) {
-                // one of them pressed it first: their party invite waits here, and is the party to join (never two)
-                java.util.List<Object[]> waits = Hangout.waitingNow();
-                java.util.List<String> types = new java.util.ArrayList<>(), froms = new java.util.ArrayList<>();
-                for (Object[] w : waits) { types.add((String) w[0]); froms.add((String) w[1]); }
-                int i = PlayedWith.inviteToTake(types, froms, c.people, guest() ? hostName() : null);
-                JSONObject inv = i < 0 ? null : (JSONObject) waits.get(i)[2];
-                if (inv != null && !inv.optString("pid").isEmpty()) {
-                    String by = (String) waits.get(i)[1];
-                    Hangout.takeFrom("party-invite", by);
-                    Party.join(this, inv.optString("pid"), inv.optString("host", by));
-                    Toasts.show(getApplicationContext(), "Joining " + by + "'s party", Toasts.INFO, 3000);
-                    startActivity(Party.screen(this));
-                    finish();
-                    return;
-                }
-                if (!Hangout.on()) { // nobody to have a party with until this device is in the hangout (the card is gone)
-                    Toasts.show(getApplicationContext(), "Still connecting to the other Yosemite Arcade devices on your server. "
-                            + "Start a party from Play together in a moment.", Toasts.WARN, 4000);
-                    finish();
-                    return;
-                }
-                Party.create(this);
-            }
-            if (!to.isEmpty()) Party.invite(to); // everyone who played and isn't in it yet
-            said = to.isEmpty() ? "" : "Invited " + PlayedWith.names(to) + " to your party";
-        }
-        if (!old.isEmpty()) said = (said.isEmpty() ? "" : said + ". ") + Messages.needsUpdate(old);
-        if (!said.isEmpty()) Toasts.show(getApplicationContext(), said, Toasts.INFO, old.isEmpty() ? 3000 : 3500);
-        startActivity(Party.screen(this));
-        finish();
-    }
-
-    /** "Message Sam" (a phone: their conversation) or "Message the group"; back where the game started once sent. */
-    private void messageAfterGame(PlayedWith.Card c) {
-        if (c.people.size() == 1 && Device.touch(this)) {
-            ChatActivity.open(this, c.people.get(0));
-            finish();
-            return;
-        }
-        if (c.people.size() == 1) Messages.message(this, apiOrigin, c.people.get(0));
-        else Messages.group(this, apiOrigin, c.people);
-        afterDialogs();
-    }
-
-    /** Back where the game was started once no dialog of this screen is up any more (a message sent or let go). */
-    private void afterDialogs() {
-        main.postDelayed(new Runnable() {
-            @Override public void run() {
-                if (isFinishing()) return;
-                if (Dlg.topFor(StreamActivity.this) != null) { main.postDelayed(this, 400); return; }
-                finish();
-            }
-        }, 400);
-    }
-
     /** A problem on the launch screen (also mid-game: the stream stops and the screen comes back). */
     private void fail(String heading, String message) { fail(heading, message, false); }
 
@@ -3191,98 +3024,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     private void unreachable() {
         boolean off = Reach.offline(this);
         fail(Reach.heading(off, Device.hereCap(this)), Reach.message(off, Device.here(this), Device.hereCap(this)), !off);
-    }
-
-    // ---- no free spot: every console that runs this game is being played ---------------------------
-
-    /** Waiting for a free spot looks again this often, for at most this long. */
-    private static final long SPOT_EVERY_MS = 10_000, SPOT_WAIT_MS = 30 * 60_000L;
-    private volatile long spotWaitFrom; // when the waiting began (elapsedRealtime ms)
-    private Runnable spotAgain;         // the start to ask again (main thread; it runs on the work thread)
-    private Runnable spotPosted;        // the look that waits on the work thread now, or null (main thread)
-    /**
-     * The waiting was stopped (Stop waiting, the app went behind, half an hour passed) and nothing was started since:
-     * a look still on its way that gets a spot gives it back (claim).
-     */
-    private volatile boolean spotStopped;
-
-    /**
-     * RomM answered the start with "busy" and the game on it isn't ours: no free spot. Nothing is wrong and nobody is
-     * named (who plays what is their business): the page says a spot frees up when someone quits, and offers to wait
-     * for one. again: the same start, for the work thread. While waiting it is asked every SPOT_EVERY_MS; each "still
-     * busy" comes back here. Nothing is claimed meanwhile, so Back leaves nothing behind; a look that gets a spot
-     * after Stop waiting gives it back at once (claim); a game of our own found on the way still gets its own page.
-     * Main thread.
-     */
-    private void noSpot(boolean draining, Runnable again) {
-        if (isFinishing() || game.ending()) return;
-        spotAgain = again;
-        if (game.waitingForSpot()) {
-            boolean over = android.os.SystemClock.elapsedRealtime() - spotWaitFrom >= SPOT_WAIT_MS;
-            if (inFront && !over) { // still none: look again soon
-                if (!launch.showingProblem()) showWaiting(); // (a question on the way took the page: it is back)
-                lookLater();
-                return;
-            }
-            game.stopWaiting(); // the app went behind, or half an hour passed: the page with the choices again
-            spotStopped = true;
-            DebugLog.add(this, DebugLog.EVENT, "Native stream: stopped waiting for a free spot (" + (over ? "30 minutes" : "the app is behind") + ")");
-        }
-        String what = platformName.isEmpty() ? "this game" : platformName + " games";
-        java.util.List<String> labels = new java.util.ArrayList<>();
-        java.util.List<Runnable> actions = new java.util.ArrayList<>();
-        labels.add("Wait for a free spot");
-        actions.add(this::waitForSpot);
-        labels.add("Pick another game");
-        actions.add(this::pickAnother);
-        if (romJson != null && Library.worksOnThisTv(str(romJson, "platform_slug"))) {
-            labels.add("Play on " + Device.here(this) + " instead");
-            actions.add(this::playOnTvInstead);
-        }
-        labels.add("Back");
-        actions.add(this::leave);
-        launch.setVisibility(View.VISIBLE);
-        statsShown();
-        launch.showProblem("No free spot right now", draining
-                        ? "A game that just ended is still shutting down on your server. A spot frees up in a moment."
-                        : "Everything on your server that runs " + what + " is being played. Nothing is wrong: a spot frees up when someone quits.",
-                labels.toArray(new String[0]), actions.toArray(new Runnable[0]));
-    }
-
-    /** "Wait for a free spot": the page says it is waiting, and the start is asked again until it goes through. */
-    private void waitForSpot() {
-        if (spotAgain == null || game.ending() || isFinishing()) return;
-        game.waitForSpot();
-        spotStopped = false;
-        spotWaitFrom = android.os.SystemClock.elapsedRealtime();
-        DebugLog.add(this, DebugLog.EVENT, "Native stream: waiting for a free spot");
-        showWaiting();
-        lookLater();
-    }
-
-    private void showWaiting() {
-        launch.setVisibility(View.VISIBLE);
-        launch.showProblem("Waiting for a free spot", (gameName.isEmpty() ? "Your game" : gameName) + " starts by itself as soon as one frees up. "
-                        + "Looking again every few seconds, for up to 30 minutes, while this page is open.",
-                new String[]{"Stop waiting", "Pick another game"},
-                new Runnable[]{() -> {
-                    game.stopWaiting();
-                    spotStopped = true;
-                    if (spotPosted != null) work.removeCallbacks(spotPosted);
-                    spotPosted = null;
-                    DebugLog.add(this, DebugLog.EVENT, "Native stream: stopped waiting for a free spot (Stop waiting)");
-                    if (spotAgain != null) noSpot(false, spotAgain);
-                }, this::pickAnother});
-    }
-
-    /** The next look for a free spot, SPOT_EVERY_MS from now, on the work thread. Main thread. */
-    private void lookLater() {
-        final Runnable again = spotAgain;
-        if (spotPosted != null) work.removeCallbacks(spotPosted);
-        spotPosted = () -> {
-            if (game.waitingForSpot() && !game.ending()) again.run(); // (not when it was stopped meanwhile)
-        };
-        work.postDelayed(spotPosted, SPOT_EVERY_MS);
     }
 
     private void fail(String heading, String message, boolean test) {
@@ -3346,7 +3087,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     }
 
     /** The library's Consoles, with the filter the player chose there (nothing claimed stays behind). */
-    private void pickAnother() {
+    void pickAnother() {
         endSession(false, "Pick another game");
         LibraryActivity.wantTab = 1;
         startActivity(new Intent(this, LibraryActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
@@ -3354,7 +3095,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
     }
 
     /** RomM's in-browser player on this TV, for a game that plays both ways. */
-    private void playOnTvInstead() {
+    void playOnTvInstead() {
         endSession(false, "Play on this TV instead");
         Library.playOnTv(this, romId);
         finish();
@@ -4653,7 +4394,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
 
     /** The stats pill only sits over the game itself (as drawn): not over the loading screen, which has its own
      *  status pill, and not behind the game menu, where it showed through faintly next to the game's header. */
-    private void statsShown() {
+    void statsShown() {
         statsView.setAlpha(launch.getVisibility() == View.VISIBLE || panel != null ? 0f : 1f);
         nobodyNote(); // (every second with the stats tick, and when the menu opens or closes)
     }
