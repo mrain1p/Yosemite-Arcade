@@ -298,7 +298,7 @@ final class StreamTouchPad implements TouchFace.Sink {
 
     /** The game shows and the controller is up (a menu may lie over the face's place). */
     private boolean up() {
-        return shown && a.playing && !a.ending && (a.launch == null || a.launch.getVisibility() != View.VISIBLE);
+        return shown && a.game.ran() && !a.game.ending() && (a.launch == null || a.launch.getVisibility() != View.VISIBLE);
     }
 
     /** The face (or the chat in its place) shows: up, and no game menu. */
@@ -439,7 +439,7 @@ final class StreamTouchPad implements TouchFace.Sink {
 
     /** The console has a touch screen and we host the game: a guest doesn't hold the seat's keyboard and mouse. */
     private boolean touchable() {
-        return screen != null && !a.joined && !a.inviteMode;
+        return screen != null && !a.guest();
     }
 
     /** Touch is on here: both screens show (no top-screen cut) and the zone lies over the lower one. */
@@ -465,7 +465,7 @@ final class StreamTouchPad implements TouchFace.Sink {
      */
     void placeZone(float left, float top, float fw, float fh, float game) {
         if (zone == null) return;
-        boolean on = touchOn() && fw > 0 && fh > 0 && a.playing && !a.ending && a.panel == null && !face.chatOpen()
+        boolean on = touchOn() && fw > 0 && fh > 0 && a.game.ran() && !a.game.ending() && a.panel == null && !face.chatOpen()
                 && (a.launch == null || a.launch.getVisibility() != View.VISIBLE);
         if (!on) {
             letGo();

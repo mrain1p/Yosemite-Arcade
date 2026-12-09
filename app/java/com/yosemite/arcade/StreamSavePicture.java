@@ -14,7 +14,7 @@ final class StreamSavePicture {
     /** Keeps the game's picture while it shows: now, and every FrameGrab.EVERY_MS while no menu is open. */
     private final Runnable tick = new Runnable() {
         @Override public void run() {
-            if (a.ending) return;
+            if (a.game.ending()) return;
             if (a.panel == null) take();
             a.main.postDelayed(this, FrameGrab.EVERY_MS);
         }
@@ -38,7 +38,7 @@ final class StreamSavePicture {
      * the two.
      */
     void take() {
-        if (frames == null || a.ending || a.stopped || !a.playing || !a.gotPicture || a.surfaceView == null) return;
+        if (frames == null || a.game.ending() || a.stopped || !a.game.ran() || !a.gotPicture || a.surfaceView == null) return;
         frames.take(a.surfaceView, a.videoW, a.videoH, a.gamePart(true));
     }
 
