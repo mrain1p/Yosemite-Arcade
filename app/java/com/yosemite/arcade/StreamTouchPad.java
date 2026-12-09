@@ -30,7 +30,8 @@ import org.json.JSONObject;
 final class StreamTouchPad implements TouchFace.Sink {
     private final StreamActivity a;
     private final TouchFace face;
-    private final String fam;
+    private final String consoleFam; // the console's own face (its touch screen choice and keys go by it)
+    private String fam; // the face shown: the console's, or the default pad (Store.padPlain)
     /** The console's touch screen inside the game's picture (touchScreen), or null: no Touch. */
     private final float[] screen;
     /** Touch is on (Store.gameTouch): the lower screen is touched by finger. */
@@ -46,7 +47,7 @@ final class StreamTouchPad implements TouchFace.Sink {
     private Runnable upLater;
     /** A tap is held at least this long, or a game reading the pointer once a frame can miss it (as for buttons). */
     private static final long TAP_MS = 80;
-    private final int faceH; // the upright face's height in design px
+    private int faceH; // the upright face's height in design px
     private volatile int slot = -1;
     private boolean shown, started;
     private String name = "Phone";
@@ -65,12 +66,13 @@ final class StreamTouchPad implements TouchFace.Sink {
 
     StreamTouchPad(StreamActivity a, String slug) {
         this.a = a;
-        fam = TouchFace.family(a, slug);
+        consoleFam = TouchFace.family(a, slug);
+        fam = TouchFace.shown(a.store, consoleFam);
         faceH = TouchFace.faceHeight(a, fam);
         face = new TouchFace(a, a.store.debug(), this);
         hinge = Hinge.make(a, a::placePicture);
         screen = touchScreen(slug);
-        touchOn = screen != null && a.store.gameTouch(fam);
+        touchOn = screen != null && a.store.gameTouch(consoleFam);
         kb = Math.round((a.store.padKeyboard() > 0 ? a.store.padKeyboard() : TouchFace.KEYBOARD_DP) * a.getResources().getDisplayMetrics().density);
         face.buzz = a.store.padBuzz();
         if (screen != null) {
@@ -238,7 +240,7 @@ final class StreamTouchPad implements TouchFace.Sink {
         if (folded()) return h - h / 2;
         // (a face the player wants higher: that much stays empty under it, and the face is sized for what is left)
         int lift = lift();
-        return TouchFace.stackedHeight(a.getResources().getDisplayMetrics().density, w, h - lift, a.topInset(), faceH, a.padShape()) + lift;
+        return TouchFace.stackedHeight(a.getResources().getDisplayMetrics().density, w, h - lift, a.topInset(), faceH, a.padShape(), a.store.padSize()) + lift;
     }
 
     /** The player's choice of a higher face (Store.padLift), in px: that much stays empty under it. */
@@ -363,7 +365,7 @@ final class StreamTouchPad implements TouchFace.Sink {
     private void load(boolean tall) {
         if (!face.ready()) return;
         try {
-            face.load(fam, tall, new JSONObject().put("tall", tall).put("max", TouchFace.MAX)
+            face.load(fam, tall, TouchFace.prefs(a, a.store, consoleFam, new JSONObject()).put("tall", tall).put("max", TouchFace.MAX * TouchFace.size(a.store.padSize()))
                     .put("lift", tall && !folded() ? TouchFace.LIFT_DP[a.store.padLift()] : 0)
                     .put("see", TouchFace.SEE[a.store.padSee()]).put("spread", a.store.padSpread())
                     // sideways over the game: the picture's shape, so the hands keep to the bars beside it
@@ -449,7 +451,7 @@ final class StreamTouchPad implements TouchFace.Sink {
     @Override public void touch() {
         if (!touchable()) return;
         touchOn = !touchOn;
-        a.store.setGameTouch(fam, touchOn);
+        a.store.setGameTouch(consoleFam, touchOn);
         DebugLog.add(a, DebugLog.EVENT, "Touch controller: lower screen by finger " + (touchOn ? "on" : "off") + " (" + fam + ")");
         a.placePicture();
     }
@@ -725,6 +727,21 @@ final class StreamTouchPad implements TouchFace.Sink {
         a.placePicture(); // the sheet's room (or the face's again), and what is placed around it
     }
     @Override public void barMoved() { a.barMoved(); }
+    /**
+     * A setting changed in the controller's settings strip: kept, and the face laid out again at once (a new look is
+     * a new face; Size and Height change the room under the picture, so the picture is placed again too).
+     */
+    @Override public void pref(String key, int v) {
+        if (!TouchFace.setPref(a.store, key, v)) return;
+        DebugLog.add(a, DebugLog.EVENT, "Touch controller: " + key + " " + v);
+        fam = TouchFace.shown(a.store, consoleFam);
+        faceH = TouchFace.faceHeight(a, fam);
+        face.buzz = a.store.padBuzz();
+        if ("buzz".equals(key)) face.buzz(12);
+        a.placePicture();
+        refresh();
+    }
+
     @Override public void keepMoved() { a.cameras(); } // (others' cameras keep off the face as it is laid out now)
     @Override public void ready() {
         face.keyboard(Math.round(kb / a.getResources().getDisplayMetrics().density));

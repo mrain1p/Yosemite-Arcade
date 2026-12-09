@@ -35,11 +35,12 @@ body.wide.solid #bar { right: 0; height: 48px; padding: 0 10px; background: #0C0
 #bar button::after { content: ""; position: absolute; left: -2px; right: -2px; top: -6px; bottom: -6px; } /* a thumb's target: the strip's whole height */
 #bar button[hidden], #talk[hidden], #stat[hidden], #stat [hidden] { display: none; }
 #bar svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-#menu, #hide { height: 36px; border-radius: 18px; background: #17131F; box-shadow: inset 0 0 0 1px #3A3348; }
+#menu, #hide, #setsBtn { height: 36px; border-radius: 18px; background: #17131F; box-shadow: inset 0 0 0 1px #3A3348; }
 #menu { padding: 0 13px 0 10px; gap: 7px; }
 #menu.c { background: rgba(177,59,255,.2); color: #C9A7FF; box-shadow: none; font-weight: 700; }
-#hide { width: 36px; padding: 0; }
-#menu:active, #hide:active { background: #2A2435; }
+#hide, #setsBtn { width: 36px; padding: 0; }
+#setsBtn.c { background: rgba(177,59,255,.2); color: #C9A7FF; box-shadow: none; }
+#menu:active, #hide:active, #setsBtn:active { background: #2A2435; }
 #talk { display: inline-flex; align-items: center; height: 36px; padding: 2px; gap: 2px; border-radius: 18px; background: #17131F; box-shadow: inset 0 0 0 1px #3A3348; box-sizing: border-box; flex: none; }
 #talk button { height: 32px; min-width: 38px; padding: 0 8px; gap: 6px; border-radius: 16px; background: transparent; }
 #talk button:active { background: #2A2435; }
@@ -56,7 +57,7 @@ body.wide.solid #bar { right: 0; height: 48px; padding: 0 10px; background: #0C0
 /* over the game: Menu as an icon, everything see-through, no player or time */
 body.wide:not(.solid) #menu { width: 36px; padding: 0; }
 body.wide:not(.solid) #menu .w, body.wide:not(.solid) #stat, body.wide:not(.solid) #bar .grow { display: none; }
-body.wide:not(.solid) #menu, body.wide:not(.solid) #hide, body.wide:not(.solid) #talk { background: rgba(23,19,31,.62); }
+body.wide:not(.solid) #menu, body.wide:not(.solid) #hide, body.wide:not(.solid) #setsBtn, body.wide:not(.solid) #talk { background: rgba(23,19,31,.62); }
 body.wide:not(.solid) #bar .bdg { box-shadow: none; }
 /* over the game the bar folds away into a purple line (fold()): a tap or a pull on the line brings it back. The line
    sits at the top's middle: the corners are the shoulder buttons' (pad_touch.js tuck) */
@@ -112,12 +113,14 @@ body.wide.kbd #quick, body.wide.kbd #to { display: none; }
   <symbol id="i-cam" viewBox="0 0 24 24"><rect x="3" y="6.500" width="12.500" height="11" rx="2.500"/><path d="M15.500 10.500l5-3v9l-5-3"/></symbol>
   <symbol id="i-camoff" viewBox="0 0 24 24"><rect x="3" y="6.500" width="12.500" height="11" rx="2.500"/><path d="M15.500 10.500l5-3v9l-5-3M4 4l16 16"/></symbol>
   <symbol id="i-touch" viewBox="0 0 24 24"><path d="M9 11V5.500a1.500 1.500 0 0 1 3 0V11m0-1.500a1.500 1.500 0 0 1 3 0V11m0-.500a1.500 1.500 0 0 1 3 0V15a6 6 0 0 1-6 6h-1a6 6 0 0 1-4.700-2.300L5 15.500a1.500 1.500 0 0 1 2.300-1.900L9 15.500V11"/></symbol>
+  <symbol id="i-pad" viewBox="0 0 24 24"><path d="M6.5 7h11a4.5 4.5 0 0 1 4.4 5.4l-.9 4.2A2.5 2.5 0 0 1 16.8 18L14 15h-4l-2.8 3a2.5 2.5 0 0 1-4.2-1.4l-.9-4.2A4.5 4.5 0 0 1 6.5 7z"/><path d="M8 10v4M6 12h4"/><circle cx="16" cy="11" r=".9" fill="currentColor"/><circle cx="18.5" cy="13" r=".9" fill="currentColor"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9.500l6 6 6-6"/></symbol>
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5.500M6 11l6-6 6 6"/></symbol>
 </svg>
 <div id="pad"><div id="stage"></div>
   <button id="grip" aria-label="Show the bar"></button>
-  <div id="bar"><button id="menu" aria-label="Menu"></button><span id="talk" hidden><button id="chatBtn" aria-label="Chat" hidden></button><button id="mic" aria-label="Microphone" hidden></button><button id="cam" aria-label="Camera" hidden></button><button id="touch" aria-label="Touch" hidden></button></span><span class="grow"></span><span id="stat" hidden><span id="name"></span><span id="clk"></span></span><button id="hide" aria-label="Hide controller" hidden><svg><use href="#i-down"/></svg></button></div>
+  <div id="bar"><button id="menu" aria-label="Menu"></button><span id="talk" hidden><button id="chatBtn" aria-label="Chat" hidden></button><button id="mic" aria-label="Microphone" hidden></button><button id="cam" aria-label="Camera" hidden></button><button id="touch" aria-label="Touch" hidden></button></span><span class="grow"></span><span id="stat" hidden><span id="name"></span><span id="clk"></span></span><button id="setsBtn" aria-label="Controller settings"><svg><use href="#i-pad"/></svg></button><button id="hide" aria-label="Hide controller" hidden><svg><use href="#i-down"/></svg></button></div>
+  <div id="sets"></div>
   <div id="chat"><div id="to"></div><div id="lines"></div>
     <form id="say"><input id="text" maxlength="300" autocomplete="off" placeholder="Say something"><button id="send" aria-label="Send"><svg><use href="#i-send"/></svg></button></form>
     <div id="quick"><div id="reacts"></div><div id="phr"></div><div class="hint">One tap sends it</div></div></div>
@@ -136,7 +139,7 @@ body.wide.kbd #quick, body.wide.kbd #to { display: none; }
     mouseMask: function (m) { A.mb(m); }
   };
   var touch = PadTouch({ surface: $('pad'), stage: $('stage'), out: function () { return out; },
-    buzz: function (ms) { A.buzz(ms); }, skip: function (t) { return t.closest('#bar,#chat,#grip'); } });
+    buzz: function (ms) { A.buzz(ms); }, skip: function (t) { return t.closest('#bar,#chat,#grip,#sets'); } });
 
   /** Only the bar is left of this page: the game menu is open, or the app gave it the bar's height alone. */
   function barOnly() { return !!state.menu || (!!opts.tall && window.innerHeight < BAR + 20); }
@@ -155,7 +158,10 @@ body.wide.kbd #quick, body.wide.kbd #to { display: none; }
       // opts.lift: the player wants the face higher (a tall phone, short thumbs): that much stays empty under it
       var lift = opts.lift > 0 ? opts.lift : 0;
       var fitH = H > BAR + lift + 20 ? (H - BAR - lift + 1) / face.h : opts.max;
-      var p = PadTouch.place(face, W, { w: face.w, h: face.h, tall: true, scale: Math.min(W / face.w, opts.max, fitH), spread: opts.spread });
+      // (Size: opts.max is the app's largest times the player's Size; Bigger may be wider than the screen, so the
+      // hands come in to fit, PadTouch.place)
+      var size = PadTouch.SIZE[opts.size == null ? 1 : opts.size] || 1;
+      var p = PadTouch.place(face, W, { w: face.w, h: face.h, tall: true, scale: Math.min(W / face.w * size, opts.max, fitH), spread: opts.spread });
       var s = p.s, wide = face.w + p.extra, ox = (W - wide * s) / 2;
       // more height than the face needs (a Fold half folded on its side: the half below the fold; the chat's sheet):
       // the bar stays at the top and the face goes to the bottom, by the hands
@@ -171,7 +177,7 @@ body.wide.kbd #quick, body.wide.kbd #to { display: none; }
       // the black bar beside the picture where it can (PadTouch.place, offPicture)
       // the face at a phone's size at most (PadTouch.SIDE_MAX: thumb-sized on a tablet too), at the bottom, its spare
       // width between the hands (place); never drawn smaller just because the screen is narrower than it
-      var top = opts.solid ? BAR : 0, s0 = Math.min((H - top) / 390, PadTouch.SIDE_MAX);
+      var top = opts.solid ? BAR : 0, s0 = PadTouch.sideScale(H - top, 390, opts.size);
       var q = PadTouch.place(face, W, { w: 844, h: 390, scale: s0, spread: opts.spread, pic: opts.solid ? 0 : opts.pic, H: H }), s2 = q.s;
       var ox2 = q.ox, oy2 = top + (H - top - 390 * s2);
       st.style.width = (844 + (q.extra || 0)) + 'px'; st.style.height = '390px';
@@ -313,6 +319,8 @@ body.wide.kbd #quick, body.wide.kbd #to { display: none; }
 
   var wantChat = false; // Chat was tapped on the bar over the open game menu: it opens once the menu has closed
   window.TP = {
+    /** The controller's settings strip, opened (the app's menu has a row for it) or closed. */
+    settings: function (on) { setsOpen(on); },
     /**
      * A face (its html and touch map) and how to show it: {tall, max, solid, hide (false: no Hide), lift (upright:
      * css px left empty under the face, so it sits higher), see (sideways over the game: its opacity, 0..1)}.
@@ -327,6 +335,7 @@ body.wide.kbd #quick, body.wide.kbd #to { display: none; }
       face.w = face.w || 844; face.h = face.h || 390;
       drawBar();
       layout();
+      if ($('sets').classList.contains('on')) { setsDraw(); setsPlace(); } // (a change put the face in again)
     },
     /**
      * What the bar shows now: {name ("Player 1", or words like "No seat yet"), short ("P1": name when the bar is
@@ -338,6 +347,7 @@ body.wide.kbd #quick, body.wide.kbd #to { display: none; }
     bar: function (o) {
       var was = !!state.menu;
       state = o || {};
+      if (state.menu) setsOpen(false);
       if (state.menu && chatOn()) chatOpen(false);
       drawBar();
       if (was && !state.menu) layout(); // (the face again; a resize to come lays it out once more)
@@ -358,6 +368,31 @@ body.wide.kbd #quick, body.wide.kbd #to { display: none; }
     releaseAll: function () { touch.releaseAll(); }
   };
   $('menu').onclick = function () { touch.releaseAll(); wantChat = false; chatOpen(false); A.menu(); };
+  // ---- the controller's settings: the strip under the bar (PadTouch.band, the same as the phone page's). Each change
+  // goes to the app (A.pref), which keeps it and puts the face in again laid out for it: the change shows at once.
+  function setsItems() {
+    var W = PadTouch.WORDS, V = PadTouch.VALUES, it = [], o = opts;
+    function row(key, pk) {
+      var now = o[pk || key] | 0;
+      return { name: W[key], value: V[key][now], tap: function () { o[pk || key] = (now + 1) % 3; A.pref(key, o[pk || key]); } };
+    }
+    if (o.console) it.push({ name: W.look, value: o.look ? 'Default pad' : o.console, tap: function () { o.look = o.look ? 0 : 1; A.pref('look', o.look); } });
+    it.push(row('size'));
+    it.push(row('spread'));
+    if (o.tall) it.push(row('lift', 'pLift'));
+    if (!o.tall && !o.solid) it.push(row('see', 'pSee'));
+    it.push(row('buzz'));
+    return it;
+  }
+  function setsOpen(on) {
+    on = !!on && !!face;
+    $('sets').classList.toggle('on', on);
+    $('setsBtn').className = on ? 'c' : '';
+    if (on) { touch.releaseAll(); chatOpen(false); setsDraw(); setsPlace(); }
+  }
+  function setsPlace() { $('sets').style.top = Math.round($('bar').getBoundingClientRect().bottom) + 'px'; }
+  var setsDraw = PadTouch.band($('sets'), setsItems, function () { setsOpen(false); });
+  $('setsBtn').onclick = function () { setsOpen(!$('sets').classList.contains('on')); };
   $('hide').onclick = function () { touch.releaseAll(); chatOpen(false); A.hide(); };
   $('mic').onclick = function () { A.mic(); };
   $('cam').onclick = function () { A.cam(); };
@@ -385,6 +420,7 @@ body.wide.kbd #quick, body.wide.kbd #to { display: none; }
   }
   function chatOpen(on) {
     if (on === chatOn()) return;
+    if (on) { $('sets').classList.remove('on'); $('setsBtn').className = ''; }
     $('chat').classList.toggle('on', on);
     // the app's Back closes an open chat before anything else; upright the app gives the sheet its room
     if (A.chatShown) A.chatShown(!!on);

@@ -71,7 +71,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     private volatile PadLink link;
     private volatile PadConn seat;
     private final PadRoute route = new PadRoute();
-    private String fam = "Default", game = "", console = "";
+    private String fam = "Default", consoleFam = "Default", game = "", console = ""; // fam: the face shown (TouchFace.shown)
     private int faceH = 272, idx = -1;
     /** The keyboard's height on this device in px (Store.padKeyboard, a usual one before it was seen): the chat's quick pad is as tall. */
     private int kb;
@@ -180,7 +180,8 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         lines.clear();
         game = l.game;
         console = l.console;
-        fam = TouchFace.family(this, l.slug);
+        consoleFam = TouchFace.family(this, l.slug);
+        fam = TouchFace.shown(store, consoleFam);
         faceH = TouchFace.faceHeight(this, fam);
         face.reload();
         title.setText(game.isEmpty() ? "A game" : game);
@@ -279,7 +280,7 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
             int ph = ViewGroup.LayoutParams.MATCH_PARENT;
             if (tall) {
                 // (a face the player wants higher: that much stays empty under it)
-                ph = TouchFace.uprightHeight(this, w, faceH) + TouchFace.liftPx(this, store.padLift());
+                ph = TouchFace.uprightHeight(this, w, faceH, store.padSize()) + TouchFace.liftPx(this, store.padLift());
                 // the chat is open: its sheet in the face's place and the room above it, up to the header, as tall
                 // as the keyboard needs (nothing moves for the keyboard)
                 if (face.chatOpen()) {
@@ -343,7 +344,8 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         if (!face.ready()) return;
         try {
             face.buzz = store.padBuzz();
-            face.load(fam, tall, new JSONObject().put("tall", tall).put("max", TouchFace.MAX).put("solid", true).put("hide", false)
+            face.load(fam, tall, TouchFace.prefs(this, store, consoleFam, new JSONObject()).put("tall", tall)
+                    .put("max", TouchFace.MAX * TouchFace.size(store.padSize())).put("solid", true).put("hide", false)
                     .put("lift", tall ? TouchFace.LIFT_DP[store.padLift()] : 0).put("spread", store.padSpread()));
         } catch (Exception e) {
             DebugLog.add(this, DebugLog.ERROR, "Touch controller: couldn't load " + fam + " (" + e + ")");
@@ -510,7 +512,8 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
     }
 
     @Override public void game(String slug, String name, String con) {
-        String f = TouchFace.family(this, slug);
+        consoleFam = TouchFace.family(this, slug);
+        String f = TouchFace.shown(store, consoleFam);
         boolean changed = !name.equals(game) && !name.isEmpty();
         if (!name.isEmpty()) game = name;
         console = con;
@@ -686,31 +689,11 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
                 camsChanged("Fade quiet cameras: " + (!fade ? "On" : "Off"));
             });
         }
-        // comfort, kept for this phone: a tap goes to the next choice
-        final int lift = store.padLift(), buzz = store.padBuzz();
-        items.add("Controller height: " + TouchFace.LIFT_NAMES[lift]);
+        // the controller's settings: the strip on the controller itself (the same as the phone page's), where each
+        // change shows at once
+        items.add("Controller settings");
         icons.add(Icons.I.PAD);
-        acts.add(() -> {
-            store.setPadLift((lift + 1) % TouchFace.LIFT_NAMES.length);
-            arrange();
-            notice("Controller height: " + TouchFace.LIFT_NAMES[store.padLift()]);
-        });
-        final int spread = store.padSpread();
-        items.add("Button spread: " + TouchFace.SPREAD_NAMES[spread]);
-        icons.add(Icons.I.PAD);
-        acts.add(() -> {
-            store.setPadSpread((spread + 1) % TouchFace.SPREAD_NAMES.length);
-            arrange();
-            notice("Button spread: " + TouchFace.SPREAD_NAMES[store.padSpread()]);
-        });
-        items.add("Press buzz: " + TouchFace.BUZZ_NAMES[buzz]);
-        icons.add(Icons.I.GAUGE);
-        acts.add(() -> {
-            store.setPadBuzz((buzz + 1) % TouchFace.BUZZ_NAMES.length);
-            face.buzz = store.padBuzz();
-            face.buzz(12); // (how it feels now)
-            notice("Press buzz: " + TouchFace.BUZZ_NAMES[store.padBuzz()]);
-        });
+        acts.add(face::settings);
         items.add("Leave the game");
         icons.add(Icons.I.PLAY);
         acts.add(() -> Dlg.confirm(this, "Leave the game?", "Your player seat is given back. The game goes on on the "
@@ -765,7 +748,18 @@ public class PadActivity extends Activity implements Device.Turning, Device.Long
         arrange();
     }
 
-    @Override public void keepMoved() { arrange(); } // (friends' cameras keep off the face as it is laid out now)
+    @Override public void keepMoved() { arrange(); }
+
+    /** A setting changed in the controller's settings strip: kept, and the face laid out again at once. */
+    @Override public void pref(String key, int v) {
+        if (!TouchFace.setPref(store, key, v)) return;
+        DebugLog.add(this, DebugLog.EVENT, "Touch controller: " + key + " " + v);
+        String f = TouchFace.shown(store, consoleFam);
+        if (!f.equals(fam)) { face.releaseAll(); fam = f; faceH = TouchFace.faceHeight(this, f); face.reload(); }
+        face.buzz = store.padBuzz();
+        if ("buzz".equals(key)) face.buzz(12);
+        arrange();
+    } // (friends' cameras keep off the face as it is laid out now)
 
     @Override public void chatShown(boolean on) {
         if (notes != null) notes.chat(on);

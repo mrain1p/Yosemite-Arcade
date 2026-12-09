@@ -74,6 +74,7 @@ PartyService.java | constructor Builder in class Builder cannot be applied to gi
 SettingsAbout.java | cannot find symbol | method getCurrentWebViewPackage() | class WebView
 SettingsPlayers.java | cannot find symbol | class BatteryState | package android.hardware
 SettingsPlayers.java | cannot find symbol | method getBatteryState() | variable dev of type InputDevice
+SetupTips.java | cannot find symbol | method isMinimalPostProcessingSupported() | variable d of type Display
 StreamActivity.java | cannot find symbol | class DisplayCutout | package android.view
 StreamActivity.java | cannot find symbol | method getDisplayCutout() | variable in of type WindowInsets
 StreamActivity.java | cannot find symbol | method setPreferMinimalPostProcessing(boolean) | class Window

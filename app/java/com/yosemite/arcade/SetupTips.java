@@ -7,7 +7,7 @@ import android.os.Build;
 
 /**
  * Plain tips about the player's own setup when it costs them delay: 2.4 GHz Wi-Fi, sound the TV box re-encodes for
- * surround, a TV that can't be asked for its game mode. The app can't change those for them (system settings), so it
+ * surround, a TV that doesn't go to its Game mode by itself. The app can't change those for them (system settings), so it
  * says what to change. Picked when a stream ends, shown on the screen it returns to; one tip per session, at most one
  * a day, each tip only a few times.
  */
@@ -41,15 +41,33 @@ final class SetupTips {
                     + "Surround Sound › PCM makes it quicker."
                     : "This TV box adds about " + outputMs + " ms to sound. If its sound settings offer Stereo or PCM "
                     + "instead of surround / Dolby, pick it.";
-        } else if (Device.tv(c) && Build.VERSION.SDK_INT < 30 && p.getInt("game", 0) < 1) { // a TV's own Game mode
+        } else if (Device.tv(c) && !tvSwitchesGameMode(c) && p.getInt("game", 0) < 1) { // a TV's own Game mode
             key = "game";
-            text = "Turn on your TV's Game mode for this input: this " + (fire ? "Fire TV" : "TV box")
-                    + " can't switch it on by itself, and it makes controls feel quicker.";
+            text = Build.VERSION.SDK_INT < 30
+                    ? "Turn on your TV's Game mode for this input: this " + (fire ? "Fire TV" : "TV box")
+                    + " can't switch it on by itself, and it makes controls feel quicker."
+                    : "Turn on your TV's Game mode for this input: the TV doesn't switch to it when a game starts, "
+                    + "and it makes controls feel quicker.";
         }
         if (key == null) return;
         p.edit().putInt(key, p.getInt(key, 0) + 1).putLong("last", now).apply();
         pending = text;
         DebugLog.add(c, DebugLog.EVENT, "Setup tip: " + text);
+    }
+
+    /**
+     * Whether the TV goes to its Game mode by itself when a game streams: Android 11+ asks it
+     * (StreamActivity: setPreferMinimalPostProcessing), and the display says whether it takes the ask (HDMI ALLM or
+     * the game content type). Older Android can't ask; a display that can't tell is taken at its word.
+     */
+    static boolean tvSwitchesGameMode(Context c) {
+        if (Build.VERSION.SDK_INT < 30) return false;
+        try {
+            android.hardware.display.DisplayManager dm =
+                    (android.hardware.display.DisplayManager) c.getSystemService(Context.DISPLAY_SERVICE);
+            android.view.Display d = dm == null ? null : dm.getDisplay(android.view.Display.DEFAULT_DISPLAY);
+            return d == null || d.isMinimalPostProcessingSupported();
+        } catch (Exception e) { return true; } // unknown: no tip
     }
 
     /**
