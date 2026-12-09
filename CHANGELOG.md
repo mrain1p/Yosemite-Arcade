@@ -2,6 +2,13 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.45 (2026-12-09)
+
+A clean-up release: about 200 lines of code nobody used are gone, and many quiet failures now leave a line in the event log (Settings, Updates & about, Debug mode), so a problem can be traced. You may notice:
+
+- On the RomM website, the move and select clicks are the same sounds as on the app's own screens (still only with Sounds on).
+- A party's call no longer holds on to a screen you've left, which frees a little memory on the TV.
+
 ## 0.27.44 (2026-12-09)
 
 **The 1-player filter says what it really shows.** Newer RomM servers leave a game's player count empty when nobody knows it, and those games can't show up under 1 player. The Games screen now says "showing games RomM lists as 1 player", and when that list or a 1-player search comes up empty, it tells you the games with no player count are under All (or Players: Any in Search).
