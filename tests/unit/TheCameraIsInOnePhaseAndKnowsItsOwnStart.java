@@ -117,17 +117,23 @@ public final class TheCameraIsInOnePhaseAndKnowsItsOwnStart {
         T.eq(CameraState.OPEN, st.next(), "opened again");
     }
 
+    /** Watched every 10 ms, on time (as the camera thread does), from..to: what it says at to; -1 if it failed sooner. */
+    private static int watchedTo(CameraState st, CameraState.Run r, long from, long to) {
+        for (long t = from; t < to; t += 10) if (st.watch(r, t) != CameraState.FINE) return -1;
+        return st.watch(r, to);
+    }
+
     public static void testTheWatchTellsAnOpenThatNeverCameFromACaptureThatSentNothing() {
         CameraState st = new CameraState();
         st.switched(true);
         st.next();
         CameraState.Run r = st.begin(10_000);
-        T.eq(CameraState.FINE, st.watch(r, 15_000), "still opening");
-        T.eq(CameraState.NOT_OPEN, st.watch(r, 10_000 + CameraState.OPEN_MS), "never opened: \"not open after 10 s\"");
-        st.configured(r, 12_000);
-        T.eq(CameraState.NO_FIRST, st.watch(r, 12_000 + CameraState.FIRST_MS), "captured, nothing came: \"no picture after 4 s\"");
-        st.pictured(r, 16_500);
-        T.eq(CameraState.NO_MORE, st.watch(r, 16_500 + CameraState.GAP_MS), "came, then stopped");
+        T.eq(CameraState.FINE, watchedTo(st, r, 10_000, 15_000), "still opening");
+        T.eq(CameraState.NOT_OPEN, watchedTo(st, r, 15_010, 10_000 + CameraState.OPEN_MS), "never opened: \"not open after 10 s\"");
+        st.configured(r, 20_010);
+        T.eq(CameraState.NO_FIRST, watchedTo(st, r, 20_010, 20_010 + CameraState.FIRST_MS), "captured, nothing came: \"no picture after 4 s\"");
+        st.pictured(r, 24_020);
+        T.eq(CameraState.NO_MORE, watchedTo(st, r, 24_020, 24_020 + CameraState.GAP_MS), "came, then stopped");
     }
 
     public static void testStoppedNothingStartsAgainAndTheThreadMayEnd() {

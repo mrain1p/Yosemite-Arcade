@@ -31,6 +31,7 @@ final class CameraState {
         final long askedAt;  // when the open was asked for (uptime ms)
         private int phase = OPENING;
         private long configuredAt, lastPicAt; // capture asked for, last encoded picture (0: not yet)
+        private long watchedAt, held;         // the last watch; how long this thread was held up since (watch)
         private int open = NOT_ASKED;         // Android's answer to its open
         private int saidFor = -1;             // the wish it last told the others "on" for (sayOnAgain)
 
@@ -166,6 +167,7 @@ final class CameraState {
     synchronized void configured(Run r, long now) {
         if (r != run) return;
         r.configuredAt = now;
+        r.held = 0;
         r.phase = STARTING;
     }
 
@@ -180,6 +182,8 @@ final class CameraState {
         if (r != run) return STALE;
         boolean first = r.lastPicAt == 0;
         r.lastPicAt = now;
+        r.held = 0;
+        r.watchedAt = now; // (its thread is running now: a watch right after counts nothing as held up)
         if (!first) return MORE;
         r.phase = LIVE;
         if (!on || stopped) return FIRST_UNSAID;
@@ -190,9 +194,16 @@ final class CameraState {
 
     static final int NOT_OPEN = 3; // (watch: beside picture's FINE, NO_FIRST, NO_MORE)
 
-    /** Is r getting pictures (picture)? NOT_OPEN: a NO_FIRST before its capture was even asked for. */
+    /**
+     * Is r getting pictures (picture)? NOT_OPEN: a NO_FIRST before its capture was even asked for. Asked every 10 ms
+     * on the camera thread; one that comes HELD_MS or more after the last, that thread was held up (a busy device):
+     * the same thread draws and encodes each picture, so none could come out meanwhile. That time is not counted
+     * against the camera, up to HELD_CAP_MS since its last picture (or its capture being asked for).
+     */
     synchronized int watch(Run r, long now) {
-        int seen = picture(now, r.askedAt, r.configuredAt, r.lastPicAt);
+        if (r.watchedAt > 0 && now - r.watchedAt >= HELD_MS) r.held = Math.min(HELD_CAP_MS, r.held + now - r.watchedAt);
+        r.watchedAt = now;
+        int seen = picture(now - r.held, r.askedAt, r.configuredAt, r.lastPicAt);
         return seen == NO_FIRST && r.configuredAt == 0 ? NOT_OPEN : seen;
     }
 
@@ -291,6 +302,13 @@ final class CameraState {
     static final long GAP_MS = 3_000;
     /** Android hasn't even opened the camera and set up its capture this long after it was asked to. */
     static final long OPEN_MS = 10_000;
+    /**
+     * A watch this late after the last one (they come every 10 ms): the camera thread was held up, and that time is no
+     * fault of the camera (watch). At most HELD_CAP_MS of it is let off before a picture is due all the same.
+     * 2026-12-09, an emulator on a busy computer: the camera thread ran 0.8 to 5.4 s late; the old and the new camera
+     * code alike counted that as the camera sending nothing, and reopened it (and, twice in 30 s, switched it off).
+     */
+    static final long HELD_MS = 250, HELD_CAP_MS = 10_000;
 
     static final int FINE = 0, NO_FIRST = 1, NO_MORE = 2;
 
