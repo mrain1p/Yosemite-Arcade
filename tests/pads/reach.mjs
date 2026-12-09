@@ -52,7 +52,8 @@ function size(c) {
   return Math.min(c.w || 40, c.h || 40);
 }
 function score(map, faceW, faceH, W, H, tall, spread) {
-  const scale = tall ? Math.min(W / faceW, MAX) : Math.min(W / 844, H / 390);
+  // sideways as the pages do it: the height allows it, at most SIDE_MAX (place() fits the width)
+  const scale = tall ? Math.min(W / faceW, MAX) : PT.SIDE_MAX ? Math.min(H / 390, PT.SIDE_MAX) : Math.min(W / 844, H / 390);
   const p = PT.place(map, W, { w: faceW, h: faceH, tall, scale, spread, pic: tall ? 0 : pic, H });
   const xs = { l: [], r: [] }; let small = Infinity;
   for (const c of map.controls) {

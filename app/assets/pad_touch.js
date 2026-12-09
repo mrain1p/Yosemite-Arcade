@@ -238,8 +238,9 @@
     return { l: x - w / 2, r: x + w / 2, t: y - h / 2, b: y + h / 2, x: x };
   }
   function main(c) { return c.t === 'dpad' || c.t === 'stick' || (c.t === 'btn' && c.idx !== 16) || c.t === 'kidney'; }
-  /** How far (design px) each hand may move in with `extra` spare design px across the face (spread evenly). */
-  function room(map, extra) {
+  /** How far (design px) each hand may move in with `extra` spare design px across the face (spread evenly); with
+   *  raw, unclamped (below 0: the face's pieces would run into each other at that width). */
+  function room(map, extra, raw) {
     var bx = map.controls.map(function (c) { return { s: c.side || 'c', b: box(c) }; }), most = Infinity;
     bx.forEach(function (a) {
       bx.forEach(function (o) {
@@ -250,18 +251,29 @@
         most = Math.min(most, k);
       });
     });
-    return Math.max(0, most === Infinity ? 1e4 : most);
+    most = most === Infinity ? 1e4 : most;
+    return raw ? most : Math.max(0, most);
   }
   /**
    * Where a face goes on a W x H css px area: o = {w: the face's design width, h, tall: upright (the spare width
    * goes between the hands) or sideways (centred), max: largest scale, spread: 0 / 1 / 2, scale: the fitted
    * scale}. Returns {s, ox, sh: {l, c, r}, k}: the scale, the face's left in css px, each hand's move in design px.
+   *
+   * Sideways the face fills the width the same way (Michael, 2026-12-09: not "shrunk like in MS Paint and left
+   * floating in the middle"): the caller gives the scale its height allows, at most SIDE_MAX (a phone's size: the
+   * buttons stay thumb-sized on a tablet), and the spare width goes between the hands; on a screen narrower than the
+   * face the hands come together as far as their pieces allow, and only then is the face drawn smaller. The caller
+   * draws the stage 844 + extra wide (its backdrop stretches) and puts it at the bottom.
    */
+  window.PadTouch.SIDE_MAX = 1.15;
   window.PadTouch.place = function (map, W, o) {
-    var spread = o.spread == null ? 1 : o.spread, s = o.scale, k = 0, r;
-    var mains = map.controls.filter(main);
+    var spread = o.spread == null ? 1 : o.spread, s = o.scale, k = 0, r, pic = !o.tall && o.pic > 0 && o.H > 0;
+    var mains = map.controls.filter(main), fill = !o.tall && (!pic || spread === 2); // (Close over the game: as if none)
+    if (pic && !fill) s = Math.min(s, W / o.w); // over the game: the face as drawn, no wider than the screen (offPicture)
+    if (fill) for (var j = 0; j < 40 && W / s - o.w < 0 && room(map, W / s - o.w, true) < 0; j++) s *= 0.98;
     function at(s1) {
-      var extra = o.tall ? Math.max(0, W / s1 - o.w) : 0, ox = o.tall ? 0 : (W - o.w * s1) / 2;
+      // sideways: the spare width (or the want of it) between the hands
+      var extra = o.tall ? Math.max(0, W / s1 - o.w) : fill ? W / s1 - o.w : 0, ox = o.tall || fill ? 0 : (W - o.w * s1) / 2;
       var dl = Infinity, dr = Infinity; // the main controls' centres from the screen's edges, css px
       mains.forEach(function (c) {
         var b = box(c);
@@ -278,8 +290,8 @@
       for (var i = 0; i < 8 && f > lo; i++) { f = Math.max(lo, f - 0.025); r = at(s * f); if (r.need <= r.free + 1) break; }
     }
     k = spread ? r.k : 0;
-    if (!o.tall && o.pic > 0 && o.H > 0 && spread < 2) return offPicture(map, W, o, s, spread, at);
-    var sh = o.tall ? { l: k, c: r.extra / 2, r: r.extra - k } : { l: k, c: 0, r: -k };
+    if (pic && spread < 2) return offPicture(map, W, o, s, spread, at);
+    var sh = r.extra || o.tall ? { l: k, c: r.extra / 2, r: r.extra - k } : { l: k, c: 0, r: -k };
     return { s: r.s, ox: r.ox, sh: sh, k: k, nearMm: r.near / MM, extra: r.extra };
   };
 
@@ -341,7 +353,7 @@
   // side when they fit there, else one above the other (the outer one, a trigger, on top), each as wide as the bar
   // (never narrower than TUCK_MIN_MM). With no bar to speak of (a wide game) they still hug the top, packed to the
   // side. Never onto another piece: a way that would touch one is not taken (stacked, then one row, then as drawn).
-  // Select, Start and Home follow, into the bars' bottom corners (below).
+  // Select and Start follow, into the bars' bottom corners (below).
   var TUCK_TOP = 6, TUCK_SIDE = 10, TUCK_GAP = 6, TUCK_MIN_MM = 12; // css px from the top, from the side, between them
   var TUCK_FOOT = 24, TUCK_FOOT_SIDE = 18; // the bottom corners: further in (a phone's rounded corners, its gesture
                                            // edge, the word printed under Select / Start)
@@ -382,10 +394,10 @@
       if (m[list[0].n]) list.forEach(function (c) { var b = box(c), q = m[c.n], d = h === 'l' ? r.l : -r.r;
         others.push([r.ox + (b.l + d + q[0]) * s, oy + (b.t + q[1]) * s, r.ox + (b.r + d + q[0] + q[2]) * s, oy + (b.b + q[1]) * s]); });
     });
-    // Select (left), Start (right) and Home (left, else right): down into a bar's bottom corner, one above the other,
+    // Select (left) and Start (right): down into a bar's bottom corner,
     // only where the bar has room for them clear of every other piece (else as drawn)
     var bottom = o.H - TUCK_FOOT;
-    [[8, ['l']], [9, ['r']], [16, ['l', 'r']]].forEach(function (job) {
+    [[8, ['l']], [9, ['r']]].forEach(function (job) {
       var c = map.controls.filter(function (x) { return x.idx === job[0] && x.side === 'c' && (x.t === 'pill' || x.t === 'btn'); })[0];
       if (!c) return;
       var b = box(c), w = (b.r - b.l) * s, ht = (b.b - b.t) * s, done = false;

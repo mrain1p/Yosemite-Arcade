@@ -169,14 +169,16 @@ body.wide.kbd #quick, body.wide.kbd #to { display: none; }
       // solid: the bar's strip on top, the face under it (nothing behind it to see through to). Over the game
       // (opts.pic: the game picture's shape, the app draws it in the middle as large as it fits) each hand keeps to
       // the black bar beside the picture where it can (PadTouch.place, offPicture)
-      var top = opts.solid ? BAR : 0, s0 = Math.min(W / 844, (H - top) / 390);
+      // the face at a phone's size at most (PadTouch.SIDE_MAX: thumb-sized on a tablet too), at the bottom, its spare
+      // width between the hands (place); never drawn smaller just because the screen is narrower than it
+      var top = opts.solid ? BAR : 0, s0 = Math.min((H - top) / 390, PadTouch.SIDE_MAX);
       var q = PadTouch.place(face, W, { w: 844, h: 390, scale: s0, spread: opts.spread, pic: opts.solid ? 0 : opts.pic, H: H }), s2 = q.s;
       var ox2 = q.ox, oy2 = top + (H - top - 390 * s2);
-      st.style.width = '844px'; st.style.height = '390px';
+      st.style.width = (844 + (q.extra || 0)) + 'px'; st.style.height = '390px';
       sides(st, q.sh);
       st.style.transform = 'translate(' + ox2 + 'px,' + oy2 + 'px) scale(' + s2 + ')';
       touch.frame(s2, ox2, oy2, q.sh);
-      laid = { s: s2, ox: ox2, oy: oy2, w: 844, h: 390 };
+      laid = { s: s2, ox: ox2, oy: oy2, w: 844 + (q.extra || 0), h: 390 };
     }
     placed();
   }
