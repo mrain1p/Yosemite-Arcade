@@ -825,10 +825,9 @@ public class MainActivity extends Activity implements PadBridge.Listener, Playin
     @Override
     public void onPlayerJoined(int slot, String name, boolean rejoined) {
         main.post(() -> {
-            Overlays.notice(this, root, "Player " + (slot + 1) + (rejoined ? " is back" : " joined") + "  ·  " + name);
             showBadge(4000);
-            // waiting in "Add player" for a controller: it's in, back to the game
-            if (!gameMenu.closeIfAdding()) refreshMenuPeople();
+            // said over the game; waiting in "Add player" for a controller: it's in, back to the game
+            if (!gameMenu.joined(slot + 1, name, rejoined)) refreshMenuPeople();
         });
     }
 

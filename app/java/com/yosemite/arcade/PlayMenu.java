@@ -717,12 +717,27 @@ final class PlayMenu extends FrameLayout {
     /** The panel on top, or null. */
     Panel top() { return stack.isEmpty() ? null : stack.get(stack.size() - 1); }
 
+    /**
+     * What a panel is, for whoever asks what is open (a player joining closes a menu that waits for one; a change
+     * redraws an open Players panel): never by its title, which is wording. Review 2026-12-08, WL-C8.
+     */
+    enum Kind { OTHER, PLAYERS, ADD_PLAYER }
+
+    /** The panel on top is one of these kinds. */
+    boolean topIs(Kind... kinds) {
+        Panel t = top();
+        if (t == null) return false;
+        for (Kind k : kinds) if (t.kind == k) return true;
+        return false;
+    }
+
     // ---- panels -------------------------------------------------------------------------------------------
 
     /** A second-level panel beside the sidebar. Build it, then push() it. */
     final class Panel {
         final LinearLayout view, list;
         final String title;
+        Kind kind = Kind.OTHER;
         private final TextView crumb, sub;
         String[] hints = {"OK", "Choose", "Back", "Game menu"};
         View opener, first;
@@ -777,6 +792,8 @@ final class PlayMenu extends FrameLayout {
         }
 
         Panel hints(String... pairs) { hints = pairs; return this; }
+
+        Panel kind(Kind k) { kind = k; return this; }
 
         void head(String s) { list.addView(PlayMenu.this.head(s, 22)); }
 
