@@ -210,8 +210,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (inviteLink == null) Hangout.hold(this, this, apiOrigin); // "can I join?" and messages reach us in the game
         partyGame = getIntent().getBooleanExtra(EXTRA_PARTY, false) && Party.in();
         if (partyGame && getIntent().getStringExtra(EXTRA_JOIN_PLATFORM) != null) { // a guest in the party's game
-            Party.inGame = true;
-            Party.gameOver = () -> {
+            Party.gameScreenIn(this, () -> {
                 if (isFinishing()) return;
                 Toasts.show(this, "The game ended. Back to the party.", Toasts.INFO, 3500);
                 if (awayAt != 0) PartyService.gameEnded(this, "The party game ended"); // the way back while away
@@ -220,7 +219,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 finish();
                 // wherever we came from: everyone meets in the party again (not over another app while away)
                 if (Party.in() && !endedAway) startActivity(Party.screen(this));
-            };
+            });
         }
         if (inviteLink != null) {
             inviteMode = true;
@@ -407,7 +406,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      */
     private void goAway() {
         awayAt = android.os.SystemClock.elapsedRealtime();
-        boolean guest = joined || inviteMode;
+        boolean guest = guest();
         awayWatching = StreamPicture.keepWhileAway(guest, openToOthers, partyGame, opennessUnknown, party.roomHasOthers());
         dismissLost();
         dismissIdle();
@@ -445,7 +444,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      */
     void roomChangedWhileAway() {
         if (awayAt == 0 || awayWatching || ending) return;
-        if (!StreamPicture.keepWhileAway(joined || inviteMode, openToOthers, partyGame, opennessUnknown, party.roomHasOthers())) return;
+        if (!StreamPicture.keepWhileAway(guest(), openToOthers, partyGame, opennessUnknown, party.roomHasOthers())) return;
         awayWatching = true;
         reconnectNow("Native stream: someone joined while away, the picture keeps coming");
     }
@@ -487,7 +486,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     /** Away for the whole wait: save and quit (a guest leaves), as leaving did before the wait existed. */
     private final Runnable awayOver = () -> {
         if (awayAt == 0 || ending) return;
-        boolean guest = joined || inviteMode;
+        boolean guest = guest();
         String host = getIntent().getStringExtra(EXTRA_JOIN_HOST);
         endSession(playing, "Away " + PartyService.AWAY_SAYS);
         releaseAwayLock();
@@ -538,7 +537,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 Party.ended();
                 if (isFinishing() && !restarting && !endedAway && Party.in()) startActivity(Party.screen(this));
             }
-            else { Party.gameOver = null; Party.leftGame(); }
+            else Party.gameScreenOut(this); // (only while it's this screen's: a Try again's new one holds them now)
         }
         Hangout.unlisten(hang);
         Hangout.release(this);
@@ -582,7 +581,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     /** The game's picture keeping starts, for the host only (the saves the game files are the host's). */
     private void startPictures() {
-        if (frames != null || joined || inviteMode) return;
+        if (frames != null || guest()) return;
         frames = new FrameGrab(this);
         main.postDelayed(grabTick, 3000); // (a moment in: past the emulator's first fade)
     }
@@ -592,7 +591,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      * end's answer on the end's own thread: the upload starts only when this end ended the game on RomM.
      */
     private SaveShot saveShot() {
-        if (frames == null || joined || inviteMode || gameRunsAt == 0) return null;
+        if (frames == null || guest() || gameRunsAt == 0) return null;
         SaveShot p = new SaveShot();
         p.jpeg = frames.latest();
         p.unreadable = frames.unreadable();
@@ -747,7 +746,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             else main.post(() -> fail("RomM didn't open this game", code == 401 || code == 403
                     ? "Your sign-in wasn't accepted (" + code + "). Sign in again (Settings › Server & sign-in), then try again."
                     : code == 404 ? "RomM no longer has this game. It may have been removed or scanned again."
-                    : "RomM answered with an error (" + code + "). Try again in a moment.", false));
+                    : "RomM answered with an error (" + code + "). Try again in a moment."));
             return;
         }
         gameName = str(rom, "name");
@@ -774,7 +773,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             // asked to join, with a console name that isn't one (from an invite or a party message): never a
             // request to an address of the sender's making, and never a game of our own started instead
             DebugLog.add(this, DebugLog.ERROR, "Join: refused, the console name in the invite isn't a console");
-            main.post(() -> fail("Can't join", "That invite doesn't name a game that is running. Ask for a new one.", false));
+            main.post(() -> fail("Can't join", "That invite doesn't name a game that is running. Ask for a new one."));
             return;
         }
         if (joinPlatform != null) { // picked in the library's "Playing now" row
@@ -789,7 +788,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             // RomM lists the game but its file is gone from the library folder: the seat could only refuse it.
             // Nothing is claimed, so no seat, party or running game is touched.
             DebugLog.add(this, DebugLog.EVENT, "Native stream: " + gameName + " (" + session.platform + ") is missing from the library folder on the server, not started");
-            main.post(() -> fail("The game file is missing", missingText(), true));
+            main.post(() -> fail("The game file is missing", missingText()));
             return;
         }
         // where to start: save states RomM offers for streams, in-game saves when the system can boot from one
@@ -1258,7 +1257,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     /** This device's note of the game it claims (see Store.streamClaim). Any thread but the main one. */
     private void writeNote(int disc) {
         String at = session.claimedAt;
-        if (at == null || joined || inviteMode) return; // a guest claims nothing (and in by a link has no server)
+        if (at == null || guest()) return; // a guest claims nothing (and in by a link has no server)
         if (noteWho == null) noteWho = Presence.me(apiOrigin);
         if (noteWho.isEmpty()) return;
         try {
@@ -1488,22 +1487,22 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (r.csrf()) { // refused at RomM's CSRF check: no token went, and the website sign-in's CSRF cookie here
             // didn't do even after RommApi mended it and asked again once
             main.post(() -> fail("RomM didn't accept the start", "The sign-in on " + Device.here(this)
-                    + " is incomplete. Sign in again (Settings › Server & sign-in), then try again.", false));
+                    + " is incomplete. Sign in again (Settings › Server & sign-in), then try again."));
             return;
         }
         if (r.forbidden()) { // signed in, but this account (or this sign-in's scopes) may not stream
             final String said = shortBody(RommApi.str(r.json(), "detail", r.body)).replaceAll("[.\\s]+$", "");
             main.post(() -> fail("RomM didn't let you start this game", (said.isEmpty() ? "" : "RomM said \"" + said + "\". ")
-                    + "Sign in again (Settings › Server & sign-in), or ask whoever runs your RomM.", false));
+                    + "Sign in again (Settings › Server & sign-in), or ask whoever runs your RomM."));
             return;
         }
         if (r.signedOut()) {
-            main.post(() -> fail("Signed out of RomM", "Sign in again (Settings › Server & sign-in), then try again.", false));
+            main.post(() -> fail("Signed out of RomM", "Sign in again (Settings › Server & sign-in), then try again."));
             return;
         }
         if (r.code == 0) { main.post(this::unreachable); return; } // no answer at all: this device is offline, or the server is
         if (!r.ok()) {
-            main.post(() -> fail("The game didn't start", "RomM couldn't start the game (" + r.code + " " + shortBody(r.body) + ").", true));
+            main.post(() -> fail("The game didn't start", "RomM couldn't start the game (" + r.code + " " + shortBody(r.body) + ")."));
             return;
         }
         if (ending) { session.release(); return; } // Back while the claim was on its way: free the console
@@ -1557,7 +1556,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 if (t != null && "active".equals(str(s, "status"))) { token = t; station = StreamSession.station(host); break; }
                 if (s.has("termination") && !s.isNull("termination")) {
                     main.post(() -> fail("The game didn't start", endedText(s.optJSONObject("termination"),
-                            "The server stopped the game before it started."), true));
+                            "The server stopped the game before it started.")));
                     return;
                 }
                 if ("ended".equals(str(s, "status"))) { if (!claimOnceMore("ended", stateId, saveId, cardImport)) notStarted("ended"); return; }
@@ -1568,7 +1567,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             try { Thread.sleep(500); } catch (InterruptedException e) { return; }
         }
         if (ending) return;
-        if (token == null) { main.post(() -> fail("The game didn't start", "The game didn't start in time.", true)); return; }
+        if (token == null) { main.post(() -> fail("The game didn't start", "The game didn't start in time.")); return; }
         work.postDelayed(heartbeat, 15_000);
         work.post(party::loadRoomContext);
         step(2, null);
@@ -1682,10 +1681,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         DebugLog.add(this, DebugLog.ERROR, "Native stream: RomM couldn't start " + gameName + " on " + session.platform
                 + " (session " + how + " before the game ran" + (missing ? "; its file is missing from the library" : "") + ")");
         main.post(() -> {
-            if (missing) fail("The game file is missing", missingText(), true);
+            if (missing) fail("The game file is missing", missingText());
             else fail("The game didn't start", "The server couldn't start " + gameName + " on the "
                     + (platformName.isEmpty() ? "console" : platformName) + ". Its file may be missing from the library, "
-                    + "or the console is still busy. Try again in a moment.", true);
+                    + "or the console is still busy. Try again in a moment.");
         });
     }
 
@@ -1715,7 +1714,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                     : code == 429 ? "Your friend's game is full."
                     : "Your friend's server said no (" + code + ").";
             DebugLog.add(this, DebugLog.ERROR, "Join a friend's game: " + code + " from " + u.getHost());
-            main.post(() -> fail("Couldn't join", why, false));
+            main.post(() -> fail("Couldn't join", why));
             return;
         }
         joined = true;
@@ -1773,7 +1772,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (t == null) {
             main.post(() -> fail("Couldn't join", rr.code == 0 ? "Yosemite Arcade couldn't reach your server."
                     : rr.csrf() ? "The sign-in on " + Device.here(this) + " is incomplete. Sign in again (Settings › Server & sign-in), then try again."
-                    : "That game is no longer open to other players (" + rr.code + ").", false));
+                    : "That game is no longer open to other players (" + rr.code + ")."));
             return;
         }
         joined = true;
@@ -1861,7 +1860,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      */
     private void unrestricted(String why) {
         StreamInput in = input;
-        if (in == null || in.seated() || joined || inviteMode || ending) return;
+        if (in == null || in.seated() || guest() || ending) return;
         DebugLog.add(this, DebugLog.EVENT, "Native stream: the stream server " + why + ", pads go on every index");
         in.setAllowed(null);
         in.onPadsChanged(pads);
@@ -1895,7 +1894,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             case "ask":
                 // not ours to open (or another game: one of my other devices runs the one asked for): they hear "not
                 // now", unless that other device is in the hangout to answer itself (Hangout.deliver)
-                if (joined || inviteMode || !phase().inGame() || m.optInt("rom_id") != romId) return false;
+                if (guest() || !phase().inGame() || m.optInt("rom_id") != romId) return false;
                 if (opennessUnknown) { // gone back into a game another device started: its joining can't be changed here
                     answer(from, false, "can't open this game to others right now");
                     DebugLog.add(this, DebugLog.EVENT, who + " asks to join (started on another device)");
@@ -1941,12 +1940,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 card("PARTY", who, who + " invites you to a party", "", "It waits for you after this game", 10_000);
                 return false;
             case "game-over": // the host of the game we joined ended it: leave now instead of trying to reconnect
-                if (!joined || inviteMode || ending || m.optInt("rom_id") != romId
+                if (!guest() || ending || m.optInt("rom_id") != romId
                         || !from.equalsIgnoreCase(getIntent().getStringExtra(EXTRA_JOIN_HOST))) return false;
                 hostGameOver("its word in the hangout", m.optJSONObject("word"), true); // (its party, as the room's frame says it)
                 return true;
             case "game-moved": // I went back into this game on another of my devices: let go of it, without ending it
-                if (ending || !Lockout.aboutMyGame(joined || inviteMode, session.claimedAt, m.optString("claimed_at"), from, Hangout.me())) return false;
+                if (ending || !Lockout.aboutMyGame(guest(), session.claimedAt, m.optString("claimed_at"), from, Hangout.me())) return false;
                 DebugLog.add(this, DebugLog.EVENT, "Native stream: the game moved to another of your devices"
                         + (awayAt != 0 ? " (while it waited here)" : ""));
                 stopWaiting(); // (away: no save and quit at the end of the wait, the game keeper lets go)
@@ -1964,13 +1963,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 finish();
                 return true;
             case "game-ended": // I saved and quit this game from another of my devices: it is over, nothing is left to end here
-                if (!Lockout.aboutMyGame(joined || inviteMode, session.claimedAt, m.optString("claimed_at"), from, Hangout.me())) return false;
+                if (!Lockout.aboutMyGame(guest(), session.claimedAt, m.optString("claimed_at"), from, Hangout.me())) return false;
                 // this screen ending the game itself hears nothing more; one that found it over first (a heartbeat or a
                 // drop, ownGameOver, even its "Session ended" already up) says now what really happened
-                if (isFinishing() || this.savedElsewhere || !Lockout.heedEnded(ending, serverEnded)) return false; // (this.: declared below)
-                this.savedElsewhere = true;
-                Runnable later = this.ownOverLater;
-                if (later != null) { main.removeCallbacks(later); this.ownOverLater = null; }
+                if (isFinishing() || !this.gameEnd.savedOnAnother(Lockout.heedEnded(ending, serverEnded))) return false; // (this.: declared below)
+                Runnable later = this.overLater;
+                if (later != null) { main.removeCallbacks(later); this.overLater = null; }
                 DebugLog.add(this, DebugLog.EVENT, "Native stream: your game was saved and quit on another of your devices"
                         + (awayAt != 0 ? " (while it waited here)" : ""));
                 serverEnded = true; // no heartbeat, save or release goes to RomM for it any more (endSession)
@@ -2040,7 +2038,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     /** The game is up (the loading screen just went away). */
     private void gameRuns() {
-        if (joined || inviteMode) return;
+        if (guest()) return;
         if (partyGame && Party.hosting) Party.started(romId, gameName, session.platform, session.container);
         java.util.ArrayList<String> waitingIn = getIntent().getStringArrayListExtra(EXTRA_LET_IN);
         if (waitingIn != null && openToOthers) {
@@ -2065,7 +2063,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      * again from that save with joining on (open) or off (closed: the people who joined drop out).
      */
     private void restartJoinable(final boolean open) {
-        if (ending || joined || inviteMode || session.claimedAt == null || !session.liveStates) return;
+        if (ending || guest() || session.claimedAt == null || !session.liveStates) return;
         closeMenu();
         phaseBefore = phase();
         ending = true;
@@ -2172,7 +2170,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (s != null && !"active".equals(s.optString("status", "active"))) {
                 serverEnded = true;
                 clearNote(session.claimedAt);
-                main.post(() -> fail("Session ended", endedText(s.optJSONObject("termination"), "Your streaming session ended on the server."), false));
+                main.post(() -> fail("Session ended", endedText(s.optJSONObject("termination"), "Your streaming session ended on the server.")));
                 return;
             }
             work.postDelayed(this, 15_000);
@@ -2288,7 +2286,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     /** Phone or tablet, on the connect thread: the picture for this connect (StreamPicture). */
     private boolean handHeldSmall() {
-        boolean guest = joined || inviteMode, first = firstSmall == null;
+        boolean guest = guest(), first = firstSmall == null;
         if (first) metered = onMeteredNetwork();
         boolean s = StreamPicture.small(false, guest, store.streamHeight() == 720, metered, store.mobileHeight(), firstSmall);
         if (first) {
@@ -2369,7 +2367,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             main.removeCallbacks(keepAlive);
             main.postDelayed(keepAlive, 500);
             main.removeCallbacks(seatFallback);
-            if (!joined && !inviteMode) main.postDelayed(seatFallback, 3000);
+            if (!guest()) main.postDelayed(seatFallback, 3000);
             main.removeCallbacks(pictureWatchdog);
             pictureSince = System.currentTimeMillis();
             pictureAsks = 0;
@@ -2454,7 +2452,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                     + ", handed to the screen " + video.framesReleased + ", rendered " + video.framesShown + ", keyframes in "
                     + video.keyframes + ", keyframes asked " + pictureAsks + ", sound packets " + sound + ")"
                     + (step == PictureWait.SERVER_SENDS_NO_PICTURE ? ": the server sends sound but no picture" : ""));
-            giveUp("No picture", PictureWait.words(step, inviteMode || joined, Device.tv(StreamActivity.this),
+            giveUp("No picture", PictureWait.words(step, guest(), Device.tv(StreamActivity.this),
                     Device.here(StreamActivity.this)));
         }
     };
@@ -2548,7 +2546,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     @Override
     public void onClosed(String why) {
         main.post(() -> {
-            if (ending || hostOver || overElsewhere) return;
+            if (ending || gameEnd.over()) return;
             pads.setDirect(null);
             newAudio();
             if (openedAt == 0 && triedDirect && reconnects == 0) { // direct route refused: normal route (not a drop)
@@ -2574,7 +2572,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 reconnects++;
                 final int attempt = reconnects;
                 // (the dialog waits a moment for that answer, so a game that ended shows no "Connection lost")
-                if (playing && asks) main.postDelayed(() -> { if (reconnects == attempt && !hostOver && !overElsewhere) showLost(attempt); }, HOST_ASK_MS);
+                if (playing && asks) main.postDelayed(() -> { if (reconnects == attempt && !gameEnd.over()) showLost(attempt); }, GameEnd.ASK_ANSWER_MS);
                 else if (playing) showLost(reconnects); // over the game: "Trying again by itself 2 of 3"
                 else if (phase() != StreamPhase.PROBLEM) { // (a problem on screen stays: this step would wipe it)
                     launch.setVisibility(View.VISIBLE);
@@ -2584,7 +2582,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 main.postDelayed(connectTask, 1000);
             } else if (playing) {
                 // mid-game: stay, and let the player decide (Reconnect / Save and quit; a guest: Reconnect / Leave)
-                if (asks) main.postDelayed(() -> { if (reconnects >= 3 && !hostOver && !overElsewhere && !ending) showLost(0); }, HOST_ASK_MS);
+                if (asks) main.postDelayed(() -> { if (reconnects >= 3 && !gameEnd.over() && !ending) showLost(0); }, GameEnd.ASK_ANSWER_MS);
                 else showLost(0);
             } else {
                 giveUp("Connection lost", "The connection to your server kept dropping before the game showed. Check "
@@ -2702,6 +2700,10 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      * Someone else's game: joined on our server or from a friend's invite link. Messages that steer the shared picture
      * (size, frame acks, lost frames, the decode pace) are the host's alone (rule 10).
      */
+    /**
+     * This screen is in someone else's game (joined from RomM, or in by an invite link): it claims nothing, saves
+     * nothing and ends nothing on the server (rule 10). The one way to ask; the host is !guest().
+     */
     private boolean guest() { return joined || inviteMode; }
 
     // ---- VideoPipe.Listener ---------------------------------------------------------------------
@@ -2807,7 +2809,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                     keepGame();
                 }
                 // a phone's first game of its own on mobile data: say once what it streams at (never blocks the game)
-                if (metered && !joined && !inviteMode && UiPrefs.once(StreamActivity.this, "mobileData"))
+                if (metered && !guest() && UiPrefs.once(StreamActivity.this, "mobileData"))
                     onceCard("MOBILE DATA",
                             small ? "Streaming at 720p on mobile data" : "Streaming at 1080p on mobile data",
                             small ? "About 3.6 GB an hour (1080p: about 7 GB)" : "About 7 GB an hour (720p: about 3.6 GB)",
@@ -2815,7 +2817,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                             (small ? "720p on mobile data: about 3.6 GB an hour" : "1080p on mobile data: about 7 GB an hour")
                                     + ". Change it in Settings › Streaming & picture");
                 // a host's first closed game while someone else is on: say once that others can only ask
-                else if (!joined && !inviteMode && !openToOthers && !partyGame && !Hangout.names().isEmpty()
+                else if (!guest() && !openToOthers && !partyGame && !Hangout.names().isEmpty()
                         && UiPrefs.once(StreamActivity.this, "closedGame"))
                     onceCard("OTHERS CAN JOIN: CLOSED", "Others can only ask to join",
                             "Closed is how every game starts", "To open it: game menu, Others can join",
@@ -2853,12 +2855,12 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         // connection; the server's own session_ended comes only once the game is saved), and which party is its own
         if (!joined && party.room != null) party.room.sayEnding(endingWord());
         // whoever played the party's game with us may follow us into it, invited or not (Party.mayJoin)
-        if (!joined && !inviteMode && Party.in()) Party.allow(party.met());
+        if (!guest() && Party.in()) Party.allow(party.met());
         final SaveShot shot = saveShot(); // (the game's last picture, for the in-game save this end files)
         teardown();
         final StreamSession s = session;
         if (s.claimedAt == null) return; // never claimed
-        if (tell && !joined && !inviteMode) { // the people who joined leave at once (else they retry a while)
+        if (tell && !guest()) { // the people who joined leave at once (else they retry a while)
             // with the room's word (its party), so a guest who missed the room's frame still knows it
             try { Hangout.sendEach("game-over", new JSONObject().put("rom_id", romId).put("word", endingWord())); } catch (Exception ignored) { }
         }
@@ -2953,7 +2955,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             if (pid != null) w.put("pid", pid).put("party_host", Party.host).put("party_game", partyGame);
             // RomM had ended it, not me (on another of my devices: savedElsewhere): the guests are not told I did
             // (PlayedWith.hostEnded)
-            if (serverEnded && !savedElsewhere) w.put("server", true);
+            if (serverEnded && !gameEnd.savedElsewhere()) w.put("server", true);
         } catch (Exception ignored) { }
         return w;
     }
@@ -2977,7 +2979,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     /** The host's party as it said with its word ({pid, its host}), or, without one, its open party if listed; else null. */
     private String[] hostParty() {
-        JSONObject w = hostWord;
+        JSONObject w = (JSONObject) gameEnd.hostWord();
         String pid = w == null ? "" : w.optString("pid"), by = w == null ? "" : w.optString("party_host");
         if (inviteMode) return null; // (a party on a friend's server is not one to join from here)
         if (!pid.isEmpty() && !by.isEmpty()) return new String[]{pid, by};
@@ -2986,11 +2988,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         return null;
     }
 
-    private boolean hostOver;     // a guest: the host's game is over and this screen is ending (main thread)
-    private JSONObject hostWord;  // what the host said with its FRAME_END (its party), or null
-    private boolean hostSaid;     // the host's app said it ended the game (room or hangout), not only the server
-    private Runnable overLater;   // waiting a moment for that word, when the game's end came another way first
-    private static final long HOST_WORD_MS = 800;
+    /** How the game came to be over when this screen didn't end it (the host's, or my other device's word). */
+    private final GameEnd gameEnd = new GameEnd();
+    private Runnable overLater;   // over, waiting a moment for the word that says how (GameEnd.waitForHostWord, ownOver)
 
     /**
      * A guest: the host's game is over. Its word in the room (FRAME_END, with its party) or in the hangout
@@ -3001,15 +3001,16 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      */
     void hostGameOver(String how, JSONObject word, boolean fromHost) {
         if (!joined || isFinishing()) return;
-        if (word != null) hostWord = word;
-        if (PlayedWith.hostEnded(fromHost, word != null && word.optBoolean("server"))) hostSaid = true;
-        if (hostOver) { // already ending, waiting a moment for the host's word: here it is
-            Runnable r = overLater;
-            if ((word != null || fromHost) && r != null) { main.removeCallbacks(r); overLater = null; r.run(); }
-            return;
+        switch (gameEnd.hostOver(word, fromHost, PlayedWith.hostEnded(fromHost, word != null && word.optBoolean("server")), ending)) {
+            case NOW: { // already ending, waiting a moment for the host's word: here it is
+                Runnable r = overLater;
+                if (r != null) { main.removeCallbacks(r); overLater = null; r.run(); }
+                return;
+            }
+            case NOTHING: return; // (left already, or heard)
+            default: break;
         }
-        if (ending) return; // left already
-        hostOver = true;
+        final boolean hostSaid = gameEnd.hostSaid();
         String host = hostName();
         DebugLog.add(this, DebugLog.EVENT, "Native stream: " + (host.isEmpty() ? "the host's" : host + "'s") + " game is over ("
                 + how + (hostSaid ? ", the host's app said it ended it" : fromHost ? ", the host's app said the server ended it"
@@ -3021,19 +3022,21 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (awayAt != 0) PartyService.gameEnded(this, PlayedWith.ended(host, hostSaid));
         // the host's word comes through the room and says which party is its own; the hangout's word or the room's end
         // can come first: a moment for it, unless nothing would come of it (the party's own members, away, no room)
-        boolean waitForWord = hostWord == null && awayAt == 0 && !(partyGame && Party.in()) && party.room != null && party.room.up();
+        boolean waitForWord = gameEnd.waitForHostWord(awayAt == 0 && !(partyGame && Party.in()) && party.room != null && party.room.up());
         Runnable r = this::endedByHost;
         if (!waitForWord) { r.run(); return; }
         overLater = r;
-        main.postDelayed(r, HOST_WORD_MS);
+        main.postDelayed(r, GameEnd.HOST_WORD_MS);
     }
 
     /** A guest, the host ended the game: the card, or (none to show) back where the game was started. Main thread. */
     private void endedByHost() {
         overLater = null;
+        gameEnd.waited();
         if (isFinishing() || ending) return;
+        final boolean hostSaid = gameEnd.hostSaid();
         String host = hostName();
-        JSONObject w = hostWord;
+        JSONObject w = (JSONObject) gameEnd.hostWord();
         String pid = w == null ? "" : w.optString("pid");
         // in the party whose game it was: everyone goes back to the party screen together, no card
         boolean member = partyGame && Party.in() || Party.in() && !pid.isEmpty() && pid.equals(Party.id) && w.optBoolean("party_game");
@@ -3065,12 +3068,6 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (!showEndCard(card)) finish();
     }
 
-    private boolean overElsewhere;   // your own game: RomM calls it over, and this screen didn't end it (main thread)
-    private boolean savedElsewhere;  // ... and another of my devices said it saved and quit it ("game-ended")
-    private Runnable ownOverLater;   // "Session ended", waiting a moment for that word
-    /** How long a game found over waits for my other device's word before it says "Session ended". */
-    private static final long OWN_WORD_MS = 3000;
-
     /**
      * Your own game is over on the server and this screen didn't end it: a heartbeat's 404, or the picture dropped,
      * and RomM's status calls it over. Another of my devices that saved and quit it sends its word ("game-ended") only
@@ -3079,8 +3076,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      * nothing more goes to RomM for it. Main thread.
      */
     private void ownGameOver(String how) {
-        if (joined || inviteMode || overElsewhere || savedElsewhere || ending || isFinishing()) return;
-        overElsewhere = true;
+        if (guest() || isFinishing() || !gameEnd.ownOver(ending)) return;
         serverEnded = true;
         DebugLog.add(this, DebugLog.EVENT, "Native stream: RomM's status says your game is over (" + how + ")");
         main.removeCallbacks(connectTask);
@@ -3090,19 +3086,16 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         dismissLost();
         dismissIdle();
         Runnable r = () -> {
-            ownOverLater = null;
+            overLater = null;
+            gameEnd.waited();
             if (isFinishing() || ending) return;
             if (awayAt != 0) PartyService.gameEnded(this, "Your game ended on the server");
-            fail("Session ended", "Your streaming session ended on the server.", false);
+            fail("Session ended", "Your streaming session ended on the server.");
         };
-        ownOverLater = r;
-        main.postDelayed(r, OWN_WORD_MS);
+        overLater = r;
+        main.postDelayed(r, GameEnd.OWN_WORD_MS);
     }
 
-    private volatile boolean overAsking; // an ask after a drop is under way (askGameOver)
-    private long overAskedAt;            // (main thread)
-    /** How long "Connection lost" waits for RomM's (and a guest's seat's) answer, so a game that ended never shows it. */
-    private static final long HOST_ASK_MS = 2500;
 
     /**
      * The picture dropped: is the game still running? A guest: is the host's? RomM's list of games open to others (a
@@ -3113,12 +3106,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      * under way. Main thread.
      */
     private boolean askGameOver() {
-        if (hostOver || overElsewhere || ending || !joined && inviteMode) return false;
-        if (overAsking) return true;
-        long now = android.os.SystemClock.elapsedRealtime();
-        if (overAskedAt != 0 && now - overAskedAt < 5000) return false;
-        overAskedAt = now;
-        overAsking = true;
+        // (an invite's guest is joined too: prepareInvite)
+        GameEnd.Act ask = gameEnd.ask(android.os.SystemClock.elapsedRealtime(), ending);
+        if (ask != GameEnd.Act.START) return ask == GameEnd.Act.NOW;
         if (!joined) {
             final String platform = session.platform, at = session.claimedAt;
             new Thread(() -> {
@@ -3127,7 +3117,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                 if (state == Lockout.ENDED && apiElsewhere()) state = session.ownSession(platform, at).state;
                 final int own = state;
                 main.post(() -> {
-                    overAsking = false;
+                    gameEnd.answered();
                     if (own == Lockout.ENDED) ownGameOver("asked after the picture dropped");
                     else if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Native stream: the picture dropped; RomM's status for your game: "
                             + (own == Lockout.NO_ANSWER ? "no answer" : "still yours"));
@@ -3158,7 +3148,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
             final String said = "RomM " + (romm == HostCheck.RUNS ? "lists it" : romm == HostCheck.ENDED ? "doesn't list it" : viaRomm ? "didn't answer" : "not asked")
                     + ", the seat " + (seat == HostCheck.RUNS ? "still has us" : seat == HostCheck.ENDED ? "answered " + seatCode : "didn't answer");
             main.post(() -> {
-                overAsking = false;
+                gameEnd.answered();
                 if (over) hostGameOver("asked after the picture dropped: " + said, null, false);
                 else if (store.debug()) DebugLog.add(this, DebugLog.EVENT, "Native stream: the picture dropped; the host's game: " + said);
             });
@@ -3288,7 +3278,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
     }
 
     /** A problem on the launch screen (also mid-game: the stream stops and the screen comes back). */
-    private void fail(String heading, String message, boolean offerWeb) { fail(heading, message, offerWeb, false); }
+    private void fail(String heading, String message) { fail(heading, message, false); }
 
     /**
      * RomM wasn't reached at all (the game's page, the start itself): which side is down (Reach), and with a network
@@ -3296,7 +3286,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      */
     private void unreachable() {
         boolean off = Reach.offline(this);
-        fail(Reach.heading(off, Device.hereCap(this)), Reach.message(off, Device.here(this), Device.hereCap(this)), true, !off);
+        fail(Reach.heading(off, Device.hereCap(this)), Reach.message(off, Device.here(this), Device.hereCap(this)), !off);
     }
 
     // ---- no free spot: every console that runs this game is being played ---------------------------
@@ -3393,17 +3383,28 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         work.postDelayed(spotPosted, SPOT_EVERY_MS);
     }
 
-    private void fail(String heading, String message, boolean offerWeb, boolean test) {
+    private void fail(String heading, String message, boolean test) {
         if (isFinishing() || phase() == StreamPhase.ENDING) return; // (on the way out: nothing to try again from here)
+        problemPage(heading, message, test);
+    }
+
+    /**
+     * The problem page, also after this screen ended the game itself for that problem (giveUp): a guest whose
+     * connection never came used to stay on the loading page with no word at all (review 2026-12-08, #2).
+     */
+    private void problemPage(String heading, String message, boolean test) {
+        if (isFinishing()) return;
         DebugLog.add(this, DebugLog.ERROR, "Native stream: " + heading + ": " + message);
-        if (playing) { endSession(false, "Error: " + message); playing = false; }
+        // a game still running here is saved first, unless RomM ended it (rule 8: a problem never throws progress
+        // away; endSession knows a game RomM ended has nothing to save)
+        if (playing) { endSession(true, "Error: " + message); playing = false; }
         if (picker != null) { root.removeView(picker); picker = null; }
         closeMenu();
         dismissLost();
         dismissIdle();
         spotWaiting = false;
         // your own game on your server: also another game, or this one on the TV when it plays here
-        problem(heading, message, !joined && !inviteMode && romJson != null, test);
+        problem(heading, message, !guest() && romJson != null, test);
     }
 
     /**
@@ -3465,7 +3466,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (isFinishing()) return;
         if (reattached) detach(heading); // a game gone back into: left running, Try again goes back in
         else endSession(false, heading);
-        fail(heading, message, false);
+        problemPage(heading, message, false); // (fail() would say nothing: the game is ending now)
     }
 
     // ---- menu -------------------------------------------------------------------------------------
@@ -3499,7 +3500,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         final PlayMenu m = newMenu();
         panel = m;
         statsShown();
-        final boolean host = !joined && !inviteMode;
+        final boolean host = !guest();
         // a message or someone asking to join is why the menu was opened: start on the Party tab, on the answer
         // (a chat line only when it is recent: an old one leaves the dot, not the opening tab)
         boolean fresh = unreadFrom || System.currentTimeMillis() - chatAt < 120_000;
@@ -3575,7 +3576,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
 
     /** The sidebar for the open tab. Game: this game and its picture. Party: who is here, talking, the party. */
     private void fillMenu(final PlayMenu m) {
-        final boolean host = !joined && !inviteMode;
+        final boolean host = !guest();
         String other = getIntent().getStringExtra(EXTRA_JOIN_HOST);
         if (other == null || other.isEmpty()) other = inviteHost;
         // (no name: neutral, as the host may be anyone on this server; "friend" is for other servers)
@@ -3818,9 +3819,9 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
                         : "It goes on without you. Your game keeps running.",
                 "Stay in the party", hosting ? "End the party" : "Leave the party", true, () -> {
                     closeMenu();
-                    Party.gameOver = null;
                     Party.leave();
-                    Party.leftGame();
+                    Party.gameScreenOut(this); // (a guest's hooks)
+                    Party.leftGame();          // (and the host's game: out of it too)
                     partyGame = false; // nothing of the party's to tidy when this game ends
                     DebugLog.add(this, DebugLog.EVENT, "Native stream: " + (hosting ? "party ended" : "party left") + " from the game menu");
                     if (out) { endSession(false, "Left the party"); finish(); }
@@ -4336,7 +4337,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
      * room: phones on the server's page, people who came by link; its own phones hear the party anyway). Only the
      * host's TV, so no line goes round between TVs.
      */
-    boolean bridgesParty() { return partyGame && !joined && !inviteMode && Party.in(); }
+    boolean bridgesParty() { return partyGame && !guest() && Party.in(); }
 
     /** While a line from the room goes into the party's chat (it comes back as a party line: not sent to the room again). */
     private boolean bridgingIn;
@@ -4953,7 +4954,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, Selk
         if (idle == null) idle = new IdleWatch(store.stillPlayingMinutes() * 60_000L, now);
         StreamInput in = input;
         idle.used(Math.max(usedAt, in == null ? 0 : in.usedAt));
-        boolean counts = inFront && awayAt == 0 && !joined && !inviteMode && !party.roomHasOthers() && lostDlg == null
+        boolean counts = inFront && awayAt == 0 && !guest() && !party.roomHasOthers() && lostDlg == null
                 && launch.getVisibility() != View.VISIBLE;
         switch (idle.tick(now, counts)) {
             case IdleWatch.ASK: askStillPlaying(); break;

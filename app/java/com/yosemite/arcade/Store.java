@@ -196,7 +196,6 @@ final class Store {
     }
     void setStillPlayingMinutes(int m) { p.edit().putInt("stillPlayingMin", m).apply(); }
 
-    int graceMinutes() { return p.getInt("graceMin", 3); }
 
     boolean rumble() { return p.getBoolean("rumble", true); }
     void setRumble(boolean on) { p.edit().putBoolean("rumble", on).apply(); }

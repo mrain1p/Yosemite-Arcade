@@ -21,7 +21,7 @@ Software: `adb`; Node 22 or newer (the `.mjs` tools use its built-in WebSocket a
 
 Three things that waste an afternoon if you don't know them:
 
-- **Debug mode** (Settings, Updates & about) has to be on for anything that goes through DevTools (`cdp.mjs`, `profile.mjs`, `streamstats.mjs`, `wscapture.mjs`, `lanphone.mjs`) and for the start hooks (`am start -n com.yosemite.arcade/.HomeActivity --ei rom <id>` opens a game's page).
+- **Debug mode** (Settings, Updates & about) has to be on for anything that goes through DevTools (`cdp.mjs`, `profile.mjs`, `wscapture.mjs`, `lanphone.mjs`) and for the start hooks (`am start -n com.yosemite.arcade/.HomeActivity --ei rom <id>` opens a game's page).
 - **Injected gamepad presses** (`adb shell input gamepad keyevent KEYCODE_BUTTON_A`) only count as a controller while Debug mode is on. With it off the app ignores them, because they come from Android's virtual device and not from a real pad. Remote keys (`input keyevent KEYCODE_DPAD_CENTER`) always work.
 - **Never start a second run while one is still going.** Two scripts pressing keys on the same TV, or two fake phones on the same Chrome port, produce results that mean nothing.
 
@@ -234,7 +234,7 @@ node tests/device/selkies-probe.mjs <origin> <token> 10
 python tests/server/seatplay.py "manic miner" zxs shots/mm --keys "tap:space;tap:Return|wait:500|tap:Right"
 ```
 
-**[`streamstats.mjs`](streamstats.mjs)** and **[`wscapture.mjs`](wscapture.mjs)** look at RomM's own **web** stream player inside the app's web view: one samples its frame rate, bitrate and sound queue each second, the other records what it sends and receives. They are the reference for how the web player behaves, kept from when the native player was built against it. They say nothing about the native player, which reports its own numbers in the app's event log ("Native stream ended ...") and stats overlay.
+**[`wscapture.mjs`](wscapture.mjs)** looks at RomM's own **web** stream player inside the app's web view and records what it sends and receives: the reference for how the web player behaves, kept from when the native player was built against it. It says nothing about the native player, which reports its own numbers in the app's event log ("Native stream ended ...") and stats overlay.
 
 ## What does the app show when the server misbehaves?
 

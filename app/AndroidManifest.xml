@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.yosemite.arcade"
-    android:versionCode="113"
-    android:versionName="0.27.31">
+    android:versionCode="114"
+    android:versionName="0.27.32">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
@@ -147,20 +147,21 @@
             android:screenOrientation="fullUser"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
 
-        <!-- Yosemite Arcade's own stream player (native video, sound and controllers). -->
+        <!-- Yosemite Arcade's own stream player (native video, sound and controllers). It and the controller screen
+             are never rebuilt by a settings change (text size, language...): a rebuild would save and quit the game. -->
         <activity
             android:name=".StreamActivity"
             android:exported="false"
             android:launchMode="singleTop"
             android:screenOrientation="fullUser"
-            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale|fontWeightAdjustment|locale|layoutDirection|colorMode|touchscreen|mcc|mnc" />
         <!-- a phone or tablet as a controller in a TV's game, no picture (closes itself on a TV); turns with the phone -->
         <activity
             android:name=".PadActivity"
             android:exported="false"
             android:launchMode="singleTop"
             android:screenOrientation="fullUser"
-            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale|fontWeightAdjustment|locale|layoutDirection|colorMode|touchscreen|mcc|mnc" />
 
         <activity android:name=".ServersActivity" android:exported="false"
             android:theme="@style/AppTheme" android:screenOrientation="fullUser"

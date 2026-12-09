@@ -2,6 +2,20 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.32 (2026-12-08)
+
+Fixes for how a game ends, from the same review.
+
+**A game ends the same way however the news arrives.** When the host quits, you get "<name> ended the game" once, whether the word reaches you through the game, through Play together or from RomM. It no longer depends on which came first.
+
+**A problem in the middle of a game saves it first.** If a streamed game stops with an error while it runs, the app now saves and quits it on RomM before showing the problem, instead of leaving it running.
+
+**Changing the text size or language during a game no longer restarts it.** On a phone or a TV, a change to the system's text size, bold text or language while you play leaves the game running.
+
+**Leaving a party from the game menu always lets the party know.**
+
+**Old leftovers from RomM's own stream player are gone.** The app hasn't used RomM's web stream player for a while; its hidden controls, stats and settings were still in the app and are now removed. In-browser games keep their menu as before.
+
 ## 0.27.31 (2026-12-08)
 
 Fixes for settings, sign-in and switching, from the same review.
