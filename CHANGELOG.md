@@ -2,6 +2,17 @@
 
 Every release, newest first. The app shows new versions under Settings, Updates & about.
 
+## 0.27.47 (2026-12-09)
+
+Fixes found while tidying up the code:
+
+- **Sound:** when a game's sound moves to the TV's quicker sound output, closing the old one no longer holds everything else up, so there's no short hitch at that moment. If the move fails, the game stays on one working output instead of leaving a second one open.
+- **Parties on a phone:** "Message" on the party screen opens the chat, like everywhere else on a phone (it opened the TV's message box).
+- **Party chat** stops at 200 characters, the same as the chat screen.
+- **Players & controllers:** if a controller takes a seat while the Change seat list is open, picking that seat no longer bumps it. You see "The seats changed. Nothing was moved."
+- **Finding a server on your network** only lists machines that really answered there, and stops by itself after 45 seconds.
+- **Messages waiting to be sent** are kept until they go, even if saving them on the device fails. A saved list of profiles that can't be read is no longer replaced by an empty one.
+
 ## 0.27.46 (2026-12-09)
 
 **Third-party licences.** Settings, Updates & about has a new last row that lists the libraries inside the app (AndroidX WebKit and Core, ZXing) and the licence they come under.
