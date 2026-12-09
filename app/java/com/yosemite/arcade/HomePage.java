@@ -57,11 +57,7 @@ final class HomePage {
             }
             if (first == null) first = f;
         }
-        if (first == null) {
-            TextView t = a.ui.text("Nothing here yet: your consoles and games show up once RomM has some.", 22, Look.MUTED, 400);
-            LinearLayout s = a.section(col, 40);
-            a.title(s, t);
-        }
+        if (first == null) a.emptyNote(col, "Nothing here yet: your consoles and games show up once RomM has some.");
         if (heroSection != null) a.backdropPart.showBackdrop();
         return first;
     }

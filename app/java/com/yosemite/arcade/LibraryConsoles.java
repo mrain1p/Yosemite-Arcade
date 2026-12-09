@@ -141,13 +141,7 @@ final class LibraryConsoles {
             fl.leftMargin = a.ui.px(gap);
             line.addView(new View(a), fl);
         }
-        if (list.isEmpty()) {
-            TextView t = a.ui.text("No consoles match this filter.", 22, Look.MUTED, 400);
-            LinearLayout.LayoutParams l = LibraryUi.wrap();
-            l.leftMargin = a.ui.px(a.ui.edge());
-            l.topMargin = a.ui.px(40);
-            col.addView(t, l);
-        }
+        if (list.isEmpty()) a.emptyNote(col, "No consoles match this filter.");
         a.firstItem = first;
         return first;
     }
