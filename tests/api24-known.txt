@@ -36,12 +36,12 @@ DeviceCheckActivity.java | cannot find symbol | variable SOC_MODEL | class Build
 IdleScreen.java | cannot find symbol | class RenderEffect | package android.graphics
 LibraryActivity.java | cannot find symbol | class RenderEffect | package android.graphics
 LibraryActivity.java | cannot find symbol | method setRenderEffect(shot ? nul[...]LAMP)) | variable in of type ImageView
-LocalMedia.java | cannot find symbol | method getActiveRecordingConfiguration() | variable rec of type AudioRecord
-LocalMedia.java | cannot find symbol | method isClientSilenced() | variable c of type AudioRecordingConfiguration
 Look.java | no suitable method found for create(Typeface,int,boolean) |  | 
 MainActivity.java | cannot find symbol | class RenderProcessGoneDetail | 
 MainActivity.java | cannot find symbol | class RenderProcessGoneDetail | package android.webkit
 MainActivity.java | method does not override or implement a method from a supertype |  | 
+MicSend.java | cannot find symbol | method getActiveRecordingConfiguration() | variable rec of type AudioRecord
+MicSend.java | cannot find symbol | method isClientSilenced() | variable c of type AudioRecordingConfiguration
 Notify.java | cannot find symbol | class NotificationChannel | class Notify
 Notify.java | cannot find symbol | class NotificationChannel | class Notify
 Notify.java | cannot find symbol | class NotificationChannel | class Notify

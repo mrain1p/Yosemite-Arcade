@@ -258,7 +258,7 @@ final class RoomMedia {
     /**
      * Main thread: "You" shows while cameras are shown (the People setting), like the friends' tiles, and only while
      * someone else is in the game (alone, nobody sees you: no tile). Only the view comes and goes: what the camera
-     * captures and sends stays as it is (LocalMedia.SelfTexture), so the others see no gap.
+     * captures and sends stays as it is (SelfView.Texture), so the others see no gap.
      */
     private void showSelf() {
         if (selfBox == null) return;

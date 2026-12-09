@@ -434,16 +434,16 @@ final class PartyCall {
      * The call's camera waits while a game's camera is still open or closing (LocalMedia.cameraBusy): back from a
      * party's game the call starts at once, while that game's camera closes on its own thread (6-13 s on an
      * emulator), and a camera opened during that close never sent a picture; a camera that failed so was saved as
-     * off on a TV. The same gate as between two games' cameras, the same cap (CameraSteps.GATE_CAP_MS), then it opens
+     * off on a TV. The same gate as between two games' cameras, the same cap (CameraState.GATE_CAP_MS), then it opens
      * all the same. True: it waits (media() is called again shortly). Main thread.
      */
     private static boolean camWaits(Activity a) {
         if (!LocalMedia.cameraBusy()) return false;
         long now = android.os.SystemClock.uptimeMillis();
         if (camWaitSince == 0) camWaitSince = now;
-        if (CameraSteps.gate(true, now - camWaitSince) != CameraSteps.WAIT) {
+        if (CameraState.gate(true, now - camWaitSince) != CameraState.WAIT) {
             DebugLog.add(a, DebugLog.EVENT, "Party call: the game's camera still isn't closed after "
-                    + CameraSteps.GATE_CAP_MS / 1000 + " s; opening anyway");
+                    + CameraState.GATE_CAP_MS / 1000 + " s; opening anyway");
             return false;
         }
         MAIN.removeCallbacks(mediaAgain);
