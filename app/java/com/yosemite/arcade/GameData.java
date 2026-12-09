@@ -136,9 +136,6 @@ final class GameData {
         Shot(String path, String tag) { this.path = path; this.tag = tag; }
     }
 
-    /** RomM's picture folder: a metadata path such as ss_metadata.title_screen_path is relative to it. */
-    static final String RESOURCES = "/assets/romm/resources/";
-
     /**
      * The game page's screenshots from the game's detail: RomM's own (merged_screenshots), the title screen
      * (ScreenScraper's, else the ES-DE gamelist's: RomM's own continue-playing picture reads it the same way) and the
@@ -164,7 +161,7 @@ final class GameData {
     }
 
     /**
-     * RomM's screenshots, then the title screen (a path under RESOURCES), then yours, as they come: empty ones
+     * RomM's screenshots, then the title screen (a path under ImageCache.RESOURCES, RomM's picture folder), then yours, as they come: empty ones
      * skipped, a picture once whatever its "?..." part (the first kept).
      */
     static List<Shot> shots(List<String> official, String titleScreen, List<String> yours) {
@@ -172,7 +169,7 @@ final class GameData {
         Set<String> seen = new HashSet<>();
         for (String p : official) addShot(out, seen, p, null);
         if (titleScreen != null && !titleScreen.isEmpty() && !"null".equals(titleScreen))
-            addShot(out, seen, titleScreen.startsWith("/") ? titleScreen : RESOURCES + titleScreen, "Title screen");
+            addShot(out, seen, titleScreen.startsWith("/") ? titleScreen : ImageCache.RESOURCES + titleScreen, "Title screen");
         for (String p : yours) addShot(out, seen, p, "Yours");
         return out;
     }
@@ -282,34 +279,6 @@ final class GameData {
         s.games.addAll(parseList(body, url, skipId, 8));
         s.total = total(body);
         return s;
-    }
-
-    /** Your total time in this game from RomM's play sessions (milliseconds), -1 when RomM doesn't say. */
-    static long playTime(String base, int romId) {
-        String body = Library.get(base + "/api/play-sessions?rom_id=" + romId + "&limit=500");
-        if (body == null) return -1;
-        try {
-            Object v = new org.json.JSONTokener(body).nextValue();
-            JSONArray a = v instanceof JSONArray ? (JSONArray) v : v instanceof JSONObject ? ((JSONObject) v).optJSONArray("items") : null;
-            if (a == null) return -1;
-            long sum = 0;
-            for (int i = 0; i < a.length(); i++) {
-                JSONObject o = a.optJSONObject(i);
-                if (o == null) continue;
-                if (o.has("rom_id") && o.optInt("rom_id") != romId) continue;
-                long ms = o.optLong("duration_ms", -1);
-                if (ms < 0 && o.has("duration_seconds")) ms = o.optLong("duration_seconds") * 1000;
-                if (ms < 0 && o.has("duration")) ms = Math.round(o.optDouble("duration", 0) * 1000);
-                if (ms < 0) {
-                    long st = StreamScreens.isoTime(RommApi.str(o, "start_time")), en = StreamScreens.isoTime(RommApi.str(o, "end_time"));
-                    if (st > 0 && en > st) ms = en - st;
-                }
-                if (ms > 0 && ms < 24L * 3600_000L) sum += ms; // a session longer than a day is a broken record
-            }
-            return sum;
-        } catch (Exception e) {
-            return -1;
-        }
     }
 
     /** Every other version; the first `detailed` with their own details (regions, size, languages), the rest as RomM lists them. */

@@ -33,7 +33,6 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -694,31 +693,6 @@ public class SearchActivity extends TvActivity {
         schedule();
     }
 
-    /** Short console names for the Console control (as on the board); others: the name without its maker. */
-    private static final Map<String, String> SHORT = new HashMap<>();
-    static {
-        String[] s = {"n64", "N64", "ngc", "GameCube", "wii", "Wii", "wiiu", "Wii U", "nds", "DS", "3ds", "3DS", "n3ds", "New 3DS",
-                "gba", "GBA", "gbc", "GBC", "gb", "Game Boy", "nes", "NES", "famicom", "Famicom", "snes", "SNES", "sfam", "Super Famicom",
-                "psx", "PS1", "ps2", "PS2", "ps3", "PS3", "psp", "PSP", "psvita", "Vita", "switch", "Switch", "virtualboy", "Virtual Boy",
-                "genesis", "Genesis", "genesis-slash-megadrive", "Genesis", "megadrive", "Mega Drive", "sms", "Master System",
-                "gamegear", "Game Gear", "segacd", "Sega CD", "sega32", "32X", "saturn", "Saturn", "dc", "Dreamcast",
-                "xbox", "Xbox", "xbox360", "Xbox 360", "arcade", "Arcade", "neogeoaes", "Neo Geo", "tg16", "TurboGrafx-16",
-                "turbografx16--1", "TurboGrafx-16", "atari2600", "Atari 2600", "c64", "C64", "amiga", "Amiga", "dos", "DOS"};
-        for (int i = 0; i + 1 < s.length; i += 2) SHORT.put(s[i], s[i + 1]);
-    }
-
-    private static String shortName(String slug, String name) {
-        String s = SHORT.get(slug);
-        if (s != null) return s;
-        if (name == null || name.isEmpty()) return slug;
-        for (String maker : new String[]{"Nintendo ", "Sega ", "Sony ", "Microsoft ", "SNK ", "NEC ", "Bandai "}) {
-            if (name.startsWith(maker) && name.length() > maker.length() + 2 && Character.isLetter(name.charAt(maker.length()))) {
-                return name.substring(maker.length());
-            }
-        }
-        return name;
-    }
-
     private final int gridId = View.generateViewId(); // the results' id, known before they are built
 
     /** The Console control's id for More (the consoles that don't fit beside Filters); 0 is All. */
@@ -1254,7 +1228,7 @@ public class SearchActivity extends TvActivity {
                 c = new ConsoleCount();
                 c.slug = g.platform;
                 c.id = id;
-                c.name = shortName(g.platform, g.platformName);
+                c.name = BrowseUi.chipName(g.platform, g.platformName);
                 by.put(g.platform, c);
             }
             c.count++;
@@ -1447,42 +1421,6 @@ public class SearchActivity extends TvActivity {
 
     // ---- results grid ------------------------------------------------------------------------------
 
-    /**
-     * Region / language for the line under a cover, short as on the board: one flag, one language, "+N" for the
-     * other languages ("🇺🇸 EN", "EN +1"). Settings picks flag + language, language only, or nothing.
-     * Library.marks writes up to 3 regions, " · ", up to 3 languages (and " +K" past those).
-     */
-    private String marks(String m) {
-        int mode = UiPrefs.coverLanguage(this);
-        if (m == null || m.isEmpty() || mode == UiPrefs.LANG_OFF) return "";
-        String regions = "", langs = "";
-        int dot = m.indexOf(" · ");
-        if (dot >= 0) { regions = m.substring(0, dot); langs = m.substring(dot + 3); }
-        else if (looksLikeLanguages(m)) langs = m;
-        else regions = m;
-        String flag = regions.trim().isEmpty() ? "" : regions.trim().split(" ")[0];
-        String lang = "";
-        int more = 0;
-        for (String t : langs.trim().split(" ")) {
-            if (t.isEmpty()) continue;
-            if (t.startsWith("+")) { try { more += Integer.parseInt(t.substring(1)); } catch (NumberFormatException ignored) { } continue; }
-            if (lang.isEmpty()) lang = t.toUpperCase(java.util.Locale.ROOT);
-            else more++;
-        }
-        if (more > 0 && !lang.isEmpty()) lang += " +" + more;
-        if (mode != UiPrefs.LANG_FLAG) return lang;
-        return (flag + " " + lang).trim();
-    }
-
-    /** No " · " in the marks: languages when every part is a two-letter code ("En Ja") or "+N". */
-    private static boolean looksLikeLanguages(String m) {
-        for (String t : m.trim().split(" ")) {
-            if (t.isEmpty() || t.startsWith("+")) continue;
-            if (t.length() != 2 || !Character.isLetter(t.charAt(0)) || !Character.isLetter(t.charAt(1))) return false;
-        }
-        return true;
-    }
-
     /** The game without its region marks: on this board they sit under the cover, not on it. */
     private static Library.Game withoutMarks(Library.Game g) {
         Library.Game c = new Library.Game();
@@ -1558,7 +1496,7 @@ public class SearchActivity extends TvActivity {
             // "🇺🇸 EN · Streamed": region and language (short), then how it plays; the console name (when the
             // cover doesn't show it) goes last so it's what gets cut on a narrow line, not how it plays
             List<String> line = new ArrayList<>();
-            String m = marks(g.marks);
+            String m = Marks.cover(g.marks, UiPrefs.coverLanguage(SearchActivity.this));
             if (!m.isEmpty()) line.add(m);
             if (streamed) line.add("Streamed");
             else if (tv) line.add("On " + Device.here(SearchActivity.this));

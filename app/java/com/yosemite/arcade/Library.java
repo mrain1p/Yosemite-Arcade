@@ -281,40 +281,17 @@ final class Library {
     /** One version of a game per tile: RomM folds discs, regions and revisions of the same game together. */
     static final String GROUPED = "group_by_meta_id=true";
 
-    private static final String[][] FLAGS = {
-            {"usa", "US"}, {"europe", "EU"}, {"japan", "JP"}, {"australia", "AU"}, {"brazil", "BR"}, {"canada", "CA"},
-            {"china", "CN"}, {"france", "FR"}, {"germany", "DE"}, {"italy", "IT"}, {"korea", "KR"}, {"netherlands", "NL"},
-            {"spain", "ES"}, {"sweden", "SE"}, {"uk", "GB"}, {"united kingdom", "GB"}, {"russia", "RU"}, {"taiwan", "TW"},
-            {"hong kong", "HK"}, {"mexico", "MX"}, {"poland", "PL"}, {"portugal", "PT"}, {"denmark", "DK"}, {"norway", "NO"},
-            {"finland", "FI"}, {"greece", "GR"}, {"india", "IN"}, {"belgium", "BE"}, {"austria", "AT"}, {"switzerland", "CH"},
-    };
-
-    /** "🇺🇸 🇪🇺 · En Fr": up to three region flags (a globe for World, the name when there's no flag), then languages. */
+    /** "🇺🇸 🇪🇺 · En Fr": up to three region flags (a globe for World, the name when there's no flag), then languages (Marks.of). */
     static String marks(JSONArray regions, JSONArray languages) {
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; regions != null && i < regions.length() && i < 3; i++) {
-            String r = regions.optString(i, "").trim(), mark = null;
-            if (r.isEmpty()) continue;
-            String low = r.toLowerCase(java.util.Locale.ROOT);
-            if (low.equals("world")) mark = "\uD83C\uDF0D";
-            else if (low.equals("asia")) mark = "\uD83C\uDF0F";
-            else if (low.contains("latin")) mark = "\uD83C\uDF0E";
-            else for (String[] f : FLAGS) if (f[0].equals(low)) {
-                // a flag is its country code written in "regional indicator" letters
-                mark = new String(Character.toChars(0x1F1E6 + f[1].charAt(0) - 'A')) + new String(Character.toChars(0x1F1E6 + f[1].charAt(1) - 'A'));
-            }
-            if (sb.length() > 0) sb.append(' ');
-            sb.append(mark != null ? mark : r.length() > 3 ? r.substring(0, 3) : r);
-        }
-        StringBuilder l = new StringBuilder();
-        for (int i = 0; languages != null && i < languages.length() && i < 3; i++) {
-            String v = languages.optString(i, "").trim();
-            if (v.length() > 2) v = v.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + v.substring(1, 2).toLowerCase(java.util.Locale.ROOT); // English -> En
-            if (!v.isEmpty()) l.append(l.length() > 0 ? " " : "").append(v);
-        }
-        if (languages != null && languages.length() > 3) l.append(" +").append(languages.length() - 3);
-        if (l.length() > 0) sb.append(sb.length() > 0 ? " \u00b7 " : "").append(l);
-        return sb.toString();
+        return Marks.of(texts(regions), texts(languages));
+    }
+
+    /** A JSON array's entries as optString reads them (null: no array). */
+    static List<String> texts(JSONArray a) {
+        if (a == null) return null;
+        List<String> out = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) out.add(a.optString(i, ""));
+        return out;
     }
 
     /**

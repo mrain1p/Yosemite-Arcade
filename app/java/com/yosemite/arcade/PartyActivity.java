@@ -378,7 +378,7 @@ public class PartyActivity extends TvActivity {
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         sl.topMargin = ui.px(8);
         head.addView(sub, sl);
-        LibraryUi.FlowRow btns = new LibraryUi.FlowRow(this, ui.px(12) - 2 * in, ui.px(10) - 2 * in);
+        FlowRow btns = new FlowRow(this, ui.px(12) - 2 * in, ui.px(10) - 2 * in);
         for (View b : headerButtons()) btns.addView(b);
         LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         bl.setMargins(-in, ui.px(14) - in, -in, -in);
@@ -1344,7 +1344,7 @@ public class PartyActivity extends TvActivity {
     private View seats(int romId) {
         // (upright on a phone the chips wrap onto another line)
         boolean narrow = Look.narrow(this);
-        ViewGroup row = narrow ? new LibraryUi.FlowRow(this, ui.px(10), ui.px(8)) : new LinearLayout(this);
+        ViewGroup row = narrow ? new FlowRow(this, ui.px(10), ui.px(8)) : new LinearLayout(this);
         int max = TogetherData.maxPlayers(romId);
         int count = max >= 2 ? Math.min(4, max) : 4;
         java.util.List<String> order = Party.seatChips();

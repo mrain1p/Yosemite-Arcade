@@ -73,17 +73,6 @@ final class BrowseData {
         return id <= 0 ? null : Library.json(base + "/api/platforms/" + id);
     }
 
-    /** The stream container of a console in RomM's stream config (supports_live_states, label, ...), or null. */
-    static JSONObject container(String base, String slug) {
-        JSONObject sc = Library.json(base + "/api/streaming/config");
-        JSONArray cont = sc == null ? null : sc.optJSONArray("containers");
-        if (cont != null) for (int i = 0; i < cont.length(); i++) {
-            JSONObject o = cont.optJSONObject(i);
-            if (o != null && slug.equals(o.optString("platform"))) return o;
-        }
-        return null;
-    }
-
     /**
      * RomM's filter values of these games (genres, player_counts, ...: plain names, no counts), asked once; null on
      * failure. RomM 5.5 answers them at /api/roms/filter-values (same filters as /api/roms); /api/roms itself ignores
@@ -154,30 +143,6 @@ final class BrowseData {
         }
         Collections.sort(out, (x, y) -> Integer.parseInt(y[1]) - Integer.parseInt(x[1]));
         return out.size() > max ? new ArrayList<>(out.subList(0, max)) : out;
-    }
-
-    /** Hours you played these games (RomM's play sessions), or -1 when RomM doesn't say. */
-    static double hours(String base, Set<Integer> romIds) {
-        if (romIds.isEmpty()) return 0;
-        JSONArray a = Library.array(base + "/api/play-sessions?limit=10000");
-        if (a == null) return -1;
-        double sec = 0;
-        boolean any = false;
-        for (int i = 0; i < a.length(); i++) {
-            JSONObject s = a.optJSONObject(i);
-            if (s == null || !romIds.contains(s.optInt("rom_id"))) continue;
-            double d = -1;
-            if (s.has("duration_ms")) d = s.optDouble("duration_ms", -1) / 1000.0;
-            else if (s.has("duration_seconds")) d = s.optDouble("duration_seconds", -1);
-            else if (s.has("duration")) d = s.optDouble("duration", -1);
-            else {
-                long st = StreamScreens.isoTime(s.optString("start_time", s.optString("started_at", "")));
-                long en = StreamScreens.isoTime(s.optString("end_time", s.optString("ended_at", "")));
-                if (st > 0 && en > st) d = (en - st) / 1000.0;
-            }
-            if (d > 0) { sec += d; any = true; }
-        }
-        return any ? sec / 3600.0 : (a.length() == 0 ? 0 : -1);
     }
 
     /** Ids of the games you played of a query (theirs and their other versions'). */
