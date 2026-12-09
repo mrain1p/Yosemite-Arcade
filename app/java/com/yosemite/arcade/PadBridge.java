@@ -21,8 +21,7 @@ import org.json.JSONObject;
  * open; when it comes back it gets the same slot again.
  *
  * Standard mapping:
- *   buttons 0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 6 LT, 7 RT, 8 Select, 9 Start,
- *           10 L3, 11 R3, 12 Up, 13 Down, 14 Left, 15 Right, 16 Home
+ *   buttons in {@link Buttons}' order (0 A ... 16 Home)
  *   axes    0 left X, 1 left Y, 2 right X, 3 right Y
  */
 final class PadBridge {
@@ -133,7 +132,7 @@ final class PadBridge {
     static boolean isFromController(InputDevice dev, int source) {
         return ((source & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
                 || (source & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK)
-                && (isController(dev) || fakePads && dev != null && dev.isVirtual());
+                && Seats.counts(dev);
     }
 
     /** How many controllers are connected (one pad can show up as several input devices: counted once). */
@@ -179,7 +178,7 @@ final class PadBridge {
 
     /** Handles a controller key. Returns true when consumed (always, unless suspended). */
     boolean onKey(KeyEvent e) {
-        int idx = buttonIndex(e.getKeyCode());
+        int idx = Buttons.index(e.getKeyCode());
         if (idx < 0) return false;
         Pad p = padFor(e.getDevice());
         if (p == null) return false;
@@ -418,25 +417,18 @@ final class PadBridge {
     /** A phone takes the first free player (0-based), or -1 when all four are in use. Main thread. */
     int addPhone(String name) { return addPhone(name, -1); }
 
-    /**
-     * The same: player 1 first while nobody has it (the TV remote is never a player), then `prefer` (the phone's number
-     * from before), then the first free.
-     */
+    /** The same, `prefer` (the phone's number from before) as Seats.pick takes it: one seating rule everywhere. */
     int addPhone(String name, int prefer) {
-        int first = keptForController(0, null) ? -1 : 0;
-        for (int k = -2; k < SLOTS; k++) {
-            int i = k == -2 ? first : k < 0 ? prefer : k;
-            if (i < 0 || i >= SLOTS) continue;
-            if (pads[i] != null || takenElsewhere(i)) continue;
+        int i = Seats.pick(SLOTS, s -> pads[s] == null && !takenElsewhere(s), s -> keptForController(s, null), prefer, -1);
+        if (i >= 0) {
             Pad p = new Pad();
             p.deviceId = PHONE_ID - i;
             p.descriptor = "phone";
             p.name = "Phone: " + name;
             pads[i] = p;
             publishNow();
-            return i;
         }
-        return -1;
+        return i;
     }
 
     boolean isPhone(int slot) { return slot >= 0 && slot < SLOTS && pads[slot] != null && pads[slot].deviceId <= PHONE_ID; }
@@ -469,10 +461,7 @@ final class PadBridge {
      */
     boolean keptForController(int slot, String desc) {
         if (slots == null) return false;
-        for (int id : InputDevice.getDeviceIds()) {
-            InputDevice d = InputDevice.getDevice(id);
-            if (d == null || !(isController(d) || fakePads && d.isVirtual())) continue;
-            String k = d.getDescriptor();
+        for (String k : Seats.controllersOn().keySet()) {
             if (k != null && !k.equals(desc) && slots.remembered(k) == slot) return true;
         }
         return false;
@@ -600,28 +589,5 @@ final class PadBridge {
         InputDevice.MotionRange r = dev.getMotionRange(axis, e.getSource());
         float flat = r != null ? Math.max(r.getFlat(), DEADZONE) : DEADZONE;
         return Math.abs(v) < flat ? 0f : v;
-    }
-
-    static int buttonIndex(int keyCode) {
-        switch (keyCode) {
-            case KeyEvent.KEYCODE_BUTTON_A: return 0;
-            case KeyEvent.KEYCODE_BUTTON_B: return 1;
-            case KeyEvent.KEYCODE_BUTTON_X: return 2;
-            case KeyEvent.KEYCODE_BUTTON_Y: return 3;
-            case KeyEvent.KEYCODE_BUTTON_L1: return 4;
-            case KeyEvent.KEYCODE_BUTTON_R1: return 5;
-            case KeyEvent.KEYCODE_BUTTON_L2: return 6;
-            case KeyEvent.KEYCODE_BUTTON_R2: return 7;
-            case KeyEvent.KEYCODE_BUTTON_SELECT: return 8;
-            case KeyEvent.KEYCODE_BUTTON_START: return 9;
-            case KeyEvent.KEYCODE_BUTTON_THUMBL: return 10;
-            case KeyEvent.KEYCODE_BUTTON_THUMBR: return 11;
-            case KeyEvent.KEYCODE_DPAD_UP: return 12;
-            case KeyEvent.KEYCODE_DPAD_DOWN: return 13;
-            case KeyEvent.KEYCODE_DPAD_LEFT: return 14;
-            case KeyEvent.KEYCODE_DPAD_RIGHT: return 15;
-            case KeyEvent.KEYCODE_BUTTON_MODE: return 16;
-            default: return -1;
-        }
     }
 }

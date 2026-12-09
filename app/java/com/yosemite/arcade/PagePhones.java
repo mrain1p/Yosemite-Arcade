@@ -8,8 +8,6 @@ import org.json.JSONObject;
 
 import java.util.Collections;
 import java.util.Map;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Phones as controllers for an in-browser game: the same phone page and touch pads as for streams (PhoneHub,
@@ -60,25 +58,16 @@ final class PagePhones {
             @Override public String invite(String permission) { return null; } // the game runs on this TV: nothing to join from afar
             @Override public int claimSlot(String name) { return claimSlot(name, -1); }
             @Override public int claimSlot(String name, int prefer) {
-                final int[] got = {-1};
                 // a wait that gave up seats nobody later; a seating already under way is waited for (StreamParty's too)
-                final java.util.concurrent.atomic.AtomicBoolean open = new java.util.concurrent.atomic.AtomicBoolean(true);
-                final CountDownLatch done = new CountDownLatch(1);
-                main.post(() -> {
-                    if (!open.compareAndSet(true, false)) return;
-                    try {
-                        if (!host.gameUrl().isEmpty()) got[0] = pads.addPhone(name, prefer);
-                        if (got[0] >= 0) {
-                            host.notice(name + " joined with a phone as player " + (got[0] + 1));
-                            DebugLog.add(activity, DebugLog.EVENT, "Phone player " + (got[0] + 1) + ": " + name + " (in-browser game)");
-                            host.playersChanged();
-                        }
-                    } finally { done.countDown(); }
-                });
-                try {
-                    if (!done.await(2, TimeUnit.SECONDS) && !open.compareAndSet(true, false)) done.await();
-                } catch (InterruptedException ignored) { }
-                return got[0];
+                return Ui.callAndWait(main, () -> {
+                    int got = host.gameUrl().isEmpty() ? -1 : pads.addPhone(name, prefer);
+                    if (got >= 0) {
+                        host.notice(name + " joined with a phone as player " + (got + 1));
+                        DebugLog.add(activity, DebugLog.EVENT, "Phone player " + (got + 1) + ": " + name + " (in-browser game)");
+                        host.playersChanged();
+                    }
+                    return got;
+                }, -1);
             }
             @Override public void releaseSlot(int slot, String name) {
                 main.post(() -> { pads.removePhone(slot); host.notice(name + "'s phone left"); host.playersChanged(); });

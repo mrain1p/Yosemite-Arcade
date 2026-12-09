@@ -1,6 +1,5 @@
 package com.yosemite.arcade;
 
-import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 
@@ -179,11 +178,8 @@ final class Presence {
     private static void open() {
         final String base = feedBase;
         if (base == null || onChange == null) return;
-        Uri u = Uri.parse(base);
-        boolean tls = "https".equals(u.getScheme());
-        int port = u.getPort() > 0 ? u.getPort() : (tls ? 443 : 80);
-        String host = u.getHost();
-        if (host == null) return;
+        WsRoute route = WsRoute.of(base, null);
+        if (route == null) return;
         final SelkiesSocket[] mine = new SelkiesSocket[1];
         SelkiesSocket s = new SelkiesSocket(new SelkiesSocket.Listener() {
             @Override public void onOpen(String protocol) { }
@@ -212,7 +208,6 @@ final class Presence {
         feed = s;
         s.silenceTimeoutMs = 90_000; // RomM pings well inside that
         s.extraHeaders = Auth.headers(base);
-        s.connect(host, port, tls ? host : null, host + (u.getPort() > 0 ? ":" + u.getPort() : ""),
-                "/ws/socket.io/?EIO=4&transport=websocket", new String[0], base);
+        s.connect(route, "/ws/socket.io/?EIO=4&transport=websocket", new String[0]);
     }
 }

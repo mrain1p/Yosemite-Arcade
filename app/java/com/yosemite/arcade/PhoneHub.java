@@ -24,9 +24,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * room chat comes back to the phones. "Watch & talk" and "Share an invite" use the stream server's own invite
  * links (they work from anywhere). Everything sits behind a random secret in the path.
  *
- * Phone -> TV (text): "hello,<name>[,<seat>]" (wants a controller; seat = the slot it held before it left, -1 none) |
- * "b,<index>,<value>" | "a,<index>,<value>" |
- * "chat,<text>" | "k,<key>,<0|1>" | "m,<dx>,<dy>" | "mb,<mask>" | "ping".  Pad faces are the flat assets pad_<Family>.html / .json (+ pad_index.json, pad_touch.js).  TV -> phone: "slot,<1-4>,<slot>" (player number, pad index) | "slot,0" | "full" | "chat,<from>,<text>" | "rumble,<ms>" | "bye".
+ * The websocket's words both ways are {@link LanWords}'s (one table; PadLan speaks them as a phone). Pad faces are the
+ * flat assets pad_<Family>.html / .json (+ pad_index.json, pad_touch.js).
  * HTTP: "info" (game, console, slug, players, host, seats [{n, name, phone}], seatsKnown, free) | "cover" (box art) |
  * "invite?type=participant|readonly".
  */
@@ -42,6 +41,8 @@ final class PhoneHub {
         int claimSlot(String name);
         /** The same, trying `prefer` (the number the phone had before, -1 = none) first. */
         default int claimSlot(String name, int prefer) { return claimSlot(name); }
+        /** Phones may be moved between seats by hand now (Phones.move, between games). Asked under the hub's seating lock. */
+        default boolean seatsMovable() { return false; }
         void releaseSlot(int slot, String name);
         /** The player number the game gives this slot (1-based; a stream packs players onto its seats), 0 = unknown. */
         default int seatShown(int slot) { return slot + 1; }
@@ -89,6 +90,11 @@ final class PhoneHub {
     private final List<Client> clients = new CopyOnWriteArrayList<>();
     private final java.util.concurrent.atomic.AtomicInteger connections = new java.util.concurrent.atomic.AtomicInteger();
     private final java.util.concurrent.ExecutorService sender = java.util.concurrent.Executors.newSingleThreadExecutor();
+    /**
+     * One seating, freeing or moving at a time, across every phone: a hello, a new game, a freed seat and a move between
+     * games can come together, and the host's claim reads which seats the other phones hold (PP-C13).
+     */
+    private final Object seating = new Object();
 
     PhoneHub(Context c, Host host) {
         this.context = c.getApplicationContext();
@@ -118,7 +124,7 @@ final class PhoneHub {
         running = false;
         final List<Client> all = new java.util.ArrayList<>(clients);
         clients.clear();
-        for (Client c : all) c.send("bye");
+        for (Client c : all) c.send(LanWords.BYE);
         try {
             sender.execute(() -> { for (Client c : all) c.close(); });
             sender.shutdown();
@@ -132,13 +138,13 @@ final class PhoneHub {
     void broadcastChat(String from, String text) { broadcastChat(from, text, null); }
 
     private void broadcastChat(String from, String text, Client except) {
-        String line = "chat," + clean(from) + "," + text.replace('\n', ' ');
+        String line = LanWords.chat(from, text);
         for (Client c : clients) if (c != except) c.send(line);
     }
 
     /** Rumble for the phone playing this slot (pad index). */
     void rumble(int slot, int ms) {
-        for (Client c : clients) if (c.slot == slot) c.send("rumble," + ms);
+        for (Client c : clients) if (c.slot == slot) c.send(LanWords.rumble(ms));
     }
 
     /**
@@ -148,14 +154,14 @@ final class PhoneHub {
     void reseat() {
         for (Client c : clients) {
             if (!c.hello) continue;
-            synchronized (c.seating) {
+            synchronized (seating) {
                 int prefer = c.slot;
                 c.slot = -1;
                 c.seat(prefer);
                 c.waiting = c.slot < 0; // "slot,0": it gets the next seat that comes free in this game (seatWaiting)
             }
             c.send(slotMsg(c));
-            c.send("game");
+            c.send(LanWords.GAME);
         }
         Phones.changed();
     }
@@ -183,29 +189,11 @@ final class PhoneHub {
      */
     private String slotMsg(Client c) {
         int s = c.slot;
-        if (s < 0) { c.shown = 0; return "slot,0"; }
+        if (s < 0) { c.shown = 0; return LanWords.slot(0, -1); }
         int n = host.seatShown(s);
         if (n <= 0) n = s + 1;
         c.shown = n;
-        return "slot," + n + "," + s;
-    }
-
-    /** The slot a hello names ("hello,<name>,<slot>": a page coming back asks for the one it let go), -1 for none. */
-    static int helloSeat(String rest) {
-        int c = rest.lastIndexOf(',');
-        if (c < 0) return -1;
-        try {
-            int s = Integer.parseInt(rest.substring(c + 1).trim());
-            return s >= 0 && s < PadBridge.SLOTS ? s : -1;
-        } catch (NumberFormatException notASeat) { return -1; }
-    }
-
-    /** The name in a hello: all of it, less a trailing ",<slot>" (the page takes commas out of names). */
-    static String helloName(String rest) {
-        int c = rest.lastIndexOf(',');
-        if (c < 0) return rest;
-        try { Integer.parseInt(rest.substring(c + 1).trim()); return rest.substring(0, c); }
-        catch (NumberFormatException notASeat) { return rest; }
+        return LanWords.slot(n, s);
     }
 
     /**
@@ -240,22 +228,30 @@ final class PhoneHub {
             c.waiting = false;
             c.seat(-1);
             c.send(slotMsg(c));
-            c.send("wait");
+            c.send(LanWords.WAIT);
         }
         Phones.changed();
     }
 
-    /** Between games (Phones.move): the phone in seat `from` takes `to`; a phone already there gets `from`. */
+    /**
+     * Between games (Phones.move): the phone in seat `from` takes `to`; a phone already there gets `from`. Under the
+     * seating lock, and only while the host says seats may be moved (no game took the phones meanwhile), so a hello
+     * seated at the same moment can't get the same seat (PP-C13).
+     */
     boolean move(int from, int to) {
         if (from == to || to < 0 || to >= PadBridge.SLOTS) return false;
         Client mover = null, other = null;
-        for (Client c : clients) {
-            if (c.slot == from) mover = c;
-            else if (c.slot == to) other = c;
+        synchronized (seating) {
+            if (!host.seatsMovable()) return false;
+            for (Client c : clients) {
+                if (c.slot == from) mover = c;
+                else if (c.slot == to) other = c;
+            }
+            if (mover == null) return false;
+            if (other != null) other.slot = from;
+            mover.slot = to;
         }
-        if (mover == null) return false;
-        if (other != null) { other.slot = from; other.send(slotMsg(other)); }
-        mover.slot = to;
+        if (other != null) other.send(slotMsg(other));
         mover.send(slotMsg(mover));
         Phones.changed();
         return true;
@@ -422,10 +418,6 @@ final class PhoneHub {
         }
     }
 
-    private static String clean(String s) {
-        return s == null ? "" : s.replace(",", " ").replace('\n', ' ').trim();
-    }
-
     // ---- one phone on the websocket ----------------------------------------------------------------
 
     private final class Client {
@@ -437,9 +429,6 @@ final class PhoneHub {
         volatile int shown; // the player number the phone shows now (0 = none)
         /** Seatless since its game started ("slot,0"): offered the next seat that comes free (seatWaiting). */
         volatile boolean waiting;
-        /** One seating or freeing at a time: a hello, a new game and a freed seat can ask together. */
-        final Object seating = new Object();
-
         Client(Socket s, OutputStream out) { this.socket = s; this.out = out; }
 
         void read(DataInputStream in) throws Exception {
@@ -464,20 +453,16 @@ final class PhoneHub {
         }
 
         private void message(String m) {
-            if (m.startsWith("b,") || m.startsWith("a,")) {
+            LanWords.Said w = LanWords.Said.read(m);
+            if (w.kind == LanWords.Said.PRESS) {
                 if (slot < 0) return;
-                String[] f = m.split(",");
-                if (f.length < 3) return;
-                try {
-                    host.input(slot, m.charAt(0) == 'b', Integer.parseInt(f[1]), Float.parseFloat(f[2]));
-                } catch (Exception ignored) { }
-            } else if (m.startsWith("hello,")) {
-                String rest = m.substring(6);
-                name = clean(helloName(rest));
+                host.input(slot, w.button, w.i, w.v);
+            } else if (w.kind == LanWords.Said.HELLO) {
+                name = LanWords.clean(w.text);
                 if (name.isEmpty()) name = "Phone";
                 if (name.length() > 24) name = name.substring(0, 24);
                 hello = true;
-                int want = helloSeat(rest);
+                int want = w.i;
                 // the same phone back after a Wi-Fi blink: its old connection isn't noticed as dead for up to 25 s and
                 // still holds the seat. A hello naming that seat, with the same name from the same address, takes it
                 // over (the old one is let go now; its own clean-up later finds no seat to free)
@@ -492,34 +477,29 @@ final class PhoneHub {
                 }
                 // its seat from before when still free (the game, the lobby or the page's players decide)
                 seat(want);
-                send(slot < 0 ? "full" : slotMsg(this));
+                send(slot < 0 ? LanWords.FULL : slotMsg(this));
                 // nothing running yet (the app-wide page): the phone waits on its pad for the next game
                 String g = host.gameName();
-                if (slot >= 0 && (g == null || g.isEmpty())) send("wait");
+                if (slot >= 0 && (g == null || g.isEmpty())) send(LanWords.WAIT);
                 Phones.changed();
-            } else if (m.startsWith("k,")) {
+            } else if (w.kind == LanWords.Said.KEY) {
                 if (slot < 0) return;
-                int c = m.lastIndexOf(',');
-                if (c > 2) host.key(m.substring(2, c), m.endsWith(",1"));
-            } else if (m.startsWith("m,")) {
+                host.key(w.text, w.down);
+            } else if (w.kind == LanWords.Said.MOUSE) {
                 if (slot < 0) return;
-                String[] f = m.split(",");
-                try { host.mouse(Integer.parseInt(f[1]), Integer.parseInt(f[2])); } catch (Exception ignored) { }
-            } else if (m.startsWith("mb,")) {
+                host.mouse(w.i, w.dy);
+            } else if (w.kind == LanWords.Said.MOUSE_BUTTONS) {
                 if (slot < 0) return;
-                try { host.mouseButtons(Integer.parseInt(m.substring(3))); } catch (Exception ignored) { }
-            } else if (m.startsWith("chat,")) {
-                String text = m.substring(5).trim();
-                if (text.length() > 300) text = text.substring(0, 300);
-                if (text.isEmpty()) return;
-                host.chat(name, text);
-                broadcastChat(name, text, this); // the sender already shows its own message
+                host.mouseButtons(w.i);
+            } else if (w.kind == LanWords.Said.CHAT) {
+                host.chat(name, w.text);
+                broadcastChat(name, w.text, this); // the sender already shows its own message
             }
         }
 
         /** Frees its seat once: a phone coming back may let it go first, then this connection's own end finds none. */
         void gone() {
-            synchronized (seating) {
+            synchronized (PhoneHub.this.seating) {
                 waiting = false;
                 int s = slot;
                 slot = -1;
@@ -529,7 +509,7 @@ final class PhoneHub {
 
         /** A seat when it has none (`prefer` first, -1 = any); true when it got one now. */
         boolean seat(int prefer) {
-            synchronized (seating) {
+            synchronized (PhoneHub.this.seating) {
                 if (slot >= 0) return false;
                 slot = host.claimSlot(name, prefer);
                 return slot >= 0;

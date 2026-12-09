@@ -112,10 +112,12 @@ final class RoomLink implements SelkiesSocket.Listener {
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final java.util.LinkedList<String> sent = new java.util.LinkedList<>();
-    private final String origin, station, directHost, token;
+    private final String origin, station, token;
+    /** Where the room's socket goes (its direct route at home, tried once). */
+    private final WsRoute route;
     private final Events events;
     private SelkiesSocket socket;
-    private boolean stopped, triedDirect;
+    private boolean stopped;
     private int retries;
     private volatile String myId = ""; // the controller line's publicId (a host: ourselves; a guest: the host)
     private volatile String me = "";      // a guest: its seat's publicId (the session context's userPublicId)
@@ -230,7 +232,7 @@ final class RoomLink implements SelkiesSocket.Listener {
     RoomLink(String streamOrigin, String station, String directHost, String userToken, Events events) {
         this.origin = streamOrigin;
         this.station = station;
-        this.directHost = directHost;
+        this.route = WsRoute.of(streamOrigin, directHost);
         this.token = userToken;
         this.events = events;
     }
@@ -240,17 +242,12 @@ final class RoomLink implements SelkiesSocket.Listener {
 
     void start() {
         if (stopped) return;
-        Uri u = Uri.parse(origin);
-        boolean tls = "https".equals(u.getScheme());
-        int port = u.getPort() > 0 ? u.getPort() : (tls ? 443 : 80);
-        String host = u.getHost();
-        String tcpHost = tls && directHost != null && !triedDirect ? directHost : host;
-        if (tcpHost.equals(directHost)) triedDirect = true;
+        SelkiesSocket old = socket;
+        if (old != null) old.close(); // (one connection at a time: the one before has ended by now)
         socket = new SelkiesSocket(this);
         socket.aliveMs = ALIVE_MS;
         socket.maxMessage = 256 << 10; // a camera frame is under 64 KB: a bigger message is not one of ours
-        socket.connect(tcpHost, port, tls ? host : null, host + (u.getPort() > 0 ? ":" + u.getPort() : ""),
-                station + "/ws/room?token=" + Uri.encode(token), new String[0], origin);
+        socket.connect(route, station + "/ws/room?token=" + Uri.encode(token), new String[0]);
     }
 
     void stop() {
