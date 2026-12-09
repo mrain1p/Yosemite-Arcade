@@ -173,7 +173,10 @@ final class SelkiesSocket {
     /** Connected and not closed (before the handshake, and once closed, binary messages may be refused). */
     boolean isOpen() { return open && !closed; }
 
-    /** A binary message (voice / camera frames). Dropped when the connection is backed up: live media can't wait. */
+    /**
+     * A binary message (voice / camera frames). Dropped when the connection is backed up: live media can't wait.
+     * The array is masked in place as it goes out (writeFrame): hand over a fresh one, never one kept or sent again.
+     */
     boolean sendBinary(byte[] data) {
         if (closed || outbox.size() > 40) return false;
         return outbox.offer(new Binary(data));
@@ -182,6 +185,7 @@ final class SelkiesSocket {
     /**
      * A binary message that must go even with a backlog of voice and camera frames (a word, not live media): ahead of
      * that backlog, so it is out before a close that follows (the host's "I'm ending the game" was lost behind it).
+     * Masked in place too, as sendBinary.
      */
     boolean sendBinaryAlways(byte[] data) {
         if (closed) return false;
@@ -343,7 +347,7 @@ final class SelkiesSocket {
         writer.start();
     }
 
-    /** Client frames must be masked (RFC 6455 5.3). */
+    /** Client frames must be masked (RFC 6455 5.3). The payload is masked in place: the caller's own array for a binary message. */
     private void writeFrame(OutputStream out, int b0, byte[] payload, byte[] maskKey) throws IOException {
         int len = payload.length;
         out.write(b0);

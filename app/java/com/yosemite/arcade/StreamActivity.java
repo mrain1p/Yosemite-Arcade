@@ -34,7 +34,8 @@ import org.json.JSONObject;
  *   SelkiesSocket (websocket) → VideoPipe (hardware low-latency decoder → SurfaceView)
  *                             → AudioEngine (Opus → AAudio low-latency output)
  *   PadBridge → StreamInput (controller messages sent the moment they change)
- * If the native player can't start, it says why (Try again / Back); RomM's web player is only used when the setting is off.
+ * If the native player can't start, it says why (Try again / Back) and frees the console; there is no hand-over to
+ * RomM's web player.
  */
 public class StreamActivity extends Activity implements PadBridge.Listener, WsSlot.Listener,
         VideoPipe.Listener, Device.LongSide, Device.Turning, PhoneNotes.Owner, PlayingWatch.Corner {
@@ -1025,7 +1026,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                 + (g.here ? "on this device" : "elsewhere") + ")");
         // another device of mine showing it lets go (privately, to my own name's other connections: rule 11). Also
         // when this device's note says it started here: another device may have gone back into it since.
-        try { Hangout.send("game-moved", new JSONObject().put("platform", session.platform).put("claimed_at", g.claimedAt), Hangout.me()); } catch (Exception ignored) { }
+        try { Hangout.send("game-moved", new JSONObject().put("platform", session.platform).put("claimed_at", g.claimedAt), Hangout.me()); }
+        catch (Exception e) { DebugLog.add(this, DebugLog.ERROR, "Native stream: game-moved not sent: " + e); }
         work.postDelayed(heartbeat, 15_000);
         work.post(party::loadRoomContext);
         step(2, null);
@@ -1070,7 +1072,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                 if (e.over) Lockout.over(g.claimedAt, s.platform, oldName, System.currentTimeMillis());
             } finally { Lockout.ended(g.claimedAt); }
             if (e.over) { // another device of mine still showing it lets go at once, with no call to RomM (rule 11: privately, to my own name)
-                try { Hangout.send("game-ended", new JSONObject().put("platform", s.platform).put("claimed_at", g.claimedAt), Hangout.me()); } catch (Exception ignored) { }
+                try { Hangout.send("game-ended", new JSONObject().put("platform", s.platform).put("claimed_at", g.claimedAt), Hangout.me()); }
+                catch (Exception x) { DebugLog.add(this, DebugLog.ERROR, "Native stream: game-ended not sent: " + x); }
             }
             final StreamSession.End done = e;
             final int code = e.reply.code;
@@ -1131,7 +1134,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                     .put("platform", session.platform).put("container", session.container == null ? "" : session.container)
                     .put("claimedAt", at).put("save", session.startSave).put("open", openToOthers).put("disc", disc).put("pid", android.os.Process.myPid())
                     .put("tvs", tvs).put("phones", phones == null ? new JSONObject() : phones));
-        } catch (Exception ignored) { }
+        } catch (Exception e) { DebugLog.add(this, DebugLog.ERROR, "Native stream: this device's note of its game not written: " + e); }
     }
 
     /** Going back in: what the phones had said in this game's room (from its claim note), for the new room link. */
@@ -1368,7 +1371,8 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         DebugLog.add(this, DebugLog.EVENT, "Native stream: claimed " + session.platform + " (" + session.label + ") for " + gameName
                 + " in container " + session.container + " at " + session.claimedAt
                 + (session.startDisc > 0 ? " on disc " + discNumber(session.startDisc) : "")
-                + (freeingSince > 0 ? ", after " + (System.currentTimeMillis() - freeingSince) / 1000 + " s waiting for the console to free up" : ""));
+                + (freeingSince > 0 ? ", after " + (System.currentTimeMillis() - freeingSince) / 1000 + " s waiting for the console to free up" : "")
+                + (session.configMissed.isEmpty() ? "" : "; " + session.configMissed + ": its autosave slot, live states and disc swap are the defaults"));
         // the game is on that disc from now on; any start that names no disc puts it back on its first
         if (session.startDisc > 0) currentDisc = Math.max(1, discNumber(session.startDisc));
         if (session.startDisc == 0) store.setStreamDisc(serverId(), noteWho, romId, 0, 0);
@@ -2187,7 +2191,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
                 if (rateOpened < 0) rateOpened = open;
             }
             socket.sendText("SETTINGS," + s);
-        } catch (Exception ignored) { }
+        } catch (Exception e) { DebugLog.add(this, DebugLog.ERROR, "Native stream: SETTINGS not sent: " + e); }
         sizeChecked = false;
         // a decoder that was paced says so again on a new connection; resting (away, picture hidden) it says 0
         if (!guest()) video.restatePace();
@@ -2566,7 +2570,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
             gone.removeAll(now);
             DebugLog.add(this, DebugLog.EVENT, "Stream server settings changed:"
                     + (added.isEmpty() ? "" : " new " + added) + (gone.isEmpty() ? "" : " gone " + gone));
-        } catch (Exception ignored) { }
+        } catch (Exception e) { DebugLog.add(this, DebugLog.EVENT, "Native stream: the server's settings not read: " + e); }
     }
 
     /**
@@ -2737,7 +2741,7 @@ public class StreamActivity extends Activity implements PadBridge.Listener, WsSl
         final boolean over = game.endedByRomm(); // RomM ended it: a save-and-exit or release would find nothing to end
         // a game gone back into holds progress before its picture shows: ending it never throws that away
         final boolean save = !over && (saveAsked || reattached && !game.ran());
-        stats.summary(why + (over ? ", already ended by RomM" : save ? ", saved" : ", not saved"));
+        stats.summary(why + (over ? ", already ended by RomM" : guest() ? ", a guest: nothing of theirs to save" :save ? ", saved" : ", not saved"));
         // (before teardown: whether the room showed anyone else)
         boolean tell = openToOthers || opennessUnknown && party.roomHasOthers();
         restPace("the game ends"); // (before the socket closes: whether the server forgets a pace with its client isn't known)

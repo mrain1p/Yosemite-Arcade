@@ -102,10 +102,9 @@ static AAudioStream *openStream(Out *o, aaudio_sharing_mode_t share, int plain) 
     AAudioStreamBuilder_setFormat(b, AAUDIO_FORMAT_PCM_I16);
     AAudioStreamBuilder_setChannelCount(b, o->channels);
     AAudioStreamBuilder_setSampleRate(b, o->rate);
-#if __ANDROID_API__ >= 28
-    AAudioStreamBuilder_setUsage(b, AAUDIO_USAGE_GAME);
-    AAudioStreamBuilder_setContentType(b, AAUDIO_CONTENT_TYPE_MUSIC);
-#endif
+    /* No usage (GAME) or content type: those calls are Android 9's, and this library is built for API 26, so the
+       stream has AAudio's defaults. Setting them would take __builtin_available and weak symbols, and a listen on
+       a real TV, since the usage can change which output the device picks. */
     AAudioStreamBuilder_setDataCallback(b, onData, o);
     AAudioStreamBuilder_setErrorCallback(b, onError, o);
     AAudioStream *s = NULL;
@@ -170,6 +169,8 @@ Java_com_yosemite_arcade_NativeAudio_write(JNIEnv *env, jclass cls, jlong h, jsh
     unsigned long r = atomic_load_explicit(&o->rd, memory_order_acquire);
     int space = o->capacity - (int) (w - r);
     int n = frames < space ? frames : space;
+    int held = (int) ((*env)->GetArrayLength(env, pcm) / o->channels); /* never past the end of Java's array */
+    if (n > held) n = held;
     if (n <= 0) return 0;
     jshort *src = (*env)->GetPrimitiveArrayCritical(env, pcm, NULL);
     if (!src) return 0; /* (out of memory: SA-D3) */

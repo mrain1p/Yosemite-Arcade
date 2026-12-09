@@ -500,18 +500,7 @@ final class StreamParty {
         if (!phones.isEmpty()) kit().removePhones(p, this::removePhonePlayer);
         // on the first empty seat when there is one (adding a player is why most people come here), else as drawn
         p.first = firstSeat != null ? firstSeat.view : links.view;
-        boolean mic = false, cam = false; // (your mic and camera are on the Party tab, under Voice & camera)
-        if (mic || cam) {
-            p.head("You");
-            if (mic) {
-                final PlayMenu.Row[] r = new PlayMenu.Row[1];
-                r[0] = p.switchRow(Icons.I.MIC, "Your mic", "On", "Off", a.mineOn(false), () -> a.toggleMine(false));
-            }
-            if (cam) {
-                final PlayMenu.Row[] r = new PlayMenu.Row[1];
-                r[0] = p.switchRow(Icons.I.CAMERA, "Your camera", "On", "Off", a.mineOn(true), () -> a.toggleMine(true));
-            }
-        }
+        // (your mic and camera are not here: they are on the Party tab, under Voice & camera)
         if (m.topIs(PlayMenu.Kind.PLAYERS)) m.replaceTop(p); else m.push(p);
     }
 
@@ -812,8 +801,10 @@ final class StreamParty {
             if (!key.equals(invitesFor)) { invites.clear(); invitesFor = key; }
             String link = invites.get(permission);
             if (link != null) return link;
-            link = StationApi.invite(a.streamOrigin, a.station, token, permission);
-            DebugLog.add(a, link != null ? DebugLog.EVENT : DebugLog.NETWORK, "Invite link (" + permission + "): " + (link != null ? "made" : "not made"));
+            int[] code = {0};
+            link = StationApi.invite(a.streamOrigin, a.station, token, permission, code);
+            DebugLog.add(a, link != null ? DebugLog.EVENT : DebugLog.NETWORK, "Invite link (" + permission + "): " + (link != null ? "made"
+                    : code[0] == 0 ? "not made (no answer)" : "not made (" + code[0] + ")"));
             if (link != null) invites.put(permission, link);
             return link;
         }

@@ -30,6 +30,15 @@ final class StationApi {
 
     /** A call; the body text of a 2xx answer, else null. */
     static String call(String streamOrigin, String token, String method, String path, String json) {
+        RommApi.Reply r = reply(streamOrigin, token, method, path, json);
+        return r.ok() ? r.body : null;
+    }
+
+    /**
+     * A call's whole answer: its HTTP status, and the body text of a 2xx. Code 0 when there was no answer at all (no
+     * network, a timeout, the body not read), so a refusal and no answer are told apart.
+     */
+    static RommApi.Reply reply(String streamOrigin, String token, String method, String path, String json) {
         java.net.HttpURLConnection c = null;
         try {
             c = open(signed(streamOrigin, path, token), method, 5000, 8000);
@@ -39,10 +48,10 @@ final class StationApi {
                 try (java.io.OutputStream o = c.getOutputStream()) { o.write(json.getBytes(StandardCharsets.UTF_8)); }
             }
             int code = c.getResponseCode();
-            if (code < 200 || code >= 300) return null;
-            return Romm.read(c.getInputStream());
+            if (code < 200 || code >= 300) return new RommApi.Reply(code, null);
+            return new RommApi.Reply(code, Romm.read(c.getInputStream()));
         } catch (Exception e) {
-            return null;
+            return new RommApi.Reply(0, null);
         } finally {
             if (c != null) c.disconnect();
         }
@@ -123,12 +132,16 @@ final class StationApi {
         }
     }
 
-    /** A link that lets someone join: permission "participant" (plays) or "readonly" (watches). Null when refused. */
-    static String invite(String streamOrigin, String station, String token, String permission) {
-        String r = call(streamOrigin, token, "POST", station + "/api/session/invite", "{\"permission\":\"" + permission + "\"}");
-        if (r == null) return null;
+    /**
+     * A link that lets someone join: permission "participant" (plays) or "readonly" (watches). Null when refused.
+     * code, when given: code[0] is the answer's HTTP status (0: no answer at all), for the event log.
+     */
+    static String invite(String streamOrigin, String station, String token, String permission, int[] code) {
+        RommApi.Reply a = reply(streamOrigin, token, "POST", station + "/api/session/invite", "{\"permission\":\"" + permission + "\"}");
+        if (code != null) code[0] = a.code;
+        if (!a.ok()) return null;
         try {
-            String u = RommApi.str(new JSONObject(r), "url");
+            String u = RommApi.str(new JSONObject(a.body), "url");
             if (u.isEmpty()) return null;
             if (u.startsWith("http")) return u;
             return streamOrigin + (u.startsWith("/") ? u : station + "/" + u);
