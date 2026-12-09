@@ -1,7 +1,7 @@
 /* Yosemite Arcade — RomM page layer (RomM's main frame only).
  *
- * Loaded at document start, before RomM draws. The shell prepends
- * window.__arcadeCfg = { width: <css px or 0>, perf: <bool> }.
+ * Loaded at document start, before RomM draws, on the server's own origins only. The shell prepends
+ * window.__arcadeCfg = { wasm32, width (css px or 0), perf, sounds, debug, nativeAudio, shareActivity, touch }.
  *
  *   1. TV layout: RomM asks for width=device-width, which on a TV is ~960 CSS
  *      px and gets RomM's squeezed tablet layout. Request a wider layout
@@ -36,6 +36,7 @@
  *   9. Focus keeper: the TV WebView moves focus by itself when pages change;
  *      put it back on what you last selected, or the page's main item.
  *  10. Debug mode: presses and page changes to the on-TV event log.
+ *  11. Self-check: what this layer expects of RomM's page, and one event-log line when it isn't there.
  *  Download buttons are hidden: a TV can't download games (streaming-only).
  */
 (function () {
@@ -45,11 +46,22 @@
   var cfg = window.__arcadeCfg || { width: 1600, perf: true, sounds: false };
 
   // Privacy: RomM's page tells the server what is being played (its "now playing" for other users) over its live
-  // socket. Unless the user switched "Show what I'm playing to others" on, those notes are dropped here.
-  if (!cfg.shareActivity && window.WebSocket && !WebSocket.prototype.__arcadeQuiet) {
+  // socket. Unless the user switched "Show what I'm playing to others" on, those notes are dropped here. The events
+  // the page sends are noted by name (11. self-check: a game with no activity note means RomM renamed it, and
+  // this filter would no longer hide anything).
+  var socketSeen = { activity: false, names: [] };
+  if (window.WebSocket && !WebSocket.prototype.__arcadeQuiet) {
     var wsSend = WebSocket.prototype.send;
     WebSocket.prototype.send = function (d) {
-      if (typeof d === 'string' && d.indexOf('42["activity:') === 0) return;
+      if (typeof d === 'string' && d.indexOf('42["') === 0) {
+        if (d.indexOf('42["activity:') === 0) {
+          socketSeen.activity = true;
+          if (!cfg.shareActivity) return;
+        } else if (socketSeen.names.length < 8) {
+          var name = d.slice(4, 60).split('"')[0];
+          if (socketSeen.names.indexOf(name) < 0) socketSeen.names.push(name);
+        }
+      }
       return wsSend.apply(this, arguments);
     };
     WebSocket.prototype.__arcadeQuiet = true;
@@ -702,16 +714,31 @@
     }, true);
   })();
 
-  /* ---- 7. RomM's home through its router (no page reload) -------------------- */
+  /* ---- 7. RomM's router (no page reload): Back's last step, and the shell's routes --------------
+     The one place that knows where RomM keeps its router. A page without it (RomM changed) goes by address
+     instead, and says so once in the event log. */
   function router() {
     var el = document.querySelector('#app') || document.querySelector('[data-v-app]');
     var app = el && el.__vue_app__;
-    return app && app.config && app.config.globalProperties.$router;
+    return app && app.config && app.config.globalProperties && app.config.globalProperties.$router;
+  }
+  function go(path, replace) {
+    var r = router();
+    if (r) return replace ? r.replace(path) : r.push(path);
+    missing("RomM's router isn't at #app.__vue_app__: going by address (a full page load)");
+    if (replace) location.replace(path); else location.assign(path);
+    return null;
   }
   window.__arcadeGo = function (where) {
     if (where !== 'home') return 'none';
-    var r = router();
-    if (r) r.push('/'); else location.assign('/');
+    go('/', false);
+    return 'ok';
+  };
+  /* The shell's routes: the library's page (Play on this TV is then told to press Play: the script doesn't run
+     again on a route change), a stream's page going back to the game, the stream offered for a core too big. */
+  window.__arcadeRoute = function (path, replace) {
+    var p = go(path, !!replace);
+    if (p && p.then) p.then(function () { if (window.__arcadeAutoPlay) window.__arcadeAutoPlay(); });
     return 'ok';
   };
 
@@ -739,7 +766,15 @@
     try { sessionStorage.setItem(RAN, '1'); } catch (e) { }
   };
   // RomM's Quit shuts the emulator down before it leaves: note the game while it runs
-  setInterval(function () { if (isPlayer()) noteGame(); }, 2000);
+  var gameTicks = 0; // 2 s steps of a running game on this page (11. self-check)
+  setInterval(function () {
+    if (!isPlayer()) return;
+    noteGame();
+    if (!emulator()) return;
+    gameTicks++;
+    if (gameTicks === 5) checkEmulator();
+    if (gameTicks === 15) checkActivity();
+  }, 2000);
   window.__arcadeTakeGameRan = function () {
     noteGame();
     var r = gameRan;
@@ -923,6 +958,60 @@
       var r = e.reason;
       console.error('Unhandled promise rejection: ' + (r && (r.stack || r.message) || r));
     });
+  }
+
+  /* ---- 11. self-check: what this layer expects of RomM's page --------------------------------
+     The layer leans on RomM's internals: its router, its game cards and their buttons, EmulatorJS's menu labels,
+     the live socket's activity note. When RomM changes one, the part that used it quietly stops working. So each
+     is looked for once a page has settled, and a miss is one line in the event log ("Page layer: ..."), once per
+     page load each: the upstream check after a RomM update reads them. Review 2026-12-08, WL-C4. */
+  var told = {};
+  function missing(what) {
+    if (told[what]) return;
+    told[what] = true;
+    console.log('[arcade] Page layer: ' + what + ' (RomM changed?)');
+  }
+  var PAGE_CHECKS = [
+    { on: function () { return !!document.querySelector('main'); }, found: function () { return !!router(); },
+      what: "RomM's router isn't at #app.__vue_app__: Back's last step, Play on this TV and Stream go by address" },
+    { on: function () { return !!document.querySelector('main a[href^="/rom/"]') && !/^\/rom\//.test(location.pathname); },
+      found: function () { return !!document.querySelector('.r-gc'); },
+      what: 'no game card (.r-gc) on a page of games: X, Y, hold OK and the focus keeper find none' },
+    { on: function () { return !!document.querySelector('.r-gc'); },
+      found: function () { return !!document.querySelector('.r-gc button[class*="r-v2-game-btn--action-"]'); },
+      what: "a game card has no action buttons (.r-v2-game-btn--action-*): X, Y and hold OK do nothing" },
+    { on: function () { return /^\/rom\/\d+\/?$/.test(location.pathname) && !!document.querySelector('main'); },
+      found: function () { return !!document.querySelector('main [class*="r-v2-game-btn"]'); },
+      what: "a game's page has no game button (.r-v2-game-btn): the focus keeper can't start on Play / Stream" }
+  ];
+  var checkTimer = null;
+  function checkPage() { // a few seconds after a load or a route change, once the page has its content
+    if (checkTimer) clearTimeout(checkTimer);
+    checkTimer = setTimeout(function () {
+      checkTimer = null;
+      for (var i = 0; i < PAGE_CHECKS.length; i++) {
+        try { if (PAGE_CHECKS[i].on() && !PAGE_CHECKS[i].found()) missing(PAGE_CHECKS[i].what); } catch (e) { }
+      }
+    }, 8000);
+  }
+  document.addEventListener('DOMContentLoaded', checkPage);
+  window.addEventListener('popstate', checkPage);
+  ['pushState', 'replaceState'].forEach(function (m) {
+    var orig = history[m];
+    history[m] = function () { var r = orig.apply(this, arguments); checkPage(); return r; };
+  });
+  // 10 s into a game: EmulatorJS's menu bar and the labels the game menu presses
+  function checkEmulator() {
+    if (!document.querySelector('.ejs_menu_bar')) { missing("EmulatorJS's menu bar (.ejs_menu_bar) wasn't found: the game menu offers none of its buttons"); return; }
+    if (!ejsButton.apply(null, SAVE.concat(LOAD, ['Mute', 'Unmute', 'Save and quit']))) {
+      missing("EmulatorJS's menu has none of Save State, Load State, Mute, Save and quit: their labels changed");
+    }
+  }
+  // 30 s into a game: RomM's "now playing" note went over its socket (what "Show what I'm playing" off drops)
+  function checkActivity() {
+    if (socketSeen.activity || !socketSeen.names.length) return; // (a socket that said nothing tells nothing)
+    missing("no activity: note on RomM's live socket in 30 s of a game (it sent " + socketSeen.names.join(', ')
+      + "): \"Show what I'm playing\" off may no longer hide the game");
   }
 
   function isStream() {
