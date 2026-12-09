@@ -568,6 +568,30 @@ final class StreamInput implements PadBridge.Direct {
         return n < allowed.length;
     }
 
+    /**
+     * A guest the stream server gave no player seat (yet): it watches. Each connect starts so, and the host's app hands
+     * the guest a seat a few seconds later (RoomLink.seatGuests), so a player here waits for it. A host whose own slot
+     * went to a guest is no watcher: its players get extra seats.
+     */
+    synchronized boolean watching() { return allowed != null && allowed.length == 0 && seatMaker == null; }
+
+    /** slotFor: no slot yet, as a guest only watches; one comes when the host gives this connection a seat. */
+    static final int WAIT = -2;
+    /** slotFor: every seat this TV may use has a player. */
+    static final int FULL = -1;
+
+    /**
+     * A local slot for one more player here (the finger controller on a phone's screen): the first of our seats that no
+     * one here holds (`taken`: a controller, or a guest in the room the host seated there), else WAIT while we only
+     * watch, else FULL. As a guest our slots are the seats the server gave this connection, packed in order.
+     */
+    synchronized int slotFor(com.yosemite.arcade.Seats.SeatTest taken) {
+        if (watching()) return WAIT;
+        int seats = roomForOne() ? seats() : 0;
+        for (int s = 0; s < seats; s++) if (!external[s] && !taken.is(s)) return s;
+        return FULL;
+    }
+
     /** Our local pad for a stream gamepad index (rumble), or -1. */
     synchronized int localFor(int streamIndex) {
         int[] m = map;
