@@ -657,6 +657,11 @@ These are the invariants. A change that breaks one is wrong even when it works.
   says it is complete (`CoreCache.whole`: a 7z's start header, a wasm's sections).
 
 ### Shared look and pieces
+- Background work runs on `Work`'s pools (NET, FEED, PICS, SOON, SLOW, DISK); work that keeps its order uses a
+  `Work.lane`. The stream's real-time threads (video, sound, camera, frame acks, socket readers) stay their own.
+  A screen is told about a change through `Listeners` (it adds and removes its own); a hook with one owner says so
+  (`Party.gameScreenIn` / `gameScreenOut`, `PartyService.holdGame` / `dropGame`, `PlayingWatch`). `Ui.alive` is the
+  one "still there" check for late work (the game screen's end path, which runs in onDestroy, keeps its own).
 - `Device` (TV or phone / tablet, the window's size, full screen on hand-held; the device's name in player text:
   `here` / `hereCap` / `kind`, never "this TV" written out).
 - `Look` (tokens; `form`, `edge`, `dw`, `grid`, `text` for the upright form; `anchor` / `restore` to keep a
